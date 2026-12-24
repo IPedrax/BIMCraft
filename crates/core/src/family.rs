@@ -40,6 +40,7 @@ pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
 pub mod select;
+mod silhouette;
 pub mod sketch;
 pub mod styles;
 pub mod title_block;
@@ -129,6 +130,23 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
+    /// A column that carries nothing as far as BIMCraft knows: a decorative one, a cladding.
+    Column,
+    StructuralColumn,
+    /// A beam, a joist, a truss: Revit's Structural Framing.
+    Beam,
+    /// What heats, cools and ventilates: a boiler, a radiator, a heat pump, a chimney.
+    Mechanical,
+    /// What is fixed or stands ready for a use of its own: a kitchen appliance, a ladder, a grab rail, a treadmill.
+    Specialty,
+    /// A television, a loudspeaker.
+    AudioVisual,
+    /// A fire extinguisher, a hose reel.
+    FireProtection,
+    /// A smoke detector, a call point.
+    FireAlarm,
+    /// What gives a drawing its scale and is no part of the building: a car, a bicycle.
+    Entourage,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -178,6 +196,20 @@ impl Category {
         Category::Site,
     ];
 
+    /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
+    /// reads their classes as a column or a beam of its own, else as a generic family that remembers its class.
+    pub const SORTED: [Category; 9] = [
+        Category::Column,
+        Category::StructuralColumn,
+        Category::Beam,
+        Category::Mechanical,
+        Category::Specialty,
+        Category::AudioVisual,
+        Category::FireProtection,
+        Category::FireAlarm,
+        Category::Entourage,
+    ];
+
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
     /// building (a door, a window, casework, equipment, a generic model) is; what stands in a room or on a wall (furniture,
     /// fixtures, devices, light fittings) is shown beyond the line and never cut.
@@ -190,6 +222,9 @@ impl Category {
                 | Category::Generic
                 | Category::Equipment
                 | Category::Rack
+                | Category::Column
+                | Category::StructuralColumn
+                | Category::Beam
                 | Category::PipeFitting
                 | Category::PipeAccessory
         )
@@ -221,6 +256,14 @@ impl Category {
             // type a reader can filter on. What stands on a site is furniture of no listed kind.
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
+            Category::Column | Category::StructuralColumn => ("IFCCOLUMN", ".COLUMN.", None),
+            Category::Beam => ("IFCBEAM", ".BEAM.", None),
+            Category::Mechanical => ("IFCUNITARYEQUIPMENT", OPEN, None),
+            Category::Specialty => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("SpecialtyEquipment")),
+            Category::AudioVisual => ("IFCAUDIOVISUALAPPLIANCE", OPEN, None),
+            Category::FireProtection => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("FireProtection")),
+            Category::FireAlarm => ("IFCSENSOR", OPEN, None),
+            Category::Entourage => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("Entourage")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
@@ -945,12 +988,13 @@ impl VAlign {
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
 /// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
+/// by [`lettering`], wherever it ends up); a `line` or an `arc` in a line style of the project's; or a component's fill: its rings, nested as a drafting filled region's are, the fill
 /// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
 /// placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
+    Styled { pts: Vec<P2>, style: String },
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
     Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
@@ -965,6 +1009,7 @@ impl Mark {
     pub fn map(&self, f: impl Fn(P2) -> P2) -> Mark {
         match self {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
+            Mark::Styled { pts, style } => Mark::Styled { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
             Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
@@ -976,10 +1021,18 @@ impl Mark {
         }
     }
 
+    /// The polyline of a `line` or an `arc`, in a line style or not.
+    pub fn polyline(&self) -> Option<&[P2]> {
+        match self {
+            Mark::Line(pts) | Mark::Styled { pts, .. } => Some(pts),
+            _ => None,
+        }
+    }
+
     /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
     pub fn points(&self) -> Vec<P2> {
         match self {
-            Mark::Line(pts) => pts.clone(),
+            Mark::Line(pts) | Mark::Styled { pts, .. } => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
             Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
@@ -2850,10 +2903,13 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
-    /// Export to IFC As: what the sweeps of it go out as.
+    /// The IFC class it remembers, where it is a generic family or of a category that holds products of many classes
+    /// ([`Category::SORTED`]): what its components go out as; or a profile family's Export to IFC As: what the sweeps of it
+    /// go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
+        self.ifc
+            .as_ref()
+            .filter(|_| matches!(self.category, Category::Generic | Category::Profile) || Category::SORTED.contains(&self.category))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding
@@ -3500,7 +3556,10 @@ impl Family {
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
-        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
+        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| match mark {
+            Mark::Styled { pts, .. } => Mark::Line(pts),
+            mark => mark,
+        }))
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
@@ -3598,7 +3657,12 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub, color)))
+        // An annotation family's style is `annotation::marks`' to give, on paper.
+        let mark = match &sym.style {
+            Some(style) if !self.is_paper() => Mark::Styled { pts, style: style.clone() },
+            _ => Mark::Line(pts),
+        };
+        Ok(Some((mark, sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what their cutters remove; `read`, its formulas as
@@ -3870,7 +3934,14 @@ impl Family {
             }
             bodies = vec![(all, material)];
         }
-        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, ..mesh(&tris, m)? })).collect()
+        bodies
+            .into_iter()
+            .map(|(tris, m)| {
+                let piece = mesh(&tris, m)?;
+                let (outline, holes) = silhouette::outline(&tris);
+                Ok(Piece { vis: form.visibility, form: form.guid, outline, holes, ..piece })
+            })
+            .collect()
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in

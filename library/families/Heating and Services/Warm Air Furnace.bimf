@@ -1,0 +1,207 @@
+{
+ "category": "mechanical",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2 + 20, -d + 20, 0, w / 2 - 20, -20, 40).material(\"Rubber\"));\no.push(rbox(-w / 2, -d, 40, w / 2, 0, h, 8).material(p.Casing_Material));\nlet m = 40 + (h - 40) * 0.48;\n// the blower's door below, the burner's above with its louvres and sight glass\nfor q in [[60, m - 8], [m + 8, h - 20]] { o.push(rbox(-w / 2 + 14, -d - 14, q[0], w / 2 - 14, -d, q[1], 6).material(p.Casing_Material)); }\nfor i in 0..7 { o.push(bx(-w / 2 + 70, -d - 18, h - 70 - i * 24, w / 2 - 70, -d - 12, h - 60 - i * 24).material(\"Cast Iron\")); }\no.push(cyl(0, 0, 32, 0, 8).rotate_x(90).move(0, -d - 13, m + 90).material(\"Cast Iron\"));\no.push(cyl(0, 0, 22, 0, 6).rotate_x(90).move(0, -d - 17, m + 90).material(\"Flame\"));\nfor z in [m - 60, m + 50] { o.push(bx(w / 2 - 140, -d - 24, z - 8, w / 2 - 50, -d - 12, z + 8).material(\"Cast Iron\")); }\no.push(bx(-w / 2 + 50, -d - 18, m - 130, -w / 2 + 170, -d - 12, m - 60).material(\"Screen\"));\n// gas in on the right\no.push(rod([[w / 2, -d + 160, m + 60], [w / 2 + 90, -d + 160, m + 60], [w / 2 + 90, -d + 160, h + 300]], 13).material(\"Brass\"));\nlet f = max(p.Flue_Height, h + 200);\no.push(cyl(-w / 2 + 110, -d + 130, 60, h, f).material(p.Ducts_Material));\nif p.Ducts {\n    // the warm air's plenum over it, the return coming down beside it to the blower\n    let u = h + p.Plenum_Height;\n    o.push(bx(-w / 2 + 30, -d + 220, h, w / 2 - 30, -30, u).material(p.Ducts_Material));\n    o.push(bx(-w / 2 + 22, -d + 212, h + 40, w / 2 - 22, -22, h + 65).material(p.Ducts_Material));\n    o.push(bx(-w / 2 - 290, -d + 180, 100, -w / 2, -80, 480).material(p.Ducts_Material));\n    o.push(bx(-w / 2 - 290, -d + 180, 480, -w / 2 - 40, -80, u).material(p.Ducts_Material));\n    o.push(bx(-w / 2 - 298, -d + 172, 640, -w / 2 - 32, -72, 665).material(p.Ducts_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "bffc25d2-aea5-4547-9a92-fea0475f005d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998621,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "AIRHANDLER"
+ },
+ "name": "Warm Air Furnace",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 530
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 740
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Plenum Height",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Flue Height",
+   "value": 2400
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Ducts",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Ducts Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "530": {},
+  "620": {
+   "Height": 1200,
+   "Width": 620
+  },
+  "Graphite 530": {
+   "Casing Material": "Cast Iron"
+  },
+  "Without Ducts": {
+   "Ducts": false
+  }
+ },
+ "materials": {
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Flame": {
+   "color": [
+    236,
+    138,
+    52
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

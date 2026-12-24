@@ -1,0 +1,210 @@
+{
+ "category": "casework",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// A tub: rounded, flaring from the floor to the rim, hollow down to its bottom\nfn tub(x0, y0, z0, x1, y1, z1, r, wall, taper, deep) {\n    stack([rr(x0 + taper, y0 + taper, x1 - taper, y1 - taper, r - taper / 2, z0), rr(x0, y0, x1, y1, r, z1),\n        rr(x0 + wall, y0 + wall, x1 - wall, y1 - wall, r - wall, z1),\n        rr(x0 + wall + taper, y0 + wall + taper, x1 - wall - taper, y1 - wall - taper, r - wall, z1 - deep)])\n}\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n// A tap: a stem that bends forward, and its lever\nfn tap(x, y, z, high, reach) {\n    [cyl(x, y, 22, z, z + 12), rod([[x, y, z], [x, y, z + high], [x, y - reach, z + high], [x, y - reach, z + high - 35]], 10),\n        bx(x + 10, y - 7, z + high * 0.45, x + 55, y + 7, z + high * 0.45 + 9)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = p.Plinth;\nlet top = h - p.Worktop;\nlet y = -d + 40;\no.push(bx(-w / 2 + 3, y + 50, 0, w / 2 - 3, -30, k).material(p.Carcass_Material));\no.push(bx(-w / 2, y, k, w / 2, 0, top).material(p.Carcass_Material));\n\nlet a = min(p.Bowl_Width, w - 160);\nlet b = min(p.Bowl_Depth, d - 200);\nlet m = -d / 2 - 25;\n// the worktop round an undermounted bowl\no.push(bx(-w / 2, -d, top, -a / 2, 0, h).material(p.Worktop_Material));\no.push(bx(a / 2, -d, top, w / 2, 0, h).material(p.Worktop_Material));\no.push(bx(-a / 2, -d, top, a / 2, m - b / 2, h).material(p.Worktop_Material));\no.push(bx(-a / 2, m + b / 2, top, a / 2, 0, h).material(p.Worktop_Material));\no.push(tub(-a / 2 - 8, m - b / 2 - 8, h - 235, a / 2 + 8, m + b / 2 + 8, h - 38, 50, 10, 12, 190).material(p.Bowl_Material));\no.push(cyl(0, m, 40, h - 228, h - 224).material(p.Handles_Material));\no.push(mt(tap(0, m + b / 2 + 55, h, 330, 200), p.Handles_Material));\nfor s in [-1, 1] { o.push(front(min(0, s * w / 2), k, max(0, s * w / 2), top, y).material(p.Fronts_Material)); o.push(mt(pull(s * 40, top - 110, 140, true, y - 19), p.Handles_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "e11f9ef6-01de-49f7-9acb-b241fa704f85",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997865,
+   "to": 0.0
+  }
+ ],
+ "name": "Sink Unit",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 640
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Worktop",
+   "value": 40
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Plinth",
+   "value": 100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bowl Width",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bowl Depth",
+   "value": 400
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Carcass Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Fronts Material",
+   "value": "Sage Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Worktop Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handles Material",
+   "value": "Brass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Bowl Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1000": {},
+  "1200 Large Bowl": {
+   "Bowl Width": 800,
+   "Width": 1200
+  },
+  "800": {
+   "Width": 800
+  }
+ },
+ "materials": {
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

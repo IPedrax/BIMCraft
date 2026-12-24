@@ -1,0 +1,182 @@
+{
+ "category": "site",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\nlet a = p.Length / 2;\nlet b = w / 2;\nlet k = p.Depth_Below;\nlet c = p.Coping;\nfor s in [-1, 1] {\n    o.push(bx(-a - c, min(s * b, s * (b + c)), 0, a + c, max(s * b, s * (b + c)), 40).material(p.Edge_Material));\n    o.push(bx(min(s * a, s * (a + c)), -b, 0, max(s * a, s * (a + c)), b, 40).material(p.Edge_Material));\n    o.push(bx(-a - 150, min(s * b, s * (b + 150)), -k, a + 150, max(s * b, s * (b + 150)), 0).material(p.Lining_Material));\n    o.push(bx(min(s * a, s * (a + 150)), -b, -k, max(s * a, s * (a + 150)), b, 0).material(p.Lining_Material));\n}\no.push(bx(-a - 150, -b - 150, -k - 150, a + 150, b + 150, -k).material(p.Lining_Material));\no.push(bx(-a, -b, -110, a, b, -100).material(p.Water_Material));\nfor i in 1..5 { o.push(bx(-a, -b, -k, -a + 300 * i, b, -k * i / 5.0).material(p.Lining_Material)); }\nif p.Ladder { for y in [-250, 250] { o.push(rod([[a + 350, y, 40], [a + 350, y, 750], [a + 40, y, 850], [a - 70, y, 700], [a - 70, y, -900]], 20).material(\"Brushed Steel\")); } for i in 0..3 { o.push(bx(a - 100, -250, -250 - i * 280, a - 40, 250, -225 - i * 280).material(\"Brushed Steel\")); } }\no\n",
+   "from": 0.0,
+   "guid": "8d362a07-d6db-478c-96a8-60f066dcc359",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998469,
+   "to": 0.0
+  }
+ ],
+ "name": "Garden Pool",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 8000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 4000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth Below",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Coping",
+   "value": 300
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Ladder",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Edge Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Lining Material",
+   "value": "Glazed Ceramic"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Water Material",
+   "value": "Pool Water"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "10000 x 5000": {
+   "Length": 10000,
+   "Width": 5000
+  },
+  "8000 x 4000": {},
+  "Plunge 3500 x 2500": {
+   "Ladder": false,
+   "Length": 3500,
+   "Width": 2500
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Glazed Ceramic": {
+   "color": [
+    246,
+    246,
+    243
+   ]
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "Pool Water": {
+   "color": [
+    96,
+    176,
+    194
+   ],
+   "transparency": 40
+  }
+ }
+}

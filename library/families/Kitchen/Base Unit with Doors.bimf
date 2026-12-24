@@ -1,0 +1,188 @@
+{
+ "category": "casework",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = p.Plinth;\nlet top = h - p.Worktop;\nlet y = -d + 40;\no.push(bx(-w / 2 + 3, y + 50, 0, w / 2 - 3, -30, k).material(p.Carcass_Material));\no.push(bx(-w / 2, y, k, w / 2, 0, top).material(p.Carcass_Material));\no.push(bx(-w / 2, -d, top, w / 2, 0, h).material(p.Worktop_Material));\n\nlet n = max(p.Doors, 1);\nlet e = w * 1.0 / n;\nfor i in 0..n { let x = -w / 2 + e * i; o.push(front(x, k, x + e, top, y).material(p.Fronts_Material)); o.push(mt(pull(if i % 2 == 0 && n > 1 || n == 1 { x + e - 40 } else { x + 40 }, top - 110, 140, true, y - 19), p.Handles_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "0d74ea12-e219-4ee5-ad75-bf7d94effbee",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997861,
+   "to": 0.0
+  }
+ ],
+ "name": "Base Unit with Doors",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 640
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Worktop",
+   "value": 40
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Plinth",
+   "value": 100
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Doors",
+   "value": 2
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Carcass Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Fronts Material",
+   "value": "Sage Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Worktop Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handles Material",
+   "value": "Brass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "One Door 400": {
+   "Doors": 1,
+   "Width": 400
+  },
+  "One Door 600": {
+   "Doors": 1,
+   "Width": 600
+  },
+  "Two Door 1000": {
+   "Width": 1000
+  },
+  "Two Door 800": {}
+ },
+ "materials": {
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

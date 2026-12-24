@@ -1,0 +1,156 @@
+{
+ "category": "mechanical",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// outlines a solid by its hull\nfn wrap(cx, cy, a, b, k, from, to, n, z0, z1) {\n    let q = [];\n    let at = |i, e| [cx + (a - e) * cosd(from + (to - from) * i / (n * 1.0)), cy + (b - e) * sind(from + (to - from) * i / (n * 1.0))];\n    for i in 0..n { q.push(extrude(polygon([at.call(i, 0), at.call(i + 0.5, 0), at.call(i + 1, 0), at.call(i + 1, k), at.call(i, k)]), z0, z1)); }\n    q\n}\n\n// ---- the family ----\nlet o = [];\nlet r = p.Diameter / 2;\nlet b = p.Bottom_Height;\nlet c = max(p.Ceiling_Height, b + 1400);\n// a hanging drop, open across the front\no.push(lathe([[r * 0.35, b], [r * 0.8, b + 60], [r, b + 210], [r * 0.985, b + 260], [r * 0.93, b + 255], [r * 0.6, b + 200]]).material(p.Metal_Material));\no.push(mt(wrap(0, 0, r * 0.985, r * 0.985, 20, 35, 145, 7, b + 250, b + 620), p.Metal_Material));\no.push(lathe([[r * 0.985, b + 600], [r * 0.93, b + 720], [r * 0.6, b + 860], [r * 0.25, b + 960], [r * 0.2, b + 1000]]).material(p.Metal_Material));\no.push(cyl(0, 0, r * 0.2, b + 1000, c).material(p.Metal_Material));\nfor i in 0..3 { o.push(cyl(0, 0, 40, -r * 0.4, r * 0.4).rotate_y(90).rotate_z(i * 55).move(0, 0, b + 235 + i * 25).material(\"Walnut\")); }\nfor i in 0..4 { o.push(lathe([[25, 0], [40, 50], [2, 190 + i % 2 * 50]]).move(-120 + i * 80, 0, b + 290).material(\"Flame\")); }\no\n",
+   "from": 0.0,
+   "guid": "a83c0e79-539e-4040-96ad-502abb6cb13e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998546,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSPACEHEATER",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Suspended Fireplace",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ceiling Height",
+   "value": 2700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1000": {},
+  "800 White": {
+   "Diameter": 800,
+   "Metal Material": "White Steel"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Flame": {
+   "color": [
+    236,
+    138,
+    52
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

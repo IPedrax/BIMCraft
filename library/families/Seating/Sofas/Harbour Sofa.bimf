@@ -1,0 +1,205 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet s = p.Seat_Height;\nlet n = max(p.Seats, 1);\nlet a = p.Arm_Width;\nfor x in [-1, 1] { for y in [-90, -d + 80] { o.push(leg([x * (w / 2 - 60), y, 0], [x * (w / 2 - 75), y, 130], 13, 19).material(p.Legs_Material)); } }\nif w > 1900 { for y in [-90, -d + 80] { o.push(leg([0, y, 0], [0, y, 130], 13, 19).material(p.Legs_Material)); } }\no.push(rbox(-w / 2 + 25, -d + 35, 120, w / 2 - 25, -30, s - 165, 25).material(p.Upholstery_Material));\nfor x in [-1, 1] { o.push(cush(-a / 2, -d + 15, 175, a / 2, -10, s + 150, min(a / 2.3, 55)).move(x * (w / 2 - a / 2), 0, 0).material(p.Upholstery_Material)); }\no.push(cush(-w / 2 + a - 25, -170, 175, w / 2 - a + 25, 0, h - 70, 45).material(p.Upholstery_Material));\nlet e = (w - 2 * a) / n;\nfor i in 0..n {\n    let x = -w / 2 + a + e * i;\n    o.push(cush(x + 3, -d, s - 170, x + e - 3, -200, s, 38).material(p.Upholstery_Material));\n    o.push(cush(x + 12, -80, 0, x + e - 12, 80, h - s + 30, 60).rotate_x(-10).move(0, -235, s - 15).material(p.Upholstery_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "9a7ad362-f4fb-4f1f-af97-658de8a95dc3",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998024,
+   "to": 0.0
+  }
+ ],
+ "name": "Harbour Sofa",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 950
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 820
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Seat Height",
+   "value": 430
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Arm Width",
+   "value": 170
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Seats",
+   "value": 3
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Upholstery Material",
+   "value": "Oat Fabric"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Legs Material",
+   "value": "Oak"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Four Seat": {
+   "Seats": 4,
+   "Width": 2800
+  },
+  "Three Seat": {},
+  "Three Seat Moss": {
+   "Legs Material": "Walnut",
+   "Upholstery Material": "Moss Fabric"
+  },
+  "Two Seat": {
+   "Seats": 2,
+   "Width": 1700
+  }
+ },
+ "materials": {
+  "Moss Fabric": {
+   "color": [
+    112,
+    122,
+    88
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Oat Fabric": {
+   "color": [
+    217,
+    206,
+    186
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

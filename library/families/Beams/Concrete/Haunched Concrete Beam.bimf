@@ -1,0 +1,185 @@
+{
+ "category": "beam",
+ "forms": [
+  {
+   "code": "// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet l = p.Length / 2;\nlet e = min(p.Haunch_Length, l - 100);\nlet k = d + p.Haunch_Depth;\no.push(slab(polygon([[-l, -k], [-l + e * 0.25, -k], [-l + e, -d], [l - e, -d], [l - e * 0.25, -k], [l, -k], [l, 0], [-l, 0]]), -w / 2, w / 2).material(p.Concrete_Material));\n\no = mv(o, 0, 0, p.Top_Height);\no\n",
+   "from": 0.0,
+   "guid": "9b16cf3f-ab80-46ac-8e06-b3c441e3b20b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997896,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Haunched Concrete Beam",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Haunch Depth",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Haunch Length",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Top Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Length",
+   "value": 8000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Concrete Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "fba98f1a-8e3b-4f55-9ca3-37b2971c118a",
+   "id": 997897,
+   "line": [
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "500": {},
+  "700": {
+   "Depth": 700,
+   "Haunch Depth": 500,
+   "Width": 400
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

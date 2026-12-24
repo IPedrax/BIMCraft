@@ -1,0 +1,180 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = 25;\nfor x in [-w / 2, w / 2 - k] { o.push(bx(x, -d, 0, x + k, 0, h).material(p.Body_Material)); }\no.push(bx(-w / 2 + k, -12, 0, w / 2 - k, 0, h).material(p.Body_Material));\no.push(bx(-w / 2 + k, -d, h - k, w / 2 - k, -12, h).material(p.Body_Material));\no.push(bx(-w / 2 + k, -d, 0, w / 2 - k, -d + 95, 45).material(p.Track_Material));\nlet n = max(p.Doors, 2);\nlet e = (w - 2 * k + 40.0 * (n - 1)) / n;\nfor i in 0..n {\n    let x = -w / 2 + k + (e - 40) * i;\n    let y = -d + if i % 2 == 0 { 50 } else { 10 };\n    let glass = i % 2 == 1;\n    o.push(slab(rect(x, 45, x + e, h - k).hole(rect(x + 22, 67, x + e - 22, h - k - 22)), y, y + 30).material(p.Track_Material));\n    o.push(bx(x + 22, y + 10, 67, x + e - 22, y + 20, h - k - 22).material(if glass { p.Mirror_Material } else { p.Doors_Material }));\n}\no\n",
+   "from": 0.0,
+   "guid": "f7970fb4-f2a5-45b7-a2f6-343bc6a21df6",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998111,
+   "to": 0.0
+  }
+ ],
+ "name": "Sliding Wardrobe",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 650
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2300
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Doors",
+   "value": 3
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Doors Material",
+   "value": "Birch"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Mirror Material",
+   "value": "Mirror"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Track Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Four Door 3000": {
+   "Doors": 4,
+   "Width": 3000
+  },
+  "Three Door 2400": {},
+  "Two Door 1800": {
+   "Doors": 2,
+   "Width": 1800
+  }
+ },
+ "materials": {
+  "Birch": {
+   "color": [
+    226,
+    205,
+    168
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Mirror": {
+   "color": [
+    206,
+    218,
+    224
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

@@ -7699,6 +7699,7 @@ mod dock_policy;
 mod draw;
 mod electrical;
 mod export;
+mod family_browser;
 mod family_formulas;
 mod fascia;
 mod file_extensions;

@@ -1,0 +1,187 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet s = p.Seat_Height;\nlet c = -d / 2;\nfor i in 0..5 {\n    let a = 90 + i * 72;\n    o.push(loft(rect(-16, -12, 16, 12), rect(-12, -9, 12, 9), 260).rotate_y(90).move(20, 0, 78).rotate_z(a).move(0, c, 0).material(p.Base_Material));\n    o.push(rbox(-14, -28, 0, 14, 28, 58, 12).move(278, 0, 0).rotate_z(a).move(0, c, 0).material(\"Rubber\"));\n}\no.push(cyl(0, c, 28, 60, 240).material(p.Base_Material));\no.push(cyl(0, c, 16, 240, s - 60).material(p.Base_Material));\no.push(bx(-110, c - 120, s - 62, 110, c + 120, s - 40).material(p.Base_Material));\no.push(cush(-w / 2 + 75, c - 250, s - 42, w / 2 - 75, c + 210, s + 28, 28).material(p.Upholstery_Material));\n// a tall narrow back on one curved spine\no.push(sweep(rect(-22, -7, 22, 7), [[0, c + 80, s - 50], [0, c + 265, s - 50], [0, c + 290, s + 120], [0, c + 270, h - 120]]).material(p.Base_Material));\no.push(cush(-w / 2 + 95, -28, 0, w / 2 - 95, 28, h - s - 90, 22).rotate_x(-5).move(0, c + 235, s + 90).material(p.Upholstery_Material));\nfor x in [-1, 1] {\n    o.push(rod([[x * 110, c, s - 52], [x * (w / 2 - 35), c, s - 52], [x * (w / 2 - 35), c, s + 200]], 12).material(p.Base_Material));\n    o.push(rbox(-38, -120, 0, 38, 120, 24, 20).move(x * (w / 2 - 38), c - 10, s + 200).material(\"Rubber\"));\n}\no\n",
+   "from": 0.0,
+   "guid": "038ca020-6dd5-4a35-82b6-5e9244189db4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998023,
+   "to": 0.0
+  }
+ ],
+ "name": "Task Chair",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 660
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 640
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Seat Height",
+   "value": 470
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Upholstery Material",
+   "value": "Charcoal Fabric"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Base Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Charcoal": {},
+  "Moss": {
+   "Upholstery Material": "Moss Fabric"
+  },
+  "Rust": {
+   "Upholstery Material": "Rust Fabric"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Charcoal Fabric": {
+   "color": [
+    84,
+    86,
+    90
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Moss Fabric": {
+   "color": [
+    112,
+    122,
+    88
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Rust Fabric": {
+   "color": [
+    176,
+    96,
+    62
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  }
+ }
+}

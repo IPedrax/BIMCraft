@@ -185,7 +185,7 @@ sizes go into millimetres with no rounding.
 
 Family components are split by category. A component is of its family's category (`graphics::category_of`; `component_category` names
 each `family::Category`: `furniture`, `casework`, `plumbing`, `drain`, `pipefitting`, `pipeaccessory`, `equipment`, `outlet`, `switch`,
-`airterminal`, `earthing`, `inspectionbox`, `lighting`, `generic`, `dataoutlet`, `voiceoutlet`, `patchpanel`, `rack`; `graphics::COMPONENTS`),
+`airterminal`, `earthing`, `inspectionbox`, `lighting`, `generic`, `dataoutlet`, `voiceoutlet`, `patchpanel`, `rack`, `mechanical`, `specialty`, `audiovisual`, `fireprotection`, `firealarm`, `entourage`, `planting`, `site`; `graphics::COMPONENTS`),
 and each is a row of `graphics::MODEL`, so of Visibility/Graphics, Object Styles and `object_styles`: a power plan hides the luminaires
 and a lighting plan the outlets. A door's or a window's family is placed in a wall as a door or a window and has no row. `component`
 (`graphics::COMPONENT`) is no row but still a name, for every one of them: `drawn` and `styles::known` accept it, `Graphics::hides` takes
@@ -194,7 +194,9 @@ either is), as `styles::inherited` lays an object style over it, so a project fr
 names `component`) opens and draws as it did. A view filter and a schedule still name `component`; both pick every family component.
 The desktop splits `component` into its rows in a dialog's draft (`Graphics::split_component`), so the rows show what the view does and a
 click shows one again. A new `family::Category` is a compile error in `component_category` until it has its row; the key is the name it
-goes by in a file (a test compares them), and a new one goes in `MODEL` and `COMPONENTS`, and a name in the desktop's `lang::category`.
+goes by in a file (a test compares them), and a new one goes in `MODEL` and `COMPONENTS`, and a name in the desktop's `lang::category`. A
+column's or a beam's family shares the row of the project's own columns and beams (`column`, `structuralcolumn`, `beam`), which `component`
+doesn't name. What a person reads (Properties, Filter, a schedule's Category) is `graphics::named_category`.
 A new project starts with three plan templates for the electrical disciplines that control the categories alone
 (`graphics::starter_templates`, named by the project's language through `Language::word`): Electrical Power (luminaires in halftone),
 Electrical Lighting (outlets hidden) and Electrical Ceiling (the devices that stand on the floor or the wall hidden, luminaires and cable
