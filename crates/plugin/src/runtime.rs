@@ -962,6 +962,7 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "door_dimension_plan": true,
             "building_dimension_plan": true,
             "luxcore_render": true,
+            "material_preview": true,
             // Axes group in `building_dimension_plan` and replanning axis chains when grids change.
             "building_dimension_axes": true,
             // The installation's stable id and the trusted clock, extensions of ABI 5 with no new import.

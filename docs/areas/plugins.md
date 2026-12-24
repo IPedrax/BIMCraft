@@ -165,8 +165,8 @@ high-water mark can be kept in `clock.json`, and `plugin_failures` is `true` whe
 under the reserved `host.errors` storage key. `luxcore_render` is `true` when the host runs the LuxCoreRender
 commands (`luxcore_render_info`, `luxcore_materials`, `luxcore_render`, `luxcore_render_status` and
 `luxcore_render_cancel`, see "LuxCoreRender: hybrid render commands" below); a plugin checks it before calling them, and an older host leaves it
-out. They are extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and
-keeps its earlier calls.
+out. `material_preview` is `true` when the host offers the fast in-memory `luxcore_material_preview` swatch. They are
+extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -634,12 +634,13 @@ variant`/`unknown field`), while older files open unchanged.
 
 The host can build a LuxCoreRender scene from the current model's 3D view and run an external `luxcoreconsole` in a
 background job, writing a PNG. The plugin passes only parameters; it never passes the executable path, arguments or
-environment variables. The five commands are advertised by `host_info().luxcore_render`:
+environment variables. The six commands are advertised by `host_info().luxcore_render`:
 
 | Command | Files permission | Purpose |
 |---|---|---|
 | `luxcore_render_info {}` | none | availability, version, engines, OpenCL devices and defaults; a missing LuxCore is a normal `available: false` answer |
 | `luxcore_materials {}` | none | a read-only list of the project's materials with `name`, `id`, `guid`, `uses`, `used_by`, `color`, `transparency` and `texture`, for per-material render overrides |
+| `luxcore_material_preview {name?, color?, transparency?, glass_preset?, glass_ior?, glass_roughness?, use_texture?, width?, height?}` | none | draw a fast software swatch of one material as a PNG data URI without running `luxcoreconsole` or touching the model |
 | `luxcore_render {view?, path?, width?, height?, engine?, render_mode?, materials?, samples?, denoise?, exposure?, lighting?, hdri_path?, hdri_rotation?, sun_date?, sun_time?, interior_fill?, interior_intensity?, background?, background_color?, glass_preset?, glass_ior?, glass_roughness?, open?, timeout_s?}` | `Write` | validate, build the scene snapshot and start the job; answers `{job, state: "queued", output: {path, width, height}}` |
 | `luxcore_render_status {job}` | none | `{job, state, phase, progress, samples_done, samples_total, elapsed_ms, output, warnings, error}` |
 | `luxcore_render_cancel {job}` | none | cancel a queued/running job idempotently; answers `{job, state}` |
@@ -652,7 +653,18 @@ settings); presets enable the denoiser when LuxCore provides it. Adaptive modes 
 Sobol can stop converged pixels early. `materials` is an object of at most 256 material names to render-only
 overrides (`color` `#rrggbb`, `transparency` 0–100, `glass_preset` `auto|matte|clear|frosted`, `glass_ior` 1–3,
 `glass_roughness` 0–1, `use_texture` boolean), validated against the material library and applied only to the
-scene snapshot: the model, its Undo history, the active view, camera and selection stay untouched. `view` is a 3D view's name or GUID (empty or `{3D}` is the default 3D view); plans, sections and
+scene snapshot: the model, its Undo history, the active view, camera and selection stay untouched.
+
+`luxcore_material_preview` uses the same override keys and ranges (plus `width`/`height` 32–256, default 128×128) to
+draw a shaded sphere on a neutral gradient in memory with `tiny_skia`: `color` is linearised as in the LuxCore scene,
+`transparency`/`glass_preset` choose matte, mix, glass or roughglass shading, `glass_ior` and `glass_roughness` shape
+the highlight, and `use_texture: false` hides the material's texture (a procedural pattern or the average colour of
+its picture; a picture that can't be decoded gives a warning and the base colour). It answers
+`{"image": "data:image/png;base64,…", "width": <w>, "height": <h>, "warnings": [...]}` with a PNG of at most 128 KiB
+(retried at 96×96, else `preview_too_large`), caches up to 64 swatches per session by their effective parameters,
+never writes files, starts `luxcoreconsole` or changes the model; `host_info().material_preview` advertises it.
+
+`view` is a 3D view's name or GUID (empty or `{3D}` is the default 3D view); plans, sections and
 sheets answer `unsupported_view`. `path` defaults to `<project-or-temp>-luxcore.png` and must end in `.png`. Image
 sizes are 64–8192, samples 1–100000, exposure −5…5, `hdri_rotation` 0…360, `interior_intensity` 0…100, timeout 1–86400.
 `lighting: "hdri"` requires a readable `.hdr`/`.exr` at `hdri_path` or fails with `hdri_missing` before a process runs.

@@ -53,12 +53,64 @@ fn commands_are_registered_with_the_expected_file_labels() {
     let render = find("luxcore_render").unwrap();
     let status = find("luxcore_render_status").unwrap();
     let cancel = find("luxcore_render_cancel").unwrap();
+    let materials = find("luxcore_materials").unwrap();
+    let preview = find("luxcore_material_preview").unwrap();
     assert_eq!(info.files, Files::None);
     assert_eq!(render.files, Files::Write);
     assert_eq!(status.files, Files::None);
     assert_eq!(cancel.files, Files::None);
+    assert_eq!(materials.files, Files::None);
+    assert_eq!(preview.files, Files::None);
     assert_eq!(touches_files(render, &json!({})), Some(Files::Write));
     assert_eq!(touches_files(info, &json!({})), None);
+    assert_eq!(touches_files(preview, &json!({"name": "Brick"})), None);
+}
+
+#[test]
+fn material_preview_is_read_only_and_respects_overrides() {
+    use crate::model::Material;
+    use crate::texture::{Kind, Texture};
+
+    let mut s = Session::new();
+    let mut mat = Material::default();
+    mat.color = [0xb2, 0x5c, 0x46];
+    mat.transparency = 0;
+    mat.texture = Some(Texture { kind: Kind::Brick, size: [900.0, 600.0], angle: 0.0, offset: [0.0, 0.0], image: String::new() });
+    s.model_mut().materials.insert("Brick".into(), mat);
+    let before = s.seen();
+    let undo = s.undo_len();
+
+    let base = s.execute("luxcore_material_preview", &json!({"name": "Brick"})).unwrap();
+    assert!(base["image"].as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert_eq!(base["width"], json!(128));
+    assert_eq!(base["height"], json!(128));
+    let encoded = base["image"].as_str().unwrap().trim_start_matches("data:image/png;base64,");
+    assert!(encoded.len() * 3 / 4 <= 128 * 1024);
+
+    // Identical parameters hit the session's preview cache.
+    assert_eq!(s.execute("luxcore_material_preview", &json!({"name": "Brick"})).unwrap(), base);
+
+    let glass = s.execute("luxcore_material_preview", &json!({"name": "Brick", "glass_preset": "clear"})).unwrap();
+    let green = s.execute("luxcore_material_preview", &json!({"name": "Brick", "color": "#00ff00"})).unwrap();
+    let plain = s.execute("luxcore_material_preview", &json!({"name": "Brick", "use_texture": false})).unwrap();
+    assert_ne!(glass["image"], base["image"]);
+    assert_ne!(green["image"], base["image"]);
+    assert_ne!(plain["image"], base["image"]);
+
+    assert_eq!(s.seen(), before, "a preview never changes the model");
+    assert_eq!(s.undo_len(), undo, "a preview never creates an Undo step");
+
+    for (params, code) in [
+        (json!({"name": "No such material"}), "unknown_material"),
+        (json!({"color": "green"}), "bad_param"),
+        (json!({"transparency": 101}), "bad_param"),
+        (json!({"glass_preset": "mirror"}), "bad_param"),
+        (json!({"width": 16}), "bad_param"),
+        (json!({"unknown": 1}), "bad_param"),
+    ] {
+        let error = s.execute("luxcore_material_preview", &params).unwrap_err();
+        assert!(error.starts_with(code), "{params}: {error}");
+    }
 }
 
 #[test]

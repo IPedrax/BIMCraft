@@ -6,8 +6,11 @@
 //! usual places, and runs it directly without a shell.
 
 mod job;
+mod preview;
 mod probe;
 mod scene;
+
+pub(crate) use preview::preview;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -136,16 +139,44 @@ struct Registry {
 pub(crate) struct JobsShared {
     reg: Mutex<Registry>,
     done: Condvar,
+    /// Last 64 software material previews, keyed by the effective parameters that drew them.
+    previews: Mutex<BTreeMap<u64, Value>>,
 }
 
-/// A session's LuxCore jobs and cached console probe. Cloning shares them (`Session` is cloned in
-/// tests); dropping the last owner cancels active jobs and removes their temporary folders.
+/// A session's LuxCore jobs, cached console probe and cached material previews. Cloning shares them
+/// (`Session` is cloned in tests); dropping the last owner cancels active jobs and removes their temporary folders.
 #[derive(Clone)]
 pub struct Jobs(Arc<JobsShared>);
 
 impl Default for Jobs {
     fn default() -> Self {
-        Jobs(Arc::new(JobsShared { reg: Mutex::new(Registry::default()), done: Condvar::new() }))
+        Jobs(Arc::new(JobsShared { reg: Mutex::new(Registry::default()), done: Condvar::new(), previews: Mutex::new(BTreeMap::new()) }))
+    }
+}
+
+impl Jobs {
+    /// A preview for these effective parameters, if it was drawn recently in this session.
+    pub(crate) fn cached_preview(&self, key: u64) -> Option<Value> {
+        let cache = match self.0.previews.lock() {
+            Ok(g) => g,
+            Err(e) => e.into_inner(),
+        };
+        cache.get(&key).cloned()
+    }
+
+    /// Keeps at most 64 previews, dropping the oldest key when full.
+    pub(crate) fn remember_preview(&self, key: u64, value: Value) {
+        let mut cache = match self.0.previews.lock() {
+            Ok(g) => g,
+            Err(e) => e.into_inner(),
+        };
+        if !cache.contains_key(&key)
+            && cache.len() >= 64
+            && let Some(oldest) = cache.keys().next().copied()
+        {
+            cache.remove(&oldest);
+        }
+        cache.insert(key, value);
     }
 }
 

@@ -4795,6 +4795,12 @@ pub static ALL: &[Command] = &[
             crate::luxcore::materials(&s.model)
         },
     ),
+    other(
+        "luxcore_material_preview",
+        ui_msg!("LuxCore Material Preview"),
+        "{name?, color?, transparency?, glass_preset?, glass_ior?, glass_roughness?, use_texture?, width?, height?} draw a fast software swatch of one material as a PNG data URI (32–256 px, at most 128 KiB): `name` picks the material in the project and the other fields override its look for this preview only, with the same keys and ranges as `luxcore_render.materials`; never changes the model, writes files or starts luxcoreconsole",
+        crate::luxcore::preview,
+    ),
     other_files(
         "luxcore_render",
         ui_msg!("LuxCore Render"),

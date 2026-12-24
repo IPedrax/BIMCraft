@@ -151,7 +151,7 @@ fn linear(c: u8) -> f64 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
-fn linear_rgb(c: [u8; 3]) -> P3 {
+pub(super) fn linear_rgb(c: [u8; 3]) -> P3 {
     [linear(c[0]), linear(c[1]), linear(c[2])]
 }
 
@@ -159,11 +159,11 @@ fn rgb_text(c: [u8; 3]) -> String {
     fmt3(linear_rgb(c))
 }
 
-fn lighten(c: [u8; 3], k: f64) -> [u8; 3] {
+pub(super) fn lighten(c: [u8; 3], k: f64) -> [u8; 3] {
     c.map(|v| (f64::from(v) + (255.0 - f64::from(v)) * k).round().clamp(0.0, 255.0) as u8)
 }
 
-fn darken(c: [u8; 3], k: f64) -> [u8; 3] {
+pub(super) fn darken(c: [u8; 3], k: f64) -> [u8; 3] {
     c.map(|v| (f64::from(v) * (1.0 - k)).round().clamp(0.0, 255.0) as u8)
 }
 
@@ -251,15 +251,15 @@ struct MatKey {
 }
 
 #[derive(Clone)]
-struct ResolvedTex {
-    kind: Kind,
-    size: [f64; 2],
-    angle: f64,
-    offset: [f64; 2],
-    image: Option<(Vec<u8>, &'static str)>,
+pub(super) struct ResolvedTex {
+    pub(super) kind: Kind,
+    pub(super) size: [f64; 2],
+    pub(super) angle: f64,
+    pub(super) offset: [f64; 2],
+    pub(super) image: Option<(Vec<u8>, &'static str)>,
 }
 
-fn resolve_texture(
+pub(super) fn resolve_texture(
     material_name: &str,
     material: &Material,
     images: &BTreeMap<String, Picture>,
