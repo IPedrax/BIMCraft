@@ -2968,7 +2968,7 @@ impl BimApp {
                     // A model line or an edge near the pointer is picked as in a plan, unless what the pixel shows hides it.
                     let hit = picker.as_ref().and_then(|p| p.at(&cam, x, y));
                     let under = hit.as_ref().map(|h| (h.id, surface(picker, &cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
-                    match scene.line_at(&cam, (x, y), reach, &look3, under).map(|c| c.owner) {
+                    match scene.line_at(&model, &cam, (x, y), reach, &look3, under).map(|c| c.owner) {
                         Some(id) if hit.as_ref().is_none_or(|h| h.id != id) => Some(Hit { id, face: "" }),
                         _ => hit,
                     }
