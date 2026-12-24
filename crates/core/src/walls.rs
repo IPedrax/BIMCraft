@@ -1922,7 +1922,7 @@ mod tests {
     #[test]
     fn an_openings_hole_is_its_type_in_its_hosts_frame() {
         // A wall 6000 long whose base is 500 above its level, a 900 x 2100 door, and a 1200 x 1500
-        // window with its sill 900 up.
+        // window with its sill 900 over the level.
         let s = session(
             r#"wall {"points": [[0,0],[6000,0]], "base_offset": 500}
                door {"wall": 100002, "offset": 2000}
@@ -1936,7 +1936,7 @@ mod tests {
             hole(m, w, e, o).unwrap_or_else(|| panic!("no hole for {id}"))
         };
         assert_eq!(at(100003), Hole { s0: 1550.0, s1: 2450.0, bottom: 500.0, top: 2600.0 });
-        assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 1400.0, top: 2900.0 });
+        assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 900.0, top: 2400.0 });
     }
 }
 
