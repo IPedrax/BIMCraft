@@ -322,6 +322,33 @@ fn tab_writes_the_cell_and_goes_along_the_row_with_the_keyboard() {
 }
 
 #[test]
+fn undo_in_a_cell_being_typed_in_never_brings_another_cells_text() {
+    let mut h = doors();
+    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Comments", "Width"]}));
+    h.run();
+    let at = h.get_by_label("D-1").rect().center();
+    click_at(&mut h, at);
+    for letter in ["2", "0", "m", "i", "n"] {
+        types(&mut h, letter);
+    }
+    h.key_press(Key::Tab);
+    h.run();
+    for letter in ["o", "t", "h", "e", "r"] {
+        types(&mut h, letter);
+    }
+    for _ in 0..4 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        h.run();
+    }
+    h.key_press(Key::Enter);
+    h.run();
+    let marks = column_of(&h, 0);
+    let row = marks.iter().position(|m| m == "20min").expect("the mark typed");
+    let said = column_of(&h, 1)[row].clone();
+    assert!("other".starts_with(&said), "{said}");
+}
+
+#[test]
 fn a_length_typed_in_metres_is_the_types_and_the_window_says_how_many_it_reaches() {
     let mut h = doors();
     let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Width").center().x);
