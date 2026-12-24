@@ -1861,7 +1861,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3711
+#: crates/ui-egui/src/orbit.rs:3701
 msgid "Aligned to wall"
 msgstr ""
 
@@ -14274,7 +14274,7 @@ msgid "Home"
 msgstr "Accueil"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4411
+#: crates/ui-egui/src/orbit.rs:4401
 msgid "Home View"
 msgstr "Vue d'accueil"
 
@@ -21894,7 +21894,7 @@ msgstr "Sélectionner un cercle ou un arc, puis cliquer à l'emplacement de la c
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Sélectionner un coin, une arête ou une face du modèle à coter."
 
-#: crates/ui-egui/src/orbit.rs:4130
+#: crates/ui-egui/src/orbit.rs:4120
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -21902,7 +21902,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Sélectionner un mur courbe ou un arc."
 
-#: crates/ui-egui/src/orbit.rs:4044
+#: crates/ui-egui/src/orbit.rs:4034
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Sélectionner une face d'un mur, d'un sol, d'un plafond ou d'un toit où le placer."
 
@@ -34998,7 +34998,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3710
+#: crates/ui-egui/src/orbit.rs:3700
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -36032,7 +36032,7 @@ msgstr "Zoom arrière"
 #: crates/ui-egui/src/canvas.rs:4557
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4414
+#: crates/ui-egui/src/orbit.rs:4404
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -36490,7 +36490,7 @@ msgid "circle"
 msgstr "cercle"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:962
+#: crates/ui-egui/src/section.rs:960
 msgid "click a level line"
 msgstr ""
 
@@ -36510,11 +36510,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4243
+#: crates/ui-egui/src/orbit.rs:4233
 msgid "click on the floor's top"
 msgstr "cliquer sur le dessus du sol"
 
-#: crates/ui-egui/src/orbit.rs:4102
+#: crates/ui-egui/src/orbit.rs:4092
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -37325,9 +37325,9 @@ msgstr "cette machine"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4088
+#: crates/ui-egui/src/orbit.rs:4078
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:984
+#: crates/ui-egui/src/section.rs:982
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "cet outil fonctionne dans les vues en plan: en ouvrir une depuis le navigateur de projet"
 
@@ -38150,7 +38150,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:9603
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3776
+#: crates/ui-egui/src/orbit.rs:3766
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} de {} {}"

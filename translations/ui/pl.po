@@ -1861,7 +1861,7 @@ msgstr "Wyrównaj do wybranych poziomów"
 msgid "Aligned to Selected Views"
 msgstr "Wyrównaj do wybranych widoków"
 
-#: crates/ui-egui/src/orbit.rs:3711
+#: crates/ui-egui/src/orbit.rs:3701
 msgid "Aligned to wall"
 msgstr ""
 
@@ -14274,7 +14274,7 @@ msgid "Home"
 msgstr "Strona główna"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4411
+#: crates/ui-egui/src/orbit.rs:4401
 msgid "Home View"
 msgstr "Widok główny"
 
@@ -21894,7 +21894,7 @@ msgstr "Wskaż okrąg lub łuk, a następnie kliknij miejsce wymiaru."
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zwymiarować."
 
-#: crates/ui-egui/src/orbit.rs:4130
+#: crates/ui-egui/src/orbit.rs:4120
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 
@@ -21902,7 +21902,7 @@ msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 msgid "Pick a curved wall or an arc."
 msgstr "Wskaż zakrzywioną ścianę lub łuk."
 
-#: crates/ui-egui/src/orbit.rs:4044
+#: crates/ui-egui/src/orbit.rs:4034
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Wskaż powierzchnię ściany, podłogi, sufitu lub dachu, na której chcesz go umieścić."
 
@@ -34998,7 +34998,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3710
+#: crates/ui-egui/src/orbit.rs:3700
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -36032,7 +36032,7 @@ msgstr "Pomniejsz"
 #: crates/ui-egui/src/canvas.rs:4557
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4414
+#: crates/ui-egui/src/orbit.rs:4404
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -36490,7 +36490,7 @@ msgid "circle"
 msgstr "okrąg"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:962
+#: crates/ui-egui/src/section.rs:960
 msgid "click a level line"
 msgstr "kliknij linię poziomu"
 
@@ -36510,11 +36510,11 @@ msgstr "kliknij linię siatki ściany osłonowej"
 msgid "click on the curtain wall"
 msgstr "kliknij ścianę osłonową"
 
-#: crates/ui-egui/src/orbit.rs:4243
+#: crates/ui-egui/src/orbit.rs:4233
 msgid "click on the floor's top"
 msgstr "kliknij górną powierzchnię stropu"
 
-#: crates/ui-egui/src/orbit.rs:4102
+#: crates/ui-egui/src/orbit.rs:4092
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "kliknij płaszczyznę roboczą w miejscu, w którym widok nie jest do niej równoległy"
 
@@ -37325,9 +37325,9 @@ msgstr "ten komputer"
 msgid "this project has no level or reference plane to set"
 msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
-#: crates/ui-egui/src/orbit.rs:4088
+#: crates/ui-egui/src/orbit.rs:4078
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:984
+#: crates/ui-egui/src/section.rs:982
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "to narzędzie działa w widokach rzutu: otwórz taki widok z Przeglądarki projektu"
 
@@ -38150,7 +38150,7 @@ msgstr "{} z {} w górę, na poziomie {}"
 
 #: crates/ui-egui/src/canvas.rs:9603
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3776
+#: crates/ui-egui/src/orbit.rs:3766
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} z {} {}"
