@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 use crate::ids::{Elements, Guid, Id};
 use crate::model::Element;
 
+mod roofs;
+
+pub use roofs::RoofPrism;
+
 const SHIFT: u32 = 10;
 
 fn bucket(g: &Guid) -> u16 {
@@ -820,6 +824,9 @@ pub struct Derived {
     /// Stairs' meshes ([`crate::stairs::treads::shaped`]) by what they are made of, and how many bytes they are: shared by the
     /// model's copies, so a section drawn again, a snap over a stair and another stair's edit make none again.
     treads: Arc<Mutex<KeptTreads>>,
+    /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
+    /// after an edit works out only the roofs the edit changed.
+    roofs: Arc<Mutex<roofs::Kept>>,
 }
 
 /// Wall solids with reveals cut out of them, or none where the cut fails.
@@ -1933,6 +1940,7 @@ impl Clone for Derived {
             provider: Default::default(),
             grooved: Arc::clone(&self.grooved),
             treads: Arc::clone(&self.treads),
+            roofs: Arc::clone(&self.roofs),
         }
     }
 }
