@@ -86,6 +86,11 @@ pub struct Section {
 /// The section profile family type `p` gives a rail, or why it can't give one: the family the project's, a profile
 /// family, the type its, and its lines closing into outlines.
 pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
+    profile_section_seeded(m, p, None)
+}
+
+/// [`profile_section`], the family's parameter `seed` names set to its value.
+pub fn profile_section_seeded(m: &Model, p: &RailProfile, seed: Option<(&str, f64)>) -> Result<Section, String> {
     let f = m
         .families
         .get(&p.family)
@@ -99,7 +104,8 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
     }
     // Kept until the families change: a railing is made again at every edit near it and every snap over it.
     let regions = m
-        .profile_outline(&p.family, &p.type_name)
+        .derived
+        .profile_seeded(&m.families, &p.family, &p.type_name, seed)
         .unwrap_or_else(|| Ok(Default::default()))
         .map_err(|e| format!("profile `{}` type `{}` doesn't make an outline: {e}", p.family, p.type_name))?;
     let rings: Vec<&Vec<P2>> = regions.iter().map(|r| &r.outer).filter(|r| r.len() >= 3).collect();
@@ -117,7 +123,7 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
     let (width, depth) = (hi.0 - lo.0, hi.1 - lo.1);
     if !(width > 0.0 && depth > 0.0 && width.is_finite() && depth.is_finite() && width.max(depth) <= crate::model::MAX_COORD) {
         return Err(format!(
-            "profile `{}` type `{}` is {width} by {depth} mm; a rail's section has a width and a depth",
+            "profile `{}` type `{}` is {width} by {depth} mm; a section swept along a line has a width and a depth",
             p.family, p.type_name
         ));
     }
@@ -1601,20 +1607,24 @@ pub fn parts_near(m: &Model, rl: &Railing, p: P2, reach: f64) -> Vec<PartAt> {
     out
 }
 
-/// A prism's skin as triangles: its sides and its two ends, fanned.
-fn prism_tris(ring: &[P2], bottom: &Plane, top: &Plane) -> Vec<[P3; 3]> {
+/// A prism's skin as triangles, turned out: its sides and its two ends, by ears (fanned where its ring has none).
+pub(crate) fn prism_tris(ring: &[P2], bottom: &Plane, top: &Plane) -> Vec<[P3; 3]> {
     let lo: Vec<P3> = ring.iter().map(|q| [q.0, q.1, bottom.at(*q)]).collect();
     let hi: Vec<P3> = ring.iter().map(|q| [q.0, q.1, top.at(*q)]).collect();
     let n = ring.len();
+    let mut ears = crate::geom::triangulate(ring);
+    if ears.len() + 2 != n {
+        ears = (1..n.saturating_sub(1)).map(|k| [0, k, k + 1]).collect();
+    }
     let mut out = Vec::with_capacity(4 * n);
     for k in 0..n {
         let j = (k + 1) % n;
         out.push([lo[k], lo[j], hi[j]]);
         out.push([lo[k], hi[j], hi[k]]);
     }
-    for k in 1..n.saturating_sub(1) {
-        out.push([lo[0], lo[k], lo[k + 1]]);
-        out.push([hi[0], hi[k], hi[k + 1]]);
+    for [a, b, c] in ears {
+        out.push([lo[a], lo[c], lo[b]]);
+        out.push([hi[a], hi[b], hi[c]]);
     }
     out
 }

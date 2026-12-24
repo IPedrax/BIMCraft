@@ -2672,7 +2672,13 @@ pub static ALL: &[Command] = &[
          spiral's post at its centre; `material` for its structure; `tread_cover`, `riser_cover`, `cover_nosing` and `cover_side` for finishes laid \
          over it, of `cover_material`, a riser measured finish to finish; `numbers` true to number its treads in plan; `line_visible` and `line_hidden` the line styles its plan draws what shows and what is hidden in, Medium Lines and Hidden Lines when not given; `fill` a fill pattern for what shows; `construction` \"monolithic\", \"stringers\", \"carriage\" or \"treads\", what carries the treads \
          (none: read from the sizes it has); `landing_stringers` true to run a stringed stair's stringers round its landings too; \
-         `finish_profile` \"square\", \"rounded\", \"chamfered\" or \"bullnose\", the front edge of the tread finish; `arrow` \
+         `finish_profile` \"square\", \"rounded\", \"chamfered\" or \"bullnose\", the front edge of the tread finish; `left_stringer` and \
+         `right_stringer`, looking up the stair, \"closed\" (as they are), \"open\", cut under the treads, or \"none\" (a stair with `swap_stringers` true has them the other way round); on a side not closed \
+         the treads stand out `nosing_return`, their nosing returned round the end, and `nosing_cove` is a cove that size under the \
+         nosing, returned with it; `nosing_profile` and `cove_profile`, each {family, type} of a profile family (null: the shape the sizes give), \
+         draw them instead: the nosing's origin at the tread's top on the riser's finished face, its family's `Thickness` parameter set to the tread's, \
+         the cove's origin under the tread on that face, both drawn to the right; how far they reach sets `nosing` (`cover_nosing` over a cover), `nosing_return` where it is over 0 and \
+         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `arrow` \
          \"open\", \"filled\", \"hollow\", \"tick\" or \"none\", the head of the walk line in plan; `walk_start` \"none\", \"dot\" or \
          \"circle\", the mark at its foot; `cut_mark` \"zigzag\", \"double\", \"straight\" or \"wave\", the break mark; `walk_rounded` true to round the \
          walk line's corners at a landing); with none it is solid down to its level. \
@@ -8013,6 +8019,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("multistorey".into(), json!(st.multistorey));
             // Its location line and how far it stands from it, said when they are the usual ones too.
             extra.insert("line".into(), json!(st.line));
+            extra.insert("swap_stringers".into(), json!(st.swap_stringers));
             extra.insert("offset".into(), json!(st.offset));
             extra.insert("base_offset".into(), json!(st.base_offset));
             extra.insert("top_offset".into(), json!(st.top_offset));
@@ -8036,6 +8043,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("code_check".into(), json!(said));
             if !outside.is_empty() {
                 extra.insert("code_findings".into(), json!(outside));
+            }
+            if let Some(by) = stairs::crowded(m, st) {
+                extra.insert("flights_overlap".into(), json!(hundredth(by)));
+            }
+            let warnings = stair_warnings(m, st);
+            if !warnings.is_empty() {
+                extra.insert("warnings".into(), json!(warnings));
             }
             runs(&mut extra, &stairs::stair(m, st));
         }
@@ -25243,6 +25257,7 @@ fn stair(s: &mut Session, p: &Value) -> R {
             None => Default::default(),
         },
         offset: dim("offset", 0.0)?,
+        swap_stringers: flag(c, p, "swap_stringers")?,
         multistorey: flag(c, p, "multistorey")?,
         edges: match p.get("edges") {
             v if absent(v) => Vec::new(),
@@ -25264,9 +25279,26 @@ fn stair(s: &mut Session, p: &Value) -> R {
     }
     let (n, _, length) = m.flight(&st);
     let level = st.level;
+    let warnings = stair_warnings(&s.model, &st);
     let id = s.model_mut().insert(Element::Stair(st));
     let railings = sides(c, s, p, id, level)?;
-    Ok(json!({"id": id, "risers": n, "length": length, "railings": railings}))
+    let mut reply = json!({"id": id, "risers": n, "length": length, "railings": railings});
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
+}
+
+/// What to know of stair `st` as it is built, a line each: what of its type its treads don't have, and flights in each
+/// other's way.
+fn stair_warnings(m: &Model, st: &Stair) -> Vec<String> {
+    let crowded = stairs::crowded(m, st).map(|by| {
+        format!(
+            "two of its flights overlap by {}: move them apart, or make the stair narrower (`width`), so that neither is in the way of the other",
+            stairs::overlap_said(m, by)
+        )
+    });
+    stairs::treads::left_out(m, st).into_iter().chain(crowded).collect()
 }
 
 /// With `railings`, a railing of the default type down each side of stair or ramp `id`: their ids.
@@ -28749,6 +28781,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.types.gutter.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             m.types.fascia.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             m.types.downspout.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
+            m.types.stair.values_mut().flat_map(|t| t.materials_mut()).filter(|n| **n == name).for_each(|n| n.clone_from(&to));
             to
         }
         None => name,
@@ -30675,7 +30708,13 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
         }
-        // So do a railing type's rails, posts and balusters shaped by it.
+        // So do a stair type's nosing and cove.
+        for t in m.types.stair.values_mut() {
+            for p in [&mut t.nosing_profile, &mut t.cove_profile].into_iter().flatten().filter(|p| p.family == name) {
+                p.family.clone_from(&to);
+            }
+        }
+        // And a railing type's rails, posts and balusters shaped by it.
         for t in m.types.railing.values_mut() {
             let posts = t.posts.iter_mut().flat_map(|p| p.families_mut());
             for p in t.rails.iter_mut().filter_map(|r| r.profile.as_mut()).chain(posts).filter(|p| p.family == name) {
@@ -31972,7 +32011,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "stair" => {
             let old = m.types.stair.get(&name).cloned().unwrap_or_default();
             let part = |key: &str, was: f64| num(c, p, key).map(|v| v.unwrap_or(was));
-            let t = crate::model::StairType {
+            let drawn = |key: &str, was: Option<crate::model::RailProfile>| match p.get(key) {
+                None => Ok(was),
+                Some(Value::Null) => Ok(None),
+                Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|_| {
+                    bad(c, format!("`{key}` is a profile family and its type, {{family, type}}, or null for the shape its sizes give"))
+                }),
+            };
+            let mut t = crate::model::StairType {
                 waist: part("waist", old.waist)?,
                 tread_thickness: part("tread_thickness", old.tread_thickness)?,
                 riser_thickness: part("riser_thickness", old.riser_thickness)?,
@@ -32045,6 +32091,22 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         .map_err(|_| bad(c, "`finish_profile` is \"square\", \"rounded\", \"chamfered\" or \"bullnose\""))?,
                     None => old.finish_profile,
                 },
+                left_stringer: match p.get("left_stringer") {
+                    None | Some(Value::Null) => old.left_stringer,
+                    Some(v) => serde_json::from_value(v.clone())
+                        .map_err(|_| bad(c, "`left_stringer` is \"closed\", \"open\" (cut under the treads) or \"none\""))?,
+                },
+                right_stringer: match p.get("right_stringer") {
+                    None | Some(Value::Null) => old.right_stringer,
+                    Some(v) => serde_json::from_value(v.clone())
+                        .map_err(|_| bad(c, "`right_stringer` is \"closed\", \"open\" (cut under the treads) or \"none\""))?,
+                },
+                nosing_return: part("nosing_return", old.nosing_return)?,
+                nosing_cove: part("nosing_cove", old.nosing_cove)?,
+                nosing_profile: drawn("nosing_profile", old.nosing_profile)?,
+                nosing_material: string(c, p, "nosing_material")?.unwrap_or(old.nosing_material),
+                cove_profile: drawn("cove_profile", old.cove_profile)?,
+                cove_material: string(c, p, "cove_material")?.unwrap_or(old.cove_material),
                 arrow: match p.get("arrow") {
                     v if absent(v) => old.arrow,
                     Some(v) => serde_json::from_value(v.clone())
@@ -32069,6 +32131,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => old.cut_mark,
                 },
             };
+            crate::stairs::trim::sized(m, &mut t);
             m.types.stair.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -33703,6 +33766,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // And stands to the other side of its line.
             if mo.mirror {
                 st.landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
+                st.swap_stringers = !st.swap_stringers;
                 st.offset = -st.offset + 0.0;
                 st.line = match st.line {
                     crate::model::StairLine::Left => crate::model::StairLine::Right,

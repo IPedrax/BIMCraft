@@ -1049,7 +1049,7 @@ fn cells_of(b: [f64; 4]) -> Option<[i64; 4]> {
 /// The corners of stair `st`'s parts as section or elevation `v` sees them, along its line from its start and up, within
 /// `window` of `p`, and their edges: what a spot elevation or a detail line drawn over a stair snaps to.
 fn section_stair(s: &mut Scene, m: &Model, v: &crate::model::Section, st: &crate::model::Stair, p: P2, window: f64, of: Option<Id>) {
-    let Some(parts) = crate::stairs::parts(m, st) else { return };
+    let Some(solids) = crate::stairs::solids(m, st) else { return };
     let u = (v.end - v.start).unit();
     let look = v.looking();
     let seen = |q: P2| {
@@ -1063,12 +1063,28 @@ fn section_stair(s: &mut Scene, m: &Model, v: &crate::model::Section, st: &crate
         s.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of)]);
         s.lines.push((a, b, of));
     };
-    for (ring, bottom, top) in parts {
-        for (a, b) in geom::ring_edges(&ring) {
+    for solid in solids.iter().filter(|s| s.kind != crate::stairs::PartKind::Finishes) {
+        let (ring, bottom, top) = match &solid.shape {
+            crate::stairs::Shape::Prism(ring, bottom, top) => (ring, bottom, top),
+            // A stringer cut to the steps, a nosing: its own edges, not those of the plain solid it stands in.
+            mesh => {
+                for [a, b] in mesh.creases() {
+                    let (p, q) = (P2(a[0], a[1]), P2(b[0], b[1]));
+                    if seen(p) || seen(q) {
+                        let (a2, b2) = (to_view(p, a[2]), to_view(q, b[2]));
+                        if near(a2, b2) && a2.dist(b2) > TOL {
+                            edge(s, a2, b2);
+                        }
+                    }
+                }
+                continue;
+            }
+        };
+        for (a, b) in geom::ring_edges(ring) {
             if !seen(a) && !seen(b) {
                 continue;
             }
-            for plane in [&bottom, &top] {
+            for plane in [bottom, top] {
                 let (a2, b2) = (to_view(a, plane.at(a)), to_view(b, plane.at(b)));
                 if near(a2, b2) && a2.dist(b2) > TOL {
                     edge(s, a2, b2);

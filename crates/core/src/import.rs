@@ -4675,9 +4675,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 {
                     // Of materials the project has; else of none.
                     let mut t = t;
-                    for name in [&mut t.material, &mut t.cover_material] {
+                    for name in t.materials_mut() {
                         if !m.materials.contains_key(name.as_str()) {
                             name.clear();
+                        }
+                    }
+                    // Its nosing and cove drawn by profiles the project has; else by the sizes they gave.
+                    for p in [&mut t.nosing_profile, &mut t.cove_profile] {
+                        if p.as_ref().is_some_and(|p| m.families.get(&p.family).is_none_or(|f| !f.types.contains_key(&p.type_name))) {
+                            *p = None;
                         }
                     }
                     // A type that breaks a rule stays out, and its stair comes in of none: the check would refuse the whole
@@ -4754,6 +4760,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             landings,
             line: Default::default(),
             offset: 0.0,
+            swap_stringers: false,
             spiral: None,
             sketch: Vec::new(),
             path: Vec::new(),

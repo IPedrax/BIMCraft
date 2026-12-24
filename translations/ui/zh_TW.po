@@ -41310,6 +41310,49 @@ msgstr ""
 msgid "Start newel"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:862
+#: crates/ui-egui/src/stairtype.rs:332
+msgid "Cove Under Nosing"
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:162
+msgid "Flights overlap by {}"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:366
+msgid "How far each tread stands out past an open side, its nosing carried round that end. 0 for flush."
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:333
+msgid "How high and deep the cove under the nosing is, against the riser. It is returned with the nosing. 0 for none."
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:336
+msgid "Left Side"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:339
+msgid "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3881
+msgid "Move the flights apart, or make the stair narrower"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:337
+msgid "Right Side"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:592
+#: crates/ui-rune/src/props/table.rs:338
+msgid "Swap Stringer Sides"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:861
+#: crates/ui-egui/src/stairtype.rs:365
+msgid "Tread Return"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"

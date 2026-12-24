@@ -341,6 +341,7 @@ pub fn rows(category: &str) -> &'static [Def] {
             ),
             ("Constraints", "offset", msg!("Location Line Offset"), Length),
             ("Constraints", "multistorey", msg!("Multistorey"), Flag),
+            ("Construction", "swap_stringers", msg!("Swap Stringer Sides"), Flag),
             ("Dimensions", "lock_going", msg!("Lock Tread Depth"), Flag),
             ("Dimensions", "width", msg!("Actual Run Width"), Length),
             ("Dimensions", "spiral.radius", msg!("Spiral Radius"), LengthIf),

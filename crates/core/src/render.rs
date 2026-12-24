@@ -4747,6 +4747,11 @@ fn section_base_cancellable(
             ground_layers(&mut d, m, t, rings, v.start + u.perp() * 0.013, u);
             continue;
         }
+        if let Some(Element::Stair(st)) = m.elements.get(owner) {
+            d.owner = Some(owner);
+            stair_pieces(&mut d, m, st, &look, (v.start + u * first, u, last - first), first);
+            continue;
+        }
         let layers = match m.elements.get(owner) {
             Some(Element::Floor(f)) => m.floor_layers_at(f, look.phase()),
             Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
@@ -8591,6 +8596,55 @@ fn leaning_layers(
     }
 }
 
+/// What a section cuts of stair `st` along unit `u` from `p`, `len` long, drawn `first` along it, told apart: its structure,
+/// its finishes, its nosings and its coves, each group of a material its material's cut pattern, with a thin line round it. A
+/// stair all of one material and one group stays as it is cut.
+fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len): (P2, P2, f64), first: f64) {
+    let (Some(owner), Some(t)) = (d.owner, m.types.stair.get(&st.type_name)) else { return };
+    type Group = ((String, stairs::Role), Vec<Vec<P2>>);
+    let mut groups: Vec<Group> = Vec::new();
+    for solid in stairs::solids(m, st).unwrap_or_default() {
+        // An edge shaped on its own tread is that board's: only one of a profile or a material is a piece on it.
+        let own = t.nosing_profile.is_some() || !t.nosing_material.is_empty();
+        let role = if solid.role == stairs::Role::Nosing && !own { stairs::Role::Body } else { solid.role };
+        let key = (solid.material(t).to_string(), role);
+        let solid = view3d::Solid::of_stair(owner, &solid);
+        if !solid.seen_in(look) {
+            continue;
+        }
+        let rings: Vec<Vec<P2>> =
+            solid.section_cuts(p, u, len).into_iter().map(|r| r.into_iter().map(|q| P2(q.0 + first, q.1)).collect()).collect();
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            _ if rings.is_empty() => {}
+            Some((_, all)) => all.extend(rings),
+            None => groups.push((key, rings)),
+        }
+    }
+    if groups.len() < 2 {
+        return;
+    }
+    for ((material, role), rings) in &groups {
+        let structure = *role == stairs::Role::Body && *material == t.material;
+        let function = if structure { Function::Structure } else { Function::Finish };
+        let layer = Layer { function, material: material.clone(), ..Default::default() };
+        for ring in rings {
+            let (lo, hi) = ring.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
+                (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+            });
+            let room = (hi.0 - lo.0).min(hi.1 - lo.1) * d.view.scale;
+            cut_layer(d, m, &layer, ring, P2(1.0, 0.0), room);
+        }
+    }
+    d.part(Part::Pattern);
+    for (_, rings) in groups.into_iter().filter(|((material, role), _)| *role != stairs::Role::Body || *material != t.material) {
+        let pieces: Vec<(Id, Vec<P2>)> = rings.into_iter().map(|r| (owner, r)).collect();
+        for run in union_edges(&pieces, 1.0, None, &|_| true).into_iter().flat_map(|(_, runs)| runs) {
+            d.line(&run, Pen::PROJECTION, INK, false);
+        }
+    }
+    d.part(Part::Cut);
+}
+
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.
@@ -10096,8 +10150,18 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
     // inside each side.
     let nosing = kind.map_or(0.0, stairs::reach);
     let stringer = kind.and_then(|t| t.side_stringers()).map_or(0.0, |(w, _)| w);
+    // Where its treads run out over a side, that side's edge is theirs, and no stringer shows there.
+    let sides = kind.filter(|t| stairs::treads::made(t, st)).map(|t| (t, stairs::treads::sides(t, st)));
     for run in &l.runs {
         let half = run.width / 2.0;
+        // Each side's outer edge and, where a closed stringer runs, its inner one: the left's, then the right's.
+        let closed = (half, (stringer > 0.0 && stringer < half).then_some(half - stringer));
+        let [left, right] = sides.map_or([closed; 2], |(t, s)| {
+            stairs::treads::edges(t, s, run.width)
+                .map(|e| if matches!(e.stringer, Some((.., false))) { closed } else { (half + e.out, None) })
+        });
+        let outer = [-right.0, left.0];
+        let inner = [right.1.map(|y| -y), left.1];
         let at = |along: f64, across: f64| run.start + run.u * along + run.u.perp() * across;
         let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
         // How deep its treads are: a flight drawn along a path has its own.
@@ -10117,20 +10181,23 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
         for k in 0..run.risers {
             let k = f64::from(k);
             let edge = if k > 0.0 { (k * tread - nosing).max(0.0) } else { 0.0 };
-            line(d, at(edge, -half + stringer), at(edge, half - stringer), run.z.0 + k * each > cut + 1e-6, P::Runs);
+            let (from, to) = if sides.is_some() {
+                (inner[0].unwrap_or(outer[0]), inner[1].unwrap_or(outer[1]))
+            } else {
+                (-half + stringer, half - stringer)
+            };
+            line(d, at(edge, from), at(edge, to), run.z.0 + k * each > cut + 1e-6, P::Runs);
         }
-        if stringer > 0.0 && stringer < half {
-            for side in [-half + stringer, half - stringer] {
-                if split > 0.0 {
-                    line(d, at(0.0, side), at(split, side), false, P::Supports);
-                }
-                if split < run.length {
-                    line(d, at(split, side), at(run.length, side), true, P::Supports);
-                }
+        for side in inner.into_iter().flatten() {
+            if split > 0.0 {
+                line(d, at(0.0, side), at(split, side), false, P::Supports);
+            }
+            if split < run.length {
+                line(d, at(split, side), at(run.length, side), true, P::Supports);
             }
         }
-        for side in [-half, half] {
-            let part = if stringer > 0.0 { P::Supports } else { P::Runs };
+        for (side, inner) in outer.into_iter().zip(inner) {
+            let part = if inner.is_some() || (sides.is_none() && stringer > 0.0) { P::Supports } else { P::Runs };
             if split > 0.0 {
                 line(d, at(0.0, side), at(split, side), false, part);
             }
