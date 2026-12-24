@@ -123,6 +123,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => &c.type_name,
         Element::Door(o) | Element::Window(o) => &o.type_name,
         Element::Room(r) => &r.type_name,
+        Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
     };

@@ -1310,6 +1310,7 @@ fn sizes_of(m: &Model, e: &Element) -> Vec<String> {
 fn element_name(e: &Element) -> String {
     match e {
         Element::Room(r) => format!("{} {}", r.number, r.name).trim().to_string(),
+        Element::UnplacedRoom(r) => format!("{} {}", r.number, r.name).trim().to_string(),
         _ => e.params().and_then(|p| p.get("Mark")).and_then(Value::as_str).unwrap_or_default().to_string(),
     }
 }

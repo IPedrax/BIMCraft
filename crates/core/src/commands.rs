@@ -36,6 +36,7 @@ use crate::model::{
 use crate::paint;
 use crate::phasing;
 use crate::rebar;
+use crate::rooms::unplaced;
 use crate::sketch::{self, SketchLine};
 use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
@@ -993,7 +994,7 @@ pub static ALL: &[Command] = &[
         "room",
         ui_msg!("Room"),
         &["RM"],
-        "{point: [x,y], level?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
+        "{point: [x,y], level?, place?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
          room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
          height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
          keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
@@ -1003,10 +1004,28 @@ pub static ALL: &[Command] = &[
          times that height. \
          `frozen` (a yes or no; also `modify {id, frozen}`) keeps the boundary the room has now: it keeps its size whatever \
          the walls do, and the walls are never searched for it again, which saves time in a project of many rooms. Unfrozen, \
-         it follows the walls again. Only an enclosed room can be frozen",
+         it follows the walls again. Only an enclosed room can be frozen. `place` puts a room not placed yet there \
+         (`room_add`; its id, GUID or number), the same element with its name, number, type and values",
         room,
     )
     .menu("Architecture > Room"),
+    edit(
+        "room_add",
+        ui_msg!("Add Unplaced Rooms"),
+        &[],
+        "{rooms: [{number?, name?, type?, params?}, …]} rooms of the building's programme, not placed yet: a room schedule lists them \
+         (Placed says no; no level, no area) and they are drawn nowhere, until `room {point, level?, place}` puts one between walls. \
+         A number not given is the next free one. Up to 2000 at once",
+        unplaced::add,
+    ),
+    edit(
+        "room_unplace",
+        ui_msg!("Unplace Room"),
+        &[],
+        "{ids | id, keep_finishes?} rooms taken off their plans and kept in the project, not placed: their number, name, type and \
+         values stay, their tags go, and the floor and ceiling made for them go too unless `keep_finishes`",
+        unplaced::unplace,
+    ),
     edit(
         "property_line",
         ui_msg!("Property Line"),
@@ -6368,10 +6387,7 @@ pub(crate) fn next_mark(m: &Model, door: bool) -> String {
 
 /// The next free room number.
 pub(crate) fn next_room_number(m: &Model) -> String {
-    next_number(m.elements.values().filter_map(|e| match e {
-        Element::Room(r) => Some(r.number.as_str()),
-        _ => None,
-    }))
+    next_number(m.elements.values().filter_map(unplaced::number))
 }
 
 pub(crate) fn next_number<'a>(taken: impl Iterator<Item = &'a str>) -> String {
@@ -7294,6 +7310,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         | Element::Schedule(_)
         | Element::View3D(_)
         | Element::PlanView(_)
+        | Element::UnplacedRoom(_)
         | Element::ProjectInfo(_) => {}
     }
     // What a member comes to in concrete and in formwork, where it has them (`quantities`).
@@ -18546,16 +18563,23 @@ fn room(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let point = point_req(c, p, "point")?;
     let level = level_param(c, m, p, "level")?;
+    let place = unplaced::named(c, m, p)?;
+    if place.is_some()
+        && let Some(k) = ["name", "number", "type"].into_iter().find(|k| !absent(p.get(*k)))
+    {
+        return Err(bad(c, format!("the room to place has its own `{k}`: change it with `modify`")));
+    }
     let name = string(c, p, "name")?.unwrap_or_else(|| m.language.word("Room").into());
     let number = match string(c, p, "number")? {
         Some(n) => n,
-        None => next_number(m.elements.values().filter_map(|e| match e {
-            Element::Room(r) => Some(r.number.as_str()),
-            _ => None,
-        })),
+        None => next_room_number(m),
     };
-    let mut r = Room::new(level, point, name, number.clone());
+    let mut r = Room::new(level, point, name, number);
     r.type_name = type_param(c, p, m, "room")?;
+    if let Some(id) = place {
+        r = unplaced::placing(m, id, r).map_err(|e| bad(c, e))?;
+    }
+    let number = r.number.clone();
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
         return Err(bad(c, format!("there is no room type `{}` (there are: {}); `type` makes one", r.type_name, names.join(", "))));
@@ -18606,7 +18630,17 @@ fn room(s: &mut Session, p: &Value) -> R {
             )),
         ),
     };
-    let id = s.model_mut().insert(Element::Room(r));
+    let m = s.model_mut();
+    let id = match place {
+        // The same element, now with a place.
+        Some(id) => {
+            if let Some(e) = m.elements.get_mut(id) {
+                *e = Element::Room(r);
+            }
+            id
+        }
+        None => m.insert(Element::Room(r)),
+    };
     let mut out = json!({"id": id, "number": number, "area_m2": area});
     if let Some(w) = warning {
         out["warning"] = json!(w);
@@ -28820,6 +28854,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             v.region = [v.region[0] + o, v.region[1] + o];
             v.mark = v.mark.map(|m| m + o);
         }
+        Element::UnplacedRoom(_) => return Err(bad(c, format!("room {id} isn't placed yet: `room` with `place` puts it on a plan"))),
         Element::ProjectInfo(_) => {
             return Err(bad(c, format!("{id} is the project's information, which has no place in plan; a project has one")));
         }
@@ -29956,10 +29991,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             Element::Section(v) => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
             Element::Room(r) => {
-                r.number = next_number(m.elements.values().filter_map(|e| match e {
-                    Element::Room(r) => Some(r.number.as_str()),
-                    _ => None,
-                }))
+                r.number = next_room_number(m);
             }
             Element::Railing(r) => {
                 r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h));
