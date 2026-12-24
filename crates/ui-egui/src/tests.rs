@@ -3046,13 +3046,13 @@ fn the_camera_tool_makes_a_perspective_3d_view_from_an_eye_and_a_target() {
     topmost(&mut h, "Level 1");
     click(&mut h, P2(-1000.0, 3000.0));
     assert_eq!(h.state().selection, vec![made[0]], "its mark is picked on the plan");
-    // Dragging the mark on the plan moves the camera as a whole, each point keeping its height.
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    // Dragging the line between eye and target moves the camera as a whole, each point keeping its height.
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(60.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, made[0], "camera");
     assert_eq!(dragged["eye"][2], json!(1600.0), "its height stays");
-    assert_ne!(dragged["eye"], json!([-1000.0, 3000.0, 1600.0]), "the mark drags the camera with it");
+    assert_ne!(dragged["eye"], json!([-1000.0, 3000.0, 1600.0]), "the line drags the camera with it");
     assert_eq!(h.state().selection, vec![made[0]], "the camera stays selected");
     let items: Vec<_> = h.state().context_items().into_iter().flatten().collect();
     assert!(items.iter().any(|i| i.action == Action::OpenView && i.enabled), "the menu offers Open Camera View");
@@ -3158,12 +3158,12 @@ fn a_camera_view_follows_its_mark_dragged_on_the_plan() {
     assert_eq!(h.state().active_3d(), Some(id), "the camera view is still the one the 3D tab holds");
     click(&mut h, P2(-1000.0, 3000.0));
     assert_eq!(h.state().selection, vec![id]);
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(80.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, id, "camera");
     let old = [-1000.0, 3000.0, 1600.0];
-    assert!(!same_point(eye_of(&dragged), old), "the mark moves the camera");
+    assert!(!same_point(eye_of(&dragged), old), "the line moves the camera");
     // Back in the 3D tab: it stands where the camera now is, and the old position it showed isn't written back over the drag.
     topmost(&mut h, "Camera 1");
     h.run();
@@ -3190,12 +3190,12 @@ fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
     click(&mut h, P2(-1000.0, 3000.0));
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(80.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, id, "camera");
     let old = [-1000.0, 3000.0, 1600.0];
-    assert!(!same_point(eye_of(&dragged), old), "the mark moves the camera");
+    assert!(!same_point(eye_of(&dragged), old), "the line moves the camera");
     // The window of its own follows at once, and writes nothing of its own back over the drag.
     h.run();
     h.run();

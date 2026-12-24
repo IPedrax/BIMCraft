@@ -12,7 +12,7 @@ use bimcraft_core::dims::Prefer;
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
     Annotation, Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line,
-    MAX_COORD, Mass, Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
+    MAX_COORD, Mass, Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, ViewCamera, Wall,
 };
 use bimcraft_core::project_geometry::{self, Candidate};
 use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
@@ -188,6 +188,17 @@ struct Camera {
 
 mod dimension_drag;
 
+/// A drag of one selected camera's mark: a node grip or the line between eye and target. `base` is the snapped press
+/// point of a line drag; `to` is the last valid camera the drag would leave.
+#[derive(Clone, Copy, Debug)]
+struct CameraDrag {
+    id: Id,
+    part: render::CameraPart,
+    from: ViewCamera,
+    base: P2,
+    to: ViewCamera,
+}
+
 /// A drag with the primary button.
 #[derive(Clone, Copy, Debug)]
 enum Drag {
@@ -197,6 +208,8 @@ enum Drag {
     Witness { id: Id, key: Id, reference: Reference },
     /// A selection box, from the pixel first pressed.
     Box((f32, f32)),
+    /// Dragging a camera's eye grip, target grip or connecting line in plan.
+    Camera(CameraDrag),
 }
 
 /// Edit Dimension References: the dimension being edited, its references as they are being picked, and where its line goes.
@@ -898,6 +911,33 @@ impl Canvas {
         self.cursor.is_some() || self.over_view
     }
 
+    /// Cancels an unfinished camera drag without running a command, and drops the press so its release is no click.
+    pub(crate) fn cancel_camera_drag(&mut self) -> bool {
+        if matches!(self.drag, Some(Drag::Camera(_))) {
+            self.drag = None;
+            self.press = None;
+            self.prior = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Whether a camera drag is in hand this frame.
+    #[cfg(test)]
+    pub(crate) fn dragging_camera(&self) -> bool {
+        matches!(self.drag, Some(Drag::Camera(_)))
+    }
+
+    /// The camera a camera drag previews now, if one is dragged.
+    #[cfg(test)]
+    pub(crate) fn camera_drag_preview(&self) -> Option<ViewCamera> {
+        match self.drag {
+            Some(Drag::Camera(drag)) => Some(drag.to),
+            _ => None,
+        }
+    }
+
     /// The model point the selection was taken by, while it is being dragged to move it.
     pub(crate) fn moving_from(&self) -> Option<P2> {
         match self.drag {
@@ -1519,6 +1559,89 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
         let o = d.place.pos(d.view.px(inst.placement.at));
         p.line_segment([o - vec2(6.0, 0.0), o + vec2(6.0, 0.0)], Stroke::new(1.5, colour));
         p.line_segment([o - vec2(0.0, 6.0), o + vec2(0.0, 6.0)], Stroke::new(1.5, colour));
+    }
+}
+
+/// The camera view selected alone, with Modify, standing visibly on the plan of `key`: its id and camera.
+fn camera_gripped_view(
+    m: &Model,
+    selection: &[Id],
+    tool: &Tool,
+    outline_pending: bool,
+    sketching: bool,
+    ceiling: bool,
+    key: Id,
+) -> Option<(Id, ViewCamera)> {
+    if outline_pending || sketching || ceiling || *tool != Tool::Modify {
+        return None;
+    }
+    let [id] = selection else { return None };
+    let Some(Element::View3D(v)) = m.elements.get(*id) else { return None };
+    let cam = v.camera?;
+    let plan = m.plan_level(key).unwrap_or(key);
+    if m.camera_level(cam.eye[2]) != Some(plan) || !bimcraft_core::graphics::Look::of(m, key).shows(*id) {
+        return None;
+    }
+    Some((*id, cam))
+}
+
+/// Whether a camera candidate is one the model's camera check accepts: finite coordinates in range, eye and target apart.
+fn camera_valid(c: &ViewCamera) -> bool {
+    let ok = |p: [f64; 3]| p.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD);
+    if !ok(c.eye) || !ok(c.target) {
+        return false;
+    }
+    let d2: f64 = (0..3).map(|k| (c.eye[k] - c.target[k]).powi(2)).sum();
+    d2.sqrt() > TOL
+}
+
+/// A camera's symbol as `render::camera_mark` draws it, for the window's drag preview: body, lens, dashed line to the
+/// target and its name behind the eye.
+#[allow(clippy::too_many_arguments)]
+fn draw_camera_mark(p: &Painter, origin: Pos2, v: &View, name: &str, cam: &ViewCamera, ink: Color32, fill: Color32, line: Color32) {
+    let at = |q: P2| pos(origin, v.px(q));
+    let a = at(P2(cam.eye[0], cam.eye[1]));
+    let b = at(P2(cam.target[0], cam.target[1]));
+    if !a.x.is_finite() || !a.y.is_finite() || !b.x.is_finite() || !b.y.is_finite() {
+        return;
+    }
+    p.extend(Shape::dashed_line(&[a, b], Stroke::new(1.5, line), 8.0, 4.0));
+    let len = (b - a).length();
+    let u = if len > 1e-3 { (b - a) / len } else { vec2(1.0, 0.0) };
+    let n = vec2(-u.y, u.x);
+    let c = a - u * 7.0;
+    let body = vec![c - u * 8.0 + n * 9.0, c + u * 8.0 + n * 9.0, c + u * 8.0 - n * 9.0, c - u * 8.0 - n * 9.0];
+    p.add(Shape::convex_polygon(body, fill, Stroke::new(1.0, ink)));
+    let lens = c + u * 11.0;
+    p.circle_filled(lens, 3.5, ink);
+    let font = FontId::proportional(10.0);
+    let w = p.layout_no_wrap(name.to_owned(), font.clone(), ink).size().x;
+    let name_at = a - u * (14.0 + w / 2.0);
+    p.text(name_at, Align2::CENTER_CENTER, name, font, ink);
+}
+
+/// A camera's eye grip (a square) and target grip (a circle), each centred exactly on its point, filled with the paper
+/// colour and outlined in the accent; a hovered or held grip is filled with the accent or hover ink.
+#[allow(clippy::too_many_arguments)]
+fn draw_camera_grips(
+    p: &Painter,
+    eye: Pos2,
+    target: Pos2,
+    fill: Color32,
+    accent: Color32,
+    hover_ink: Color32,
+    hover: Option<render::CameraPart>,
+    held: Option<render::CameraPart>,
+) {
+    if eye.x.is_finite() && eye.y.is_finite() {
+        let live = hover == Some(render::CameraPart::Eye) || held == Some(render::CameraPart::Eye);
+        let r = Rect::from_center_size(eye, vec2(9.0, 9.0));
+        p.rect_filled(r, 1.0, if live { hover_ink } else { fill });
+        p.rect_stroke(r, 1.0, Stroke::new(1.5, accent), StrokeKind::Middle);
+    }
+    if target.x.is_finite() && target.y.is_finite() {
+        let live = hover == Some(render::CameraPart::Target) || held == Some(render::CameraPart::Target);
+        p.circle(target, 4.5, if live { hover_ink } else { fill }, Stroke::new(1.5, accent));
     }
 }
 
@@ -3981,6 +4104,21 @@ impl BimApp {
             _ => None,
         }
         .filter(|_| self.roof_edge_edit.is_none());
+        // A selected camera's grips and line are over the plan: hovered, they keep the camera under the pointer.
+        let camera_hover = match (self.tool == Tool::Modify && !self.outline_pending, local) {
+            (true, Some(q)) => camera_gripped_view(
+                &model,
+                &self.selection,
+                &self.tool,
+                self.outline_pending,
+                self.sketch.is_some(),
+                matches!(self.sheet, Sheet::Ceiling(_)),
+                key,
+            )
+            .and_then(|(id, _)| render::camera_part_at(&model, key, &view, q).filter(|(hit, _)| *hit == id).map(|(hit, _)| hit)),
+            _ => None,
+        };
+        let hovered = camera_hover.or(hovered);
         // Pick Walls' chain lights as Tab's chain does.
         let chain_members = match self.sketch.as_ref().filter(|sk| tool == Tool::SketchPick && !sk.pick_chain.is_empty()) {
             Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
@@ -4019,6 +4157,7 @@ impl BimApp {
         self.image_grip_drag(ui, &response, rect, &view);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         self.array_grip_drag(ui, &response, rect, &view);
+        self.camera_grip_drag(ui, &response, rect, &view, level, key);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
@@ -4027,6 +4166,7 @@ impl BimApp {
         let picking = self.underlay_edit.is_some();
         if response.drag_started_by(PointerButton::Primary)
             && self.tool == Tool::Modify
+            && self.canvas.drag.is_none()
             && self.canvas.framing_grip.is_none()
             && self.roof_edge_edit.is_none()
             && (!sketching || outline_walls)
@@ -4049,23 +4189,31 @@ impl BimApp {
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
             self.canvas.prior = None;
-            self.canvas.drag = Some(if outline_walls || self.ac.marquee {
-                Drag::Box(o)
+            if outline_walls || self.ac.marquee {
+                self.canvas.drag = Some(Drag::Box(o));
             } else if let Some((id, dim)) = self.witness_dimension(&model, key)
                 && let Some((_, reference)) =
                     dimension_drag::witness_grips(&model, dim).find(|(p, _)| pos(rect.min, view.px(*p)).distance(pos(rect.min, o)) <= 6.0)
             {
-                Drag::Witness { id, key, reference }
+                self.canvas.drag = Some(Drag::Witness { id, key, reference });
             } else {
-                match d.pick(o, PICK) {
-                    Some(id) => {
-                        self.grab(id);
-                        let base = self.snap_point(&model, level, &view, o, &[], false);
-                        Drag::Move { base }
-                    }
-                    None => Drag::Box(o),
+                // A camera's mark is never moved as a whole by a drag from its body, name or line: grips move one point
+                // or the line (handled before this), and a press on any other camera mark starts no move or box.
+                let on_camera_mark = render::camera_at(&model, key, &view, o).is_some()
+                    || d.pick(o, PICK).is_some_and(|id| matches!(model.elements.get(id), Some(Element::View3D(v)) if v.camera.is_some()))
+                    || render::camera_part_at(&model, key, &view, o)
+                        .is_some_and(|(id, part)| part == render::CameraPart::Line || self.selection.as_slice() == [id]);
+                if !on_camera_mark {
+                    self.canvas.drag = Some(match d.pick(o, PICK) {
+                        Some(id) => {
+                            self.grab(id);
+                            let base = self.snap_point(&model, level, &view, o, &[], false);
+                            Drag::Move { base }
+                        }
+                        None => Drag::Box(o),
+                    });
                 }
-            });
+            }
         }
         // A box egui drags no more, its view left with the button down, is no box when the view comes back.
         if matches!(self.canvas.drag, Some(Drag::Box(_))) && !response.dragged() && !response.drag_stopped() {
@@ -4143,6 +4291,8 @@ impl BimApp {
                         let found = picks(&d.in_box(from, q, q.0 < from.0), true);
                         self.pick_up(found, click_modifiers(ui))
                     }
+                    // A camera drag commits in `camera_grip_drag`, before this block.
+                    Drag::Camera(_) => {}
                 }
             }
         }
@@ -4707,6 +4857,7 @@ impl BimApp {
             }
         }
         self.grip_overlay(ui, &model, &view, rect, level, &d, d.place);
+        self.camera_grip_overlay(ui, &model, &view, rect, level, key, &d, d.place);
         self.adaptive_overlay(ui, rect, &view);
         self.view_extent_overlay(ui, &model, &view, rect);
         self.stair_grip_overlay(ui, &model, &view, rect, level);
@@ -4748,12 +4899,30 @@ impl BimApp {
         }
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
-        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        // A right click on Tab's chain takes it before the menu opens, as a click does; on a camera's mark it picks that
+        // camera for its menu.
         if response.secondary_clicked() {
             let chain = self.canvas.chain_members();
             if !chain.is_empty() {
                 self.pick_up(chain, Modifiers::NONE);
                 self.canvas.chain_clear();
+            }
+            if self.tool == Tool::Modify
+                && let Some(q) = local
+            {
+                let on_camera = |id: Id| matches!(model.elements.get(id), Some(Element::View3D(v)) if v.camera.is_some());
+                let hit = render::camera_at(&model, key, &view, q)
+                    .map(|(id, _)| id)
+                    .or_else(|| d.pick(q, PICK).filter(|id| on_camera(*id)))
+                    .or_else(|| {
+                        render::camera_part_at(&model, key, &view, q)
+                            .filter(|(id, part)| *part == render::CameraPart::Line || self.selection.as_slice() == [*id])
+                            .map(|(id, _)| id)
+                    });
+                if let Some(id) = hit {
+                    self.selection = vec![id];
+                    self.raise_context();
+                }
             }
         }
         self.context_menu(&response);
@@ -7393,6 +7562,217 @@ impl BimApp {
             }
         }
         Some(p)
+    }
+
+    /// The camera view selected alone, with Modify, standing visibly on the plan of `key`: its id and camera.
+    fn camera_gripped(&self, key: Id) -> Option<(Id, ViewCamera)> {
+        camera_gripped_view(
+            &self.session.model,
+            &self.selection,
+            &self.tool,
+            self.outline_pending,
+            self.sketch.is_some(),
+            matches!(self.sheet, Sheet::Ceiling(_)),
+            key,
+        )
+    }
+
+    /// The snapped candidate of camera drag `drag` at canvas pixel `q`, with its snap and alignment guides; none when
+    /// the candidate would fail the model's camera check.
+    fn camera_drag_at(
+        &self,
+        m: &Model,
+        level: Id,
+        v: &View,
+        drag: &CameraDrag,
+        q: (f32, f32),
+        shift: bool,
+    ) -> (Found, Vec<AlignmentResult>, Option<ViewCamera>) {
+        let from = match drag.part {
+            render::CameraPart::Eye => vec![P2(drag.from.target[0], drag.from.target[1])],
+            render::CameraPart::Target => vec![P2(drag.from.eye[0], drag.from.eye[1])],
+            render::CameraPart::Line => vec![drag.base],
+        };
+        let found = self.snap_without(m, level, v, q, &from, shift, &[drag.id]);
+        let alignments = self.alignments_for(m, level, v, &found, &from, GuideAt { at: v.mm(q), square: shift });
+        let at = Self::on_guide(found, &alignments);
+        let mut next = drag.from;
+        match drag.part {
+            render::CameraPart::Eye => next.eye = [at.0, at.1, drag.from.eye[2]],
+            render::CameraPart::Target => next.target = [at.0, at.1, drag.from.target[2]],
+            render::CameraPart::Line => {
+                let by = at - drag.base;
+                next.eye[0] = drag.from.eye[0] + by.0;
+                next.eye[1] = drag.from.eye[1] + by.1;
+                next.target[0] = drag.from.target[0] + by.0;
+                next.target[1] = drag.from.target[1] + by.1;
+            }
+        }
+        (found, alignments, camera_valid(&next).then_some(next))
+    }
+
+    /// Runs the one `move` a finished camera drag asks for: `end: eye` or `end: target` for a node, no `end` for the line.
+    fn commit_camera_drag(&mut self, drag: &CameraDrag) {
+        let (dx, dy, end) = match drag.part {
+            render::CameraPart::Eye => (drag.to.eye[0] - drag.from.eye[0], drag.to.eye[1] - drag.from.eye[1], Some("eye")),
+            render::CameraPart::Target => {
+                (drag.to.target[0] - drag.from.target[0], drag.to.target[1] - drag.from.target[1], Some("target"))
+            }
+            render::CameraPart::Line => (drag.to.eye[0] - drag.from.eye[0], drag.to.eye[1] - drag.from.eye[1], None),
+        };
+        if (dx * dx + dy * dy).sqrt() <= 1e-6 {
+            return;
+        }
+        let mut params = json!({"ids": [drag.id], "by": [dx, dy]});
+        if let Some(end) = end {
+            params["end"] = json!(end);
+        }
+        self.run("move", params);
+    }
+
+    /// Whether the paint of plan `key` shows the selected camera's grips and line highlight.
+    #[cfg(test)]
+    pub(crate) fn camera_grips_shown(&self, key: Id) -> bool {
+        self.camera_gripped(key).is_some()
+    }
+
+    /// A drag from the selected camera's eye grip, target grip or connecting line: a node drag moves only that point
+    /// in plan, snapped against the rest of the plan (and never against its own camera); a line drag moves both points
+    /// by the same snapped vector. On release an `eye`/`target` `move` or a whole-camera `move` runs.
+    #[allow(clippy::too_many_arguments)]
+    fn camera_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, level: Id, key: Id) {
+        if let Some(Drag::Camera(drag)) = self.canvas.drag
+            && (self.tool != Tool::Modify || !matches!(self.camera_gripped(key), Some((id, _)) if id == drag.id))
+        {
+            self.canvas.drag = None;
+            self.canvas.press = None;
+            self.canvas.prior = None;
+            return;
+        }
+        if matches!(self.canvas.drag, Some(Drag::Camera(_))) && !response.drag_stopped() && !ui.input(|i| i.pointer.primary_down()) {
+            // The hand let go in another view, or the view changed under the drag: cancel without a command.
+            self.canvas.drag = None;
+            self.canvas.prior = None;
+            return;
+        }
+        if response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
+            && self.canvas.drag.is_none()
+            && self.canvas.framing_grip.is_none()
+            && self.roof_edge_edit.is_none()
+            && !self.writing_in(key)
+            && self.underlay_edit.is_none()
+            && self.canvas.crop_drag.is_none()
+            && self.canvas.callout_drag.is_none()
+            && self.canvas.callout_mark_drag.is_none()
+            && self.canvas.grip.is_none()
+            && self.canvas.view_grip.is_none()
+            && self.canvas.stair_grip.is_none()
+            && self.drawing.grip.is_none()
+            && self.adaptive_grip.is_none()
+            && self.spot_grip.is_none()
+            && self.image_grip.is_none()
+            && self.scope_box_grip.is_none()
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            let o = (o.x - rect.min.x, o.y - rect.min.y);
+            if let Some((id, from)) = self.camera_gripped(key)
+                && let Some((hit, part)) = render::camera_part_at(&self.session.model, key, view, o)
+                && hit == id
+            {
+                let base = match part {
+                    render::CameraPart::Line => {
+                        let m = std::sync::Arc::clone(&self.session.model);
+                        self.snap_point_without(&m, level, view, o, &[], false, &[id])
+                    }
+                    _ => P2(0.0, 0.0),
+                };
+                self.canvas.prior = None;
+                self.canvas.drag = Some(Drag::Camera(CameraDrag { id, part, from, base, to: from }));
+            }
+        }
+        let Some(Drag::Camera(mut drag)) = self.canvas.drag else { return };
+        let m = std::sync::Arc::clone(&self.session.model);
+        let mods = ui.input(|i| i.modifiers);
+        if let Some(pos) = ui.input(|i| i.pointer.latest_pos()).filter(|pos| rect.contains(*pos)) {
+            let q = (pos.x - rect.min.x, pos.y - rect.min.y);
+            let (_, _, next) = self.camera_drag_at(&m, level, view, &drag, q, mods.shift);
+            if let Some(next) = next {
+                drag.to = next;
+            }
+        }
+        if response.drag_stopped() {
+            self.canvas.drag = None;
+            self.snap_once = None;
+            if !self.canvas.quick() {
+                self.commit_camera_drag(&drag);
+            }
+        } else {
+            self.canvas.drag = Some(Drag::Camera(drag));
+        }
+    }
+
+    /// The selected camera's two grips and line highlight, its hover or drag accent, the marker as it would stand while
+    /// dragged, and the snap and alignment guides of a dragged point or line. An overlay of the window only, never part
+    /// of the plan's drawing, export or sheets.
+    #[allow(clippy::too_many_arguments)]
+    fn camera_grip_overlay(&self, ui: &Ui, m: &Model, v: &View, rect: Rect, level: Id, key: Id, d: &Drawing, place: Place) {
+        let Some((id, from)) = self.camera_gripped(key) else { return };
+        let Some(Element::View3D(view3d)) = m.elements.get(id) else { return };
+        let p = ui.painter_at(rect);
+        let at = |q: P2| pos(rect.min, v.px(q));
+        let held = match self.canvas.drag {
+            Some(Drag::Camera(drag)) if drag.id == id => Some(drag),
+            _ => None,
+        };
+        let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|pos| rect.contains(*pos));
+        let hover = match (held, pointer) {
+            (None, Some(pos)) => render::camera_part_at(m, key, v, (pos.x - rect.min.x, pos.y - rect.min.y))
+                .filter(|(hit, _)| *hit == id)
+                .map(|(_, part)| part),
+            _ => None,
+        };
+        if pointer.is_some() {
+            if held.is_some() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if hover.is_some() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
+        }
+        let accent = canvas_pal().accent;
+        let hover_ink = canvas_pal().hover;
+        let fill = color(render::PAPER);
+        let camera = held.map_or(from, |drag| drag.to);
+        // The line the camera looks along, highlighted while selected and stronger while hovered or dragged.
+        let a = at(P2(camera.eye[0], camera.eye[1]));
+        let b = at(P2(camera.target[0], camera.target[1]));
+        if a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() {
+            let hot = matches!(hover, Some(render::CameraPart::Line)) || held.is_some_and(|drag| drag.part == render::CameraPart::Line);
+            let ink = if hot { hover_ink } else { accent };
+            p.extend(Shape::dashed_line(&[a, b], Stroke::new(if hot { 2.5 } else { 1.5 }, ink), 8.0, 4.0));
+        }
+        if let Some(drag) = held {
+            // The marker as it would stand after release, at the last valid candidate.
+            let preview = drag.to;
+            draw_camera_mark(&p, rect.min, v, &view3d.name, &preview, accent, fill, accent);
+            if let Some(pos) = pointer {
+                let q = (pos.x - rect.min.x, pos.y - rect.min.y);
+                let mods = ui.input(|i| i.modifiers);
+                let (found, alignments, _) = self.camera_drag_at(m, level, v, &drag, q, mods.shift);
+                let sc = Scene { p: &p, m, d, place, level, key, v };
+                let reference = match drag.part {
+                    render::CameraPart::Eye => Some(P2(drag.from.target[0], drag.from.target[1])),
+                    render::CameraPart::Target => Some(P2(drag.from.eye[0], drag.from.eye[1])),
+                    render::CameraPart::Line => Some(drag.base),
+                };
+                self.show_alignments(&sc, &alignments, reference);
+                self.show_snap(&sc, &found, Lock::Free);
+                self.canvas.found.set(Some(found));
+            }
+        }
+        let e = at(P2(camera.eye[0], camera.eye[1]));
+        let t = at(P2(camera.target[0], camera.target[1]));
+        draw_camera_grips(&p, e, t, fill, accent, hover_ink, hover, held.map(|drag| drag.part));
     }
 
     /// The section or elevation selected alone, with Modify: the one whose extent a plan shows, with its grips. With it,

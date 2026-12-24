@@ -5040,6 +5040,7 @@ impl BimApp {
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.ac.marquee = false;
         self.project_tab.clear();
+        self.canvas.cancel_camera_drag();
         self.forget_reveal_elsewhere();
         if self.status.text == t(SOFFIT_IN_PLAN) {
             self.status = Status::default();
@@ -5771,6 +5772,11 @@ impl BimApp {
             self.clear_typed();
             return;
         }
+        // An unfinished camera drag is cancelled without a command, and its release commits nothing.
+        if self.canvas.cancel_camera_drag() {
+            self.status = Status::default();
+            return;
+        }
         if self.canvas.cancel_dimension_drag() || self.orbit.dim_witness.take().is_some() {
             return;
         }
@@ -6169,6 +6175,7 @@ impl BimApp {
         if sheet != self.sheet {
             self.project_tab.clear();
             self.from_snap = None;
+            self.canvas.cancel_camera_drag();
         }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);

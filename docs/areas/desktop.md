@@ -512,6 +512,21 @@ and, in a railing's Edit Hosts, the one host it picks (`canvas::box_lights`). Ea
 the box, the camera or what is shown changed. It is lit once the button has been down longer than a click takes (`Canvas::holds`); in a
 family's views and the adaptive modeller, as soon as the box is dragged past the few pixels a click may move, asked each frame.
 
+A camera view picked alone in Modify shows the camera's two drag grips on its plan: a square at its eye and a circle at its
+target, with the dashed line between them highlighted (`render::camera_part_at`, one of `render::CameraPart`'s `Eye`,
+`Target` or `Line`). Dragging the eye square moves only the camera's eye in plan, keeping its height and the target, so the
+camera turns toward the old target; dragging the target circle moves only the target, keeping the eye, its height and the
+view's direction from the eye; dragging the line between them moves both points by the same vector in plan, keeping their
+heights and relative placement. The nodes win within their reach (`CAMERA_NODE_REACH`, 8 px; the nearer node, the target on
+a tie), then the inner part of the line within `CAMERA_LINE_REACH` (5 px), then the ordinary plan pick; only a camera
+selected alone shows grips and drags this way, while the body, lens and name never start a move or a box (a click, double
+click and right-click menu work as before, and a hidden or other-level camera has no zones). A node drag snaps as a point of
+the plan does (`snap_without`, never to its own camera), with Shift squaring it off the fixed point, temporary alignment
+guides and the snap marker; a line drag snaps its press and pointer like Modify's move, Shift squaring the offset. A
+finished drag runs one `move`: `{"end": "eye"}` or `{"end": "target"}` for a node, no `end` for the line, so one Undo step
+puts it back; Escape cancels the drag without a command, and the preview marker and grips are the window's overlay only,
+never part of the plan's drawing or export.
+
 On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
 `at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
