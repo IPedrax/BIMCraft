@@ -59,3 +59,16 @@ fn a_pointer_moving_over_a_big_model_never_makes_the_window_wait_for_what_picks_
     let tints = h.state().orbit.tints_shown();
     assert!(tints.contains(&(line, hover)), "{tints:?}");
 }
+
+#[test]
+fn paint_beside_a_line_paints_the_face_under_the_pointer() {
+    let (mut h, wall, _) = line_among_drums();
+    topmost(&mut h, "Modify");
+    h.state_mut().session.execute("material", &json!({"name": "Red", "color": [220, 30, 30]})).unwrap();
+    h.run();
+    h.state_mut().paint_material = "Red".into();
+    press(&mut h, "Paint");
+    let at = h.state().screen3([2500.0, -500.0, 1000.0]);
+    click_at(&mut h, at + vec2(4.0, 0.0));
+    assert_eq!(h.state().session.history().last().copied(), Some("Paint"), "the wall {wall}: {}", h.state().status.text);
+}
