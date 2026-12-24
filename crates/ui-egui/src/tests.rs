@@ -238,8 +238,8 @@ fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
     let heading = h.get_by_label("Category:").rect();
     // The list is longer than a small window: scrolled to the row, as a person does, then the row where it stands.
-    // Under the heading and in line with it: the window behind the dialog has labels of the same words.
-    let below = |n: &egui_kittest::Node<'_>| n.rect().top() > heading.top() && (n.rect().left() - heading.left()).abs() < 20.0;
+    // Under the heading and within the dialog's two columns: the window behind the dialog has labels of the same words.
+    let below = |n: &egui_kittest::Node<'_>| n.rect().top() > heading.top() && (-20.0..440.0).contains(&(n.rect().left() - heading.left()));
     let row = h.get_all_by_label(name).filter(below).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
     let row = row.expect("the category is listed");
     row.scroll_to_me();

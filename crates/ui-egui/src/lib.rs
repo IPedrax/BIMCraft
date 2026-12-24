@@ -10835,6 +10835,7 @@ impl BimApp {
             (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
             (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
+            (Sheet::View3D, Tool::Run(..)) => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
