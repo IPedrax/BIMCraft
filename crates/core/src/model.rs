@@ -360,6 +360,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 24 also: a view's detail elements (detail items, detail lines, filled regions, repeating details) may hold an `order`
 /// (`arrange`, `draw_order.rs`), left out of a file at 0. An earlier reader of 24 lists it as left out and draws them as
 /// it always has; a file without it needs no step.
+/// 24 also: a family's group may hold `forms` and `instances`, and its array a `host` plane and a `fit` of `between` (`family/groups.rs`),
+/// all left out of a file where there are none; a file without them needs no step.
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

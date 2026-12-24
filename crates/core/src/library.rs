@@ -2240,6 +2240,7 @@ impl crate::family::Family {
 
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+    let instances_were: Vec<Guid> = f.nested_instances.iter().map(|x| x.guid).collect();
     let symbols_were: Vec<Guid> = f.symbols.iter().map(|x| x.guid).collect();
     let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
@@ -2281,6 +2282,15 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
         let guid = |g| renamed.get(&g).copied().unwrap_or(g);
         for paint in f.forms.iter_mut().flat_map(|form| &mut form.paint) {
             paint.face = paint.face.renamed(&guid);
+        }
+    }
+    // Groups of 3D parts follow their forms and nested instances, as those of symbols do below.
+    let instances = moved(&instances_were, f.nested_instances.iter().map(|x| x.guid).collect());
+    for (moved, of) in [(&forms, true), (&instances, false)] {
+        for g in f.groups.iter_mut().flat_map(|g| if of { &mut g.forms } else { &mut g.instances }) {
+            if let Some((_, new)) = moved.iter().find(|(old, _)| old == g) {
+                *g = *new;
+            }
         }
     }
     // Groups follow their symbols when a copied family gets new GUIDs.
