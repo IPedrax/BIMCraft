@@ -24,6 +24,9 @@ use crate::phasing;
 use crate::rooms::Rooms;
 use crate::units::Units;
 
+pub mod cells;
+#[cfg(test)]
+mod cells_tests;
 mod depends;
 pub(crate) mod rows;
 
