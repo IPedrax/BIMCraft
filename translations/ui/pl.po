@@ -40872,6 +40872,10 @@ msgstr "otwórz arkusz, aby umieścić na nim zestawienie"
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} działa na liniach szkicu: najpierw edytuj szkic formy (kliknij dwukrotnie formę)."
 
+#: crates/ui-egui/src/lib.rs:7238
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

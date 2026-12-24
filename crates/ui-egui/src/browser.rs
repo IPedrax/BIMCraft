@@ -261,6 +261,8 @@ enum Act {
     Place(String, String),
     /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
+    /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
+    Duplicate3D(Option<Id>, &'static str),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
     DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
@@ -824,6 +826,7 @@ impl BimApp {
                 self.set_tool(Tool::Component);
             }
             Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
+            Some(Act::Duplicate3D(view, mode)) => self.duplicate_3d(view, mode),
             Some(Act::Underlay(source)) => self.show_as_underlay(source),
             Some(Act::DeleteSel) => self.browser_delete(),
             Some(Act::Do(command, params)) => {
@@ -1903,6 +1906,10 @@ impl BimApp {
                     (Some(id), _) => leaf.renamed(Ren::View(id)),
                 }
                 .with_drag(drag)
+                .with_menu(vec![
+                    (msg!("Duplicate"), Act::Duplicate3D(view, "duplicate")),
+                    (msg!("Duplicate with Detailing"), Act::Duplicate3D(view, "detailing")),
+                ])
             }
             (RowKind::Elevation | RowKind::Section, Opens::Section(id)) => {
                 let mut menu = vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))];

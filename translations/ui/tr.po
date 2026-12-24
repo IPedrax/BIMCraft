@@ -40832,6 +40832,10 @@ msgstr "bir metraj tablosunu bırakmak için bir pafta açın"
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
 
+#: crates/ui-egui/src/lib.rs:7238
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

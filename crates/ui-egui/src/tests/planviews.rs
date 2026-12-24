@@ -140,8 +140,8 @@ fn dp_duplicates_the_plan_on_screen_and_a_ceiling_plan_stays_a_ceiling_plan() {
     shortcut(&mut h, "DP");
     assert_eq!(views(&h).len(), 2);
     assert!(matches!(h.state().sheet, Sheet::Ceiling(id) if id != copy), "{:?}", h.state().sheet);
-    // Not on a plan: it says so.
-    h.state_mut().sheet = Sheet::View3D;
+    // Not on a plan or a 3D view: it says so.
+    h.state_mut().open_sheet(Sheet::Schedule("door"));
     h.run();
     shortcut(&mut h, "DP");
     assert_eq!(views(&h).len(), 2);
@@ -315,4 +315,73 @@ fn the_browser_lists_the_same_from_the_lookup_as_from_every_element() {
     let looked: Vec<_> = s.model.plan_views(level).into_iter().map(|(i, _)| i).collect();
     assert!(!looked.is_empty());
     assert_eq!(looked, scanned(&s.model));
+}
+
+/// The 3D views of the project, by name.
+fn views_3d(h: &Harness<BimApp>) -> Vec<(Id, bimcraft_core::model::View3D)> {
+    let m = &h.state().session.model;
+    m.elements.iter().filter_map(|(id, e)| if let Element::View3D(v) = e { Some((*id, v.clone())) } else { None }).collect()
+}
+
+#[test]
+fn browser_duplicates_the_3d_view_as_it_is_looked_at_and_opens_the_copy() {
+    let mut h = app(HOUSE);
+    h.state_mut().open_3d(None);
+    h.run();
+    assert!(views_3d(&h).is_empty(), "nothing has made the default 3D view yet");
+    // Turned by hand: the default view stores none of it, the copy all of it.
+    let turned = {
+        let cam = h.state_mut().orbit.camera.as_mut().expect("the 3D view has its camera");
+        cam.azimuth = 30.0;
+        cam.elevation = 20.0;
+        *cam
+    };
+    h.run();
+    in_browser(&h, "{3D}").scroll_to_me();
+    h.run();
+    in_browser(&h, "{3D}").click_secondary();
+    h.run();
+    assert!(h.query_by_label("Duplicate with Detailing").is_some());
+    assert!(h.query_by_label("Duplicate as Dependent").is_none(), "a 3D view has no dependents");
+    press(&mut h, "Duplicate");
+    let made = views_3d(&h);
+    assert_eq!(made.len(), 1, "the copy alone: the default view is still not made");
+    let (copy, view) = &made[0];
+    assert_eq!(view.name, "{3D} Copy 1");
+    assert_eq!((view.azimuth, view.elevation), (30.0, 20.0));
+    let frame = view.parallel_frame.expect("what it showed is kept");
+    assert_eq!(frame.target, turned.target);
+    assert!((frame.height - f64::from(turned.height) / turned.scale).abs() < 1e-6);
+    assert_eq!(h.state().sheet, Sheet::View3D);
+    assert_eq!(h.state().active_3d(), Some(*copy), "the copy is the 3D view on screen");
+    h.run();
+    let shown = h.state().orbit.camera.expect("the copy has its camera");
+    assert!((shown.azimuth - 30.0).abs() < 1e-6 && (shown.elevation - 20.0).abs() < 1e-6, "it opens as it was left: {shown:?}");
+    assert!((shown.scale - turned.scale).abs() <= turned.scale * 1e-6, "{} against {}", shown.scale, turned.scale);
+    assert!(h.get_all_by_label("{3D} Copy 1").count() >= 1, "the Browser lists it");
+}
+
+#[test]
+fn duplicate_view_on_the_view_tab_and_dp_copy_the_3d_view_on_screen() {
+    let mut h = app(HOUSE);
+    h.state_mut().run("camera", json!({"name": "Entry", "eye": [-4000.0, -4000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}));
+    let entry = h.state().session.model.view_named("Entry").unwrap();
+    h.state_mut().open_3d(Some(entry));
+    h.run();
+    press(&mut h, "View");
+    press(&mut h, "Duplicate View");
+    assert!(h.query_by_label("Duplicate with Detailing").is_some());
+    assert!(h.query_by_label("Duplicate as Dependent").is_none(), "a 3D view has no dependents, so the menu offers none");
+    press(&mut h, "Duplicate");
+    let m = &h.state().session.model;
+    let copy = m.view_named("Entry Copy 1").expect("the copy is made");
+    assert_eq!(h.state().active_3d(), Some(copy));
+    let (Some(Element::View3D(a)), Some(Element::View3D(b))) = (m.elements.get(entry), m.elements.get(copy)) else { panic!() };
+    let near = |p: [f64; 3], q: [f64; 3]| p.iter().zip(q).all(|(x, y)| (x - y).abs() < 1.0);
+    let (ca, cb) = (a.camera.unwrap(), b.camera.unwrap());
+    assert!(near(ca.eye, cb.eye) && near(ca.target, cb.target), "it stands where the source does: {ca:?} {cb:?}");
+    assert_eq!(a.lens(), b.lens());
+    h.run();
+    shortcut(&mut h, "DP");
+    assert!(h.state().session.model.view_named("Entry Copy 1 Copy 1").is_some(), "DP copies the 3D view on screen too");
 }

@@ -40872,6 +40872,10 @@ msgstr "open een blad om er een staat op te plaatsen"
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} werkt op de lijnen van een schets: bewerk eerst de schets van een vorm (dubbelklik op de vorm)."
 
+#: crates/ui-egui/src/lib.rs:7238
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
