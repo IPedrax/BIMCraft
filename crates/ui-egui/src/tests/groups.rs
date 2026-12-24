@@ -752,3 +752,21 @@ fn hide_in_view_still_works_for_plain_elements_and_categories() {
     h.run();
     assert!(plan_graphics(&h, 100000).hides("wall"));
 }
+
+/// In the Tools palette's layout Edit Group's Finish and Cancel start the Options Bar, as a sketch's do.
+#[test]
+fn edit_group_has_finish_and_cancel_at_the_options_bars_start_in_the_tools_layout() {
+    let mut h = bimcraft(CORNER);
+    let group = ids(&h, "modelgroup")[0];
+    h.state_mut().selection = vec![group];
+    h.run();
+    h.state_mut().edit_group();
+    h.run();
+    assert!(h.state().session.editing_group().is_some(), "{}", h.state().status.text);
+    let (f, c) = (h.get_by_label("Finish Group").rect(), h.get_by_label("Cancel Group").rect());
+    let view = h.state().view_rect;
+    assert!(f.left() >= view.left() && c.right() < view.left() + 220.0 && f.right() <= c.left(), "{f:?} {c:?} {view:?}");
+    press(&mut h, "Cancel Group");
+    assert!(h.state().session.editing_group().is_none());
+    assert!(h.query_by_label("Finish Group").is_none());
+}

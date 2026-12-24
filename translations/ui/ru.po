@@ -39190,6 +39190,38 @@ msgstr "Откройте лист для размещения специфика
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "Команда «{}» работает с линиями эскиза. Дважды щёлкните по форме для редактирования эскиза."
 
+#: crates/ui-egui/src/sketch.rs:1933
+msgid "Cancel Edit Group: the group and everything else as it was when the edit began"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1921
+msgid "Cancel Edit Mode: drop what was sketched, keep the model as it was"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1922
+msgid "Cancel Sketch"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1926
+msgid "Finish Edit Group: the group's type becomes what it now is"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1917
+msgid "Finish Edit Mode: make what was sketched"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1942
+msgid "Finish Hosts"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1918
+msgid "Finish Sketch"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1941
+msgid "Finish: stop editing the railing's hosts"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"
