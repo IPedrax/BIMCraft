@@ -197,7 +197,9 @@ tried first (`dry_run`) and its changes, conflicts and refusals listed, and only
 `schedule_check {schedule, checks}` holds a schedule's cells to rules (`Schedule::checks`, `schedule/check.rs`): a field has a value
 (`required`), no other element has the same (`unique`; of a value the type keeps, no other type), it is in a `range`, it is `one_of` a
 list, or a `formula` holds, written as a calculated field's and kept in the units it was written in (`Check::units`). A check may be of any field of the category, scheduled or not, and may say
-its own `message`. Only `required` minds an empty value. `check::problems` finds the cells that fail, reading one row for each element
+its own `message`. Only `required` minds an empty value. In an `exact` schedule a range and a list
+compare what the cell reads and a formula the exact numbers, so 900.4 shown as 900 is within a `max` of 900 and fails
+`Width <= 900`; with shown numbers they agree. `check::problems` finds the cells that fail, reading one row for each element
 through a schedule of the checks' own (the same filters, order and calculated fields), so that a row of several elements names the ones
 that fail. A parameter renamed is renamed in the checks, one deleted takes its checks with it.
 
