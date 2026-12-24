@@ -3967,6 +3967,53 @@ mod tests {
     }
 
     #[test]
+    fn the_card_draws_no_line_between_the_pieces_of_ground_a_section_box_cuts_beside_a_floor_dug_in() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's caps are not compared");
+            return;
+        };
+        let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        for open in [true, false] {
+            let mut s = Session::new();
+            let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let points = json("[[0,0,0],[20000,0,3000],[20000,20000,3000],[0,20000,0]]");
+            let plot = json("[[0,0],[20000,0],[20000,20000],[0,20000]]");
+            let ground = run("toposolid", serde_json::json!({"boundary": plot, "points": points}))["id"].clone();
+            let floor = json("[[6000,5000],[12000,5000],[12000,11000],[6000,11000]]");
+            let slab = run("floor", serde_json::json!({"boundary": floor}))["id"].clone();
+            run("excavate", serde_json::json!({"id": ground, "by": [slab], "open": open}));
+            run("section_box", serde_json::json!({"min": [-1000, 8000, -5000], "max": [21000, 21000, 6000]}));
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let caps = Arc::new(bimcraft_core::view3d::CapSource::new(&s.model).caps_in(&s.model, s.model.default_3d(), &look));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let cam = scene.fit_in(-80.0, 10.0, 1200, 600, &look);
+            let mut cpu = scene.render_in(&cam, &[], &look);
+            cpu.capped(&cam, &caps, &[], &look);
+            // Ink on the card with none by it in the processor's picture, which draws only the caps' own outlines and patterns.
+            let mut stray = |caps: &Arc<Caps>| {
+                gpu.draw_capped(&mesh, &cam, &[], PAPER, mesh.section_box, Some(caps)).unwrap();
+                let card = read(&gpu);
+                let light = |p: &[u8], k: usize| p[4 * k..4 * k + 3].iter().map(|v| i32::from(*v)).sum::<i32>();
+                let w = 1200;
+                (3 * w..w * 597)
+                    .filter(|k| (3..w - 3).contains(&(k % w)))
+                    .filter(|&k| {
+                        let near = (0..49).map(|n| k + n % 7 + n / 7 * w - 3 - 3 * w);
+                        let darkest = near.map(|n| light(&cpu.rgba, n)).min().unwrap_or(0);
+                        light(&card, k) + 45 < darkest
+                    })
+                    .count()
+            };
+            // Numbered each on its own, the pieces have lines between them: the card inks where two caps meet.
+            let mut apart = (*caps).clone();
+            apart.tris.iter_mut().zip(0..).for_each(|(t, i)| t.cap = i);
+            let (apart, stray) = (stray(&Arc::new(apart)), stray(&caps));
+            assert!(apart > 60, "{apart} pixels: this test would not see the lines");
+            assert!(stray < 12, "{stray} pixels of lines that are no edge, dug open: {open}");
+        }
+    }
+
+    #[test]
     fn worker_upload_keeps_only_the_latest_mesh_and_draws_the_same_pixels() {
         let Some(mut gpu) = headless() else { return };
         let s = sample();

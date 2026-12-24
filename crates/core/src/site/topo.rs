@@ -395,6 +395,20 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
         .collect()
 }
 
+/// [`folds`] as a view draws them: less where something digs the ground open ([`crate::site::excavate::Pits`]).
+pub fn folds_shown(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
+    let folds = folds(m, t);
+    if folds.is_empty() {
+        return folds;
+    }
+    let pits = crate::site::excavate::Pits::of(m, t);
+    let clear = |[a, b]: [[f64; 3]; 2]| {
+        let at = move |s: f64| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * s);
+        pits.clear(P2(a[0], a[1]), P2(b[0], b[1])).into_iter().map(move |(s, e)| [at(s), at(e)])
+    };
+    folds.into_iter().flat_map(clear).collect()
+}
+
 /// `ring` (convex) in two: where `f` is 0 or more, and where it is less. Either is empty where nothing of the ring is there.
 fn split(ring: &[P2], f: impl Fn(P2) -> f64) -> (Vec<P2>, Vec<P2>) {
     // Most planes of a ground's layers never cross inside a slab: all of it is on one side.

@@ -85,6 +85,8 @@ mod cowork_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;
+#[cfg(test)]
+mod curb_tests;
 pub mod curtain;
 #[cfg(test)]
 mod curtain_grid_tests;

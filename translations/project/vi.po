@@ -2287,6 +2287,10 @@ msgstr "Tên bản vẽ"
 msgid "Title"
 msgstr "Tên bản vẽ"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr ""

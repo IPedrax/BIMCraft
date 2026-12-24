@@ -174,7 +174,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
         // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
-        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3") => !e[key].is_null(),
+        // Its Excavation is what its floors, walls and foundations dig out of it: a row once something does.
+        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3" | "excavation_m3") => !e[key].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
@@ -380,6 +381,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
             ("Dimensions", "cut_m3", msg!("Cut"), VolumeShown),
             ("Dimensions", "fill_m3", msg!("Fill"), VolumeShown),
             ("Dimensions", "net_cut_fill_m3", msg!("Net Cut/Fill"), VolumeShown),
@@ -4395,8 +4397,15 @@ impl BimApp {
             StrokeKind::Inside,
         );
         let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));
-        p.rect_filled(swatch, 2.0, pal().bar);
-        icons::paint(p, icon(category), swatch.shrink(8.0), pal().icon);
+        // A curb type's own section, where its type is known.
+        let curb = |n: &str| if category == "curb" { crate::site::curb_pick::type_of(model, n) } else { None };
+        match current.as_deref().and_then(curb) {
+            Some(of) => crate::site::curb_pick::swatch(p, swatch, of),
+            None => {
+                p.rect_filled(swatch, 2.0, pal().bar);
+                icons::paint(p, icon(category), swatch.shrink(8.0), pal().icon);
+            }
+        }
         let x = swatch.right() + 10.0;
         let shown_category = match subject {
             Subject::Element(id) => lang::element_category(model, id, false),
@@ -4472,6 +4481,12 @@ impl BimApp {
                             if walls {
                                 let (swatch, sample) = ui.allocate_exact_size(LAYERS, Sense::click());
                                 wall_type_sample(ui, swatch, model, n);
+                                clicked |= sample.clicked();
+                            }
+                            if let Some(of) = curb(n) {
+                                let side = crate::site::curb_pick::LISTED;
+                                let (picture, sample) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+                                crate::site::curb_pick::card(ui.painter(), picture, of);
                                 clicked |= sample.clicked();
                             }
                             let row = egui::Button::selectable(current.as_ref() == Some(n), (n.as_str(), egui::Atom::grow())).truncate();
@@ -6555,17 +6570,8 @@ impl BimApp {
                             && let Some(shape) = &mut d.curb_shape
                         {
                             tb.row(t(msg!("Shape")), |ui, l| {
-                                let shown = CURB_SHAPES.iter().find(|(k, ..)| k == shape).map_or("", |(_, n, _)| *n);
-                                egui::ComboBox::from_id_salt("curb-type-shape")
-                                    .selected_text(t(shown))
-                                    .width(ui.available_width())
-                                    .show_ui(ui, |ui| {
-                                        for (k, n, _) in CURB_SHAPES {
-                                            ui.selectable_value(shape, k, t(n));
-                                        }
-                                    })
-                                    .response
-                                    .labelled_by(l)
+                                let shapes = CURB_SHAPES.map(|(k, n, _)| (k, n));
+                                crate::site::curb_pick::shape_combo(ui, &model, l, shape, &shapes)
                             });
                         }
                         match (g, &mut d.shape) {

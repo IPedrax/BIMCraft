@@ -2286,3 +2286,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
 msgstr ""
+
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""

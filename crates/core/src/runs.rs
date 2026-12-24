@@ -853,6 +853,7 @@ mod tests {
             slope_arrow: true,
             follow: None,
             drip: None,
+            curb: None,
             imported: None,
             type_name: "t".into(),
             level,

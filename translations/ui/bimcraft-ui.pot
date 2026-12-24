@@ -40991,3 +40991,11 @@ msgstr ""
 #: crates/ui-egui/src/display.rs:224
 msgid "Wireframe has no faces for a shadow to fall on"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9341
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge, or along the whole of a curve. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9162
+msgid "Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side."
+msgstr ""

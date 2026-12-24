@@ -165,6 +165,12 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
     }
     let base = elevation_in(elements, r.level);
     let (mut z0, mut z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
+    // A curb with a line of its own reaches as high and as low as its bends do.
+    if let Some(l) = &r.curb {
+        let zs = l.bends.iter().map(|p| z0 + p[2]).chain([z0, z1]);
+        let (lo, hi) = zs.fold((z0, z0), |(lo, hi), z| (lo.min(z), hi.max(z)));
+        return Some((Group::Run { category: e.category(), type_name: r.type_name.clone() }, lo, hi));
+    }
     let plan = r.start.dist(r.end);
     let len = (z1 - z0).hypot(plan);
     if plan > crate::model::TOL && len / plan > STEEP {

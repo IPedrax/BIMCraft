@@ -5583,7 +5583,13 @@ impl BimApp {
                 .all(|id| matches!(m.elements.get(*id), Some(Element::Door(o)) if !m.door_flips(o.family.as_deref(), &o.type_name).any()))
     }
 
-    /// The selected elements Space and Flip turn over: walls, stairs, and doors and windows whose type flips.
+    /// Whether curbs alone are selected.
+    fn selection_is_curbs(&self) -> bool {
+        let m = &self.session.model;
+        !self.selection.is_empty() && self.selection.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Curb(_))))
+    }
+
+    /// The selected elements Space and Flip turn over: walls, stairs, curbs, and doors and windows whose type flips.
     fn flippable(&self) -> Vec<Id> {
         let m = &self.session.model;
         self.selection
@@ -5591,7 +5597,7 @@ impl BimApp {
             .copied()
             .filter(|id| {
                 m.wall(*id).is_some()
-                    || matches!(m.elements.get(*id), Some(Element::Stair(_) | Element::Ramp(_)))
+                    || matches!(m.elements.get(*id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Curb(_)))
                     || m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| flips.any())
             })
             .collect()
@@ -10814,6 +10820,9 @@ impl BimApp {
             Tool::Modify if self.selection_flips() => {
                 msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
             }
+            Tool::Modify if self.selection_is_curbs() => {
+                msg!("Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side.")
+            }
             Tool::Modify if self.selection_has_no_swing() => msg!("This door has no swing to flip."),
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),
             Tool::Wall(chain) if chain.is_empty() => msg!("Click to enter the wall's start point; Q pins a guide there."),
@@ -10998,7 +11007,7 @@ impl BimApp {
             ),
             Tool::CurbEdges(false) => {
                 msg!(
-                    "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+                    "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge, or along the whole of a curve. Esc ends."
                 )
             }
             Tool::CurbEdges(true) => msg!("Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."),

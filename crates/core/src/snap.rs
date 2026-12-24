@@ -682,6 +682,15 @@ impl<'a> Scene<'a> {
                             .extend(outline.iter().zip(outline.iter().cycle().skip(1)).map(|(a, b)| ((*a + *b) * 0.5, Kind::Midpoint, of)));
                     }
                 }
+                Element::Curb(crate::model::Run { curb: Some(_), level: on, .. }) if *on == level => {
+                    // Every point it bends at, the middles of its stretches and its outline's corners.
+                    let Some(b) = crate::site::curb::Swept::of(m, e) else { continue };
+                    for (a, z) in b.lines().into_iter().filter(|(a, z)| near(&[*a, *z])) {
+                        s.points.extend([(a, Kind::Endpoint, of), (z, Kind::Endpoint, of), ((a + z) * 0.5, Kind::Midpoint, of)]);
+                        s.lines.push((a, z, of));
+                    }
+                    s.points.extend(b.rings().into_iter().flatten().filter(|q| near(&[*q])).map(|q| (q, Kind::Endpoint, of)));
+                }
                 crate::model::run_arm!(r)
                     if r.level == level && {
                         // Its body may reach `width` past its line: a mitred corner lies there.

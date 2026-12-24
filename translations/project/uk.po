@@ -1826,6 +1826,10 @@ msgstr "Назва аркуша"
 msgid "Title"
 msgstr "Заголовок"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr "Розробка грунту"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

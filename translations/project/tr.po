@@ -2262,6 +2262,10 @@ msgstr "Pafta Başlığı"
 msgid "Title"
 msgstr "Başlık"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"

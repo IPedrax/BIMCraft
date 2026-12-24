@@ -4011,6 +4011,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slope_arrow: true,
             follow: None,
             drip: None,
+            curb: None,
             imported: None,
             type_name,
             level,

@@ -1419,8 +1419,12 @@ fn seen_below(
                     }
                     (walls::outline_in(m, id, index), top)
                 }
-                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies.
+                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies. One with a line
+                // of its own: its outer outline, what is inside it drawn from its pieces.
                 Element::Curb(_) => {
+                    if let Some(b) = crate::site::curb::Swept::of(m, e) {
+                        return Some((id, b.rings().into_iter().next()?, b.z_span().1));
+                    }
                     let (outline, _, top) = stands(m, id, e, index)?;
                     return Some((id, outline, top));
                 }
@@ -2473,7 +2477,10 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 }
             }
             Element::Railing(rl) if m.level_of(e) == Some(level) => extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p)),
-            crate::model::run_arm!(_) if m.level_of(e) == Some(level) => extent.extend(crate::runs::outline_in(m, *id, index)),
+            crate::model::run_arm!(_) if m.level_of(e) == Some(level) => match crate::site::curb::Swept::of(m, e) {
+                Some(b) => extent.extend(b.rings().into_iter().flatten()),
+                None => extent.extend(crate::runs::outline_in(m, *id, index)),
+            },
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
             Element::Text(n) if m.annotation_in(e, key, false) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
             Element::Annotation(a) if m.annotation_in(e, key, false) => {
@@ -2527,6 +2534,9 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             }
         }
         crate::model::run_arm!(_) => {
+            for ring in crate::site::curb::Swept::of(m, e).map(|b| b.rings()).unwrap_or_default() {
+                d.line(&ring, Pen::HEAVY, INK, true);
+            }
             if let Some(g) = m.run_geom(e) {
                 // What is already in the model joins as the plan draws it; an element a tool previews before
                 // creating it has no neighbours yet and takes its plain rectangle.
@@ -6459,7 +6469,7 @@ fn plan_raw_capturing<'m>(
                 for (a, b) in crate::site::excavate::outlines(m, t) {
                     d.line(&[a, b], BY_CATEGORY_OWN_COLOUR, FAINT, false);
                 }
-                for c in crate::site::contours::lines(m, t) {
+                for c in crate::site::contours::shown(m, t) {
                     // Over the cut plane the ground is cut, not seen: no contour of it there.
                     if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
                         continue;
@@ -6473,7 +6483,7 @@ fn plan_raw_capturing<'m>(
                 // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
                 if topo_subs("toposolidfolding") {
                     d.sub(Some("toposolidfolding"));
-                    for [a, b] in crate::site::topo::folds(m, t) {
+                    for [a, b] in crate::site::topo::folds_shown(m, t) {
                         d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY_OWN_COLOUR, FAINT, false);
                     }
                     d.sub(None);
@@ -6785,8 +6795,12 @@ fn plan_raw_capturing<'m>(
     for (id, o, top) in seen_below(m, mine, &range, &look, index, false).into_iter().filter(|_| !up) {
         d.drawing(Some(id));
         d.owner = Some(id);
+        // A curb with a line of its own is filled stretch by stretch, and outlined on both sides where it closes.
+        let swept = m.elements.get(id).and_then(|e| crate::site::curb::Swept::of(m, e));
+        let rings = swept.as_ref().map_or_else(|| vec![o.clone()], |b| b.rings());
         if !look.no_fill(id, false) {
-            let replaced = override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+            let pieces = swept.as_ref().map_or_else(|| vec![o.clone()], |b| b.pieces());
+            let replaced = override_patterns(&mut d, m, &pieces, false, (P2(0.0, 0.0), 0.0));
             // A curb's top in its material, as the paving and the ground beside it show theirs.
             if !replaced
                 && d.detail == Detail::Fine
@@ -6794,8 +6808,11 @@ fn plan_raw_capturing<'m>(
                 && let Some(x) = m.types.runs.get("curb").and_then(|t| t.get(&run.type_name)).and_then(|t| m.materials.get(&t.material))
             {
                 let [r, g, b] = x.color;
-                d.fill(std::slice::from_ref(&o), Rgb(r, g, b));
-                material_surface(&mut d, m, x, &o, FAINT, (P2(0.0, 0.0), 0.0));
+                // Not by its rings: a canvas fills each ring of a fill by itself, and the inner one is what the curb goes round.
+                d.fill(&pieces, Rgb(r, g, b));
+                for piece in &pieces {
+                    material_surface(&mut d, m, x, piece, FAINT, (P2(0.0, 0.0), 0.0));
+                }
             }
         }
         // Past the bottom, in the underlay: lightened with the rest of it. A curb is the ground's, drawn as it is.
@@ -6803,7 +6820,9 @@ fn plan_raw_capturing<'m>(
             underlay.insert(id);
         }
         let ink = INK;
-        d.line(&o, BY_CATEGORY, ink, true);
+        for ring in &rings {
+            d.line(ring, BY_CATEGORY, ink, true);
+        }
         // A door or window rising past a wall's top notches it: the notch's sides, seen from above.
         // Draw the notch only if the opening is present in this view.
         if let Some(wall @ Element::Wall(_)) = m.elements.get(id) {

@@ -40992,6 +40992,14 @@ msgstr ""
 msgid "Wireframe has no faces for a shadow to fall on"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9341
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge, or along the whole of a curve. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9162
+msgid "Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -54025,4 +54033,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/display.rs:121
 #~ msgid "A view with shadows is drawn by the processor, not the graphics card"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9162
+#~ msgid "Space mirrors the curb: to the other side of its edges, or about its own line where it was drawn free."
 #~ msgstr ""

@@ -204,9 +204,25 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
     out
 }
 
+/// Toposolid `t`'s contour lines as a view draws them: its [`lines`], less where something digs the ground open
+/// ([`crate::site::excavate::Pits`]), whose lines would hang over the pit.
+pub fn shown(m: &Model, t: &Toposolid) -> Vec<Contour> {
+    let mut out = lines(m, t);
+    if out.is_empty() {
+        return out;
+    }
+    let pits = crate::site::excavate::Pits::of(m, t);
+    for c in &mut out {
+        c.lines =
+            c.lines.iter().flat_map(|&(a, b)| pits.clear(a, b).into_iter().map(move |(s, e)| (a + (b - a) * s, a + (b - a) * e))).collect();
+    }
+    out.retain(|c| !c.lines.is_empty());
+    out
+}
+
 /// The elevations toposolid `t`'s labels write: one where each label line crosses one of its contour lines.
 pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
-    let contours = lines(m, t);
+    let contours = shown(m, t);
     if contours.is_empty() || t.labels.is_empty() {
         return Vec::new();
     }

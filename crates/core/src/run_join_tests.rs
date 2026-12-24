@@ -281,7 +281,8 @@ fn moving_a_wall_whole_takes_the_footing_ending_on_it_with_it() {
 
 #[test]
 fn moving_a_run_whole_lets_an_angled_neighbour_extend_along_its_own_axis() {
-    for category in crate::model::RUN_CATEGORIES {
+    // But a curb: drawn on from its end it is one curb, bent there, and moves whole.
+    for category in crate::model::RUN_CATEGORIES.into_iter().filter(|c| *c != "curb") {
         let command = crate::commands::command_of(category);
         let mut s = session(&format!(
             r#"{command} {{"points": [[0, 0], [4000, 0]]}}

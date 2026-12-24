@@ -144,8 +144,13 @@ column's outline from base to top, another toposolid's as it stands uncut, a com
 (`excavate::less`): where a prism reaches into it, what is left is the slab under the prism and the slab over it, both
 between planes still, so a cut ground is slabs as an uncut one is, and its volume, its 3D mesh and its IFC body follow
 with no solid modeller. What is cut out is the cutter's own solid, as Revit's is: the ground over a floor buried in it
-stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs). A plan draws the pits'
-edges (`excavate::outlines`): where a cutter opens the top.
+stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs): every kind of them, walls and
+foundations as well as floors. Properties shows it as Excavation once something digs in the toposolid, and a schedule of
+toposolids has the field. A graded region's Cut is another figure, surface against surface ([Cut and Fill](#cut-and-fill)),
+and no cutter moves it. A plan draws the pits'
+edges (`excavate::outlines`): where a cutter opens the top. The contours and folding lines plans and the 3D view draw stop
+there (`contours::shown`, `topo::folds_shown`, by `excavate::Pits`), and no label is written over a pit; what `contours`
+tells is the ground's own, whole.
 
 A dig never opens through the ground's bottom (`excavate::deepened`, before the cut). Where a cutter's lowest point lies
 at the bottom of the slab over it or under it, that slab is carried down under the cutter's outline grown by the type's
@@ -160,7 +165,11 @@ each side, between the corners of the slabs beside it and the places their heigh
 neighbour covers. A pit's sides are whole however the slabs round it were cut (the sides of the pieces a cut leaves meet
 it part of the way along), and two flush pieces of one top still draw nothing between them. A section box caps the
 ground (`view3d::caps`): its slabs are prisms there, each in the layer of its type it lies in and filled with that
-layer's material's cut pattern, and the seams between slabs of one layer are left out of the cap's outline.
+layer's material's cut pattern, and the seams between slabs of one layer are left out of the cap's outline: all of an
+edge that another slab's runs along, though the two are not the same edge (`caps::without_seams`). A layer cut by one face
+of the box is one cap number (`CapTri::cap`) however many slabs it is in: the desktop's graphics card inks a line wherever
+two numbers meet, which the software renderer doesn't, so look at a cap on the card too. Beside a pit the slabs stand at different heights, and only
+what no other covers is an edge.
 
 **Cut Geometry** works with the ground both ways (`commands/cut_geometry.rs`): `cut_geometry {target: toposolid,
 cutter}` takes any element that excavates and adds it to `excavated_by` without `open` (its solid cut out, the earth
@@ -443,20 +452,47 @@ A curb is an element of the **`curb`** category (`site/curb.rs`): a run, as a be
   `web` and `flange` or by `radius`) and **`lift`**, its Vertical Offset: how far its top stands over the edge it is
   placed on. Changing a type's `lift` moves its curbs by as much. A new project has a square, a splayed, a half battered
   and a bullnose one and a flush edging.
-- **`curb {start, end | points, …}`** draws curbs as `beam` draws beams.
-- **`curb {host, edges?, type?}`** stands curbs along edges of the outline of a hardscape, a floor, a toposolid or a
-  sub-division (`edges` counted from 0 round the outline counter-clockwise; all that have none when left out): outside
-  the edge and against it, mitred where two curbed edges meet, its top the host's top there plus `lift`, in as many
-  pieces as the top has slopes along the edge. An edge that has one is refused. `remove: true` takes the curbs along
-  those edges away. A curb is not hosted: it stays where it was put when the host changes.
+- **One element, one sweep.** A curb's line may bend as often as it likes (`Run::curb`, a `CurbLine`: the points between
+  its ends, whether it closes, its host and edges, whether it is turned over). `curb::Swept` carries the section along it
+  as a railing's rail is ([railings](levels-walls-roofs.md)): each stretch mitred on the plane halving each bend, so its
+  corners are the very ones the next stretch starts in, but the section kept upright and a line allowed to close. So a
+  corner has no notch, a curve cut into facets has no faces across it, and the 3D view shades it as one surface. A turn
+  too sharp to mitre (past about 143 degrees) ends each stretch square. A straight curb drawn free has no `CurbLine` and is
+  the run it always was; so is each curb of a file from before this, which stays in the pieces it was made in until it is
+  taken off and put on again.
+- **`curb {points, closed?, …}`** draws one along the points. Points that start where a free curb of the type ends, at its
+  height, make that one longer, and close it when they come back to its start: so the window's Draw, a click at a time,
+  makes one curb.
+- **`curb {host, edges?, type?}`** stands curbs along edges of a hardscape, a floor, a toposolid or a sub-division: its
+  outline's and those of the holes in it (`edges` counted from 0 round the outline counter-clockwise, then on round each
+  hole of its `openings` clockwise, so the host is always to the left; all that have none when left out): off the host,
+  outside its outline or inside its hole, and against the edge, its top the host's top there plus `lift`, a point wherever that changes slope. Edges beside each
+  other with the same type have one curb; an edge put beside a curb makes it longer, and one between two makes them one (the
+  lower id stays). Where another type goes on round a corner each is cut on the plane halving it (`CurbLine::before`,
+  `after`). An edge that has one is refused. `remove: true` takes the curbs off those edges: one that loses an edge from its
+  middle is two.
+- **It follows its host** (`curb::follow`, run by the engine after each command, once the hardscapes are laid): on the same
+  edges, laid along them as they are now, at the top as it is now. Moved, turned, mirrored or reshaped with as many
+  corners, an outline has the same edges. Drawn again (Edit Boundary, `modify {boundary}`), or with other corners, its edges
+  are found again (`curb::carried`): those still on an old edge's line are that edge; what lies between two of these is what
+  lay between them, by its place along; an edge a corner is put in is curbed on both sides of it; paving along a line keeps
+  its two sides and its two ends. A hole is the hole it was by its place among them, or, where there are more or fewer or
+  they are drawn again, by where it lies (`curb::same_holes`). A curb whose edges are gone goes, as with a hole filled in. Moved by itself, or its host deleted, it is a curb drawn
+  free from then on, where it lies. A copy made with its host is on the copy; one made without it is free.
+- **`flip {ids}`** mirrors it where it stands: its line stays and its section is turned over about it, so its splay, batter
+  or rounded corner is on its other side. It is refused where the section is the same either way round. An edge added beside
+  a curb turned over goes on turned over.
 - A plan draws a curb seen from above whatever the view range, as it draws the ground, its top in its material at fine
-  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`) with
-  its section's outline as the profile; schedules list curbs by type and length.
+  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
+  straight one with its section's outline as the profile, one that bends as the closed surface it is drawn with; schedules list curbs by type and length.
 
 In the window: Site > Surface > **Curb**. Its Options Bar has **Draw** (a line, click by click, as a beam), **Add to
 Edges** (each click on an edge stands a curb of the type in Properties along it; the edge under the cursor lights up)
-and **Remove from Edges**. Type Properties has Shape, Width, Height, Vertical Offset, the splay's or the corner's
-sizes, and Material.
+and **Remove from Edges**. On a curve, which an outline holds as short straight edges, one click takes all of it
+(`curb::curve_at`: edges going on that turn under 30 degrees each and are about as long). **Space** mirrors the curbs
+selected. Type Properties has Shape, Width, Height, Vertical Offset, the splay's or the corner's
+sizes, and Material. The Type Selector shows each curb type's section beside its name, and Shape is picked from pictures of
+the four (`ui-egui/src/site/curb_pick.rs`, drawn from `curb::section`).
 
 ## The site tools in the 3D view
 

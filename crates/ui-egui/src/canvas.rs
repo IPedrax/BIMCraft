@@ -7972,7 +7972,8 @@ impl BimApp {
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
                 if m.wall(id).is_some()
-                    || m.run_of(id).is_some()
+                    // A curb along a host's edges, or bent, has no two ends to pull.
+                    || m.run_of(id).is_some_and(|r| r.curb.is_none())
                     || matches!(m.elements.get(id), Some(Element::Grid(_)))
                     || Self::line_based(m, id).is_some() =>
             {
@@ -9258,9 +9259,10 @@ impl BimApp {
             }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
-            // Curb's edges: the edge a click would take, lit.
-            Tool::CurbEdges(_) => {
-                if let Some((_, _, a, b)) = self.curb_edge_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale) {
+            // Curb's edges: the edges a click would take, lit.
+            Tool::CurbEdges(remove) => {
+                let found = self.curb_edges_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale, *remove);
+                for (a, b) in found.into_iter().flat_map(|x| x.lines) {
                     p.line_segment([sc.screen(a), sc.screen(b)], egui::Stroke::new(4.0, canvas_pal().accent));
                 }
                 return;

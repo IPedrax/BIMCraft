@@ -124,6 +124,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 slope_arrow: true,
                 follow: None,
                 drip: None,
+                curb: None,
                 imported: None,
                 type_name,
                 level,

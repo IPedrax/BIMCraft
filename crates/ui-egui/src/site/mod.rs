@@ -6,6 +6,7 @@
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
 mod contour_display;
+pub(crate) mod curb_pick;
 mod excavate;
 mod hardscape;
 mod in3d;
