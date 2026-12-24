@@ -1245,7 +1245,7 @@ impl Cast {
     fn hold(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, map: Option<&Arc<ShadowMap>>) -> bool {
         // More than the card binds at once casts nothing: its depths are 4 bytes a texel, 17 MB at the most.
         let fits = |m: &&Arc<ShadowMap>| {
-            !m.depths().is_empty() && (m.depths().len() as u64 * 4) <= u64::from(device.limits().max_storage_buffer_binding_size)
+            !m.depths().is_empty() && (m.depths().len() as u64 * 4) <= device.limits().max_storage_buffer_binding_size
         };
         let Some(map) = map.filter(fits) else {
             return std::mem::replace(&mut self.on, false);
