@@ -50,7 +50,7 @@ pub enum Kind {
 
 impl Kind {
     /// Where Filter lists it, the same in every language: the forms first, each kind solid then void as the Create tab
-    /// has them (Extrusion, Blend, Revolve, Sweep, Swept Blend), and a file's meshes; then the datums (reference planes,
+    /// has them (Extrusion, Blend, Revolve, Sweep, Swept Blend, Model by Code), and a file's meshes; then the datums (reference planes,
     /// then lines), dimensions, symbols, connectors and nested instances, in the order a family's lists hold them.
     pub fn rank(self) -> u8 {
         let form = |k: FormKind| match k {
@@ -59,17 +59,18 @@ impl Kind {
             FormKind::Revolve => 2,
             FormKind::Sweep => 3,
             FormKind::SweptBlend => 4,
+            FormKind::Code => 5,
         };
         match self {
             Kind::Form(k) => form(k),
-            Kind::Void(k) => 5 + form(k),
-            Kind::Mesh => 10,
-            Kind::ReferencePlane => 11,
-            Kind::ReferenceLine => 12,
-            Kind::Dimension => 13,
-            Kind::Symbol => 14,
-            Kind::Connector => 15,
-            Kind::Nested => 16,
+            Kind::Void(k) => 6 + form(k),
+            Kind::Mesh => 12,
+            Kind::ReferencePlane => 13,
+            Kind::ReferenceLine => 14,
+            Kind::Dimension => 15,
+            Kind::Symbol => 16,
+            Kind::Connector => 17,
+            Kind::Nested => 18,
         }
     }
 
@@ -81,11 +82,13 @@ impl Kind {
             Kind::Form(FormKind::Revolve) => ui_msg!("Revolves"),
             Kind::Form(FormKind::Sweep) => ui_msg!("Sweeps"),
             Kind::Form(FormKind::SweptBlend) => ui_msg!("Swept Blends"),
+            Kind::Form(FormKind::Code) => ui_msg!("Models by Code"),
             Kind::Void(FormKind::Extrusion) => ui_msg!("Void Extrusions"),
             Kind::Void(FormKind::Blend) => ui_msg!("Void Blends"),
             Kind::Void(FormKind::Revolve) => ui_msg!("Void Revolves"),
             Kind::Void(FormKind::Sweep) => ui_msg!("Void Sweeps"),
             Kind::Void(FormKind::SweptBlend) => ui_msg!("Void Swept Blends"),
+            Kind::Void(FormKind::Code) => ui_msg!("Void Models by Code"),
             Kind::Mesh => ui_msg!("Meshes"),
             Kind::ReferencePlane => ui_msg!("Reference Planes"),
             Kind::ReferenceLine => ui_msg!("Reference Lines"),
@@ -226,6 +229,62 @@ pub struct Names {
 pub fn names(family: &Family, p: Picked) -> Option<Names> {
     let (id, guid) = ident(family, p)?;
     Some(Names { picked: p, kind: kind(family, p)?, id, guid })
+}
+
+/// Whether `p` is pinned where it is (FE-17): a datum always, else as the family has it. What `family` hasn't is not.
+pub fn pinned(family: &Family, p: Picked) -> bool {
+    match p {
+        Picked::Form(i) => family.forms.get(i).is_some_and(|f| f.pinned),
+        Picked::Plane(g) => family.planes.iter().any(|x| x.guid == g && (x.pinned || x.datum())),
+        Picked::Line(g) => family.lines.iter().any(|x| x.guid == g && x.pinned),
+        Picked::Dimension(g) => family.dimensions.iter().any(|x| x.guid == g && x.pinned),
+        Picked::Symbol(i) => family.symbols.get(i).is_some_and(|x| x.pinned),
+        Picked::Connector(i) => family.connectors.get(i).is_some_and(|x| x.pinned),
+        Picked::Nested(i) => family.nested_instances.get(i).is_some_and(|x| x.pinned),
+    }
+}
+
+/// The first of `picked` that is pinned, in their order: what a move, Delete or Align refuses, naming it.
+pub fn pinned_among(family: &Family, picked: &[Picked]) -> Option<Picked> {
+    picked.iter().copied().find(|p| pinned(family, *p))
+}
+
+/// Pins (`on`) or unpins each of `picked` that `family` has, as Pin and Unpin do (FE-17), and says which changed, in their
+/// order: a datum is pinned always and never among them.
+pub fn pin(family: &mut Family, picked: &[Picked], on: bool) -> Vec<Picked> {
+    let mut changed = Vec::new();
+    for &p in picked {
+        let flag = match p {
+            Picked::Form(i) => family.forms.get_mut(i).map(|x| &mut x.pinned),
+            Picked::Plane(g) => family.planes.iter_mut().find(|x| x.guid == g && !x.datum()).map(|x| &mut x.pinned),
+            Picked::Line(g) => family.lines.iter_mut().find(|x| x.guid == g).map(|x| &mut x.pinned),
+            Picked::Dimension(g) => family.dimensions.iter_mut().find(|x| x.guid == g).map(|x| &mut x.pinned),
+            Picked::Symbol(i) => family.symbols.get_mut(i).map(|x| &mut x.pinned),
+            Picked::Connector(i) => family.connectors.get_mut(i).map(|x| &mut x.pinned),
+            Picked::Nested(i) => family.nested_instances.get_mut(i).map(|x| &mut x.pinned),
+        };
+        if let Some(flag) = flag.filter(|f| **f != on) {
+            *flag = on;
+            changed.push(p);
+        }
+    }
+    changed
+}
+
+/// `p` as a message names it: a form, a plane and a reference line as a move's refusal does ([`Family::said`]), the rest
+/// by what it is and its place (`symbol 2`); English, as the core's messages are.
+pub fn said(family: &Family, p: Picked) -> String {
+    use super::constraints::Named;
+    let at = |what: &str, i: usize| format!("{what} {}", i + 1);
+    match p {
+        Picked::Form(i) => family.said(Named::Form(i)),
+        Picked::Plane(g) => family.said(Named::Plane(g)),
+        Picked::Line(g) => family.said(Named::Line(g)),
+        Picked::Dimension(g) => family.dimensions.iter().position(|d| d.guid == g).map_or_else(|| g.to_string(), |i| at("dimension", i)),
+        Picked::Symbol(i) => at("symbol", i),
+        Picked::Connector(i) => at("connector", i),
+        Picked::Nested(i) => at("nested instance", i),
+    }
 }
 
 #[cfg(test)]

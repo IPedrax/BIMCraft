@@ -118,6 +118,17 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             instead.insert(g, fresh);
         }
     }
+    // A shared nested instance's element is named by its host's GUID and its path (T6b): one whose host comes in as a copy
+    // is the copy's, so what holds it (a tag) follows it there.
+    for &id in &take {
+        if let (Some(Element::Nested(n)), Some(g)) = (from.elements.get(id), from.elements.guid(id)) {
+            let host = instead.get(&n.host).copied().unwrap_or(n.host);
+            let derived = crate::nested_elements::guid_of(host, &n.path);
+            if derived != g {
+                instead.insert(g, derived);
+            }
+        }
+    }
     let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), &mut out)?;
     let param_renames = bring_parameters(to, from, &take, ids.is_empty(), same, &mut out)?;
     // The materials that came in hold their values under the names their parameters have here; what has none here stays behind.
@@ -136,9 +147,19 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     }
     bring_type_values(to, from, &renames, &mut out.left_out);
     let mut names = Names::of(to, whole);
+    // Keep an explicit cut or join only when both elements come along.
+    let coming: BTreeSet<Guid> = take.iter().filter_map(|id| from.elements.guid(*id)).collect();
     for &id in &take {
         let (Some(e), Some(g)) = (from.elements.get(id), from.elements.guid(id)) else { continue };
         let mut e = e.clone();
+        if !matches!(e, Element::Wall(_))
+            && let Some(cuts) = e.void_cuts_mut()
+        {
+            cuts.retain(|g| coming.contains(g));
+        }
+        if let Some(list) = e.joined_by_mut() {
+            list.retain(|g| coming.contains(g));
+        }
         e.refs_mut(&mut |r| {
             if let Some(n) = instead.get(r) {
                 *r = *n;
@@ -196,10 +217,23 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     Ok(out)
 }
 
-/// What `e` can't be without: what it points at, but the elements its view's graphics override, which are left behind.
+/// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
+/// it with (T23), which are left behind.
 fn needs(e: &Element) -> Vec<Guid> {
     let overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
-    e.refs().into_iter().filter(|g| !overridden.contains(g)).collect()
+    let has_cuts = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| !cuts.is_empty());
+    if e.joined_by().is_empty() && !has_cuts {
+        return e.refs().into_iter().filter(|g| !overridden.contains(g)).collect();
+    }
+    // What it is joined to it still needs where it points at that element otherwise too (a wall attached to a floor).
+    let mut bare = e.clone();
+    if has_cuts && let Some(cuts) = bare.void_cuts_mut() {
+        cuts.clear();
+    }
+    if let Some(list) = bare.joined_by_mut() {
+        list.clear();
+    }
+    bare.refs().into_iter().filter(|g| !overridden.contains(g)).collect()
 }
 
 /// The names each library entry `from` names goes by here, where they differ: `(kind, name there)` to the name here.
@@ -315,7 +349,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                 let t = &mut to.types;
                 let layers = match c.as_str() {
                     "wall" => t.wall.get_mut(&name).map(|x| &mut x.layers),
-                    "floor" => t.floor.get_mut(&name).map(|x| &mut x.layers),
+                    "floor" | "hardscape" => t.floor.get_mut(&name).map(|x| &mut x.layers),
                     "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
                     "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
                     "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
@@ -355,6 +389,15 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     && let Some(x) = t.corner_mullion.get_mut(&name)
                 {
                     here(&Kind::Material, &mut x.material);
+                }
+                // A fascia type's profile family comes with it, and its material.
+                if c == "fascia"
+                    && let Some(x) = t.fascia.get_mut(&name)
+                {
+                    here(&Kind::Family, &mut x.profile);
+                    if !x.material.is_empty() {
+                        here(&Kind::Material, &mut x.material);
+                    }
                 }
             }
             _ => {}
@@ -555,7 +598,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
     match kind {
         Kind::Type(c) => match c.as_str() {
             "wall" => one(&mut t.wall, Some(&f.wall), name),
-            "floor" => one(&mut t.floor, Some(&f.floor), name),
+            "floor" | "hardscape" => one(&mut t.floor, Some(&f.floor), name),
             "toposolid" => one(&mut t.toposolid, Some(&f.toposolid), name),
             "ceiling" => one(&mut t.ceiling, Some(&f.ceiling), name),
             "roof" => one(&mut t.roof, Some(&f.roof), name),
@@ -570,6 +613,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
+            "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },

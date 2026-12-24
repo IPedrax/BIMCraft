@@ -260,7 +260,7 @@ impl crate::BimApp {
         };
         let info = FormInfo::of(&self.session.model);
         let (mut run, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("plugin-form"), form.label.clone()).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-form"), form.label.clone()).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Tick the fields and run the plugin's command")).color(pal().muted));
                 ui.add_space(4.0);

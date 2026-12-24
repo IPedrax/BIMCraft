@@ -4,7 +4,7 @@ mod review_elevation;
 mod review_modal;
 
 use super::family_box_select::{BOXES, click_with_mods, selected};
-use super::family_drag_move::{drag, near, points, shift};
+use super::family_drag_move::{drag, ed, near, points, shift};
 use super::family_views::{click_family, editor, open, view};
 use super::*;
 use crate::editor::select_box::Picked;
@@ -56,6 +56,37 @@ fn tab_in_front_elevation_selects_the_farther_form_at_the_same_point() {
     key(&mut h, Key::Tab);
     click_family(&mut h, probe);
     assert_eq!(selected(&h), vec![Picked::Form(1)], "the same pointer wraps back to the nearer face");
+}
+
+#[test]
+fn select_pinned_off_leaves_a_pinned_form_out_of_the_stack() {
+    let (mut h, _) = open(OVERLAP, "Overlap");
+    view(&mut h, Some(Which::Plan));
+    click_family(&mut h, PROBE);
+    ed(&mut h).pin_selected(true);
+    h.run();
+    hover_family(&mut h, PROBE);
+    assert_eq!(editor(&h).views.stack, [Picked::Form(0), Picked::Form(1)], "what is pinned is taken while the switch is on");
+    // The pointer hasn't moved: the switch alone makes the stack again.
+    h.state_mut().select_pinned = false;
+    h.run();
+    assert_eq!(editor(&h).views.stack, [Picked::Form(1)]);
+    click_family(&mut h, PROBE);
+    assert_eq!(selected(&h), [Picked::Form(1)], "the click passes over the pinned form to the one under it");
+}
+
+#[test]
+fn cut_geometry_takes_the_clicks_and_empties_the_stack() {
+    let (mut h, _) = open(OVERLAP, "Overlap");
+    view(&mut h, Some(Which::Plan));
+    hover_family(&mut h, PROBE);
+    assert_eq!(editor(&h).views.stack.len(), 2);
+    let cutting = crate::editor::cutting::Cutting { mode: crate::editor::cutting::CutTool::Cut, first: None };
+    ed(&mut h).views.cutting = Some(cutting);
+    h.run();
+    assert!(editor(&h).views.stack.is_empty() && editor(&h).lit().is_none());
+    click_family(&mut h, PROBE);
+    assert!(editor(&h).views.cutting.is_some_and(|c| c.first.is_some()), "the click picks the tool's first form");
 }
 
 fn hover_family(h: &mut Harness<BimApp>, point: [f64; 3]) {

@@ -96,7 +96,7 @@ impl BimApp {
         let (mut ok, mut close, mut by) = (false, false, None);
         // As tall as Filter by's list needs below it, whatever few rows the dialog lists: a dialog in a window of its own grows
         // to hold a list that drops out of it and shrinks back when it closes (`popup::holding`), a flash each time.
-        let r = Modal::new(UiId::new("selection-filter"), t("Filter")).width(380.0).min_height(FILTER_HEIGHT).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("selection-filter"), t("Filter")).width(380.0).min_height(FILTER_HEIGHT).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
