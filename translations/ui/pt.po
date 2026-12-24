@@ -2438,7 +2438,7 @@ msgstr ""
 msgid "Area {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4499
+#: crates/core/src/family.rs:4517
 msgid "Arm Width"
 msgstr "Largura do braço"
 
@@ -2644,14 +2644,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:6251
-#: crates/core/src/model.rs:6288
+#: crates/core/src/model.rs:6280
+#: crates/core/src/model.rs:6317
 msgid "At wall centre line"
 msgstr "Na linha de centro da parede"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:6252
-#: crates/core/src/model.rs:6289
+#: crates/core/src/model.rs:6281
+#: crates/core/src/model.rs:6318
 msgid "At wall finish"
 msgstr "No acabamento da parede"
 
@@ -3027,7 +3027,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:7252
+#: crates/core/src/model.rs:7281
 msgid "Bark"
 msgstr ""
 
@@ -3041,7 +3041,7 @@ msgstr "Barras"
 msgid "Base"
 msgstr "Base"
 
-#: crates/core/src/family.rs:4543
+#: crates/core/src/family.rs:4561
 msgid "Base Cabinet"
 msgstr "Armário inferior"
 
@@ -3125,7 +3125,7 @@ msgstr "Lote {} de {} · aguardando a resposta… {} s"
 msgid "Bathroom Volumes"
 msgstr "Volumes do Banheiro"
 
-#: crates/core/src/family.rs:4597
+#: crates/core/src/family.rs:4615
 msgid "Bathtub"
 msgstr "Banheira"
 
@@ -3139,7 +3139,7 @@ msgstr "Viga"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Viga (BM): clique no início e no fim; uma sequência de cliques faz uma viga para cada trecho"
 
-#: crates/core/src/family.rs:4484
+#: crates/core/src/family.rs:4502
 msgid "Bed"
 msgstr "Cama"
 
@@ -3419,7 +3419,7 @@ msgstr "Quadro de distribuição"
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:7233
+#: crates/core/src/model.rs:7262
 msgid "Brick"
 msgstr "Tijolo"
 
@@ -3435,7 +3435,7 @@ msgstr "Espaçamento do travamento entre vigotas"
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:8236
+#: crates/core/src/model.rs:8269
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -3644,7 +3644,7 @@ msgstr ""
 msgid "By View"
 msgstr "Pela vista"
 
-#: crates/core/src/model.rs:6253
+#: crates/core/src/model.rs:6282
 #: crates/ui-egui/src/orbit/sweep_edit.rs:656
 msgid "By Wall"
 msgstr ""
@@ -4055,7 +4055,7 @@ msgstr ""
 msgid "Case"
 msgstr ""
 
-#: crates/core/src/family.rs:4787
+#: crates/core/src/family.rs:4805
 msgid "Casement Window"
 msgstr "Janela de abrir"
 
@@ -4292,7 +4292,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:7241
+#: crates/core/src/model.rs:7270
 msgid "Ceramic tile"
 msgstr "Cerâmica"
 
@@ -4312,7 +4312,7 @@ msgstr ""
 msgid "Chain: {} lines"
 msgstr ""
 
-#: crates/core/src/family.rs:4469
+#: crates/core/src/family.rs:4487
 msgid "Chair"
 msgstr "Cadeira"
 
@@ -4537,7 +4537,7 @@ msgid "Checking for updates…"
 msgstr "Procurando atualizações…"
 
 #: crates/core/src/commands.rs:7407
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:6097
 msgid "Checking the model"
 msgstr ""
 
@@ -6227,11 +6227,11 @@ msgid "Conceptual Mass"
 msgstr "Massa conceitual"
 
 #: crates/core/src/codes.rs:499
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4426
 msgid "Concrete"
 msgstr "Concreto"
 
-#: crates/core/src/model.rs:7235
+#: crates/core/src/model.rs:7264
 msgid "Concrete block"
 msgstr "Bloco de concreto"
 
@@ -6374,7 +6374,7 @@ msgstr "Restringir"
 msgid "Constrained"
 msgstr ""
 
-#: crates/core/src/family.rs:459
+#: crates/core/src/family.rs:464
 #: crates/ui-egui/src/adaptive_editor.rs:592
 #: crates/ui-egui/src/editor/connectors.rs:300
 #: crates/ui-egui/src/editor/extrusion.rs:186
@@ -6410,7 +6410,7 @@ msgstr ""
 msgid "Constraints are not satisfied: {} can't put it where the drag takes it."
 msgstr ""
 
-#: crates/core/src/family.rs:460
+#: crates/core/src/family.rs:465
 #: crates/ui-egui/src/properties.rs:830
 #: crates/ui-egui/src/stairtype.rs:293
 #: crates/ui-egui/src/stairtype.rs:398
@@ -6601,7 +6601,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:7249
+#: crates/core/src/model.rs:7278
 msgid "Copper"
 msgstr "Cobre"
 
@@ -6747,15 +6747,15 @@ msgstr ""
 msgid "Core"
 msgstr ""
 
-#: crates/core/src/model.rs:928
+#: crates/core/src/model.rs:957
 msgid "Core Centreline"
 msgstr "Linha de centro do núcleo"
 
-#: crates/core/src/model.rs:931
+#: crates/core/src/model.rs:960
 msgid "Core Face: Exterior"
 msgstr "Face do núcleo: externa"
 
-#: crates/core/src/model.rs:932
+#: crates/core/src/model.rs:961
 msgid "Core Face: Interior"
 msgstr "Face do núcleo: interna"
 
@@ -7583,7 +7583,7 @@ msgstr "Traço e ponto"
 msgid "Dashed"
 msgstr "Tracejada"
 
-#: crates/core/src/family.rs:471
+#: crates/core/src/family.rs:476
 #: crates/ui-egui/src/lib.rs:2286
 msgid "Data"
 msgstr "Lógica, Dados e Voz"
@@ -8045,7 +8045,7 @@ msgstr "Dependente"
 msgid "Depends on: {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4406
+#: crates/core/src/family.rs:4424
 #: crates/ui-egui/src/editor/extrusion.rs:346
 #: crates/ui-egui/src/editor/sketch.rs:1867
 #: crates/ui-egui/src/framing_diagram.rs:50
@@ -8125,7 +8125,7 @@ msgstr "Opções de projeto"
 msgid "Design Options (DO): sets of options for a part of the design, and the one new elements are made in"
 msgstr "Opções de projeto (DO): conjuntos de opções para uma parte do projeto, e aquela em que os novos elementos são feitos"
 
-#: crates/core/src/family.rs:4515
+#: crates/core/src/family.rs:4533
 msgid "Desk"
 msgstr "Escrivaninha"
 
@@ -8399,7 +8399,7 @@ msgid "Dimension {} reports `{}` already: a reporting parameter is one dimension
 msgstr ""
 
 #: crates/core/src/family/select.rs:95
-#: crates/core/src/family.rs:461
+#: crates/core/src/family.rs:466
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
 #: crates/ui-egui/src/orbit/sweep_edit.rs:608
@@ -8692,15 +8692,15 @@ msgstr ""
 msgid "Dotted"
 msgstr "Pontilhada"
 
-#: crates/core/src/family.rs:4694
+#: crates/core/src/family.rs:4712
 msgid "Double Door"
 msgstr "Porta dupla"
 
-#: crates/core/src/model.rs:5899
+#: crates/core/src/model.rs:5928
 msgid "Double Sliding"
 msgstr "De correr, duas folhas"
 
-#: crates/core/src/model.rs:5897
+#: crates/core/src/model.rs:5926
 msgid "Double Swing"
 msgstr "De abrir, duas folhas"
 
@@ -9149,7 +9149,7 @@ msgstr "Haste de aterramento (EG): uma haste cravada abaixo do nível, onde voc�
 msgid "Earthing Electrodes"
 msgstr "Hastes de aterramento"
 
-#: crates/core/src/model.rs:3555
+#: crates/core/src/model.rs:3584
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -9590,7 +9590,7 @@ msgid "Elbow 90"
 msgstr "Joelho 90"
 
 #: crates/core/src/codes.rs:86
-#: crates/core/src/family.rs:467
+#: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/connectors.rs:313
 #: crates/ui-egui/src/lib.rs:2284
 msgid "Electrical"
@@ -10298,7 +10298,7 @@ msgstr ""
 msgid "FRONT"
 msgstr ""
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4426
 msgid "Fabric"
 msgstr "Tecido"
 
@@ -10843,7 +10843,7 @@ msgid "Fine"
 msgstr "Fino"
 
 #: crates/core/src/graphics.rs:220
-#: crates/core/src/import.rs:2270
+#: crates/core/src/import.rs:2299
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1603
 #: crates/ui-egui/src/railingtype.rs:731
@@ -10898,11 +10898,11 @@ msgstr ""
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
-#: crates/core/src/model.rs:929
+#: crates/core/src/model.rs:958
 msgid "Finish Face: Exterior"
 msgstr "Face de acabamento: externa"
 
-#: crates/core/src/model.rs:930
+#: crates/core/src/model.rs:959
 msgid "Finish Face: Interior"
 msgstr "Face de acabamento: interna"
 
@@ -11004,7 +11004,7 @@ msgstr ""
 msgid "Fit to page"
 msgstr ""
 
-#: crates/core/src/model.rs:5901
+#: crates/core/src/model.rs:5930
 msgid "Fixed"
 msgstr "Fixa"
 
@@ -11013,7 +11013,7 @@ msgstr "Fixa"
 msgid "Fixed Grid"
 msgstr ""
 
-#: crates/core/src/family.rs:4762
+#: crates/core/src/family.rs:4780
 msgid "Fixed Window"
 msgstr "Janela fixa"
 
@@ -11345,7 +11345,7 @@ msgstr ""
 msgid "Folder: open the scripts folder in your file manager"
 msgstr ""
 
-#: crates/core/src/model.rs:5900
+#: crates/core/src/model.rs:5929
 msgid "Folding"
 msgstr "Camarão"
 
@@ -11357,7 +11357,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr ""
 
-#: crates/core/src/model.rs:7251
+#: crates/core/src/model.rs:7280
 msgid "Foliage"
 msgstr ""
 
@@ -11518,15 +11518,15 @@ msgstr "Painel de quatro pontos: a família tornada adaptativa, como um painel s
 msgid "Frame"
 msgstr "Estruturar"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4652
 msgid "Frame Depth"
 msgstr "Profundidade do batente"
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4654
 msgid "Frame Material"
 msgstr "Material do batente"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4652
 msgid "Frame Width"
 msgstr "Largura do batente"
 
@@ -11884,7 +11884,7 @@ msgstr "Dar este código à seleção"
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4654
 msgid "Glass"
 msgstr "Vidro"
 
@@ -11996,7 +11996,7 @@ msgstr "Segmentos gráficos em mm no papel, repetidos ao longo do eixo."
 msgid "Graphical"
 msgstr ""
 
-#: crates/core/src/family.rs:462
+#: crates/core/src/family.rs:467
 #: crates/ui-egui/src/adaptive_editor.rs:566
 #: crates/ui-egui/src/adaptive_editor.rs:658
 #: crates/ui-egui/src/editor/document.rs:1004
@@ -12021,13 +12021,13 @@ msgid "Graphics follow parent view {}"
 msgstr "Os gráficos seguem a vista principal {}"
 
 #: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7275
-#: crates/core/src/model.rs:7404
+#: crates/core/src/model.rs:7304
+#: crates/core/src/model.rs:7433
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:7277
-#: crates/core/src/model.rs:7405
+#: crates/core/src/model.rs:7306
+#: crates/core/src/model.rs:7434
 msgid "Gravel"
 msgstr ""
 
@@ -12233,10 +12233,10 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:7240
-#: crates/core/src/model.rs:7367
-#: crates/core/src/model.rs:7369
-#: crates/core/src/model.rs:7380
+#: crates/core/src/model.rs:7269
+#: crates/core/src/model.rs:7396
+#: crates/core/src/model.rs:7398
+#: crates/core/src/model.rs:7409
 msgid "Gypsum board"
 msgstr "Placa de gesso"
 
@@ -12315,7 +12315,7 @@ msgstr "Tem Patamar"
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr "Tem um desenho de levantamento ou um modelo vinculado já no lugar certo? Adquirir adota as coordenadas dele para este projeto, para que os dois concordem. Escolha um abaixo ou clique nele na vista. Acontece na hora e pode ser desfeito; o que foi digitado nesta janela e ainda não aplicado é descartado."
 
-#: crates/core/src/family.rs:4477
+#: crates/core/src/family.rs:4495
 msgid "Headboard Height"
 msgstr "Altura da cabeceira"
 
@@ -12396,7 +12396,7 @@ msgstr "Temperatura de projeto para aquecimento"
 msgid "Hedge"
 msgstr ""
 
-#: crates/core/src/family.rs:345
+#: crates/core/src/family.rs:350
 #: crates/ui-egui/src/editor.rs:1707
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/properties.rs:840
@@ -12957,7 +12957,7 @@ msgstr ""
 msgid "Identity"
 msgstr ""
 
-#: crates/core/src/family.rs:463
+#: crates/core/src/family.rs:468
 #: crates/core/src/materials.rs:21
 #: crates/core/src/materials.rs:22
 #: crates/core/src/materials.rs:23
@@ -13480,7 +13480,7 @@ msgstr ""
 msgid "Instances of {} are placed in the family: delete them first."
 msgstr "Há instâncias de {} inseridas na família: exclua-as primeiro."
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2298
 #: crates/ui-egui/src/draw.rs:723
 msgid "Insulation"
 msgstr "Isolamento"
@@ -13842,7 +13842,7 @@ msgstr "Unir em polilinha (PJ): as linhas selecionadas, ligadas pelas extremidad
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:2989
+#: crates/core/src/import.rs:3234
 msgid "Joining walls"
 msgstr ""
 
@@ -14280,7 +14280,7 @@ msgstr ""
 msgid "Leaf"
 msgstr ""
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4654
 msgid "Leaf Material"
 msgstr "Material da folha"
 
@@ -14289,7 +14289,7 @@ msgstr "Material da folha"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4652
 msgid "Leaf Thickness"
 msgstr "Espessura da folha"
 
@@ -14363,7 +14363,7 @@ msgstr ""
 msgid "Left/Right"
 msgstr "Esquerda/Direita"
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4425
 msgid "Leg Width"
 msgstr "Largura da perna"
 
@@ -14392,7 +14392,7 @@ msgstr "Emprestar"
 msgid "Lend your AI key?"
 msgstr "Emprestar sua chave de IA?"
 
-#: crates/core/src/family.rs:4406
+#: crates/core/src/family.rs:4424
 #: crates/ui-egui/src/framing_members.rs:134
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -15221,7 +15221,7 @@ msgstr ""
 msgid "Lowest"
 msgstr ""
 
-#: crates/core/src/model.rs:7297
+#: crates/core/src/model.rs:7326
 msgid "MDF"
 msgstr ""
 
@@ -15470,7 +15470,7 @@ msgstr "Os blocos do mapa ainda não chegaram"
 msgid "Map {}"
 msgstr "Mapear {}"
 
-#: crates/core/src/model.rs:7308
+#: crates/core/src/model.rs:7337
 msgid "Marble"
 msgstr ""
 
@@ -15479,7 +15479,7 @@ msgid "Margin"
 msgstr ""
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:2751
+#: crates/core/src/model.rs:2780
 #: crates/ui-egui/src/orbit/fascias.rs:327
 #: crates/ui-egui/src/orbit/sweep_edit.rs:618
 #: crates/ui-egui/src/steel.rs:188
@@ -15667,7 +15667,7 @@ msgstr "Materiais (QT): o que as vigas, pilares, sapatas e lajes somam em concre
 msgid "Materials Summary"
 msgstr "Resumo de materiais"
 
-#: crates/core/src/family.rs:464
+#: crates/core/src/family.rs:469
 #: crates/ui-egui/src/adaptive_editor.rs:559
 #: crates/ui-egui/src/editor/extrusion.rs:242
 #: crates/ui-egui/src/editor/sketch.rs:2315
@@ -15777,7 +15777,7 @@ msgid "Measuring the scan"
 msgstr ""
 
 #: crates/core/src/codes.rs:87
-#: crates/core/src/family.rs:468
+#: crates/core/src/family.rs:473
 #: crates/ui-egui/src/editor/connectors.rs:243
 msgid "Mechanical"
 msgstr ""
@@ -15814,7 +15814,7 @@ msgid "Members: {}"
 msgstr "Elementos: {}"
 
 #: crates/core/src/graphics.rs:219
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2301
 #: crates/ui-egui/src/properties.rs:1602
 msgid "Membrane"
 msgstr "Membrana"
@@ -15855,7 +15855,7 @@ msgstr "Malha ao longo da largura"
 msgid "Meshes"
 msgstr ""
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4654
 msgid "Metal"
 msgstr "Metal"
 
@@ -16676,7 +16676,7 @@ msgstr "N/S"
 msgid "NOT ENCLOSED"
 msgstr "NÃO DELIMITADO"
 
-#: crates/core/src/model.rs:2752
+#: crates/core/src/model.rs:2781
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:811
 #: crates/ui-egui/src/cad.rs:89
@@ -17461,7 +17461,7 @@ msgstr ""
 msgid "Normalized Segment Length"
 msgstr ""
 
-#: crates/core/src/model.rs:3553
+#: crates/core/src/model.rs:3582
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -17925,8 +17925,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:7296
-#: crates/core/src/model.rs:7378
+#: crates/core/src/model.rs:7325
+#: crates/core/src/model.rs:7407
 msgid "OSB"
 msgstr ""
 
@@ -18399,7 +18399,7 @@ msgstr "Aberto do {}: {}, {} sem importar."
 msgid "Opening"
 msgstr "Abertura"
 
-#: crates/core/src/family.rs:349
+#: crates/core/src/family.rs:354
 #: crates/core/src/schedule.rs:884
 #: crates/ui-egui/src/properties.rs:238
 #: crates/ui-egui/src/properties.rs:252
@@ -18559,7 +18559,7 @@ msgstr ""
 msgid "Orthogonal Guides"
 msgstr "Guias ortogonais"
 
-#: crates/core/src/family.rs:472
+#: crates/core/src/family.rs:477
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
 #: crates/ui-egui/src/orbit/sweep_edit.rs:637
@@ -19187,8 +19187,8 @@ msgstr "Os padrões aparecem em plantas, plantas de forro, cortes e regiões pre
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Padrões de um arquivo PAT, do AutoCAD e do Revit"
 
-#: crates/core/src/model.rs:7286
-#: crates/core/src/model.rs:7396
+#: crates/core/src/model.rs:7315
+#: crates/core/src/model.rs:7425
 msgid "Paving"
 msgstr ""
 
@@ -19280,7 +19280,7 @@ msgstr "Fase de demolição"
 msgid "Phase Filter"
 msgstr "Filtro de fase"
 
-#: crates/core/src/ifc.rs:3760
+#: crates/core/src/ifc.rs:3888
 msgid "Phase Filters"
 msgstr "Filtros de fase"
 
@@ -19890,10 +19890,10 @@ msgstr "Peças"
 msgid "Pin"
 msgstr ""
 
-#: crates/core/src/model.rs:7295
-#: crates/core/src/model.rs:7361
-#: crates/core/src/model.rs:7368
-#: crates/core/src/model.rs:7379
+#: crates/core/src/model.rs:7324
+#: crates/core/src/model.rs:7390
+#: crates/core/src/model.rs:7397
+#: crates/core/src/model.rs:7408
 msgid "Pine"
 msgstr ""
 
@@ -20314,7 +20314,7 @@ msgstr "Lugares"
 msgid "Placing"
 msgstr ""
 
-#: crates/core/src/import.rs:2994
+#: crates/core/src/import.rs:3239
 msgid "Placing walls"
 msgstr ""
 
@@ -20491,7 +20491,7 @@ msgid "Plugins: the WASM extensions in your plugin folder, what became of each, 
 msgstr ""
 
 #: crates/core/src/codes.rs:88
-#: crates/core/src/family.rs:469
+#: crates/core/src/family.rs:474
 #: crates/ui-egui/src/lib.rs:2283
 msgid "Plumbing"
 msgstr "Hidrossanitário"
@@ -20676,7 +20676,7 @@ msgstr ""
 msgid "Ponding, water running at a wall, and paving too flat to drain"
 msgstr ""
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4426
 msgid "Porcelain"
 msgstr "Porcelana"
 
@@ -21344,7 +21344,7 @@ msgstr "REDUNDANTE"
 msgid "RIGHT"
 msgstr ""
 
-#: crates/core/src/family.rs:215
+#: crates/core/src/family.rs:220
 #: crates/core/src/shortcuts.rs:142
 msgid "Rack"
 msgstr "Rack"
@@ -21548,63 +21548,63 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr ""
 
-#: crates/core/src/import.rs:3846
+#: crates/core/src/import.rs:4091
 msgid "Reading beams, pipes and ducts"
 msgstr ""
 
-#: crates/core/src/import.rs:3360
+#: crates/core/src/import.rs:3605
 msgid "Reading ceilings"
 msgstr ""
 
-#: crates/core/src/import.rs:3729
+#: crates/core/src/import.rs:3974
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4607
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:5188
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:8204
+#: crates/core/src/model.rs:8237
 msgid "Reading elements"
 msgstr ""
 
-#: crates/core/src/import.rs:3200
+#: crates/core/src/import.rs:3445
 msgid "Reading floors"
 msgstr ""
 
-#: crates/core/src/import.rs:3669
+#: crates/core/src/import.rs:3914
 msgid "Reading masses"
 msgstr ""
 
-#: crates/core/src/import.rs:3034
+#: crates/core/src/import.rs:3279
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5725
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:5005
 msgid "Reading railings"
 msgstr ""
 
-#: crates/core/src/import.rs:3409
+#: crates/core/src/import.rs:3654
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5287
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4813
 msgid "Reading stairs"
 msgstr ""
 
-#: crates/core/src/import.rs:3106
+#: crates/core/src/import.rs:3351
 msgid "Reading terrain"
 msgstr ""
 
@@ -21622,11 +21622,11 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:8248
+#: crates/core/src/model.rs:8281
 msgid "Reading the project"
 msgstr ""
 
-#: crates/core/src/import.rs:2868
+#: crates/core/src/import.rs:3113
 msgid "Reading walls"
 msgstr ""
 
@@ -22851,7 +22851,7 @@ msgstr ""
 msgid "Roll back"
 msgstr ""
 
-#: crates/core/src/model.rs:5903
+#: crates/core/src/model.rs:5932
 msgid "Roller"
 msgstr ""
 
@@ -22905,7 +22905,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:7242
+#: crates/core/src/model.rs:7271
 msgid "Roof tiles"
 msgstr "Telhas"
 
@@ -23665,7 +23665,7 @@ msgstr ""
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr ""
 
-#: crates/core/src/model.rs:7238
+#: crates/core/src/model.rs:7267
 msgid "Screed"
 msgstr "Contrapiso"
 
@@ -23765,7 +23765,7 @@ msgstr "Pesquisar:"
 msgid "Search…"
 msgstr "Pesquisar…"
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4425
 msgid "Seat Height"
 msgstr "Altura do assento"
 
@@ -23836,7 +23836,7 @@ msgstr ""
 msgid "Section: {}"
 msgstr "Corte: {}"
 
-#: crates/core/src/model.rs:5902
+#: crates/core/src/model.rs:5931
 msgid "Sectional"
 msgstr ""
 
@@ -24832,9 +24832,9 @@ msgstr "Laterais"
 msgid "Sides:"
 msgstr "Lados:"
 
-#: crates/core/src/model.rs:7300
-#: crates/core/src/model.rs:7366
-#: crates/core/src/model.rs:7376
+#: crates/core/src/model.rs:7329
+#: crates/core/src/model.rs:7395
+#: crates/core/src/model.rs:7405
 msgid "Siding"
 msgstr ""
 
@@ -24855,7 +24855,7 @@ msgstr "Silhuetas"
 msgid "Sill"
 msgstr "Peitoril"
 
-#: crates/core/src/family.rs:346
+#: crates/core/src/family.rs:351
 msgid "Sill Height"
 msgstr "Altura do peitoril"
 
@@ -24901,7 +24901,7 @@ msgstr ""
 msgid "Simulate placement frames"
 msgstr ""
 
-#: crates/core/src/family.rs:4672
+#: crates/core/src/family.rs:4690
 msgid "Single Door"
 msgstr "Porta simples"
 
@@ -25087,15 +25087,15 @@ msgstr ""
 msgid "Slanted with Wall"
 msgstr "Inclinada com a parede"
 
-#: crates/core/src/model.rs:5898
+#: crates/core/src/model.rs:5927
 msgid "Sliding"
 msgstr "De correr"
 
-#: crates/core/src/family.rs:4721
+#: crates/core/src/family.rs:4739
 msgid "Sliding Door"
 msgstr "Porta de correr"
 
-#: crates/core/src/family.rs:4818
+#: crates/core/src/family.rs:4836
 msgid "Sliding Window"
 msgstr "Janela de correr"
 
@@ -25286,7 +25286,7 @@ msgstr "Snaps: a que um ponto clicado se prende (extremidades, meios, cruzamento
 msgid "Snaps: what this family's plans stick to while its symbols are drawn"
 msgstr ""
 
-#: crates/core/src/family.rs:4501
+#: crates/core/src/family.rs:4519
 msgid "Sofa"
 msgstr "Sofá"
 
@@ -25417,7 +25417,7 @@ msgstr ""
 msgid "Sources and licences…"
 msgstr ""
 
-#: crates/core/src/model.rs:3554
+#: crates/core/src/model.rs:3583
 msgid "South"
 msgstr "Sul"
 
@@ -26117,7 +26117,7 @@ msgid "Stringers and Supports"
 msgstr ""
 
 #: crates/core/src/codes.rs:85
-#: crates/core/src/family.rs:470
+#: crates/core/src/family.rs:475
 #: crates/core/src/schedule.rs:1029
 #: crates/core/src/schedule.rs:1052
 msgid "Structural"
@@ -26218,7 +26218,7 @@ msgid "Subject"
 msgstr ""
 
 #: crates/core/src/graphics.rs:217
-#: crates/core/src/import.rs:2271
+#: crates/core/src/import.rs:2300
 #: crates/ui-egui/src/properties.rs:1600
 msgid "Substrate"
 msgstr "Substrato"
@@ -26405,7 +26405,7 @@ msgstr "Mesclagem de varredura: um caminho de uma linha ou arco e um perfil em c
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5896
+#: crates/core/src/model.rs:5925
 msgid "Swing"
 msgstr "De abrir"
 
@@ -26657,7 +26657,7 @@ msgstr ""
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4448
+#: crates/core/src/family.rs:4466
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
@@ -26870,7 +26870,7 @@ msgid "Test Placement"
 msgstr ""
 
 #: crates/core/src/commands.rs:2337
-#: crates/core/src/family.rs:465
+#: crates/core/src/family.rs:470
 #: crates/ui-egui/src/editor/document.rs:911
 #: crates/ui-egui/src/editor/document.rs:957
 #: crates/ui-egui/src/editor/text_types.rs:149
@@ -28636,7 +28636,7 @@ msgstr ""
 msgid "They follow the cursor over the view's work plane; click where they go"
 msgstr "Seguem o cursor sobre o plano de trabalho da vista; clique onde ficam"
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4425
 #: crates/core/src/takeoff.rs:320
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:51
@@ -29056,7 +29056,7 @@ msgstr ""
 msgid "Tile Windows: show this family's open views together"
 msgstr ""
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4426
 msgid "Timber"
 msgstr "Madeira"
 
@@ -29633,7 +29633,7 @@ msgstr "Nome repetido em {}: {}."
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
-#: crates/core/src/model.rs:2753
+#: crates/core/src/model.rs:2782
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
 #: crates/ui-egui/src/editor/dimensions.rs:1145
@@ -30630,7 +30630,7 @@ msgstr "Vistas (todas)"
 msgid "Views following it: {}"
 msgstr "Vistas que o seguem: {}"
 
-#: crates/core/src/family.rs:466
+#: crates/core/src/family.rs:471
 #: crates/ui-egui/src/editor/document.rs:3193
 #: crates/ui-egui/src/graphics.rs:1004
 msgid "Visibility"
@@ -30887,7 +30887,7 @@ msgstr "Volume (m³)"
 msgid "W A S D fly, Q rises, E falls, the mouse looks round, the wheel sets the speed, Shift flies faster; Esc leaves fly mode"
 msgstr "W A S D voam, Q sobe, E desce, o mouse olha em volta, a roda define a velocidade, Shift voa mais rápido; Esc sai do modo voo"
 
-#: crates/core/src/family.rs:4557
+#: crates/core/src/family.rs:4575
 msgid "WC"
 msgstr "Vaso sanitário"
 
@@ -30925,7 +30925,7 @@ msgstr "Parede (WA): cada clique constrói uma parede; Enter ou Esc termina a ca
 msgid "Wall Centre Line"
 msgstr ""
 
-#: crates/core/src/model.rs:927
+#: crates/core/src/model.rs:956
 msgid "Wall Centreline"
 msgstr "Linha de centro da parede"
 
@@ -31044,7 +31044,7 @@ msgstr ""
 msgid "Walls: {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4529
+#: crates/core/src/family.rs:4547
 msgid "Wardrobe"
 msgstr "Guarda-roupa"
 
@@ -31058,7 +31058,7 @@ msgstr ""
 msgid "Warnings ({}):"
 msgstr "Avisos ({}):"
 
-#: crates/core/src/family.rs:4576
+#: crates/core/src/family.rs:4594
 msgid "Washbasin"
 msgstr "Lavatório"
 
@@ -31075,7 +31075,7 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
-#: crates/core/src/model.rs:7293
+#: crates/core/src/model.rs:7322
 #: crates/ui-egui/src/plants.rs:511
 msgid "Water"
 msgstr ""
@@ -31118,7 +31118,7 @@ msgstr ""
 msgid "Weight per Metre"
 msgstr ""
 
-#: crates/core/src/model.rs:3556
+#: crates/core/src/model.rs:3585
 msgid "West"
 msgstr "Oeste"
 
@@ -31396,7 +31396,7 @@ msgstr "Por quê"
 msgid "Wide Lines"
 msgstr "Linhas grossas"
 
-#: crates/core/src/family.rs:344
+#: crates/core/src/family.rs:349
 #: crates/ui-egui/src/framing_ui.rs:1007
 #: crates/ui-egui/src/lineweights.rs:114
 #: crates/ui-egui/src/properties.rs:835
@@ -31578,7 +31578,7 @@ msgstr "Afastamento da linha de chamada ao elemento"
 msgid "Witness Line Length"
 msgstr "Comprimento da linha de chamada"
 
-#: crates/core/src/model.rs:7284
+#: crates/core/src/model.rs:7313
 msgid "Wood"
 msgstr ""
 
@@ -31643,7 +31643,7 @@ msgstr ""
 msgid "Working…"
 msgstr "Trabalhando…"
 
-#: crates/core/src/family.rs:4541
+#: crates/core/src/family.rs:4559
 msgid "Worktop"
 msgstr "Bancada"
 

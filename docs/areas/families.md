@@ -16,7 +16,7 @@ cuts when the line's plane crosses its box, as it does a round run's. The
 3D view takes a form's triangles that share an edge and turn under 20° there as one curved surface, so a curve draws no
 edge between its facets (`view3d::facets`) and shades smoothly across them, each corner lit by the angle-weighted mean of
 its own surface's normals there, so a crease keeps its step (`corner_normals`); IFC writes each form as a closed face set,
-triangles turned out (IFC4 and IFC4.3 write a component's extrusions and revolves exactly from their recipe, see
+triangles turned out (IFC4 and IFC4.3 write a component's extrusions, revolves and sweeps exactly from their recipe, see
 [IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)), and reads one family per family name the file gives.
 
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
@@ -1470,8 +1470,9 @@ inside times tan of half the turn) are longer than it, or the path turns back, i
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
 (no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
 (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes its triangles: as a closed face set, or in IFC4 and IFC4.3
-as a closed B-rep where it stands beside exact solids ([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
+triangles, as for any form not flat on a level plane. IFC4 and IFC4.3 write a Sweep as a solid for each line and arc of its
+path where they can. Else IFC writes the triangles: as a closed face set, or in IFC4 and IFC4.3 as a closed B-rep where the
+form stands beside exact solids ([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -2447,6 +2448,8 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
+- `family/exact.rs`: `ExactKernel`, a form's exact solids beside its triangles, for IFC.
+- `family/exact/sweeps.rs`: a Sweep's exact solids, one for each line and arc of its path.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
 - `family/paint.rs`: painted faces of a form: what a build paints, which faces a form has, dead paint dropped, the `paint` edit,
   and the face under a point and the element it is painted on. A placed component's own face paint is in the project's `paint.rs`.

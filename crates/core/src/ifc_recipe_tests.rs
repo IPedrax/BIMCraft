@@ -893,7 +893,14 @@ fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
         s.script(&format!("family {f}")).unwrap();
     };
     let mut out = Vec::new();
-    for (label, name, forms) in [("panels", "Panel", panel()), ("posts", "Post", post())] {
+    use crate::ifc_exact_sweep_tests::{frame, grooved, rail};
+    for (label, name, forms) in [
+        ("panels", "Panel", panel()),
+        ("posts", "Post", post()),
+        ("frames", "Frame", json!([frame()])),
+        ("rails", "Rail", json!([rail()])),
+        ("grooves", "Grooved", grooved()),
+    ] {
         let mut s = Session::new();
         family(&mut s, name, forms);
         for i in 0..n {

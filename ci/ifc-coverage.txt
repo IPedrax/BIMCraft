@@ -139,3 +139,15 @@ family {"name": "Nested Cabinet", "nested_instance": {"family": "Pull", "type": 
 family {"name": "Nested Cabinet", "nested_instance": {"family": "Rail", "type": "R", "at": [150, 300], "offset": 800}}
 component {"family": "Nested Cabinet", "type": "A", "at": [94000, 0], "angle": 30}
 component {"family": "Nested Cabinet", "type": "A", "at": [96000, 0], "mirrored": true}
+# Sweeps written exactly in IFC4: a molding round a frame, each side an extrusion clipped by its corners' planes, cut by a hole
+# through one side; a tube along lines, an arc and a corner, its bend a revolve; and a panel with a mitred groove. The second
+# copy of each is mirrored.
+family {"name": "Molded Frame", "category": "generic", "parameters": [{"name": "H", "value": 500}], "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [800, 0]}, {"start": [800, 0], "end": [800, "H"]}, {"start": [800, "H"], "end": [0, "H"]}, {"start": [0, "H"], "end": [0, 0]}], "sweep": {"profile": [{"start": [-10, 0], "end": [50, 0]}, {"start": [50, 0], "end": [50, 15]}, {"start": [50, 15], "end": [20, 45], "turn": 90}, {"start": [20, 45], "end": [-10, 45]}, {"start": [-10, 45], "end": [-10, 0]}]}, "material": "Timber"}, {"sketch": [{"centre": [400, 10], "radius": 12}], "from": -10, "to": 60, "void": true}]}
+component {"family": "Molded Frame", "type": "A", "at": [98000, 0], "angle": 30}
+component {"family": "Molded Frame", "type": "A", "at": [100500, 0], "mirrored": true}
+family {"name": "Bent Rail", "category": "generic", "parameters": [{"name": "H", "value": 500}], "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": ["H", 0]}, {"start": ["H", 0], "end": ["H + 200", 200], "turn": 90}, {"start": ["H + 200", 200], "end": ["H + 200", 600]}, {"start": ["H + 200", 600], "end": ["H + 500", 800]}], "sweep": {"profile": [{"centre": [0, 60], "radius": 25}, {"centre": [0, 60], "radius": 18}]}, "material": "Metal"}]}
+component {"family": "Bent Rail", "type": "A", "at": [103000, 0], "angle": 30}
+component {"family": "Bent Rail", "type": "A", "at": [105500, 0], "mirrored": true}
+family {"name": "Grooved Panel", "category": "generic", "parameters": [{"name": "H", "value": 500}], "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [700, 0]}, {"start": [700, 0], "end": [700, 500]}, {"start": [700, 500], "end": [0, 500]}, {"start": [0, 500], "end": [0, 0]}], "from": 0, "to": 40, "material": "Timber"}, {"sketch": [{"start": [80, 80], "end": [620, 80]}, {"start": [620, 80], "end": [620, 420]}, {"start": [620, 420], "end": [80, 420]}, {"start": [80, 420], "end": [80, 80]}], "sweep": {"profile": [{"start": [-10, 30], "end": [10, 30]}, {"start": [10, 30], "end": [15, 60]}, {"start": [15, 60], "end": [-15, 60]}, {"start": [-15, 60], "end": [-10, 30]}]}, "void": true}]}
+component {"family": "Grooved Panel", "type": "A", "at": [108000, 0], "angle": 30}
+component {"family": "Grooved Panel", "type": "A", "at": [110500, 0], "mirrored": true}
