@@ -4389,11 +4389,11 @@ msgstr ""
 msgid "Cells left as they were: {}."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid/edit.rs:403
+#: crates/ui-egui/src/schedgrid/edit.rs:405
 msgid "Cells left as they were: {}. The first: {}"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid/edit.rs:298
+#: crates/ui-egui/src/schedgrid/edit.rs:300
 msgid "Cells that can't be typed in, left as they were: {}"
 msgstr ""
 
@@ -4544,7 +4544,7 @@ msgstr ""
 msgid "Changed in the file: {}"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid/edit.rs:398
+#: crates/ui-egui/src/schedgrid/edit.rs:400
 msgid "Changed the type {}: {} elements are of it."
 msgstr ""
 
@@ -10954,7 +10954,7 @@ msgstr "Bestanden van dit soort"
 msgid "Fill"
 msgstr "Vulling"
 
-#: crates/ui-egui/src/schedgrid/edit.rs:317
+#: crates/ui-egui/src/schedgrid/edit.rs:319
 msgid "Fill Down"
 msgstr ""
 
