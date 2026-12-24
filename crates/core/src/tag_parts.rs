@@ -2,7 +2,7 @@
 //! material there does.
 //!
 //! Which material that is is worked out each time and never stored ([`Model::tagged_material`]). A layer's place comes from the same
-//! solids the views cut ([`view3d::layered_with`]): a line through the leader's end, across the assembly as the view sees it, says how
+//! solids the views cut ([`view3d::layered_with_at`]): a line through the leader's end, across the assembly as the view sees it, says how
 //! far each layer goes along it.
 
 use crate::geom::P2;
@@ -141,9 +141,11 @@ fn across(m: &Model, id: Id, view: Guid, p: P2) -> Option<Across> {
         let z = if (lo..hi).contains(&cut) { cut } else { lo + (hi - lo) / 2.0 };
         ([p.0, p.1, z], [way.0, way.1, 0.0], way)
     };
+    // A floor's layers are those of the phase the view shows.
+    let look = crate::graphics::Look::of(m, view);
     let mut spans: Vec<Span> = view3d::solids_of(m, id)
         .into_iter()
-        .flat_map(|s| view3d::layered_with(m, s))
+        .flat_map(|s| view3d::layered_with_at(m, s, look.phase()))
         .filter_map(|(s, k)| Some((s.triangles(), k.filter(|k| *k < of.len())?)))
         .flat_map(|(tris, layer)| through(&tris, at, along).into_iter().map(move |(lo, hi)| Span { layer, lo, hi }))
         .filter(|s| s.hi - s.lo > 1e-6)

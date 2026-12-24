@@ -409,7 +409,7 @@ fn on_eave(upright: &[Region], on: EaveOrigin) -> Vec<Region> {
 }
 
 /// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
-fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
+pub(crate) fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     let t = m.types.fascia.get(&f.type_name).ok_or("no fascia type")?;
     let (upright, whole) = section(m, f)?;
     let near = partners(m, r, f);

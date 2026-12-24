@@ -313,6 +313,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
                 leader_side: None,
                 part: None,
                 label: None,
+                member: None,
+                span: None,
+                attach: Default::default(),
             });
         }
     }

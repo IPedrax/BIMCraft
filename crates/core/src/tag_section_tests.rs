@@ -205,6 +205,9 @@ fn a_tag_sketched_before_the_click_is_drawn_where_the_one_placed_will_be() {
                 by_view: false,
                 part: None,
                 label: None,
+                member: None,
+                span: None,
+                attach: Default::default(),
                 orientation: Default::default(),
                 // As `tag` gives it: its kind's default, if the project has one.
                 type_name: s.model.default_tag_type(host).cloned(),

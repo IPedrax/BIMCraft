@@ -317,7 +317,6 @@ impl Model {
             wire_types: _,
             georeference: _,
             spatial_guids: _,
-            key_tables: _,
             subcategories: _,
             area_sets: _,
             browser_schemes: _,
@@ -392,10 +391,7 @@ impl Model {
             }
         }
         w.plain(Kind::ViewFilter, view_filters, |x, f| rules_refs(&mut [], &mut x.rules, f));
-        w.plain(Kind::Parameter, parameters, |x, f| {
-            x.dictionary.iter_mut().for_each(|d| f(&Kind::Dictionary, d));
-            x.table.iter_mut().for_each(|t| f(&Kind::KeyTable, t));
-        });
+        w.plain(Kind::Parameter, parameters, |x, f| x.dictionary.iter_mut().for_each(|d| f(&Kind::Dictionary, d)));
         w.plain(Kind::PublishSet, publish_sets, |x, f| {
             let entries = x.folders.iter_mut().flat_map(|x| &mut x.entries);
             entries.for_each(|e| f(&Kind::PrintSet, &mut e.print_set));

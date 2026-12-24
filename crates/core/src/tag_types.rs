@@ -784,7 +784,7 @@ impl Model {
             sides.sort_by(|a, b| at(*a, ty.gap).length().total_cmp(&at(*b, ty.gap).length()));
             let two = [at(sides[0], ty.gap), at(sides[1], ty.gap)];
             // Never so far that its words pass the wall's end and read as the next one's.
-            let room = 0.5 - self.tag_along(t, ty, &words, run.unit()) / run.length();
+            let room = 0.5 - self.tag_words_reach(t, ty, &words, run.unit()) / run.length();
             let slides = [0.25, -0.25, room.min(0.375), -room.min(0.375), 0.125, -0.125].into_iter().filter(|f: &f64| f.abs() <= room);
             slid = slides.flat_map(|f| two.map(|p| p + run * f)).collect();
         }
@@ -809,7 +809,7 @@ impl Model {
     }
 
     /// How far tag `t`'s words `words` reach either way from their middle along `way`, mm in the model.
-    fn tag_along(&self, t: &Tag, ty: &TagType, words: &Words, way: P2) -> f64 {
+    fn tag_words_reach(&self, t: &Tag, ty: &TagType, words: &Words, way: P2) -> f64 {
         let Some((view, scale, _)) = self.tag_surroundings(t) else { return 0.0 };
         let half = ty.size(self, words) * scale;
         let right = heading(crate::render::tag_turn(self, t, view) - view);

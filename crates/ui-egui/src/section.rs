@@ -974,6 +974,9 @@ impl BimApp {
                 by_view: false,
                 part: None,
                 label,
+                member: None,
+                span: None,
+                attach: Default::default(),
             };
             if let Some(sketched) = render::section_tag_sketch(&model, id, view, &tag) {
                 let owner = [model.next_id];

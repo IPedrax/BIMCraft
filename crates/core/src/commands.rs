@@ -21644,6 +21644,9 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
             found: false,
             by_view: false,
             label: label.clone(),
+            member: None,
+            span: None,
+            attach: Default::default(),
         };
         let mut tag = m.material_tag(tag, shown, at, layer).map_err(|e| bad(c, e))?;
         tag.offset = offset.or_else(|| tag.type_name.is_none().then(|| m.tag_rest(&tag)));
@@ -21827,6 +21830,9 @@ fn framing_tag(
         span,
         attach,
         orientation,
+        part: None,
+        found: false,
+        by_view: false,
     })
 }
 
@@ -21963,6 +21969,9 @@ fn framing_tag_all(
                 span: None,
                 attach,
                 orientation,
+                part: None,
+                found: false,
+                by_view: false,
             });
         }
     }
