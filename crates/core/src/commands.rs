@@ -6408,6 +6408,21 @@ pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
 
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
+    element_facts_of(m, id, rooms, Parts { told: true, quantities: true })
+}
+
+/// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Parts {
+    /// What only a reader of the one element is told: its code check, what its board carries, how high it stands and its
+    /// connectors.
+    pub(crate) told: bool,
+    /// Its areas and volume, measured from its solid, and what it takes of concrete, formwork and bars.
+    pub(crate) quantities: bool,
+}
+
+/// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
+pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, parts: Parts) -> Value {
     let Some(e) = m.elements.get(id) else { return Value::Null };
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
@@ -6439,7 +6454,7 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         extra.insert("pinned".into(), json!(true));
     }
     // A ramp, a door or a room held to the project's building code: in short, and each finding (a stair's are below).
-    if matches!(e, Element::Ramp(_) | Element::Door(_) | Element::Room(_)) {
+    if parts.told && matches!(e, Element::Ramp(_) | Element::Door(_) | Element::Room(_)) {
         let outside = crate::codes::findings(m, id, e);
         let said = match outside.len() {
             0 => "Inside the rules".to_string(),
@@ -6494,7 +6509,9 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         extra.insert("years_estimated".into(), json!(shown.years_estimated));
     }
     // What a board's circuits load: worked out from them, never saved.
-    if let Some(t) = crate::electrical::board_totals(m, id) {
+    if parts.told
+        && let Some(t) = crate::electrical::board_totals(m, id)
+    {
         extra.insert("installed_va".into(), json!(t.installed_va));
         extra.insert("demand_va".into(), json!(t.demand_va));
         if let Some(a) = t.current_a {
@@ -6676,7 +6693,9 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
             if let Some(r) = axis.radius() {
                 extra.insert("radius".into(), json!(hundredth(r)));
             }
-            planar_quantities(m, id, &mut extra);
+            if parts.quantities {
+                planar_quantities(m, id, &mut extra);
+            }
         }
         Element::Door(o) | Element::Window(o) => {
             if let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) {
@@ -6727,13 +6746,15 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
             }
             // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
             // stands: none for a family with none.
-            let cs = m.component_connectors(cp);
-            if !cs.is_empty() {
-                extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
-            }
             let base = m.elevation(cp.level) + cp.offset;
-            let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
-            extra.insert("height".into(), json!(hundredth(top - base)));
+            if parts.told {
+                let cs = m.component_connectors(cp);
+                if !cs.is_empty() {
+                    extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
+                }
+                let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
+                extra.insert("height".into(), json!(hundredth(top - base)));
+            }
             // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
             extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
             extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
@@ -6847,7 +6868,9 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
             // Its framing type's name, its own or its type's.
             extra.insert("framing".into(), json!(m.roof_framing(r)));
             extra.insert("thickness".into(), json!(m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
-            planar_quantities(m, id, &mut extra);
+            if parts.quantities {
+                planar_quantities(m, id, &mut extra);
+            }
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
         }
         Element::Sheet(sh) => {
@@ -6930,7 +6953,9 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         }
         // Areas less the openings and shafts through them.
         Element::Floor(f) => {
-            planar_quantities(m, id, &mut extra);
+            if parts.quantities {
+                planar_quantities(m, id, &mut extra);
+            }
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
             // A hardscape: the ground it lies on, how far over it, and the line it was drawn by.
             if let Some(h) = &f.hardscape {
@@ -6957,7 +6982,9 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
             }
         }
         Element::Ceiling(cl) => {
-            planar_quantities(m, id, &mut extra);
+            if parts.quantities {
+                planar_quantities(m, id, &mut extra);
+            }
             if let Some(t) = m.types.ceiling.get(&cl.type_name) {
                 extra.insert("thickness".into(), json!(t.thickness));
                 extra.insert("grid".into(), json!(t.grid));
@@ -7186,10 +7213,12 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         | Element::ProjectInfo(_) => {}
     }
     // What a member comes to in concrete and in formwork, where it has them (`quantities`).
-    for (key, v, exact) in crate::quantities::fields(m, rooms, id, e) {
-        extra.insert(key.into(), v);
-        if let (Some(x), Value::Object(all)) = (exact, extra.entry(EXACT).or_insert_with(|| json!({}))) {
-            all.insert(key.into(), json!(x));
+    if parts.quantities {
+        for (key, v, exact) in crate::quantities::fields(m, rooms, id, e) {
+            extra.insert(key.into(), v);
+            if let (Some(x), Value::Object(all)) = (exact, extra.entry(EXACT).or_insert_with(|| json!({}))) {
+                all.insert(key.into(), json!(x));
+            }
         }
     }
     // A toposurface's numbers are not serialised only to be replaced by their counts.
