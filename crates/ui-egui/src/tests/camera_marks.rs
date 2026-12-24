@@ -423,6 +423,8 @@ fn camera_drag_previews_and_escape_cancels() {
 fn camera_point_drag_updates_open_and_floating_3d_views_and_properties() {
     let mut h = app_at(BOX, 0.05);
     h.set_size(vec2(2600.0, 1000.0));
+    // The 3D view takes most of that width until it floats: more than a headless frame's 2048 px texture side, not a card's.
+    h.input_mut().max_texture_side = Some(8192);
     h.run();
     press(&mut h, "View");
     press(&mut h, "Camera");
