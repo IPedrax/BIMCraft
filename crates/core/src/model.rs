@@ -12157,7 +12157,7 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
-        self.tag_words(t, rooms).text
+        self.tag_words(t, rooms).joined().text
     }
 
     /// [`Model::tag_text_with`], and what each of its lines is lettered in.
@@ -12168,13 +12168,15 @@ impl Model {
         if self.tags_material(t) {
             let field = t.label.as_deref().unwrap_or(crate::tag_parts::NAME);
             let said = self.tagged_material(t).and_then(|(material, _)| self.material_field(&material, field));
-            return said.map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into()));
+            return said.map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into(), false));
         }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
+        // Openings' marks sit in a box or a hexagon.
+        let shaped = matches!(self.elements.get(t.host), Some(Element::Door(_) | Element::Window(_)));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
             .filter(|s| !s.trim().is_empty())
-            .map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into()))
+            .map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into(), shaped))
     }
 
     /// The line of column `e` that `face` names: its centre line along its angle, the line across

@@ -839,31 +839,54 @@ fn the_tag_of_a_mass_shaped_like_an_l_points_inside_it() {
     assert!(crate::geom::contains(&ms.boundary, at), "{at:?}");
 }
 
+/// The box about `prims`: left, top, right, bottom.
+fn about<'a>(prims: impl IntoIterator<Item = &'a Prim>) -> [f32; 4] {
+    let pts = prims.into_iter().flat_map(|p| p.points());
+    pts.fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+}
+
+/// The box about the shape tag `id` draws.
+fn shape(s: &Session, id: u64) -> [f32; 4] {
+    about(prims(s, id).iter().filter(|p| matches!(p, Prim::Line { closed: true, .. })).take(1))
+}
+
 #[test]
-fn a_tag_has_words_of_its_own_round_what_it_says_and_no_other_tag_has_them() {
+fn a_tag_has_words_of_its_own_by_what_it_says_and_no_other_tag_has_them() {
     let mut s = Session::new();
     let (_, d) = door(&mut s);
     run(&mut s, "modify", json!({"id": d, "mark": "D7"}));
-    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above"}));
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above", "shape": "box"}));
+    run(&mut s, "tag_type", json!({"name": "Bare", "of": "door", "position": "above", "shape": "none"}));
     let (one, other) = (placed(&mut s, d, "D"), placed(&mut s, d, "D"));
     let says = |s: &Session, id| s.model.tag_text(&tag(s, id));
     let plain = says(&s, other);
-    let small = prims(&s, one);
-    run(&mut s, "modify", json!({"id": one, "suffix": " TYP. ", "prefix": "(E)"}));
-    assert_eq!((says(&s, one), says(&s, other)), (format!("(E) {plain} TYP."), plain.clone()));
-    run(&mut s, "modify", json!({"id": one, "above": "VERIFY", "below": "IN FIELD"}));
+    let size = |b: [f32; 4]| (b[2] - b[0], b[3] - b[1]);
+    let same = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    let small = size(shape(&s, one));
+    for of in ["D", ""] {
+        // Of a type and of none, whose door is boxed too.
+        if of.is_empty() {
+            run(&mut s, "modify", json!({"id": one, "type": null, "label": "Mark"}));
+        }
+        run(&mut s, "modify", json!({"id": one, "prefix": "", "suffix": "", "above": "", "below": ""}));
+        let small = size(shape(&s, one));
+        run(&mut s, "modify", json!({"id": one, "suffix": " TYP. ", "prefix": "(E)"}));
+        assert_eq!((says(&s, one), says(&s, other)), (format!("(E) {plain} TYP."), plain.clone()));
+        run(&mut s, "modify", json!({"id": one, "above": "VERIFY", "below": "IN FIELD"}));
+        assert_eq!(says(&s, one), format!("VERIFY\n(E) {plain} TYP.\nIN FIELD"));
+        // They stand round the shape, which is as big as it was.
+        let (b, all) = (shape(&s, one), about(&prims(&s, one)));
+        assert!(same(size(b), small), "{of}: {:?} was {small:?}", size(b));
+        assert!(all[0] < b[0] - 5.0 && all[1] < b[1] - 5.0 && all[2] > b[2] + 5.0 && all[3] > b[3] + 5.0, "{of}: {all:?} round {b:?}");
+    }
+    // With no shape they are among its lines.
+    run(&mut s, "modify", json!({"id": one, "type": "Bare"}));
     assert_eq!(says(&s, one), format!("VERIFY\n(E) {plain} TYP.\nIN FIELD"));
-    let high = |p: &[Prim]| {
-        let ys: Vec<f32> = p.iter().flat_map(|p| p.points()).map(|p| p.1).collect();
-        ys.iter().copied().fold(f32::MIN, f32::max) - ys.iter().copied().fold(f32::MAX, f32::min)
-    };
-    assert!(high(&prims(&s, one)) > 1.5 * high(&small), "its shape goes round all of it");
-    // Of no type, on lines of their own too; a file keeps them; and "" takes them off.
-    run(&mut s, "modify", json!({"id": one, "type": null, "label": "Mark"}));
-    assert_eq!(says(&s, one), "VERIFY\n(E) D7 TYP.\nIN FIELD");
-    assert!(high(&prims(&s, one)) > 1.5 * high(&small));
+    assert!(size(about(&prims(&s, one))).1 > 1.5 * small.1);
+    // A file keeps them, and "" takes them off.
     let again = crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap();
     assert!(again == *s.model);
+    run(&mut s, "modify", json!({"id": one, "type": null, "label": "Mark"}));
     run(&mut s, "modify", json!({"id": one, "prefix": "", "suffix": "", "above": "", "below": ""}));
     assert_eq!(says(&s, one), "D7");
     // What says nothing still says so, and what isn't a line of words is refused.
@@ -871,5 +894,66 @@ fn a_tag_has_words_of_its_own_round_what_it_says_and_no_other_tag_has_them() {
     assert_eq!(says(&s, one), "?");
     for bad in [json!("a\nb"), json!("x".repeat(201)), json!(7)] {
         assert!(s.execute("modify", &json!({"id": one, "above": bad})).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_tag_stands_clear_of_what_it_names_by_the_words_under_it() {
+    let mut s = Session::new();
+    let (_, d) = door(&mut s);
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above", "shape": "box"}));
+    let t = placed(&mut s, d, "D");
+    let up = |s: &Session| s.model.tag_place(&tag(s, t)).length();
+    let was = up(&s);
+    run(&mut s, "modify", json!({"id": t, "above": "NEW"}));
+    assert!((up(&s) - was).abs() < 1e-6, "words on its far side move it nowhere");
+    run(&mut s, "modify", json!({"id": t, "below": "NEW"}));
+    assert!(up(&s) > was + 100.0, "{} was {was}", up(&s));
+}
+
+#[test]
+fn a_leader_keeps_clear_of_a_tag_s_own_words() {
+    let mut s = Session::new();
+    let (_, d) = door(&mut s);
+    run(&mut s, "modify", json!({"id": d, "mark": "D7"}));
+    for (shape, background) in [("box", "solid"), ("box", "clear"), ("hexagon", "clear"), ("circle", "clear")] {
+        run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above", "shape": shape, "background": background}));
+        let t = placed(&mut s, d, "D");
+        run(&mut s, "modify", json!({"id": t, "leader": true}));
+        for (way, words) in [
+            ([0.0, 3000.0], json!({"below": "VERIFY IN FIELD"})),
+            ([0.0, 3000.0], json!({"below": "VERIFY IN FIELD", "prefix": "(E)", "suffix": "TYP."})),
+            ([4000.0, 0.0], json!({"prefix": "(E)"})),
+            ([-4000.0, 0.0], json!({"suffix": "TYP.", "prefix": "(E)"})),
+            ([2500.0, 2500.0], json!({"below": "VERIFY IN FIELD", "prefix": "(E)"})),
+        ] {
+            let mut p = json!({"id": t, "offset": way, "prefix": "", "suffix": "", "above": "", "below": ""});
+            for (k, v) in words.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            run(&mut s, "modify", p);
+            let line = leader(&s, t);
+            let (view, at) = (render::plan(&s.model, s.model.levels()[0].0, 1200, 900).view, s.model.tag_head(&tag(&s, t)).unwrap());
+            assert!(line.len() >= 2 && near(line[0], at.0), "{shape} {way:?} {words}: {line:?}");
+            // No part of it is where words of its own are drawn.
+            let said: Vec<[f32; 4]> = (prims(&s, t).iter())
+                .filter_map(|p| match p {
+                    Prim::Text { .. } => Some(about([p])),
+                    _ => None,
+                })
+                .collect();
+            let head = view.px(at.1);
+            let own: Vec<_> = said.iter().filter(|b| !(b[0]..=b[2]).contains(&head.0) || !(b[1]..=b[3]).contains(&head.1)).collect();
+            for pair in line.windows(2) {
+                for i in 0..=200 {
+                    let (x, y) = view.px(pair[0] + (pair[1] - pair[0]) * (f64::from(i) / 200.0));
+                    assert!(
+                        own.iter().all(|b| x < b[0] || x > b[2] || y < b[1] || y > b[3]),
+                        "{shape} {way:?} {words}: {line:?} over its words"
+                    );
+                }
+            }
+        }
+        run(&mut s, "delete", json!({"ids": [t]}));
     }
 }

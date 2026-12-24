@@ -30,7 +30,7 @@ use crate::model::{
 };
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
-use crate::tag_types::{Lettering, Words};
+use crate::tag_types::{Lettering, Outside, Words};
 use crate::texture::Sampler;
 use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
@@ -10769,11 +10769,12 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let head = anchor + place;
     let ring = tag_ring(m, t, &words);
+    let own = tag_outside(m, t, &words, &ring);
     let mm = spots::paper_mm(d);
     // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest, but for a preview's, which
     // is drawn as outlines alone.
     let clear = preview || m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
-    if let Some(line) = tag_leader_line(m, t, &words, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
+    if let Some(line) = tag_leader_line(m, t, &words, (anchor, place), (&ring, &own), (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
             && end.dist(next) > 1e-9
@@ -10786,6 +10787,8 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     let from = d.prims.len();
     if let Some(ty) = m.tag_type(t) {
         typed_tag(d, m, ty, &words, (x, y), turn, &ring);
+        let ink = ty.text_type.as_ref().and_then(|n| m.text_types.get(n)).map_or(INK, |tt| Rgb(tt.color[0], tt.color[1], tt.color[2]));
+        own_words(d, &own, (x, y), turn, ink, ty.background == crate::tag_types::TagBackground::Solid);
         d.grow(from, (x, y));
         return;
     }
@@ -10802,6 +10805,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
         let down = (k as f32 - (lines.len() - 1) as f32 / 2.0) * TAG_LINE;
         d.text_turned(line, (x + down * s, y + down * c), 10.0, -(turn.to_radians() as f32), INK);
     }
+    own_words(d, &own, (x, y), turn, INK, true);
     d.grow(from, (x, y));
 }
 
@@ -10812,8 +10816,46 @@ pub(crate) fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Roo
     let k = if d.k > 0.0 { d.k } else { 1.0 };
     let (x, y) = ((to.0 - from.0) / k, (to.1 - from.1) / k);
     let (s, c) = sin_cos_degrees(tag_turn(m, t, d.view.angle));
-    (tag_ring(m, t, &m.tag_words(t, rooms)).into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)))
+    let words = m.tag_words(t, rooms);
+    let mut outline = tag_ring(m, t, &words);
+    let own = tag_outside(m, t, &words, &outline);
+    outline.extend(own.iter().flat_map(own_box));
+    (outline.into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)))
         .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+}
+
+/// Tag `t`'s own words outside its shape, whose outline is `ring`; none for one of no shape, which has them among its lines.
+fn tag_outside(m: &Model, t: &Tag, words: &Words, ring: &[(f32, f32)]) -> Vec<Outside> {
+    if let Some(ty) = m.tag_type(t) {
+        return ty.outside(m, words);
+    }
+    let half = ring.iter().fold((0.0f32, 0.0f32), |h, p| (h.0.max(p.0.abs()), h.1.max(p.1.abs())));
+    words.outside(None, P2(f64::from(half.0), f64::from(half.1)) * (1.0 / sheet::DENSITY), Some(5.0 / sheet::DENSITY))
+}
+
+/// The box about `word`, as [`tag_ring`] gives a tag's.
+fn own_box(word: &Outside) -> [(f32, f32); 4] {
+    let [l, t, r, b] = word.frame().map(|v| (v * sheet::DENSITY) as f32);
+    [(l, t), (r, t), (r, b), (l, b)]
+}
+
+/// The words `own` of a tag about pixel `(x, y)`, turned `turn` degrees counter-clockwise: on paper where `solid`.
+fn own_words(d: &mut Drawing, own: &[Outside], (x, y): (f32, f32), turn: f64, ink: Rgb, solid: bool) {
+    const K: f64 = sheet::DENSITY;
+    let (s, c) = sin_cos_degrees(turn);
+    let at = |(a, b): (f32, f32)| (x + a * c + b * s, y - a * s + b * c);
+    let angle = -(turn.to_radians() as f32);
+    for word in own {
+        if solid {
+            d.push(Prim::Fill { rings: vec![own_box(word).map(at).to_vec()], color: PAPER });
+        }
+        if let Some(l) = &word.laid {
+            lettering(d, l, NoteFrame { at: at(((word.left * K) as f32, (word.top * K) as f32)), k: K as f32, angle }, ink);
+        } else {
+            let middle = ((word.left + word.width / 2.0) * K, (word.top + word.size / 2.0) * K);
+            d.text_turned(&word.text, at((middle.0 as f32, middle.1 as f32)), (word.size * K) as f32, angle, ink);
+        }
+    }
 }
 
 /// From one line of a tag of no type to the next, px, its lettering 10 px high.
@@ -10839,14 +10881,15 @@ fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
 }
 
 /// Tag `t`'s leader from its end to its words, by its bend: points of the view its anchor is in. None when it draws none. Its words
-/// `words`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
-/// is what a mm on paper is. With `clip` it stops at that outline, else in the middle of the words.
+/// `words`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]) and
+/// `own`, words of its own, outside it, and `mm` is what a mm on paper is. With `clip` it stops at that outline, else in the middle of
+/// the words. Where words of its own are in its way it leaves the shape elsewhere ([`clear_of_words`]).
 fn tag_leader_line(
     m: &Model,
     t: &Tag,
     words: &Words,
     (anchor, place): (P2, P2),
-    ring: &[(f32, f32)],
+    (ring, own): (&[(f32, f32)], &[Outside]),
     (mm, turn): (f64, f64),
     clip: bool,
 ) -> Option<Vec<P2>> {
@@ -10862,12 +10905,14 @@ fn tag_leader_line(
     let (right, up) = (P2(f64::from(c), f64::from(s)), P2(-f64::from(s), f64::from(c)));
     let k = mm / sheet::DENSITY;
     let at = |p: P2| head + right * p.0 + up * p.1;
-    let ring: Vec<P2> = ring.iter().map(|&(a, b)| P2(f64::from(a) * k, -f64::from(b) * k)).collect();
+    let read = |&(a, b): &(f32, f32)| P2(f64::from(a) * k, -f64::from(b) * k);
+    let ring: Vec<P2> = ring.iter().map(read).collect();
+    let to = P2((next - head).dot(right), (next - head).dot(up));
     let far = |n: P2| ring.iter().map(|p| p.dot(n)).fold(0.0, f64::max);
     let start = match t.leader_side {
         Some(side) => at(side.way() * far(side.way())),
         None if clip => {
-            let way = P2((next - head).dot(right), (next - head).dot(up));
+            let way = to;
             let out = ring
                 .iter()
                 .zip(ring.iter().cycle().skip(1))
@@ -10886,7 +10931,87 @@ fn tag_leader_line(
         }
         None => head,
     };
+    if !own.is_empty() {
+        let words: Vec<Vec<P2>> = own.iter().map(|w| own_box(w).iter().map(read).collect()).collect();
+        let from = P2((start - head).dot(right), (start - head).dot(up));
+        if words.iter().any(|w| passes(w, from, to)) {
+            // What it runs to is under them.
+            if bend.is_none() && words.iter().any(|w| passes(w, to, to)) {
+                return None;
+            }
+            // With air about them, so it never reads as a line under one.
+            let aired: Vec<Vec<P2>> = (own.iter().zip(&words))
+                .map(|(w, about)| {
+                    let (air, middle) = (0.15 * w.size * sheet::DENSITY * k, about.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * 0.25);
+                    about.iter().map(|p| P2(p.0 + air.copysign(p.0 - middle.0), p.1 + air.copysign(p.1 - middle.1))).collect()
+                })
+                .collect();
+            if let Some((from, corner)) = clear_of_words(&ring, &aired, to, (4.0 * k, bend.is_none())) {
+                return Some([Some(end), bend, corner.map(at), Some(at(from))].into_iter().flatten().collect());
+            }
+        }
+    }
     Some([Some(end), bend, Some(start)].into_iter().flatten().collect())
+}
+
+/// Whether the stretch `a` to `b` goes through the inside of `shape`, which bulges everywhere.
+fn passes(shape: &[P2], a: P2, b: P2) -> bool {
+    let middle = shape.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / shape.len().max(1) as f64);
+    let (mut from, mut to) = (0.0f64, 1.0f64);
+    for (&p, &q) in shape.iter().zip(shape.iter().cycle().skip(1)) {
+        // Out of it, whichever way round it goes.
+        let n = (q - p).perp().unit();
+        let n = if (middle - p).dot(n) > 0.0 { n * -1.0 } else { n };
+        let (off, by) = ((a - p).dot(n) + 1e-6, (b - a).dot(n));
+        if by.abs() < 1e-12 {
+            if off > 0.0 {
+                return false;
+            }
+        } else if by > 0.0 {
+            to = to.min(-off / by);
+        } else {
+            from = from.max(-off / by);
+        }
+    }
+    from <= to
+}
+
+/// Where a leader leaves shape `ring` to run to `to` clear of the boxes `words` by it, and the corner it turns on the way: straight from
+/// the middle of a side, else from anywhere on the outline; else, where it may turn, level from a side past the words, `gap` clear of
+/// them. With words before and after the shape and more in the way, it leaves from the outer end of one of those, as a note's does. The
+/// shortest of each; none when nothing is clear, or only a long way round.
+fn clear_of_words(ring: &[P2], words: &[Vec<P2>], to: P2, (gap, turns): (f64, bool)) -> Option<(P2, Option<P2>)> {
+    let clear = |a: P2, b: P2| !passes(ring, a, b) && !words.iter().any(|w| passes(w, a, b));
+    let far = |n: P2| ring.iter().map(|p| p.dot(n)).fold(0.0, f64::max);
+    let sides: Vec<P2> = [P2(-1.0, 0.0), P2(1.0, 0.0), P2(0.0, -1.0), P2(0.0, 1.0)].into_iter().map(|n| n * far(n)).collect();
+    let shortest = |found: Vec<(f64, P2, Option<P2>)>| found.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, s, c)| (s, c));
+    let straight = |starts: &[P2]| shortest(starts.iter().filter(|s| clear(**s, to)).map(|s| (s.dist(to), *s, None)).collect());
+    let turned = |starts: &[P2]| {
+        let mut found = Vec::new();
+        for &s in starts {
+            for &corner in words.iter().flatten() {
+                for past in [corner.0 - gap, corner.0 + gap] {
+                    // Over the word's end, and where a line by its corner to what it runs to is level with the start.
+                    let by = past + (to.0 - past) * (s.1 - corner.1) / (to.1 - corner.1);
+                    for c in [past, by].into_iter().filter(|x| x.is_finite()).map(|x| P2(x, s.1)) {
+                        let long = s.dist(c) + c.dist(to);
+                        if long <= 4.0 * to.length() && clear(s, c) && clear(c, to) {
+                            found.push((long, s, Some(c)));
+                        }
+                    }
+                }
+            }
+        }
+        shortest(found)
+    };
+    let found = straight(&sides).or_else(|| straight(ring));
+    if found.is_some() || !turns {
+        return found;
+    }
+    let span = |w: &Vec<P2>, of: fn(&P2) -> f64| w.iter().map(of).fold((f64::MAX, f64::MIN), |s, v| (s.0.min(v), s.1.max(v)));
+    let beside = words.iter().filter(|w| matches!(span(w, |p| p.1), (low, high) if low < 0.0 && high > 0.0));
+    let ends: Vec<P2> = beside.map(|w| span(w, |p| p.0)).map(|(l, r)| P2(if r < 0.0 { l } else { r }, 0.0)).collect();
+    turned(&sides[..2]).or_else(|| straight(&ends)).or_else(|| turned(&ends))
 }
 
 /// The leader tag `t` draws in the plan `view` shows, from its end to its words' outline: what a front end puts its grips on.
@@ -10895,7 +11020,9 @@ pub fn tag_leader(m: &Model, view: View, t: &Tag, plan: Id) -> Option<Vec<P2>> {
     let words = m.tag_words(t, &crate::rooms::Rooms::new(m));
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let mm = f64::from(annotation(m, plan, view)) / view.scale * sheet::DENSITY;
-    tag_leader_line(m, t, &words, (anchor, place), &tag_ring(m, t, &words), (mm, tag_turn(m, t, view.angle) - view.angle), true)
+    let ring = tag_ring(m, t, &words);
+    let own = tag_outside(m, t, &words, &ring);
+    tag_leader_line(m, t, &words, (anchor, place), (&ring, &own), (mm, tag_turn(m, t, view.angle) - view.angle), true)
 }
 
 /// The side of tag `t`'s words that `way`, from their middle in the plan `view` shows, points to.
