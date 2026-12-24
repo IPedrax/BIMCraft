@@ -1898,25 +1898,51 @@ impl BimApp {
         });
     }
 
-    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points) is open. In the Tools palette's
-    /// layout always, since the palette's own pair moves with the list over it; in the ribbon's only while the ribbon doesn't
-    /// show its Mode panel (another tab is open, or it is folded away).
+    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group or a railing's Edit
+    /// Hosts is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
     pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
-        if self.sketch.is_none() && !points {
+        let group = self.editing_group().is_some();
+        let hosts = self.railing_hosts.is_some();
+        if self.sketch.is_none() && !points && !group && !hosts {
             return;
         }
         // The ribbon's own pair, at its right end, is enough while it shows: a second pair under it would be noise.
         if self.profile == crate::style::Profile::Rev && self.mode_shown == ui.ctx().cumulative_pass_nr() {
             return;
         }
-        let tip = msg!("Finish Edit Mode: make what was sketched");
-        if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Sketch"), pal().context, tip).clicked() {
-            if points { self.finish_toposolid_points() } else { self.finish_sketch() }
-        }
-        let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
-        if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), pal().error, tip).clicked() {
-            if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+        let (finish, cancel) = (pal().context, pal().error);
+        if self.sketch.is_some() || points {
+            let tip = msg!("Finish Edit Mode: make what was sketched");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Sketch"), finish, tip).clicked() {
+                if points { self.finish_toposolid_points() } else { self.finish_sketch() }
+            }
+            let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), cancel, tip).clicked() {
+                if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+            }
+        } else if group {
+            let tip = msg!("Finish Edit Group: the group's type becomes what it now is");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Group"), finish, tip).clicked()
+                && self.run("finish_group", json!({})).is_some()
+            {
+                self.selection.clear();
+                self.group_pick = None;
+            }
+            let tip = msg!("Cancel Edit Group: the group and everything else as it was when the edit began");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Group"), cancel, tip).clicked()
+                && self.run("cancel_group", json!({})).is_some()
+            {
+                self.selection.clear();
+                self.group_pick = None;
+            }
+        } else if let Some(edit) = self.railing_hosts {
+            let tip = msg!("Finish: stop editing the railing's hosts");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Hosts"), finish, tip).clicked() {
+                self.railing_hosts = None;
+                self.selection = vec![edit.railing];
+            }
         }
         ui.add_space(4.0);
     }

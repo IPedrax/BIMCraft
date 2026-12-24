@@ -8342,7 +8342,13 @@ impl BimApp {
             return;
         }
         // Nothing to set: Modify, and a paste being placed.
-        if self.context().is_none() && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel) && self.note_edit.is_none() {
+        // Edit Group and a railing's Edit Hosts have their Finish there, whatever the tool.
+        let mode = self.editing_group().is_some() || self.railing_hosts.is_some();
+        if self.context().is_none()
+            && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
+            && self.note_edit.is_none()
+            && !mode
+        {
             self.options_rect = Rect::NOTHING;
             return;
         }
