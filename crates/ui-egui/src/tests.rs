@@ -8433,6 +8433,7 @@ mod minimap;
 mod notes;
 mod objectstyles;
 mod orbit_key;
+mod orbit_selection;
 mod origin;
 mod own_windows;
 mod panel_lists;

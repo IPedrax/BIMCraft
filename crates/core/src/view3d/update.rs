@@ -202,7 +202,7 @@ impl Scene {
     }
 
     /// Where element `id`'s triangles are.
-    fn span(&self, id: Id) -> Option<&Span> {
+    pub(super) fn span(&self, id: Id) -> Option<&Span> {
         let k = self.spans.binary_search_by_key(&id, |s| s.id).ok()?;
         self.spans.get(k)
     }

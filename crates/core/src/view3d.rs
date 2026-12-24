@@ -7309,6 +7309,30 @@ impl Scene {
         cam
     }
 
+    /// The box round what the scene holds of the elements `ids`, low corner and high; none when it holds nothing of them.
+    pub fn extent_of(&self, ids: &[Id]) -> Option<(P3, P3)> {
+        ids.iter().filter_map(|id| self.span(*id)).map(|s| s.bounds).fold(None, |b, [lo, hi]| match b {
+            None => Some((lo, hi)),
+            Some((a, c)) => Some((std::array::from_fn(|i| a[i].min(lo[i])), std::array::from_fn(|i| c[i].max(hi[i])))),
+        })
+    }
+
+    /// What an orbit turns about while the elements `ids` are selected: the middle of their box, so what is selected stays
+    /// where it is in the picture. None when the scene holds nothing of them, or when that middle isn't in the picture `cam`
+    /// makes (off to a side, or behind the eye): turning about a point out of sight would swing the view away from what the
+    /// hand is on, so the orbit then keeps to the point under the pointer.
+    pub fn orbit_pivot(&self, cam: &Camera, ids: &[Id]) -> Option<P3> {
+        let (lo, hi) = self.extent_of(ids)?;
+        let middle: P3 = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+        let (x, y, near) = cam.project(middle);
+        let seen = x.is_finite()
+            && y.is_finite()
+            && near.is_finite()
+            && (0.0..=f64::from(cam.width)).contains(&x)
+            && (0.0..=f64::from(cam.height)).contains(&y);
+        seen.then_some(middle)
+    }
+
     /// Each level's head as `cam` sees it: see [`LevelHead`].
     /// The elements a selection box between pixels `a` and `b` of the picture through `cam` picks, of those `look` shows: from
     /// the left (`crossing` false) those wholly inside it, from the right those it touches too. As Revit's, it goes by where
