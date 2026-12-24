@@ -73,6 +73,34 @@ fn signature_keys(doc: &str) -> Vec<String> {
     keys
 }
 
+/// Whether a params doc written in prose lists a file's key inside one of its objects, as `nest?: {path | …}` does.
+fn names_a_nested_file(doc: &str) -> bool {
+    let mut depth = 0;
+    for (at, c) in doc.char_indices() {
+        depth += match c {
+            '{' => 1,
+            '}' => -1,
+            _ => 0,
+        };
+        if depth >= 2 && matches!(c, '{' | ',') {
+            let rest = doc.get(at + 1..).unwrap_or_default().trim_start();
+            let key: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            if matches!(key.as_str(), "path" | "save" | "file") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn a_command_that_takes_a_nested_path_is_marked_as_touching_files() {
+    assert!(names_a_nested_file("{name, nest?: {path | definition}}") && !names_a_nested_file("{path, at?: {x}}"));
+    for command in commands().iter().filter(|c| names_a_nested_file(c.params)) {
+        assert!(command.files != crate::engine::Files::None, "`{}` takes a nested file and isn't marked", command.id);
+    }
+}
+
 #[test]
 fn a_prose_params_doc_lists_its_top_level_keys() {
     assert_eq!(signature_keys("{path, code?, name?} writes a code"), ["path", "code", "name"]);
@@ -145,6 +173,18 @@ fn a_conditional_command_says_which_parameters_reach_the_disk() {
     assert!(given("family", json!({"save": "door.json"})), "a family written to a file");
     assert!(given("family", json!({"path": "door.json"})), "a family read from a file");
     assert!(!given("family", json!({"category": "door"})), "a family made in the project");
+    assert!(given("material", json!({"cut_image": {"path": "oak.png"}})), "a cut picture read from a file");
+    assert!(given("material", json!({"surface_image": {"path": "oak.png"}})), "a surface picture read from a file");
+    assert!(given("family", json!({"nest": {"path": "knob.json"}})), "a nested family read from a file");
+    assert!(!given("family", json!({"forms": [{"path": [[0, 0], [1000, 0]]}]})), "a line's points are no file");
+    let source = json!({"path": "chair.obj", "object": "chair", "origin": [0, 0, 0]});
+    assert!(!given("family", json!({"definition": {"source": source}})), "the record of an import is no file");
+    assert!(given("family", json!({"nest": {"source": {"path": "knob.json"}}})), "any other `source` holds a file");
+    let through = |command: &str, params: Value| json!({"fix": "ungroup", "command": command, "params": params});
+    assert!(given("resolve_group", through("publish", json!({"name": "Set"}))), "the command it runs writes files");
+    assert!(given("resolve_group", through("material", json!({"cut_image": {"path": "oak.png"}}))), "and by its parameters");
+    assert!(!given("resolve_group", through("level", json!({"elevation": 0}))), "a command that reaches no file");
+    assert!(!given("resolve_group", through("resolve_group", json!({}))), "it doesn't run itself");
     // The binary writers: any path they take is a file they write.
     for id in ["schedule", "export_fill_patterns", "export_crosscheck"] {
         assert!(given(id, json!({"path": "out.bin"})), "`{id}` writes a file");

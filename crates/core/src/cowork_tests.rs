@@ -534,6 +534,105 @@ fn a_guest_imports_a_file_of_its_own_through_the_host_which_keeps_nothing_of_it(
 }
 
 #[test]
+fn a_guests_import_takes_only_its_own_keys_and_writes_no_index() {
+    let mut s = house();
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("indexes");
+    let scan = crate::commands::base64(b"0 0 0\n1 0 0\n0 1 0.1\n");
+    let params = json!({"path": "/home/bo/scan.xyz", "name": "Bo's", "index": true, "index_dir": kept});
+    let r = import_for_guest(&mut s, "Bo", "point_cloud", &params, "scan.xyz", &scan, MadeIn::default(), true).unwrap();
+    assert_eq!((r["cloud"].as_str(), &r["index"]), (Some("Bo's"), &Value::Null), "{r}");
+    assert!(!kept.exists(), "nothing is written for a guest");
+}
+
+/// Files named below the top of a command's parameters, in the shapes commands take them and in shapes none does yet.
+fn nested_files(path: &std::path::Path) -> [Value; 7] {
+    let path = path.to_string_lossy();
+    [
+        json!({"name": "Guest's", "texture": {"kind": "image", "path": path}}),
+        json!({"name": "Guest's", "cut_image": {"path": path}}),
+        json!({"name": "Guest's", "surface_image": {"path": path}}),
+        json!({"name": "Guest's", "category": "generic", "nest": {"name": "Inner", "path": path}}),
+        json!({"items": [{"of": {"save": path}}]}),
+        json!({"items": [[{"file": path}]]}),
+        json!({"of": {"path": [path]}}),
+    ]
+}
+
+#[test]
+fn a_file_named_at_any_depth_is_behind_the_fence_for_every_command() {
+    // Every command, and one added later is in it too.
+    let mut s = house();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("never");
+    let kept = Arc::clone(&s.model);
+    for command in crate::engine::commands() {
+        for params in nested_files(&file) {
+            let e = run_for_guest(&mut s, "Bo", command.id, &params, MadeIn::default(), true).expect_err(command.id);
+            assert!(e.contains("host's machine") || e.contains("replace the project"), "{} {params}: {e}", command.id);
+            // A plugin's permission is asked by the same rule.
+            if command.files == crate::engine::Files::Conditional {
+                assert!(crate::engine::touches_files(command, &params).is_some(), "{} {params}", command.id);
+            }
+        }
+    }
+    assert!(!file.exists() && Arc::ptr_eq(&kept, &s.model));
+}
+
+/// A picture and a family's file in `dir`, and the calls that read them from below the top of their parameters.
+fn nested_reads(dir: &std::path::Path) -> [(&'static str, Value); 3] {
+    let (png, family) = (dir.join("own.png"), dir.join("inner.json"));
+    noise_png(&png, 4);
+    std::fs::write(&family, r#"{"category": "generic", "types": {"One": {}}}"#).unwrap();
+    [
+        ("material", json!({"name": "Cut", "cut_image": {"path": png}})),
+        ("material", json!({"name": "Surface", "surface_image": {"path": png}})),
+        ("family", json!({"name": "Outer", "category": "generic", "types": {"One": {}}, "nest": {"name": "Inner", "path": family}})),
+    ]
+}
+
+#[test]
+fn a_guest_reads_no_file_named_below_the_top_of_the_parameters() {
+    let mut s = house();
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Arc::clone(&s.model);
+    for (command, params) in nested_reads(dir.path()) {
+        let e = run_for_guest(&mut s, "Bo", command, &params, MadeIn::default(), true).expect_err(command);
+        assert!(e.contains("file"), "{command}: {e}");
+        let script = format!("{command} {params}");
+        assert!(script_for_guest(&mut s, "Bo", &script, MadeIn::default(), true).is_err(), "{script}");
+        assert!(matches!(place(command, &params), Place::Refused(_)), "{command}");
+    }
+    assert!(Arc::ptr_eq(&kept, &s.model), "nothing changed");
+}
+
+#[test]
+fn a_guest_edits_a_family_that_records_where_it_was_imported_from() {
+    let mut s = house();
+    let source = json!({"path": "/home/ana/chair.obj", "object": "chair", "origin": [0, 0, 0]});
+    let inner = json!({"category": "generic", "types": {"One": {}}, "source": source});
+    let params = json!({"name": "Outer", "category": "generic", "types": {"One": {}}, "nest": {"name": "Inner", "definition": inner}});
+    run_for_guest(&mut s, "Bo", "family", &params, MadeIn::default(), true).unwrap();
+    assert!(s.model.families.contains_key("Outer"));
+}
+
+#[test]
+fn the_hosts_own_session_reads_and_writes_what_it_names_at_any_depth() {
+    let _serial = crate::cloud::lod::SERIAL.lock();
+    let mut s = house();
+    let dir = tempfile::tempdir().unwrap();
+    for (command, params) in nested_reads(dir.path()) {
+        s.execute(command, &params).unwrap();
+    }
+    assert!(s.model.materials["Cut"].cut_image.is_some() && s.model.materials["Surface"].surface_image.is_some());
+    let scan = dir.path().join("own.xyz");
+    std::fs::write(&scan, "0 0 0\n1 0 0\n0 1 0.1\n").unwrap();
+    let kept = dir.path().join("indexes");
+    let r = s.execute("point_cloud", &json!({"path": scan, "index": true, "index_dir": kept})).unwrap();
+    assert!(r["index"].is_object() && kept.is_dir(), "{r}");
+}
+
+#[test]
 fn a_guests_window_runs_what_reads_itself_and_sends_what_edits() {
     let none = json!({});
     for (command, params, want) in [

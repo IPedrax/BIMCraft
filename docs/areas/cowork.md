@@ -20,7 +20,7 @@ cursors, cameras and selections, and shares one AI chat. The whole design, the d
   guest (`Session::author`), in the guest's phase and option, and gives the session back as it was. It refuses what would
   replace the project, and while it runs `Session::execute` refuses any command that reads or writes a file (what
   `touches_files` marks, or any `path`, `save` or `file` given), a plugin's nested commands too, so a guest never reaches the host's
-  disk; a guest editing a link's `path` is refused by the same rule. A guest's Run Script runs on the host only after its dry
+  disk; such a key counts at any depth, in objects and lists, and a guest editing a link's `path` is refused by the same rule. A guest's Run Script runs on the host only after its dry
   run there, which refuses `save`, `open` and `new` as file commands (`Session::script_plan` with `allow_files` false), and
   `Session::script_run_plan` refuses them again through `Session::no_files`; the host's own Run Script is what writes, opens
   and creates files. With `edit` false (the host lets guests only look) an
@@ -179,7 +179,8 @@ the desktop wires it in slice 3.
   show it ([groups](groups.md#edit-group)).
 - **A guest's imports.** Import CAD, Import Mesh, Point Cloud, Insert from File and Import Fill Patterns of a file on a guest's
   machine send the file (at most `MAX_IMPORT`, 32 MB) with the command (`import`); the host writes it into a temporary folder of
-  its own, runs the command on it as the guest's step and removes the folder (`cowork::import_for_guest`). Only the file's own
+  its own, runs the command on it as the guest's step and removes the folder (`cowork::import_for_guest`), taking of the
+  guest's parameters only what places and reads the file; no scan index is built. Only the file's own
   name is kept, of plain characters. A link would point at that folder, so linking stays the host's, and a command that needs files
   beside the one sent (an OBJ's MTL, a glTF's buffers) finds them missing.
 

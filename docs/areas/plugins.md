@@ -167,8 +167,9 @@ ABI 1 и 2 — один и тот же набор импортов и лимит
 Какая команда трогает диск, говорит **метка в ядре**, а не список в плагине: у каждой команды в
 `crates/core/src/commands.rs` есть поле `files` — `Read`, `Write`, `None`, либо `Conditional` для той,
 что берёт путь только с некоторыми параметрами (`render` с `path`, `family` с `path`/`save`, `material` с
-`texture.path`, `favorite` с любым действием, кроме `list`). Решение по параметрам принимает
-`engine::touches_files`. В каталоге агентов у таких команд появляется поле `"files": "read"|"write"|
+картинкой из файла, `favorite` с любым действием, кроме `list`). Решение по параметрам принимает
+`engine::touches_files`: ключ файла (`path`, `save`, `file`) считается на любой глубине параметров, а
+`resolve_group` судится по команде, которую он запускает. В каталоге агентов у таких команд появляется поле `"files": "read"|"write"|
 "conditional"`, а защитный тест `a_command_that_takes_a_path_is_marked_as_touching_files` падает, если у
 команды появился параметр `path`, `save` или `texture.path`, а метки нет.
 

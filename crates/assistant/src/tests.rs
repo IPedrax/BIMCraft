@@ -1288,3 +1288,14 @@ fn a_chat_is_written_into_a_folder_by_its_projects_path_read_back_and_removed() 
     big.set_len(crate::saved::MAX_SAVED + 1).unwrap();
     assert!(crate::saved::read(&dir.path().join("big"), a).is_none());
 }
+
+#[test]
+fn the_assistant_runs_no_file_command_through_resolve_group() {
+    let mut s = Session::new();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.bimcraft");
+    let params = json!({"fix": "ungroup", "command": "save", "params": {"path": file}});
+    let e = run(&mut s, "execute", json!({"command": "resolve_group", "params": params})).unwrap_err();
+    assert!(e.contains("never does"), "{e}");
+    assert!(!file.exists(), "nothing was written");
+}
