@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::{From, MULTI, own};
-use crate::model::{Element, Id, Model};
+use crate::model::{Element, Id, Level, Model};
 
 /// How far a field reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,6 +29,7 @@ const DRAWN: &[&str] = &[
     "line",
     "northarrow",
     "panelschedule",
+    "planview",
     "rebardetail",
     "region",
     "repeatingdetail",
@@ -65,24 +66,40 @@ const KEPT: &[&str] = &[
     "wire",
 ];
 
-/// How far the fields `names` of a schedule of `cat` read, of the categories `listed` for a multi-category one.
-pub(super) fn reach<'a>(cat: &str, listed: &[String], names: impl Iterator<Item = &'a str>) -> Reach {
+/// How far the fields `names` of a schedule of `cat` read in `m`, of the categories `listed` for a multi-category one.
+pub(super) fn reach<'a>(m: &Model, cat: &str, listed: &[String], names: impl Iterator<Item = &'a str>) -> Reach {
     let names: BTreeSet<&str> = names.collect();
     let of = |cat: &str| {
         if !KEPT.contains(&cat) {
             return Reach::Whole;
         }
-        names.iter().map(|n| field(cat, n)).max().unwrap_or(Reach::Near)
+        names.iter().map(|n| field(m, cat, n)).max().unwrap_or(Reach::Near)
     };
     if cat == MULTI { listed.iter().map(|c| of(c)).max().unwrap_or(Reach::Near) } else { of(cat) }
 }
 
+/// Whether field `name` of `cat`, none of its own, is known to read no further than its element ([`Reach::Near`]).
+fn near(m: &Model, cat: &str, name: &str) -> bool {
+    match name {
+        // How high it is over its level: its own heights, its level's, and for a door or a window its wall's, which it points at.
+        super::HEAD_HEIGHT | super::FROM_LEVEL => true,
+        // A project parameter's value is its element's, or its type's; a family's is worked out from its own parameters.
+        // A key table's is its row's, and the tables are the project's settings.
+        _ => {
+            m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+                || crate::type_mark::unset(m, cat, name)
+                || crate::key_tables::look(m, cat, name).is_some()
+                || super::families(m, cat).any(|f| f.parameters.iter().any(|p| p.name == name))
+        }
+    }
+}
+
 /// How far field `name` of an element of `cat` reads.
-fn field(cat: &str, name: &str) -> Reach {
+fn field(m: &Model, cat: &str, name: &str) -> Reach {
     let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     match from {
-        // A project parameter's value is its element's, or its type's; a family's is worked out from its own parameters.
-        None => Reach::Near,
+        None if near(m, cat, name) => Reach::Near,
+        None => Reach::Whole,
         Some(From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Operation) => Reach::Near,
         Some(From::FamilyArea(_)) => Reach::Near,
         Some(From::Ref(k)) if matches!(*k, "host" | "host_element" | "supply_from") => Reach::Near,
@@ -123,6 +140,21 @@ pub(super) fn loose(e: &Element) -> bool {
     }
 }
 
+/// Whether level `a` became `b` in no more than what its plan shows and how: cropped, a category hidden, cut elsewhere.
+fn only_its_plan(a: &Level, b: &Level) -> bool {
+    let plan = Level {
+        crop: b.crop,
+        crop_visible: b.crop_visible,
+        graphics: b.graphics.clone(),
+        section_box: b.section_box,
+        underlay: b.underlay.clone(),
+        view_range: b.view_range,
+        view_scope_box: b.view_scope_box,
+        ..a.clone()
+    };
+    plan == *b
+}
+
 /// The elements whose rows, of fields that read as far as `reach`, may differ between `before` and `m`, whose settings are the
 /// same and whose elements `changed` differ; none said when any may.
 pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
@@ -136,7 +168,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         let states = [before.elements.get(id), m.elements.get(id)];
         out.insert(id);
         let drawn = states.iter().flatten().all(|e| DRAWN.contains(&e.category()));
-        if drawn {
+        if drawn || matches!(states, [Some(Element::Level(a)), Some(Element::Level(b))] if only_its_plan(a, b)) {
             continue;
         }
         // A level holds up every element on it, by its name and its height.
@@ -164,4 +196,23 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Reach, reach};
+    use crate::engine::Session;
+
+    #[test]
+    fn a_field_nothing_says_the_reach_of_reads_the_whole_model() {
+        let mut s = Session::new();
+        s.execute("parameter", &json!({"name": "Finish", "categories": ["door"]})).unwrap();
+        let of = |name: &str| reach(&s.model, "door", &[], [name].into_iter());
+        for near in ["Finish", "Comments", "Head Height", "Elevation from Level", "Mark"] {
+            assert_eq!(of(near), Reach::Near, "{near}");
+        }
+        assert_eq!(of("Some New Field"), Reach::Whole);
+    }
 }
