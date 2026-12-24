@@ -644,6 +644,9 @@ pub(crate) fn card_failed(e: &str) -> Status {
     crate::updates::failed(crate::lang::tf("The graphics card couldn't draw the 3D view ({}): it is drawn on the processor", &[e]))
 }
 
+/// What a selection box asked the scene with: its corners, the camera, and the scene and model shown.
+type BoxAsked = (Pos2, Pos2, Camera, [usize; 2]);
+
 /// The 3D view between frames.
 pub struct Orbit {
     /// `None` until the view first shows, which fits it to the model.
@@ -706,7 +709,11 @@ pub struct Orbit {
     /// the one under the pointer where it began (none: the target).
     drag: Option<(bool, Pos2, Option<P3>)>,
     /// A selection box being dragged with Shift and the primary button: where it began.
-    select: Option<Pos2>,
+    pub(crate) select: Option<Pos2>,
+    /// What that box would change in the selection, were it let go now: lit while it is dragged.
+    pub(crate) boxed: Vec<Id>,
+    /// What that box takes, and what it was asked with.
+    box_found: Option<(BoxAsked, Vec<Id>)>,
     /// The camera as that drag found it, for a drag that turns out a click.
     before: Option<Camera>,
     /// A selected level's grip being dragged: the level, and which edge of its plane (as
@@ -859,6 +866,8 @@ impl Default for Orbit {
             fit_from: None,
             drag: None,
             select: None,
+            boxed: Vec::new(),
+            box_found: None,
             before: None,
             grip: None,
             hot_grip: None,
@@ -1954,6 +1963,10 @@ impl Orbit {
                 self.before = Some(cam);
             }
         }
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if !response.dragged() && !response.drag_stopped() {
+            self.select = None;
+        }
         let mut selected_box = None;
         if response.drag_stopped()
             && let Some(from) = self.select.take()
@@ -2623,6 +2636,7 @@ impl BimApp {
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
+        let box_takes = self.box_takes();
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
@@ -3122,12 +3136,14 @@ impl BimApp {
         let points: Vec<_> = shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         let point_at = |at: Pos2| points.iter().filter(move |(_, p)| p.distance(at) <= 10.0).filter_map(|(pt, _)| pt.id(&model));
         let overlay = hover
-            .filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
+            .filter(|_| modify && o.drag.is_none() && o.select.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
                 (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
+                    // Under a selection box nothing lies under the pointer: the box lights what it takes.
+                    && o.select.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
                     && sketch_z.is_none()
@@ -3375,16 +3391,41 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
+        // While a selection box is dragged, what it would take, were it let go here, is lit: found as it is on release.
+        let boxing = o
+            .select
+            .zip(latest)
+            .filter(|(from, to)| from != to && sketch_z.is_none() && self.roof_edge_edit.is_none() && self.canvas.holds(ui));
+        // Asked again only when the box, the camera or what is shown is not the last frame's.
+        o.box_found = boxing.map(|(from, to)| {
+            let asked = (from, to, cam, [std::ptr::from_ref(scene) as usize, Arc::as_ptr(&model) as usize]);
+            let found = match o.box_found.take() {
+                Some((before, found)) if before == asked => found,
+                _ => {
+                    let found = scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model));
+                    crate::groups::picks(&model, &found, scope.as_ref(), pick_mode, true)
+                }
+            };
+            (asked, found)
+        });
+        o.boxed = match &o.box_found {
+            Some((_, found)) => crate::canvas::box_lights(&model, &self.selection, found, box_takes, click_modifiers(ui)),
+            None => Vec::new(),
+        };
+        if boxing.is_some() {
+            hover_lit.clone_from(&o.boxed);
+        }
+        let boxed_set: std::collections::HashSet<Id> = o.boxed.iter().copied().collect();
         let tinted = crate::curtain::tinted_selection(&model, &lit_ids);
         let mut tints: Vec<(Id, Rgb)> = tinted
             .iter()
             .chain(trim_first.iter())
-            .filter(|id| Some(**id) != shaped)
+            .filter(|id| Some(**id) != shaped && !boxed_set.contains(id))
             .map(|id| (*id, rgb(canvas_pal().accent)))
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|id| self.roof_edge_edit.is_none() && !lit_ids.contains(id))
+                    .filter(|id| self.roof_edge_edit.is_none() && (boxing.is_some() || !lit_ids.contains(id)))
                     // Nor the wall of a sweep picked: the sweep is what's lit.
                     .filter(|id| !lit_alone.contains(&Some(**id)))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
