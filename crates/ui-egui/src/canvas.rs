@@ -1959,14 +1959,23 @@ fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
 
 /// A padlock at `at` in `ink`: locked, its body filled and its shackle shut; open, its body hollow and its shackle swung up and
 /// out about the foot it keeps on the body, so it can't be read as locked.
-fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
+pub(crate) fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
     padlock_sized(p, at, locked, ink, 1.0);
 }
 
 /// [`padlock`] at `s` times its size, 10 px wide at 1.
 fn padlock_sized(p: &Painter, at: Pos2, locked: bool, ink: Color32, s: f32) {
+    padlock_body(p, at, locked, ink, canvas_pal().surface, s);
+}
+
+/// [`padlock`] on `ground`, which fills an open one's body.
+pub(crate) fn padlock_on(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32) {
+    padlock_body(p, at, locked, ink, ground, 1.0);
+}
+
+fn padlock_body(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32, s: f32) {
     let body = Rect::from_center_size(at + vec2(0.0, 3.0 * s), vec2(10.0 * s, 8.0 * s));
-    p.rect_filled(body, 1.5 * s, if locked { ink } else { canvas_pal().surface });
+    p.rect_filled(body, 1.5 * s, if locked { ink } else { ground });
     p.rect_stroke(body, 1.5 * s, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
@@ -2213,7 +2222,7 @@ pub(crate) fn nearest_line(m: &Model, id: Id, p: P2) -> Option<(P2, P2)> {
 }
 
 /// The same candidate for hover and a click: a model edge/axis, or, on the second pick,
-/// a model pattern line when it is closer than the element's boundary.
+/// a model pattern line when it is closer than the element's boundary; on the first, an edge of a roof's slope too (its ridge).
 fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Option<(Line, bool)> {
     let edge = bimcraft_core::align::nearest(m, id, at).filter(|(_, d)| *d <= reach);
     let fill = pattern.then(|| render::pattern_line_at(m, key, id, at, reach)).flatten();
@@ -2221,6 +2230,7 @@ fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool)
         (Some((_, distance)), Some(fill)) if geom::dist_to_segment(at, fill.0, fill.1) + 1e-6 < distance => Some((fill, true)),
         (Some((edge, _)), _) => Some((edge, false)),
         (None, Some(fill)) => Some((fill, true)),
+        (None, None) if !pattern => bimcraft_core::fills::slope::edge_at(m, None, id, at, reach).map(|edge| (edge, false)),
         _ => None,
     }
 }
@@ -2267,7 +2277,7 @@ pub(crate) fn angle_between(centre: P2, from: P2, to: P2, inc: f64) -> f64 {
 
 /// A turn of `degrees` counter-clockwise in the model, about `c`, as the screen sees it (its y
 /// runs down, so the turn runs the other way).
-fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
+pub(crate) fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
     let (s, k) = (-degrees.to_radians()).sin_cos();
     let (s, k) = (s as f32, k as f32);
     move |q| {
@@ -3887,7 +3897,21 @@ impl BimApp {
             if self.framing_member.is_some() {
                 self.selection = vec![id];
             }
-        } else if tabbed && !reference_tabbed && !segment_tabbed && !pick_tabbed && !c.under.is_empty() {
+        } else if tabbed
+            && !reference_tabbed
+            && !segment_tabbed
+            && free
+            && !sketching
+            && !self.canvas.chain_active
+            && !pick_tabbed
+            && let Some(q) = local
+            && self.pattern_tab(&model, view.mm(q), |id| {
+                render::pattern_line_at(&model, key, id, view.mm(q), f64::from(PICK) / view.scale).is_some()
+            })
+        {
+            // The pattern of the element selected, picked by the line of it there.
+        } else if tabbed && !reference_tabbed && !segment_tabbed && !pick_tabbed && !self.canvas.under.is_empty() {
+            let c = &mut self.canvas;
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
             // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
             // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
@@ -4275,7 +4299,7 @@ impl BimApp {
                     }
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
-                        if by.length() > 0.0 && !self.move_point(by) {
+                        if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
                             match *self.selection.as_slice() {
                                 [id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
@@ -4517,6 +4541,9 @@ impl BimApp {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
+        if let Some(of) = self.pattern_lines() {
+            crate::pattern_pick::paint(&p, place, &d, &of, Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        }
         // What the selection box takes, and the rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
         let chain: HashSet<Id> =
             chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).chain(boxed).collect();
@@ -4750,7 +4777,12 @@ impl BimApp {
                                 ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &t), &[id], &|pt| pt);
                             }
                         }
-                        None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                        None => {
+                            let by = vec2(b.0 - a.0, b.1 - a.1);
+                            if !self.paint_shifted(&p, d.place, &d, by) {
+                                ghost(&p, d.place, &d, &self.selection, &|q| q + by);
+                            }
+                        }
                     },
                 }
             }
@@ -4899,6 +4931,7 @@ impl BimApp {
         }
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         // A right click on Tab's chain takes it before the menu opens, as a click does; on a camera's mark it picks that
         // camera for its menu.
         if response.secondary_clicked() {
@@ -4946,13 +4979,7 @@ impl BimApp {
         inside: impl Fn((f32, f32), (f32, f32), bool) -> Vec<Id>,
     ) -> Vec<Shape> {
         let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
-        if response.drag_started_by(PointerButton::Primary)
-            && self.tool == Tool::Modify
-            && self.canvas.crop_drag.is_none()
-            && self.canvas.callout_drag.is_none()
-            && self.canvas.callout_mark_drag.is_none()
-            && self.canvas.level_grip.is_none()
-            && self.canvas.section_grip.is_none()
+        if self.drag_begins(response)
             && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
         {
             self.canvas.prior = None;
@@ -4988,6 +5015,44 @@ impl BimApp {
             (Some(Drag::Box(from)), Some(q)) => box_shapes(rect, from, q),
             _ => Vec::new(),
         }
+    }
+
+    /// Whether a drag of the section, elevation or sheet on screen begins now, and nothing of the view's own has it.
+    fn drag_begins(&self, response: &Response) -> bool {
+        response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
+            && self.canvas.crop_drag.is_none()
+            && self.canvas.callout_drag.is_none()
+            && self.canvas.callout_mark_drag.is_none()
+            && self.canvas.level_grip.is_none()
+            && self.canvas.section_grip.is_none()
+    }
+
+    /// A drag in a section or an elevation, of the view `v`, that began `over` the wall or the roof whose pattern is picked: it shifts the
+    /// pattern, to the nearest 10 mm, straight across or up with `Shift`. Whether one is on, for no selection box to be drawn, and how far
+    /// it has gone, in the view's terms.
+    pub(crate) fn pattern_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, v: &View, over: bool) -> Option<P2> {
+        let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
+        if self.drag_begins(response)
+            && over
+            && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
+        {
+            self.canvas.prior = None;
+            self.canvas.drag = Some(Drag::Move { base: v.mm(o) });
+        }
+        let base = self.canvas.moving_from()?;
+        let to = ui.input(|i| i.pointer.latest_pos()).map_or(base, |p| v.mm(local(p)));
+        let mut by = P2(((to.0 - base.0) / 10.0).round() * 10.0, ((to.1 - base.1) / 10.0).round() * 10.0);
+        if ui.input(|i| i.modifiers.shift) || self.constrain {
+            by = if by.0.abs() >= by.1.abs() { P2(by.0, 0.0) } else { P2(0.0, by.1) };
+        }
+        if response.drag_stopped() {
+            self.canvas.drag = None;
+            if self.finish_drag() && by.length() > 0.0 {
+                self.shift_pattern(by);
+            }
+        }
+        Some(by)
     }
 
     /// The navigation bar of view `id`, at its top right as in Revit: fit, zoom in, zoom out.
@@ -5919,10 +5984,17 @@ impl BimApp {
                 (None, Some((picked, line, _))) => {
                     self.drawing.align_reference = Some(picked);
                     self.drawing.align_lock = None;
+                    self.drawing.pattern_offer = None;
                     self.tool = Tool::Align(Some(line));
                 }
                 (Some(r), Some((draw::Picked::Sketch(i), line, _))) => self.align_sketch(r, i, line),
-                (Some(r), Some((draw::Picked::Element(id), line, true))) => self.align_pattern(m, r, id, line),
+                (Some(r), Some((draw::Picked::Element(id), line, true))) => {
+                    let to = match self.drawing.align_reference {
+                        Some(draw::Picked::Element(to)) => Some(to),
+                        _ => None,
+                    };
+                    self.align_pattern(m, r, to, id, line);
+                }
                 (Some(r), Some((draw::Picked::Element(id), line, false))) => self.align(r, id, line),
                 _ => {}
             },
@@ -7151,6 +7223,9 @@ impl BimApp {
         if self.sketch.is_some() {
             return self.sketch_turn(centre, angle);
         }
+        if self.turn_pattern(centre, angle) {
+            return;
+        }
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
@@ -7190,27 +7265,23 @@ impl BimApp {
             Some(draw::Picked::Element(r)) => Some(r),
             _ => None,
         };
-        if let Some(made) = self
-            .run("align", json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]}))
-        {
+        let plain = json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]});
+        // With the Options Bar's Lock ticked, locked as it is aligned, where both have a line to lock.
+        let locking = to.filter(|_| self.align_locks).map(|to| {
+            let mut p = plain.clone();
+            (p["lock"], p["to"]) = (json!(true), json!(to));
+            p
+        });
+        let locked = locking.and_then(|p| self.run("align", p));
+        let offered = locked.is_none();
+        if let Some(made) = locked.or_else(|| self.run("align", plain)) {
+            if offered {
+                self.say_unlockable();
+            }
             self.tool = Tool::Align(None);
             self.drawing.align_reference = None;
             let at = |k: usize| made["line"][k].as_array().and_then(|q| Some(P2(q.first()?.as_f64()?, q.get(1)?.as_f64()?)));
-            self.drawing.align_lock = at(0).zip(at(1)).map(|line| draw::AlignLock { id, to, reference, line });
-        }
-    }
-
-    /// Align on a pattern: element `id`'s pattern moved across so its `line` lies on `reference`. The core says where the
-    /// pattern then starts (`Model::align_pattern`); the window only sends that through `modify`.
-    fn align_pattern(&mut self, m: &Model, reference: (P2, P2), id: Id, line: (P2, P2)) {
-        match m.align_pattern(id, reference, line) {
-            Ok(to) => {
-                if self.run("modify", json!({"id": id, "pattern_origin": point(to)})).is_some() {
-                    self.tool = Tool::Align(None);
-                    self.drawing.align_reference = None;
-                }
-            }
-            Err(e) => self.status = Status { text: t(&e).into(), error: true, folders: Vec::new() },
+            self.drawing.align_lock = at(0).zip(at(1)).filter(|_| offered).map(|line| draw::AlignLock { id, to, reference, line });
         }
     }
 
@@ -7370,6 +7441,11 @@ impl BimApp {
         }
         if from.dist(to) <= TOL {
             self.tool = again;
+            return;
+        }
+        if !copy && self.picked_pattern().is_some() {
+            self.tool = again;
+            self.shift_pattern(to - from);
             return;
         }
         if !copy && self.move_point(to - from) {
@@ -8986,10 +9062,14 @@ impl BimApp {
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
         // A group selected is shown by its members, which own its lines.
         let moving = self.moving();
+        let picked = self.pattern_lines();
         // While sketching, the lines picked are what moves.
         let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
             Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
-            None => ghost_of(&moving, f),
+            None => match &picked {
+                Some(of) => crate::pattern_pick::paint_within(p, sc.place, sc.d, of, thin, f),
+                None => ghost_of(&moving, f),
+            },
         };
         let chain = match &self.tool {
             Tool::PickNewHost => {

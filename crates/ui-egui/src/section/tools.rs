@@ -186,15 +186,15 @@ impl BimApp {
                 if let (Some(a), Some(b)) = (base, cursor) {
                     // What moves, where the click would leave it: a group's members, as it has nothing of its own to show.
                     let moving = self.moving();
-                    self.cut.paint_ghost(ui.ctx(), p, &moving, screen(b) - screen(a));
+                    // A pattern picked moves alone, and `section` shows it, and then how far.
+                    let laid = matches!(self.tool, Tool::Move(_)) && self.picked_pattern().is_some();
+                    if !laid {
+                        self.cut.paint_ghost(ui.ctx(), p, &moving, screen(b) - screen(a));
+                    }
                     p.line_segment([screen(a), screen(b)], stroke);
-                    p.text(
-                        screen(b) + egui::vec2(12.0, -12.0),
-                        egui::Align2::LEFT_BOTTOM,
-                        m.length(a.dist(b)),
-                        egui::FontId::proportional(13.0),
-                        stroke.color,
-                    );
+                    if !laid {
+                        crate::canvas::tag(p, screen(b) + egui::vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, m.length(a.dist(b)));
+                    }
                 }
                 if clicked.is_some()
                     && let Some(at) = cursor
@@ -489,6 +489,9 @@ impl BimApp {
                         let d = plane.vector(by);
                         self.move_framing_member(P2(d[0], d[1]));
                     }
+                    return;
+                }
+                if self.shift_pattern(by) {
                     return;
                 }
                 if self.run("move", json!({"view":view,"ids":self.selection,"by":[by.0,by.1]})).is_some() {

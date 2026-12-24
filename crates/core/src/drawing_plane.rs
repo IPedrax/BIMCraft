@@ -132,7 +132,7 @@ fn face_name(f: Face) -> &'static str {
 /// Element `e`'s outline in plan and its bottom and top, as a section or an elevation measures it: none where its height
 /// isn't one level line (a sloped or shaped floor, a wall or a column attached to what is over or under it, a profiled
 /// wall's), so a dimension never measures a height the view doesn't show.
-fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
+pub(crate) fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
     match e {
         Element::Wall(w) => {
             if w.arc != 0.0 || !w.profile.is_empty() || w.attach_top.is_some() || w.attach_base.is_some() {

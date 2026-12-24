@@ -454,17 +454,17 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     let line = near(&s).unwrap_or_else(|| panic!("no pattern line there"));
     assert!((line.0.0 - 600.0).abs() < 0.5 && (line.1.0 - 600.0).abs() < 0.5, "{line:?}");
     let reference = (P2(650.0, 0.0), P2(650.0, 3000.0));
-    let to = s.model.align_pattern(region, reference, line).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(to, P2(50.0, 0.0));
+    let (to, angle) = s.model.align_pattern(region, reference, line).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((to, angle), (P2(50.0, 0.0), 0.0));
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [to.0, to.1]}));
     let after = near(&s).unwrap_or_else(|| panic!("no pattern line there"));
     assert!((after.0.0 - 650.0).abs() < 0.5, "{after:?}");
     // Aligned again from there it stays; a floor takes it the same way; and what can't be aligned says why.
-    assert_eq!(s.model.align_pattern(region, reference, after), Ok(to));
-    assert_eq!(s.model.align_pattern(floor, reference, line), Ok(P2(50.0, 0.0)));
+    assert_eq!(s.model.align_pattern(region, reference, after), Ok((to, 0.0)));
+    assert_eq!(s.model.align_pattern(floor, reference, line), Ok((P2(50.0, 0.0), 0.0)));
     // A toposolid takes it the same way, and its pattern frame goes with it when it moves and turns.
     let topo = id_of(&run(&mut s, "toposolid", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]})));
-    assert_eq!(s.model.align_pattern(topo, reference, line), Ok(P2(50.0, 0.0)));
+    assert_eq!(s.model.align_pattern(topo, reference, line), Ok((P2(50.0, 0.0), 0.0)));
     run(&mut s, "modify", json!({"id": topo, "pattern_origin": [50, 0], "pattern_angle": 45}));
     run(&mut s, "move", json!({"ids": [topo], "by": [1000, 500]}));
     let e = crate::element_json(&s.model, topo);
@@ -472,8 +472,9 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     run(&mut s, "rotate", json!({"ids": [topo], "about": [0, 0], "angle": 90}));
     let e = crate::element_json(&s.model, topo);
     assert_eq!((e["pattern_origin"].clone(), e["pattern_angle"].clone()), (json!([-500.0, 1050.0]), json!(135.0)), "{e}");
-    let e = s.model.align_pattern(region, (P2(0.0, 0.0), P2(1000.0, 0.0)), line).unwrap_err();
-    assert!(e.contains("parallel"), "{e}");
+    // Onto a line that runs another way the whole pattern turns, the short way.
+    let (_, angle) = s.model.align_pattern(region, (P2(0.0, 0.0), P2(1000.0, 100.0)), line).unwrap_or_else(|e| panic!("{e}"));
+    assert!((angle + 90.0 - 0.1f64.atan().to_degrees()).abs() < 1e-3, "{angle}");
     let e = s.model.align_pattern(region, (P2(5.0, 5.0), P2(5.0, 5.0)), line).unwrap_err();
     assert!(e.contains("no length"), "{e}");
     let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(i, _)| *i).unwrap_or_default();
@@ -483,7 +484,7 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [0, 0], "pattern_angle": 45}));
     let diag = crate::render::pattern_line_at(&s.model, 100000, region, P2(1500.0, 1560.0), 100.0).unwrap_or_else(|| panic!("no line"));
     let r45 = (P2(0.0, 100.0), P2(1000.0, 1100.0));
-    let moved = s.model.align_pattern(region, r45, diag).unwrap_or_else(|e| panic!("{e}"));
+    let (moved, _) = s.model.align_pattern(region, r45, diag).unwrap_or_else(|e| panic!("{e}"));
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [moved.0, moved.1]}));
     let again = crate::render::pattern_line_at(&s.model, 100000, region, P2(1500.0, 1640.0), 100.0).unwrap_or_else(|| panic!("no line"));
     let off = (again.0 - r45.0).dot((r45.1 - r45.0).unit().perp()).abs();

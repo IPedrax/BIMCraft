@@ -54,6 +54,7 @@ mod section_again;
 mod spots;
 mod surfaces;
 mod under_roofs;
+pub(crate) use surfaces::surface_pattern;
 
 pub use again::PlanKept;
 pub use spots::leader_end;
@@ -95,6 +96,9 @@ pub enum Part {
     Cut,
     Text,
     Pattern,
+    /// A ceiling's tiles: lines of the model like its outline, picked, snapped to and overridden as those are, and laid as a
+    /// pattern is ([`Part::laid`]).
+    Tiles,
     /// Stroke-like pattern graphics: filled dots and font outlines take line colour overrides.
     LinePattern,
     /// What a placed image or PDF draws: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
@@ -107,6 +111,11 @@ impl Part {
     /// turn round, so a V's point doesn't stick out.
     pub(crate) fn mitred(self) -> bool {
         self != Part::Text
+    }
+
+    /// Whether this part's lines are laid: Align, Move and Rotate on one move them all.
+    pub fn laid(self) -> bool {
+        matches!(self, Part::Pattern | Part::Tiles)
     }
 }
 
@@ -2557,7 +2566,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             property_label(&mut d, m, pl, &[]);
         }
         Element::ScopeBox(b) => scope_box(&mut d, b, None),
-        Element::Roof(r) => roof(&mut d, m, id, r, false, None),
+        Element::Roof(r) => roof(&mut d, m, id, r, false, None, &[]),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         _ => {}
     }
@@ -7252,6 +7261,8 @@ fn plan_raw_capturing<'m>(
     d.part(Part::Projection);
     // How the view shows a stair's parts: its subcategories, each hidden or overridden, and the plan display it may set.
     let stair_subs = StairSubs::of(m, key);
+    // The roofs seen from above, by the first of them drawn: a higher one hides the pattern of one under it.
+    let roof_tops = roof_tops_seen(m, level, &range, |id| shown(id) && !omitted.contains(&id));
     // Rooms > Reference and Site's three origins: off unless the view shows them.
     let reference = !graphics.hides("roomreference");
     // Bars seen from above that lie where another was drawn (a column's stirrups, up its height) are drawn once.
@@ -7480,7 +7491,7 @@ fn plan_raw_capturing<'m>(
                 d.stroke(pts, BY_CATEGORY, INK, None, false);
             }
             Element::Roof(r) if r.level == level => {
-                roof(&mut d, m, id, r, look.no_fill(id, false), Some(&omitted));
+                roof(&mut d, m, id, r, look.no_fill(id, false), Some(&omitted), &roof_tops);
                 // Framed, its members' outlines, dashed, where the plan shows Roofs > Framing Lines.
                 if rafter_lines
                     && m.roof_framing(r).is_some()
@@ -7501,12 +7512,12 @@ fn plan_raw_capturing<'m>(
             // the view range's top. Under the cut plane, another level's roof is seen from above, as a roof is on its own
             // level's plan: in projection down to the bottom, past it in the underlay.
             Element::Roof(r) => {
-                let (eave, ridge) = eave_and_ridge(m, r);
-                if roof_from_above(&range, (eave, ridge)) {
+                let (seen, eave, ridge) = roof_zone(m, r, &range);
+                if seen {
                     if range.under(ridge) {
                         underlay.insert(id);
                     }
-                    roof(&mut d, m, id, r, look.no_fill(id, false), Some(&omitted));
+                    roof(&mut d, m, id, r, look.no_fill(id, false), Some(&omitted), &roof_tops);
                 } else if range.cut < eave && eave <= range.top {
                     for ring in std::iter::once(&m.roof_outline(r)).chain(&r.courtyards) {
                         let pts = ring.iter().map(|p| d.view.px(*p)).collect();
@@ -8993,7 +9004,7 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 }
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
-/// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
+/// it, and with a grid, its tiles: lines a tile apart, stopping at the holes, from where its pattern starts, its middle unless laid.
 #[allow(clippy::too_many_arguments)]
 fn ceiling(
     d: &mut Drawing,
@@ -9010,12 +9021,13 @@ fn ceiling(
     let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
     // The holes the voids of what is on its faces cut it with, where they are just over its underside (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom, omitted);
+    let start = crate::fills::lock::ceiling_start(m, c);
     if !no_fill {
         for (face, rise) in &slabs {
             for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
-                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle));
                 if !replaced && let Some(x) = material {
-                    material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
+                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle));
                 }
             }
         }
@@ -9029,7 +9041,6 @@ fn ceiling(
         return;
     }
     let (Some(t), Some((lo, hi))) = (m.types.ceiling.get(&c.type_name), bounds(&c.boundary)) else { return };
-    // ponytail: tiles square to the axes; a ceiling's own grid angle when rooms turn.
     if t.grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / t.grid > 2000.0 {
         return;
     }
@@ -9037,15 +9048,19 @@ fn ceiling(
         .iter()
         .flat_map(|(face, rise)| less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by))
         .collect();
-    let mid = (lo + hi) * 0.5;
-    for (u, across, (a, b)) in
-        [(P2(0.0, 1.0), P2(1.0, 0.0), (lo.0 - mid.0, hi.0 - mid.0)), (P2(1.0, 0.0), P2(0.0, 1.0), (lo.1 - mid.1, hi.1 - mid.1))]
-    {
+    let (sin, cos) = c.pattern_angle.to_radians().sin_cos();
+    let part = std::mem::replace(&mut d.part, Part::Tiles);
+    for across in [P2(cos, sin), P2(-sin, cos)] {
+        let u = across.perp();
+        let far = c.boundary.iter().map(|p| (*p - start).dot(across));
+        let (a, b) = far.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        // The line over the middle of the ceiling, so its ends stand clear of it wherever its tiles start.
+        let along = u * ((lo + hi) * 0.5 - start).dot(u);
         let n = ((a / t.grid).ceil() as i64, (b / t.grid).floor() as i64);
         for k in n.0..=n.1 {
             // A micron off the grid: a line along an edge between two pieces (where a hole cuts the
             // ceiling up) pairs with neither and would vanish.
-            let from = mid + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
+            let from = start + along + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
             for piece in &pieces {
                 for (s0, s1) in view3d::crossings(piece, from, u) {
                     d.line(&[from + u * s0, from + u * s1], Pen::PROJECTION, INK, false);
@@ -9053,6 +9068,7 @@ fn ceiling(
             }
         }
     }
+    d.part(part);
 }
 
 /// The corners of the box around `ring`.
@@ -11068,11 +11084,41 @@ fn roof_from_above(range: &PlanRange, (eave, ridge): (f64, f64)) -> bool {
     matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay))
 }
 
+/// A piece of the top of a roof that a plan shows: whose it is, its outline in plan, and its plane.
+type RoofTop = (Id, Vec<P2>, walls::Plane);
+
+/// The tops of the roofs that the plan of `level` of range `range` shows from above, to hide the patterns of those under them; none where
+/// it shows but one, which nothing hides.
+fn roof_tops_seen(m: &Model, level: Guid, range: &PlanRange, shown: impl Fn(Id) -> bool) -> Vec<RoofTop> {
+    let seen: Vec<(Id, &Roof)> = (m.rare("roof").into_iter())
+        .filter(|id| shown(*id))
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Roof(r)) if r.level == level || roof_zone(m, r, range).0 => Some((id, r)),
+            _ => None,
+        })
+        .collect();
+    if seen.len() < 2 {
+        return Vec::new();
+    }
+    seen.into_iter().flat_map(|(id, r)| m.roof_prisms(r).into_iter().map(move |(ring, _, top)| (id, ring, top))).collect()
+}
+
+/// Whether a plan of range `range` sees roof `r` from above, and the heights of its eave and its ridge.
+fn roof_zone(m: &Model, r: &Roof, range: &PlanRange) -> (bool, f64, f64) {
+    let (eave, ridge) = eave_and_ridge(m, r);
+    (roof_from_above(range, (eave, ridge)), eave, ridge)
+}
+
 /// A roof in the plan of its level: its outline, and where its slopes meet, its ridges, hips and
-/// valleys.
+/// valleys, over the patterns its slopes show ([`roof_patterns`]).
 // ponytail: openings aren't drawn; a dormer's roof covers its own. Draw them for skylights.
-fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>) {
+fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>, tops: &[RoofTop]) {
     let faces = m.roof_faces(r).map_or_else(|_| vec![m.roof_outline(r)], |f| f.into_iter().flat_map(|(loops, _)| loops).collect());
+    // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
+    let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Top, omitted);
+    if !no_fill {
+        roof_patterns(d, m, id, r, &cut_by, omitted, tops);
+    }
     // A shaped one's creases thin, as a shaped floor's are, its outline and courtyards as any roof's.
     let shaped = !r.shape.is_empty();
     for f in faces {
@@ -11086,9 +11132,130 @@ fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool, omitted: Op
             d.line(ring, BY_CATEGORY, INK, true);
         }
     }
-    // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
-    for ring in slab_holes(m, id, crate::hosting::FaceRole::Top, omitted) {
+    for ring in cut_by {
         d.line(&ring, BY_CATEGORY, INK, true);
+    }
+}
+
+/// The lines of the surface pattern of roof `id`'s material on each of its slopes, laid in the slope's own plane as an elevation lays
+/// them ([`crate::fills::slope`]) and seen from above: courses closer together the steeper the slope, what runs up it as far apart as it
+/// is. Not under the roofs joined to it, its dormers' among them, nor where another of `tops`, those the plan shows, stands higher, nor in
+/// its openings. What the view overrides it with lies flat.
+fn roof_patterns(
+    d: &mut Drawing,
+    m: &Model,
+    id: Id,
+    r: &Roof,
+    cut_by: &[Vec<P2>],
+    omitted: Option<&std::collections::BTreeSet<Id>>,
+    tops: &[RoofTop],
+) {
+    use crate::fills::Target;
+    let over = pattern_style(d, false);
+    let Some(x) =
+        (m.elements.get(id)).and_then(|e| m.materials.get(surfaces::material_of(m, id, e, "top")??)).filter(|x| x.surface_image.is_none())
+    else {
+        return;
+    };
+    let colour = |c: Option<[u8; 3]>| c.map_or(FAINT, |[r, g, b]| Rgb(r, g, b));
+    let behind = x.surface_background.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.background.is_none()));
+    let front = x.surface_pattern.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.foreground.is_none()));
+    let layers: Vec<(&crate::fills::FillPattern, Rgb)> =
+        [behind.and_then(|b| Some((b.fill.as_ref()?, colour(b.color)))), front.map(|n| (n, colour(x.surface_color)))]
+            .into_iter()
+            .flatten()
+            .filter_map(|(n, color)| Some((m.fill_patterns.get(n).filter(|p| !p.is_solid())?, color)))
+            .collect();
+    if layers.is_empty() {
+        return;
+    }
+    // The roofs run into this one lie over it where they stand.
+    let covers: Vec<Vec<P2>> = (m.rare("roof").into_iter())
+        .filter(|other| omitted.is_none_or(|o| !o.contains(other)))
+        .filter_map(|other| match m.elements.get(other) {
+            Some(Element::Roof(on)) if on.join.is_some_and(|h| m.same(h, id)) => Some(on),
+            _ => None,
+        })
+        .flat_map(|on| m.roof_prisms(on).into_iter().map(|(ring, ..)| ring))
+        .collect();
+    // Each other roof stands over it where its top is the higher of the two.
+    let higher = |ring: &[P2], top: &walls::Plane| -> Vec<Vec<P2>> {
+        let near =
+            |other: &[P2]| bounds(ring).zip(bounds(other)).is_some_and(|((a, b), (c, e))| a.0 < e.0 && c.0 < b.0 && a.1 < e.1 && c.1 < b.1);
+        (tops.iter().filter(|(other, ..)| *other != id && !m.same(*other, id)))
+            .filter(|(_, over, _)| near(over))
+            .map(|(_, over, at)| geom::clip(over, |q| at.at(q) - top.at(q) - 0.5))
+            .filter(|over| over.len() > 2)
+            .collect()
+    };
+    let slopes = crate::fills::slope::slopes(m, r);
+    // Each plane of its top, and its pieces in plan.
+    let mut tops: Vec<(walls::Plane, Vec<Vec<P2>>)> = Vec::new();
+    for (ring, bottom, top) in m.roof_prisms(r) {
+        let Some(first) = ring.first().copied() else { continue };
+        let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+        let pieces = less_holes(less_holes(m.less_shafts(&bottom.lift(&ring), rise).0, cut_by), &covers);
+        let pieces = less_holes(pieces, &higher(&ring, &top));
+        match tops.iter_mut().find(|(p, _)| crate::fills::slope::same_plane(p, &top, first)) {
+            Some((_, all)) => all.extend(pieces),
+            None => tops.push((top, pieces)),
+        }
+    }
+    let [lo, hi] = d.view.shown();
+    let mut strokes: Vec<([P2; 2], Rgb)> = Vec::new();
+    for (top, pieces) in tops.iter().filter(|(_, pieces)| !pieces.is_empty()) {
+        let (up, k) = if top.g.length() < 1e-9 { (P2(0.0, 1.0), 1.0) } else { (top.g.unit(), 1.0 / top.g.length().hypot(1.0)) };
+        let across = P2(up.1, -up.0);
+        // Where its pattern starts, in plan: where its slope says, else at the project's zero along it and its lowest point up it.
+        let of = pieces.iter().flatten().find_map(|q| slopes.iter().find(|s| crate::fills::slope::same_plane(&s.top, top, *q)));
+        let (start, angle) = match of {
+            Some(s) => {
+                let [x, y, _] = s.starts();
+                (P2(x, y), s.is.angle)
+            }
+            None if k == 1.0 => (P2(0.0, 0.0), 0.0),
+            None => (up * pieces.iter().flatten().map(|q| q.dot(up)).fold(f64::INFINITY, f64::min), 0.0),
+        };
+        // Points of the slope, across it and up it from there, and back.
+        let on = |q: P2| P2((q - start).dot(across), (q - start).dot(up) / k);
+        let seen = |q: P2| start + across * q.0 + up * (q.1 * k);
+        let rings: Vec<Vec<P2>> = pieces.iter().map(|ring| ring.iter().map(|q| on(*q)).collect()).collect();
+        let Some(window) = bounds(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(on)) else { continue };
+        for (p, color) in &layers {
+            let size = match p.target {
+                Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
+                Target::Model => 1.0,
+            };
+            // As close as they show from above: under a pixel apart they can't be read.
+            if p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale * k < 1.0 {
+                continue;
+            }
+            for ring in &rings {
+                match crate::fills::strokes_placed(p, std::slice::from_ref(ring), size, window, 50_000, (P2(0.0, 0.0), angle)) {
+                    Some(lines) if strokes.len() + lines.len() <= 50_000 => {
+                        strokes.extend(lines.into_iter().map(|l| (l.map(seen), *color)));
+                    }
+                    _ => {
+                        too_many_lines(d);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    let part = std::mem::replace(&mut d.part, Part::Pattern);
+    for (line, color) in strokes {
+        d.line(&line, Pen::FINE, color, false);
+    }
+    d.part = part;
+}
+
+/// Says that the pattern of the element being drawn is left out, for more lines than a drawing holds.
+fn too_many_lines(d: &mut Drawing) {
+    let who = d.owner.map_or_else(|| "a fill pattern".to_string(), |id| format!("the fill pattern of element {id}"));
+    let note = format!("{who} has more lines than a view can hold at this scale, so none is drawn: zoom in, or space its lines wider");
+    if d.notes.len() < 32 && !d.notes.contains(&note) {
+        d.notes.push(note);
     }
 }
 
@@ -11140,14 +11307,7 @@ fn fill_pattern(d: &mut Drawing, p: &crate::fills::FillPattern, rings: &[Vec<P2>
                     d.line(&[a, b], Pen::FINE, color, false);
                 }
             }
-            None => {
-                let who = d.owner.map_or_else(|| "a fill pattern".to_string(), |id| format!("the fill pattern of element {id}"));
-                let note =
-                    format!("{who} has more lines than a view can hold at this scale, so none is drawn: zoom in, or space its lines wider");
-                if d.notes.len() < 32 && !d.notes.contains(&note) {
-                    d.notes.push(note);
-                }
-            }
+            None => too_many_lines(d),
         }
     }
     d.part = part;
@@ -11304,8 +11464,29 @@ pub fn edges_at(m: &Model, key: Id, id: Id, at: P2, reach: f64) -> Vec<(P2, P2)>
     lines_at(m, key, id, at, reach, false).into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
+impl Drawing {
+    /// The straight pattern line nearest `at`, within `tol` px, of those this drawing shows: whose pattern it is, and the line's
+    /// ends in the view's mm. What Align moves a wall's pattern by in a section or an elevation.
+    pub fn pattern_line(&self, at: (f32, f32), tol: f32) -> Option<(Id, (P2, P2))> {
+        let q = P2(f64::from(at.0), f64::from(at.1));
+        let mut best: Option<(f64, Id, (P2, P2))> = None;
+        for ((prim, part), owner) in self.prims.iter().zip(&self.parts).zip(&self.owners) {
+            let (Prim::Line { pts, .. }, true, Some(id)) = (prim, part.laid(), owner) else { continue };
+            for w in pts.windows(2) {
+                let [a, b] = [w[0], w[1]].map(|p| P2(f64::from(p.0), f64::from(p.1)));
+                let d = geom::dist_to_segment(q, a, b);
+                // A piece shorter than this is a dot.
+                if a.dist(b) >= 4.0 && d <= f64::from(tol) && best.as_ref().is_none_or(|(e, ..)| d < *e) {
+                    best = Some((d, *id, (self.view.mm(w[0]), self.view.mm(w[1]))));
+                }
+            }
+        }
+        best.map(|(_, id, line)| (id, line))
+    }
+}
+
 /// The line of element `id`'s fill pattern in plan `key` nearest `at`, within `reach` mm, its ends in plan mm: what Align
-/// moves a region's or a floor's model pattern by.
+/// moves a region's or a floor's model pattern by; of a ceiling, a line of its tiles too, in its ceiling plan.
 pub fn pattern_line_at(m: &Model, key: Id, id: Id, at: P2, reach: f64) -> Option<(P2, P2)> {
     line_at(m, key, id, at, reach, true)
 }
@@ -11350,13 +11531,18 @@ fn lines_at(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Ve
         }
         None => m,
     };
-    let d = draw(m, key, view);
+    // A ceiling is drawn in the ceiling plan alone.
+    let up = pattern && matches!(m.elements.get(id), Some(Element::Ceiling(_)));
+    let d = if up { draw_ceiling(m, key, view) } else { draw(m, key, view) };
+    // What a view overrides a roof's pattern with lies flat in its plan, not on its slopes, so there's nothing there to lay.
+    let flat = |[seen, _]: &[crate::graphics::Style; 2]| seen.foreground.is_some() || seen.background.is_some();
+    if pattern && matches!(m.elements.get(id), Some(Element::Roof(_))) && d.pattern_styles.get(&id).is_some_and(flat) {
+        return Vec::new();
+    }
     let q = view.px(at);
     let near = |a: (f32, f32), b: (f32, f32)| geom::dist_to_segment(P2(f64::from(q.0), f64::from(q.1)), pt(a), pt(b));
     let mut out: Vec<_> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
-        .filter(|((_, o), part)| {
-            **o == Some(id) && if pattern { **part == Part::Pattern } else { !matches!(part, Part::Text | Part::Pattern) }
-        })
+        .filter(|((_, o), part)| **o == Some(id) && if pattern { part.laid() } else { !matches!(part, Part::Text | Part::Pattern) })
         .flat_map(|((p, _), _)| match p {
             Prim::Line { pts, closed, .. } => segments(pts, *closed),
             _ => Vec::new(),

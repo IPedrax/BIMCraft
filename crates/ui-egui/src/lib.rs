@@ -110,6 +110,7 @@ pub mod pacing;
 mod panelsched;
 mod paper;
 mod parameters;
+mod pattern_pick;
 mod phasing;
 mod platform;
 mod plugins;
@@ -1298,6 +1299,12 @@ pub struct BimApp {
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
     curtain_part: Option<(Id, bimcraft_core::curtain::Address)>,
+    /// The element whose pattern Tab has picked, while it stays selected alone ([`pattern_pick`]).
+    pattern_picked: Option<Id>,
+    /// Of a roof, the slope whose pattern that is, by the footprint's edge it rises from.
+    pattern_slope: Option<u32>,
+    /// Align's Lock: what it lines up is locked there.
+    align_locks: bool,
     /// A curtain panel's Type set to Openings: the cell whose Opening list is open.
     curtain_opening_pick: Option<(Id, bimcraft_core::curtain::Address)>,
     /// A curtain panel's Type set to Wall: the cell whose wall type list is open.
@@ -2880,6 +2887,9 @@ impl BimApp {
             railing_hosts: None,
             go_to_view: None,
             curtain_part: None,
+            pattern_picked: None,
+            pattern_slope: None,
+            align_locks: false,
             curtain_opening_pick: None,
             curtain_wall_pick: None,
             railing_part: None,
@@ -3210,10 +3220,12 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
+                let unlocked = pattern_pick::unlocked(&self.session.model, &v);
                 self.status = Status::default();
                 // Downspouts the command left other than as asked, or as they were: into their wall, or straight down.
                 let said = v["downspouts"].as_array().into_iter().flatten();
                 let said = said.filter_map(|d| Some(tf("Downspout {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
+                let said = unlocked.into_iter().chain(said);
                 self.status.text = said.take(4).collect::<Vec<_>>().join("\n");
                 if self.annotation_hidden(id, &params, &v) {
                     self.status = Status { text: t(ANNOTATION_HIDDEN).into(), error: false, folders: Vec::new() };
@@ -4050,6 +4062,8 @@ impl BimApp {
             .site
             .label_picked
             .filter(|(id, i)| selected == [*id] && matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if *i < t.labels.len()));
+        // A pattern picked stays while its element is alone selected.
+        self.pattern_picked = self.pattern_picked.filter(|id| selected == [*id]);
         // A framing member picked stays while its wall is alone selected and the member is still there.
         self.framing_member =
             self.framing_member.take().filter(|(id, key)| selected == [*id] && framing_members::member(m, *id, key).is_some());
@@ -4358,8 +4372,13 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
-            // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or
+            // Rotate is stopped. A pattern picked is let go of first, its element staying selected.
+            let tag_grip = self.cancel_tag_grip();
+            let picked = !tag_grip && matches!(self.tool, Tool::Modify) && self.picked_pattern().is_some();
+            if picked {
+                (self.pattern_picked, self.status) = (None, Status::default());
+            } else if !tag_grip && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }
@@ -4426,7 +4445,13 @@ impl BimApp {
             enter = false;
         }
         if enter && let Sheet::Section(view) = self.sheet {
-            self.vertical_enter(view);
+            match (&self.tool, self.typed_angle()) {
+                (&Tool::Rotate { centre, .. }, Some(angle)) if self.picked_pattern().is_some() => {
+                    self.typed_length.clear();
+                    self.turn(centre, angle);
+                }
+                _ => self.vertical_enter(view),
+            }
             enter = false;
         }
         if enter && self.dimension_refs_edit.is_some() {
@@ -4805,6 +4830,9 @@ impl BimApp {
             return;
         }
         let by = [(by.0 * 1e3).round() / 1e3 + 0.0, (by.1 * 1e3).round() / 1e3 + 0.0];
+        if self.shift_pattern(P2(by[0], by[1])) {
+            return;
+        }
         let ids = self.selection.clone();
         match self.sheet {
             Sheet::Section(view) => self.run("move", json!({"view": view, "ids": ids, "by": by})),
@@ -5178,6 +5206,13 @@ impl BimApp {
         }
         if let Tool::Rotate { centre, .. } = &mut tool
             && let Some(middle) = self.middle()
+        {
+            *centre = middle;
+        }
+        // A pattern picked in a section or an elevation turns about the middle of its wall's side there, and a slope's about its own.
+        if let Tool::Rotate { centre, .. } = &mut tool
+            && (matches!(self.sheet, Sheet::Section(_)) || self.pattern_slope.is_some())
+            && let Some(middle) = self.pattern_middle()
         {
             *centre = middle;
         }
@@ -5668,6 +5703,7 @@ impl BimApp {
                 Some(Element::Wall(w)) => pts.extend([w.start, w.end]),
                 Some(Element::Grid(g)) => pts.extend([g.start, g.end]),
                 Some(Element::Floor(f)) => pts.extend(&f.boundary),
+                Some(Element::Ceiling(c)) => pts.extend(&c.boundary),
                 Some(Element::Room(r)) => pts.push(r.point),
                 Some(Element::Door(_) | Element::Window(_)) => pts.extend(m.anchor(*id)),
                 Some(Element::Dimension(d)) => pts.push(d.at),
@@ -6074,6 +6110,10 @@ impl BimApp {
         // With one contour label line picked, that line, and never the toposolid.
         if let Some((id, i)) = self.site.label_picked.take() {
             self.run("label_contours", json!({"id": id, "remove": i}));
+            return;
+        }
+        // With a pattern picked, the pattern put back, and never its element.
+        if self.reset_picked_pattern() {
             return;
         }
         // Under Modify Sub Elements, what of the shape is selected.
@@ -10013,6 +10053,10 @@ impl BimApp {
                 }
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
+                Tool::Align(_) => {
+                    ui.checkbox(&mut self.align_locks, t("Lock to the line picked"))
+                        .on_hover_text(t("What Align lines up is locked there, and follows when what it is lined up with moves or turns."));
+                }
                 Tool::RotateNorth { .. } => self.rotate_north_options(ui),
                 Tool::SpecifyPoint => {
                     if ui.button(t("Back to Coordinates")).clicked() {
@@ -10601,11 +10645,19 @@ impl BimApp {
             (Sheet::Section(_), Tool::Dimension(..)) => {
                 return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
             }
+            (Sheet::Section(_), Tool::Move(_)) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::Move(_)) => {
                 return msg!(
                     "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
                 );
             }
+            (Sheet::Section(_), Tool::Align(None)) => {
+                return msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a pattern up with.");
+            }
+            (Sheet::Section(_), Tool::Align(Some(_))) => {
+                return msg!("Pick a line of a wall's or a roof's pattern: the whole pattern turns and moves onto the reference.");
+            }
+            (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
             (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
