@@ -162,6 +162,7 @@ fn a_side_lines_up_with_another_forms_side_and_an_end_with_its_end() {
     assert!(matches!((lock.0, lock.1), (DimRef::Sketch(b, _), DimRef::Sketch(s, l)) if b == g(BLOCK) && s == g(SLAB) && l == g(SLAB_EAST)));
     // In an elevation, the slab's End (200) up to the block's (450).
     let mut h = opened_on(&beside(), "Beside", Some(Which::Elevation(Side::Front)));
+    super::family_views::narrow(&mut h);
     drag(&mut h, [0.0, -300.0, 200.0], [0.0, 0.0, 240.0], false);
     assert_eq!(span(&h, "T", 0, 2).1, 450.0, "{:?}", status(&h));
     let lock = editor(&h).views.align_lock.expect("the padlock offered");

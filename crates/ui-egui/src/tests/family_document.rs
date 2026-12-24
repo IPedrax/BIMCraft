@@ -31,6 +31,31 @@ fn conventional_family_opens_as_a_document_in_both_profiles() {
     }
 }
 
+/// BIMCraft's Tools palette works on the project, so a family's tab doesn't draw it, docked or floating: its Import CAD brought a
+/// drawing into the project behind the family.
+#[test]
+fn a_family_tab_hides_the_projects_tools_and_the_project_has_them_back() {
+    use crate::dock::{Palette, Side, Target};
+    let mut h = harness("", 0.25, crate::style::Profile::BimCraft);
+    h.set_size(vec2(1600.0, 800.0));
+    h.run();
+    for target in [Target::Side(Side::Left), Target::Side(Side::Right), Target::Float(pos2(300.0, 200.0))] {
+        h.state_mut().docking.put(Palette::Tools, target);
+        h.run();
+        h.run();
+        assert!(h.query_by_label("Edit Tools").is_some(), "{target:?}: the project's tools");
+        h.state_mut().edit_family("Table");
+        h.run();
+        h.run();
+        assert!(h.query_by_label("Load into Project").is_some());
+        assert!(h.query_by_label("Edit Tools").is_none(), "{target:?}: no project tools on a family's tab");
+        assert!(h.state().docking.shown(Palette::Tools), "{target:?}: kept in the layout");
+        press(&mut h, "Close Family");
+        h.run();
+        assert!(h.query_by_label("Edit Tools").is_some(), "{target:?}: back on the project's tab");
+    }
+}
+
 #[test]
 fn closing_a_new_family_document_does_not_change_the_project() {
     let mut h = app("");

@@ -776,7 +776,8 @@ palette like the others, so it docks on any side, floats and closes, and the set
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
 names (`ribbon::rows`, which draws a tab's own panel code in the list mode a folded panel uses), the Select panel once
 (`ribbon::skip_select`), the contextual tab's rows named for the tool in hand or the selection, and the open tab's. The rows scroll both ways
-and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. BIMCraft's default
+and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. A family's tab
+never draws it either (`drawn_stack`): its tools work on the project, and the family document has a ribbon of its own. BIMCraft's default
 layout (`Docking::default`) is the Tools palette on the left and Properties over the Project Browser on the right, which BIMCraft calls the
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser

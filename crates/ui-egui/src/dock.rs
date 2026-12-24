@@ -750,10 +750,12 @@ enum Land {
 }
 
 impl BimApp {
-    /// A stack as this frame draws it: in Rev the ribbon is the tools, so the Tools palette is left out of the drawing and takes no
-    /// room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to draw.
+    /// A stack as this frame draws it: in Rev the ribbon is the tools, and on a family's tab the family document's own ribbon is, in
+    /// either profile (the palette's tools work on the project, out of sight), so there the Tools palette is left out of the drawing
+    /// and takes no room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to
+    /// draw.
     fn drawn_stack(&self, stack: &Stack) -> Option<Stack> {
-        if !crate::style::rev() || !stack.tabs.contains(&Palette::Tools) {
+        if !(crate::style::rev() || self.family_doc()) || !stack.tabs.contains(&Palette::Tools) {
             return Some(stack.clone());
         }
         let tabs: Vec<Palette> = stack.tabs.iter().copied().filter(|p| *p != Palette::Tools).collect();
