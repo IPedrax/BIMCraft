@@ -1,4 +1,4 @@
-//! The Starter Library's window, driven as a user drives it: from Manage, Load Family and Select Title Block, on BIMCraft's own
+//! The Starter Library's window, driven as a user drives it: from Insert, Load Family and Select Title Block, on BIMCraft's own
 //! library and on a file.
 
 use bimcraft_core::starters::Have;
@@ -6,7 +6,7 @@ use bimcraft_core::starters::Have;
 use super::*;
 
 fn open(h: &mut Harness<BimApp>) {
-    press(h, "Manage");
+    press(h, "Insert");
     press(h, "Starter Library");
     assert!(h.state().starter_library.is_some());
 }
