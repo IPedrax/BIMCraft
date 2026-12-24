@@ -1273,7 +1273,7 @@ impl BimApp {
         });
         self.sync_luxcore_settings();
         if test {
-            let result = match self.session.execute("luxcore_render_info", &json!({})) {
+            let result = match self.exec("luxcore_render_info", &json!({})) {
                 Ok(info) => {
                     let ok = info["available"].as_bool().unwrap_or(false);
                     let message = if ok {
