@@ -317,9 +317,12 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         return None;
     }
     // What snapping near the pointer looks through (the Measure tool's, a 3D dimension's), made beside the view as it shows,
-    // not at the first move of the pointer over a big model.
+    // not at the first move of the pointer over a big model: Modify's goes without it until it is made (`Scene::picks_ready`).
+    // Here where no thread can be had.
     let picks = Arc::clone(&scene);
-    let _ = std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks());
+    if std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks()).is_err() {
+        scene.ready_for_picks();
+    }
     Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None })
 }
 
@@ -2957,6 +2960,12 @@ impl BimApp {
         let scale = if moving { PictureScale::Half } else { PictureScale::Full };
         let shown_caps = caps.as_deref().filter(|_| scale.is_full() || mesh.is_some() && self.card.gpu.is_some());
         let reach = f64::from(PICK) * f64::from(ppp);
+        // What a pick near the pointer looks through is made on another thread, seconds on a big model: until it is there the
+        // pointer lights what its pixel shows, and never makes the window wait for it. Then what is near it shows.
+        let picks_ready = scene.picks_ready();
+        if !picks_ready && hover.is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
             // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
@@ -2967,6 +2976,9 @@ impl BimApp {
                 .or_else(|| {
                     // A model line or an edge near the pointer is picked as in a plan, unless what the pixel shows hides it.
                     let hit = picker.as_ref().and_then(|p| p.at(&cam, x, y));
+                    if !picks_ready {
+                        return hit;
+                    }
                     let under = hit.as_ref().map(|h| (h.id, surface(picker, &cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
                     match scene.line_at(&model, &cam, (x, y), reach, &look3, under).map(|c| c.owner) {
                         Some(id) if hit.as_ref().is_none_or(|h| h.id != id) => Some(Hit { id, face: "" }),
@@ -3155,7 +3167,7 @@ impl BimApp {
             let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
             // The lines and edges near the pointer that it sees, nearest first, before what lies along its ray.
-            let near = scene.pointer_candidates(&cam, pixel, reach, &look3).into_iter().map(|c| c.owner);
+            let near = picks_ready.then(|| scene.pointer_candidates(&cam, pixel, reach, &look3)).into_iter().flatten().map(|c| c.owner);
             let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(near).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
