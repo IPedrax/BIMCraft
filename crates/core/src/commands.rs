@@ -7113,6 +7113,7 @@ fn max_file(extension: &str) -> u64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod max_file_tests {
     use super::*;
 
