@@ -173,8 +173,11 @@ impl BimApp {
                 ui.label(if pending == 0 {
                     RichText::new(t("Nothing changed here waits to be synced.")).color(pal().muted)
                 } else {
-                    RichText::new(tf("{} changed here, not in {} yet", &[&pending.to_string(), &l.path]))
-                });
+                    // A path may have been written on Windows.
+                    let file = l.path.rsplit(['/', '\\']).next().unwrap_or(&l.path);
+                    RichText::new(tf("{} changed here, not in {} yet", &[&pending.to_string(), file]))
+                })
+                .on_hover_text(&l.path);
                 if sync.clicked()
                     && let Some(table) = &using
                 {

@@ -427,3 +427,38 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
     out.push(("keynotes", json!({"table": 7})));
     out
 }
+
+/// An editor that knows nothing of links changes rows in place, as a grid does: each is marked by its GUID all the same.
+#[test]
+fn rows_changed_by_any_editor_are_marked_for_the_sync() {
+    use crate::classification::keynote_links::{Change, track};
+    use crate::classification::{Item, Table};
+    let (_dir, path) = office();
+    let (s, _) = host(&path);
+    let was = s.model.classification.tables[LINKED].clone();
+    let row = |t: &Table, k: &str| t.items.iter().position(|i| i.code == k).unwrap();
+    let mut now = was.clone();
+    // A group given another key, with what stands under it following, as a grid writes it.
+    let group = row(&now, "04");
+    now.items[group].code = "05".into();
+    now.items.iter_mut().filter(|i| i.parent.as_deref() == Some("04")).for_each(|i| i.parent = Some("05".into()));
+    now.items.push(Item { code: "09".into(), title: "Finishes".into(), ..Item::default() });
+    let out = now.items.remove(row(&now, "08"));
+    now.items.iter_mut().filter(|i| i.parent.as_deref() == Some("08")).for_each(|i| i.parent = None);
+    track(&was, &mut now);
+    let marked = |t: &Table, k: &str| t.items[row(t, k)].change.clone();
+    assert!(matches!(marked(&now, "05"), Some(Change::Edited(s)) if s.key == "04"));
+    assert_eq!(marked(&now, "04 20"), None, "its group is the same keynote");
+    assert_eq!(marked(&now, "09"), Some(Change::Added));
+    assert!(now.items.iter().all(|i| i.guid.pending().is_none()));
+    assert_eq!(now.link.as_ref().unwrap().removed.iter().map(|r| r.guid).collect::<Vec<_>>(), [out.guid]);
+    // Put back by hand, with no GUID, it is the keynote it was; and one changed back waits for nothing.
+    let mut back = now.clone();
+    back.items.push(Item { guid: Default::default(), ..out.clone() });
+    let group = row(&back, "05");
+    back.items[group].code = "04".into();
+    back.items.iter_mut().filter(|i| i.parent.as_deref() == Some("05")).for_each(|i| i.parent = Some("04".into()));
+    track(&now, &mut back);
+    assert_eq!((back.items[row(&back, "08")].guid, marked(&back, "08"), marked(&back, "04")), (out.guid, None, None));
+    assert!(back.link.unwrap().removed.is_empty());
+}
