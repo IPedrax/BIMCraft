@@ -129,6 +129,8 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         let end = egui::text::CCursor::new(edit.text.chars().count());
         let from = if edit.typed { end } else { egui::text::CCursor::new(0) };
         state.cursor.set_char_range(Some(egui::text::CCursorRange::two(from, end)));
+        // Ctrl+Z here goes back in what is typed in this cell, never to another's.
+        state.clear_undoer();
         state.store(ui.ctx(), id);
     }
     let mut chosen = None;
