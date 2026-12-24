@@ -6653,7 +6653,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
     let e = s.execute("material", &json!({"name": "Ceramic tile", "delete": true})).unwrap_err();
-    assert!(e.contains("paint of floor"), "{e}");
+    assert!(e.contains("is used by floor 1"), "{e}");
     run(&mut s, "material", json!({"name": "Ceramic tile", "rename": "Glazed"}));
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.

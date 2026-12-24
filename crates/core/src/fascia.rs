@@ -56,6 +56,15 @@ pub struct FasciaType {
     pub material: String,
 }
 
+impl FasciaType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FasciaType { profile, profile_type, material } = self;
+        crate::names::profile(profile, profile_type, f);
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+}
+
 /// A fascia along a roof's eaves: of fascia type `type_name` ([`FasciaType`]: its profile and material), along the
 /// footprint's `edges` (numbered as `gables` numbers them), its origin on the roof's edge at its underside (or top, `at`),
 /// moved `horizontal` mm out from the edge and `vertical` mm up, mirrored across its y axis when `flip` (Revit's Flip About

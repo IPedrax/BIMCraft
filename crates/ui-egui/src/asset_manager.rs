@@ -83,6 +83,9 @@ pub(crate) fn use_label(u: &Value) -> String {
         "object_style" => format!("{}: {}", t("Object Styles"), crate::lang::category(&s("category"), true)),
         "view_template" => tf("view template {}", &[&s("name")]),
         "group" => tf("group {}", &[&s("name")]),
+        "schedule_style" => tf("schedule style {}", &[&s("name")]),
+        "entry" => format!("{} {}", t(&s("entry")), s("name")),
+        "project" => tf("the project's {}", &[&s("name")]),
         "phase_override" => tf("phase override {}", &[&s("name")]),
         other => other.to_string(),
     }

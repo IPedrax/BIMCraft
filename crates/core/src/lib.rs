@@ -339,6 +339,7 @@ pub mod mesh_in;
 #[cfg(test)]
 mod mesh_in_tests;
 pub mod model;
+pub mod names;
 pub mod nbr5410;
 pub mod nested_elements;
 pub mod network;

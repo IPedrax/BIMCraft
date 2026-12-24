@@ -28958,11 +28958,8 @@ fn material(s: &mut Session, p: &Value) -> R {
         if !m.materials.contains_key(&name) {
             return Err(bad(c, format!("the library has no `{name}`")));
         }
-        if let Some((cat, n, ..)) = m.layered_types().find(|(.., l)| l.iter().any(|l| l.material == name)) {
-            return Err(bad(c, format!("`{name}` is in {cat} type `{n}`'s layers; take it out of them first")));
-        }
-        if let Some(user) = m.material_user(&name) {
-            return Err(bad(c, format!("`{name}` is in {user}; take it out of it first")));
+        if let Some(by) = crate::assets::in_use(m, &LibKind::Material, &name) {
+            return Err(bad(c, format!("`{name}` is used by {by}: take it off them first")));
         }
         m.materials.remove(&name);
         prune_images(m);
@@ -29079,13 +29076,7 @@ fn material(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("the library already has `{to}`")));
             }
             m.materials.remove(&name);
-            m.library.renamed(&LibKind::Material, &name, &to);
-            m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
-            m.rename_material_in_families(&name, &to);
-            m.types.gutter.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
-            m.types.fascia.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
-            m.types.downspout.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
-            m.types.stair.values_mut().flat_map(|t| t.materials_mut()).filter(|n| **n == name).for_each(|n| n.clone_from(&to));
+            rename_entry(m, &LibKind::Material, &name, &to);
             to
         }
         None => name,
@@ -38278,13 +38269,13 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
             if !names.contains(&ty.as_str()) {
                 return Err(bad(c, format!("there is no {cat} type `{ty}`{}", known_names(&names))));
             }
-            // A grid's type and a viewport's are library entries of their own, not `type:<cat>` of the model's types.
-            let kind = if cat == "grid" {
-                LibKind::GridType
-            } else if cat == "viewport" {
-                LibKind::ViewportType
-            } else {
-                LibKind::Type(cat)
+            // A grid's type and a viewport's are library entries of their own, not `type:<cat>` of the model's types; a
+            // hardscape's is a floor's.
+            let kind = match cat.as_str() {
+                "grid" => LibKind::GridType,
+                "viewport" => LibKind::ViewportType,
+                "hardscape" => LibKind::Type("floor".into()),
+                _ => LibKind::Type(cat),
             };
             Ok((kind, ty))
         }

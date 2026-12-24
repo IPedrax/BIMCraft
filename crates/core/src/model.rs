@@ -954,11 +954,6 @@ pub struct ImportedPart {
     pub tris: Arc<Vec<[[f64; 3]; 3]>>,
 }
 
-/// The materials an element's imported shape ([`Element::imported`]) is drawn in.
-fn shape_materials(e: &Element) -> impl Iterator<Item = &str> {
-    e.imported().into_iter().flat_map(|s| s.parts.iter()).map(|p| p.material.as_str()).filter(|m| !m.is_empty())
-}
-
 /// The most parts an imported shape has, and the most triangles in all.
 pub const MAX_IMPORTED_PARTS: usize = 64;
 pub const MAX_IMPORTED_TRIANGLES: usize = 200_000;
@@ -4826,6 +4821,25 @@ impl Default for FramingSystemType {
 }
 
 impl FramingSystemType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FramingSystemType {
+            kind: _,
+            framing_type,
+            spacing: _,
+            thickness: _,
+            depth: _,
+            header_height: _,
+            material,
+            density: _,
+            direction: _,
+            sections,
+        } = self;
+        crate::names::type_of("framing", framing_type, crate::names::Slot::on("framing"), f);
+        material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::by_name("material"), f));
+        sections.values_mut().for_each(|x| x.names_mut(f));
+    }
+
     /// The rule a system of this type starts from: the Framing Type it names, with this type's direction, and its old fields
     /// where a file still has them (one made before the Framing Type was required).
     pub fn rule(&self, m: &Model) -> FramingRule {
@@ -4858,6 +4872,14 @@ pub struct MemberSection {
     pub material: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f64>,
+}
+
+impl MemberSection {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let MemberSection { width: _, depth: _, plies: _, plies_axis: _, material, density: _ } = self;
+        crate::names::material(material, crate::names::Slot::on("section"), f);
+    }
 }
 
 impl Default for MemberSection {
@@ -5060,6 +5082,27 @@ pub struct FramingRule {
     pub material: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f64>,
+}
+
+impl FramingRule {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FramingRule {
+            framing_type,
+            spacing: _,
+            thickness: _,
+            depth: _,
+            header_height: _,
+            openings: _,
+            direction: _,
+            offset: _,
+            length: _,
+            material,
+            density: _,
+        } = self;
+        crate::names::type_of("framing", framing_type, crate::names::Slot::by_name("framing"), f);
+        material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::by_name("material"), f));
+    }
 }
 
 /// A framing system: the owner of a set of framing members, on a wall, a floor or a roof, or along a path.
@@ -5622,6 +5665,18 @@ pub struct WallType {
     pub framing: Option<String>,
 }
 
+impl WallType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let WallType { thickness: _, layers, curtain, framing } = self;
+        crate::names::layers(layers, crate::names::Written::Guid, f);
+        if let Some(curtain) = curtain {
+            curtain.names_mut(&mut |k, n| f(crate::names::Slot::on("curtain"), k, n));
+        }
+        crate::names::type_of("framing", framing, crate::names::Slot::on("framing"), f);
+    }
+}
+
 /// A floor type: how thick its floors are and, a compound one, its layers from the top down.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -5645,6 +5700,15 @@ pub struct FloorType {
     /// are kept together, so no two of them share a name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hardscape: bool,
+}
+
+impl FloorType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FloorType { thickness: _, layers, framing, contours: _, contour_datum: _, hardscape: _ } = self;
+        crate::names::layers(layers, crate::names::Written::Guid, f);
+        crate::names::type_of("framing", framing, crate::names::Slot::on("framing"), f);
+    }
 }
 
 /// Where a toposolid type's contours count their heights from: an origin, and `at` mm over it where the multiples start.
@@ -5705,6 +5769,13 @@ impl Default for RoomType {
 }
 
 impl RoomType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RoomType { floor, floor_offset: _, ceiling, ceiling_offset: _, colour: _ } = self;
+        crate::names::type_of("floor", floor, crate::names::Slot::on("floor"), f);
+        crate::names::type_of("ceiling", ceiling, crate::names::Slot::on("ceiling"), f);
+    }
+
     /// The type of its floor or its ceiling, and how far from the level.
     pub fn finish(&self, part: Part) -> Option<(&str, f64)> {
         match part {
@@ -6003,6 +6074,58 @@ impl StairType {
     /// The materials it names, each none (empty) or a name.
     pub fn materials_mut(&mut self) -> [&mut String; 4] {
         [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material]
+    }
+
+    /// The names it holds of library entries. (Its line styles and its fill may be ones the project no longer has: they follow nothing.)
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let StairType {
+            waist: _,
+            tread_thickness: _,
+            riser_thickness: _,
+            nosing: _,
+            stringer_width: _,
+            stringer_depth: _,
+            rules: _,
+            plan: _,
+            numbers: _,
+            line_visible: _,
+            line_hidden: _,
+            fill: _,
+            profile: _,
+            start_tread: _,
+            end_tread: _,
+            carriage_width: _,
+            carriage_depth: _,
+            post: _,
+            material,
+            tread_cover: _,
+            riser_cover: _,
+            cover_nosing: _,
+            cover_side: _,
+            cover_material,
+            construction: _,
+            landing_stringers: _,
+            finish_profile: _,
+            arrow: _,
+            walk_start: _,
+            cut_mark: _,
+            walk_rounded: _,
+            left_stringer: _,
+            right_stringer: _,
+            nosing_return: _,
+            nosing_cove: _,
+            nosing_profile,
+            nosing_material,
+            cove_profile,
+            cove_material,
+        } = self;
+        crate::names::material(material, crate::names::Slot::by_name("material"), f);
+        crate::names::material(cover_material, crate::names::Slot::by_name("covers"), f);
+        for p in [nosing_profile, cove_profile].into_iter().flatten() {
+            crate::names::profile(&mut p.family, &mut p.type_name, f);
+        }
+        crate::names::material(nosing_material, crate::names::Slot::on("nosing"), f);
+        crate::names::material(cove_material, crate::names::Slot::on("cove"), f);
     }
 
     /// What carries its treads: as it says, else as its sizes say.
@@ -6304,6 +6427,28 @@ pub struct RampType {
     pub walk_rounded: bool,
 }
 
+impl RampType {
+    /// The names it holds of library entries. (Its line styles and its fill may be ones the project no longer has: they follow nothing.)
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RampType {
+            thickness: _,
+            layers,
+            solid: _,
+            material,
+            plan: _,
+            line_visible: _,
+            line_hidden: _,
+            fill: _,
+            arrow: _,
+            walk_start: _,
+            cut_mark: _,
+            walk_rounded: _,
+        } = self;
+        crate::names::layers(layers, crate::names::Written::Name, f);
+        crate::names::material(material, crate::names::Slot::by_name("material"), f);
+    }
+}
+
 impl Default for RampType {
     fn default() -> RampType {
         RampType {
@@ -6379,6 +6524,26 @@ fn is_railing_plan(p: &PlanShows) -> bool {
 }
 
 impl RailingType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RailingType {
+            height: _,
+            spacing: _,
+            rails,
+            posts,
+            panel,
+            transition: _,
+            extra: _,
+            extension: _,
+            plan: _,
+            line_visible: _,
+            line_hidden: _,
+        } = self;
+        rails.iter_mut().for_each(|x| x.names_mut(f));
+        posts.iter_mut().for_each(|x| x.names_mut(f));
+        panel.iter_mut().for_each(|x| x.names_mut(f));
+    }
+
     fn usual_extra() -> f64 {
         200.0
     }
@@ -6549,6 +6714,31 @@ pub struct RailProfile {
     pub type_name: String,
 }
 
+impl RailPart {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RailPart {
+            name: _,
+            shape: _,
+            width: _,
+            depth: _,
+            height: _,
+            offset: _,
+            material,
+            bend: _,
+            corner: _,
+            extend_start: _,
+            extend_end: _,
+            params: _,
+            profile,
+        } = self;
+        crate::names::material(material, crate::names::Slot::on("rail"), f);
+        if let Some(p) = profile {
+            crate::names::profile(&mut p.family, &mut p.type_name, f);
+        }
+    }
+}
+
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
 /// it on a slope, or a gooseneck, level to the riser and then straight up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -6664,6 +6854,39 @@ impl PostPart {
     pub fn families_mut(&mut self) -> impl Iterator<Item = &mut RailProfile> {
         [&mut self.family, &mut self.start_family, &mut self.end_family].into_iter().flatten()
     }
+
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let PostPart {
+            name: _,
+            kind: _,
+            shape: _,
+            width: _,
+            depth: _,
+            spacing: _,
+            steps: _,
+            skip_ends: _,
+            skip_landings: _,
+            flight_ends: _,
+            justify: _,
+            shift: _,
+            single: _,
+            bottom: _,
+            bottom_offset: _,
+            top: _,
+            top_offset: _,
+            offset: _,
+            material,
+            params: _,
+            family,
+            start_family,
+            end_family,
+        } = self;
+        crate::names::material(material, crate::names::Slot::on("post"), f);
+        for p in [family, start_family, end_family].into_iter().flatten() {
+            crate::names::profile(&mut p.family, &mut p.type_name, f);
+        }
+    }
 }
 
 /// A panel in each bay between posts (along the whole railing, without posts): `thickness` thick, `offset` to the left of
@@ -6690,6 +6913,14 @@ pub struct PanelPart {
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
+impl PanelPart {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, params: _ } = self;
+        crate::names::material(material, crate::names::Slot::on("panel"), f);
+    }
+}
+
 /// A ceiling type: how thick, and with `grid`, square tiles that wide, which its reflected ceiling
 /// plan draws; a compound one, its layers from the top down.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -6700,6 +6931,14 @@ pub struct CeilingType {
     pub grid: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+}
+
+impl CeilingType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let CeilingType { thickness: _, grid: _, layers } = self;
+        crate::names::layers(layers, crate::names::Written::Guid, f);
+    }
 }
 
 /// A column type: `width` by `depth`, or round, `width` across. A structural column's may have a steel section in that
@@ -6751,6 +6990,14 @@ pub struct RunType {
     pub drip: Option<crate::irrigation::Drip>,
 }
 
+impl RunType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RunType { width: _, depth: _, round: _, material, profile: _, clear_section: _, lift: _ } = self;
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+}
+
 /// The categories whose elements are runs, as `Element::run` returns them.
 pub const RUN_CATEGORIES: [&str; 12] = [
     "beam",
@@ -6779,6 +7026,15 @@ pub struct RoofType {
     /// the roof in the layer marked `framed`, else the thickest structure layer. None, not framed; a roof's own `framing` overrides it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<String>,
+}
+
+impl RoofType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RoofType { thickness: _, layers, framing } = self;
+        crate::names::layers(layers, crate::names::Written::Guid, f);
+        crate::names::type_of("framing", framing, crate::names::Slot::on("framing"), f);
+    }
 }
 
 /// A door or window type. `sill` is its default sill height; `operation`, how it opens, where it's said.
@@ -8810,51 +9066,18 @@ impl Model {
         self.images.extend(base.images.iter().map(|(k, v)| (k.clone(), v.clone())));
     }
 
-    /// Every material the types' layers and railing parts name that the library hasn't, put in it: what a project
+    /// Every material something names that the library hasn't, put in it: what a project
     /// from before the library, or a file from elsewhere, comes in with.
     pub fn adopt_materials(&mut self) {
-        let mut named: Vec<String> = self.layered_types().flat_map(|(.., l)| l.iter().map(|l| l.material.clone())).collect();
-        named.extend(self.families.values().flat_map(|f| f.materials()).map(String::from));
-        named.extend(self.types.runs.values().flat_map(|t| t.values().map(|t| t.material.clone())));
-        for t in self.types.railing.values() {
-            named.extend(t.rails.iter().map(|r| r.material.clone()));
-            named.extend(t.posts.iter().map(|p| p.material.clone()));
-            named.extend(t.panel.iter().map(|p| p.material.clone()));
-        }
-        named.extend(self.elements.values().flat_map(|e| self.component_materials(e)).map(String::from));
-        named.extend(self.elements.values().flat_map(shape_materials).map(String::from));
+        let mut named: BTreeSet<String> = BTreeSet::new();
+        self.lib_refs_mut(&mut |kind, name| {
+            if *kind == crate::library::Kind::Material {
+                named.insert(name.clone());
+            }
+        });
         for n in named.into_iter().filter(|n| !n.is_empty()) {
             self.materials.entry(n).or_default();
         }
-    }
-
-    /// The materials component `e` names itself, in its material parameters.
-    fn component_materials<'a>(&self, e: &'a Element) -> Vec<&'a str> {
-        let (Some((family, _)), Some(params)) = (e.family(), e.params()) else { return Vec::new() };
-        let Some(f) = self.families.get(family) else { return Vec::new() };
-        params.iter().filter(|(k, _)| f.material_parameter(k)).filter_map(|(_, v)| v.as_str()).collect()
-    }
-
-    /// What names material `name` besides the types' layers: a family, or a component of one.
-    pub fn material_user(&self, name: &str) -> Option<String> {
-        if let Some((n, _)) = self.families.iter().find(|(_, f)| f.materials().contains(&name)) {
-            return Some(format!("family `{n}`"));
-        }
-        let painted = |e: &Element| {
-            e.params().and_then(|p| p.get(crate::paint::KEY)?.as_object()).is_some_and(|o| o.values().any(|v| v.as_str() == Some(name)))
-        };
-        if let Some((id, e)) = self.elements.iter().find(|(_, e)| painted(e)) {
-            return Some(format!("the paint of {} {id}", e.category()));
-        }
-        if let Some((id, e)) = self.elements.iter().find(|(_, e)| shape_materials(e).any(|m| m == name)) {
-            return Some(format!("the imported shape of {} {id}", e.category()));
-        }
-        // A face of a component painted it.
-        let on_a_face = |e: &Element| matches!(e, Element::Component(c) if c.face_paint.iter().any(|p| p.material == name));
-        if let Some((id, _)) = self.elements.iter().find(|(_, e)| on_a_face(e)) {
-            return Some(format!("the paint of a face of component {id}"));
-        }
-        self.elements.iter().find(|(_, e)| self.component_materials(e).contains(&name)).map(|(id, _)| format!("component {id}"))
     }
 
     /// Whether the families' shared parameters agree: a shared GUID is one name and one kind wherever a family holds it, and
@@ -8923,40 +9146,6 @@ impl Model {
             }
         }
         Ok(())
-    }
-
-    /// Material `from`, renamed `to` in the families and their components.
-    pub fn rename_material_in_families(&mut self, from: &str, to: &str) {
-        for f in self.families.values_mut() {
-            f.rename_material(from, to);
-        }
-        let Model { families, elements, .. } = self;
-        for e in elements.values_mut() {
-            // Paint of it, on any face.
-            if let Some(serde_json::Value::Object(paint)) = e.params_mut().and_then(|p| p.get_mut(crate::paint::KEY)) {
-                for v in paint.values_mut().filter(|v| v.as_str() == Some(from)) {
-                    *v = serde_json::Value::String(to.into());
-                }
-            }
-            // The parts of its imported shape drawn in it.
-            for p in e.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| p.material == from) {
-                p.material = to.to_string();
-            }
-            if let Element::Component(c) = e {
-                for p in c.face_paint.iter_mut().filter(|p| p.material == from) {
-                    p.material = to.into();
-                }
-            }
-            if let Some(f) = e.family().and_then(|(f, _)| families.get(f))
-                && let Some(params) = e.params_mut()
-            {
-                for (k, v) in params.iter_mut() {
-                    if f.material_parameter(k) && v.as_str() == Some(from) {
-                        *v = serde_json::Value::String(to.into());
-                    }
-                }
-            }
-        }
     }
 
     /// Adaptive component `c`'s family evaluated on its frames (the family's test placement without frames of its own), in
