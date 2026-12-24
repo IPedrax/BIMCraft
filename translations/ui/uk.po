@@ -38737,10 +38737,6 @@ msgctxt "side"
 msgid "Top"
 msgstr "Верх"
 
-#: crates/ui-egui/src/canvas.rs:2665
-msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
-msgstr ""
-
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"
@@ -40318,3 +40314,6 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} працює на ескізних лініях: відредагувати ескіз форми (подвійне клацання форми) спочатку."
+#: crates/ui-egui/src/canvas.rs:2665
+#~ msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
+#~ msgstr ""

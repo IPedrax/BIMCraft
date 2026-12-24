@@ -40512,10 +40512,6 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2665
-msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
-msgstr ""
-
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
@@ -45044,3 +45040,6 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+#: crates/ui-egui/src/canvas.rs:2665
+#~ msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
+#~ msgstr ""

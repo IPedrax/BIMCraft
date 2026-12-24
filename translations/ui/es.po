@@ -40552,10 +40552,6 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr "En fila"
 
-#: crates/ui-egui/src/canvas.rs:2665
-msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
-msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"
@@ -53400,4 +53396,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:2665
+#~ msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
 #~ msgstr ""
