@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::{From, MULTI, own};
-use crate::model::{Element, Id, Model};
+use crate::model::{Element, Id, Level, Model};
 
 /// How far a field reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,6 +29,7 @@ const DRAWN: &[&str] = &[
     "line",
     "northarrow",
     "panelschedule",
+    "planview",
     "rebardetail",
     "region",
     "repeatingdetail",
@@ -141,6 +142,21 @@ pub(super) fn loose(e: &Element) -> bool {
     }
 }
 
+/// Whether level `a` became `b` in no more than what its plan shows and how: cropped, a category hidden, cut elsewhere.
+fn only_its_plan(a: &Level, b: &Level) -> bool {
+    let plan = Level {
+        crop: b.crop,
+        crop_visible: b.crop_visible,
+        graphics: b.graphics.clone(),
+        section_box: b.section_box,
+        underlay: b.underlay.clone(),
+        view_range: b.view_range,
+        view_scope_box: b.view_scope_box,
+        ..a.clone()
+    };
+    plan == *b
+}
+
 /// The elements whose rows, of fields that read as far as `reach`, may differ between `before` and `m`, whose settings are the
 /// same and whose elements `changed` differ; none said when any may.
 pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
@@ -154,7 +170,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         let states = [before.elements.get(id), m.elements.get(id)];
         out.insert(id);
         let drawn = states.iter().flatten().all(|e| DRAWN.contains(&e.category()));
-        if drawn {
+        if drawn || matches!(states, [Some(Element::Level(a)), Some(Element::Level(b))] if only_its_plan(a, b)) {
             continue;
         }
         // A level holds up every element on it, by its name and its height.
