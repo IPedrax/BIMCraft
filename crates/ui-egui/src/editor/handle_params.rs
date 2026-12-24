@@ -197,6 +197,10 @@ impl FamilyEditor {
     /// How a drag of form `i`'s handle on `target` works, in the family `drawn` (as typed, `key` its [`drive_key`](Self::drive_key)):
     /// worked out once for the draft as it is, and kept while something is being dragged.
     pub(crate) fn drive(&self, key: u64, drawn: &Family, i: usize, target: Target) -> Drive {
+        // A pin blocks every handle, including a parameter-driven one and the same handle in 3D.
+        if let Some(reason) = self.pinned_refusal(&[super::select_box::Picked::Form(i)]) {
+            return Drive::Refused(reason);
+        }
         let side = (
             i,
             match target {

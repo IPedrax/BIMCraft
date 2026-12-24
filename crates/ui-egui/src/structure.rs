@@ -33,6 +33,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("downconductor", _) => Some(msg!("Place Down Conductor")),
         Tool::Run("groundconductor", _) => Some(msg!("Place Earthing Conductor")),
         Tool::Run("cable", _) => Some(msg!("Place Cabling")),
+        Tool::Run("curb", _) => Some(msg!("Place Curb")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
         Tool::Member(_) => Some(msg!("Place Framing Member")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),

@@ -1,5 +1,5 @@
 //! The interface's language: English, as the code writes it, Brazilian Portuguese, Spanish, Polish, Czech, French, German, Dutch,
-//! Italian, Vietnamese, Turkish or Simplified Chinese. What
+//! Italian, Vietnamese, Russian, Turkish, Simplified or Traditional Chinese, or Ukrainian. What
 //! the window shows goes through [`t`], English being its own key; the widget helpers translate
 //! their labels and tips, so most call sites pass English and read it back translated. What a
 //! project holds (names, what its drawings say) follows the project's language instead, and the
@@ -13,6 +13,9 @@
 //!
 //! Vietnamese is a project's language too: the window's catalog is `translations/ui/vi.po`, the drawings'
 //! `translations/project/vi.po`, and the window's own fonts and a drawing's lettering both have its letters.
+//!
+//! Ukrainian is a project's language too: the window's catalog is `translations/ui/uk.po`, the drawings'
+//! `translations/project/uk.po`, and IBM Plex Sans and the stroke lettering both have its letters.
 
 use bimcraft_i18n::msg;
 
@@ -56,13 +59,15 @@ pub enum Lang {
     Dutch,
     Italian,
     Vietnamese,
+    Russian,
     Turkish,
     Chinese,
     TraditionalChinese,
+    Ukrainian,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 13] = [
+    pub const ALL: [Lang; 15] = [
         Lang::English,
         Lang::Portuguese,
         Lang::Spanish,
@@ -73,9 +78,11 @@ impl Lang {
         Lang::Dutch,
         Lang::Italian,
         Lang::Vietnamese,
+        Lang::Russian,
         Lang::Turkish,
         Lang::Chinese,
         Lang::TraditionalChinese,
+        Lang::Ukrainian,
     ];
 
     /// Whether it is drawn in hanzi, which the window's own fonts have none of.
@@ -96,10 +103,12 @@ impl Lang {
             Lang::Dutch => Language::Dutch,
             Lang::Italian => Language::Italian,
             Lang::Vietnamese => Language::Vietnamese,
+            Lang::Russian => Language::Russian,
+            Lang::Ukrainian => Language::Ukrainian,
         }
     }
 
-    /// Its code in the settings file: en, pt, es, pl, vi, tr, zh, zh_TW (also the name of its catalog).
+    /// Its code in the settings file: en, pt, es, pl, vi, ru, tr, zh, zh_TW (also the name of its catalog).
     pub fn code(self) -> &'static str {
         match self {
             Lang::Turkish => "tr",
@@ -153,6 +162,8 @@ impl From<Language> for Lang {
             Language::Dutch => Lang::Dutch,
             Language::Italian => Lang::Italian,
             Language::Vietnamese => Lang::Vietnamese,
+            Language::Russian => Lang::Russian,
+            Language::Ukrainian => Lang::Ukrainian,
         }
     }
 }
@@ -315,6 +326,7 @@ fn fold_latin(c: char) -> char {
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
         "wall" => (msg!("category", "Wall"), msg!("category-plural", "Walls")),
+        "wallsweep" => return t(if several { "Wall Sweeps" } else { "Wall Sweep" }).to_string(),
         "door" => (msg!("category", "Door"), msg!("category-plural", "Doors")),
         "window" => (msg!("category", "Window"), msg!("category-plural", "Windows")),
         "floor" => (msg!("category", "Floor"), msg!("category-plural", "Floors")),
@@ -330,6 +342,7 @@ pub fn category(category: &str, several: bool) -> String {
         "titleblock" => (msg!("category", "Title Block"), msg!("category-plural", "Title Blocks")),
         "viewport" => (msg!("category", "Viewport"), msg!("category-plural", "Viewports")),
         "column" => (msg!("category", "Column"), msg!("category-plural", "Columns")),
+        "fascia" => (msg!("category", "Fascia"), msg!("category-plural", "Fascias")),
         "component" => (msg!("category", "Component"), msg!("category-plural", "Components")),
         "furniture" => (msg!("category", "Furniture"), msg!("category-plural", "Furniture")),
         "casework" => (msg!("category", "Casework"), msg!("category-plural", "Casework")),
@@ -349,6 +362,7 @@ pub fn category(category: &str, several: bool) -> String {
         "voiceoutlet" => (msg!("category", "Voice Outlet"), msg!("category-plural", "Voice Outlets")),
         "patchpanel" => (msg!("category", "Patch Panel"), msg!("category-plural", "Patch Panels")),
         "rack" => (msg!("category", "Rack"), msg!("category-plural", "Racks")),
+        "planting" => (msg!("category", "Plant"), msg!("category-plural", "Planting")),
         "site" => (msg!("category", "Site"), msg!("category-plural", "Site")),
         "stair" => (msg!("category", "Stair"), msg!("category-plural", "Stairs")),
         "roof" => (msg!("category", "Roof"), msg!("category-plural", "Roofs")),
@@ -357,6 +371,7 @@ pub fn category(category: &str, several: bool) -> String {
         "mass" => (msg!("category", "Mass"), msg!("category-plural", "Masses")),
         "material" => (msg!("category", "Material"), msg!("category-plural", "Materials")),
         "toposolid" => (msg!("category", "Toposolid"), msg!("category-plural", "Toposolids")),
+        "toposurface" => (msg!("category", "Toposurface"), msg!("category-plural", "Toposurfaces")),
         "region" => (msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),
         "massfloor" => (msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
         // A type category, not an element's: its types under Families, Type Properties' system family.
@@ -381,6 +396,8 @@ pub fn category(category: &str, several: bool) -> String {
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),
         "wire" => (msg!("category", "Wire"), msg!("category-plural", "Wires")),
         "cable" => (msg!("category", "Cable"), msg!("category-plural", "Cables")),
+        "curb" => (msg!("category", "Curb"), msg!("category-plural", "Curbs")),
+        "hardscape" => (msg!("category", "Hardscape"), msg!("category-plural", "Hardscape")),
         "downconductor" => (msg!("category", "Down Conductor"), msg!("category-plural", "Down Conductors")),
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
@@ -482,6 +499,24 @@ mod tests {
         for code in ["vi", "vi-VN", "vi_VN.UTF-8", "VI", "vietnamese", "Tiếng Việt"] {
             assert_eq!(Lang::from_code(code), Some(Lang::Vietnamese), "{code}");
         }
+    }
+
+    #[test]
+    fn ukrainian_has_its_own_words_and_names_projects_in_ukrainian() {
+        set(Lang::Ukrainian);
+        assert_eq!((t("File"), t("Copy"), t("Wall Schedule")), ("Файл", "Копіювати", "Відомість стін"));
+        assert_eq!(tf("Save changes to {}?", &["house"]), "Зберегти зміни до house?");
+        assert_eq!((category("wall", true), category("level", false)), ("Стіни".to_string(), "Рівень".to_string()));
+        set(Lang::English);
+        assert_eq!((Lang::Ukrainian.code(), Lang::Ukrainian.label(), Lang::Ukrainian.project()), ("uk", "Українська", Language::Ukrainian));
+        assert_eq!(Lang::from(Language::Ukrainian), Lang::Ukrainian);
+        for code in ["uk", "uk-UA", "uk_UA.UTF-8", "UK", "ukr", "ukrainian", "Українська", "ua"] {
+            assert_eq!(Lang::from_code(code), Some(Lang::Ukrainian), "{code}");
+        }
+        let path = std::env::temp_dir().join(format!("bimcraft-settings-uk-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"language": "uk"}"#).unwrap();
+        assert_eq!(crate::settings::language_in(&path), Some(Lang::Ukrainian));
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

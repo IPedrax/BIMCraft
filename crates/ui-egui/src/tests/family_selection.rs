@@ -379,6 +379,22 @@ fn select_elements_by_face_decides_whether_a_face_selects_by_a_click_and_by_a_cr
 }
 
 #[test]
+fn select_pinned_defaults_to_on_and_remembers_the_users_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = plan();
+    h.state_mut().use_settings(settings.clone());
+    h.run();
+    assert!(h.state().select_pinned);
+    press(&mut h, "Select Pinned Elements");
+    assert!(!h.state().select_pinned);
+    let mut again = app("");
+    again.state_mut().use_settings(settings);
+    assert!(!again.state().select_pinned);
+}
+
+#[test]
 fn select_elements_by_face_is_greyed_where_it_changes_nothing_and_is_kept_with_the_settings() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("settings.json");

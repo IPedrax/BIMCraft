@@ -554,6 +554,18 @@ impl Session {
         self.undo.len()
     }
 
+    /// Forgets the history: the model as the session's commands left it is where the user starts, with nothing to undo and
+    /// nothing unsaved (the desktop's arguments, `--tower` or a file). Checked if those commands checked it, so the first edit
+    /// checks only what it changes.
+    pub fn start_here(&mut self) {
+        let (model, path) = (Arc::clone(&self.model), self.path.clone());
+        let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &model));
+        self.reset_shared(model, path);
+        if !checked {
+            self.verified = None;
+        }
+    }
+
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
     /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
     /// checked every element of a tower again (1.2 s).
@@ -992,9 +1004,15 @@ impl Session {
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
+                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
+                    // gave the outline again, else travelling with their edges.
+                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
+                    // A hardscape on a toposolid lies on it again where the command reshaped the ground.
+                    crate::site::hardscape::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {

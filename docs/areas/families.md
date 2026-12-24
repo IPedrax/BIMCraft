@@ -1015,6 +1015,13 @@ does nothing. None is a step of the document's history, and nothing reaches the 
   (`HasPart`). One made in the document since has no id until the family is loaded into a project and opened again (a dash),
   and is found by its GUID, which a plane and a dimension drawn there and a form sketched there are given as they are made; a
   symbol, a connector and a nested instance made since have neither yet, and nothing names them.
+- **Pin and Unpin** (PN and UP) keep selected forms, reference planes and lines, dimensions, symbols, connectors and
+  nested instances in place in an ordinary family. The Modify panel offers one action at a time. Pin acts on the
+  unpinned members of a mixed selection. Datums always stay pinned. A move, rotation, mirror, scale, alignment or
+  deletion that would change a pinned part is refused. Copies, including a paste or a Ctrl-drag, start unpinned.
+  The family file stores `pinned` only when true.
+- **Select Pinned Elements** (PE) is on by default. Turn it off in the status bar to skip pinned parts when selecting
+  by click or box and when starting a drag. The window remembers the setting as `select_pinned`.
 - **Select Elements by Face** (the toggle left of the status bar's funnel on the tab of a family that isn't adaptive, lit
   while on and crossed out while off; the window's setting, `select_by_face` in `settings.json`, on to begin with since a click
   has always taken a form by its face): on, a click on a form's or a nested instance's face
@@ -1499,9 +1506,65 @@ Finish checks each part (`finish_f6`), putting the part at fault on screen with 
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); profile families (BIMCraft has no
-Profile category: loading one, `sweep.family`, its offsets and angle); dimensions between a sweep's profile and what lies off its plane;
-paths across planes and Pick Path of 3D edges (F6e).
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); the Family Editor's Select Profile
+(choosing a profile family on screen: `sweep.family` is set by command for now, see Profile families); dimensions between a
+sweep's profile and what lies off its plane; paths across planes and Pick Path of 3D edges (F6e).
+
+## Profile families
+
+`family/profile.rs`. A family of category `profile` is a flat cross-section and nothing else, as Revit's Profile families are:
+its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
+loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
+toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
+(`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
+sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
+swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
+checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
+undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
+
+`Family::profile_regions(type, seeds)` works its loops out for a type, its parameters seeded, as a sketched profile's are
+(`forms::profile_loops`). Its users:
+
+- **A family's Sweep** names one in place of profile lines of its own: `sweep.family` (`ProfileUse`) is `{family, type,
+  params?, offset?, angle?, flip?}`, the profile family nested in the host (`nest`) by its name there, one of its types, its
+  parameters set by numbers or formulas over the host's (as a nested instance's are, `Family::seeds`), and where its origin
+  goes on the profile plane: mirrored across its y axis when `flip`, turned `angle` degrees counter-clockwise about the
+  origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
+  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
+  swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
+  type, and set only parameters it has; a profile family is swept, never placed as a nested instance. In the Family
+  Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
+  its family.
+- **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
+- **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
+
+### A profile's dimensions, Align and locks
+
+A profile family's outline is dimensioned, aligned and locked as a form's sketch is (F7b), so a profile is made parametric
+the way Revit's Profile family is: its lines locked to its reference planes, the planes dimensioned and labelled with its
+parameters, and each type flexes it. A dimension names a line of the outline `{"profile": guid}` and a point of one
+`{"profile": guid, "point": "start" | "end" | "centre"}` (`DimRef::Sketch(PROFILE_SKETCH, line)` and `DimRef::Point`;
+`PROFILE_SKETCH` is the same GUID in every profile family, as a datum's is). The solver never sees a profile as such:
+`Family::profile_twin` is the family with its outline the sketch of one form, an extrusion on Ref. Level of GUID
+`PROFILE_SKETCH`, so the profile's x and y are the plan's, and `check_dimensions`, `check_dimensions_for`, `solve` and
+`flexed` of a profile family are its twin's (their words say "its profile" where the twin's say "form 1"), the flexed twin
+coming back through `Family::from_profile_twin`. `profile_regions` reads the flexed outline, so a wall sweep and a family's
+Sweep of the profile take each type's (and each sweep's `params`') size. Nothing solved is stored: the file keeps the outline
+as drawn. A line the `profile` given again no longer has (by GUID; given by place, lines keep theirs) takes its dimensions
+and pivots with it (`forget_profile_lines_gone`), and `dangling_dimensions` reads the outline's lines.
+
+The Family Editor opens a profile family as its twin (`FamilyEditor::of`), so its outline is one form in the plan view and
+every sketch tool, the Dimension tool, Align and the padlocks reach it; `FamilyEditor::stored` gives the outline back when
+the family is saved or loaded into the project (`command`). Tests: `family_profile_constraints_tests.rs` (a 1x board locked
+to its planes, 3/4" by 3-1/2" and by 7-1/4"), and the editor's in `editor.rs`.
+
+Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `profile` reference are FORMAT 22's, which a
+build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
+
+Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
+by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
+filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
+and CAD files placed in a profile, drawn where its sweeps are cut.
 
 ## Face tags
 
@@ -2084,6 +2147,12 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
 - **IFC.** `ifc.rs` writes it as an element of its own of its family's class, named `Family:Type`, placed with its host,
   its body the pieces that are its own (taken out of its host's body), and aggregated into its host with the
   `IfcRelAggregates` that reinforcing bars use; a part isn't in the storey's `IfcRelContainedInSpatialStructure`.
+  When shared parts supply all the geometry of a host or nested assembly, the assembly keeps its placement, type and
+  children and omits its own representation.
+  The occurrence's `BIMCraft_FamilyParameters` property set carries its evaluated values, including bindings from its host.
+  A child without authored parameters carries its family and type names in `BIMCraft_NestedFamily`. Where the IFC schema
+  provides a type class, `IfcRelDefinesByType` links occurrences to the shared type object. Its `HasPropertySets` carries
+  the family's declared type values. A host binding can give two instances of that type different values.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
   it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
   refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
@@ -2108,7 +2177,7 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   nested in, the nearest written, else into its host (cabinet, handle, knob: two `IfcRelAggregates`). A shared family
   inside one that isn't shared stays part of it, as before. No FORMAT change: a file holds the GUIDs it held.
 
-Known: IFC writes it without a type object or a property set of its own. A component's plan marks now include those of
+A component's plan marks now include those of
 its nested instances standing on its level planes even when it has no symbols of its own (before, a host without symbols
 dropped them).
 
@@ -2265,6 +2334,13 @@ The follow-ups it left open, done after it: Pick Lines' Lock and Trim/Extend to 
 `host_void_tests`). What they found: in a plan or an elevation, Pick Lines put a line where a plane is drawn rather than where
 the type previewed puts it, as the view shows it; it takes the one shown now.
 
+## Model by Code
+
+A form may be made by code that reads the family's parameters (Rhai, `family/code.rs`): Create > Model by Code in the
+editor, or the `model_by_code` command. Its solids, each of its own material, or one or two open surfaces, flex with the
+family's types as any form does; it stands where its code puts it. The language card, the limits and the code window are in
+[Model by Code](model-by-code.md).
+
 ## Imported 3D models
 
 `import_mesh` (Insert > Import 3D Model) brings in the models other programs make: an OBJ, with the colours of the MTL it
@@ -2340,6 +2416,29 @@ Line, the dimension tools, Align, Measure, the Modify tools by their names in Fi
 never does an edit again, works outside a sketch and a dialog, and says why where the tool can't be used now. None has a key
 in a family yet; Find lists each on a family's tab. Tests: `tests/family_windows.rs`.
 
+## Curves at the view's scale
+
+Family forms use 32 chords per turn by default. A plan, section, or elevation that shows the curve up close asks for a
+smaller chord error, about half a pixel at the drawing's scale (`Fineness::for_view`). The tolerance is rounded down to a
+power of two, from 128 mm to 1/16 mm. Nearby zoom levels share builds. Each arc, circle, or revolve uses the number of
+chords its own radius needs, between 32 and 2048 per turn. Nested geometry uses its host build's tolerance.
+`Family::pieces_fine` builds at a specific tolerance and falls back to the default if finer geometry exceeds the cut budget.
+
+Project and family plans refine components that reach the displayed area. Their default boxes are expanded to account for
+how far refined curves may extend. Project plans use the displayed geometry's heights for projection and view depth, so a
+curve that rises above the view depth or dips under the cut plane can appear at close zoom. Section and elevation windows
+also account for the crop and near and far clip planes. Their raster, cut, and picking use the drawing's tolerance at any
+display pixel density, including the projected outlines used to Tab-select shared nested elements. The section worker uses
+the software renderer for refined geometry and for painted fronts with surface line patterns.
+
+The default geometry cache records which tolerances change each shape's chords. The finer geometry cache keeps up to four
+family-map generations and 256 MiB of shapes, evicting the least recently used first. It keys shapes by family-map identity,
+component geometry, and tolerance. It also retains the default result for an attempted fine build that exceeds the cut budget.
+Each snapshot applies the current project cuts to its occurrences. Project cutting tools use their default geometry. If the
+refined target exceeds the Boolean budget, the view uses its default cut result.
+Tests in `family_fineness_tests.rs`, `plan_fineness_tests.rs`, and `section_fineness_tests.rs` cover chord error, the expanded
+bounds, view-depth filtering, picking, cache reuse, and the fallback.
+
 ## Where the code lives
 
 Moved from the root `CLAUDE.md`'s module map, which names the files and points here for what each owns.
@@ -2357,6 +2456,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
+- `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
 - `family/paint.rs`: painted faces of a form: what a build paints, which faces a form has, dead paint dropped, the `paint` edit,
@@ -2374,6 +2474,10 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/select.rs`: what a family document selects (`Picked`), and what its selection's commands find: Filter's kinds,
   Select by ID's parts and the names of one (FE-20).
 - `family/purge.rs`: what Purge Unused offers in a family, and taking it out (FE-19).
+- `family/code.rs`: Model by Code, a form made by a script ([model by code](model-by-code.md)): the parameters it reads, run
+  on a thread of its own under its limits; `family/code/api.rs` the Rhai engine and the functions a script calls;
+  `family/code/shapes.rs` the profiles and solids they make, closed and turned outward. `commands/model_by_code.rs`: the
+  `model_by_code` command.
 
 In `crates/ui-egui`, the Family Editor:
 
@@ -2406,6 +2510,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
+- `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 
 ## Pick New Host for an existing opening
 

@@ -529,6 +529,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.find", "Find", Category::Edit, ActionKind::Dialog, "Find"),
     ("ui.edit.modify", "Modify", Category::Edit, ActionKind::Tool, "Modify"),
     ("ui.edit.select_all_instances", "Select All Instances", Category::Edit, ActionKind::Immediate, "Select All Instances"),
+    ("app.select_pinned", msg!("Select Pinned Elements"), Category::Edit, ActionKind::Immediate, "Select Pinned Elements"),
     ("ui.tool.floor_structural", "Floor: Structural", Category::Structure, ActionKind::Tool, "Floor: Structural"),
     ("ui.tool.mirror_pick", "Mirror Pick Axis", Category::Edit, ActionKind::Tool, "Mirror Pick Axis"),
     ("ui.tool.mirror_draw", "Mirror Draw Axis", Category::Edit, ActionKind::Tool, "Mirror Draw Axis"),
@@ -612,6 +613,7 @@ const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[("cmd.move", &["Ctrl+D"])];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
+    ("PE", "Select Pinned Elements"),
     ("DU", "Duct"),
     ("FI", "Isolated Footing"),
     ("FW", "Wall Footing"),
@@ -1067,7 +1069,7 @@ const CYRILLIC: &[(char, Key)] = &[
     ('ё', Key::Backtick),
 ];
 
-/// The Cyrillic letter a physical key carries on the Russian layout, for the `(Ctrl+В)` hint.
+/// The physical key for a typed character in a shortcut.
 pub(crate) fn key_of_char(c: char) -> Option<Key> {
     if c.is_ascii_alphabetic() {
         return Key::from_name(&c.to_ascii_uppercase().to_string());
@@ -1317,6 +1319,9 @@ const ALTGR_LETTERS: &[(Lang, &[(Key, char)])] = &[(
 
 /// What the interface language's layout prints on a physical key, where it is not the US glyph.
 fn layout_glyph(key: Key, lang: Lang) -> Option<char> {
+    if lang == Lang::Russian {
+        return CYRILLIC.iter().find(|(_, k)| *k == key)?.0.to_uppercase().next();
+    }
     LAYOUTS.iter().find(|(l, _)| *l == lang)?.1.iter().find(|(k, _)| *k == key).map(|(_, glyph)| *glyph)
 }
 
@@ -2743,6 +2748,18 @@ impl BimApp {
     pub(crate) fn execute_action(&mut self, ctx: &Context, id: &str) -> bool {
         let Some(def) = registry().get(id) else { return false };
         match id {
+            "app.select_pinned" => {
+                if !self.active_family().is_some_and(|ed| ed.adaptive.is_none()) {
+                    return false;
+                }
+                self.select_pinned = !self.select_pinned;
+                true
+            }
+            "cmd.pin" | "cmd.unpin" if let Some(ed) = self.active_family_mut() => {
+                ed.pin_selected(id == "cmd.pin");
+                true
+            }
+            "cmd.measure" | "legacy.create_similar" if self.active_family().is_some() => self.family_find_action(def.label),
             "ui.file.save_as" => {
                 self.save_as(ctx, None);
                 true
@@ -2864,6 +2881,10 @@ impl BimApp {
             }
             "title_block" => {
                 self.title_block_tool();
+                true
+            }
+            "toposolid" => {
+                self.toposolid_tool();
                 true
             }
             "graphic_display_options" => {
@@ -3024,6 +3045,7 @@ impl BimApp {
             "Building Codes" => {
                 self.codes_dialog = Some(crate::codes::CodesDialog::new(&self.session.model));
             }
+            "Plant Database" => self.open_plant_database(),
             // The stair selected: its code check, or it made a sketch or a stair for each storey.
             "Code Check" => {
                 if let [id] = self.selected_stairs().as_slice() {

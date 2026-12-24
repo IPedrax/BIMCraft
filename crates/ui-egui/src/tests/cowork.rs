@@ -439,6 +439,7 @@ fn a_window_says_where_it_is_and_a_3d_view_boxes_what_the_others_selected() {
         width: 800,
         height: 600,
         lens: Some(35.0),
+        oblique: None,
     };
     let (_, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
         view: Some(bimcraft_core::cowork::On { kind: "3d".into(), of: None }),
