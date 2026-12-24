@@ -11009,7 +11009,7 @@ fn clear_of_words(ring: &[P2], words: &[Vec<P2>], (from, to): (P2, P2), (gap, tu
     let span = |w: &[P2], of: fn(&P2) -> f64| w.iter().map(of).fold((f64::MAX, f64::MIN), |s, v| (s.0.min(v), s.1.max(v)));
     let end = |w: &Vec<P2>| {
         let ((low, high), (l, r)) = (span(w, |p| p.1), span(w, |p| p.0));
-        (low < 0.0 && high > 0.0).then(|| P2(if r < 0.0 { l } else { r }, 0.0))
+        (low < 0.0 && high > 0.0).then_some(P2(if r < 0.0 { l } else { r }, 0.0))
     };
     if let Some(s) = words.iter().filter(|w| passes(w, from, to)).find_map(end) {
         let corner = P2(s.0 + (2.5 * gap).copysign(s.0), 0.0);
