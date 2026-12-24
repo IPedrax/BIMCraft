@@ -3004,6 +3004,8 @@ fn a_camera_view_follows_its_mark_dragged_on_the_plan() {
 #[test]
 fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
     let mut h = app_at(BOX, 0.05);
+    h.set_size(vec2(2000.0, 900.0));
+    h.run();
     press(&mut h, "View");
     press(&mut h, "Camera");
     click(&mut h, P2(-1000.0, 3000.0));
@@ -3012,7 +3014,7 @@ fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
     let id = made[0];
     // The 3D view floats over the plan, which is then the active view.
     assert!(h.state().views.len() >= 2 && h.state().views.contains(&Sheet::View3D));
-    h.state_mut().float_view(Sheet::View3D, pos2(900.0, 300.0));
+    h.state_mut().float_view(Sheet::View3D, pos2(1200.0, 300.0));
     h.run();
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
