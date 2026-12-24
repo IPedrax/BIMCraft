@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 use crate::ids::{Elements, Guid, Id};
 use crate::model::Element;
 
+mod roofs;
+
+pub use roofs::RoofPrism;
+
 const SHIFT: u32 = 10;
 
 fn bucket(g: &Guid) -> u16 {
@@ -752,6 +756,9 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
+    /// after an edit works out only the roofs the edit changed.
+    roofs: Arc<Mutex<roofs::Kept>>,
 }
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
@@ -1441,6 +1448,7 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            roofs: Arc::clone(&self.roofs),
         }
     }
 }
