@@ -74,7 +74,7 @@ msgstr "Küvet"
 msgid "Beam"
 msgstr "Kiriş"
 
-#: crates/core/src/tag_types.rs:1166
+#: crates/core/src/tag_types.rs:1272
 msgid "Beam Tag"
 msgstr ""
 
@@ -139,7 +139,7 @@ msgstr "Tavan Armatürü"
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
-#: crates/core/src/tag_types.rs:1162
+#: crates/core/src/tag_types.rs:1268
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -201,7 +201,7 @@ msgstr ""
 msgid "Comparative"
 msgstr "Karşılaştırmalı"
 
-#: crates/core/src/tag_types.rs:1164
+#: crates/core/src/tag_types.rs:1270
 msgid "Component Tag"
 msgstr ""
 
@@ -348,7 +348,7 @@ msgstr "Dağıtım Sistemi"
 msgid "Door Schedule"
 msgstr "Kapı Çizelgesi"
 
-#: crates/core/src/tag_types.rs:1157
+#: crates/core/src/tag_types.rs:1263
 msgid "Door Tag"
 msgstr ""
 
@@ -461,7 +461,7 @@ msgstr ""
 msgid "Floor Schedule"
 msgstr "Döşeme Çizelgesi"
 
-#: crates/core/src/tag_types.rs:1161
+#: crates/core/src/tag_types.rs:1267
 msgid "Floor Tag"
 msgstr ""
 
@@ -678,7 +678,7 @@ msgstr "Anahtar"
 msgid "Key Value"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1171
+#: crates/core/src/tag_types.rs:1277
 msgid "Keynote"
 msgstr ""
 
@@ -690,7 +690,7 @@ msgstr ""
 msgid "Keynote Text"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1174
+#: crates/core/src/tag_types.rs:1280
 msgid "Keynote with Text"
 msgstr ""
 
@@ -796,7 +796,7 @@ msgstr "Kütle (kg)"
 msgid "Material"
 msgstr "Malzeme"
 
-#: crates/core/src/tag_types.rs:1167
+#: crates/core/src/tag_types.rs:1273
 msgid "Material Tag"
 msgstr ""
 
@@ -1102,7 +1102,7 @@ msgstr "Rol"
 msgid "Roller"
 msgstr "Sarmal"
 
-#: crates/core/src/tag_types.rs:1163
+#: crates/core/src/tag_types.rs:1269
 msgid "Roof Tag"
 msgstr ""
 
@@ -1130,11 +1130,11 @@ msgstr ""
 msgid "Room Name"
 msgstr "Mahal Adı"
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1146,7 +1146,7 @@ msgstr "Mahal Numarası"
 msgid "Room Schedule"
 msgstr "Mahal Çizelgesi"
 
-#: crates/core/src/tag_types.rs:1159
+#: crates/core/src/tag_types.rs:1265
 msgid "Room Tag"
 msgstr ""
 
@@ -1357,7 +1357,7 @@ msgstr "Çelik Özeti"
 msgid "Stock Length"
 msgstr "Stok Boyu"
 
-#: crates/core/src/tag_types.rs:1165
+#: crates/core/src/tag_types.rs:1271
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1564,7 +1564,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1160
+#: crates/core/src/tag_types.rs:1266
 msgid "Wall Tag"
 msgstr ""
 
@@ -1629,15 +1629,15 @@ msgstr "Genişlik"
 msgid "Window Schedule"
 msgstr "Pencere Çizelgesi"
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1158
+#: crates/core/src/tag_types.rs:1264
 msgid "Window Tag"
 msgstr ""
 

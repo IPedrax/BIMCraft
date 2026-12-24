@@ -588,8 +588,11 @@ Tags don't make room for each other yet, and a
 viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
 
 A tag may have words of its own round what it says (`prefix`, `suffix`, `above`, `below`; Before, After, Above and Below in Properties, as a
-dimension's text): `TYP.` after one number, `VERIFY IN FIELD` under another, its type and every other tag as they were. A space goes between
-those on a line; the lines over and under are in the type's lettering, inside its shape. A tag with nothing to say still says so, without them.
+dimension's text): `TYP.` after one number, `VERIFY IN FIELD` under another, its type and every other tag as they were. They
+stand outside its shape, which stays the size its label asks, so one mark reads the same across a sheet: before and after on the label's
+baseline, over and under centred on it, in the type's lettering (`tag_types::Outside`). A tag of no shape has them among its lines. Where
+they'd be in the leader's way it leaves another side, or turns a corner past them (from the outer end of one, where both sides have some), and a tag stands clear of what it names by its words too.
+A tag with nothing to say still says so, without them.
 Schedules, legends and the keynote list never read them.
 
 A leader is straight unless the tag says otherwise: `leader_bend` bends it, `leader_end` ends it off the point the tag names, both mm

@@ -74,7 +74,7 @@ msgstr "Bañera"
 msgid "Beam"
 msgstr "Viga"
 
-#: crates/core/src/tag_types.rs:1166
+#: crates/core/src/tag_types.rs:1272
 msgid "Beam Tag"
 msgstr ""
 
@@ -139,7 +139,7 @@ msgstr "Luminaria de techo"
 msgid "Ceiling Plan"
 msgstr "Plano de cielo raso"
 
-#: crates/core/src/tag_types.rs:1162
+#: crates/core/src/tag_types.rs:1268
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -201,7 +201,7 @@ msgstr ""
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1164
+#: crates/core/src/tag_types.rs:1270
 msgid "Component Tag"
 msgstr ""
 
@@ -348,7 +348,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Tabla de puertas"
 
-#: crates/core/src/tag_types.rs:1157
+#: crates/core/src/tag_types.rs:1263
 msgid "Door Tag"
 msgstr ""
 
@@ -461,7 +461,7 @@ msgstr ""
 msgid "Floor Schedule"
 msgstr "Tabla de pisos"
 
-#: crates/core/src/tag_types.rs:1161
+#: crates/core/src/tag_types.rs:1267
 msgid "Floor Tag"
 msgstr ""
 
@@ -678,7 +678,7 @@ msgstr "Clave"
 msgid "Key Value"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1171
+#: crates/core/src/tag_types.rs:1277
 msgid "Keynote"
 msgstr ""
 
@@ -690,7 +690,7 @@ msgstr ""
 msgid "Keynote Text"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1174
+#: crates/core/src/tag_types.rs:1280
 msgid "Keynote with Text"
 msgstr ""
 
@@ -796,7 +796,7 @@ msgstr ""
 msgid "Material"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1167
+#: crates/core/src/tag_types.rs:1273
 msgid "Material Tag"
 msgstr ""
 
@@ -1102,7 +1102,7 @@ msgstr "Función"
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1163
+#: crates/core/src/tag_types.rs:1269
 msgid "Roof Tag"
 msgstr ""
 
@@ -1130,11 +1130,11 @@ msgstr ""
 msgid "Room Name"
 msgstr "Nombre de habitación"
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1146,7 +1146,7 @@ msgstr "Número de habitación"
 msgid "Room Schedule"
 msgstr "Tabla de habitaciones"
 
-#: crates/core/src/tag_types.rs:1159
+#: crates/core/src/tag_types.rs:1265
 msgid "Room Tag"
 msgstr ""
 
@@ -1357,7 +1357,7 @@ msgstr "Resumen del acero"
 msgid "Stock Length"
 msgstr "Largo comercial"
 
-#: crates/core/src/tag_types.rs:1165
+#: crates/core/src/tag_types.rs:1271
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1564,7 +1564,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1160
+#: crates/core/src/tag_types.rs:1266
 msgid "Wall Tag"
 msgstr ""
 
@@ -1629,15 +1629,15 @@ msgstr "Ancho"
 msgid "Window Schedule"
 msgstr "Tabla de ventanas"
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1158
+#: crates/core/src/tag_types.rs:1264
 msgid "Window Tag"
 msgstr ""
 

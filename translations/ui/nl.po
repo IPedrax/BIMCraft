@@ -1588,6 +1588,10 @@ msgstr "Toevoegen: klik op elementen (nu grijs) om ze aan de groep toe te voegen
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr "Toevoegen: klik op de trappen, vloeren en andere dragende elementen waarop de leuning moet staan"
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
 #: crates/ui-egui/src/favorites.rs:204
 msgid "Added {} to the project"
 msgstr "{} aan het project toegevoegd"
@@ -3316,7 +3320,7 @@ msgstr "Ligger"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Ligger (BM): klik op het begin en het einde; een reeks klikken maakt een ligger voor elke stap"
 
-#: crates/core/src/tag_types.rs:1166
+#: crates/core/src/tag_types.rs:1272
 msgid "Beam Tag"
 msgstr ""
 
@@ -4442,7 +4446,7 @@ msgstr "Plafondplattegrond: {}"
 msgid "Ceiling Plans"
 msgstr "Plafondplattegronden"
 
-#: crates/core/src/tag_types.rs:1162
+#: crates/core/src/tag_types.rs:1268
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6627,7 +6631,7 @@ msgstr "Onderdeel (CM): een type van een familie, waar je klikt; met de spatieba
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Onderdeel (CM): een instantie van een familie die in deze is geladen, geplaatst met een klik in een plattegrond of een aanzicht"
 
-#: crates/core/src/tag_types.rs:1164
+#: crates/core/src/tag_types.rs:1270
 msgid "Component Tag"
 msgstr ""
 
@@ -9125,7 +9129,7 @@ msgstr "Ruwe deuropening: extra breedte"
 msgid "Door Schedule"
 msgstr "Deurenstaat"
 
-#: crates/core/src/tag_types.rs:1157
+#: crates/core/src/tag_types.rs:1263
 msgid "Door Tag"
 msgstr ""
 
@@ -11848,7 +11852,7 @@ msgstr "Plattegronden"
 msgid "Floor Schedule"
 msgstr "Vloerstaat"
 
-#: crates/core/src/tag_types.rs:1161
+#: crates/core/src/tag_types.rs:1267
 msgid "Floor Tag"
 msgstr ""
 
@@ -14828,7 +14832,7 @@ msgstr "Toetsenbordvoorinstellingen"
 msgid "Keyboard shortcuts applied."
 msgstr "Sneltoetsen toegepast."
 
-#: crates/core/src/tag_types.rs:1171
+#: crates/core/src/tag_types.rs:1277
 #: crates/ui-egui/src/keynote_tool.rs:272
 #: crates/ui-egui/src/lib.rs:3137
 #: crates/ui-egui/src/lib.rs:7184
@@ -14847,7 +14851,7 @@ msgstr ""
 msgid "Keynote Text"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1174
+#: crates/core/src/tag_types.rs:1280
 msgid "Keynote with Text"
 msgstr ""
 
@@ -16568,7 +16572,7 @@ msgstr "Eigenschappen overgenomen: type '{}' toegepast op {} element(en)"
 msgid "Material"
 msgstr "Materiaal"
 
-#: crates/core/src/tag_types.rs:1167
+#: crates/core/src/tag_types.rs:1273
 #: crates/ui-egui/src/lib.rs:3136
 #: crates/ui-egui/src/lib.rs:7178
 msgid "Material Tag"
@@ -24083,7 +24087,7 @@ msgstr "Dak (de vorm volgens de OpenStreetMap-tags, anders plat)"
 msgid "Roof Profile"
 msgstr "Dakprofiel"
 
-#: crates/core/src/tag_types.rs:1163
+#: crates/core/src/tag_types.rs:1269
 msgid "Roof Tag"
 msgstr ""
 
@@ -24203,11 +24207,11 @@ msgstr ""
 msgid "Room Name"
 msgstr "Ruimtenaam"
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1178
+#: crates/core/src/tag_types.rs:1284
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -24237,7 +24241,7 @@ msgstr "Ruimtescheiding"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Ruimtescheiding: lijnen die ruimtes begrenzen zoals wanden, om een open ruimte te splitsen; klik van punt tot punt"
 
-#: crates/core/src/tag_types.rs:1159
+#: crates/core/src/tag_types.rs:1265
 msgid "Room Tag"
 msgstr ""
 
@@ -27551,7 +27555,7 @@ msgstr "Dragende kolom"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Dragende kolom (CL): klik waar ze staat"
 
-#: crates/core/src/tag_types.rs:1165
+#: crates/core/src/tag_types.rs:1271
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -32728,7 +32732,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1160
+#: crates/core/src/tag_types.rs:1266
 msgid "Wall Tag"
 msgstr ""
 
@@ -33319,15 +33323,15 @@ msgstr "Ruwbouwopening raam: extra breedte"
 msgid "Window Schedule"
 msgstr "Kozijnenstaat"
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1181
+#: crates/core/src/tag_types.rs:1287
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1158
+#: crates/core/src/tag_types.rs:1264
 msgid "Window Tag"
 msgstr ""
 
