@@ -54,6 +54,11 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
         ("framing type", false, |s| a_type(s, "framing", json!({"spacing": 400, "material": "Oak"}))),
         ("mullion type", false, |s| a_type(s, "mullion", json!({"width": 50, "depth": 50, "material": "Oak"}))),
         ("curtain panel type", false, |s| a_type(s, "curtainpanel", json!({"thickness": 25, "material": "Oak"}))),
+        ("soffit type's layer", false, |s| {
+            a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 100}]}))
+        }),
+        ("gutter type", false, |s| a_type(s, "gutter", json!({"material": "Oak"}))),
+        ("downspout type", false, |s| a_type(s, "downspout", json!({"width": 100, "depth": 75, "material": "Oak"}))),
         ("fascia type", false, |s| {
             band(s);
             a_type(s, "fascia", json!({"profile": "Band", "profile_type": "Small", "material": "Oak"}));
@@ -278,6 +283,17 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
             let roof = run(s, "roof", json!({"boundary": square(0.0), "slope": 30}))["id"].clone();
             run(s, "fascia", json!({"roof": roof, "type": t}))
         }),
+        ("soffit", "soffit", layered.clone(), |s, t| run(s, "soffit", json!({"boundary": square(0.0), "offset": 2800, "type": t}))),
+        ("gutter", "gutter", json!({}), |s, t| {
+            let roof = run(s, "roof", json!({"boundary": square(0.0), "slope": 30}))["id"].clone();
+            run(s, "gutter", json!({"roof": roof, "type": t}))
+        }),
+        ("downspout", "downspout", json!({"width": 100, "depth": 75}), |s, t| {
+            let roof = run(s, "roof", json!({"boundary": square(0.0), "slope": 30}))["id"].clone();
+            run(s, "gutter", json!({"roof": roof}));
+            run(s, "downspout", json!({"roof": roof, "at": [2000, 19500], "type": t}))
+        }),
+        ("sheet", "sheet", json!({"title_block": "none"}), |s, t| run(s, "sheet", json!({"type": t}))),
         ("framing", "framing", json!({"spacing": 400}), |s, t| {
             let framed = json!([{"function": "structure", "thickness": 90, "framed": true}]);
             run(s, "type", json!({"category": "wall", "name": "Framed", "layers": framed}));

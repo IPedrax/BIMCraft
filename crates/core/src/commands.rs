@@ -21464,9 +21464,6 @@ fn tag(s: &mut Session, p: &Value) -> R {
         if ["member", "span", "slope", "attach", "roles"].iter().any(|k| !absent(p.get(*k))) {
             return Err(bad(c, "`member`, `span`, `slope`, `attach` and `roles` are a framing tag's in a plan: give `level`, not `view`"));
         }
-        if type_name.is_some() {
-            return Err(bad(c, "`type`: a tag type is a plan tag's for now; a section's or an elevation's tags take none"));
-        }
         let name = m.view_name(v).unwrap_or_default().to_string();
         let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
             // Tag All: what the view sees of its category (doors and windows by default) that has no tag in it.

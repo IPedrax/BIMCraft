@@ -394,7 +394,7 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     assert_eq!(crate::framing::roof::roof(&m, id), crate::framing::roof::roof(&s.model, id));
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin Roof", "name": "Roof 2x10"}));
     assert_eq!(framed(&s).as_deref(), Some("Roof 2x10"));
-    assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Roof 2x10"})).unwrap_err().contains("is used by roof 1"));
+    assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Roof 2x10"})).unwrap_err().contains("used 1 time"));
     run(&mut s, "unframe", json!({"id": id}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Roof 2x10"}));

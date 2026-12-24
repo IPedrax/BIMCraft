@@ -39,7 +39,7 @@ fn an_unused_type_is_deleted_and_a_used_one_is_refused_with_what_uses_it() {
     // The wall's own type is used once.
     let used = s.model.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(w.type_name.clone()) } else { None }).unwrap();
     let e = s.execute("delete_type", &json!({"category": "wall", "type": used})).unwrap_err();
-    assert!(e.contains("is used by wall 1"), "{e}");
+    assert!(e.contains("is used 1 time") && e.contains("wall "), "{e}");
     let e = s.execute("delete_type", &json!({"category": "wall", "type": "No such"})).unwrap_err();
     assert!(e.contains("no wall type") && e.contains("there are:"), "{e}");
     let e = s.execute("delete_type", &json!({"category": "wall"})).unwrap_err();

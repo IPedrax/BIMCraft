@@ -470,7 +470,7 @@ fn a_framing_type_renames_on_its_walls_is_kept_while_used_and_comes_in_with_a_wa
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin", "name": "Cabin 16"}));
     assert_eq!(s.model.wall(w).and_then(|x| s.model.wall_framing(x).cloned()).as_deref(), Some("Cabin 16"));
     let e = s.execute("delete_type", &json!({"category": "framing", "type": "Cabin 16"})).unwrap_err();
-    assert!(e.contains("is used by wall type 2x4"), "{e}");
+    assert!(e.contains("used 1 time") && e.contains("2x4"), "{e}");
     // Insert from File brings the wall with its framing type, its GUID kept.
     let path = std::env::temp_dir().join(format!("bimcraft-framing-insert-{}.bimc", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));

@@ -68,6 +68,8 @@ pub enum Holder<'a> {
     ScheduleStyle(&'a str),
     /// How a phase's status is drawn.
     Phase(Status),
+    /// A category's object style.
+    ObjectStyle(&'a str),
     /// The project itself, by which setting.
     Project(&'static str),
 }
@@ -407,9 +409,13 @@ impl Model {
         });
         w.plain(Kind::AreaType, area_types, |x, f| f(&Kind::AreaSet, &mut x.set));
         w.project("tag defaults", |f| tag_defaults.values_mut().for_each(|n| f(&Kind::TagType, n)));
-        w.project("object styles", |f| {
-            object_styles.values_mut().filter_map(|s| s.pattern.as_mut()).for_each(|p| f(&Kind::LinePattern, p));
-        });
+        if w.only.is_none() {
+            for (category, style) in object_styles.iter_mut() {
+                if let Some(p) = style.pattern.as_mut() {
+                    (w.f)(&Holder::ObjectStyle(category), Slot::PLAIN, &Kind::LinePattern, p);
+                }
+            }
+        }
         w.project("project browser", |f| {
             for tree in crate::browser::Tree::ALL {
                 if let Some(scheme) = browser.branch_mut(tree).scheme.as_mut() {

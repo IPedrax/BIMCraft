@@ -100,6 +100,7 @@ impl User {
         let (kind, name) = match holder {
             Holder::Element(id) => return User::Element(*id),
             Holder::ScheduleStyle(n) => return User::ScheduleStyle(n.to_string()),
+            Holder::ObjectStyle(c) => return User::ObjectStyle(c.to_string()),
             Holder::Phase(status) => return User::PhaseOverride(format!("{status:?}")),
             Holder::Project(setting) => return User::Project(setting.to_string()),
             Holder::Entry(kind, name) => (*kind, name.to_string()),
