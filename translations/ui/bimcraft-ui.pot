@@ -40551,6 +40551,3 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:8195
-msgid "Tag every door and window in this view that has no tag"
-msgstr ""

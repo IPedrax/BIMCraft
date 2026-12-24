@@ -40550,10 +40550,6 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:8195
-msgid "Tag every door and window in this view that has no tag"
-msgstr "Popsat všechny dveře a okna v tomto pohledu, které nemají popisku"
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"
@@ -53210,3 +53206,6 @@ msgstr "Popsat všechny dveře a okna v tomto pohledu, které nemají popisku"
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8195
+#~ msgid "Tag every door and window in this view that has no tag"
+#~ msgstr "Popsat všechny dveře a okna v tomto pohledu, které nemají popisku"

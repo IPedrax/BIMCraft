@@ -38969,10 +38969,6 @@ msgctxt "side"
 msgid "Top"
 msgstr "Верх"
 
-#: crates/ui-egui/src/lib.rs:8195
-msgid "Tag every door and window in this view that has no tag"
-msgstr "Маркировать все двери и окна без марок на этом виде"
-
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"
@@ -40337,3 +40333,6 @@ msgstr "Маркировать все двери и окна без марок �
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "Команда «{}» работает с линиями эскиза. Дважды щёлкните по форме для редактирования эскиза."
+#: crates/ui-egui/src/lib.rs:8195
+#~ msgid "Tag every door and window in this view that has no tag"
+#~ msgstr "Маркировать все двери и окна без марок на этом виде"
