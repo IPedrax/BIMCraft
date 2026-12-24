@@ -198,6 +198,7 @@ impl BimApp {
                 self.status = crate::Status {
                     text: t("No preset is selected: choose one in Project scale to keep the layout").to_string(),
                     error: false,
+                    folders: Vec::new(),
                 };
             }
         }
@@ -383,7 +384,7 @@ impl BimApp {
         let mut ok = false;
         let mut reset = false;
         let mut update = false;
-        let r = crate::popup::Modal::new(egui::Id::new("preset-editor"), title).icon(crate::icons::Icon::Interface).width(560.0).show(
+        let r = crate::popup::Modal::new(egui::Id::unique("preset-editor"), title).icon(crate::icons::Icon::Interface).width(560.0).show(
             ctx,
             |ui| {
                 crate::popup::body(ui, |ui| {

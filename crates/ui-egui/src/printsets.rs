@@ -117,7 +117,7 @@ impl BimApp {
         let mut close = false;
         let mut run: Vec<serde_json::Value> = Vec::new();
         let mut then: Option<Option<String>> = None;
-        let r = Modal::new(egui::Id::new("print-sets"), t("Print Sets")).icon(crate::icons::Icon::Sheet).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("print-sets"), t("Print Sets")).icon(crate::icons::Icon::Sheet).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(t("Name"));
@@ -285,7 +285,7 @@ impl BimApp {
     pub(crate) fn name_set_window(&mut self, ctx: &Context) {
         let Some(mut n) = self.name_set.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(egui::Id::new("name-print-set"), t("Create Print Set")).icon(crate::icons::Icon::Sheet).width(360.0).show(
+        let r = Modal::new(egui::Id::unique("name-print-set"), t("Create Print Set")).icon(crate::icons::Icon::Sheet).width(360.0).show(
             ctx,
             |ui| {
                 crate::popup::body(ui, |ui| {
@@ -313,7 +313,7 @@ impl BimApp {
         if ok && !n.name.trim().is_empty() {
             let name = n.name.trim().to_string();
             if self.run("print_set", json!({"name": name, "views": n.views})).is_some() {
-                self.status = crate::Status { text: tf("Print set {} saved.", &[&name]), error: false };
+                self.status = crate::Status { text: tf("Print set {} saved.", &[&name]), error: false, folders: Vec::new() };
                 return;
             }
             n.error = Some(std::mem::take(&mut self.status).text);

@@ -156,7 +156,7 @@ impl BimApp {
         if let Err(e) = self.templates.save(path)
             && self.status.text.is_empty()
         {
-            self.status = Status { text: tf("Couldn't save the setting: {}", &[&e]), error: true };
+            self.status = Status { text: tf("Couldn't save the setting: {}", &[&e]), error: true, folders: Vec::new() };
         }
     }
 
@@ -173,7 +173,11 @@ impl BimApp {
             let name = path.file_name().map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
             self.templates.remove(path);
             self.keep_templates();
-            self.status = Status { text: tf("The template {} isn't there any more; it was taken off the list.", &[&name]), error: true };
+            self.status = Status {
+                text: tf("The template {} isn't there any more; it was taken off the list.", &[&name]),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         }
         self.open_project_file(path, true)
@@ -199,7 +203,7 @@ impl BimApp {
         let shown: Vec<(String, PathBuf)> =
             self.templates.labels().into_iter().zip(self.templates.paths().iter().cloned()).take(MAX_SHOWN).collect();
         let more = self.templates.paths().len().saturating_sub(MAX_SHOWN);
-        let r = Modal::new(UiId::new("new-project"), t("New Project")).icon(crate::icons::Icon::NewFile).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-project"), t("New Project")).icon(crate::icons::Icon::NewFile).width(360.0).show(ctx, |ui| {
             let visible = ui.is_visible();
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Start from a template")).strong());

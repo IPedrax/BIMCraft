@@ -14,7 +14,9 @@ fn the_asset_manager_lists_what_the_project_draws_with_and_where_it_is_used() {
     assert!(h.query_by_label_contains("Line Styles (").is_some());
     h.get_by_label_contains("Line Styles (").click();
     h.run();
-    press(&mut h, "Site");
+    // The line style's row, not the ribbon's Site tab of the same name.
+    h.get_all_by_label("Site").last().unwrap().click();
+    h.run();
     assert!(h.query_by_label("Used by").is_some());
     assert!(h.query_by_label_contains(&line.to_string()).is_some(), "the detail line drawn in it, by its id");
     // Import's choice for duplicates is under it, as it says.
@@ -46,7 +48,7 @@ fn hovering_the_asset_managers_rows_leaves_it_where_it_stands() {
     let mut h = app(&format!("{BOX}\nmaterial {{\"name\": \"Oak\", \"color\": \"#a0522d\"}}"));
     h.state_mut().open_asset_manager();
     h.run();
-    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).expect("the window");
+    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).expect("the window");
     let first = rect(&h);
     let names: Vec<String> =
         h.state().asset_manager.as_ref().unwrap().rows().iter().take(6).filter_map(|r| r["name"].as_str().map(str::to_string)).collect();
@@ -82,9 +84,9 @@ fn delete_takes_an_unused_asset_out_and_says_why_a_used_one_stays() {
     assert!(!h.state().session.model.materials.contains_key("Spare"));
     h.get_by_label_contains("Line Styles (").click();
     h.run();
-    h.get_by_label("Site").scroll_to_me();
+    h.get_all_by_label("Site").last().unwrap().scroll_to_me();
     h.run();
-    h.get_by_label("Site").click();
+    h.get_all_by_label("Site").last().unwrap().click();
     h.run();
     press(&mut h, "Delete 1");
     assert!(h.state().session.model.line_styles.contains_key("Site"));
@@ -97,6 +99,6 @@ fn a_long_name_leaves_the_asset_manager_its_width() {
     let mut h = app(&format!("material {{\"name\": \"{long}\", \"color\": \"#a0522d\"}}"));
     h.state_mut().open_asset_manager();
     h.run();
-    let w = h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).unwrap().width();
+    let w = h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).unwrap().width();
     assert!(w < 840.0, "{w} wide");
 }

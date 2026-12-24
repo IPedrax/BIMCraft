@@ -129,7 +129,7 @@ impl BimApp {
         let names: Vec<String> = model.spot_coordinate_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("spot-type-properties"), t("Type Properties"))
+        let r = Modal::new(UiId::unique("spot-type-properties"), t("Type Properties"))
             .icon(crate::icons::Icon::TypeProperties)
             .width(typeprops::WIDTH)
             .show(ctx, |ui| {
@@ -275,7 +275,7 @@ impl BimApp {
                 _ => String::new(),
             };
             self.tool = Tool::Modify;
-            self.status = crate::Status { text: tf("Coordinates acquired from {}.", &[&name]), error: false };
+            self.status = crate::Status { text: tf("Coordinates acquired from {}.", &[&name]), error: false, folders: Vec::new() };
         }
     }
 }

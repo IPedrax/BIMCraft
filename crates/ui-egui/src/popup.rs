@@ -3,8 +3,8 @@
 use std::hash::Hash;
 
 use egui::{
-    Align2, Area, Context, CursorIcon, Frame, Id, Label, ModalResponse, Order, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui,
-    UiBuilder, UiKind, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetInfo, WidgetType, vec2,
+    Align2, Area, Context, CursorIcon, Frame, Id, Label, ModalResponse, Order, Pos2, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui,
+    UiBuilder, UiKind, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetInfo, vec2,
 };
 
 use crate::icons::Icon;
@@ -31,18 +31,17 @@ pub(crate) fn gap(ctx: &Context) -> f32 {
     if short(ctx) { 8.0 } else { 16.0 }
 }
 
-/// The dialog's title bar: 59 high, 44 in a short window.
+/// The dialog's title bar: 59 high, 40 in a short window.
 fn title_height(ctx: &Context) -> f32 {
     if short(ctx) { 40.0 } else { TITLE_HEIGHT }
 }
 
-/// The dialog's footer row: 61 high, 48 in a short window.
+/// The dialog's footer row: 61 high, 44 in a short window.
 fn footer_height(ctx: &Context) -> f32 {
     if short(ctx) { 44.0 } else { FOOTER_HEIGHT }
 }
 pub(crate) const PAD: f32 = 24.0;
 const TITLE_SIZE: f32 = 22.0;
-/// What a dialog leaves of its window: a margin round it and the room its frame takes (the theme's window margin and stroke).
 /// What a dialog leaves of its window's width: a margin round it and the room its frame takes.
 const FRAME_MARGIN: f32 = 26.0;
 /// What it leaves of its height: a tall window leaves a clear band above and below the dialog.
@@ -50,18 +49,18 @@ fn frame_margin(ctx: &Context) -> f32 {
     // A tall window leaves a clear band above and below the dialog; a short one (the least a window can be) needs the room.
     if short(ctx) { 26.0 } else { 64.0 }
 }
-/// Where a dialog leaves its own minimum height for its `body`, under its content's id.
 /// The least a dialog is narrowed to by its bottom edge.
 const MIN_USER_HEIGHT: f32 = 460.0;
 /// Where the dialog on top leaves the tallest it may be, which `body_room` reads.
 const HEIGHT_CAP: &str = "popup-height-cap";
+/// Where a dialog leaves its own minimum height for its `body`, under its content's id.
 const MIN_HEIGHT: &str = "popup-min-height";
 /// Where the dialog on top leaves the y of its title's hairline, for a form that runs from it.
 const TITLE_LINE: &str = "popup-title-line";
 
 /// The y of the title's hairline of the dialog on top, when it is known.
 pub(crate) fn title_line(ctx: &Context) -> Option<f32> {
-    ctx.data(|d| d.get_temp(egui::Id::new(TITLE_LINE)))
+    ctx.data(|d| d.get_temp(egui::Id::unique(TITLE_LINE)))
 }
 
 /// The side of the square an icon sits in, beside a dialog's title.
@@ -76,7 +75,7 @@ const FILE_DIALOG: &str = "popup-file-dialog-open";
 /// main window forward, and a dialog left open would stay behind it. Where the system won't keep a window on top (Wayland),
 /// that dialog could then be reached only from the taskbar, with the main window dimmed and taking no clicks.
 pub(crate) fn file_dialog_open(ctx: &Context, open: bool) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(FILE_DIALOG), open));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(FILE_DIALOG), open));
 }
 
 pub(crate) struct Modal {
@@ -110,7 +109,6 @@ impl Modal {
         self
     }
 
-    /// An in-progress import or installation cannot be dismissed while it replaces the project or application.
     /// The dialog's height can be narrowed by dragging its bottom edge (a double click gives it the window's again); the
     /// choice is kept while the app runs. It never goes below `MIN_USER_HEIGHT` nor above what the window leaves.
     pub(crate) fn resizable_height(mut self) -> Self {
@@ -118,6 +116,7 @@ impl Modal {
         self
     }
 
+    /// An in-progress import or installation cannot be dismissed while it replaces the project or application.
     pub(crate) fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
         self
@@ -179,11 +178,11 @@ impl Modal {
         // The height the user narrowed it to by its bottom edge, where that is allowed.
         let user = if self.resizable { ui.ctx().data(|d| d.get_temp::<f32>(self.id.with("user-height"))) } else { None };
         let most = user.map_or(tall, |h| h.clamp(MIN_USER_HEIGHT.min(tall), tall));
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(HEIGHT_CAP), most));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(HEIGHT_CAP), most));
         ui.set_max_height(most);
         let least = self.min_height.min(most);
         ui.set_min_height(least);
-        ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
+        ui.data_mut(|d| d.insert_temp(ui.scope_id().with(MIN_HEIGHT), least));
         // The scrollbars of the library's, thin and grey, in every dialog's form.
         crate::style::dialog_scrollbars(ui);
     }
@@ -248,12 +247,12 @@ impl Modal {
             ui.painter().line_segment([c + a, c + b], Stroke::new(1.8, ink));
         }
         let label = t("Close dialog");
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, self.closable, label));
         let close = r.on_hover_text(t("Close")).clicked();
         // A hairline under the title, out to the window's edges, as the Studio dialogs set their header apart.
         let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
         ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TITLE_LINE), bar.bottom()));
         ui.add_space(gap(&ctx));
         (close, drag)
     }
@@ -266,7 +265,7 @@ impl Modal {
         let mut close = false;
         // Under an id of its own, the same for the unseen measuring and the window itself: what the form's scroll areas learned
         // while it was measured (that one needs its bar) is what they know when the window opens.
-        let shown = ui.scope_builder(UiBuilder::new().id(self.id.with("own-dialog")).max_rect(open), |ui| {
+        let shown = ui.scope_builder(UiBuilder::new().scope_id(self.id.with("own-dialog")).max_rect(open), |ui| {
             studio_frame(ui.ctx()).show(ui, |ui| {
                 self.fit(ui, room);
                 let (shut, _) = self.title_bar(ui);
@@ -285,7 +284,7 @@ impl Modal {
         let room = room(ctx);
         let backdrop = egui::Modal::new(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
         // Put away while the system's file dialog is open: shown again, it is a new window, in front.
-        if ctx.data(|d| d.get_temp::<bool>(Id::new(FILE_DIALOG))).unwrap_or(false) {
+        if ctx.data(|d| d.get_temp::<bool>(Id::unique(FILE_DIALOG))).unwrap_or(false) {
             return Response { embedded: None, close: false, closable: self.closable };
         }
         if backdrop.backdrop_response.clicked() || backdrop.backdrop_response.drag_started() {
@@ -303,7 +302,10 @@ impl Modal {
             d.insert_temp(shown_id, frame);
             last
         });
-        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
+        // No dialog window on the window's first frame: the font atlas has not reached the card yet, and a dialog's window
+        // applies its share of the atlas before the main window's frame does — egui-wgpu panics on a partial atlas update
+        // for a texture not yet made. Measured there, it opens on the frame after.
+        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame) || frame == 0;
         // Measured twice, in two frames: the first shows the form's scroll areas how tall their content is, the second lays it out
         // with the bars they need, so the window opens at the width it will keep.
         let warm_id = self.id.with("own-warm");
@@ -340,7 +342,7 @@ impl Modal {
             let ctx = ui.ctx().clone();
             // The viewport asked outside `data_mut`: the context's lock is held there, and asking for it again never returns.
             let here = ctx.viewport_id();
-            ctx.data_mut(|d| d.insert_temp(Id::new((ROOM, here)), room));
+            ctx.data_mut(|d| d.insert_temp(Id::unique((ROOM, here)), room));
             let all = ui.max_rect();
             ui.painter().rect_filled(all, 0.0, ctx.global_style().visuals.window_fill);
             ui.painter().rect_stroke(all, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
@@ -410,9 +412,9 @@ fn studio_frame(ctx: &Context) -> Frame {
 
 /// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it
 /// holds.
-fn room(ctx: &Context) -> Vec2 {
+pub(crate) fn room(ctx: &Context) -> Vec2 {
     let here = ctx.viewport_id();
-    ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
+    ctx.data(|d| d.get_temp::<Vec2>(Id::unique((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
 }
 
 pub(crate) struct Response<R> {
@@ -453,7 +455,7 @@ pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
     let footer = footer_height(ui.ctx()) + gap(ui.ctx());
     let max_height = body_room(ui);
-    let least = ui.data(|d| d.get_temp::<f32>(ui.id().with(MIN_HEIGHT))).unwrap_or(0.0);
+    let least = ui.data(|d| d.get_temp::<f32>(ui.scope_id().with(MIN_HEIGHT))).unwrap_or(0.0);
     let min_height = (ui.max_rect().top() + least - ui.cursor().top() - footer).clamp(0.0, max_height);
     ScrollArea::vertical()
         .id_salt(salt)
@@ -471,7 +473,7 @@ pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add
 /// dialog that fills the window, as Materials does, lays its columns out this tall.
 pub(crate) fn body_room(ui: &Ui) -> f32 {
     let footer = footer_height(ui.ctx()) + gap(ui.ctx());
-    let cap = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(HEIGHT_CAP)));
+    let cap = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(HEIGHT_CAP)));
     (cap.unwrap_or(room(ui.ctx()).y - frame_margin(ui.ctx())) - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
 }
 

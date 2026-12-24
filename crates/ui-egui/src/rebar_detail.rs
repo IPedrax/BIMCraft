@@ -111,8 +111,11 @@ impl BimApp {
             })
             .collect();
         if hosts.is_empty() || hosts.len() != self.selection.len() {
-            self.status =
-                Status { text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(), error: true };
+            self.status = Status {
+                text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         self.detail_dialog = Some(DetailDialog {
@@ -136,7 +139,7 @@ impl BimApp {
         };
         let names: Vec<String> = d.hosts.iter().map(Id::to_string).collect();
         let (mut make, mut close) = (false, false);
-        let r = Modal::new(UiId::new("rebar-detail"), t("Reinforcement Detail")).icon(crate::icons::Icon::Rebar).width(520.0).min_height(260.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("rebar-detail"), t("Reinforcement Detail")).icon(crate::icons::Icon::Rebar).width(520.0).min_height(260.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(tf("Members: {}", &[&names.join(", ")]));
@@ -232,7 +235,7 @@ impl BimApp {
                     (None, Some(view)) => self.open_sheet(Sheet::Table(view)),
                     (None, None) => {}
                 }
-                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false };
+                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false, folders: Vec::new() };
                 false
             }
             Err(e) => {

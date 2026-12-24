@@ -73,6 +73,7 @@ fn a_dimension_selected_has_its_label_buttons_and_the_question_is_answered_by_it
     // A dimension between two planes of the new piece's own, selected: Width (a length parameter of the family) is a label to pick.
     let mut dim = FamilyDimension {
         id: 0,
+        pinned: false,
         guid: Guid::new(),
         view: DimView::Plan,
         refs: Vec::new(),

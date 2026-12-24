@@ -35,6 +35,8 @@ fn project() -> Harness<'static, BimApp> {
     let mut app = BimApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)
         .with_step_dt(0.05)
@@ -402,7 +404,10 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
         "{:?}",
         table.rows
     );
-    assert!(h.query_by_label("1500").is_some() && h.query_by_label("600 x 600").is_some(), "the schedule's view shows them");
+    assert!(
+        h.query_by_label("1500 mm").is_some() && h.query_by_label("600 x 600").is_some(),
+        "the schedule's view shows them, with the unit as data"
+    );
     press(&mut h, "Close");
     away(&mut h);
     dump(&mut h, "schedule");
@@ -570,6 +575,7 @@ fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
         width: 1000,
         height: 1000,
         lens: None,
+        oblique: None,
     };
     let img = scene.render(&cam, &[]);
     let at = |x: f64, z: f64| {
@@ -612,6 +618,7 @@ fn wheel(h: &mut Harness<BimApp>, at: Pos2, delta: f32) {
         delta: vec2(0.0, delta),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -633,6 +640,7 @@ fn zoom(h: &mut Harness<BimApp>, p: [f64; 3], delta: f32) {
         delta: vec2(0.0, delta),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }

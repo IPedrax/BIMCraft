@@ -103,7 +103,7 @@ impl BimApp {
         p["path"] = json!(path.to_string_lossy());
         let Some(v) = self.run("export_assets", p) else { return false };
         let n: u64 = TABS.iter().map(|(k, _)| v[*k].as_u64().unwrap_or(0)).sum();
-        self.status = crate::Status { text: tf("Exported {} assets.", &[&n.to_string()]), error: false };
+        self.status = crate::Status { text: tf("Exported {} assets.", &[&n.to_string()]), error: false, folders: Vec::new() };
         true
     }
 
@@ -120,7 +120,7 @@ impl BimApp {
             text += " ";
             text += &tf("{} left out: this BIMCraft can't read them.", &[&count("left_out").to_string()]);
         }
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
         if let Some(mut d) = self.asset_manager.take() {
             self.relist_assets(&mut d);
             self.asset_manager = Some(d);
@@ -149,7 +149,7 @@ impl BimApp {
         let Some(mut d) = self.asset_manager.take() else { return };
         let (mut close, mut import, mut export_some, mut export_all, mut delete) = (false, false, false, false, false);
         // Of one size whatever it lists or shows of the asset picked, so nothing it shows moves it on the screen.
-        let r = Modal::new(UiId::new("asset-manager"), t("Asset Manager"))
+        let r = Modal::new(UiId::unique("asset-manager"), t("Asset Manager"))
             .icon(crate::icons::Icon::Component)
             .width(760.0)
             .min_height(LIST + 220.0)

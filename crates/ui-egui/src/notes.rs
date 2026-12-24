@@ -12,10 +12,7 @@ use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
 use bimcraft_core::render::{self, Drawing};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
 use bimcraft_i18n::msg;
-use egui::{
-    Button, ComboBox, Context, DragValue, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, TextEdit, Ui,
-    vec2,
-};
+use egui::{Button, ComboBox, Context, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::canvas::{Place, paint};
@@ -288,8 +285,11 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
-        self.status =
-            Status { text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(), error: false };
+        self.status = Status {
+            text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(),
+            error: false,
+            folders: Vec::new(),
+        };
     }
 
     /// Note `id` opened for rewriting where it is.
@@ -390,7 +390,7 @@ impl BimApp {
         }
         self.note_edit = Some(e);
         if let Some(h) = hint {
-            self.status = Status { text: h.into(), error: true };
+            self.status = Status { text: h.into(), error: true, folders: Vec::new() };
         }
         if finish {
             self.finish_note();
@@ -512,11 +512,19 @@ pub(crate) fn leader_type(ui: &mut Ui, kind: &mut LeaderKind) {
 /// the notes it opened for on the type shown. Opened from a family document (`family`), it is the same dialog on that
 /// family's own text types: what it changes is the document's draft, and OK puts the texts and labels it opened for on the
 /// type shown.
+/// What Text Type Properties changes: the notes it was opened for (on OK they take the type shown), or the viewports
+/// whose title uses it (on OK or Apply they take it, and a new type is made for a built-in title).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TextTypeTargets {
+    Notes(Vec<Id>),
+    Viewports(Vec<Id>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextTypeDialog {
     name: String,
     t: TextType,
-    elements: Vec<Id>,
+    targets: TextTypeTargets,
     /// The family document it edits the text types of, and the symbols it opened for, by their place; none, the project's.
     family: Option<(crate::editor::tabs::DocId, Vec<usize>)>,
     naming: Naming,
@@ -528,7 +536,35 @@ pub(crate) struct TextTypeDialog {
 impl TextTypeDialog {
     pub(crate) fn new(m: &Model, name: String, elements: Vec<Id>) -> TextTypeDialog {
         let t = m.text_types.get(&name).cloned().unwrap_or_default();
-        TextTypeDialog { name, t, elements, family: None, naming: Naming::None, error: None, find: String::new() }
+        TextTypeDialog {
+            name,
+            t,
+            targets: TextTypeTargets::Notes(elements),
+            family: None,
+            naming: Naming::None,
+            error: None,
+            find: String::new(),
+        }
+    }
+
+    /// Text Type Properties for a viewport's title: the type `type_name` when it names one of the project's, else the
+    /// built-in title lettering under a free "View Title" name, made and put on the viewports on OK or Apply.
+    pub(crate) fn for_title(m: &Model, type_name: Option<&str>, viewports: Vec<Id>) -> TextTypeDialog {
+        let existing = type_name.filter(|n| m.text_types.contains_key(*n));
+        let name = match existing {
+            Some(n) => n.to_string(),
+            None => bimcraft_core::text::title_type_name(&m.text_types),
+        };
+        let t = m.text_types.get(&name).cloned().unwrap_or_else(bimcraft_core::text::builtin_title);
+        TextTypeDialog {
+            name,
+            t,
+            targets: TextTypeTargets::Viewports(viewports),
+            family: None,
+            naming: Naming::None,
+            error: None,
+            find: String::new(),
+        }
     }
 
     /// The dialog on a family document's own text type `name` (of `types`, its draft's), for its symbols `symbols`.
@@ -542,7 +578,7 @@ impl TextTypeDialog {
         TextTypeDialog {
             name,
             t,
-            elements: Vec::new(),
+            targets: TextTypeTargets::Notes(Vec::new()),
             family: Some((doc, symbols)),
             naming: Naming::None,
             error: None,
@@ -564,10 +600,8 @@ impl TextTypeDialog {
 
     /// The `text_type` command for the type as typed, under `name` (from the one shown, for a duplicate).
     fn params(&self, name: &str) -> Value {
-        let t = &self.t;
-        json!({"name": name, "like": self.name, "font": t.font, "size": t.size, "bold": t.bold, "italic": t.italic,
-               "underline": t.underline, "width_factor": t.width_factor, "color": t.color, "border": t.border,
-               "border_offset": t.border_offset, "border_pen": t.border_pen.0})
+        let like = (name != self.name).then_some(self.name.as_str());
+        crate::textformat::type_params(name, like, &self.t)
     }
 }
 
@@ -585,11 +619,11 @@ impl BimApp {
             },
             None => model.text_types.keys().cloned().collect(),
         };
-        let fonts = text::families();
         let locked = family.is_none() && model.standard_locked();
+        let fonts = text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties"))
+        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties"))
             .icon(crate::icons::Icon::TypeProperties)
             .width(crate::typeprops::WIDTH)
             .show(ctx, |ui| {
@@ -611,46 +645,7 @@ impl BimApp {
                     let below = typeprops::foot_height(ui, d.error.is_some());
                     ui.add_enabled_ui(!locked, |ui| {
                         typeprops::table(ui, "text-type", below, |tb| {
-                            // As Revit's: how it's drawn, then its lettering.
-                            tb.group("Graphics");
-                            tb.color(t("Color"), &mut d.t.color);
-                            tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
-                            tb.check(t("Show Border"), &mut d.t.border);
-                            tb.drag(
-                                t("Leader/Border Offset"),
-                                DragValue::new(&mut d.t.border_offset).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
-                            );
-                            tb.group("Text");
-                            let font = &mut d.t.font;
-                            let find = &mut d.find;
-                            tb.row(t("Text Font"), |ui, l| {
-                                ComboBox::from_id_salt("text-type-font")
-                                    .selected_text(font.as_str())
-                                    .width(ui.available_width())
-                                    .height(320.0)
-                                    .show_ui(ui, |ui| {
-                                        ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
-                                        let find = find.trim().to_lowercase();
-                                        for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
-                                            ui.selectable_value(font, f.clone(), f);
-                                        }
-                                    })
-                                    .response
-                                    .labelled_by(l)
-                            });
-                            // What letters it on this system, where that is another font.
-                            let drawn = text::resolve(&d.t.font, false, false);
-                            if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
-                                tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
-                            }
-                            tb.drag(
-                                t("Text Size"),
-                                DragValue::new(&mut d.t.size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"),
-                            );
-                            tb.check(t("Bold"), &mut d.t.bold);
-                            tb.check(t("Italic"), &mut d.t.italic);
-                            tb.check(t("Underline"), &mut d.t.underline);
-                            tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
+                            crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find);
                         });
                     });
                     typeprops::error(ui, d.error.as_deref());
@@ -682,15 +677,22 @@ impl BimApp {
         if duplicate {
             let p = crate::standards::duplicate_params(&self.session.model);
             if self.exec("custom_standard", &p).is_ok() {
-                d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&self.session.model, d.name.clone(), Vec::new()) };
+                let targets = d.targets.clone();
+                d = TextTypeDialog { targets, ..TextTypeDialog::new(&self.session.model, d.name.clone(), Vec::new()) };
             } else {
                 d.error = Some(self.status.text.clone());
             }
         }
         match asked {
-            Some(Head::Switch(name)) => d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&model, name, Vec::new()) },
+            Some(Head::Switch(name)) => {
+                let targets = d.targets.clone();
+                d = TextTypeDialog { targets, ..TextTypeDialog::new(&model, name, Vec::new()) };
+            }
             Some(Head::Duplicate(name)) => match self.exec("text_type", &d.params(&name)) {
-                Ok(_) => d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&self.session.model, name, Vec::new()) },
+                Ok(_) => {
+                    let targets = d.targets.clone();
+                    d = TextTypeDialog { targets, ..TextTypeDialog::new(&self.session.model, name, Vec::new()) };
+                }
                 Err(e) => d.error = Some(e),
             },
             Some(Head::Rename(to)) => match self.exec("text_type", &json!({"name": d.name, "rename": to})) {
@@ -700,7 +702,8 @@ impl BimApp {
                     }
                     // What was typed and not yet applied stays.
                     let typed = d.t.clone();
-                    d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&self.session.model, to, Vec::new()) };
+                    let targets = d.targets.clone();
+                    d = TextTypeDialog { targets, ..TextTypeDialog::new(&self.session.model, to, Vec::new()) };
                     d.t = typed;
                 }
                 Err(e) => d.error = Some(e),
@@ -709,19 +712,44 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.text_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("text_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
-            let moved: Vec<Id> = d
-                .elements
-                .iter()
-                .copied()
-                .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Text(n)) if n.type_name != d.name))
-                .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
+            let mut commands: Vec<(&str, Value)> = Vec::new();
+            if changed {
+                commands.push(("text_type", d.params(&d.name)));
             }
+            match &d.targets {
+                TextTypeTargets::Notes(elements) => {
+                    if ok {
+                        let moved: Vec<Id> = elements
+                            .iter()
+                            .copied()
+                            .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Text(n)) if n.type_name != d.name))
+                            .collect();
+                        if !moved.is_empty() {
+                            commands.push(("modify", json!({"ids": moved, "type": d.name})));
+                        }
+                    }
+                }
+                TextTypeTargets::Viewports(viewports) => {
+                    let moved: Vec<Id> = viewports
+                        .iter()
+                        .copied()
+                        .filter(|id| {
+                            matches!(self.session.model.elements.get(*id), Some(Element::Viewport(v)) if v.title_type.as_deref() != Some(d.name.as_str()))
+                        })
+                        .collect();
+                    if !moved.is_empty() {
+                        commands.push(("modify", json!({"ids": moved, "title_type": d.name})));
+                    }
+                }
+            }
+            let result = match commands.as_slice() {
+                [] => Ok(Vec::new()),
+                [one] => self.exec(one.0, &one.1).map(|v| vec![v]),
+                many => self.exec_batch("Text Type", many),
+            };
             match result {
-                Ok(()) if ok => return,
-                Ok(()) => d.error = None,
+                Ok(_) if ok => return,
+                Ok(_) => d.error = None,
                 Err(e) => d.error = Some(e),
             }
         }

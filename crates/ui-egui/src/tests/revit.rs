@@ -90,7 +90,7 @@ fn a_build_without_the_reader_offers_no_revit_files_and_says_why_when_given_one(
 }
 
 #[test]
-fn a_revit_file_the_system_opens_replaces_the_project_with_a_new_unsaved_one() {
+fn a_revit_file_the_system_opens_is_a_new_unsaved_project_beside_the_one_open() {
     let mut r = rig(|| Ok(survey(&[])));
     let recent = std::env::temp_dir().join(format!("bimcraft-ui-revit-{}-opens.json", std::process::id()));
     r.h.state_mut().keep_recent_in(recent.clone());
@@ -99,6 +99,7 @@ fn a_revit_file_the_system_opens_replaces_the_project_with_a_new_unsaved_one() {
     r.done();
     assert_eq!(r.project(), "Survey");
     assert_eq!(walls(&r.h).len(), 1, "the project that came in");
+    assert_eq!(r.h.state().project_count(), 2, "the project that was open stays open behind it");
     assert!(r.h.state().session.path.is_none(), "saving it asks for a .bimcraft name: nothing is written back to the .rvt");
     assert!(!r.h.state().dirty() && r.h.state().session.history().is_empty());
     assert_eq!(*r.asked.lock().unwrap(), [PathBuf::from("/projects/house.rvt")]);
@@ -146,23 +147,21 @@ fn a_revit_file_named_on_the_command_line_is_opened_once_the_window_is_up() {
 }
 
 #[test]
-fn unsaved_changes_are_asked_about_before_a_revit_file_replaces_the_project() {
+fn a_revit_file_opens_beside_a_project_with_unsaved_changes_which_stay_its_own() {
     let mut r = rig(|| Ok(survey(&[])));
+    let first = r.h.state().project_seq;
     r.h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [0, 9000]]})).unwrap();
     assert!(r.h.state().dirty());
+    // Nothing is asked: the file is a project of its own, and the one with changes stays open behind it.
     r.open("/projects/house.rvt");
-    r.h.step();
-    assert!(r.h.query_by_label_contains("Save changes to").is_some(), "asked, not dropped");
-    assert!(r.asked.lock().unwrap().is_empty(), "and nothing is read before the answer");
-    press(&mut r.h, "Cancel");
-    assert!(r.asked.lock().unwrap().is_empty() && r.project() != "Survey", "Cancel leaves the project and reads nothing");
-    r.open("/projects/house.rvt");
-    r.h.step();
-    r.h.get_by_label("Don't Save").click();
-    r.h.step();
     r.done();
+    assert!(r.h.query_by_label_contains("Save changes to").is_none(), "nothing is replaced, so nothing is asked");
     assert_eq!(r.project(), "Survey");
-    assert_eq!(r.asked.lock().unwrap().len(), 1);
+    assert_eq!(r.h.state().project_count(), 2);
+    assert_eq!(walls(&r.h).len(), 1);
+    assert!(r.h.state_mut().switch_project_uid(first));
+    assert!(r.h.state().dirty(), "the first project keeps its changes");
+    assert_eq!(walls(&r.h).len(), 5, "its four walls and the one added");
 }
 
 #[test]
@@ -184,7 +183,8 @@ fn the_reader_stays_attached_after_a_project_comes_in() {
     r.open("/projects/b.rvt");
     r.done();
     assert_eq!(r.asked.lock().unwrap().len(), 2, "a new window state would have lost it");
-    // And New, which starts over too, keeps it.
+    assert_eq!(r.h.state().project_count(), 3, "each file a project of its own");
+    // And New, which starts a project too, keeps it.
     new_project(&mut r.h);
     r.open("/projects/c.rvt");
     r.done();

@@ -13,7 +13,7 @@ use bimcraft_core::model::{Model, Scope};
 use bimcraft_core::parameters::{definition, family_kind};
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
+    Align, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo, vec2,
 };
 
 use super::types_dialog::read_parameters;
@@ -202,7 +202,7 @@ impl FamilyEditor {
         let rows = d.rows(&own, base);
         let dictionaries: Vec<(String, String)> = base.dictionaries.iter().map(|(n, r)| (n.clone(), r.path.clone())).collect();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-edit-label"), t("Edit Label")).width(980.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-edit-label"), t("Edit Label")).icon(crate::icons::Icon::Tag).width(980.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -214,12 +214,12 @@ impl FamilyEditor {
                         ui.add_space(90.0);
                         let can_add = d.picked.is_some();
                         let add = ui.add_enabled(can_add, Button::new("→").min_size(vec2(36.0, 28.0)));
-                        add.widget_info(|| WidgetInfo::labeled(WidgetType::Button, can_add, t("Add Parameter to Label")));
+                        add.widget_info(|| WidgetInfo::labeled(Role::Button, can_add, t("Add Parameter to Label")));
                         if add.on_hover_text(t("Add Parameter to Label")).clicked() {
                             d.adding = d.picked.clone();
                         }
                         let remove = ui.add_enabled(d.part.is_some(), Button::new("←").min_size(vec2(36.0, 28.0)));
-                        remove.widget_info(|| WidgetInfo::labeled(WidgetType::Button, d.part.is_some(), t("Remove Parameter from Label")));
+                        remove.widget_info(|| WidgetInfo::labeled(Role::Button, d.part.is_some(), t("Remove Parameter from Label")));
                         if remove.on_hover_text(t("Remove Parameter from Label")).clicked()
                             && let Some(k) = d.part.filter(|k| *k < d.parts.len())
                         {
@@ -335,7 +335,7 @@ fn category_parameters(ui: &mut Ui, d: &mut EditLabel, rows: &Result<Vec<Row>, S
                 let what = RichText::new(t(kind_name(row.kind))).color(pal().muted);
                 let r = ui
                     .add_sized(vec2(ui.available_width(), 22.0), Button::selectable(picked, (row.name.as_str(), egui::Atom::grow(), what)));
-                r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, picked, row.name.as_str()));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, row.name.as_str()));
                 if r.clicked() {
                     d.picked = Some(row.clone());
                 }
@@ -381,7 +381,7 @@ fn source_picker(ui: &mut Ui, d: &mut EditLabel, dictionaries: &[(String, String
             d.source = Source::File(other);
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Parameters From")));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Parameters From")));
     if d.source != before {
         d.picked = None;
     }
@@ -394,7 +394,7 @@ fn source_picker(ui: &mut Ui, d: &mut EditLabel, dictionaries: &[(String, String
                 vec2(wide - 90.0, 22.0),
                 TextEdit::singleline(path).hint_text(t("A .bimparams, table or shared parameters file")),
             );
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Dictionary Path")));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Dictionary Path")));
             d.browse |= ui.add_sized(vec2(80.0, 22.0), Button::new(t("Browse…"))).clicked();
         });
     }
@@ -414,24 +414,24 @@ fn new_parameter(ui: &mut Ui, d: &mut EditLabel) {
             let wide = ui.available_width();
             ui.label(t("Name"));
             let r = ui.add_sized(vec2(wide, 22.0), TextEdit::singleline(name));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("New Parameter Name")));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("New Parameter Name")));
             ui.label(t("Type of Parameter"));
             let c = ComboBox::from_id_salt("edit-label-new-kind").selected_text(t(kind_name(*kind))).width(wide).show_ui(ui, |ui| {
                 for k in KINDS.iter().filter(|k| **k != Holds::FamilyType) {
                     ui.selectable_value(kind, *k, t(kind_name(*k)));
                 }
             });
-            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Type of Parameter")));
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Type of Parameter")));
             ui.horizontal(|ui| {
                 ui.radio_value(instance, false, t("Type"));
                 ui.radio_value(instance, true, t("Instance"));
             });
             ui.horizontal(|ui| {
                 let r = ui.button(t("Create"));
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Create Parameter")));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Create Parameter")));
                 d.create |= r.clicked();
                 let r = ui.button(t("Cancel"));
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Cancel New Parameter")));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Cancel New Parameter")));
                 if r.clicked() {
                     d.making = None;
                     d.error = None;
@@ -471,7 +471,7 @@ fn label_parameters(ui: &mut Ui, d: &mut EditLabel) {
                         vec2(COLUMNS[0], h),
                         Button::selectable(picked, (format!("{n}. {}", p.parameter), egui::Atom::grow())).truncate(),
                     );
-                    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, picked, format!("{} {n}", t("Part"))));
+                    r.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, format!("{} {n}", t("Part"))));
                     if r.clicked() {
                         d.part = Some(k);
                     }
@@ -484,7 +484,7 @@ fn label_parameters(ui: &mut Ui, d: &mut EditLabel) {
                     ] {
                         let name = format!("{} {n}", t(what));
                         let r = ui.add_sized(vec2(wide, h), TextEdit::singleline(words).hint_text(hint).id_salt(("edit-label", what, k)));
-                        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.as_str()));
+                        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.as_str()));
                         if r.gained_focus() {
                             d.part = Some(k);
                         }
@@ -492,7 +492,7 @@ fn label_parameters(ui: &mut Ui, d: &mut EditLabel) {
                     let name = format!("{} {n}", t("Break"));
                     ui.allocate_ui_with_layout(vec2(COLUMNS[4], h), Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
                         let r = ui.add(Checkbox::without_text(&mut p.line_break));
-                        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, p.line_break, name.as_str()));
+                        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, p.line_break, name.as_str()));
                     });
                     ui.end_row();
                 }

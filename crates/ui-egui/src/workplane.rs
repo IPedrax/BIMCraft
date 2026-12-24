@@ -264,7 +264,7 @@ impl BimApp {
         let Some(d) = self.work_plane.as_mut().filter(|d| d.picking.is_none()) else { return };
         let choices = workplane::choices(&m);
         let (mut ok, mut close, mut show, mut dissociate) = (false, false, false, false);
-        let r = crate::popup::Modal::new(UiId::new("work-plane"), t("Work Plane")).icon(crate::icons::Icon::WorkPlane).width(480.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(UiId::unique("work-plane"), t("Work Plane")).icon(crate::icons::Icon::WorkPlane).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Current Work Plane")).strong());
                 ui.horizontal(|ui| {
@@ -411,7 +411,7 @@ impl BimApp {
         if self.sheet != Sheet::View3D {
             self.open_sheet(Sheet::View3D);
         }
-        self.status = Status { text: t(first).into(), error: false };
+        self.status = Status { text: t(first).into(), error: false, folders: Vec::new() };
     }
 
     /// What the dialog took, set: the 3D view's work plane (`work_plane`, with the offset typed), or the components' (Edit
@@ -438,7 +438,7 @@ impl BimApp {
                 Took::Surface(s, owner) => match m.face_role(owner, s.point, s.normal) {
                     Some(role) => Ok(json!({"face": {"element": owner, "face": role.name()}})),
                     None => {
-                        self.status = Status { text: t(NOT_A_FACE).into(), error: true };
+                        self.status = Status { text: t(NOT_A_FACE).into(), error: true, folders: Vec::new() };
                         return;
                     }
                 },
@@ -476,7 +476,7 @@ impl BimApp {
             return;
         }
         let Some(aimed) = aimed else {
-            self.status = Status { text: t("Click on the model: a point of its surface.").into(), error: true };
+            self.status = Status { text: t("Click on the model: a point of its surface.").into(), error: true, folders: Vec::new() };
             return;
         };
         let Some(d) = &mut self.work_plane else { return };
@@ -490,7 +490,7 @@ impl BimApp {
                 match workplane::sketched_in(m, face.owner).and_then(|wp| wp.level).and_then(|g| m.elements.id(g)) {
                     Some(level) => Took::Level(level),
                     None => {
-                        self.status = Status { text: t(NOT_A_LINE).into(), error: true };
+                        self.status = Status { text: t(NOT_A_LINE).into(), error: true, folders: Vec::new() };
                         return;
                     }
                 }
@@ -501,7 +501,7 @@ impl BimApp {
                     Took::Points([a, b, c])
                 } else {
                     let next = if picked.len() == 1 { PICK_SECOND } else { PICK_THIRD };
-                    self.status = Status { text: t(next).into(), error: false };
+                    self.status = Status { text: t(next).into(), error: false, folders: Vec::new() };
                     return;
                 }
             }
@@ -534,18 +534,18 @@ impl BimApp {
         let plane = match m.work_plane(m.default_3d()).resolve(m) {
             Ok(p) => p,
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.tool = Tool::Modify;
                 return;
             }
         };
         let Some(surface) = plane.over_plan().filter(|_| workplane::is_level(&plane)) else {
             self.tool = Tool::Modify;
-            self.status = Status { text: t(LEVEL_ONLY).into(), error: true };
+            self.status = Status { text: t(LEVEL_ONLY).into(), error: true, folders: Vec::new() };
             return;
         };
         let Some((level, _)) = workplane::host(m, surface, P2(0.0, 0.0)) else {
-            self.status = Status { text: t("the model has no levels").into(), error: true };
+            self.status = Status { text: t("the model has no levels").into(), error: true, folders: Vec::new() };
             self.tool = Tool::Modify;
             return;
         };

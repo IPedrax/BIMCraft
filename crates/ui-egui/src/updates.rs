@@ -27,7 +27,7 @@ enum Click {
 }
 
 pub(crate) fn failed(text: String) -> Status {
-    Status { text, error: true }
+    Status { text, error: true, folders: Vec::new() }
 }
 
 impl BimApp {
@@ -42,7 +42,7 @@ impl BimApp {
         let current = updates.current().to_string();
         self.status = match note {
             None => return,
-            Some(Note::UpToDate) => Status { text: tf("BIMCraft {} is up to date.", &[&current]), error: false },
+            Some(Note::UpToDate) => Status { text: tf("BIMCraft {} is up to date.", &[&current]), error: false, folders: Vec::new() },
             Some(Note::CheckFailed(e)) => failed(tf("Couldn't check for updates: {}", &[&e])),
             Some(Note::DownloadFailed(e)) => failed(tf("Couldn't download the update: {}", &[&e])),
             Some(Note::InstallFailed(e)) => failed(tf("Couldn't install the update: {}", &[&e])),
@@ -69,14 +69,17 @@ impl BimApp {
     pub(crate) fn installing_box(&self, ctx: &Context) {
         let Some(State::Installing { release, .. }) = self.updates.as_ref().map(|u| u.state()) else { return };
         let text = tf("Installing BIMCraft {}…", &[&release.version.to_string()]);
-        Modal::new(Id::new("installing"), t("Updates")).icon(crate::icons::Icon::Settings).width(580.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(RichText::new(text.as_str()).strong());
+        Modal::new(Id::unique("installing"), t("Updates")).icon(crate::icons::Icon::Settings).width(580.0).closable(false).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(text.as_str()).strong());
+                    });
                 });
-            });
-        });
+            },
+        );
     }
 
     /// The banner: the offer with its three answers, the download's progress, or the update ready to install.

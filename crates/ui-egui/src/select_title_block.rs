@@ -41,7 +41,7 @@ impl BimApp {
         match self.sheet {
             Sheet::Paper(id) => self.open_select_title_block(Some(id)),
             _ => {
-                self.status = crate::Status { text: t("Open a sheet to put a title block on it").into(), error: true };
+                self.status = crate::Status { text: t("Open a sheet to put a title block on it").into(), error: true, folders: Vec::new() };
             }
         }
     }
@@ -52,7 +52,7 @@ impl BimApp {
         let all = choices(&self.session.model);
         let (mut ok, mut cancel, mut load) = (false, false, false);
         let title = if d.sheet.is_some() { t("Title Block") } else { t("New Sheet") };
-        let r = Modal::new(UiId::new("select-title-block"), title).icon(crate::icons::Icon::Sheet).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("select-title-block"), title).icon(crate::icons::Icon::Sheet).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Select titleblocks:")).strong());
                 ScrollArea::vertical().auto_shrink([false, true]).id_salt("title-block-choices").max_height(260.0).show(ui, |ui| {

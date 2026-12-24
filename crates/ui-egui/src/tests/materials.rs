@@ -37,7 +37,7 @@ fn the_window_is_narrowed_in_height_by_dragging_its_bottom_edge() {
     h.set_size(egui::vec2(1500.0, 1000.0));
     open_materials(&mut h);
     h.run();
-    let area = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("materials"))).expect("Materials is open");
+    let area = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::unique("materials"))).expect("Materials is open");
     let tall = area(&h);
     let at = egui::pos2(tall.center().x, tall.bottom() - 2.0);
     h.event(egui::Event::PointerMoved(at));

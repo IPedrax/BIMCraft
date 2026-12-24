@@ -79,6 +79,7 @@ pub(crate) enum Action {
     /// The selected walls' and runs' joins refused (Revit's Disallow Join), or taken up again.
     DisallowJoin,
     AllowJoin,
+    RemoveContourLabels,
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
@@ -126,6 +127,7 @@ impl Action {
             Action::WorkPlane => msg!("Set Work Plane…"),
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
+            Action::RemoveContourLabels => msg!("Remove Contour Labels"),
             Action::Pin => msg!("Pin"),
             Action::Unpin => msg!("Unpin"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
@@ -254,7 +256,7 @@ impl BimApp {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
                 }
                 if family {
-                    edits.push(Item::new(Action::EditFamily, true));
+                    edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
                 edits.extend([
                     Item::new(Action::EditType, self.type_subject().is_some()),
@@ -322,6 +324,10 @@ impl BimApp {
                     Item::new(Action::DisallowJoin, joins.iter().any(|j| *j)),
                     Item::new(Action::AllowJoin, joins.iter().any(|j| !*j)),
                 ]);
+            }
+            // Toposolids with contour labels: all their label lines taken away at once.
+            if !self.labelled_toposolids().is_empty() {
+                groups.push(vec![Item::new(Action::RemoveContourLabels, true)]);
             }
             // A dimension selected alone may have its references edited.
             if let [id] = self.selection.as_slice()
@@ -396,6 +402,7 @@ impl BimApp {
             }
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
+            Action::RemoveContourLabels => self.remove_contour_labels(),
             Action::Pin => self.set_pinned(true),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),

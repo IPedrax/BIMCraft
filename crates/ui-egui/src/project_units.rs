@@ -277,56 +277,60 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let mut close = false;
         let mut pick = None;
-        let r = Modal::new(UiId::new("project-units"), t("Project Units")).width(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(t("Discipline"));
-                    ComboBox::from_id_salt("project-units-discipline").selected_text(t("Common")).width(220.0).show_ui(ui, |ui| {
-                        let _ = ui.selectable_label(true, t("Common"));
+        let r =
+            Modal::new(UiId::unique("project-units"), t("Project Units")).icon(crate::icons::Icon::Units).width(560.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(t("Discipline"));
+                        ComboBox::from_id_salt("project-units-discipline").selected_text(t("Common")).width(220.0).show_ui(ui, |ui| {
+                            let _ = ui.selectable_label(true, t("Common"));
+                        });
+                    });
+                    ui.add_space(6.0);
+                    Grid::new("project-units-table").num_columns(2).spacing(vec2(6.0, 2.0)).min_col_width(170.0).striped(true).show(
+                        ui,
+                        |ui| {
+                            ui.label(RichText::new(t("Units")).strong());
+                            ui.label(RichText::new(t("Format")).strong());
+                            ui.end_row();
+                            for q in Quantity::ALL {
+                                ui.label(t(q.label()));
+                                if ui.add_sized([260.0, 20.0], Button::new(sample(&model, q))).clicked() {
+                                    pick = Some(q);
+                                }
+                                ui.end_row();
+                            }
+                        },
+                    );
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(t("Decimal symbol/digit grouping:")).color(pal().muted));
+                    let style = self.session.model.display.decimal_style;
+                    let mut picked = style;
+                    ComboBox::from_id_salt("project-units-decimal-symbol").selected_text(style.label()).width(220.0).show_ui(ui, |ui| {
+                        for s in DecimalStyle::ALL {
+                            if ui.selectable_label(picked == s, s.label()).clicked() {
+                                picked = s;
+                            }
+                        }
+                    });
+                    if picked != style {
+                        self.run("units", json!({"decimal_style": picked.name()}));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        if ui.add(Button::new(t("OK")).min_size(vec2(76.0, 0.0))).clicked() {
+                            close = true;
+                        }
                     });
                 });
-                ui.add_space(6.0);
-                Grid::new("project-units-table").num_columns(2).spacing(vec2(6.0, 2.0)).min_col_width(170.0).striped(true).show(ui, |ui| {
-                    ui.label(RichText::new(t("Units")).strong());
-                    ui.label(RichText::new(t("Format")).strong());
-                    ui.end_row();
-                    for q in Quantity::ALL {
-                        ui.label(t(q.label()));
-                        if ui.add_sized([260.0, 20.0], Button::new(sample(&model, q))).clicked() {
-                            pick = Some(q);
-                        }
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(8.0);
-                ui.label(RichText::new(t("Decimal symbol/digit grouping:")).color(pal().muted));
-                let style = self.session.model.display.decimal_style;
-                let mut picked = style;
-                ComboBox::from_id_salt("project-units-decimal-symbol").selected_text(style.label()).width(220.0).show_ui(ui, |ui| {
-                    for s in DecimalStyle::ALL {
-                        if ui.selectable_label(picked == s, s.label()).clicked() {
-                            picked = s;
-                        }
-                    }
-                });
-                if picked != style {
-                    self.run("units", json!({"decimal_style": picked.name()}));
-                }
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    if ui.add(Button::new(t("OK")).min_size(vec2(76.0, 0.0))).clicked() {
-                        close = true;
-                    }
-                });
-            });
-        });
         if let Some(q) = pick {
             d.open(q, &model);
         }
         if let Some(said) = d.said.take() {
-            self.status = crate::Status { text: said, error: true };
+            self.status = crate::Status { text: said, error: true, folders: Vec::new() };
         }
         if close || r.should_close() {
             self.project_units = None;
@@ -346,124 +350,129 @@ impl BimApp {
         let global_show = self.show_units;
         let mut ok = false;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("project-units-format"), t("Format")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t(quantity.label())).strong());
-                ui.add_space(4.0);
-                let show_units_label = d.options.show_units.unwrap_or(global_show);
-                match d.draft.as_mut() {
-                    Some(Draft::Length { units, precision }) => {
-                        ui.horizontal(|ui| {
-                            ui.label(t("Units"));
-                            let before = *units;
-                            ComboBox::from_id_salt("format-length-units").selected_text(t(units.label())).width(230.0).show_ui(ui, |ui| {
-                                for u in Units::ALL {
-                                    if ui.selectable_label(*units == u, t(u.label())).clicked() {
-                                        *units = u;
-                                    }
+        let r =
+            Modal::new(UiId::unique("project-units-format"), t("Format")).icon(crate::icons::Icon::Units).width(420.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(t(quantity.label())).strong());
+                    ui.add_space(4.0);
+                    let show_units_label = d.options.show_units.unwrap_or(global_show);
+                    match d.draft.as_mut() {
+                        Some(Draft::Length { units, precision }) => {
+                            ui.horizontal(|ui| {
+                                ui.label(t("Units"));
+                                let before = *units;
+                                ComboBox::from_id_salt("format-length-units").selected_text(t(units.label())).width(230.0).show_ui(
+                                    ui,
+                                    |ui| {
+                                        for u in Units::ALL {
+                                            if ui.selectable_label(*units == u, t(u.label())).clicked() {
+                                                *units = u;
+                                            }
+                                        }
+                                    },
+                                );
+                                // The places of one unit are not another's: a new unit starts whole.
+                                if *units != before {
+                                    *precision = Precision::Whole;
                                 }
                             });
-                            // The places of one unit are not another's: a new unit starts whole.
-                            if *units != before {
-                                *precision = Precision::Whole;
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(t("Rounding"));
-                            let choices = precision_choices(*units);
-                            ComboBox::from_id_salt("format-length-rounding")
-                                .selected_text(precision_label(*units, show_units_label, *precision))
-                                .width(230.0)
-                                .show_ui(ui, |ui| {
-                                    for p in choices {
-                                        if ui.selectable_label(*precision == p, precision_label(*units, show_units_label, p)).clicked() {
-                                            *precision = p;
+                            ui.horizontal(|ui| {
+                                ui.label(t("Rounding"));
+                                let choices = precision_choices(*units);
+                                ComboBox::from_id_salt("format-length-rounding")
+                                    .selected_text(precision_label(*units, show_units_label, *precision))
+                                    .width(230.0)
+                                    .show_ui(ui, |ui| {
+                                        for p in choices {
+                                            if ui.selectable_label(*precision == p, precision_label(*units, show_units_label, p)).clicked()
+                                            {
+                                                *precision = p;
+                                            }
                                         }
-                                    }
-                                });
-                        });
+                                    });
+                            });
+                        }
+                        Some(Draft::Area(unit)) => {
+                            unit_combo(ui, "format-area-units", t("Units"), AreaUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::Volume(unit)) => {
+                            unit_combo(ui, "format-volume-units", t("Units"), VolumeUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::Angle) => {
+                            ui.label(t("Degrees (°)"));
+                        }
+                        Some(Draft::Slope(unit)) => {
+                            unit_combo(ui, "format-slope-units", t("Units"), SlopeUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::MassDensity(unit)) => {
+                            unit_combo(ui, "format-density-units", t("Units"), MassDensityUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::Time(unit)) => {
+                            unit_combo(ui, "format-time-units", t("Units"), TimeUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::Speed(unit)) => {
+                            unit_combo(ui, "format-speed-units", t("Units"), SpeedUnit::ALL, unit, |u| t(u.label()));
+                        }
+                        Some(Draft::Currency(symbol)) => {
+                            ui.horizontal(|ui| {
+                                ui.label(t("Symbol"));
+                                ui.add(TextEdit::singleline(symbol).desired_width(120.0));
+                            });
+                        }
+                        None => {}
                     }
-                    Some(Draft::Area(unit)) => {
-                        unit_combo(ui, "format-area-units", t("Units"), AreaUnit::ALL, unit, |u| t(u.label()));
+                    if let Some(q) = d.open
+                        && q != Quantity::Length
+                    {
+                        rounding_row(ui, q, &mut d.options);
                     }
-                    Some(Draft::Volume(unit)) => {
-                        unit_combo(ui, "format-volume-units", t("Units"), VolumeUnit::ALL, unit, |u| t(u.label()));
-                    }
-                    Some(Draft::Angle) => {
-                        ui.label(t("Degrees (°)"));
-                    }
-                    Some(Draft::Slope(unit)) => {
-                        unit_combo(ui, "format-slope-units", t("Units"), SlopeUnit::ALL, unit, |u| t(u.label()));
-                    }
-                    Some(Draft::MassDensity(unit)) => {
-                        unit_combo(ui, "format-density-units", t("Units"), MassDensityUnit::ALL, unit, |u| t(u.label()));
-                    }
-                    Some(Draft::Time(unit)) => {
-                        unit_combo(ui, "format-time-units", t("Units"), TimeUnit::ALL, unit, |u| t(u.label()));
-                    }
-                    Some(Draft::Speed(unit)) => {
-                        unit_combo(ui, "format-speed-units", t("Units"), SpeedUnit::ALL, unit, |u| t(u.label()));
-                    }
-                    Some(Draft::Currency(symbol)) => {
-                        ui.horizontal(|ui| {
-                            ui.label(t("Symbol"));
-                            ui.add(TextEdit::singleline(symbol).desired_width(120.0));
-                        });
-                    }
-                    None => {}
-                }
-                if let Some(q) = d.open
-                    && q != Quantity::Length
-                {
-                    rounding_row(ui, q, &mut d.options);
-                }
-                ui.add_space(6.0);
-                let mut show = d.options.show_units.unwrap_or(global_show);
-                if ui.checkbox(&mut show, t("Show units in values")).changed() {
-                    d.options.show_units = Some(show);
-                }
-                let mut plus = d.options.positive == Some(PositiveSign::Always);
-                if ui.checkbox(&mut plus, t("Show + for positive values")).changed() {
-                    d.options.positive = Some(if plus { PositiveSign::Always } else { PositiveSign::Never });
-                }
-                let mut signed = d.options.zero == Some(ZeroSign::Signed);
-                if ui.checkbox(&mut signed, t("Show ± for zero")).changed() {
-                    d.options.zero = Some(if signed { ZeroSign::Signed } else { ZeroSign::Plain });
-                }
-                ui.checkbox(&mut d.options.suffix, t("Sign after the number"));
-                ui.horizontal(|ui| {
-                    let label = ui.label(t("Text by the sign"));
-                    let mut text = d.options.text.clone().unwrap_or_default();
-                    if ui.add(TextEdit::singleline(&mut text).desired_width(180.0)).labelled_by(label.id).changed() {
-                        let text = text.trim();
-                        d.options.text = (!text.is_empty()).then(|| text.to_string());
-                    }
-                });
-                ui.checkbox(&mut d.options.suppress_trailing_zeros, t("Suppress trailing 0's"));
-                ui.checkbox(&mut d.options.suppress_zero_feet, t("Suppress 0 feet"));
-                ui.checkbox(&mut d.options.digit_grouping, t("Use digit grouping"));
-                ui.checkbox(&mut d.options.suppress_spaces, t("Suppress spaces"));
-                ui.horizontal(|ui| {
-                    ui.label(t("Unit symbol"));
-                    let mut symbol = d.options.symbol.clone().unwrap_or_default();
-                    if ui.add(TextEdit::singleline(&mut symbol).desired_width(180.0)).changed() {
-                        d.options.symbol = if symbol.trim().is_empty() { None } else { Some(symbol) };
-                    }
-                });
-                if let Some(e) = &d.said {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    let size = vec2(76.0, 0.0);
-                    cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                    ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                    let mut show = d.options.show_units.unwrap_or(global_show);
+                    if ui.checkbox(&mut show, t("Show units in values")).changed() {
+                        d.options.show_units = Some(show);
+                    }
+                    let mut plus = d.options.positive == Some(PositiveSign::Always);
+                    if ui.checkbox(&mut plus, t("Show + for positive values")).changed() {
+                        d.options.positive = Some(if plus { PositiveSign::Always } else { PositiveSign::Never });
+                    }
+                    let mut signed = d.options.zero == Some(ZeroSign::Signed);
+                    if ui.checkbox(&mut signed, t("Show ± for zero")).changed() {
+                        d.options.zero = Some(if signed { ZeroSign::Signed } else { ZeroSign::Plain });
+                    }
+                    ui.checkbox(&mut d.options.suffix, t("Sign after the number"));
+                    ui.horizontal(|ui| {
+                        let label = ui.label(t("Text by the sign"));
+                        let mut text = d.options.text.clone().unwrap_or_default();
+                        if ui.add(TextEdit::singleline(&mut text).desired_width(180.0)).labelled_by(label.id).changed() {
+                            let text = text.trim();
+                            d.options.text = (!text.is_empty()).then(|| text.to_string());
+                        }
+                    });
+                    ui.checkbox(&mut d.options.suppress_trailing_zeros, t("Suppress trailing 0's"));
+                    ui.checkbox(&mut d.options.suppress_zero_feet, t("Suppress 0 feet"));
+                    ui.checkbox(&mut d.options.digit_grouping, t("Use digit grouping"));
+                    ui.checkbox(&mut d.options.suppress_spaces, t("Suppress spaces"));
+                    ui.horizontal(|ui| {
+                        ui.label(t("Unit symbol"));
+                        let mut symbol = d.options.symbol.clone().unwrap_or_default();
+                        if ui.add(TextEdit::singleline(&mut symbol).desired_width(180.0)).changed() {
+                            d.options.symbol = if symbol.trim().is_empty() { None } else { Some(symbol) };
+                        }
+                    });
+                    if let Some(e) = &d.said {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        let size = vec2(76.0, 0.0);
+                        cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
+                        ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                    });
                 });
             });
-        });
         if ok {
             match d.params() {
                 Some(p) => {

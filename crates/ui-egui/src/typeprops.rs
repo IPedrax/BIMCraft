@@ -6,8 +6,8 @@
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, DragValue, Frame, Grid, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
-    UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, DragValue, Frame, Grid, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke,
+    TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use crate::lang::t;
@@ -20,7 +20,7 @@ pub(crate) const WIDTH: f32 = 580.0;
 /// How tall a row of the table is.
 const ROW: f32 = 31.0;
 
-/// A row's height in a short window, where the table gets the room the Studio dialog's rows would use: Revit's 26.
+/// A row's height in a short window, where the table gets the room the dialog's own rows would use.
 const ROW_SHORT: f32 = 26.0;
 
 /// How tall the table's body is, where the window has room, as Revit's is: every Type Properties dialog is one size, whatever
@@ -68,7 +68,7 @@ pub(crate) fn head(
     duplicate: bool,
 ) -> Option<Head> {
     let mut asked = None;
-    let focus = UiId::new((salt, "naming-focus"));
+    let focus = UiId::unique((salt, "naming-focus"));
     let field = (WIDTH - SIDE - 90.0).max(160.0);
     Grid::new((salt, "head")).num_columns(3).spacing(vec2(10.0, 6.0)).min_col_width(60.0).show(ui, |ui| {
         ui.label(t("Family:"));
@@ -110,10 +110,10 @@ pub(crate) fn head(
         let done = match typed {
             Some(typed) => {
                 ui.horizontal(|ui| {
-                    let id = UiId::new((salt, "naming"));
+                    let id = UiId::unique((salt, "naming"));
                     let r = ui.add(TextEdit::singleline(typed).id(id).desired_width(field - 80.0));
                     let name = t(accessible).to_string();
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.clone()));
+                    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
                     // Open, the field has the keyboard and its name selected, to type over.
                     if ui.data_mut(|d| d.remove_temp::<bool>(focus)).is_some() {
                         r.request_focus();
@@ -164,7 +164,7 @@ pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut T
         let split = (ui.available_width() * SPLIT).round() + 8.0;
         let mut table = Table {
             ui,
-            salt: UiId::new((salt, "table")),
+            salt: UiId::unique((salt, "table")),
             split,
             open: true,
             group_no: 0,
@@ -182,7 +182,7 @@ fn group_bar(ui: &mut Ui, group: &str, open: bool) -> bool {
     let short = crate::popup::short(ui.ctx());
     ui.add_space(if short { 0.0 } else { 8.0 });
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), if short { 22.0 } else { 26.0 }), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, group));
+    response.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, open, group));
     let p = ui.painter();
     let ink = if response.hovered() { pal().accent_ink } else { pal().text };
     let galley = p.layout_no_wrap(group.to_string(), semibold(13.0), ink);
@@ -330,7 +330,7 @@ impl Table<'_> {
         self.row(label, |ui, l| {
             let r = ui.checkbox(on, "");
             let now = *on;
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, now, label));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, now, label));
             r.labelled_by(l).on_hover_text(about)
         });
     }
@@ -346,7 +346,7 @@ impl Table<'_> {
             let r = ui.checkbox(on, "");
             let now = *on;
             // A checkbox without text names itself "" for screen readers: give it its row's name.
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, now, label));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, now, label));
             r.labelled_by(l)
         });
     }

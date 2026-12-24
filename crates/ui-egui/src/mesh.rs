@@ -37,7 +37,7 @@ impl BimApp {
             text.push(' ');
             text.push_str(&tf("Left out: {}.", &[&left.join(", ")]));
         }
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
     }
 }
 
@@ -94,7 +94,7 @@ impl BimApp {
         let names: Vec<&str> = v["missing_fonts"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
         if !names.is_empty() {
             let text = crate::lang::tf("Fonts the PDF doesn't hold, drawn in a stand-in: {}", &[&names.join(", ")]);
-            self.status = crate::Status { text, error: true };
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
         }
     }
 }
@@ -171,7 +171,7 @@ impl BimApp {
         }
         let (mut ok, mut close) = (false, false);
         let name = b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let r = crate::popup::Modal::new(egui::Id::new("pdf-page"), t("Import PDF"))
+        let r = crate::popup::Modal::new(egui::Id::unique("pdf-page"), t("Import PDF"))
             .icon(crate::icons::Icon::Sheet)
             .width(560.0)
             .min_height(480.0)
@@ -219,7 +219,7 @@ fn page_card(ui: &mut egui::Ui, n: u64, [w, h]: [f64; 2], thumb: Option<&egui::T
     let side = THUMB as f32;
     let (rect, r) = ui.allocate_exact_size(egui::vec2(side + 16.0, side + 52.0), egui::Sense::click());
     let text = tf("Page {}  ({} × {} mm)", &[&n.to_string(), &w.to_string(), &h.to_string()]);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, picked, &text));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &text));
     let p = ui.painter();
     let pal = crate::style::pal();
     if picked || r.hovered() {

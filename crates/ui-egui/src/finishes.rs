@@ -138,8 +138,9 @@ impl BimApp {
         let Some(ids) = self.deleting_rooms.clone() else { return };
         let mut keep = None;
         let mut cancel = false;
-        let r =
-            Modal::new(UiId::new("delete-rooms"), t(msg!("Delete Rooms"))).icon(crate::icons::Icon::Delete).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("delete-rooms"), t(msg!("Delete Rooms"))).icon(crate::icons::Icon::Delete).width(460.0).show(
+            ctx,
+            |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t(msg!(
                     "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
@@ -156,7 +157,8 @@ impl BimApp {
                         cancel = ui.button(t("Cancel")).clicked();
                     });
                 });
-            });
+            },
+        );
         if keep.is_some() || cancel || r.should_close() {
             self.deleting_rooms = None;
         }
@@ -169,6 +171,6 @@ impl BimApp {
 /// A button that reads `text` and is named `name` for a screen reader and a test: two rows' buttons read alike.
 fn named(ui: &mut Ui, text: &str, name: &str, enabled: bool) -> egui::Response {
     let r = ui.add_enabled(enabled, egui::Button::new(text));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
     r
 }

@@ -95,7 +95,7 @@ impl BimApp {
         let saved = self.session.path.is_some();
         let Some(b) = self.cloud_box.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("point-cloud"), t("Point Cloud")).icon(crate::icons::Icon::PointCloud).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud"), t("Point Cloud")).icon(crate::icons::Icon::PointCloud).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let what = match b.paths.as_slice() {
@@ -174,7 +174,7 @@ impl BimApp {
     pub(crate) fn index_delete_box(&mut self, ctx: &Context) {
         let Some(cloud) = self.index_delete.clone() else { return };
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new("point-cloud-index-delete"), t("Delete Index")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-delete"), t("Delete Index")).icon(crate::icons::Icon::PointCloud).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(tf(
@@ -312,7 +312,7 @@ impl BimApp {
                 // Said in the box it came from, or on the status bar.
                 match self.cloud_box.as_mut() {
                     Some(b) => b.error = Some(e),
-                    None => self.status = crate::Status { text: e, error: true },
+                    None => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
                 }
             }
         }
@@ -347,7 +347,7 @@ impl BimApp {
             Ok(_) => self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() }),
             Err(e) => {
                 self.index_queue.clear();
-                self.status = crate::Status { text: e.to_string(), error: true };
+                self.status = crate::Status { text: e.to_string(), error: true, folders: Vec::new() };
             }
         }
     }
@@ -373,7 +373,7 @@ impl BimApp {
     pub(crate) fn index_offer_box(&mut self, ctx: &Context) {
         let Some(offer) = &self.index_offer else { return };
         let (mut chose, mut leave) = (None, false);
-        let r = Modal::new(UiId::new("point-cloud-index-offer"), t("Point Cloud Index")).width(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-offer"), t("Point Cloud Index")).icon(crate::icons::Icon::PointCloud).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let (names, size, owner) = (offer.clouds.join(", "), size_text(offer.bytes), &offer.owner);
                 ui.add_space(6.0);
@@ -453,31 +453,35 @@ impl BimApp {
         let cancelled = job.progress.cancelled();
         let seconds = job.since.elapsed().as_secs();
         let mut cancel = false;
-        Modal::new(UiId::new("point-cloud-reading"), t("Point Cloud")).width(520.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(&job.title).strong());
-                ui.add_space(6.0);
-                let words = if cancelled {
-                    t("Cancelling…").to_string()
-                } else {
-                    t(if stage.is_empty() { msg!("Starting") } else { stage }).to_string()
-                };
-                ui.label(RichText::new(format!("{words} · {seconds} s")).color(pal().muted));
-                ui.add_space(4.0);
-                let bar = match done {
-                    Some(f) => ProgressBar::new(f).show_percentage(),
-                    None => ProgressBar::new(0.0).animate(true),
-                };
-                ui.add(bar.desired_width(480.0));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    if ui.add_enabled(!cancelled, Button::new(t("Cancel"))).clicked() {
-                        cancel = true;
-                    }
+        Modal::new(UiId::unique("point-cloud-reading"), t("Point Cloud"))
+            .icon(crate::icons::Icon::PointCloud)
+            .width(520.0)
+            .closable(false)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(&job.title).strong());
+                    ui.add_space(6.0);
+                    let words = if cancelled {
+                        t("Cancelling…").to_string()
+                    } else {
+                        t(if stage.is_empty() { msg!("Starting") } else { stage }).to_string()
+                    };
+                    ui.label(RichText::new(format!("{words} · {seconds} s")).color(pal().muted));
+                    ui.add_space(4.0);
+                    let bar = match done {
+                        Some(f) => ProgressBar::new(f).show_percentage(),
+                        None => ProgressBar::new(0.0).animate(true),
+                    };
+                    ui.add(bar.desired_width(480.0));
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        if ui.add_enabled(!cancelled, Button::new(t("Cancel"))).clicked() {
+                            cancel = true;
+                        }
+                    });
                 });
             });
-        });
         if cancel {
             job.progress.cancel();
         }
@@ -545,7 +549,7 @@ pub(crate) fn scan_colour_rows(
     if now.by == ScanBy::Elevation {
         for (label, value) in [(msg!("Low"), &mut now.low), (msg!("High"), &mut now.high)] {
             let l = ui.label(t(label));
-            let id = ui.id().with((salt, label));
+            let id = ui.scope_id().with((salt, label));
             let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.map_or_else(String::new, |v| units.length(v)));
             let r = ui
                 .add_enabled(enabled, TextEdit::singleline(&mut text).hint_text(t("the scan's own")).desired_width(140.0))

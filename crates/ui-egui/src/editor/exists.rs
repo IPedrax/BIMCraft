@@ -260,7 +260,7 @@ impl BimApp {
             (ed.source, ed.replay) = (None, None);
         }
         let prepared = ed.command(&base).and_then(|legacy| {
-            let family = ed.family()?;
+            let family = ed.stored()?;
             let definition = serde_json::to_value(&family).map_err(|e| e.to_string())?;
             Ok((legacy, family, definition))
         });
@@ -275,7 +275,7 @@ impl BimApp {
         // Renamed in the document, it renames the project's family: nothing of that name is overwritten.
         let renamed = ed.original.as_deref().is_some_and(|was| was != name);
         // The family as the document would open it from the project: the same draft, so loading it changes nothing.
-        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).family().ok()).is_some_and(|f| f == family);
+        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == family);
         let mut loading = if renamed {
             let questions = self.shared_conflicts(&legacy, true).into_iter().map(Question::SharedNested).collect();
             Loading {
@@ -313,7 +313,7 @@ impl BimApp {
         let name = match named {
             Ok(r) => r["name"].as_str().unwrap_or_default().to_string(),
             Err(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 return;
             }
         };
@@ -379,6 +379,58 @@ impl BimApp {
         }
     }
 
+    /// Several projects open: Load into Project asks which project takes the family, then loads it there. Cancel, the
+    /// corner's × or Escape leave the family open and load nothing.
+    pub(crate) fn family_load_pick_window(&mut self, ctx: &Context) {
+        let Some(pick) = self.pending_family_load.take() else { return };
+        let Some(ed) = self.family_of(pick.doc) else { return };
+        let family = ed.title().to_string();
+        let projects = self.open_project_list();
+        let mut chosen: Option<u64> = None;
+        let mut cancel = false;
+        let r = Modal::new(UiId::unique("family-load-project"), t("Load into Project"))
+            .icon(crate::icons::Icon::LoadIntoProject)
+            .width(440.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(tf("Load {} into which project?", &[&family]));
+                    ui.add_space(10.0);
+                    for (uid, _, label, _active) in &projects {
+                        let size = vec2(ui.available_width(), 30.0);
+                        if ui.add_sized(size, egui::Button::new(RichText::new(label.clone()).strong())).clicked() {
+                            chosen = Some(*uid);
+                        }
+                        ui.add_space(4.0);
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            });
+        if let Some(uid) = chosen {
+            let family_sheet = self.sheet;
+            if uid != self.project {
+                self.switch_project_uid(uid);
+            }
+            if active_family_sheet(&family_sheet) && self.doc(pick.doc).is_some() {
+                if !self.views.contains(&family_sheet) {
+                    self.views.push(family_sheet);
+                }
+                self.open_sheet(family_sheet);
+            }
+            let Some(mut ed) = self.take_family_of(pick.doc) else { return };
+            self.load_draft(
+                &mut ed,
+                After::Document { doc: pick.doc, close: pick.close, place: pick.place, apply_placement: pick.apply_placement },
+            );
+            self.put_family_of(pick.doc, ed);
+        } else if !cancel && !r.should_close() {
+            self.pending_family_load = Some(pick);
+        }
+    }
+
     /// The question a waiting load asks, as Revit's dialogs ask it; answered, the next, and once none is left the load.
     /// Cancel, the corner's × or Escape drop the load: the project keeps what it has, and the document stays open.
     pub(crate) fn family_load_dialog(&mut self, ctx: &Context) {
@@ -431,24 +483,25 @@ impl BimApp {
             }
         };
         let (mut chosen, mut cancel) = (None, false);
-        let r = Modal::new(UiId::new("family-already-exists"), title).icon(crate::icons::Icon::FamilyEditor).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(text.as_str());
-                ui.add_space(10.0);
-                for (i, label) in choices.iter().enumerate() {
-                    let size = vec2(ui.available_width(), 32.0);
-                    if ui.add_sized(size, egui::Button::new(RichText::new(t(label)).strong())).clicked() {
-                        chosen = Some(i);
+        let r =
+            Modal::new(UiId::unique("family-already-exists"), title).icon(crate::icons::Icon::FamilyEditor).width(520.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(text.as_str());
+                    ui.add_space(10.0);
+                    for (i, label) in choices.iter().enumerate() {
+                        let size = vec2(ui.available_width(), 32.0);
+                        if ui.add_sized(size, egui::Button::new(RichText::new(t(label)).strong())).clicked() {
+                            chosen = Some(i);
+                        }
+                        ui.add_space(4.0);
                     }
-                    ui.add_space(4.0);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
             });
-        });
         if cancel || (chosen.is_none() && r.should_close()) {
             return;
         }
@@ -518,8 +571,11 @@ impl BimApp {
 
     /// A load whose family document was closed before it finished: said in the status bar, nothing loaded anywhere.
     pub(super) fn document_closed(&mut self) {
-        self.status =
-            Status { text: t("The family document was closed before the load finished: nothing was loaded.").to_string(), error: true };
+        self.status = Status {
+            text: t("The family document was closed before the load finished: nothing was loaded.").to_string(),
+            error: true,
+            folders: Vec::new(),
+        };
     }
 }
 
@@ -533,3 +589,7 @@ const KEEP_HOST: &str = msg!("Use this family's version");
 const TAKE_FAMILY: &str = msg!("Overwrite it with the version in this family");
 const INVALID: &str = msg!("Invalid Dimensions");
 const DELETE_DIMENSIONS: &str = msg!("Delete Dimension(s)");
+
+fn active_family_sheet(sheet: &crate::Sheet) -> bool {
+    matches!(sheet, crate::Sheet::Family(..))
+}

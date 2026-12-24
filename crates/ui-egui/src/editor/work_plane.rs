@@ -204,7 +204,7 @@ impl FamilyEditor {
         let pickable = self.views.shown.is_some();
         let (mut ok, mut cancel, mut show) = (false, false, false);
         let title = if matches!(d.target, Target::Form(_)) { t("Edit Work Plane") } else { t("Work Plane") };
-        let r = Modal::new(UiId::new("family-work-plane"), title).icon(crate::icons::Icon::WorkPlane).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-work-plane"), title).icon(crate::icons::Icon::WorkPlane).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 crate::style::section(ui, t("Current Work Plane"));
                 ui.horizontal(|ui| {
@@ -289,32 +289,33 @@ impl FamilyEditor {
             _ => self.plane_label(g.plane),
         };
         let (mut open, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-go-to-view"), t("Go To View")).icon(crate::icons::Icon::Plan).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                // No view sees it flat (a sweep's profile on a path askew to them all): {3D} alone, which sketches on any.
-                if g.views == [None] {
-                    ui.label(tf("No view shows {} flat: open {3D}, which sketches on any plane.", &[&name]));
-                } else {
-                    ui.label(tf("{} isn't parallel to this view. Open a view that shows it flat:", &[&name]));
-                }
-                ui.add_space(6.0);
-                for (k, which) in g.views.iter().enumerate() {
-                    let r = ui.selectable_label(g.chosen == k, super::views::view_title(*which));
-                    if r.clicked() {
-                        g.chosen = k;
+        let r =
+            Modal::new(UiId::unique("family-go-to-view"), t("Go To View")).icon(crate::icons::Icon::Plan).width(420.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    // No view sees it flat (a sweep's profile on a path askew to them all): {3D} alone, which sketches on any.
+                    if g.views == [None] {
+                        ui.label(tf("No view shows {} flat: open {3D}, which sketches on any plane.", &[&name]));
+                    } else {
+                        ui.label(tf("{} isn't parallel to this view. Open a view that shows it flat:", &[&name]));
                     }
-                    if r.double_clicked() {
-                        open = true;
+                    ui.add_space(6.0);
+                    for (k, which) in g.views.iter().enumerate() {
+                        let r = ui.selectable_label(g.chosen == k, super::views::view_title(*which));
+                        if r.clicked() {
+                            g.chosen = k;
+                        }
+                        if r.double_clicked() {
+                            open = true;
+                        }
                     }
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    open = ui.button(t("Open View")).clicked() || open;
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        open = ui.button(t("Open View")).clicked() || open;
+                    });
                 });
             });
-        });
         if open {
             self.views.go_to = None;
             if let Some(which) = g.views.get(g.chosen).copied() {

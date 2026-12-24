@@ -388,8 +388,9 @@ impl BimApp {
         let has_selection = !self.selection.is_empty();
         let (mut calculate, mut export, mut make, mut close) = (false, false, false, false);
         let mut takeoff = false;
-        let r =
-            Modal::new(UiId::new("steel"), t("Quantities")).icon(crate::icons::Icon::Beam).width(780.0).min_height(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("steel"), t("Quantities")).icon(crate::icons::Icon::Beam).width(780.0).min_height(420.0).show(
+            ctx,
+            |ui| {
                 popup::body(ui, |ui| {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
@@ -488,7 +489,8 @@ impl BimApp {
                         });
                     });
                 });
-            });
+            },
+        );
         let mut keep = !(close || r.should_close());
         if takeoff {
             // Its own dialog, next frame, once this one has closed: two modals at once is one too many.
@@ -514,7 +516,8 @@ impl BimApp {
                         let mut p = p;
                         p["path"] = json!(path.to_string_lossy());
                         if app.run(cmd, p).is_some() {
-                            app.status = Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false };
+                            app.status =
+                                Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false, folders: Vec::new() };
                         }
                     });
                 }
@@ -531,7 +534,7 @@ impl BimApp {
                     if let Some(id) = made.first().and_then(|m| m["id"].as_u64()) {
                         self.open_sheet(Sheet::Table(id));
                     }
-                    self.status = Status { text: t("Made the Materials Summary.").into(), error: false };
+                    self.status = Status { text: t("Made the Materials Summary.").into(), error: false, folders: Vec::new() };
                     keep = false;
                 }
                 Err(e) => d.error = e,
@@ -554,7 +557,8 @@ impl BimApp {
                     if let Some(id) = made.first().and_then(|m| m["id"].as_u64()) {
                         self.open_sheet(Sheet::Table(id));
                     }
-                    self.status = Status { text: t("Made the Steel List and the Steel Summary.").into(), error: false };
+                    self.status =
+                        Status { text: t("Made the Steel List and the Steel Summary.").into(), error: false, folders: Vec::new() };
                     keep = false;
                 }
                 Err(e) => d.error = e,

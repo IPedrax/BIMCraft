@@ -109,7 +109,7 @@ impl BimApp {
                 }
             }
         }
-        let r = Modal::new(UiId::new("favorites"), t("Favorites")).icon(crate::icons::Icon::Favorite).width(540.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("favorites"), t("Favorites")).icon(crate::icons::Icon::Favorite).width(540.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Kept for every project: add one to this project with a click.")).color(pal().muted));
                 ui.add_space(6.0);
@@ -201,7 +201,7 @@ impl BimApp {
                 }
             }
             if self.run("favorite", p).is_some() && action == "load" {
-                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false };
+                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false, folders: Vec::new() };
             }
             d = FavoritesDialog { tab: d.tab, kept: read(self.favorites_path.as_ref()), swatches: HashMap::new() };
         }

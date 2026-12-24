@@ -326,12 +326,14 @@ fn main_column(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials:
         // The field has the magnifier inside it, and the count of parameters is at the row's right end.
         let r = ui.add_sized(
             [256.0, 32.0],
-            TextEdit::singleline(&mut ed.types_dialog.search)
-                .hint_text(t("Search…"))
-                .margin(egui::Margin { left: 28, right: 8, top: 0, bottom: 0 })
-                .vertical_align(Align::Center),
+            TextEdit::singleline(&mut ed.types_dialog.search).hint_text(t("Search…")).margin(egui::Margin {
+                left: 28,
+                right: 8,
+                top: 0,
+                bottom: 0,
+            }),
         );
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Search parameters")));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search parameters")));
         let at = Rect::from_center_size(pos2(r.rect.left() + 15.0, r.rect.center().y), vec2(14.0, 14.0));
         crate::icons::paint(ui.painter(), Icon::Search, at, pal().muted);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -431,7 +433,7 @@ impl Glyph {
 /// toolbars have them: no fill, a hairline, a tint under the pointer, the glyph muted.
 fn icon_square(ui: &mut Ui, label: &str, tip: &str, enabled: bool, glyph: Glyph) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(30.0, 30.0), if enabled { Sense::click() } else { Sense::hover() });
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     let (fill, ink) = match (enabled, r.hovered()) {
         (false, _) => (egui::Color32::TRANSPARENT, pal().muted.gamma_multiply(0.55)),
         (true, true) => (pal().select_fill, pal().text),
@@ -469,7 +471,7 @@ fn with_icon(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> egui::Respo
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, pal().text);
     let size = vec2(galley.size().x + 15.0 + 7.0 + 2.0 * 11.0, 32.0);
     let (rect, r) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     let (fill, stroke, ink) = match (enabled, r.hovered()) {
         (false, _) => (egui::Color32::TRANSPARENT, Stroke::new(1.0, pal().border.gamma_multiply(0.5)), pal().muted.gamma_multiply(0.6)),
         (true, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().text),
@@ -486,7 +488,7 @@ fn with_icon(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> egui::Respo
 fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format) {
     // In a box with a hairline round it and rounded corners, as the Studio dialogs hold their table.
     let right = ui.max_rect().right();
-    ui.data_mut(|d| d.insert_temp(UiId::new("family-types-table-right"), right));
+    ui.data_mut(|d| d.insert_temp(UiId::unique("family-types-table-right"), right));
     egui::Frame::new().stroke(Stroke::new(1.0, pal().border)).corner_radius(5).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         table_inside(ed, ui, materials, f);
@@ -610,7 +612,7 @@ fn row(
     if selected {
         let r = name_cell.rect;
         let left = r.left() - NAME_INDENT - CELL_PAD;
-        let right = ui.data(|d| d.get_temp::<f32>(UiId::new("family-types-table-right"))).unwrap_or(left + 600.0) - 1.0;
+        let right = ui.data(|d| d.get_temp::<f32>(UiId::unique("family-types-table-right"))).unwrap_or(left + 600.0) - 1.0;
         let width = right - left;
         let tall = ui.spacing().interact_size.y + 11.0;
         let band = Rect::from_min_size(pos2(left, r.center().y - tall / 2.0), vec2(width, tall));
@@ -621,7 +623,7 @@ fn row(
     let clicked = name_cell.clicked();
     if more {
         let left = name_cell.rect.left() - NAME_INDENT - CELL_PAD;
-        let right = ui.data(|d| d.get_temp::<f32>(UiId::new("family-types-table-right"))).unwrap_or(left + 600.0) - 1.0;
+        let right = ui.data(|d| d.get_temp::<f32>(UiId::unique("family-types-table-right"))).unwrap_or(left + 600.0) - 1.0;
         let y = name_cell.rect.center().y + (ui.spacing().interact_size.y + 11.0) / 2.0;
         ui.painter().hline(left..=right, y, Stroke::new(1.0, crate::popup::soft_line()));
     }
@@ -632,7 +634,7 @@ fn row(
         Holds::FamilyType => {
             let mut none = t("(none)").to_string();
             let r = ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut none)));
-            r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, value_label.as_str()));
+            r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, value_label.as_str()));
         }
         kind => {
             // A type parameter's value is the type's own, else the family's; an instance's, a reporting one's (no type sets
@@ -646,7 +648,7 @@ fn row(
                     let mut on = text == "1";
                     cell(ui, VALUE_W, |ui| {
                         let r = ui.checkbox(&mut on, "");
-                        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, value_label.as_str()));
+                        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, value_label.as_str()));
                     });
                     text = (if on { "1" } else { "0" }).into();
                 }
@@ -675,7 +677,7 @@ fn row(
     let formula_label = format!("{} {name}", t("Parameter Formula"));
     if p.kind.text() || p.original.reporting {
         let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
-        r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, formula_label.as_str()));
+        r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
         field(ui, formula_label, &mut p.formula, FORMULA_W);
     }
@@ -689,7 +691,7 @@ fn row(
     cell(ui, LOCK_W, |ui| {
         let r = ui.add_enabled(can, egui::Checkbox::without_text(&mut on));
         let r = if can { r.on_hover_text(t(LOCK_TIP)) } else { r.on_disabled_hover_text(t(LOCK_NONE)) };
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, can, on, lock_label.as_str()));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, can, on, lock_label.as_str()));
     });
     if on != was {
         let length = match values.get(&name) {
@@ -710,7 +712,7 @@ fn row(
 /// A group's row: a band across the table, its chevron on the left and its name in semibold, folding the rows under it.
 fn group_row(ui: &mut Ui, group: &str, open: bool) -> bool {
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, group));
+    response.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, open, group));
     let p = ui.painter();
     p.rect_filled(r, 0.0, if response.hovered() { pal().hover_fill } else { pal().panel });
     p.hline(r.x_range(), r.top(), Stroke::new(1.0, crate::popup::soft_line()));
@@ -818,7 +820,7 @@ pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
 fn naming(ctx: &Context, ed: &mut FamilyEditor) {
     let Some(mut n) = ed.types_dialog.naming.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let r = Modal::new(UiId::new("family-type-name"), t("Name")).icon(crate::icons::Icon::FamilyTypes).width(360.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::unique("family-type-name"), t("Name")).icon(crate::icons::Icon::FamilyTypes).width(360.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Name:"));
@@ -886,134 +888,138 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
         e.read = Some((e.file.clone(), read_parameters(e.file.trim())));
     }
     let title = t("Parameter Properties");
-    let r = Modal::new(UiId::new("family-parameter-properties"), title).icon(crate::icons::Icon::Parameters).width(520.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut e.is_shared, false, t("Family parameter"));
-                ui.radio_value(&mut e.is_shared, true, t("Shared parameter"));
-            });
-            if e.is_shared {
-                // The project's loaded dictionaries by name, or any other file by its path.
-                let loaded: Vec<(&String, &String)> = base.dictionaries.iter().map(|(n, r)| (n, &r.path)).collect();
-                if !loaded.is_empty() {
+    let r =
+        Modal::new(UiId::unique("family-parameter-properties"), title).icon(crate::icons::Icon::Parameters).width(520.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut e.is_shared, false, t("Family parameter"));
+                    ui.radio_value(&mut e.is_shared, true, t("Shared parameter"));
+                });
+                if e.is_shared {
+                    // The project's loaded dictionaries by name, or any other file by its path.
+                    let loaded: Vec<(&String, &String)> = base.dictionaries.iter().map(|(n, r)| (n, &r.path)).collect();
+                    if !loaded.is_empty() {
+                        ui.horizontal(|ui| {
+                            let l = ui.label(t("Dictionary:"));
+                            let now =
+                                loaded.iter().find(|(_, p)| **p == e.file).map_or_else(|| t("(none)").to_string(), |(n, _)| (*n).clone());
+                            let c =
+                                ComboBox::from_id_salt("family-parameter-dictionary").selected_text(now).width(300.0).show_ui(ui, |ui| {
+                                    for (name, path) in &loaded {
+                                        if ui.selectable_label(e.file == **path, name.as_str()).clicked() {
+                                            e.file = (*path).clone();
+                                        }
+                                    }
+                                });
+                            c.response.labelled_by(l.id);
+                        });
+                    }
                     ui.horizontal(|ui| {
-                        let l = ui.label(t("Dictionary:"));
-                        let now = loaded.iter().find(|(_, p)| **p == e.file).map_or_else(|| t("(none)").to_string(), |(n, _)| (*n).clone());
-                        let c = ComboBox::from_id_salt("family-parameter-dictionary").selected_text(now).width(300.0).show_ui(ui, |ui| {
-                            for (name, path) in &loaded {
-                                if ui.selectable_label(e.file == **path, name.as_str()).clicked() {
-                                    e.file = (*path).clone();
+                        let l = ui.label(t("Path"));
+                        ui.add_sized([300.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut e.file)).labelled_by(l.id);
+                    });
+                    match &e.read {
+                        Some((_, Ok(list))) => {
+                            let names: Vec<String> = list.iter().map(|(_, n, ..)| n.clone()).collect();
+                            let now = list.iter().find(|(g, ..)| Some(*g) == e.shared).map(|(_, n, ..)| n.clone()).unwrap_or_default();
+                            ui.horizontal(|ui| {
+                                ui.label(t("Parameter:"));
+                                if let Some(n) = pick(ui, t("Shared parameter").to_string(), &now, &names)
+                                    && let Some((g, name, kind, of, instance)) = list.iter().find(|(_, x, ..)| *x == n)
+                                {
+                                    (e.shared, e.name, e.kind, e.of) = (Some(*g), name.clone(), *kind, *of);
+                                    if let Some(instance) = instance {
+                                        e.instance = *instance;
+                                    }
+                                }
+                            });
+                        }
+                        Some((_, Err(why))) => {
+                            ui.label(RichText::new(why).color(pal().error));
+                        }
+                        None => {}
+                    }
+                }
+                // A shared parameter's name and kind are the file's.
+                let own = !e.is_shared;
+                Grid::new("family-parameter-properties-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                    let l = ui.label(t("Name:"));
+                    ui.add_enabled_ui(own, |ui| {
+                        ui.add_sized([260.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut e.name)).labelled_by(l.id);
+                    });
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut e.instance, false, t("Type"));
+                        ui.radio_value(&mut e.instance, true, t("Instance"));
+                        let can_report = matches!(e.kind, Holds::Length | Holds::Angle);
+                        ui.add_enabled(can_report, egui::Checkbox::new(&mut e.reporting, t("Reporting Parameter")))
+                            .on_hover_text(t("Reads a dimension and never drives one: a length or an angle"));
+                        e.reporting &= can_report;
+                    });
+                    ui.end_row();
+                    let l = ui.label(t("Type of Parameter:"));
+                    ui.add_enabled_ui(own, |ui| {
+                        let was = e.kind;
+                        let c = ComboBox::from_id_salt("family-parameter-kind").selected_text(t(kind_name(e.kind))).width(180.0).show_ui(
+                            ui,
+                            |ui| {
+                                for k in KINDS {
+                                    ui.selectable_value(&mut e.kind, k, t(kind_name(k)));
+                                }
+                            },
+                        );
+                        c.response.labelled_by(l.id);
+                        // The group follows the kind while it is the kind's own.
+                        if e.kind != was && e.group == kind_group(was) {
+                            e.group = kind_group(e.kind);
+                        }
+                    });
+                    ui.end_row();
+                    if e.kind == Holds::FamilyType {
+                        let l = ui.label(t("Category:"));
+                        let shown = e.of.map_or_else(|| t("(none)").to_string(), category_label);
+                        let c = ComboBox::from_id_salt("family-parameter-of").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                            for c in CATEGORIES {
+                                if ui.selectable_label(e.of == Some(c), category_label(c)).clicked() {
+                                    e.of = Some(c);
                                 }
                             }
                         });
                         c.response.labelled_by(l.id);
-                    });
-                }
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Path"));
-                    ui.add_sized([300.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut e.file)).labelled_by(l.id);
-                });
-                match &e.read {
-                    Some((_, Ok(list))) => {
-                        let names: Vec<String> = list.iter().map(|(_, n, ..)| n.clone()).collect();
-                        let now = list.iter().find(|(g, ..)| Some(*g) == e.shared).map(|(_, n, ..)| n.clone()).unwrap_or_default();
-                        ui.horizontal(|ui| {
-                            ui.label(t("Parameter:"));
-                            if let Some(n) = pick(ui, t("Shared parameter").to_string(), &now, &names)
-                                && let Some((g, name, kind, of, instance)) = list.iter().find(|(_, x, ..)| *x == n)
-                            {
-                                (e.shared, e.name, e.kind, e.of) = (Some(*g), name.clone(), *kind, *of);
-                                if let Some(instance) = instance {
-                                    e.instance = *instance;
-                                }
+                        ui.end_row();
+                    }
+                    let l = ui.label(t("Group parameter under:"));
+                    // Revit's groups, then the headings of the family's own.
+                    let own: Vec<Under> = headings(&ed.params).into_iter().filter(|g| matches!(g, Under::Own(_))).collect();
+                    let c =
+                        ComboBox::from_id_salt("family-parameter-group").selected_text(t(e.group.label())).width(180.0).show_ui(ui, |ui| {
+                            for g in Group::ALL.into_iter().map(Under::Group).chain(own) {
+                                let label = t(g.label()).to_string();
+                                ui.selectable_value(&mut e.group, g, label);
                             }
                         });
-                    }
-                    Some((_, Err(why))) => {
-                        ui.label(RichText::new(why).color(pal().error));
-                    }
-                    None => {}
-                }
-            }
-            // A shared parameter's name and kind are the file's.
-            let own = !e.is_shared;
-            Grid::new("family-parameter-properties-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                let l = ui.label(t("Name:"));
-                ui.add_enabled_ui(own, |ui| {
-                    ui.add_sized([260.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut e.name)).labelled_by(l.id);
-                });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut e.instance, false, t("Type"));
-                    ui.radio_value(&mut e.instance, true, t("Instance"));
-                    let can_report = matches!(e.kind, Holds::Length | Holds::Angle);
-                    ui.add_enabled(can_report, egui::Checkbox::new(&mut e.reporting, t("Reporting Parameter")))
-                        .on_hover_text(t("Reads a dimension and never drives one: a length or an angle"));
-                    e.reporting &= can_report;
-                });
-                ui.end_row();
-                let l = ui.label(t("Type of Parameter:"));
-                ui.add_enabled_ui(own, |ui| {
-                    let was = e.kind;
-                    let c = ComboBox::from_id_salt("family-parameter-kind").selected_text(t(kind_name(e.kind))).width(180.0).show_ui(
-                        ui,
-                        |ui| {
-                            for k in KINDS {
-                                ui.selectable_value(&mut e.kind, k, t(kind_name(k)));
-                            }
-                        },
-                    );
-                    c.response.labelled_by(l.id);
-                    // The group follows the kind while it is the kind's own.
-                    if e.kind != was && e.group == kind_group(was) {
-                        e.group = kind_group(e.kind);
-                    }
-                });
-                ui.end_row();
-                if e.kind == Holds::FamilyType {
-                    let l = ui.label(t("Category:"));
-                    let shown = e.of.map_or_else(|| t("(none)").to_string(), category_label);
-                    let c = ComboBox::from_id_salt("family-parameter-of").selected_text(shown).width(180.0).show_ui(ui, |ui| {
-                        for c in CATEGORIES {
-                            if ui.selectable_label(e.of == Some(c), category_label(c)).clicked() {
-                                e.of = Some(c);
-                            }
-                        }
-                    });
                     c.response.labelled_by(l.id);
                     ui.end_row();
-                }
-                let l = ui.label(t("Group parameter under:"));
-                // Revit's groups, then the headings of the family's own.
-                let own: Vec<Under> = headings(&ed.params).into_iter().filter(|g| matches!(g, Under::Own(_))).collect();
-                let c = ComboBox::from_id_salt("family-parameter-group").selected_text(t(e.group.label())).width(180.0).show_ui(ui, |ui| {
-                    for g in Group::ALL.into_iter().map(Under::Group).chain(own) {
-                        let label = t(g.label()).to_string();
-                        ui.selectable_value(&mut e.group, g, label);
+                    let l = ui.label(t("Or a heading of its own:"));
+                    let r = ui.add(egui::TextEdit::singleline(&mut e.own).desired_width(180.0));
+                    r.labelled_by(l.id);
+                    if let Some(u) = Under::read(&e.own) {
+                        e.group = u;
                     }
+                    ui.end_row();
                 });
-                c.response.labelled_by(l.id);
-                ui.end_row();
-                let l = ui.label(t("Or a heading of its own:"));
-                let r = ui.add(egui::TextEdit::singleline(&mut e.own).desired_width(180.0));
-                r.labelled_by(l.id);
-                if let Some(u) = Under::read(&e.own) {
-                    e.group = u;
+                if let Some(why) = &e.error {
+                    ui.label(RichText::new(why).color(pal().error));
                 }
-                ui.end_row();
             });
-            if let Some(why) = &e.error {
-                ui.label(RichText::new(why).color(pal().error));
-            }
-        });
-        crate::popup::footer(ui, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                cancel = ui.button(t("Cancel")).clicked();
-                ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                });
             });
         });
-    });
     if cancel || r.should_close() {
         return;
     }

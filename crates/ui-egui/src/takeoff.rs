@@ -47,57 +47,60 @@ impl BimApp {
         let Some(mut d) = self.new_takeoff.take() else { return };
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("new-takeoff"), t("New Material Takeoff")).width(420.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(t("Categories:"));
-                for (i, cat) in CATEGORIES.iter().enumerate() {
-                    ui.checkbox(&mut d.categories[i], lang::category(cat, true));
-                }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(t("Group by:"));
-                    for by in [By::Material, By::Layer, By::Type] {
-                        if ui.selectable_label(d.by == by, t(by_label(by))).clicked() {
-                            d.by = by;
-                        }
+        let r = Modal::new(UiId::unique("new-takeoff"), t("New Material Takeoff")).icon(crate::icons::Icon::Schedule).width(420.0).show(
+            ctx,
+            |ui| {
+                popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(t("Categories:"));
+                    for (i, cat) in CATEGORIES.iter().enumerate() {
+                        ui.checkbox(&mut d.categories[i], lang::category(cat, true));
                     }
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Waste:"));
-                    ui.add(DragValue::new(&mut d.waste).range(0.0..=MAX_WASTE).speed(0.5).suffix(" %")).labelled_by(l.id);
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Level:"));
-                    let picked = d
-                        .level
-                        .and_then(|id| levels.iter().find(|(level, _)| *level == id))
-                        .map_or_else(|| t("Whole project"), |(_, name)| name.as_str());
-                    let c = ComboBox::from_id_salt("takeoff-level").selected_text(picked).width(220.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(d.level.is_none(), t("Whole project")).clicked() {
-                            d.level = None;
-                        }
-                        for (id, name) in &levels {
-                            if ui.selectable_label(d.level == Some(*id), name).clicked() {
-                                d.level = Some(*id);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label(t("Group by:"));
+                        for by in [By::Material, By::Layer, By::Type] {
+                            if ui.selectable_label(d.by == by, t(by_label(by))).clicked() {
+                                d.by = by;
                             }
                         }
                     });
-                    c.response.labelled_by(l.id);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Waste:"));
+                        ui.add(DragValue::new(&mut d.waste).range(0.0..=MAX_WASTE).speed(0.5).suffix(" %")).labelled_by(l.id);
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Level:"));
+                        let picked = d
+                            .level
+                            .and_then(|id| levels.iter().find(|(level, _)| *level == id))
+                            .map_or_else(|| t("Whole project"), |(_, name)| name.as_str());
+                        let c = ComboBox::from_id_salt("takeoff-level").selected_text(picked).width(220.0).show_ui(ui, |ui| {
+                            if ui.selectable_label(d.level.is_none(), t("Whole project")).clicked() {
+                                d.level = None;
+                            }
+                            for (id, name) in &levels {
+                                if ui.selectable_label(d.level == Some(*id), name).clicked() {
+                                    d.level = Some(*id);
+                                }
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                    });
+                    ui.add_space(6.0);
+                    let l = ui.label(t("Name:"));
+                    ui.add(TextEdit::singleline(&mut d.name).desired_width(340.0)).labelled_by(l.id);
                 });
-                ui.add_space(6.0);
-                let l = ui.label(t("Name:"));
-                ui.add(TextEdit::singleline(&mut d.name).desired_width(340.0)).labelled_by(l.id);
-            });
-            popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.ready(), Button::new(t("OK"))).clicked();
+                popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(d.ready(), Button::new(t("OK"))).clicked();
+                    });
                 });
-            });
-        });
+            },
+        );
         if ok {
             let categories: Vec<&str> = CATEGORIES.iter().zip(&d.categories).filter(|(_, on)| **on).map(|(c, _)| *c).collect();
             let mut p = json!({"name": d.name.trim(), "categories": categories, "by": d.by.name(), "waste": d.waste});

@@ -59,8 +59,35 @@ impl Default for State {
     }
 }
 
+/// The parts of an autosave state that belong to the window rather than to one project: one background worker shared by
+/// whichever project is in front, the folder its recovery copies live in and the interval between them.
+pub(crate) struct Shared {
+    worker: Option<Worker>,
+    root: PathBuf,
+    interval_minutes: u32,
+}
+
 impl State {
-    fn protected(&self, path: &Path) -> bool {
+    /// Takes the window's share out, leaving this project's own tracking (its destination, timer, candidates and snapshot).
+    pub(crate) fn take_shared(&mut self) -> Shared {
+        Shared { worker: self.worker.take(), root: self.root.clone(), interval_minutes: self.interval_minutes }
+    }
+
+    /// Puts the window's share in, for this project to be the one in front.
+    pub(crate) fn put_shared(&mut self, shared: Shared) {
+        self.worker = shared.worker;
+        self.root = shared.root;
+        self.interval_minutes = shared.interval_minutes;
+    }
+
+    /// Whether the copy just saved is this project's, of this very snapshot.
+    pub(crate) fn saved(&self, path: &Path, snapshot: &Weak<Model>) -> bool {
+        self.active.as_deref() == Some(path) && self.snapshot.ptr_eq(snapshot)
+    }
+}
+
+impl State {
+    pub(crate) fn protected(&self, path: &Path) -> bool {
         self.candidates.iter().any(|b| b.path == path)
     }
 
@@ -144,7 +171,7 @@ impl BimApp {
     }
 
     fn autosave_error(&mut self, e: &str) {
-        self.status = Status { text: tf("Recovery copy: {}", &[e]), error: true };
+        self.status = Status { text: tf("Recovery copy: {}", &[e]), error: true, folders: Vec::new() };
     }
 
     fn remove_autosave(&mut self, path: PathBuf) {
@@ -161,6 +188,28 @@ impl BimApp {
         if let Some(path) = self.autosave.active.take()
             && !self.autosave.protected(&path)
             && self.autosave.discovering == 0
+        {
+            self.remove_autosave(path);
+        }
+    }
+
+    /// The recovery copies of the projects behind the one in front too, when the window closes or the program is replaced:
+    /// each was asked about, as the one in front was.
+    pub(crate) fn retire_every_autosave(&mut self) {
+        self.retire_autosave();
+        let behind: Vec<u64> = self.projects.iter().map(|p| p.uid).collect();
+        for uid in behind {
+            self.retire_background_autosave(uid);
+        }
+    }
+
+    /// The recovery copy of the project `uid` behind the one in front, which closes or sees the window out. The copies still
+    /// offered for recovery are kept.
+    pub(crate) fn retire_background_autosave(&mut self, uid: u64) {
+        let Some(p) = self.projects.iter_mut().find(|p| p.uid == uid) else { return };
+        if let Some(path) = p.autosave.active.take()
+            && !p.autosave.protected(&path)
+            && p.autosave.discovering == 0
         {
             self.remove_autosave(path);
         }
@@ -205,6 +254,10 @@ impl BimApp {
                                 self.autosave_error(&e);
                             }
                         }
+                    } else if let Some(p) = self.projects.iter_mut().find(|p| p.autosave.saved(&path, &snapshot)) {
+                        // The copy of a project that went behind the one in front while it was being written: it can write
+                        // its next copy when it comes back.
+                        p.autosave.busy = false;
                     }
                 }
                 Notice::Removed { path, result } => {
@@ -284,8 +337,10 @@ impl BimApp {
         }
         let Some(backup) = self.autosave.candidates.first().cloned() else { return };
         let mut choice = None;
-        let response =
-            Modal::new(Id::new("recover-autosave"), t("Recovery copy found")).icon(crate::icons::Icon::Save).width(520.0).show(ctx, |ui| {
+        let response = Modal::new(Id::unique("recover-autosave"), t("Recovery copy found"))
+            .icon(crate::icons::Icon::Save)
+            .width(520.0)
+            .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(
                         backup

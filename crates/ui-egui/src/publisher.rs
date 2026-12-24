@@ -389,7 +389,7 @@ impl BimApp {
         let (mut close, mut save, mut go, mut browse, mut edit_sets) = (false, false, false, false, false);
         let mut transfer = None;
         let mut new_set: Option<(usize, usize)> = None;
-        let r = Modal::new(egui::Id::new("publisher"), t("Publisher")).icon(crate::icons::Icon::Sheet).width(940.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("publisher"), t("Publisher")).icon(crate::icons::Icon::Sheet).width(940.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -527,7 +527,11 @@ impl BimApp {
                         d.error = Some(error);
                     }
                 } else {
-                    app.status = crate::Status { text: tf("Publishing sets saved to {}", &[&path.display().to_string()]), error: false };
+                    app.status = crate::Status {
+                        text: tf("Publishing sets saved to {}", &[&path.display().to_string()]),
+                        error: false,
+                        folders: Vec::new(),
+                    };
                 }
             });
         }
@@ -544,7 +548,7 @@ impl BimApp {
                     } else {
                         tf("Publishing sets imported; {} views were not found in this project", &[&missing.to_string()])
                     };
-                    app.status = crate::Status { text, error: missing > 0 };
+                    app.status = crate::Status { text, error: missing > 0, folders: Vec::new() };
                 }
                 Err(error) => {
                     if let Some(d) = &mut app.publisher {
@@ -851,77 +855,79 @@ impl BimApp {
         let Ok(format) = registry.find(&entry.format).cloned() else { return };
         let publishing = d.current.clone().unwrap_or_default();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(egui::Id::new("publisher-rule"), t("File Names")).icon(crate::icons::Icon::Sheet).width(620.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(format!("{} · {}", entry.print_set, format_name(format.as_ref()))).color(pal().muted));
-                let combines = format.combines();
-                if combines {
-                    ui.checkbox(&mut rule.combine, t("Combine into one file")).on_hover_text(t("Every view of the print set, a page each"));
-                }
-                let combined = combines && rule.combine;
-                ui.horizontal(|ui| {
-                    let l = ui.label(if combined { t("File name") } else { t("Name of each file") });
-                    let (text, hint) = if combined {
-                        (&mut rule.combined, "{PrintSet}".to_string())
-                    } else {
-                        let kind = publish::items(model, &entry.print_set, format.as_ref())
-                            .first()
-                            .and_then(|i| i.view)
-                            .and_then(|g| export::kind_of(model, model.elements.id(g)));
-                        (&mut rule.template, export::default_name(kind.unwrap_or(export::Kind::Sheet)).to_string())
-                    };
-                    let edit = TextEdit::singleline(text).char_limit(naming::MAX_TEMPLATE).hint_text(hint);
-                    ui.add_sized([440.0, 20.0], edit).labelled_by(l.id).on_hover_text(t("A / makes a folder; {{ and }} are braces"));
-                });
-                let template = if combined { rule.combined.clone() } else { rule.template.clone() };
-                match sample(model, format.as_ref(), &entry.print_set, &publishing, &template, combined) {
-                    Ok(name) => ui.label(RichText::new(tf("For example: {}", &[&name])).color(pal().muted)),
-                    Err(why) => ui.label(RichText::new(why).color(pal().error)),
-                };
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(t("Add a parameter"));
-                    ui.add(TextEdit::singleline(&mut rule.find).hint_text(t("Search…")).desired_width(200.0));
-                    let l = ui.label(t("Separator"));
-                    ui.add(TextEdit::singleline(&mut rule.separator).char_limit(8).desired_width(50.0)).labelled_by(l.id);
-                    if ui.button(t("Clear")).clicked() {
-                        if combined { rule.combined.clear() } else { rule.template.clear() }
+        let r =
+            Modal::new(egui::Id::unique("publisher-rule"), t("File Names")).icon(crate::icons::Icon::Sheet).width(620.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(format!("{} · {}", entry.print_set, format_name(format.as_ref()))).color(pal().muted));
+                    let combines = format.combines();
+                    if combines {
+                        ui.checkbox(&mut rule.combine, t("Combine into one file"))
+                            .on_hover_text(t("Every view of the print set, a page each"));
                     }
-                });
-                let words = crate::browser::words(&rule.find);
-                let groups: [(&str, Vec<String>); 3] = [
-                    ("Views and sheets", ModelTokens::NAMES.iter().map(|n| n.to_string()).collect()),
-                    ("Project Information", ModelTokens::information().iter().map(|n| n.to_string()).collect()),
-                    ("Project parameters", ModelTokens::parameters(model)),
-                ];
-                egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4.0).show(ui, |ui| {
-                    ScrollArea::vertical().id_salt("publisher-tokens").max_height(190.0).auto_shrink([false, false]).show(ui, |ui| {
-                        for (group, names) in &groups {
-                            let shown: Vec<&String> =
-                                names.iter().filter(|n| words.iter().all(|w| crate::browser::spans(n, w).is_some())).collect();
-                            if shown.is_empty() {
-                                continue;
-                            }
-                            ui.label(RichText::new(t(group)).color(pal().muted));
-                            ui.horizontal_wrapped(|ui| {
-                                for name in shown {
-                                    if ui.button(name.as_str()).clicked() {
-                                        let text = if combined { &mut rule.combined } else { &mut rule.template };
-                                        *text = with_token(text, name, &rule.separator);
-                                    }
-                                }
-                            });
+                    let combined = combines && rule.combine;
+                    ui.horizontal(|ui| {
+                        let l = ui.label(if combined { t("File name") } else { t("Name of each file") });
+                        let (text, hint) = if combined {
+                            (&mut rule.combined, "{PrintSet}".to_string())
+                        } else {
+                            let kind = publish::items(model, &entry.print_set, format.as_ref())
+                                .first()
+                                .and_then(|i| i.view)
+                                .and_then(|g| export::kind_of(model, model.elements.id(g)));
+                            (&mut rule.template, export::default_name(kind.unwrap_or(export::Kind::Sheet)).to_string())
+                        };
+                        let edit = TextEdit::singleline(text).char_limit(naming::MAX_TEMPLATE).hint_text(hint);
+                        ui.add_sized([440.0, 20.0], edit).labelled_by(l.id).on_hover_text(t("A / makes a folder; {{ and }} are braces"));
+                    });
+                    let template = if combined { rule.combined.clone() } else { rule.template.clone() };
+                    match sample(model, format.as_ref(), &entry.print_set, &publishing, &template, combined) {
+                        Ok(name) => ui.label(RichText::new(tf("For example: {}", &[&name])).color(pal().muted)),
+                        Err(why) => ui.label(RichText::new(why).color(pal().error)),
+                    };
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label(t("Add a parameter"));
+                        ui.add(TextEdit::singleline(&mut rule.find).hint_text(t("Search…")).desired_width(200.0));
+                        let l = ui.label(t("Separator"));
+                        ui.add(TextEdit::singleline(&mut rule.separator).char_limit(8).desired_width(50.0)).labelled_by(l.id);
+                        if ui.button(t("Clear")).clicked() {
+                            if combined { rule.combined.clear() } else { rule.template.clear() }
                         }
+                    });
+                    let words = crate::browser::words(&rule.find);
+                    let groups: [(&str, Vec<String>); 3] = [
+                        ("Views and sheets", ModelTokens::NAMES.iter().map(|n| n.to_string()).collect()),
+                        ("Project Information", ModelTokens::information().iter().map(|n| n.to_string()).collect()),
+                        ("Project parameters", ModelTokens::parameters(model)),
+                    ];
+                    egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4.0).show(ui, |ui| {
+                        ScrollArea::vertical().id_salt("publisher-tokens").max_height(190.0).auto_shrink([false, false]).show(ui, |ui| {
+                            for (group, names) in &groups {
+                                let shown: Vec<&String> =
+                                    names.iter().filter(|n| words.iter().all(|w| crate::browser::spans(n, w).is_some())).collect();
+                                if shown.is_empty() {
+                                    continue;
+                                }
+                                ui.label(RichText::new(t(group)).color(pal().muted));
+                                ui.horizontal_wrapped(|ui| {
+                                    for name in shown {
+                                        if ui.button(name.as_str()).clicked() {
+                                            let text = if combined { &mut rule.combined } else { &mut rule.template };
+                                            *text = with_token(text, name, &rule.separator);
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
-                });
-            });
-        });
         if ok {
             let combined = format.combines() && rule.combine;
             let given = |text: &str| Some(text.trim().to_string()).filter(|t| !t.is_empty());
@@ -943,7 +949,7 @@ impl BimApp {
         let Ok(format) = registry.find(&entry.format).cloned() else { return };
         let (mut ok, mut cancel) = (false, false);
         let title = tf("{} Settings", &[format.label()]);
-        let r = Modal::new(egui::Id::new("publisher-settings"), title).icon(crate::icons::Icon::Sheet).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("publisher-settings"), title).icon(crate::icons::Icon::Sheet).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(entry.print_set.as_str()).color(pal().muted));
                 ui.push_id("publisher-format-options", |ui| {
