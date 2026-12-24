@@ -55,7 +55,7 @@ msgstr ""
 msgid "Area"
 msgstr "Fläche"
 
-#: crates/core/src/commands/areas.rs:659
+#: crates/core/src/commands/areas.rs:673
 msgid "Area Plan"
 msgstr "Flächenplan"
 
@@ -63,7 +63,7 @@ msgstr "Flächenplan"
 msgid "Area Set"
 msgstr "Flächensatz"
 
-#: crates/core/src/commands/areas.rs:701
+#: crates/core/src/commands/areas.rs:715
 msgid "Area Summary"
 msgstr "Flächenübersicht"
 
@@ -292,7 +292,7 @@ msgstr "Stütze"
 msgid "Comments"
 msgstr "Kommentare"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Common"
 msgstr "Gemeinschaftsfläche"
 
@@ -717,7 +717,7 @@ msgstr ""
 msgid "Function"
 msgstr ""
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Garage"
 msgstr "Garage"
 
@@ -806,8 +806,8 @@ msgstr ""
 msgid "Grid - ISO Dash Dot"
 msgstr ""
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Gross Building"
 msgstr "Bruttogebäudefläche"
 
@@ -998,7 +998,7 @@ msgstr ""
 msgid "Line"
 msgstr ""
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Livable"
 msgstr "Wohnfläche"
 
@@ -1145,7 +1145,7 @@ msgstr "Montagehöhe"
 msgid "Multi-Category Tag"
 msgstr ""
 
-#: crates/core/src/areas.rs:457
+#: crates/core/src/areas.rs:459
 #: crates/core/src/render.rs:7484
 msgid "NOT ENCLOSED"
 msgstr "NICHT UMSCHLOSSEN"
@@ -1262,7 +1262,7 @@ msgstr ""
 msgid "Operation"
 msgstr "Bedienung"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Other"
 msgstr "Sonstige"
 
@@ -1307,7 +1307,7 @@ msgstr ""
 msgid "Path Length"
 msgstr ""
 
-#: crates/core/src/areas.rs:172
+#: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr "Terrasse"
 
@@ -1435,7 +1435,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Porzellan"
 
-#: crates/core/src/areas.rs:173
+#: crates/core/src/areas.rs:175
 msgid "Porch"
 msgstr "Vorbau"
 
@@ -1585,8 +1585,8 @@ msgstr ""
 msgid "Remove Wall Sweep"
 msgstr ""
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Rentable"
 msgstr "Mietfläche"
 
@@ -2356,82 +2356,6 @@ msgstr ""
 
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr ""
-
-#: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr ""
-
-#: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr ""
-
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr ""
-
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr ""
-
-#: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr ""
-
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
-msgid "Title"
 msgstr ""
 
 #: crates/core/src/loads.rs:83
@@ -3249,4 +3173,64 @@ msgstr ""
 #~ msgstr ""
 #: crates/core/src/type_mark.rs:77
 #~ msgid "What there is to say of this one"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Address"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Approved by"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Checked by"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+#~ msgid "Client"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:44
+#~ msgid "Created by"
+#~ msgstr ""
+#: crates/core/src/family/title_block.rs:276
+#~ msgid "Default Title Block"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+#~ msgid "Drawn by"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:36
+#~ msgid "Organization"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+#~ msgid "Page"
+#~ msgstr ""
+#: crates/core/src/family/title_block.rs:283
+#~ msgid "Portrait"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:56
+#~ msgid "Project no."
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+#~ msgid "Rev."
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+#~ msgid "Sheet"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:68
+#~ msgid "Sheet no."
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:60
+#~ msgid "Sheet title"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Title"
 #~ msgstr ""

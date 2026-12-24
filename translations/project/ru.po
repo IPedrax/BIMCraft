@@ -47,7 +47,7 @@ msgstr ""
 msgid "Area"
 msgstr "Площадь"
 
-#: crates/core/src/commands/areas.rs:659
+#: crates/core/src/commands/areas.rs:673
 msgid "Area Plan"
 msgstr "План площадей"
 
@@ -55,7 +55,7 @@ msgstr "План площадей"
 msgid "Area Set"
 msgstr "Набор площадей"
 
-#: crates/core/src/commands/areas.rs:701
+#: crates/core/src/commands/areas.rs:715
 msgid "Area Summary"
 msgstr "Сводка площадей"
 
@@ -212,7 +212,7 @@ msgstr "Колонна"
 msgid "Comments"
 msgstr "Комментарии"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Common"
 msgstr "Общая"
 
@@ -576,7 +576,7 @@ msgstr "Высота передней стенки"
 msgid "Function"
 msgstr "Назначение"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Garage"
 msgstr "Гараж"
 
@@ -654,8 +654,8 @@ msgstr "Ось — ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Ось — штрихпунктир ISO"
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Gross Building"
 msgstr "Общая площадь здания"
 
@@ -822,7 +822,7 @@ msgstr ""
 msgid "Line"
 msgstr ""
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Livable"
 msgstr "Жилая"
 
@@ -955,7 +955,7 @@ msgstr "Высота установки"
 msgid "Multi-Category Tag"
 msgstr ""
 
-#: crates/core/src/areas.rs:457
+#: crates/core/src/areas.rs:459
 #: crates/core/src/render.rs:7484
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
@@ -1043,7 +1043,7 @@ msgstr "Площадь проёмов"
 msgid "Operation"
 msgstr "Открывание"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Other"
 msgstr "Прочее"
 
@@ -1084,7 +1084,7 @@ msgstr ""
 msgid "Path Length"
 msgstr ""
 
-#: crates/core/src/areas.rs:172
+#: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr "Патио"
 
@@ -1156,7 +1156,7 @@ msgstr "Полюса"
 msgid "Porcelain"
 msgstr "Фарфор"
 
-#: crates/core/src/areas.rs:173
+#: crates/core/src/areas.rs:175
 msgid "Porch"
 msgstr "Крыльцо"
 
@@ -1232,8 +1232,8 @@ msgstr "Удалить паз стены"
 msgid "Remove Wall Sweep"
 msgstr ""
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Rentable"
 msgstr "Арендная"
 
@@ -1907,82 +1907,6 @@ msgstr "Да"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "пространственный"
-
-#: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr "Адрес"
-
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr "Утвердил"
-
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr "Проверил"
-
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr "Заказчик"
-
-#: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr "Автор"
-
-#: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
-msgstr "Основная надпись по умолчанию"
-
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr "Разработал"
-
-#: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr "Организация"
-
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr "Страница"
-
-#: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
-msgstr "Книжная"
-
-#: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr "Номер проекта"
-
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr "Изм."
-
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr "Лист"
-
-#: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr "Номер листа"
-
-#: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr "Название листа"
-
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
-msgid "Title"
-msgstr "Заголовок"
 
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
@@ -2710,3 +2634,63 @@ msgstr "Заголовок"
 #: crates/core/src/type_mark.rs:77
 #~ msgid "What there is to say of this one"
 #~ msgstr ""
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Address"
+#~ msgstr "Адрес"
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Approved by"
+#~ msgstr "Утвердил"
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Checked by"
+#~ msgstr "Проверил"
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+#~ msgid "Client"
+#~ msgstr "Заказчик"
+#: crates/core/src/title_starters.rs:44
+#~ msgid "Created by"
+#~ msgstr "Автор"
+#: crates/core/src/family/title_block.rs:276
+#~ msgid "Default Title Block"
+#~ msgstr "Основная надпись по умолчанию"
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+#~ msgid "Drawn by"
+#~ msgstr "Разработал"
+#: crates/core/src/title_starters.rs:36
+#~ msgid "Organization"
+#~ msgstr "Организация"
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+#~ msgid "Page"
+#~ msgstr "Страница"
+#: crates/core/src/family/title_block.rs:283
+#~ msgid "Portrait"
+#~ msgstr "Книжная"
+#: crates/core/src/title_starters.rs:56
+#~ msgid "Project no."
+#~ msgstr "Номер проекта"
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+#~ msgid "Rev."
+#~ msgstr "Изм."
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+#~ msgid "Sheet"
+#~ msgstr "Лист"
+#: crates/core/src/title_starters.rs:68
+#~ msgid "Sheet no."
+#~ msgstr "Номер листа"
+#: crates/core/src/title_starters.rs:60
+#~ msgid "Sheet title"
+#~ msgstr "Название листа"
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Title"
+#~ msgstr "Заголовок"
