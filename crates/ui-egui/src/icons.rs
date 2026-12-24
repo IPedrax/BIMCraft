@@ -53,6 +53,11 @@ icon_names! {
     Window,
     Room,
     RoomSeparator,
+    AreaPlan,
+    AreaLine,
+    Area,
+    PickWalls,
+    ExteriorWalls,
     Level,
     Grid,
     BackgroundGrid,
@@ -422,6 +427,36 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             for (a, b) in [(4.5, 7.5), (10.5, 13.5), (16.5, 19.5)] {
                 g.line(&[(12.0, a), (12.0, b)]);
             }
+        }
+        Icon::AreaPlan => {
+            // A sheet with an area on it.
+            g.closed(&[(3.0, 3.5), (21.0, 3.5), (21.0, 20.5), (3.0, 20.5)]);
+            g.closed(&[(6.6, 7.0), (17.4, 7.0), (17.4, 12.0), (12.8, 12.0), (12.8, 17.0), (6.6, 17.0)]);
+        }
+        Icon::AreaLine => {
+            // Two sides of a loop drawn, and the rest of it to come.
+            g.line(&[(5.0, 19.0), (5.0, 5.5), (19.0, 5.5)]);
+            for (a, b) in [((19.0, 9.0), (19.0, 12.0)), ((19.0, 16.0), (19.0, 19.0)), ((15.0, 19.0), (12.0, 19.0))] {
+                g.line(&[a, b]);
+            }
+        }
+        Icon::Area => {
+            // A loop with a name and a number in it.
+            g.closed(&[(3.5, 4.5), (14.5, 4.5), (14.5, 8.7), (20.5, 8.7), (20.5, 19.7), (3.5, 19.7)]);
+            g.line(&[(7.0, 11.8), (13.0, 11.8)]);
+            g.line(&[(7.0, 15.4), (16.5, 15.4)]);
+        }
+        Icon::PickWalls => {
+            // A wall, the line along its outside, and the pointer that took it.
+            g.line(&[(3.0, 6.0), (21.0, 6.0)]);
+            g.closed(&[(3.0, 9.6), (21.0, 9.6), (21.0, 14.6), (3.0, 14.6)]);
+            g.closed(&[(12.6, 11.8), (20.2, 17.4), (16.7, 17.9), (14.8, 20.9)]);
+        }
+        Icon::ExteriorWalls => {
+            // A building's walls, and the line round them.
+            g.closed(&[(3.0, 3.4), (21.0, 3.4), (21.0, 20.6), (3.0, 20.6)]);
+            g.closed(&[(5.8, 6.2), (18.2, 6.2), (18.2, 17.8), (5.8, 17.8)]);
+            g.closed(&[(8.6, 9.0), (15.4, 9.0), (15.4, 15.0), (8.6, 15.0)]);
         }
         Icon::Level => {
             // The level head is clear of the datum until its tip, with a balanced line.

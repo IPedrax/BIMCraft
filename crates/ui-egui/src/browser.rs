@@ -1852,7 +1852,11 @@ impl BimApp {
     fn org_branch(&self, tree: OrgTree, n: org::Node) -> Node {
         match n {
             org::Node::Group(g) => {
-                let label = if g.translate { t(&g.label).to_string() } else { g.label };
+                let label = match &g.arg {
+                    Some(arg) => tf(&g.label, &[arg]),
+                    None if g.translate => t(&g.label).to_string(),
+                    None => g.label,
+                };
                 let kids = g.kids.into_iter().map(|k| self.org_branch(tree, k)).collect();
                 let mut node = Node::group(&label, true, kids);
                 if let Some(f) = g.folder {

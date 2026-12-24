@@ -5585,6 +5585,9 @@ fn annotation_of(n: f64, scale: f64) -> f32 {
     (n * scale / sheet::DENSITY).clamp(0.1, 10.0) as f32
 }
 
+/// An area's name and what it covers, as an area plan writes them: how far below its place each is, and how tall, in px.
+pub(crate) const AREA_LABEL: [(f32, f32); 2] = [(-9.0, 13.0), (9.0, 12.0)];
+
 /// A dash, 2 mm on and 1 mm off on the paper.
 pub(crate) const DASHED: [f32; 2] = [10.0, 5.0];
 /// A drip line's: dots a little apart, as its emitters are.
@@ -7679,16 +7682,17 @@ fn plan_raw_capturing<'m>(
             Element::AreaLine(l) if l.level == level && area_set == Some(l.set.as_str()) => {
                 d.line(&l.curve.points(), BY_CATEGORY, INK, false);
             }
-            Element::Area(a) if measured.contains_key(&id) && inside(a.point) => {
+            Element::Area(a) if measured.contains_key(&id) && inside(a.label.unwrap_or(a.point)) => {
                 let covers = match measured.get(&id) {
                     Some(Ok(mm2)) => crate::areas::shown(m, *mm2),
                     Some(Err(crate::model::Unbound::Shared(_))) => m.language.word(msg!("REDUNDANT")).to_string(),
                     _ => crate::areas::open_word(m),
                 };
-                let (x, y) = d.view.px(a.point);
+                let (x, y) = d.view.px(a.label.unwrap_or(a.point));
                 let from = d.prims.len();
-                d.text(&a.name, (x, y - 9.0), 13.0, INK);
-                d.text(&covers, (x, y + 9.0), 12.0, INK);
+                let [name, number] = AREA_LABEL;
+                d.text(&a.name, (x, y + name.0), name.1, INK);
+                d.text(&covers, (x, y + number.0), number.1, INK);
                 d.grow(from, (x, y));
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),

@@ -563,7 +563,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_that_moved_warns_and_taking_the_walls_again_brings_the_area_up_to_date() {
+    fn a_wall_that_moves_takes_its_line_along_and_there_is_nothing_to_take_again() {
         for (by, grown) in [([0, 1000], 1000.0), ([0, -1500], -1500.0), ([0, 60], 60.0)] {
             let mut s = Session::new();
             let (walls, a) = measured(&mut s);
@@ -576,23 +576,21 @@ mod tests {
                     y(a).total_cmp(&y(b))
                 })
                 .unwrap();
-            run(&mut s, "move", json!({"ids": [top], "by": by}));
-            near(m2(&get(&mut s, a)), m2(&was));
+            let told = run(&mut s, "move", json!({"ids": [top], "by": by}));
             let tied = s
                 .model
                 .elements
                 .iter()
                 .find(|(_, e)| matches!(e, Element::AreaLine(l) if l.picked.is_some_and(|p| s.model.elements.id(p.wall) == Some(top))));
             let tied = *tied.unwrap().0;
-            assert_eq!(line(&mut s, tied)["on_wall"], json!(false), "{by:?}");
+            assert!(ids_in(&told["area_lines"]).contains(&tied), "{by:?} {told}");
             let plan = run(&mut s, "area_plan", json!({"level": "Level 1"}));
-            assert!(plan["warnings"].to_string().contains("off the walls"), "{plan}");
             let sum = run(&mut s, "schedule", json!({"template": "area_summary"}));
-            assert!(sum["warnings"].to_string().contains("off the walls"), "{sum}");
+            assert!(![&told, &plan, &sum].iter().any(|v| v.to_string().contains("off the walls")), "{told} {plan} {sum}");
 
             let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
             assert_eq!(again["ids"], json!([]), "{by:?} {again}");
-            assert!(ids_in(&again["refreshed"]).contains(&tied), "{by:?} {again}");
+            assert!(again.get("refreshed").is_none(), "{by:?} {again}");
             assert_eq!(lines_of(&s), count, "{by:?} {again}");
             assert_eq!(line(&mut s, tied)["on_wall"], json!(true));
             let now = get(&mut s, a);
@@ -613,13 +611,16 @@ mod tests {
             let inside = ids_of(&run(&mut s, "wall", json!({"points": [[5000, 0], [5000, 8000]], "type": "Framed"})))[0];
             run(&mut s, "area_line", json!({"level": "Level 1", "walls": [inside]}));
             let (count, was) = (lines_of(&s), m2(&get(&mut s, a)));
-            run(&mut s, "move", json!({"ids": [walls[2]], "by": [0, 1000]}));
+            if !joined {
+                run(&mut s, "modify", json!({"id": inside, "join": false}));
+            }
+            let told = run(&mut s, "move", json!({"ids": [walls[2]], "by": [0, 1000]}));
             // The inside wall reaches the wall that moved, or is left where it was.
-            let end = if joined { 9000 } else { 8000 };
-            run(&mut s, "modify", json!({"id": inside, "end": [5000, end]}));
+            let end = s.model.wall(inside).unwrap().end.1;
+            assert_eq!(end, if joined { 9000.0 } else { 8000.0 });
             let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
             assert_eq!((again["ids"].clone(), lines_of(&s)), (json!([]), count), "{again}");
-            let short = again["warnings"].to_string().contains("no longer reach");
+            let short = told["warnings"].to_string().contains("no longer reach");
             let now = m2(&get(&mut s, a));
             if joined {
                 assert!(!short, "{again}");

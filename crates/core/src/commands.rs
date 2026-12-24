@@ -47,6 +47,7 @@ use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
 mod areas;
+pub(crate) use areas::follow as follow_area_lines;
 mod bars;
 mod carrier;
 mod catalogue;
@@ -1972,7 +1973,7 @@ pub static ALL: &[Command] = &[
          `type` is its area type, which says its set, its colour and the group it is totalled in, and may be left out for a name in use \
          or a type's own name. Walls don't bound it: only `area_line`s do. A loop with no area in it is a void. Returns id, name, type, \
          set, group, enclosed, area_m2 (null when no loop closes round it), perimeter_m, shown (the area as its plan writes it, \
-         rounded) and warnings. Schedules of category `area` list them, and `schedule {template: \"area_summary\"}` totals them",
+         rounded) and warnings. `modify {id, label: [x,y]}` moves its label and not `point`, which says which loop it is in. Schedules of category `area` list them, and `schedule {template: \"area_summary\"}` totals them",
         areas::area,
     ),
     edit(
@@ -2006,6 +2007,17 @@ pub static ALL: &[Command] = &[
          them in halftone, its rooms hidden (`graphics` changes that). Other plans show no areas. Named `<level> Area Plan` unless \
          given a name. Returns id, name and set",
         areas::area_plan,
+    ),
+    other(
+        "area_check",
+        ui_msg!("Check Areas"),
+        "{level?, set?} what is wrong with an area plan (named by itself or by its level and set), changing nothing: `open`, the areas \
+         no loop closes round; `gaps`, where a loop of theirs is broken, each [[x,y],[x,y]] from a loose end to what it would meet; \
+         `shared`, [area, the area already in its loop]; `empty`, the loops inside the building with no area in them, each {point, \
+         area_m2, shown} (a stair opening or a space open to below is left so on purpose; the rest is floor not counted); `off_walls`, \
+         the lines no longer on the walls they were taken from; `out_of_date`, the areas those lines go round, whose number is from before \
+         the walls moved. Returns level and set too",
+        areas::area_check,
     ),
     edit(
         "rebar",
@@ -4263,13 +4275,14 @@ pub static ALL: &[Command] = &[
         "flip",
         ui_msg!("Flip"),
         &[],
-        "{ids: [wall | stair | door | window | curb, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
+        "{ids: [wall | stair | door | window | curb | area line, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
          flip arrows do: their exterior sides go to the other side, their doors and windows stay where they are. A stair climbs the \
          other way: from where its top was, down the same runs, landings and winders, to where its foot was. A door or a window in \
          `ids` turns over as `hand` (the hinge) or `facing` (the side it opens to or faces) says, or by `cycle`: `hand` steps a \
          door's four Opens positions, `facing` turns its face, `auto` turns each opening by what it can flip (a swing door's hand, a \
          window's face); a sliding or fixed door flips nothing. A curb stays where it is, its section \
-         mirrored: its splay, batter or rounded corner is on its other side. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         mirrored: its splay, batter or rounded corner is on its other side. Area lines taken from walls, given by themselves, go \
+         to their walls' other faces, and it returns what `area_line` does. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
          {hand, facing}}}",
         flip,
     ),
@@ -4779,9 +4792,9 @@ pub static ALL: &[Command] = &[
         "trim_extend",
         ui_msg!("Trim/Extend Single Element"),
         &[],
-        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line (a line or an arc) and each straight \
-         wall of `ids` to where it meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each \
-         its `keep` point is on; the walls that met a wall there, and its doors and windows, stay where they are: \
+        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line or area line (a line or an arc) and each \
+         straight wall of `ids` to where it meets `boundary` (a detail line, an area line, a wall's location line or a grid), \
+         keeping the part of each its `keep` point is on; the walls that met a wall there, and its doors and windows, stay where they are: \
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
         trim_extend,
     ),
@@ -4789,8 +4802,8 @@ pub static ALL: &[Command] = &[
         "split",
         ui_msg!("Split"),
         &["SL"],
-        "{id, at: [x, y]} splits a wall or a detail line in two at `at`: a wall's doors and windows go with their part; a \
-         detail line of any shape splits where it passes nearest `at` (a spline by its control points exactly, one through \
+        "{id, at: [x, y]} splits a wall, a detail line or an area line in two at `at`: a wall's doors and windows go with their part; a \
+         line of any shape splits where it passes nearest `at` (a spline by its control points exactly, one through \
          points into two through points within 0.05 mm of it), and a closed one (a circle, a whole ellipse, a closed \
          polyline) opens there instead, into one that starts and ends at `at`",
         split,
@@ -18369,6 +18382,19 @@ fn flip(s: &mut Session, p: &Value) -> R {
     let cycle = cycle_param(c, p)?;
     if cycle.is_some() && (hand.is_some() || facing.is_some()) {
         return Err(bad(c, "`cycle` turns an opening by its own rule, so it takes neither `hand` nor `facing`"));
+    }
+    let is_line = |id: &&Id| matches!(m.elements.get(**id), Some(Element::AreaLine(_)));
+    if ids.iter().any(|id| is_line(&id)) {
+        if let Some(id) = ids.iter().find(|id| !is_line(id)) {
+            return Err(bad(
+                c,
+                format!(
+                    "{} {id} isn't an area line; flip area lines by themselves",
+                    m.elements.get(*id).map_or("nothing", Element::category)
+                ),
+            ));
+        }
+        return areas::flip(s, &ids);
     }
     let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Curb(_)));
     let walls: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
@@ -33553,7 +33579,10 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             l.curve = l.curve.map(|p| micron(f(p)));
             l.picked = l.picked.filter(|p| within(p.wall));
         }
-        Element::Area(a) => a.point = micron(f(a.point)),
+        Element::Area(a) => {
+            a.point = micron(f(a.point));
+            a.label = a.label.map(|p| micron(f(p)));
+        }
         // Its sketch went with it, above; its pattern goes too.
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
         // Its members go with it; a mirror image is its type's, flipped.
@@ -37081,28 +37110,86 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
     Ok(json!({"scaled": taken, "left_out": left_out}))
 }
 
+/// A line drawn by hand that the line tools edit (Trim, Split, Offset, Fillet): a detail line, or an area line.
+#[derive(Clone)]
+enum Drafted {
+    Detail(DetailLine),
+    Area(AreaLine),
+}
+
+impl Drafted {
+    fn get(m: &Model, id: Id) -> Option<Drafted> {
+        match m.elements.get(id)? {
+            Element::DetailLine(l) => Some(Drafted::Detail(l.clone())),
+            Element::AreaLine(l) => Some(Drafted::Area(l.clone())),
+            _ => None,
+        }
+    }
+
+    fn curve(&self) -> &crate::curves::Curve {
+        match self {
+            Drafted::Detail(l) => &l.curve,
+            Drafted::Area(l) => &l.curve,
+        }
+    }
+
+    fn what(&self) -> &'static str {
+        match self {
+            Drafted::Detail(_) => "detail line",
+            Drafted::Area(_) => "area line",
+        }
+    }
+
+    /// Whether the two are drawn together: detail lines of one view, or area lines of one set on one level.
+    fn beside(&self, other: &Drafted) -> bool {
+        match (self, other) {
+            (Drafted::Detail(a), Drafted::Detail(b)) => a.view == b.view,
+            (Drafted::Area(a), Drafted::Area(b)) => a.level == b.level && a.set == b.set,
+            _ => false,
+        }
+    }
+
+    /// It with `curve` in place of its own; an area line stays its wall's while it runs along it.
+    fn with(&self, m: &Model, curve: crate::curves::Curve) -> Element {
+        match self {
+            Drafted::Detail(l) => Element::DetailLine(DetailLine { curve, ..l.clone() }),
+            Drafted::Area(l) => Element::AreaLine(crate::areas::redrawn(m, l, curve)),
+        }
+    }
+}
+
+/// Why lines `a` and `b` can't be joined: they aren't drawn together ([`Drafted::beside`]).
+fn apart(a: Id, la: &Drafted, b: Id, lb: &Drafted) -> String {
+    match (la, lb) {
+        (Drafted::Detail(_), Drafted::Detail(_)) => format!("detail lines {a} and {b} are in different views; take two of one view"),
+        (Drafted::Area(_), Drafted::Area(_)) => format!("area lines {a} and {b} are of different levels or area sets; take two of one"),
+        (Drafted::Area(_), _) => format!("{a} is an area line and {b} a detail line; take two of one kind"),
+        _ => format!("{a} is a detail line and {b} an area line; take two of one kind"),
+    }
+}
+
 fn corner(s: &mut Session, p: &Value) -> R {
     let c = "corner";
     let ids = ids_param(c, &s.model, p)?;
     let m = &s.model;
     refuse_pinned(c, m, &ids, "trim")?;
     let [a, b] = ids.as_slice() else { return Err(bad(c, "`ids` takes two walls")) };
-    if let (Some(Element::DetailLine(la)), Some(Element::DetailLine(lb))) = (m.elements.get(*a), m.elements.get(*b)) {
-        if la.view != lb.view {
-            return Err(bad(c, format!("detail lines {a} and {b} are in different views; trim lines of one view")));
+    if let (Some(la), Some(lb)) = (Drafted::get(m, *a), Drafted::get(m, *b)) {
+        if !la.beside(&lb) {
+            return Err(bad(c, apart(*a, &la, *b, &lb)));
         }
-        let keep = if absent(p.get("keep")) { vec![la.curve.middle(), lb.curve.middle()] } else { points(c, p, "keep")? };
+        let keep = if absent(p.get("keep")) { vec![la.curve().middle(), lb.curve().middle()] } else { points(c, p, "keep")? };
         if keep.len() != 2 {
             return Err(bad(c, "`keep` is a point on each line, [[x, y], [x, y]]"));
         }
-        let (ca, cb) = crate::draw::corner(&la.curve, keep[0], &lb.curve, keep[1]).ok_or_else(|| {
+        let (ca, cb) = crate::draw::corner(la.curve(), keep[0], lb.curve(), keep[1]).ok_or_else(|| {
             bad(c, "the lines don't meet, run on as far as need be: they're parallel, or an arc's circle misses the other")
         })?;
         let (ia, ib) = (*a, *b);
-        let (la, lb) = (la.clone(), lb.clone());
+        let (ea, eb) = (la.with(m, ca.map(micron)), lb.with(m, cb.map(micron)));
         let m = s.model_mut();
-        m.elements.insert(ia, Element::DetailLine(DetailLine { curve: ca.map(micron), ..la }));
-        m.elements.insert(ib, Element::DetailLine(DetailLine { curve: cb.map(micron), ..lb }));
+        m.elements.insert(ia, ea);
+        m.elements.insert(ib, eb);
         return Ok(json!({"ids": [ia, ib]}));
     }
     let (Some(wa), Some(wb)) = (m.wall(*a), m.wall(*b)) else { return Err(bad(c, "`ids` takes two walls")) };
@@ -37136,15 +37223,15 @@ fn corner(s: &mut Session, p: &Value) -> R {
 fn split(s: &mut Session, p: &Value) -> R {
     let c = "split";
     let m = &s.model;
-    let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a wall or a detail line, is required"))?;
+    let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a wall, a detail line or an area line, is required"))?;
     if let Some(lid) = m.elements.id(id) {
         refuse_pinned(c, m, &[lid], "split")?;
     }
     if let Some(lid) = m.elements.id(id)
-        && let Some(Element::DetailLine(l)) = m.elements.get(lid)
+        && let Some(l) = Drafted::get(m, lid)
     {
-        let (l, at) = (l.clone(), point_req(c, p, "at")?);
-        return split_line(s, lid, l, at);
+        let at = point_req(c, p, "at")?;
+        return split_line(s, lid, &l, at);
     }
     let w = m.wall(id).cloned().ok_or_else(|| bad(c, format!("{id} is not a wall")))?;
     let id = m.elements.id(id).unwrap_or_default();
@@ -37220,19 +37307,20 @@ fn split(s: &mut Session, p: &Value) -> R {
     Ok(json!({"ids": [id, new]}))
 }
 
-/// Detail line `id` split where it passes nearest `at`, or a closed one opened there.
-fn split_line(s: &mut Session, id: Id, l: DetailLine, at: P2) -> R {
+/// Line `id` split where it passes nearest `at`, or a closed one opened there.
+fn split_line(s: &mut Session, id: Id, l: &Drafted, at: P2) -> R {
     let c = "split";
-    let (t, off) = l.curve.nearest(at);
+    let (t, off) = l.curve().nearest(at);
     if off > 100.0 {
-        return Err(bad(c, format!("[{}, {}] isn't on detail line {id}: it passes {} mm from it", at.0, at.1, hundredth(off))));
+        return Err(bad(c, format!("[{}, {}] isn't on {} {id}: it passes {} mm from it", at.0, at.1, l.what(), hundredth(off))));
     }
-    let (first, second) = l.curve.split(t).ok_or_else(|| bad(c, "split between the line's ends"))?;
+    let (first, second) = l.curve().split(t).ok_or_else(|| bad(c, "split between the line's ends"))?;
+    let (first, second) = (l.with(&s.model, first), second.map(|curve| l.with(&s.model, curve)));
     let m = s.model_mut();
-    m.elements.insert(id, Element::DetailLine(DetailLine { curve: first, ..l.clone() }));
+    m.elements.insert(id, first);
     match second {
-        Some(curve) => {
-            let new = m.insert(Element::DetailLine(DetailLine { curve, ..l }));
+        Some(second) => {
+            let new = m.insert(second);
             Ok(json!({"ids": [id, new]}))
         }
         None => Ok(json!({"ids": [id], "opened": true})),
@@ -37287,35 +37375,48 @@ fn join_polyline(s: &mut Session, p: &Value) -> R {
 fn offset(s: &mut Session, p: &Value) -> R {
     let c = "offset";
     let m = &s.model;
-    let id = id_opt(c, p, "id")?.and_then(|g| m.elements.id(g)).ok_or_else(|| bad(c, "`id`, a detail line, is required"))?;
-    let Some(Element::DetailLine(l)) = m.elements.get(id).cloned() else { return Err(bad(c, format!("{id} is not a detail line"))) };
+    let id =
+        id_opt(c, p, "id")?.and_then(|g| m.elements.id(g)).ok_or_else(|| bad(c, "`id`, a detail line or an area line, is required"))?;
+    let l = Drafted::get(m, id).ok_or_else(|| bad(c, format!("{id} is not a detail line or an area line")))?;
     let d = num(c, p, "distance")?.ok_or_else(|| bad(c, "`distance`, mm, is required"))?;
     if !(d.is_finite() && d > 0.0 && d <= MAX_COORD) {
         return Err(bad(c, format!("`distance` is more than 0 mm, not {d}")));
     }
     let toward = point_req(c, p, "toward")?;
-    let curve = crate::draw::pick(&l.curve, toward, d)
-        .ok_or_else(|| bad(c, format!("a {} can't be offset by {d} mm (it would turn inside out, or fold over itself)", l.curve.kind())))?
+    let curve = crate::draw::pick(l.curve(), toward, d)
+        .ok_or_else(|| bad(c, format!("a {} can't be offset by {d} mm (it would turn inside out, or fold over itself)", l.curve().kind())))?
         .map(micron);
     let copy = absent(p.get("copy")) || flag(c, p, "copy")?;
     if !copy {
         refuse_pinned(c, m, &[id], "offset")?;
     }
+    let out = l.with(m, curve);
     let m = s.model_mut();
-    let out = DetailLine { curve, ..l };
     if copy {
-        let new = m.insert(Element::DetailLine(out));
+        let new = m.insert(out);
         Ok(json!({"id": new}))
     } else {
-        m.elements.insert(id, Element::DetailLine(out));
+        m.elements.insert(id, out);
         Ok(json!({"id": id}))
     }
 }
 
-/// Whether `boundary` is drawn where detail line `l` is: another detail line of its view, or a plan element on the level
+/// Whether `boundary` is drawn where line `l` is: another detail line of its view, or a plan element on the level
 /// of the plan it is in (a grid, which has no level, in any plan). Its coordinates are the view's: a section's along and
-/// up, a sheet's paper mm, not the plan's.
-fn drawn_in_view(m: &Model, l: &DetailLine, boundary: Id) -> bool {
+/// up, a sheet's paper mm, not the plan's. An area line's are its level's: the lines of its set there, that level's plan elements,
+/// and what is drawn in a plan of it.
+fn drawn_in_view(m: &Model, l: &Drafted, boundary: Id) -> bool {
+    let l = match l {
+        Drafted::Detail(l) => l,
+        Drafted::Area(l) => {
+            return match m.elements.get(boundary) {
+                Some(Element::AreaLine(b)) => b.level == l.level && b.set == l.set,
+                Some(Element::DetailLine(b)) => m.plan_level(b.view).is_some_and(|plan| m.guid(plan) == l.level),
+                Some(e) => m.level_of(e).is_none_or(|level| level == l.level),
+                None => false,
+            };
+        }
+    };
     match m.elements.get(boundary) {
         Some(Element::DetailLine(b)) => b.view == l.view,
         Some(e) => m.plan_level(l.view).is_some_and(|plan| m.level_of(e).is_none_or(|level| m.guid(plan) == level)),
@@ -37339,23 +37440,20 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
     let mut done = Vec::new();
     for (&id, &k) in ids.iter().zip(&keep) {
         let l = match m.elements.get(id) {
-            Some(Element::DetailLine(l)) => l,
             Some(Element::Wall(w)) => {
                 done.extend(trimmed_wall(c, m, id, w, (boundary, &edge), k)?);
                 continue;
             }
-            _ => return Err(bad(c, format!("{id} is not a detail line or a wall"))),
+            _ => Drafted::get(m, id).ok_or_else(|| bad(c, format!("{id} is not a detail line, an area line or a wall")))?,
         };
-        if !drawn_in_view(m, l, boundary) {
-            return Err(bad(
-                c,
-                format!("detail line {id} is in another view than {boundary} is drawn in; trim it to a line of its own view"),
-            ));
+        let what = l.what();
+        if !drawn_in_view(m, &l, boundary) {
+            return Err(bad(c, format!("{what} {id} is in another view than {boundary} is drawn in; trim it to a line of its own view")));
         }
-        let x = crate::draw::meet(&l.curve, &edge, k).ok_or_else(|| bad(c, format!("detail line {id} never meets {boundary}")))?;
-        let curve = crate::draw::trim_to(&l.curve, k, x)
-            .ok_or_else(|| bad(c, format!("detail line {id} can't be cut there: nothing would be left")))?;
-        done.push((id, Element::DetailLine(DetailLine { curve: curve.map(micron), ..l.clone() })));
+        let x = crate::draw::meet(l.curve(), &edge, k).ok_or_else(|| bad(c, format!("{what} {id} never meets {boundary}")))?;
+        let curve = crate::draw::trim_to(l.curve(), k, x)
+            .ok_or_else(|| bad(c, format!("{what} {id} can't be cut there: nothing would be left")))?;
+        done.push((id, l.with(m, curve.map(micron))));
     }
     let m = s.model_mut();
     for (id, e) in done {
@@ -37500,13 +37598,10 @@ fn fillet(s: &mut Session, p: &Value) -> R {
         let id = m.insert(Element::Wall(round));
         return Ok(json!({"id": id, "ids": [a, b]}));
     }
-    let line = |id: Id| match m.elements.get(id) {
-        Some(Element::DetailLine(l)) => Ok(l.clone()),
-        _ => Err(bad(c, format!("{id} is not a detail line"))),
-    };
+    let line = |id: Id| Drafted::get(m, id).ok_or_else(|| bad(c, format!("{id} is not a detail line or an area line")));
     let (la, lb) = (line(a)?, line(b)?);
-    if la.view != lb.view {
-        return Err(bad(c, format!("detail lines {a} and {b} are in different views")));
+    if !la.beside(&lb) {
+        return Err(bad(c, apart(a, &la, b, &lb)));
     }
     let radius = num(c, p, "radius")?.ok_or_else(|| bad(c, "`radius`, mm, is required"))?;
     if !(radius.is_finite() && radius > TOL && radius <= MAX_COORD) {
@@ -37514,18 +37609,19 @@ fn fillet(s: &mut Session, p: &Value) -> R {
     }
     // Two straight lines, not a circle, a polyline or a spline (Revit rounds the corner of two lines).
     for (id, l) in [(a, &la), (b, &lb)] {
-        if l.curve.kind() != "line" {
-            return Err(bad(c, format!("detail line {id} is a {}: Fillet Arc rounds two straight lines", l.curve.kind())));
+        if l.curve().kind() != "line" {
+            return Err(bad(c, format!("{} {id} is a {}: Fillet Arc rounds two straight lines", l.what(), l.curve().kind())));
         }
     }
-    let (ca, arc, cb) = crate::draw::fillet_lines(&la.curve, &lb.curve, radius).ok_or_else(|| {
+    let (ca, arc, cb) = crate::draw::fillet_lines(la.curve(), lb.curve(), radius).ok_or_else(|| {
         bad(c, "the lines meet at an angle and are long enough for the arc; these are parallel, or too short for it, or it doesn't fit")
     })?;
     let (ca, arc, cb) = (ca.map(micron), arc.map(micron), cb.map(micron));
+    let (ca, cb, arc) = (la.with(m, ca), lb.with(m, cb), la.with(m, arc));
     let m = s.model_mut();
-    m.elements.insert(a, Element::DetailLine(DetailLine { curve: ca, ..la.clone() }));
-    m.elements.insert(b, Element::DetailLine(DetailLine { curve: cb, ..lb }));
-    let id = m.insert(Element::DetailLine(DetailLine { curve: arc, ..la }));
+    m.elements.insert(a, ca);
+    m.elements.insert(b, cb);
+    let id = m.insert(arc);
     Ok(json!({"id": id, "ids": [a, b]}))
 }
 

@@ -3655,6 +3655,15 @@ impl BimApp {
                 {
                     under.push(ground);
                 }
+                // On an area plan what it is for comes first: a line lying on a wall's face before the area round it, and
+                // both before the wall, which Tab still reaches.
+                if matches!(self.sheet, Sheet::Plan(_)) && bimcraft_core::areas::set_shown(&model, model.guid(key)).is_some() {
+                    under.sort_by_key(|id| match model.elements.get(*id) {
+                        Some(Element::AreaLine(_)) => 0,
+                        Some(Element::Area(_)) => 1,
+                        _ => 2,
+                    });
+                }
                 under
             }
             (Tool::CutGeometry { uncut, target: None }, Some(q)) => cut_targets(q, *uncut),
@@ -3722,6 +3731,10 @@ impl BimApp {
             let units = self.session.model.units;
             (self.stair_riser, self.stair_tread, self.stair_width) = (units.length(riser), units.length(tread), units.length(width));
             stair_tabbed = true;
+        }
+        // Area lines' Pick Walls: Tab takes the run of walls joined end to end, and again the one wall.
+        if tabbed && self.tool == Tool::AreaWalls {
+            self.areas.chain = !self.areas.chain;
         }
         // A dimension being picked or edited: Tab steps through the references of the element under the cursor, so the one a
         // click takes is seen first: its corners and ends, and its faces and centre lines.
@@ -4004,6 +4017,8 @@ impl BimApp {
                 Tool::Modify if sketching => None,
                 Tool::Modify => picks(&d.pick_all(q, PICK), false).first().copied(),
                 Tool::SketchPick => d.pick(q, PICK).filter(|id| model.wall(*id).is_some()),
+                // An area line may lie on the wall already: the wall under it all the same.
+                Tool::AreaWalls => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
                 // A line to draw along, or to round.
                 Tool::DetailLine(_) | Tool::Wall(_) | Tool::SketchLine(_) if shape == draw::Shape::PickLines => {
                     d.pick_all(q, PICK).into_iter().find(|id| draw::element_curve(&model, *id).is_some())
@@ -4012,24 +4027,18 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some_and(|w| w.arc == 0.0))
                 }
                 Tool::DetailLine(_) if shape == draw::Shape::Fillet => {
-                    d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::DetailLine(_))))
+                    d.pick_all(q, PICK).into_iter().find(|id| draw::drafted(&model, *id))
                 }
-                Tool::Split => d
-                    .pick_all(q, PICK)
-                    .into_iter()
-                    .find(|id| matches!(model.elements.get(id), Some(Element::Wall(_) | Element::DetailLine(_)))),
+                Tool::Split => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some() || draw::drafted(&model, *id)),
                 Tool::CutGeometry { uncut, target: None } => cut_targets(q, *uncut).first().copied(),
                 Tool::CutGeometry { target: Some(_), .. } => {
                     project_geometry::pick(cut_candidates, view.mm(q), f64::from(PICK) / view.scale)
                 }
                 Tool::JoinGeometry { mode, first } => join_under(q, *mode, *first).first().copied(),
-                Tool::Trim(_) | Tool::Offset => d
-                    .pick_all(q, PICK)
-                    .into_iter()
-                    .find(|id| matches!(model.elements.get(id), Some(Element::Wall(_) | Element::DetailLine(_)))),
-                Tool::Vertex { .. } => {
-                    d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::DetailLine(_))))
+                Tool::Trim(_) | Tool::Offset => {
+                    d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some() || draw::drafted(&model, *id))
                 }
+                Tool::Vertex { .. } => d.pick_all(q, PICK).into_iter().find(|id| draw::drafted(&model, *id)),
                 Tool::TrimTo { boundary: None, .. } => {
                     d.pick_all(q, PICK).into_iter().find(|id| draw::element_curve(&model, *id).is_some())
                 }
@@ -4037,7 +4046,7 @@ impl BimApp {
                 Tool::TrimTo { boundary: Some(first), .. } => d
                     .pick_all(q, PICK)
                     .into_iter()
-                    .find(|id| id != first && matches!(model.elements.get(id), Some(Element::Wall(_) | Element::DetailLine(_)))),
+                    .find(|id| id != first && (matches!(model.elements.get(id), Some(Element::Wall(_))) || draw::drafted(&model, *id))),
                 Tool::PickNewHost => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
                 Tool::Door | Tool::Window => d.pick(q, PICK).filter(|id| model.wall(*id).is_some()),
                 Tool::Demolish | Tool::Linework => d.pick(q, PICK),
@@ -4299,7 +4308,7 @@ impl BimApp {
                     }
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
-                        if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) {
+                        if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) && !self.move_area_label(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
                             match *self.selection.as_slice() {
                                 [id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
@@ -4549,6 +4558,14 @@ impl BimApp {
             chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).chain(boxed).collect();
         if !chain.is_empty() {
             paint_hovered(&p, place, &d, &chain, self.thin);
+        }
+        // A selected area line lies on a wall's face, where its stroke in the selection's colour alone is lost: a glow
+        // round it, on screen only.
+        for id in &self.selection {
+            if let Some(Element::AreaLine(l)) = model.elements.get(*id) {
+                let line: Vec<Pos2> = l.curve.points().iter().map(|q| pos(rect.min, view.px(*q))).collect();
+                p.add(Shape::line(line, Stroke::new(7.0, canvas_pal().accent.gamma_multiply(0.35))));
+            }
         }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
@@ -4909,6 +4926,10 @@ impl BimApp {
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
             .map(|q| self.snap(&model, level, &view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         self.line_grip_overlay(&ui.painter_at(rect), rect, &view, cursor);
+        let under =
+            ui.input(|i| i.pointer.hover_pos()).filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+        self.area_marks(&ui.painter_at(rect), |pt| pos(rect.min, view.px(pt)), under);
+        self.area_plan_note(ui, rect);
         let spot_cursor = self
             .spot_grip
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
@@ -5803,6 +5824,12 @@ impl BimApp {
                 let p = self.typed("room", json!({"point": point(round(v.mm(at))), "level": level}));
                 self.run("room", p);
             }
+            Tool::Area => self.place_area(round(v.mm(at))),
+            Tool::AreaWalls => {
+                if let Some(wall) = hovered {
+                    self.area_wall_click(wall);
+                }
+            }
             Tool::Level => {}
             Tool::Elevation => match hovered {
                 Some(id) => {
@@ -6054,7 +6081,7 @@ impl BimApp {
                 }
             }
             Tool::Offset => {
-                if let Some(id) = hovered.filter(|id| matches!(m.elements.get(*id), Some(Element::DetailLine(_)))) {
+                if let Some(id) = hovered.filter(|id| draw::drafted(m, *id)) {
                     match m.units.parse(&self.offset).filter(|d| *d > 0.0) {
                         Some(d) => {
                             self.run("offset", json!({"id": id, "distance": d, "toward": point(v.mm(at)), "copy": self.offset_copy}));
@@ -6435,11 +6462,14 @@ impl BimApp {
                 let p = self.snap_point(m, level, v, at, &guide, mods.shift);
                 match self.shape() {
                     draw::Shape::Fillet => {
-                        let picked = hovered.filter(|id| matches!(m.elements.get(*id), Some(Element::DetailLine(_))));
+                        let picked = hovered.filter(|id| draw::drafted(m, *id));
                         self.fillet_pick(picked.map(draw::Picked::Element), v.mm(at));
                     }
                     draw::Shape::PickLines => {
-                        if let Some(c) = hovered.and_then(|id| self.picked_curve(id, v.mm(at))) {
+                        if let Some(wall) = hovered.filter(|id| self.drawing.area && m.wall(*id).is_some()) {
+                            // From a wall, an area line keeps to the wall's side, as Pick Walls' does.
+                            self.area_wall_click(wall);
+                        } else if let Some(c) = hovered.and_then(|id| self.picked_curve(id, v.mm(at))) {
                             self.make_detail_lines(key, &[c]);
                         }
                     }
@@ -7082,9 +7112,9 @@ impl BimApp {
         }
         // Beside the points clicked, by the Options Bar's Offset.
         let line = draw::offset_line(last, p, self.draw_options().offset);
-        let mut params = json!({"start": point(line[0]), "end": point(line[1]), "view": view});
-        self.line_extras(&mut params);
-        if self.run("detail_line", params).is_some() {
+        let mut params = json!({"start": point(line[0]), "end": point(line[1])});
+        let command = self.line_in(view, &mut params);
+        if self.run(command, params).is_some() {
             let Tool::DetailLine(path) = &mut self.tool else { return };
             if !self.line_chain || first.dist(p) <= TOL {
                 path.clear();
@@ -7161,9 +7191,9 @@ impl BimApp {
         if path.len() < 2 {
             return;
         }
-        let mut p = json!({"points": path.iter().map(|q| point(*q)).collect::<Vec<_>>(), "view": view, "closed": closed});
-        self.line_extras(&mut p);
-        self.run("detail_line", p);
+        let mut p = json!({"points": path.iter().map(|q| point(*q)).collect::<Vec<_>>(), "closed": closed});
+        let command = self.line_in(view, &mut p);
+        self.run(command, p);
     }
 
     /// The Mass tool's Enter, or its first corner clicked again: a mass over the footprint clicked, on the plan's level,
@@ -7448,7 +7478,7 @@ impl BimApp {
             self.shift_pattern(to - from);
             return;
         }
-        if !copy && self.move_point(to - from) {
+        if !copy && (self.move_point(to - from) || self.move_area_label(to - from)) {
             self.tool = Tool::Modify;
             return;
         }
@@ -9374,6 +9404,12 @@ impl BimApp {
                 }
                 return;
             }
+            Tool::Area | Tool::AreaWalls => {
+                if let Some(text) = self.area_preview(p, |pt| sc.screen(pt), v.mm(q), hovered) {
+                    label(cursor, text);
+                }
+                return;
+            }
             &Tool::Scale(step) => {
                 use crate::scale::Step;
                 let cross = |c: Pos2| {
@@ -9619,9 +9655,7 @@ impl BimApp {
                 let at = v.mm(q);
                 let line = match &self.sketch {
                     Some(sk) => sk.line_at(at, f64::from(PICK) / v.scale).and_then(|i| sk.lines.get(i)).map(|l| l.curve.clone()),
-                    None => hovered
-                        .filter(|id| matches!(m.elements.get(*id), Some(Element::DetailLine(_))))
-                        .and_then(|id| draw::element_curve(m, id)),
+                    None => hovered.filter(|id| draw::drafted(m, *id)).and_then(|id| draw::element_curve(m, id)),
                 };
                 if let (Some(c), Some(d)) = (line, d) {
                     if let Some(copy) = bimcraft_core::draw::pick(&c, at, d) {

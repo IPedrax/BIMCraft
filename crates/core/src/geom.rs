@@ -774,6 +774,45 @@ impl Faces {
         assert_eq!(Some(&found), region_in(&self.rings, p, tol).as_ref(), "faces found by their boxes aren't those every face gives");
         Some(found)
     }
+
+    /// Every region the rings close, each less the islands standing inside it: what [`Faces::region_in`] gives for a point in it.
+    pub fn regions(&self, tol: f64) -> Vec<Region> {
+        let round = self.rings.iter().zip(&self.areas).filter(|(_, a)| **a > tol * tol);
+        round
+            .filter_map(|(ring, _)| {
+                let mut edges: Vec<(P2, P2)> = ring_edges(ring).collect();
+                edges.sort_by(|a, b| b.0.dist(b.1).total_cmp(&a.0.dist(a.1)));
+                // Just inside one of its edges: past the longest ones it is too thin to be a region.
+                edges.iter().take(8).find_map(|(a, b)| {
+                    let p = (*a + *b) * 0.5 + (*b - *a).unit().perp() * (tol / 2.0);
+                    self.region_in(p, tol).filter(|g| g.outer == *ring)
+                })
+            })
+            .collect()
+    }
+}
+
+/// A point well inside `g`, clear of its holes: the middle of its widest stretch, half way up one of its tallest bands. None for
+/// a region with no width.
+pub fn inner_point(g: &Region) -> Option<P2> {
+    let edges: Vec<(P2, P2)> = std::iter::once(&g.outer).chain(&g.holes).flat_map(|r| ring_edges(r)).collect();
+    let mut ys: Vec<f64> = edges.iter().map(|(a, _)| a.1).collect();
+    ys.sort_by(f64::total_cmp);
+    let mut bands: Vec<(f64, f64)> = ys.windows(2).filter_map(|w| Some((w.last()? - w.first()?, (w.first()? + w.last()?) / 2.0))).collect();
+    bands.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut best: Option<(f64, P2)> = None;
+    for (tall, y) in bands.into_iter().take(16).filter(|(tall, _)| *tall > 0.0) {
+        let mut xs: Vec<f64> =
+            edges.iter().filter(|(a, b)| (a.1 > y) != (b.1 > y)).map(|(a, b)| a.0 + (y - a.1) * (b.0 - a.0) / (b.1 - a.1)).collect();
+        xs.sort_by(f64::total_cmp);
+        for [from, to] in xs.as_chunks::<2>().0 {
+            let room = (to - from).min(tall);
+            if room > 0.0 && best.is_none_or(|(b, _)| room > b) {
+                best = Some((room, P2((from + to) / 2.0, y)));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
 }
 
 /// A ring's box, `[x0, y0, x1, y1]`, grown by `grow`; an empty ring's holds nothing, one not finite everything.

@@ -41000,6 +41000,256 @@ msgstr ""
 msgid "Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side."
 msgstr ""
 
+#: crates/ui-egui/src/areas.rs:537
+msgid "1 area shows the square footage from before."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:308
+msgid "1 line brought back to its wall."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7310
+msgid "A schedule of the areas with their totals"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:233
+msgid "All Exterior Walls"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:231
+msgid "All Exterior Walls: area lines round the whole building in one click; again after walls move, it brings their lines along, and puts back wall lines that were trimmed or split"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:211
+msgid "Area Line: lines that bound areas, drawn with any shape or taken from walls"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:202
+msgid "Area Plan: a plan of a level for measuring its square footage, with its own lines and areas"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1597
+msgid "Area Plans ({})"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:832
+msgid "Area Types: {}"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:702
+msgid "Area Types…"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:165
+msgid "Area lines no longer follow the walls that moved, so their areas are out of date: the area plan has Update Area Lines."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:215
+msgid "Area: name an area and click inside a loop of area lines"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:604
+msgid "Areas Become One"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:731
+msgid "Areas and their lines are drawn on an area plan. Which one?"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:848
+msgid "Areas are of this type: give them another first"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:838
+msgid "Areas of the same group are added together in the Area Summary"
+msgstr ""
+
+#: crates/core/src/commands.rs:1756
+msgid "Check Areas"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9233
+msgid "Click a wall: the blue strip is where its area line goes. Space turns it to the other side, Tab takes the walls joined to it too; Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9231
+msgid "Click inside a loop of area lines to place the area. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9483
+msgid "Click where the area line starts, or take lines from walls with Pick Walls or All Exterior Walls."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:759
+msgid "Draw lines round the exterior walls"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:889
+msgid "Every area type needs a name."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:223
+msgid "From Walls"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:33
+msgid "Inside finish"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:32
+msgid "Inside of studs"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:428
+msgid "Its line is there already"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:647
+msgid "Line on"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:639
+msgid "Line on:"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:843
+msgid "Name {}"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:436
+msgid "No closed loop of area lines here"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:294
+msgid "Offset isn't a length: {}"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:29
+msgid "Outside finish"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:30
+msgid "Outside of studs"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:225
+msgid "Pick Walls: an area line along the side of each wall clicked; Space turns it to the other side, Tab takes the walls joined to it too"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3041
+msgid "Place Area"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3042
+#: crates/ui-egui/src/lib.rs:3043
+msgid "Place Area Lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:285
+msgid "Taken From Wall"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:543
+msgid "Takes each of those lines from its wall again, where the wall is now"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:305
+msgid "That wall already has its line there."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:520
+msgid "The area lines are on their walls again, and the areas are up to date."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:153
+msgid "The area {} no longer has a square footage: nothing closes round it alone. Its area plan shows where."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:158
+msgid "The areas {} and {} more no longer have a square footage: nothing closes round each alone. Their area plan shows where."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:155
+msgid "The areas {} no longer have a square footage: nothing closes round each alone. Their area plan shows where."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:376
+msgid "The lines round {} don't close yet, so it has no square footage."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:713
+msgid "The project needs a level and an area set before it can have an area plan."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:807
+msgid "The walls of this level don't close round the building, so no lines were drawn: pick walls or draw them."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:757
+msgid "This level has one already: OK opens it."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:845
+msgid "Total Group {}"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:894
+msgid "Two area types are called {}."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:359
+msgid "Type the area's name on the Options Bar first, such as MAIN LEVEL."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9229
+msgid "Type the area's name on the Options Bar, then click inside a loop of area lines."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:544
+msgid "Update Area Lines"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:678
+#: crates/ui-egui/src/areas.rs:686
+msgid "Used names"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:532
+msgid "Walls moved: 1 area line is off its wall."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:533
+msgid "Walls moved: {} area lines are off their walls."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:606
+msgid "Without this line these areas are one. Which one stays?"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:665
+msgid "such as MAIN LEVEL"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:538
+msgid "{} areas show the square footage from before."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:374
+msgid "{} is already in this loop, so {} has no square footage: draw a line between them, or delete one."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:448
+msgid "{} is here already"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:309
+msgid "{} lines brought back to their walls."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:430
+msgid "{}: no stud layer, so at the finish"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"
@@ -54036,4 +54286,16 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:9162
 #~ msgid "Space mirrors the curb: to the other side of its edges, or about its own line where it was drawn free."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:285
+#~ msgid "Follows Wall"
+#~ msgstr ""
+#: crates/ui-egui/src/areas.rs:171
+#~ msgid "All Exterior Walls: area lines round the whole building in one click; again after walls move, it brings their lines along"
+#~ msgstr ""
+#: crates/ui-egui/src/areas.rs:515
+#~ msgid "Walls moved: {} area lines are off them, so {} areas show the square footage from before."
+#~ msgstr ""
+#: crates/ui-egui/src/areas.rs:514
+#~ msgid "{} area lines are off the walls they were taken from."
 #~ msgstr ""

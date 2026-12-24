@@ -735,6 +735,8 @@ pub fn tree_of(m: &Model, id: Id) -> Option<Tree> {
 pub struct GroupKey {
     pub label: String,
     pub translate: bool,
+    /// What fills the `{}` of a label that is translated.
+    pub arg: Option<String>,
     pub rank: f64,
 }
 
@@ -770,12 +772,16 @@ pub fn placed(m: &Model, sheet: Id) -> Vec<Id> {
 /// The groups `row` is in by `by`: none where it has no value there (it stays a level up); a callout's type is two, Callouts
 /// and the view it is of.
 fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
-    let word = |label: &str, rank: f64| GroupKey { label: label.to_string(), translate: true, rank };
-    let value = |label: String, rank: f64| GroupKey { label, translate: false, rank };
+    let word = |label: &str, rank: f64| GroupKey { label: label.to_string(), translate: true, arg: None, rank };
+    let value = |label: String, rank: f64| GroupKey { label, translate: false, arg: None, rank };
     let graphics = row.element.and_then(|id| crate::graphics::graphics_of(m, id));
     let mut out = match &by.by {
         Field::Type => match row.kind {
-            RowKind::FloorPlan => vec![word(ui_msg!("Floor Plans"), 0.0)],
+            // An area plan is listed under its area set, after the floor and ceiling plans.
+            RowKind::FloorPlan => match row.element.and_then(|id| m.plan_view(id)).and_then(|v| v.area_set.clone()) {
+                Some(set) => vec![GroupKey { arg: Some(set), ..word(ui_msg!("Area Plans ({})"), 1.5) }],
+                None => vec![word(ui_msg!("Floor Plans"), 0.0)],
+            },
             RowKind::CeilingPlan => vec![word(ui_msg!("Ceiling Plans"), 1.0)],
             RowKind::View3D => vec![word(ui_msg!("3D Views"), 2.0)],
             RowKind::Elevation => vec![word(ui_msg!("Elevations (Building Elevation)"), 3.0)],
@@ -860,7 +866,10 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
 }
 
 fn sheet_value(m: &Model, row: &Row, f: impl Fn(&crate::model::Sheet) -> String) -> Vec<GroupKey> {
-    row.element.and_then(|id| m.sheet(id)).map(|s| vec![GroupKey { label: f(s), translate: false, rank: 0.0 }]).unwrap_or_default()
+    row.element
+        .and_then(|id| m.sheet(id))
+        .map(|s| vec![GroupKey { label: f(s), translate: false, arg: None, rank: 0.0 }])
+        .unwrap_or_default()
 }
 
 /// What sheet `s` says of parameter `name`: a built-in one as typed, or its value of a project parameter.
@@ -905,6 +914,8 @@ pub struct Group {
     pub label: String,
     /// A word for the front end to translate (Floor Plans), not a value (a level's name) or a folder's name.
     pub translate: bool,
+    /// What fills the `{}` of a label that is translated.
+    pub arg: Option<String>,
     /// The folder it is, by GUID; none for a scheme's group.
     pub folder: Option<Guid>,
     pub kids: Vec<Node>,
@@ -947,11 +958,9 @@ pub fn grouped(m: &Model, rows: Vec<Row>, by: &[GroupBy]) -> Vec<Node> {
                 .unwrap_or(Ordering::Equal)
                 .then_with(|| crate::schedule::natural_text(&a.key.label, &b.key.label))
         });
-        here.extend(
-            groups
-                .into_iter()
-                .map(|g| Node::Group(Group { label: g.key.label, translate: g.key.translate, folder: None, kids: build(g.rows) })),
-        );
+        here.extend(groups.into_iter().map(|g| {
+            Node::Group(Group { label: g.key.label, translate: g.key.translate, arg: g.key.arg, folder: None, kids: build(g.rows) })
+        }));
         here
     }
     let entries = rows.into_iter().map(|row| (by.iter().flat_map(|b| keys(m, &row, b)).collect(), row)).collect();
@@ -983,7 +992,7 @@ pub fn foldered(rows: Vec<Row>, folders: &[Folder]) -> Vec<Node> {
             .map(|f| {
                 let mut kids = build(&f.folders, by_folder);
                 kids.extend(by_folder.remove(&f.guid).unwrap_or_default().into_iter().map(Node::Row));
-                Node::Group(Group { label: f.name.clone(), translate: false, folder: Some(f.guid), kids })
+                Node::Group(Group { label: f.name.clone(), translate: false, arg: None, folder: Some(f.guid), kids })
             })
             .collect()
     }

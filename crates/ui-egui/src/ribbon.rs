@@ -40,6 +40,8 @@ pub(crate) struct Seen {
     tools: usize,
     kept: bool,
     yields: bool,
+    /// The first so many tools a yielding panel keeps, one if it says none.
+    holds: usize,
     widths: Vec<f32>,
 }
 
@@ -100,8 +102,8 @@ thread_local! {
     static OPEN_LIST: Cell<bool> = const { Cell::new(false) };
     /// Whether the panel drawn next is kept whole while others make room ([`kept`]).
     static KEEP: Cell<bool> = const { Cell::new(false) };
-    /// Whether the panel drawn next makes room before the others ([`yielding`]).
-    static YIELD: Cell<bool> = const { Cell::new(false) };
+    /// The panel drawn next makes room before the others ([`yielding`]), keeping its first so many tools; none, it does not.
+    static YIELD: Cell<usize> = const { Cell::new(0) };
     /// Whether the tab being drawn has been drawn before, so its panels' fit (which tools show) is known: its first frame lays out
     /// every tool, whatever the room.
     static FITTED: Cell<bool> = const { Cell::new(true) };
@@ -485,9 +487,10 @@ pub(crate) fn fits(seen: &[Seen], whole: f32, room: f32) -> Vec<(String, Fit)> {
         if over <= 0.0 {
             break;
         }
-        // A yielding panel hands over what it can and keeps its first tool: it never folds, and the rest is the others'.
+        // A yielding panel hands over what it can and keeps its first tools: it never folds, and the rest is the others'.
         if p.yields {
-            let k = (1..p.tools).rev().find(|&k| p.makes(k) >= over).unwrap_or(1);
+            let holds = p.holds.max(1);
+            let k = (holds..p.tools).rev().find(|&k| p.makes(k) >= over).unwrap_or(holds);
             if k < p.tools {
                 over -= p.makes(k);
                 fits.push((p.name.clone(), Fit::Show(k)));
@@ -547,9 +550,15 @@ pub(crate) fn kept(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
 /// A ribbon panel that makes room before the others when the tab is too wide, whatever its place: one whose last tools are
 /// greyed, not in BIMCraft yet (the family's Model Text and Level), which cost nothing to hand over to its list.
 pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
-    YIELD.with(|k| k.set(true));
+    yielding_past(ui, title, 1, add);
+}
+
+/// A [`yielding`] panel that keeps its first `holds` tools: one whose later tools came after the tab's others had their
+/// places (Room & Area's area tools), so a narrow window hands those over and leaves every other panel as it was.
+pub(crate) fn yielding_past(ui: &mut Ui, title: &str, holds: usize, add: impl FnMut(&mut Ui)) {
+    YIELD.with(|k| k.set(holds.max(1)));
     panel(ui, title, add);
-    YIELD.with(|k| k.set(false));
+    YIELD.with(|k| k.set(0));
 }
 
 /// The height of a big button: a panel of small buttons only, one row, reserves it so that its name sits on the ribbon's
@@ -564,7 +573,8 @@ pub(crate) fn full_height(ui: &mut Ui) {
 /// one button that does. Taken out of the window, it is drawn in Edit Tools alone, dimmed, under an empty box that brings it
 /// back.
 pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
-    let (kept, yields) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
+    let (kept, holds) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
+    let yields = holds > 0;
     // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
     if scale_hides(title) {
         return;
@@ -727,7 +737,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
             (natural, widths)
         }
     };
-    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools, kept, yields, widths }));
+    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools, kept, yields, holds, widths }));
     // A hairline between panels, short of the card's edges.
     let (rule, _) = ui.allocate_exact_size(vec2(RULE, ui.available_height().max(70.0)), Sense::hover());
     ui.painter().vline(rule.center().x, rule.y_range().shrink(4.0), Stroke::new(1.0, pal().border));
@@ -857,6 +867,18 @@ mod tests {
         assert_eq!(fits(&seen, whole, 480.0), [("p0".into(), Fit::Show(2))]);
         // In 330 (207 over): it keeps its first tool (150 made), and the last panel makes the rest.
         assert_eq!(fits(&seen, whole, 330.0), [("p0".into(), Fit::Show(1)), ("p2".into(), Fit::Show(1))]);
+    }
+
+    #[test]
+    fn a_yielding_panel_keeps_the_first_tools_it_says_and_the_others_make_the_rest() {
+        let list = [(160.0, 2), (250.0, 5), (160.0, 3)];
+        let whole = list.iter().map(|(w, _)| w + RULE).sum();
+        let mut seen = panels(&list);
+        (seen[1].yields, seen[1].holds) = (true, 2);
+        // 60 over: the middle one, yielding, hands two of its five over (50 each); the others are left alone.
+        assert_eq!(fits(&seen, whole, whole - 60.0), [("p1".into(), Fit::Show(3))]);
+        // 200 over: it keeps its first two (150 made), and the last panel makes the rest, as if the three had never been there.
+        assert_eq!(fits(&seen, whole, whole - 200.0), [("p1".into(), Fit::Show(2)), ("p2".into(), Fit::Show(2))]);
     }
 
     #[test]

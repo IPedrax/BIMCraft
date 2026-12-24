@@ -287,6 +287,21 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "frozen", msg!("Frozen"), Flag),
             ("Other", "code_check", msg!("Building Code"), Shown),
         ],
+        "area" => &[
+            ("Constraints", "level", "Level", LevelName),
+            ("Constraints", "set", msg!("Area Set"), Shown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "perimeter_m", "Perimeter", MetresShown),
+            ("Identity Data", "name", "Name", Text),
+            ("Identity Data", "group", msg!("Total Group"), Shown),
+        ],
+        "arealine" => &[
+            ("Constraints", "level", "Level", LevelName),
+            ("Constraints", "set", "Area Set", Shown),
+            ("Constraints", "picked.wall", msg!("Taken From Wall"), Link),
+            ("Constraints", "picked.offset", "Offset", LengthShown),
+            ("Dimensions", "length", "Length", LengthShown),
+        ],
         "floor" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", msg!("Height Offset From Level"), Length),
@@ -1049,6 +1064,9 @@ fn icon(category: &str) -> Icon {
         "door" => Icon::Door,
         "window" => Icon::Window,
         "room" => Icon::Room,
+        "area" => Icon::Area,
+        "area plan" => Icon::AreaPlan,
+        "arealine" => Icon::AreaLine,
         "level" => Icon::Level,
         "grid" => Icon::Grid,
         "dimension" => Icon::Dimension,
@@ -3044,10 +3062,13 @@ impl BimApp {
             ([], Tool::Door, _) => Subject::New("door"),
             ([], Tool::Window, _) => Subject::New("window"),
             ([], Tool::Room, _) => Subject::New("room"),
+            ([], Tool::Area, _) => Subject::New("area"),
             ([], Tool::Level, _) => Subject::New("level"),
             ([], Tool::Grid(_), _) => Subject::New("grid"),
             ([], Tool::Dimension(..) | Tool::Angular(_) | Tool::Round(..), _) => Subject::New("dimension"),
             ([], Tool::Text, _) => Subject::New("text"),
+            ([], Tool::AreaWalls, _) => Subject::New("arealine"),
+            ([], Tool::DetailLine(_), _) if self.drawing.area => Subject::New("arealine"),
             ([], Tool::DetailLine(_), _) => Subject::New("line"),
             ([], Tool::Spot | Tool::SpotSlope, _) => Subject::New("spot"),
             ([], Tool::SpotCoordinate(_), _) => Subject::New("spotcoordinate"),
@@ -3216,6 +3237,12 @@ impl BimApp {
     }
 
     pub(crate) fn edit_type(&mut self) {
+        if let Some(("area", name, _)) = self.type_subject() {
+            if let Some(set) = self.session.model.area_types.get(&name).map(|t| t.set.clone()) {
+                self.open_area_types(&set);
+            }
+            return;
+        }
         // Roof: Fascia in a project with no fascia type: one is made, and opened.
         if self.fascia_wants_type() && !self.ensure_fascia_type() {
             return;
@@ -4266,6 +4293,7 @@ impl BimApp {
             Subject::New(category) => {
                 (category, self.types.get(category).cloned().or_else(|| model.default_type(category).map(String::from)))
             }
+            Subject::Plan(_) if self.area_set().is_some() => ("area plan", None),
             Subject::Plan(_) => ("floor plan", None),
             Subject::CeilingPlan => ("ceiling plan", None),
             Subject::View3D => ("3d view", None),
@@ -4373,6 +4401,9 @@ impl BimApp {
             std::iter::once(by_kind.clone()).chain(model.tag_types.keys().cloned()).collect()
         } else if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
+        } else if category == "area" {
+            // The types of its set: an area is among that set's lines.
+            self.area_set().map(|set| crate::areas::types_of(model, &set)).unwrap_or_default()
         } else {
             model.type_names(category).into_iter().map(String::from).chain(pairs.iter().map(label)).collect()
         };
@@ -4412,6 +4443,7 @@ impl BimApp {
             _ => lang::category(category, false),
         };
         let family = match subject {
+            Subject::Plan(_) if self.area_set().is_some() => t("Area Plan").to_string(),
             Subject::Plan(_) => t("Floor Plan").to_string(),
             Subject::CeilingPlan => t("Ceiling Plan").to_string(),
             Subject::View3D => t("3D View").to_string(),

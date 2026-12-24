@@ -1169,6 +1169,8 @@ impl Session {
                             self.model_mut().sync_library();
                         }
                     }
+                    // Area lines go where the walls they were taken from went.
+                    v = crate::commands::follow_area_lines(self, &before, v);
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
@@ -1252,6 +1254,8 @@ impl Session {
                         let redrawn = redraws(cmd.id, params);
                         if cmd.undoable { crate::fills::slope::say_dropped(v, &self.model, &before, redrawn) } else { v }
                     })
+                    // An area whose wall this moved keeps the number it had: said, never left to be found.
+                    .map(|v| if cmd.undoable { crate::areas::warn_of_left(v, &self.model, &before) } else { v })
             });
         match result {
             Err(e) => {
