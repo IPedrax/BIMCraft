@@ -19,8 +19,6 @@ use crate::graphics::{Dash, Graphics, Override, Style};
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_TEXT, Model};
 
-pub(crate) mod openings;
-
 /// The parameters an element holds its phase and its design option in.
 pub const CREATED: &str = "Phase Created";
 pub const DEMOLISHED: &str = "Phase Demolished";
@@ -297,6 +295,11 @@ pub fn any(m: &Model) -> bool {
         Some(look) => look.any_phased(),
         None => m.elements.values().any(|e| e.params().is_some_and(|p| p.keys().any(|k| reserved(k)))),
     }
+}
+
+/// Whether element `id` stood before the phase at `at` in the project's order and is taken down in it.
+pub(crate) fn taken_down_in(m: &Model, id: Id, at: usize) -> bool {
+    m.elements.get(id).is_some_and(|e| status(m, e, at) == Some(Status::Demolished))
 }
 
 /// Whether a view that shows the options `g` chooses shows element `e`: one in no option shows
@@ -976,13 +979,33 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let in_the_first = shown(&pm);
         assert!(in_the_first > 100, "the walls made in the first phase stand in it, new there");
-        // In the last phase only the second wall is new: less is drawn.
+        // The scene's geometry is the view's own phase: the walls made later aren't in it at all, so they
+        // neither join nor cut the walls that stand there.
+        let owners = |s: &Session| {
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .map(|solid| solid.owner())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let standing = owners(&s);
+        assert!(
+            standing.contains(&walls[0]) && standing.contains(&walls[2]) && !standing.contains(&walls[1]) && !standing.contains(&walls[3]),
+            "in the first phase the first and third walls stand, and the later ones aren't built"
+        );
+        // In the last phase only the second wall is new. Its drawn area isn't compared with the first phase's:
+        // built without the walls it joins, it stands whole, and can cover as much of the picture as two walls did.
         run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
         run(&mut s, "render", json!({"view": "{3D}", "width": 200, "height": 150, "path": path.to_str().unwrap()}));
         let pm = tiny_skia::Pixmap::load_png(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         let in_the_last = shown(&pm);
-        assert!(in_the_last > 0 && in_the_last < in_the_first, "{in_the_last} of the second wall, {in_the_first} of two");
+        assert!(in_the_last > 100, "the second wall stands in the last phase, new there");
+        let standing = owners(&s);
+        assert!(
+            standing.contains(&walls[1]) && !standing.contains(&walls[0]) && !standing.contains(&walls[2]) && !standing.contains(&walls[3]),
+            "in the last phase only the second wall is new, and the others aren't built"
+        );
         // Named in a view, a phase, a filter, a set and its option must be the project's.
         let mut bad = |p: Value, says: &str| {
             let e = s.execute("graphics", &p).unwrap_err();

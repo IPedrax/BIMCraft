@@ -33,14 +33,36 @@ const ROUNDS: usize = 64;
 impl Scene {
     /// The scene of `after`, this being `before`'s, made by what changed between them.
     pub fn update(&self, before: &Model, after: &Model) -> Scene {
-        self.update_cancellable(before, after, &|| false).unwrap_or_else(|| Scene::new(after))
+        self.update_for_view(before, after, self.geometry_view.or(after.default_3d()))
+    }
+
+    /// Update the geometry for the view whose graphics the caller is showing.
+    pub fn update_for_view(&self, before: &Model, after: &Model, view: Option<Id>) -> Scene {
+        self.update_for_view_cancellable(before, after, view, &|| false).unwrap_or_else(|| Scene::new_for_view(after, view))
     }
 
     /// [`Scene::update`], none when `cancelled`.
     pub fn update_cancellable(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        self.update_for_view_cancellable(before, after, self.geometry_view.or(after.default_3d()), cancelled)
+    }
+
+    /// [`Scene::update_for_view`], none when `cancelled`.
+    pub fn update_for_view_cancellable(
+        &self,
+        before: &Model,
+        after: &Model,
+        view: Option<Id>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Scene> {
+        let view = view.or(after.default_3d());
+        let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(after, &own);
+        if self.geometry_view != view || omitted != self.omitted_by_phase {
+            return Scene::new_for_view_cancellable(after, view, cancelled);
+        }
         match self.made_again(before, after, cancelled) {
             Made::Some(made) => self.spliced(after, made, cancelled),
-            Made::Whole => Scene::new_cancellable(after, cancelled),
+            Made::Whole => Scene::new_for_view_cancellable(after, view, cancelled),
             Made::Cancelled => None,
         }
     }
@@ -57,6 +79,7 @@ impl Scene {
     /// This scene with `made`'s elements' triangles in place of theirs, and every element of `after` that isn't any more taken
     /// out.
     fn spliced(&self, after: &Model, mut made: HashMap<Id, Vec<Tri>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        let strokes = self.strokes_spliced(after, &made);
         let mut skins = self.skins.clone();
         for own in made.values() {
             skins_for(after, &mut skins, own);
@@ -83,8 +106,9 @@ impl Scene {
             if let Some(own) = made.remove(id) {
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-                out.planes.extend(own.iter().map(|t| plane_number(table.assign(t))));
-                out.faces.extend(faces);
+                let codes = Faces::from_iter(faces).0;
+                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_as(t, *f))));
+                out.faces.extend_codes(&codes);
                 let copies = copies_in(after, *id, e, &own, &mut keys, &mut shapes);
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();
@@ -113,6 +137,8 @@ impl Scene {
         out.tris.shrink_to_fit();
         let (masses, levels, scans) = whole_model(after, &out.spans);
         Some(Scene {
+            geometry_view: self.geometry_view,
+            omitted_by_phase: self.omitted_by_phase.clone(),
             tris: out.tris,
             planes: out.planes,
             smooth: out.smooth,
@@ -126,12 +152,34 @@ impl Scene {
             levels,
             boxes: super::scope_boxes(after),
             scans,
+            strokes,
             placements: out.placements,
             shapes,
             shape_keys: keys,
             spans: out.spans,
             table,
         })
+    }
+
+    /// The model lines of `after`: those of the elements made again (`made`) made again too, every other's kept, in the
+    /// elements' order as [`super::strokes_of`] has them.
+    fn strokes_spliced(&self, after: &Model, made: &HashMap<Id, Vec<Tri>>) -> Vec<super::Stroke> {
+        let mut kept: HashMap<Id, Vec<super::Stroke>> = HashMap::new();
+        for st in &self.strokes {
+            kept.entry(st.owner).or_default().push(st.clone());
+        }
+        if kept.is_empty() && after.families.values().all(|f| f.model_lines.is_empty()) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (id, e) in after.elements.iter() {
+            if made.contains_key(id) {
+                super::strokes_of_element(after, *id, e, &mut out);
+            } else if let Some(own) = kept.remove(id) {
+                out.extend(own);
+            }
+        }
+        out
     }
 
     /// Where element `id`'s triangles are.
@@ -205,6 +253,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         let mut own = kept.make(after, &fresh, &index);
         // Where what came out otherwise was and is: what the edit touched (gone, too) and what was made unlike before.
         let mut regions: Vec<[P3; 2]> = Vec::new();
+        let mut cut_targets = Vec::new();
         moved = Vec::new();
         for id in wanted.iter().filter(|id| !made.contains_key(id)) {
             let now = own.get(id);
@@ -214,6 +263,32 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
                 regions.extend(shaft_reach(before, *id));
                 regions.extend(shaft_reach(after, *id));
                 moved.push(*id);
+            } else if cut_tool_moved(before, after, *id)
+                && let Some(g) = after.elements.guid(*id)
+            {
+                // A level or work plane can move a void without changing the cutter's own triangles or stored element.
+                cut_targets.extend(
+                    new.referrers(&g)
+                        .filter(|target| after.elements.get(*target).and_then(Element::void_cuts).is_some_and(|cuts| cuts.contains(&g))),
+                );
+            } else if after.elements.get(*id).is_some_and(Element::joinable)
+                && let Some(g) = after.elements.guid(*id)
+            {
+                // A join cuts with the original solid. It can move even if another cut hides the
+                // entire solid. Compare those meshes only for joins we have not reached already.
+                let mut targets = new
+                    .referrers(&g)
+                    .filter(|target| {
+                        !made.contains_key(target)
+                            && !wanted.contains(target)
+                            && after.elements.get(*target).is_some_and(|e| e.joined_by().contains(&g))
+                    })
+                    .peekable();
+                if targets.peek().is_some()
+                    && super::own_meshes(before, *id, Some(&before.wall_index())) != super::own_meshes(after, *id, Some(&index))
+                {
+                    cut_targets.extend(targets);
+                }
             }
         }
         // Gone, it was made as nothing.
@@ -224,6 +299,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         }
         let grown: Vec<[P3; 2]> = regions.iter().map(|[lo, hi]| [lo.map(|v| v - REACH), hi.map(|v| v + REACH)]).collect();
         pending = kept.touching(&grown);
+        pending.extend(cut_targets);
         // A wall joins another whose location line comes within the thickest wall's thickness of its end, which its own
         // box, cut back at a join, may be farther from.
         let near: Vec<([f64; 4], f64, f64)> = regions.iter().map(|[lo, hi]| ([lo[0], lo[1], hi[0], hi[1]], lo[2], hi[2])).collect();
@@ -239,6 +315,15 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     Made::Whole
 }
 
+/// A project cutting component's authored voids follow its placement even when the component draws no solid.
+fn cut_tool_moved(before: &Model, after: &Model, id: Id) -> bool {
+    let (Some(Element::Component(was)), Some(Element::Component(now))) = (before.elements.get(id), after.elements.get(id)) else {
+        return false;
+    };
+    after.families.get(&now.family).is_some_and(|f| f.cut_with_voids_when_loaded)
+        && before.component_placement(was) != after.component_placement(now)
+}
+
 impl Kept for Scene {
     type Of = Vec<Tri>;
     fn bounds(&self, id: Id) -> Option<[P3; 2]> {
@@ -249,7 +334,12 @@ impl Kept for Scene {
         self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
-        element_tris(m, elements, index)
+        if self.omitted_by_phase.is_empty() {
+            element_tris(m, elements, index)
+        } else {
+            let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
+            element_tris(m, elements, &index)
+        }
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
         let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
@@ -355,6 +445,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)
+                | Element::Toposurface(_)
                 | Element::Component(_)
                 | Element::Stair(_)
                 | Element::Ramp(_)
@@ -418,6 +509,29 @@ fn copies_of(
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
     }
+    // A planting area's plants, one after another: each a copy of its type's shape at its size.
+    if let Element::PlantingArea(a) = e {
+        let plants = crate::site::planting::plants(m, a);
+        if plants.len() > crate::site::planting::MAX_SHAPES {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(plants.len());
+        let mut first = 0;
+        for c in &plants {
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            let shape = match keys.get(&key) {
+                Some(n) => *n,
+                None => {
+                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    keys.insert(key, shapes.len() - 1);
+                    shapes.len() - 1
+                }
+            };
+            out.push((first, ComponentInstance::placed(id, shape, &m.component_placement(c))));
+            first += shapes.get(shape).map_or(0, Vec::len);
+        }
+        return out;
+    }
     copy_of(m, id, e, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
 }
 
@@ -430,6 +544,8 @@ fn copy_of(
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Option<ComponentInstance> {
     match e {
+        // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
+        Element::Component(c) if !c.void_cuts.is_empty() => None,
         Element::Component(c) => {
             let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
             let shape = match keys.get(&key) {
@@ -532,6 +648,7 @@ mod tests {
         assert!(a.smooth == b.smooth, "{what}: smooth normals");
         assert_eq!(a.spans, b.spans, "{what}: spans");
         assert_eq!((&a.masses, &a.levels), (&b.masses, &b.levels), "{what}: masses and levels");
+        assert_eq!(a.strokes, b.strokes, "{what}: model lines");
         let (mut there, mut back) = (HashMap::new(), HashMap::new());
         for (k, (p, q)) in a.planes.iter().zip(&b.planes).enumerate() {
             assert_eq!(*there.entry(*p).or_insert(*q), *q, "{what}: triangle {k}'s plane is another's");
@@ -609,85 +726,70 @@ mod tests {
         }
     }
 
-    /// A door's or its wall's phases, and the project's, change where its opening is filled: each edit brings the
-    /// infill up to date, as the scene made whole has it.
     #[test]
-    fn phasing_a_door_brings_its_walls_infill_up_to_date() {
-        let mut s = Session::new();
-        s.script(
-            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               door {"at": [2000, 0]}"#,
-        )
-        .unwrap();
-        let mut scene = Scene::new(&s.model);
-        let door = of(&s, "door")[0];
-        let wall = of(&s, "wall")[0];
-        let edits = [
-            ("modify", json!({"id": door, "params": {"Phase Demolished": "New Construction"}})),
-            ("phase", json!({"name": "Fit-out"})),
-            ("modify", json!({"id": door, "params": {"Phase Demolished": "Fit-out"}})),
-            ("modify", json!({"id": wall, "params": {"Phase Created": "New Construction"}})),
-            ("modify", json!({"id": door, "params": {"Phase Created": "Fit-out", "Phase Demolished": null}})),
-            ("phase", json!({"name": "Fit-out", "delete": true, "into": "New Construction"})),
-            ("modify", json!({"id": door, "params": {"Phase Created": null}})),
-        ];
-        for (cmd, p) in &edits {
-            let before = Arc::clone(&s.model);
-            scene = held(&mut s, scene, cmd, p);
-            assert!(!Arc::ptr_eq(&before, &s.model), "{cmd} {p} ran");
-        }
+    fn a_guest_scene_updates_a_project_cut_when_only_the_cutters_level_changes() {
+        use crate::face_void_tests::{id_of, run};
+
+        let mut host = Session::new();
+        let target = id_of(&run(&mut host, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "offset": 300})));
+        let level = id_of(&run(&mut host, "level", json!({"name": "Sleeve level", "elevation": 100})));
+        run(
+            &mut host,
+            "family",
+            json!({"name": "Sleeve void", "types": {"A": {}}, "options": {"cut_with_voids_when_loaded": true},
+                "forms": [{"void": true, "cuts": "host", "profile": [[-250, -250], [250, -250], [250, 250], [-250, 250]],
+                    "from": -500, "to": 700}]}),
+        );
+        let cutter = id_of(&run(&mut host, "component", json!({"family": "Sleeve void", "at": [2000, 2000], "level": level})));
+        run(&mut host, "cut_geometry", json!({"target": target, "cutter": cutter}));
+        check_indirect_cut(host, level, target, cutter, 4000);
     }
 
-    /// An opening's infill stays within its wall: a window whose head is past the wall's top, taken down, fills the wall
-    /// up to its top and no higher, nor lower than its base; so too under a sloped roof the wall is attached to.
     #[test]
-    fn an_infill_stays_within_its_wall() {
-        let mut s = Session::new();
-        s.script(
-            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "height": 3000}
-               door {"at": [6000, 0]}
-               window {"at": [2000, 0], "sill": 2500}"#,
-        )
-        .unwrap();
-        let wall = of(&s, "wall")[0];
-        for id in of(&s, "door").into_iter().chain(of(&s, "window")) {
-            s.execute("modify", &json!({"id": id, "params": {"Phase Demolished": "New Construction"}})).unwrap();
-        }
-        let within = |s: &Session| {
-            let m = &s.model;
-            let Some(w) = m.wall(wall) else { panic!("{wall} is a wall") };
-            let scene = Scene::new(m);
-            let infill: Vec<Tri> = scene.tris.iter().filter(|t| t.owner == wall && t.vis & crate::phasing::openings::INFILL != 0).collect();
-            assert!(!infill.is_empty());
-            for p in infill.iter().flat_map(|t| t.p) {
-                let along = p[0].clamp(0.0, 8000.0);
-                let (base, top) = (crate::walls::base_at(m, w, along), crate::walls::top_at(m, w, along));
-                assert!(p[2] <= top + 1.0 && p[2] >= base - 1.0, "{p:?} out of {base}..{top}");
-            }
-        };
-        within(&s);
-        let roof = s
-            .execute(
-                "roof",
-                &json!({"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "slope": 30, "offset": 2600, "overhang": 0}),
-            )
-            .unwrap()["id"]
-            .clone();
-        s.execute("modify", &json!({"id": wall, "attach_top": roof})).unwrap();
-        within(&s);
+    fn a_guest_scene_updates_a_project_cut_when_a_join_cutter_is_itself_entirely_cut_away() {
+        use crate::face_void_tests::{id_of, run};
+
+        let mut host = Session::new();
+        let target = id_of(&run(&mut host, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "offset": 700})));
+        let wall = run(&mut host, "wall", json!({"points": [[0, 2000], [4000, 2000]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        let level = id_of(&run(&mut host, "level", json!({"name": "Cutter level", "elevation": 700})));
+        let cutter =
+            id_of(&run(&mut host, "floor", json!({"level": level, "boundary": [[1000, 1950], [3000, 1950], [3000, 2050], [1000, 2050]]})));
+        // The small floor stays inside the wall at either elevation. Its original volume cuts the large
+        // floor at only the first elevation, even though its own visible geometry is empty both times.
+        run(&mut host, "join_geometry", json!({"first": wall, "second": cutter}));
+        run(&mut host, "join_geometry", json!({"first": cutter, "second": target}));
+        check_indirect_cut(host, level, target, cutter, 1500);
     }
 
-    /// A project with nothing phased builds no infill: no triangle's `vis` has its bit, so it draws as before; one with a
-    /// door taken down does.
-    #[test]
-    fn only_a_phased_opening_gives_its_wall_an_infill() {
-        let mut s = Session::new();
-        s.script(crate::sample::SAMPLE).unwrap();
-        let infill = |s: &Session| Scene::new(&s.model).tris.iter().filter(|t| t.vis & crate::phasing::openings::INFILL != 0).count();
-        assert_eq!(infill(&s), 0);
-        let door = of(&s, "door")[0];
-        s.execute("modify", &json!({"id": door, "params": {"Phase Demolished": "New Construction"}})).unwrap();
-        assert!(infill(&s) > 0);
+    fn check_indirect_cut(mut host: Session, level: Id, target: Id, cutter: Id, elevation: i64) {
+        use crate::cowork::{Delta, apply, delta, whole};
+        use crate::face_void_tests::run;
+
+        // Keep the edit under the threshold at which the whole scene is rebuilt.
+        for i in 0..24 {
+            let x = 20_000 + i * 5_000;
+            run(&mut host, "wall", json!({"points": [[x, 0], [x, 2000]], "height": 3000}));
+        }
+
+        let mut guest = apply(&Model::new("Guest"), &whole(&host.model).unwrap()).unwrap();
+        let mut scene = Scene::new(&guest);
+        assert!(scene.span(cutter).is_none());
+        for (command, params) in [("modify", json!({"id": level, "elevation": elevation})), ("undo", json!({}))] {
+            let before = Arc::clone(&host.model);
+            run(&mut host, command, params);
+            let change = delta(&before, &host.model).unwrap();
+            let Delta::Elements { put, .. } = &change else { panic!("expected an element delta: {change:?}") };
+            assert!(put.iter().all(|p| p.id != target && p.id != cutter));
+            let next = apply(&guest, &change).unwrap();
+            let fresh = Scene::new(&next);
+            assert!(!scene.tris.iter().eq(fresh.tris.iter()), "{command} must change the cut");
+            let Made::Some(made) = scene.made_again(&guest, &next, &|| false) else { panic!("the whole scene was made again") };
+            assert!(made.contains_key(&target), "{command} must rebuild the cut target");
+            scene = scene.update(&guest, &next);
+            same(&scene, &fresh, command);
+            guest = next;
+        }
     }
 
     /// A window rising past its wall's top (issue #215) notches the wall: each edit of the window, of the wall's height or of

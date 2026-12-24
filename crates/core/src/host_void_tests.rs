@@ -474,6 +474,76 @@ fn the_step_pins_a_void_that_overlapped_in_any_type_so_no_type_cuts_the_wall() {
     }
 }
 
+/// The wall must remain above the curved head inside the bounding rectangle, even with no filler solids.
+#[test]
+fn arched_door_and_window_sketches_cut_the_host_in_section_and_exterior_elevation() {
+    for (door, window, ty) in [(false, false, "Test 200"), (true, true, "Test 200"), (false, true, "Exterior - 300mm")] {
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "wall", "name": "Test 200", "thickness": 200}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "type": ty, "height": 3000}))["ids"][0].as_u64().unwrap();
+        for (category, x, height, sill, with_void) in [("door", 1500, 2200, 0, door), ("window", 4500, 1500, 700, window)] {
+            let name = format!("Round head {category}");
+            let spring = height - 500;
+            let mut family = json!({
+                "name": name, "category": category, "types": {"A": {}},
+                "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": height}],
+                "forms": [{"plane": "xz", "profile": [[-500, 0], [500, 0], [500, 40], [-500, 40]], "from": -40, "to": 40}],
+                "symbols": [{"line": [[-500, 0], [500, 0]], "subcategory": "Opening"}]
+            });
+            if category == "window" {
+                family["parameters"].as_array_mut().unwrap().push(json!({"name": "Sill Height", "value": sill}));
+            }
+            if with_void {
+                family["forms"].as_array_mut().unwrap().push(json!({
+                    "plane": "xz", "void": true, "cuts": "host", "from": -200, "to": 200,
+                    "sketch": [
+                        {"start": [-500, 0], "end": [500, 0]},
+                        {"start": [500, 0], "end": [500, spring]},
+                        {"start": [500, spring], "end": [-500, spring], "turn": 180},
+                        {"start": [-500, spring], "end": [-500, 0]}
+                    ]
+                }));
+            }
+            run(&mut s, "family", family);
+            run(&mut s, category, json!({"at": [x, 0], "family": name, "type": "A"}));
+        }
+        let section = wall_filled_at(&mut s, wall, 10.0);
+        let id = id_of(run(&mut s, "elevation", json!({"start": [0, -3000], "end": [6000, -3000], "name": "South"})));
+        let view = View { angle: 0.0, scale: 0.18, cx: 3000.0, cy: 1500.0, width: 1280, height: 720 };
+        let (cam, clip) = render::section_camera(&s.model, id, view).unwrap();
+        let scene = crate::view3d::Scene::new(&s.model);
+        let image = scene.cut_in(&cam, &clip, &[], &crate::graphics::Look::of(&s.model, id));
+        let elevation = |x, z| {
+            let (px, py) = view.px(P2(x, z));
+            image.pick(f64::from(px), f64::from(py)) == Some(wall)
+        };
+        // A work plane picked to the left of the door spans the wall, including the part beyond the window.
+        let (x, y, _) = cam.project([500.0, 0.0, 1500.0]);
+        let face = scene.face_at(&cam, (x, y), &crate::graphics::Look::of_3d(&s.model)).expect("the wall face");
+        assert_eq!(face.owner, wall);
+        assert!(face.tris.iter().flatten().any(|p| p[0] > 5900.0), "the far side of the same flat face on {ty}");
+        // A cut can leave T-junctions in the wall mesh. The flat face on either side of the door must stay clear.
+        let ink = |left, right, bottom, top| {
+            let (x0, y0) = view.px(P2(left, top));
+            let (x1, y1) = view.px(P2(right, bottom));
+            (y0 as u32..y1 as u32)
+                .map(|y| (x0 as u32..x1 as u32).filter(|&x| image.color(f64::from(x), f64::from(y)) != render::PAPER).count())
+                .sum::<usize>()
+        };
+        for (left, right) in [(100.0, 850.0), (2200.0, 3800.0), (5100.0, 5900.0)] {
+            assert_eq!(ink(left, right, 250.0, 2750.0), 0, "lines between {left} and {right} on {ty}, door={door}, window={window}");
+        }
+        assert_eq!(ink(100.0, 5900.0, 2300.0, 2750.0), 0, "lines across the lintels on {ty}");
+        for (x, with_void) in [(1500.0, door), (4500.0, window)] {
+            assert!(ink(x - 525.0, x - 475.0, 950.0, 1500.0) > 0, "the jamb at {x} on {ty}");
+            for (dx, z, expected) in [(0.0, 2100.0, false), (0.0, 2300.0, true), (-450.0, 2100.0, with_void), (450.0, 2100.0, with_void)] {
+                assert_eq!(section(x + dx, z), expected, "section at {x} + {dx}, {z}, with_void={with_void}");
+                assert_eq!(elevation(x + dx, z), expected, "elevation at {x} + {dx}, {z}, with_void={with_void}");
+            }
+        }
+    }
+}
+
 /// An arched window taken down: where it comes down, a view that doesn't show what is demolished fills its wall in the
 /// arch's shape, and leaves the wall round it as it was.
 #[test]

@@ -11,7 +11,9 @@ sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1"}"#;
 
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
+    let entries = h
+        .get_all_by_label(label)
+        .filter(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle));
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
@@ -59,6 +61,9 @@ fn ctrl_picks_views_in_the_browser_and_its_right_click_makes_them_a_print_set() 
 #[test]
 fn shift_picks_a_run_and_mixed_kinds_are_multiple_categories() {
     let mut h = app(PROJECT);
+    // The whole browser tree, not only the rows a 800-point window shows.
+    h.set_size(vec2(1280.0, 2400.0));
+    h.run();
     let l = levels(&h);
     let sheet = h.state().session.model.sheets()[0];
     click_in(&mut h, "Level 1", Modifiers::NONE);

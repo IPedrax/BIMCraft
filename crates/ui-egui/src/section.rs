@@ -109,7 +109,7 @@ impl Cut {
                         _ => edge,
                     })
                     .collect();
-                let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
                 Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
             });
             self.ghost = Some((generation, ids.to_vec(), ink, texture));
@@ -216,13 +216,13 @@ impl Cut {
         }
         self.generation += 1;
         // The picture, and the drawing over it, which keeps its regions' ink from it: the whole model's work once for both.
-        if !self.work.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) {
-            self.work = Some((Arc::clone(model), render::SectionWork::new(model)));
+        if !self.work.as_ref().is_some_and(|(m, w)| Arc::ptr_eq(m, model) && w.serves(model, id)) {
+            self.work = Some((Arc::clone(model), render::SectionWork::new_for_view(model, id)));
         }
         if let Some((_, work)) = &self.work {
             self.overlay = Some(render::SectionOverlay::new(model, work, id, view));
             self.levels = self.overlay.as_ref().map(|o| o.levels().clone()).unwrap_or_default();
-            self.image = render::section_picture_with(model, work, id, pixels, &[]).map(Arc::new);
+            self.image = render::section_picture_of_cancellable(model, work, id, view, pixels, &[], &|| false).map(Arc::new);
         }
         self.shown = Some((Arc::clone(model), id, view, pixels));
         self.repaint(ctx, model, id, view, tints, ground, grid_background);
@@ -266,7 +266,7 @@ impl Cut {
                     }
                 })
                 .collect();
-            let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
             match &mut self.texture {
                 Some(t) => t.set(colors, TextureOptions::NEAREST),
                 None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),
@@ -307,7 +307,7 @@ impl BimApp {
                         card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
-                        self.status = Status { text: error, error: true };
+                        self.status = Status { text: error, error: true, folders: Vec::new() };
                     }
                     ui.painter_at(rect).rect_filled(rect, 0.0, color(render::PAPER));
                     self.nav_bar(ui, rect, id);
@@ -397,7 +397,8 @@ impl BimApp {
             _ => None,
         });
         let modifying = self.tool == Tool::Modify && !self.passive;
-        let shown_pixels = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, _, pixels)| *pixels);
+        let shown_view = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, view, pixels)| (*view, *pixels));
+        let shown_pixels = shown_view.map(|(_, pixels)| pixels);
         if modifying {
             let frame = project_tab::Frame::Section(id, view, source, shown_pixels.unwrap_or(pixels));
             self.project_tab.track(&model, frame, local.map(|(x, y)| (f64::from(x), f64::from(y))), hovered);
@@ -456,16 +457,17 @@ impl BimApp {
                 }
             });
         }
-        let candidates = || {
-            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (Vec::new(), Vec::new()) };
+        let nested = |host| render::section_nested(&model, id, source, host);
+        let candidates = |front| {
+            let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (vec![front], Vec::new()) };
             let overlay = d.pick_all(at, PICK / k);
             let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
             let work = self.cut.picking.get();
             let prepared = work.as_deref();
             #[cfg(test)]
             let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
-            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
-            (overlay, geometry)
+            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all_of(&model, work, id, view, pixels, pixel));
+            project_tab::candidates(front, overlay, geometry, |host| render::nested_at(&nested(host), at, PICK / k))
         };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
         // keeps Tab for its parts, as in a plan.
@@ -493,7 +495,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -568,7 +570,7 @@ impl BimApp {
                 card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
-                self.status = Status { text: error, error: true };
+                self.status = Status { text: error, error: true, folders: Vec::new() };
             }
             if self.cut.ground != ground || self.cut.grid_background != grid_background {
                 self.cut.upload(ui.ctx(), ground, grid_background);
@@ -616,6 +618,7 @@ impl BimApp {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
         }
+        crate::nested_tab::outline_seen(&p, &model, hovered, &self.selection, nested, |q| place.pos(q));
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -625,6 +628,24 @@ impl BimApp {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
             };
+            // Wall: Sweep: the sweep a click would add to the face under the cursor, halftone.
+            if self.tool == Tool::WallSweep {
+                let ray = local.map(|q| {
+                    let at = (f64::from(q.0), f64::from(q.1));
+                    // Depth grows toward the eye: into the view is less of it.
+                    (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
+                });
+                // Only a wall the view shows: the one under the cursor, where the picture names one; else any it doesn't hide.
+                let under = local.and_then(|q| pick(&self.cut, &d, q));
+                let look = bimcraft_core::graphics::Look::of(&model, id);
+                let shown = |w: Id| match under {
+                    Some(u) if model.wall(u).is_some() => u == w,
+                    _ => look.shows(w),
+                };
+                self.sweep_hover_ray(&model, ray, &shown);
+                self.hold_sweep_height(&model);
+                self.paint_sweep(&p, &screen);
+            }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
                 for w in self.selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
@@ -796,6 +817,7 @@ impl BimApp {
             return;
         }
         match (clicked, &self.tool) {
+            (Some(_), Tool::WallSweep) => self.place_sweep_held(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
@@ -830,14 +852,17 @@ impl BimApp {
             (Some(q), Tool::Paste) => self.paste_at(id, at(q)),
             (Some(q), Tool::PickLevel) => match pick_level(&d, q) {
                 Some(l) => self.paste_on_level(l),
-                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true },
+                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true, folders: Vec::new() },
             },
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
             (Some(_), _) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             (None, _) => {}
         }
@@ -868,7 +893,11 @@ mod worker_tests {
         let mut app = BimApp::new(session);
         app.cut.mode.0 = true;
         app.open_sheet(Sheet::Section(id));
-        let harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1280.0, 800.0])
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         (harness, id)
     }
 

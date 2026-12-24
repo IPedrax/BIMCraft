@@ -3,19 +3,21 @@
 //! patch, depth tested as the processor's `Image::draw_marks` lays them), in `gpu.wgsl`, into a
 //! texture that egui shows as it shows the CPU picture. What changes between pictures is small: the camera, the levels' lines,
 //! and, only when they change, the selection's tints and the textures' mip levels. A section box is a uniform each pixel is cut
-//! to, so a face being dragged builds nothing. Opt-in (Settings > Performance); what the card can't draw (wireframe, a point cloud) is the processor's, and so is everything when the card fails: a validation or out-of-memory error from the device is caught
-//! here, not left to the device's handler, and the window carries on without the card (`BimApp::gpu_failed`).
+//! to, so a face being dragged builds nothing. The renderer catches validation and out-of-memory errors in error scopes.
+//! The device-lost callback lets the 3D view fall back to CPU rendering after a driver reset.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bimcraft_core::model::Id;
 use bimcraft_core::render::Rgb;
-use bimcraft_core::view3d::gpu::{Instance, Mesh, Vertex, Visible};
+use bimcraft_core::view3d::gpu::{Instance, Mesh, Owner, Patched, Vertex, Visible};
 use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
+#[cfg(test)]
+mod patch_tests;
 mod raster;
 pub use raster::{features_for, points_drawn_by};
 
@@ -41,6 +43,8 @@ fn look(color: u32, tex: u32) -> u32 {
 const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
 pub(crate) const MARKS: usize = 2;
+/// The prefix of a device-loss error.
+pub(crate) const LOST: &str = "the card was lost";
 /// A section box: its least corner and its greatest, in the model.
 type Cut = Option<([f64; 3], [f64; 3])>;
 /// An owner's edge, tint and pattern frame, a skin's parts and a segment's ends and colour: 3, 3 and 3 vec4s.
@@ -55,11 +59,49 @@ const WIRE: u64 = 28;
 /// A scan's point (see `Dot`): where it is from the mesh's origin as three floats, its colour and its owner.
 const DOT: u64 = 20;
 
+/// One loss signal shared by all renderers using a wgpu device, which has a single callback slot.
+#[derive(Clone)]
+pub(crate) struct DeviceLoss(Arc<LossSignal>);
+
+#[derive(Default)]
+struct LossSignal {
+    reason: OnceLock<String>,
+    repaint: OnceLock<egui::Context>,
+}
+
+impl DeviceLoss {
+    fn watch(device: &wgpu::Device) -> Self {
+        let loss = Arc::new(LossSignal::default());
+        let reported = Arc::downgrade(&loss);
+        device.set_device_lost_callback(move |reason, message| {
+            let Some(reported) = reported.upgrade() else { return };
+            let reason = if message.is_empty() { format!("{reason:?}") } else { format!("{reason:?}, {message}") };
+            if reported.reason.set(format!("{LOST}: {reason}")).is_ok()
+                && let Some(ctx) = reported.repaint.get()
+            {
+                ctx.request_repaint();
+            }
+        });
+        Self(loss)
+    }
+
+    fn error(&self) -> Option<&str> {
+        self.0.reason.get().map(String::as_str)
+    }
+
+    fn alive(&self) -> Result<(), String> {
+        match self.error() {
+            Some(error) => Err(error.to_owned()),
+            None => Ok(()),
+        }
+    }
+}
+
 /// The window's use of the card: whether the user asked for it, the wgpu state it would be made on (none where the window has
 /// no wgpu device, as in every test), the card once it's made, and why the last picture was drawn on the processor, if it was.
 pub struct Card {
     pub wanted: bool,
-    pub state: Option<RenderState>,
+    state: Option<(RenderState, DeviceLoss)>,
     pub gpu: Option<Gpu>,
     pub note: Option<String>,
     /// The card was tried and can't draw the 3D view.
@@ -76,17 +118,37 @@ impl Default for Card {
 }
 
 impl Card {
+    pub(crate) fn set_device(&mut self, state: &RenderState) {
+        if self.state.as_ref().is_some_and(|(current, _)| current.device == state.device) {
+            return;
+        }
+        let state = Some((state.clone(), DeviceLoss::watch(&state.device)));
+        *self = Self { wanted: self.wanted, state, ..Self::default() };
+    }
+
+    fn device_loss(&self) -> Option<&DeviceLoss> {
+        self.state.as_ref().map(|(_, loss)| loss).or_else(|| self.gpu.as_ref().map(|gpu| &gpu.loss))
+    }
+
+    pub(crate) fn watch_window(&self, ctx: &egui::Context) {
+        if let Some(loss) = self.device_loss() {
+            loss.0.repaint.get_or_init(|| ctx.clone());
+        }
+    }
+
     /// A card already made, as a test has one.
     #[cfg(test)]
     pub(crate) fn with(gpu: Gpu) -> Card {
         Card { wanted: true, gpu: Some(gpu), ..Card::default() }
     }
 
-    /// How the 2D canvas's triangles are drawn on the window's card; none in a window with no wgpu device, as in every test.
+    /// Reuse a healthy canvas pipeline. Only creating a pipeline needs the window's render state.
     pub(crate) fn canvas(&mut self) -> Option<std::sync::Arc<crate::retained::Pipeline>> {
-        if self.canvas.is_none()
-            && let Some(state) = &self.state
-        {
+        if self.device_loss().and_then(DeviceLoss::error).is_some() {
+            return None;
+        }
+        if self.canvas.is_none() {
+            let (state, _) = self.state.as_ref()?;
             self.canvas = Some(std::sync::Arc::new(crate::retained::Pipeline::new(&state.device, &state.queue, state.target_format)));
         }
         self.canvas.clone()
@@ -95,18 +157,21 @@ impl Card {
     /// The card a section's or an elevation's worker draws its pictures on, where the user wants the card and it hasn't failed:
     /// the window's device, which the worker makes a card of its own on.
     pub(crate) fn section_device(&self) -> Option<crate::section_worker::Device> {
-        let state = self.state.as_ref().filter(|s| self.wanted && !self.failed && s.adapter.get_info().backend != wgpu::Backend::Gl)?;
-        Some(crate::section_worker::Device { device: state.device.clone(), queue: state.queue.clone() })
+        let (state, loss) = self.state.as_ref()?;
+        if !self.wanted || self.failed || loss.error().is_some() || state.adapter.get_info().backend == wgpu::Backend::Gl {
+            return None;
+        }
+        Some(crate::section_worker::Device { device: state.device.clone(), queue: state.queue.clone(), loss: loss.clone() })
     }
 
     /// Whether there is a card the user can ask for.
     pub fn available(&self) -> bool {
-        self.gpu.is_some() || (self.state.is_some() && !self.failed)
+        self.device_loss().and_then(DeviceLoss::error).is_none() && (self.gpu.is_some() || (self.state.is_some() && !self.failed))
     }
 
     /// The card's name, as the driver gives it.
     pub fn adapter(&self) -> Option<String> {
-        self.gpu.as_ref().map(|g| g.adapter().to_string()).or_else(|| self.state.as_ref().map(|s| s.adapter.get_info().name))
+        self.gpu.as_ref().map(|g| g.adapter().to_string()).or_else(|| self.state.as_ref().map(|(s, _)| s.adapter.get_info().name))
     }
 
     /// The card, if it's wanted and there is one: made the first time (making it compiles its shaders, which a start with it
@@ -115,14 +180,35 @@ impl Card {
         if self.wanted
             && self.gpu.is_none()
             && !self.failed
-            && let Some(state) = &self.state
+            && let Some((state, loss)) = &self.state
+            && loss.error().is_none()
         {
-            match Gpu::new(state) {
+            match Gpu::new(state, loss.clone()) {
                 Ok(gpu) => self.gpu = Some(gpu),
                 Err(e) => (self.failed, self.note) = (true, Some(format!("the card failed: {e}"))),
             }
         }
-        self.gpu.as_mut().filter(|_| self.wanted)
+        self.gpu.as_mut().filter(|gpu| self.wanted && gpu.loss.error().is_none())
+    }
+
+    /// Retire the device and report the loss once, including when the view is idle.
+    pub(crate) fn take_loss(&mut self) -> Option<&str> {
+        let error = self.device_loss()?.error()?;
+        if self.failed && self.note.as_deref() == Some(error) {
+            return None;
+        }
+        let error = error.to_owned();
+        Some(self.give_up(error))
+    }
+
+    /// Drop the renderer and remember why it failed. A lost device cannot be used to create another renderer.
+    pub(crate) fn give_up(&mut self, error: String) -> &str {
+        let error = self.device_loss().and_then(DeviceLoss::error).map_or(error, str::to_owned);
+        if error.starts_with(LOST) {
+            (self.failed, self.canvas) = (true, None);
+        }
+        self.gpu = None;
+        self.note.insert(error)
     }
 }
 
@@ -628,6 +714,7 @@ impl Uploaded {
 pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    loss: DeviceLoss,
     state: Option<RenderState>,
     scene: wgpu::RenderPipeline,
     /// The opaque surfaces cut to a section box. Pipelines of their own, as a shader that may discard gives up what the depth
@@ -653,6 +740,9 @@ pub struct Gpu {
     segments: (wgpu::Buffer, u64),
     /// The section box's caps drawn last, over the surfaces it cuts.
     caps: Option<CapsUp>,
+    /// An edit's patch over the mesh drawn ([`Gpu::set_patch`]): its own vertices, drawn after the mesh's, and the mesh's
+    /// owners it leaves out.
+    patch: Option<PatchUp>,
     /// The nodes of scans' indexes, drawn beside the mesh's own points, and how.
     nodes: Nodes,
     node_pipeline: wgpu::RenderPipeline,
@@ -672,6 +762,8 @@ pub struct Gpu {
     parked_owner: Option<u64>,
     upload_worker: Option<crate::view_worker::Latest<UploadJob, UploadDone>>,
     upload_requested: Option<Arc<Mesh>>,
+    /// A mesh sent up beside the one drawn, which goes on being drawn until this one is ([`preload`](Self::preload)).
+    preloaded: Option<Uploaded>,
     targets: Option<Targets>,
     texture: Option<TextureId>,
     adapter: String,
@@ -836,6 +928,15 @@ struct CapsUp {
     mesh: Arc<Mesh>,
     buffer: Option<wgpu::Buffer>,
     count: u32,
+}
+
+/// An edit's patch on the card: the patch's vertices, the opaque then those seen through, drawn in the surfaces' passes as the
+/// mesh's own are; the mesh's owners it names gone are left out by the shader (an owner's edge `w` below 0).
+struct PatchUp {
+    patched: Arc<Patched>,
+    buffer: Option<wgpu::Buffer>,
+    count: u32,
+    clear_from: u32,
 }
 
 /// The caps' triangles as the card reads a mesh's own vertices: from its origin, each its cap's own plane, owned as the mesh
@@ -1138,14 +1239,17 @@ fn scopes(device: &wgpu::Device) -> [wgpu::ErrorScopeGuard; 2] {
 
 impl Gpu {
     /// The card egui draws on, if it can draw this view: it needs storage buffers in its shaders, which a few older ones lack.
-    pub fn new(state: &RenderState) -> Result<Gpu, String> {
+    fn new(state: &RenderState, loss: DeviceLoss) -> Result<Gpu, String> {
         // OpenGL can't read what the shaders need (a depth texture, buffers in a vertex shader), and when it can't wgpu panics in
         // the shader compiler rather than saying so: the card is for the backends that can.
         if state.adapter.get_info().backend == wgpu::Backend::Gl {
             return Err("needs Vulkan, Metal or DirectX 12, and the window is on OpenGL".into());
         }
         // Whatever else a driver's compiler stops at, it is a reason, not a crash.
-        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Gpu::from_device(state.device.clone(), state.queue.clone())));
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            Gpu::from_device(state.device.clone(), state.queue.clone(), loss.clone())
+        }));
+        loss.alive()?;
         let mut gpu = made.unwrap_or_else(|_| Err("stopped the shader compiler".into()))?;
         gpu.adapter = state.adapter.get_info().name;
         gpu.state = Some(state.clone());
@@ -1153,7 +1257,8 @@ impl Gpu {
     }
 
     /// A card with no window to show it in: a picture is read back, not shown.
-    pub fn from_device(device: wgpu::Device, queue: wgpu::Queue) -> Result<Gpu, String> {
+    pub(crate) fn from_device(device: wgpu::Device, queue: wgpu::Queue, loss: DeviceLoss) -> Result<Gpu, String> {
+        loss.alive()?;
         let limits = device.limits();
         if limits.max_storage_buffers_per_shader_stage < 3 || limits.max_color_attachment_bytes_per_sample < 20 {
             return Err("it can't read buffers in its shaders".into());
@@ -1449,9 +1554,11 @@ impl Gpu {
         let guard = scopes(&device);
         let raster = raster::Raster::new(&device, &group0, &node_layout, stride);
         let raster = caught(guard).ok().and(raster);
+        loss.alive()?;
         Ok(Gpu {
             device,
             queue,
+            loss,
             state: None,
             scene,
             scene_cut,
@@ -1471,6 +1578,7 @@ impl Gpu {
             globals,
             segments,
             caps: None,
+            patch: None,
             nodes: Nodes::new(NODE_BYTES.min(limits.max_buffer_size.saturating_mul(4)), stride),
             node_pipeline,
             node_clear_pipeline,
@@ -1485,6 +1593,7 @@ impl Gpu {
             parked_owner: None,
             upload_worker: None,
             upload_requested: None,
+            preloaded: None,
             targets: None,
             texture: None,
             adapter: String::new(),
@@ -1517,6 +1626,7 @@ impl Gpu {
 
     /// The picture last drawn, read back from the card: what a section's picture is made of on its worker.
     pub(crate) fn read_back(&self) -> Result<ReadBack, String> {
+        self.loss.alive()?;
         let targets = self.targets.as_ref().ok_or("nothing has been drawn")?;
         let (w, h) = targets.size;
         let guard = scopes(&self.device);
@@ -1546,8 +1656,12 @@ impl Gpu {
         for b in [&colors, &ids] {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
         }
-        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
-        caught(guard)?;
+        // The device can be lost while the worker waits for the copies to finish.
+        let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.device.poll(wgpu::PollType::wait_indefinitely())));
+        let errors = caught(guard);
+        self.loss.alive()?;
+        waited.map_err(|_| "the card stopped during readback".to_owned())?.map_err(|e| e.to_string())?;
+        errors?;
         let rows = |b: &wgpu::Buffer, row: usize, bytes: usize| -> Result<Vec<u8>, String> {
             let mapped = b.slice(..).get_mapped_range().map_err(|e| e.to_string())?;
             Ok(mapped.chunks_exact(row).flat_map(|r| r.get(..w as usize * bytes).unwrap_or_default().to_vec()).collect())
@@ -1575,6 +1689,44 @@ impl Gpu {
         self.draw_capped(mesh, cam, tints, ground, mesh.section_box, None)
     }
 
+    /// An edit's patch drawn over its base mesh from now on (none: the mesh alone): only where the mesh drawn is the patch's
+    /// base. Its vertices are sent at once (an edit's are few), and the picture is made again.
+    pub(crate) fn set_patch(&mut self, patched: Option<&Arc<Patched>>) {
+        let same = match (&self.patch, patched) {
+            (Some(up), Some(p)) => Arc::ptr_eq(&up.patched, p),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        // The patch before holds the mesh it was over, which after the scene is made whole nothing else does: let go off the
+        // interface's thread.
+        let up = patched.map(|p| {
+            let bytes = pack_vertices(&p.patch.vertices, &|| false).unwrap_or_default();
+            let buffer = (!bytes.is_empty()).then(|| {
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("bimcraft-3d-patch"),
+                    size: bytes.len() as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.queue.write_buffer(&buffer, 0, &bytes);
+                buffer
+            });
+            let count = u32::try_from(p.patch.vertices.len()).unwrap_or(u32::MAX);
+            PatchUp { patched: Arc::clone(p), buffer, count, clear_from: u32::try_from(p.patch.clear_from).unwrap_or(count) }
+        });
+        if let Some(old) = std::mem::replace(&mut self.patch, up) {
+            crate::view_worker::drop_later(old);
+        }
+        // The owners are written again, the patch's after the mesh's, and the picture made again.
+        if let Some(up) = &mut self.mesh {
+            up.tints = None;
+            up.progress = None;
+        }
+    }
+
     /// Draws `mesh` as `cam` sees it, `tints` colouring (halfway, and the edges whole) what they name, on `ground` where nothing is,
     /// cut to section box `cut`: the mesh's own, or one being dragged, before its command runs. The picture is in
     /// [`texture`](Self::texture). An error leaves the card with nothing kept: the caller does without it. True when the picture
@@ -1595,25 +1747,28 @@ impl Gpu {
         cut: Cut,
         caps: Option<&Arc<Caps>>,
     ) -> Result<bool, String> {
-        let guard = scopes(&self.device);
-        let drawn = self.encode(mesh, cam, tints, ground, cut, caps);
-        let full = out_of_memory(guard);
-        if let Some(up) = &self.mesh {
-            self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
-        }
-        // The card ran out in the frame's own work: hold less and draw again, rather than give it up.
-        if matches!(full, Ok(true)) && drawn.is_ok() && self.hold_less() {
-            return Ok(false);
-        }
-        let caught = match full {
-            Ok(true) => Err(TOO_LITTLE.to_string()),
-            Ok(false) => Ok(()),
-            Err(e) => Err(e),
-        };
-        if drawn.is_err() || caught.is_err() {
+        let drawn = self.loss.alive().and_then(|()| {
+            let guard = scopes(&self.device);
+            let drawn = self.encode(mesh, cam, tints, ground, cut, caps);
+            let full = out_of_memory(guard);
+            self.loss.alive()?;
+            if let Some(up) = &self.mesh {
+                self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
+            }
+            // Retry an allocation failure with fewer buffers.
+            if matches!(full, Ok(true)) && drawn.is_ok() && self.hold_less() {
+                return Ok(false);
+            }
+            match full {
+                Ok(true) => Err(TOO_LITTLE.to_string()),
+                Ok(false) => drawn,
+                Err(e) => Err(e),
+            }
+        });
+        if drawn.is_err() {
             (self.mesh, self.parked, self.parked_owner, self.targets) = (None, None, None, None);
         }
-        caught.and(drawn)
+        drawn
     }
 
     /// Asks the card to hold half of what it does, and starts the picture again: a parked mesh is let go of first. False where it
@@ -1641,19 +1796,37 @@ impl Gpu {
     /// Starts the large first upload away from the interface thread. A result belongs to its exact mesh snapshot.
     /// Tests that call `draw` directly retain the synchronous path there.
     pub(crate) fn prepare_upload(&mut self, ctx: &egui::Context, mesh: &Arc<Mesh>) -> Result<bool, String> {
+        self.loss.alive()?;
         if self.mesh.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh)) || self.unpark(mesh) {
             return Ok(true);
+        }
+        // A mesh sent up beside the one drawn is drawn now; any other is let go. What is let go of (a whole mesh and its
+        // buffers) is let go off the interface's thread.
+        if let Some(up) = self.preloaded.take() {
+            if !Arc::ptr_eq(&up.mesh, mesh) {
+                crate::view_worker::drop_later(up);
+            } else {
+                self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
+                if let Some(old) = self.mesh.replace(up) {
+                    crate::view_worker::drop_later(old);
+                }
+                return Ok(true);
+            }
         }
         if let Some(done) = self.upload_worker.as_ref().and_then(crate::view_worker::Latest::take)
             && Arc::ptr_eq(&done.mesh, mesh)
         {
             let up = done.uploaded?;
             self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
-            self.mesh = Some(up);
+            if let Some(old) = self.mesh.replace(up) {
+                crate::view_worker::drop_later(old);
+            }
             return Ok(true);
         }
         if !self.upload_requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, mesh)) {
-            self.mesh = None;
+            if let Some(old) = self.mesh.take() {
+                crate::view_worker::drop_later(old);
+            }
             let job = UploadJob {
                 device: self.device.clone(),
                 queue: self.queue.clone(),
@@ -1690,6 +1863,13 @@ impl Gpu {
     #[cfg(test)]
     pub(crate) fn wait(&self) {
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
+    /// Destroy the test device and wait for wgpu to deliver its callback once the queue is empty.
+    #[cfg(test)]
+    pub(crate) fn lose(&self) {
+        self.device.destroy();
+        self.wait();
     }
 
     pub(crate) fn suspend_upload(&mut self) {
@@ -1773,7 +1953,7 @@ impl Gpu {
         wanted: &std::collections::HashSet<crate::stream::Key>,
         most: u64,
     ) -> usize {
-        if ready.is_empty() {
+        if ready.is_empty() || self.loss.error().is_some() {
             return 0;
         }
         let guard = scopes(&self.device);
@@ -1874,6 +2054,56 @@ impl Gpu {
         }
     }
 
+    /// `mesh` sent up to the card on the worker beside the mesh drawn, which goes on being drawn meanwhile: whether it is there,
+    /// so that [`prepare_upload`](Self::prepare_upload) of it draws it at once. An error where the card hasn't room for both
+    /// (it is then sent up in place of the one drawn). None lets go of a mesh sent up so.
+    pub(crate) fn preload(&mut self, ctx: &egui::Context, mesh: Option<&Arc<Mesh>>) -> Result<bool, String> {
+        let Some(mesh) = mesh else {
+            self.preloaded = None;
+            return Ok(false);
+        };
+        if self.mesh.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh))
+            || self.preloaded.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh))
+        {
+            return Ok(true);
+        }
+        if let Some(done) = self.upload_worker.as_ref().and_then(crate::view_worker::Latest::take)
+            && Arc::ptr_eq(&done.mesh, mesh)
+        {
+            self.upload_requested = None;
+            self.preloaded = Some(done.uploaded?);
+            return Ok(true);
+        }
+        if !self.upload_requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, mesh)) {
+            self.preloaded = None;
+            let held = self.mesh.as_ref().map_or(0, |up| up.held);
+            let room = self.room();
+            let job = UploadJob {
+                device: self.device.clone(),
+                queue: self.queue.clone(),
+                vertex_bytes: self.vertex_bytes,
+                share_corners: self.share_corners,
+                room: Room { bytes: room.bytes.saturating_sub(held), ..room },
+                mesh: Arc::clone(mesh),
+            };
+            let wake = ctx.clone();
+            let worker =
+                self.upload_worker.get_or_insert_with(|| crate::view_worker::Latest::new(build_upload, move || wake.request_repaint()));
+            worker.request(job);
+            self.upload_requested = Some(Arc::clone(mesh));
+        }
+        if let Some(worker) = &self.upload_worker {
+            worker.start()?;
+            if let Some(error) = worker.take_error() {
+                return Err(error);
+            }
+            if worker.busy() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            }
+        }
+        Ok(false)
+    }
+
     /// How many bytes of its own vertices the parked mesh holds.
     fn parked_bytes(&self) -> u64 {
         self.parked.as_ref().map_or(0, |up| up.held)
@@ -1947,14 +2177,21 @@ impl Gpu {
             }
         };
         let (Some(up), Some(targets)) = (&mut self.mesh, &self.targets) else { return Err("nothing to draw on".into()) };
-        // Each owner's edge, how much of it shows, and its tint: written again only when the tints change.
+        // An edit's patch over this mesh, if it is the patch's base.
+        let patch = self.patch.as_ref().filter(|p| Arc::ptr_eq(&p.patched.base, mesh));
+        // Each owner's edge, how much of it shows, and its tint: written again only when the tints change. With a patch, the
+        // mesh's then the patch's, those it names gone with an edge's `w` below 0, which the shader leaves out.
         if up.tints.as_deref() != Some(tints) {
             let tinted: BTreeMap<Id, Rgb> = tints.iter().copied().collect();
-            let mut owners = Words::with_capacity(mesh.owners.len() * OWNER as usize);
-            for o in &mesh.owners {
+            let listed: Vec<(Owner, bool)> = match patch {
+                Some(p) => p.patched.owners(),
+                None => mesh.owners.iter().map(|o| (*o, false)).collect(),
+            };
+            let mut owners = Words::with_capacity(listed.len() * OWNER as usize);
+            for (o, hidden) in &listed {
                 let (e, t) = (rgb(o.edge), tinted.get(&o.id));
                 let c = t.map_or([0.0; 3], |c| rgb(*c));
-                let shows = 1.0 - f32::from(o.transparency) / 100.0;
+                let shows = if *hidden { -1.0 } else { 1.0 - f32::from(o.transparency) / 100.0 };
                 put(
                     &mut owners,
                     &[
@@ -1973,6 +2210,10 @@ impl Gpu {
                     ],
                 );
             }
+            if owners.len() as u64 > up.owners.size() {
+                up.owners = Gpu::storage(device, owners.len() as u64);
+                up.bind = None;
+            }
             write(&up.owners, &owners);
             up.tints = Some(tints.to_vec());
         }
@@ -1989,6 +2230,17 @@ impl Gpu {
         // Each mark's lines, from the mesh's origin so that f32 holds them.
         let mut lines = Words::new();
         let mut count = 0u32;
+        // The components' model lines (FE-15), as thin as a mark's thin lines: with a patch, the mesh's but those of what it
+        // names gone, and the patch's.
+        let strokes = patch.map_or_else(|| mesh.strokes_cut(tints, cut), |p| p.patched.strokes_cut(tints, cut));
+        for ([a, b], c) in strokes {
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let rel = |p: &[f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
+            let (a, b, c) = (rel(&a), rel(&b), rgb(c));
+            put(&mut lines, &[a[0], a[1], a[2], 1.0, b[0], b[1], b[2], 0.0, c[0], c[1], c[2], 0.0]);
+            count += 1;
+        }
+        let model_lines = count;
         for marks in mesh.marks_cut(cam, tints, cut) {
             let c = rgb(marks.color);
             for ([a, b], wide) in &marks.lines {
@@ -2016,6 +2268,7 @@ impl Gpu {
         let (width, height) = (w as f32, h as f32);
         // A scan seen through is too: its points, and its nodes.
         let through = up.clear_from < up.count
+            || patch.is_some_and(|p| p.clear_from < p.count)
             || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
             || !mesh.clear_owners.is_empty();
         let mut globals = Words::new();
@@ -2318,6 +2571,19 @@ impl Gpu {
                     }
                 }
             }
+            // An edit's patch, once a picture, after the mesh's own: its opaque surfaces, then those seen through.
+            if first && let Some(PatchUp { buffer: Some(buffer), count, clear_from, .. }) = patch {
+                let part = if clear { *clear_from..*count } else { 0..*clear_from };
+                if !part.is_empty() {
+                    pass.set_pipeline(own);
+                    pass.set_bind_group(0, &bind, &[]);
+                    if clear {
+                        pass.set_bind_group(1, &targets.bind, &[]);
+                    }
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw(part, 0..1);
+                }
+            }
             // The section box's caps, once a picture, with the opaque surfaces: on the box's faces, which they aren't cut to.
             if !clear
                 && first
@@ -2457,6 +2723,9 @@ impl Gpu {
                     if whole {
                         let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
                         encoder.copy_texture_to_texture(targets.color_texture.as_image_copy(), targets.picture.as_image_copy(), size);
+                        if model_lines > 0 {
+                            draw_model_wires(&self.lines, targets, &mut encoder, &bind, model_lines);
+                        }
                         if marked {
                             mark(&self.marking, targets, &mut encoder, &bind);
                         }
@@ -2517,7 +2786,8 @@ impl Gpu {
                 pass.set_bind_group(2, &targets.clear_bind, &[]);
             }
             // The edges are one triangle over the whole picture; the levels' lines two to a segment.
-            pass.draw(0..if name == "edges" { 3 } else { 6 }, 0..instances);
+            let first = if mesh.wireframe && name == "levels" { model_lines } else { 0 };
+            pass.draw(0..if name == "edges" { 3 } else { 6 }, first..instances);
         }
         // A wireframe's edges over the paper, in their order, and then those tinted over them.
         if mesh.wireframe && !mesh.wires.is_empty() {
@@ -2546,12 +2816,43 @@ impl Gpu {
                 }
             }
         }
+        if mesh.wireframe && model_lines > 0 {
+            draw_model_wires(&self.lines, targets, &mut encoder, &bind, model_lines);
+        }
         if marked {
             mark(&self.marking, targets, &mut encoder, &bind);
         }
         self.queue.submit([encoder.finish()]);
         Ok(complete && !stands_in)
     }
+}
+
+/// The components' model lines (FE-15) over the picture in `targets`, `count` of them, through `pipeline` (the lines'): after a
+/// wireframe's surface edges, those drawn in batches too, so that no edge covers them.
+fn draw_model_wires(
+    pipeline: &wgpu::RenderPipeline,
+    targets: &Targets,
+    encoder: &mut wgpu::CommandEncoder,
+    bind: &wgpu::BindGroup,
+    count: u32,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("model lines"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &targets.picture_view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bind, &[]);
+    pass.set_bind_group(1, &targets.bind, &[]);
+    pass.draw(0..6, 0..count);
 }
 
 /// Pass 5: the marks over the picture in `targets`, where nothing opaque is nearer, through pipeline `marking`.
@@ -2860,7 +3161,8 @@ pub(crate) fn headless() -> Option<Gpu> {
         ..Default::default()
     }))
     .ok()?;
-    match Gpu::from_device(device, queue) {
+    let loss = DeviceLoss::watch(&device);
+    match Gpu::from_device(device, queue, loss) {
         Ok(gpu) => Some(gpu),
         // A software adapter may lack what the card needs; a real one that can't draw is a bug to hear about.
         Err(_) if adapter.get_info().device_type == wgpu::DeviceType::Cpu => None,
@@ -2872,7 +3174,7 @@ pub(crate) fn headless() -> Option<Gpu> {
 #[cfg(test)]
 pub(crate) fn headless_device() -> Option<crate::section_worker::Device> {
     let gpu = headless()?;
-    Some(crate::section_worker::Device { device: gpu.device.clone(), queue: gpu.queue.clone() })
+    Some(crate::section_worker::Device { device: gpu.device.clone(), queue: gpu.queue.clone(), loss: gpu.loss.clone() })
 }
 
 #[cfg(test)]
@@ -3402,6 +3704,39 @@ mod tests {
         assert_eq!(read(&gpu), perspective_pixels);
     }
 
+    #[test]
+    fn a_mesh_preloaded_beside_the_one_drawn_is_drawn_at_once_and_the_one_drawn_until_then() {
+        let Some(mut gpu) = headless() else { return };
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 320, 240, &look);
+        let drawn = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let next = Arc::new(Mesh::new(&scene, &look).unwrap());
+        gpu.draw(&drawn, &cam, &[], PAPER).unwrap();
+        let pixels = read(&gpu);
+        let ctx = egui::Context::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !gpu.preload(&ctx, Some(&next)).unwrap() {
+            assert!(std::time::Instant::now() < deadline, "the preload did not finish");
+            // The mesh drawn stays drawn meanwhile, with no upload of its own.
+            assert!(gpu.prepare_upload(&ctx, &drawn).unwrap(), "the mesh drawn is kept");
+            gpu.draw(&drawn, &cam, &[], PAPER).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(gpu.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, &drawn)), "still the one drawn");
+        assert!(gpu.prepare_upload(&ctx, &next).unwrap(), "drawn at once");
+        assert!(gpu.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, &next)));
+        gpu.draw(&next, &cam, &[], PAPER).unwrap();
+        assert_eq!(read(&gpu), pixels);
+        // Let go of: a mesh preloaded and never drawn holds nothing on the card.
+        let other = Arc::new(Mesh::new(&scene, &look).unwrap());
+        while !gpu.preload(&ctx, Some(&other)).unwrap() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!gpu.preload(&ctx, None).unwrap());
+        assert!(gpu.preloaded.is_none());
+    }
+
     /// The sample with copies of every kind: three lamps, each a frame and a lens seen through, and round runs, one tube
     /// stretched and turned (level, sloped, upright and at an angle in plan).
     fn with_copies() -> Session {
@@ -3684,7 +4019,9 @@ floor {}"#,
         cut_through(&mut s, [0.6, 0.7, 0.45]);
         s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 50}}})).unwrap();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
-        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        // This compares the card's passes for the cut with the processor's at the whole model's framing; fitting to the cut
+        // is compared in `the_card_cuts_to_a_section_box_as_the_processor_does`.
+        let cam = scene.fit(AZIMUTH, ELEVATION, 640, 480);
         let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
         let cpu = scene.render_in(&cam, &[], &look);
         gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
@@ -3694,6 +4031,55 @@ floor {}"#,
         let w = 640;
         let solid = (w..w * 479).filter(|&k| [k, k - 1, k + 1, k - w, k + w].iter().all(|&n| differs(n))).count();
         assert!(solid < 40, "{solid} pixels differ across an area of the picture");
+    }
+
+    #[test]
+    fn model_lines_remain_visible_as_gpu_wireframe_batches_finish() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here");
+            return;
+        };
+        gpu.vertex_bytes = WIRE * 4;
+        gpu.card_bytes = WIRE * 8;
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &serde_json::json!({"name":"Profile","types":{"A":{}},
+            "forms":[{"profile":[[0,0],[200,0],[200,100],[0,100]],"to":100}],
+            "model_lines":[{"start":[-1000,0,0],"end":[-200,0,0]}]}),
+        )
+        .unwrap();
+        let id = s.execute("component", &serde_json::json!({"family":"Profile","at":[0,0]})).unwrap()["id"].as_u64().unwrap();
+        s.execute("visual_style", &serde_json::json!({"style":"wireframe"})).unwrap();
+        let look = Look::of_3d(&s.model);
+        let scene = Scene::new(&s.model);
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = Camera {
+            azimuth: -90.,
+            elevation: 35.,
+            scale: 0.25,
+            target: [-600., 0., 0.],
+            width: 400,
+            height: 300,
+            lens: None,
+            oblique: None,
+        };
+        let tints = [(id, Rgb(255, 0, 0))];
+        let mut frames = 1;
+        while !gpu.draw(&mesh, &cam, &tints, PAPER).unwrap() {
+            frames += 1;
+            assert!(frames < 40);
+        }
+        assert!(frames > 1, "test must exercise the batched drawing path");
+        let pixels = read(&gpu);
+        let (x, y, _) = cam.project([-600., 0., 0.]);
+        let red = (-2..=2).any(|dx| {
+            (-2..=2).any(|dy| {
+                let at = 4 * ((y as i32 + dy) as usize * cam.width as usize + (x as i32 + dx) as usize);
+                pixels[at..at + 3] == [255, 0, 0]
+            })
+        });
+        assert!(red, "completed wireframe lost its selected model line");
     }
 
     #[test]
@@ -4428,6 +4814,48 @@ floor {}"#,
         // Nothing but the ground, and the new project's level lines over it.
         let ground = pixels.as_chunks::<4>().0.iter().filter(|p| **p == [10, 20, 30, 255]).count();
         assert!(ground * 10 >= pixels.len() / 4 * 9 && ground < pixels.len() / 4, "{ground} of {} pixels are the ground", pixels.len() / 4);
+    }
+
+    #[test]
+    fn a_cached_canvas_works_without_a_window_until_its_device_is_lost() {
+        let Some(gpu) = headless() else {
+            eprintln!("no graphics adapter here: the cached canvas is not tested");
+            return;
+        };
+        let pipeline = Arc::new(crate::retained::Pipeline::new(&gpu.device, &gpu.queue, wgpu::TextureFormat::Bgra8Unorm));
+        let mut card = Card::with(gpu);
+        card.canvas = Some(pipeline.clone());
+        assert!(Arc::ptr_eq(&card.canvas().unwrap(), &pipeline));
+        card.gpu.as_ref().unwrap().lose();
+        assert!(card.canvas().is_none());
+        assert!(card.take_loss().is_some());
+        assert!(card.canvas.is_none());
+    }
+
+    #[test]
+    fn a_lost_device_rejects_draws_and_uploads_in_both_renderers() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: device loss is not tested");
+            return;
+        };
+        // A section worker creates a second renderer on the same device.
+        let mut section = Gpu::from_device(gpu.device.clone(), gpu.queue.clone(), gpu.loss.clone()).unwrap();
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 320, 240, &look);
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        assert!(gpu.draw(&mesh, &cam, &[], PAPER).unwrap());
+        gpu.lose();
+        for renderer in [&mut gpu, &mut section] {
+            let drawn = renderer.draw(&mesh, &cam, &[], PAPER).unwrap_err();
+            assert!(drawn.starts_with(LOST), "{drawn}");
+            assert!(renderer.picture().is_none() && renderer.mesh.is_none());
+            let upload = renderer.prepare_upload(&egui::Context::default(), &mesh).unwrap_err();
+            assert_eq!(upload, drawn);
+            assert!(renderer.upload_requested.is_none());
+        }
+        let restarted = Gpu::from_device(gpu.device.clone(), gpu.queue.clone(), gpu.loss.clone());
+        assert!(restarted.is_err_and(|e| e.starts_with(LOST)));
     }
 
     /// `cargo test -p bimcraft-ui-egui --release gpu_speed -- --ignored --nocapture`: the 20-storey tower at 1920 x 1080, orbited.

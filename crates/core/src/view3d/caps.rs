@@ -6,7 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable, sub, unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub,
+    unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -131,18 +132,32 @@ fn cut(p: &Piece, axis: usize, at: f64) -> Vec<Vec<P2>> {
 impl CapSource {
     /// The solids of `m` a section box may cut.
     pub fn new(m: &Model) -> CapSource {
-        Self::new_cancellable(m, &|| false).unwrap_or(CapSource { pieces: Vec::new(), faces: Mutex::new(Vec::new()) })
+        Self::new_for_view(m, m.default_3d())
+    }
+
+    /// The solids a section box may cut in 3D view `view` (none: the default `{3D}`).
+    pub fn new_for_view(m: &Model, view: Option<Id>) -> CapSource {
+        Self::new_for_view_cancellable(m, view, &|| false).unwrap_or(CapSource { pieces: Vec::new(), faces: Mutex::new(Vec::new()) })
     }
 
     /// [`CapSource::new`], given up when `cancelled` says so.
     pub fn new_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
+        Self::new_for_view_cancellable(m, m.default_3d(), cancelled)
+    }
+
+    /// [`CapSource::new_for_view`], given up when `cancelled` says so.
+    pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
-        for solid in solids_cancellable(m, cancelled)? {
+        for solid in solids_cancellable_for_view(m, view, cancelled)? {
             if cancelled() {
                 return None;
             }
             let owner = solid.owner();
             if matches!(solid, Solid::Mesh { cut: false, .. }) || matches!(m.elements.get(owner), Some(Element::Mass(_))) {
+                continue;
+            }
+            // The ground is cut as its slabs, below.
+            if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) && matches!(solid, Solid::Mesh { .. }) {
                 continue;
             }
             for (solid, layer) in layered_with(m, solid) {
@@ -166,6 +181,14 @@ impl CapSource {
                     .unwrap_or(P2(1.0, 0.0));
                 pieces.push(Piece { solid, layer, lo, hi, along });
             }
+        }
+        // The ground: each slab a prism between its planes, in the layer of its type it lies in, so a box cuts it solid and
+        // filled as a section fills it rather than leaving it hollow.
+        for (id, t) in m.elements.iter().filter_map(|(id, e)| if let Element::Toposolid(t) = e { Some((*id, t)) } else { None }) {
+            if cancelled() {
+                return None;
+            }
+            pieces.extend(ground_pieces(m, id, t));
         }
         Some(CapSource { pieces, faces: Mutex::new(Vec::new()) })
     }
@@ -210,6 +233,7 @@ impl CapSource {
             return out;
         }
         let plain = look.is_plain();
+        let mut seams: Vec<(Id, Option<usize>, [P3; 2])> = Vec::new();
         for axis in 0..3 {
             let (a, b) = plane_of(axis);
             for (at, out_of_box) in [(lo[axis], -1.0), (hi[axis], 1.0)] {
@@ -218,12 +242,10 @@ impl CapSource {
                 for (i, ring) in self.face(axis, at).iter() {
                     let Some(p) = self.pieces.get(*i) else { continue };
                     let owner = p.solid.owner();
-                    // Apply framing, wall layer and opening infill visibility to the caps.
+                    // A framing member, or a wall's layer of a function the view hides (Walls > Finish), as the view shows it.
                     let vis = p.solid.vis();
                     let member = crate::family::visibility::framing(vis);
-                    let tagged = member.is_some()
-                        || crate::family::visibility::layer(vis).is_some()
-                        || crate::phasing::openings::infill_of(vis).is_some();
+                    let tagged = crate::family::visibility::framing(vis).is_some() || crate::family::visibility::layer(vis).is_some();
                     if (!plain && !look.shows(owner)) || (tagged && !look.forms_show(vis, true)) {
                         continue;
                     }
@@ -252,13 +274,69 @@ impl CapSource {
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
                     let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
+                    if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) {
+                        seams.extend(geom::ring_edges(&ring).map(|(x, y)| (owner, p.layer, [at3(x), at3(y)])));
+                    }
                     out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     out.lines.extend(strokes.into_iter().map(|([x, y], c)| ([at3(x), at3(y)], c, owner)));
                 }
             }
         }
+        out.lines = without_seams(std::mem::take(&mut out.lines), &seams);
         out
     }
+}
+
+/// Toposolid `t` (element `id`) as the pieces a section box cuts: its slabs, each a prism, layer by layer where its type
+/// has layers, in the layer's material's colour.
+fn ground_pieces(m: &Model, id: Id, t: &crate::model::Toposolid) -> Vec<Piece> {
+    let layers = m.type_layers("toposolid", &t.type_name);
+    let slabs = m.toposolid_slabs(t);
+    let by_layer: Vec<(Vec<crate::site::topo::Slab>, Option<usize>, Rgb)> = if layers.len() < 2 {
+        vec![(slabs, None, SLAB)]
+    } else {
+        let variable = m.toposolid_under(t).map(|(_, v)| v);
+        crate::site::topo::layer_slabs(&slabs, layers, variable)
+            .into_iter()
+            .zip(layers)
+            .enumerate()
+            .map(|(k, (slabs, l))| (slabs, Some(k), m.materials.get(&l.material).map_or(SLAB, |x| Rgb(x.color[0], x.color[1], x.color[2]))))
+            .collect()
+    };
+    let mut out = Vec::new();
+    for (slabs, layer, color) in by_layer {
+        for s in slabs {
+            let solid = Solid::Prism { owner: id, color, tex: 0, ring: s.ring, bottom: s.bottom, top: s.top, curve: None, part: 0, vis: 0 };
+            let corners = solid.corners();
+            let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
+                let (lo, hi) = b.unwrap_or((*p, *p));
+                Some((std::array::from_fn(|i| lo[i].min(p[i])), std::array::from_fn(|i| hi[i].max(p[i]))))
+            }) else {
+                continue;
+            };
+            out.push(Piece { solid, layer, lo, hi, along: P2(1.0, 0.0) });
+        }
+    }
+    out
+}
+
+/// `lines` less the seams inside one element's cut: a stretch two of its cut pieces in one layer both have along their
+/// edges, which the ground's slabs leave between them, is no edge of what is cut.
+fn without_seams(lines: Vec<([P3; 2], Rgb, Id)>, seams: &[(Id, Option<usize>, [P3; 2])]) -> Vec<([P3; 2], Rgb, Id)> {
+    if seams.is_empty() {
+        return lines;
+    }
+    // A stretch to a tenth of a millimetre, its ends in order.
+    type Stretch = ([i64; 3], [i64; 3]);
+    let key = |p: P3| p.map(|v| (v * 10.0).round() as i64);
+    let pair = |[a, b]: [P3; 2]| -> Stretch { if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) } };
+    let mut count: std::collections::HashMap<(Id, Option<usize>, Stretch), usize> = std::collections::HashMap::new();
+    for (owner, layer, seg) in seams {
+        *count.entry((*owner, *layer, pair(*seg))).or_default() += 1;
+    }
+    let shared: std::collections::HashSet<(Id, Stretch)> =
+        count.into_iter().filter(|(_, n)| *n >= 2).map(|((owner, _, seg), _)| (owner, seg)).collect();
+    lines.into_iter().filter(|(seg, _, owner)| !shared.contains(&(*owner, pair(*seg)))).collect()
 }
 
 impl Piece {
@@ -276,6 +354,7 @@ fn layers_of(m: &Model, owner: Id) -> &[Layer] {
         Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+        Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
         _ => &[],
     }
 }
@@ -422,30 +501,6 @@ mod tests {
         let mut off = s;
         off.execute("section_box", &json!({"on": false})).unwrap();
         assert!(caps_of(&off).is_empty());
-    }
-
-    /// A section box cuts a door's opening filled only where the view's phase fills it: the caps honour the infill's
-    /// `vis`, as the picture does.
-    #[test]
-    fn a_section_box_caps_an_infill_only_where_the_views_phase_fills_it() {
-        let mut s = Session::new();
-        s.script(
-            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               door {"at": [2000, 0]}"#,
-        )
-        .unwrap();
-        let door = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Door(_))).map(|(id, _)| *id).unwrap();
-        s.execute("modify", &json!({"id": door, "params": {"Phase Demolished": "New Construction"}})).unwrap();
-        s.execute("section_box", &json!({"on": true, "min": [-1000, -1000, -100], "max": [9000, 7000, 1000]})).unwrap();
-        let across = |s: &mut Session, filter: &str| {
-            s.execute("graphics", &json!({"view": "{3D}", "phase": "New Construction", "phase_filter": filter})).unwrap();
-            caps_of(s).tris.iter().any(|t| {
-                let c = [0, 1].map(|k| t.p.iter().map(|p| p[k]).sum::<f64>() / 3.0);
-                category(s, t.owner) == "wall" && (1700.0..2300.0).contains(&c[0]) && c[1].abs() < 100.0
-            })
-        };
-        assert!(!across(&mut s, "Show Previous + Demolished"), "the door's opening, where it comes down: no cap");
-        assert!(across(&mut s, "Show Previous + New"), "its infill, cut by the box");
     }
 
     #[test]

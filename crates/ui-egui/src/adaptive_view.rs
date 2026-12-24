@@ -217,6 +217,7 @@ fn fit(r: &Evaluation, w: f32, h: f32) -> Camera {
         scale: 0.6 * f64::from(w.min(h)) / size,
         width: w.max(1.) as u32,
         height: h.max(1.) as u32,
+        oblique: None,
     }
 }
 
@@ -573,7 +574,7 @@ pub(crate) fn show(
             if let Some(p) = target.position
                 && let Err(e) = transform_click(d, m, &r, p, plane.z)
             {
-                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::new("adaptive-view-problem"), e));
+                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::unique("adaptive-view-problem"), e));
             }
         } else {
             match &mut m.tool {
@@ -969,7 +970,7 @@ fn draw(
     let corner = crate::view_house::corner(rect);
     if let Some(house) = crate::view_house::rect(rect, corner) {
         let over = hover.filter(|h| crate::view_house::on(rect, corner, *h));
-        let names = ui.ctx().animate_bool_with_time(ui.id().with("adaptive-house-names"), over.is_some(), 0.15);
+        let names = ui.ctx().animate_bool_with_time(ui.scope_id().with("adaptive-house-names"), over.is_some(), 0.15);
         crate::view_house::draw(&p, cam, house, over, names, &m.house);
     }
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);

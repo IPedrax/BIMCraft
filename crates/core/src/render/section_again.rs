@@ -119,7 +119,7 @@ impl SectionWork {
         }
         // Its twin, which tests hold it to: the work made of the whole model.
         #[cfg(test)]
-        self.same_as(&SectionWork::new(after), after);
+        self.same_as(&SectionWork::new_omitting(after, self.omitted.clone()), after);
         Some(true)
     }
 
@@ -127,7 +127,8 @@ impl SectionWork {
     pub fn update(mut self, before: &Model, after: &Model) -> SectionWork {
         match self.update_in_place(before, after, &|| false) {
             Some(true) => self,
-            _ => SectionWork::new_deferred(after),
+            _ => SectionWork::new_deferred_omitting_cancellable(after, self.omitted, &|| false)
+                .unwrap_or_else(|| SectionWork::new_deferred(after)),
         }
     }
 
@@ -387,6 +388,8 @@ impl Kept for SectionWork {
     }
 
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
+        let omitting = (!self.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&self.omitted)));
+        let index = omitting.as_ref().unwrap_or(index);
         view3d::element_solids(m, elements, index).into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect()
     }
 
@@ -444,7 +447,8 @@ mod card_tests {
         for id in [section, elevation] {
             let fit = section_fit(m, id, 480, 320);
             for view in [fit, View { scale: fit.scale * 2.5, cx: fit.cx + 900.0, ..fit }] {
-                let SceneKept { scene, cam, clip, look, .. } = section_scene_kept(m, &work, (id, view), None, &|| false).unwrap();
+                let SceneKept { scene, cam, clip, look, .. } =
+                    section_scene_kept(m, &work, (id, view, view), None, None, &|| false).unwrap();
                 let picture = scene.picture_cancellable(&cam, Some(&clip), &[], &look, &|| false);
                 let (turned_cam, (lo, hi)) = view3d::card_view(&cam, &clip, cam.target);
                 let points: Vec<view3d::P3> = scene.tris_list().iter().flat_map(|t| t.p).collect();

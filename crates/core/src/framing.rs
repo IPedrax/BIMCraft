@@ -747,6 +747,9 @@ struct Rough {
     guid: Guid,
     id: Id,
     door: bool,
+    /// A door framed from the floor, cutting the bottom plates: one on it, or raised too little for a sill over them. Any
+    /// other opening has a sill and cripples under it, as a window.
+    on_floor: bool,
     left: f64,
     right: f64,
     bottom: f64,
@@ -888,12 +891,21 @@ fn tees(m: &Model, id: Id, w: &Wall, mid: f64) -> Vec<(Guid, [f64; 2], bool)> {
 /// Wall `id`'s framing, its members' edits laid over it ([`edit`]): none when it isn't a framed wall; an error when it can't be
 /// framed, as `Model::check` says. Kept with the model until its elements or types change (`Derived::framing`).
 pub fn wall(m: &Model, id: Id) -> Result<Option<Arc<Framing>>, String> {
-    m.derived.framing(m, id, || wall_with_openings(m, id, |_| true))
+    m.derived.framing(m, id, || edited(m, id, &|_| false))
 }
 
-/// Wall framing with only the openings selected by `include`, retaining edits to members that remain.
-pub(crate) fn wall_with_openings(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Option<Framing>, String> {
-    let mut f = layout(m, id, include)?;
+/// [`wall`] in a view whose phase leaves out the elements `omitted` says: laid out round the doors and windows the view has.
+pub(crate) fn wall_omitting(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Arc<Framing>>, String> {
+    let guid = m.guid(id);
+    let hosted = |o: Id| matches!(m.elements.get(o), Some(Element::Door(op) | Element::Window(op)) if op.host == guid);
+    if m.lookup().referrers(&guid).any(|o| omitted(o) && hosted(o)) {
+        return edited(m, id, omitted).map(|f| f.map(Arc::new));
+    }
+    wall(m, id)
+}
+
+fn edited(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
+    let mut f = laid_out(m, id, omitted)?;
     if let (Some(f), Some(w)) = (f.as_mut(), m.wall(id))
         && let Some((_, layer)) = structure(m, w)
     {
@@ -904,10 +916,10 @@ pub(crate) fn wall_with_openings(m: &Model, id: Id, include: impl Fn(&Element) -
 
 /// Wall `id`'s framing as its type lays it out, before its members' edits ([`edit`]).
 pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
-    layout(m, id, |_| true)
+    laid_out(m, id, &|_| false)
 }
 
-fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Option<Framing>, String> {
+fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
     let Some(w) = m.wall(id) else { return Ok(None) };
     let Some(name) = m.wall_framing(w) else { return Ok(None) };
     check(m, w)?;
@@ -970,10 +982,11 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
     let mut roughs: Vec<Rough> = m
         .lookup()
         .referrers(&guid)
+        .filter(|o| !omitted(*o))
         .filter_map(|o| {
             let e = m.elements.get(o)?;
             let (Element::Door(op) | Element::Window(op)) = e else { return None };
-            if op.host != guid || !include(e) {
+            if op.host != guid {
                 return None;
             }
             let dims = m.opening_dims(e).ok()?;
@@ -981,13 +994,16 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
             let [rw, rh] = if door { t.door_rough } else { t.window_rough };
             let half = (dims.width + rw) / 2.0;
             let sill = own_base + op.sill;
+            let (left, right) = (op.offset - half, op.offset + half);
+            let on_floor = door && sill - f64::from(t.sill_plates) * th < highest_floor(left, right) - EPS;
             Some(Rough {
                 guid: m.guid(o),
                 id: o,
                 door,
-                left: op.offset - half,
-                right: op.offset + half,
-                bottom: if door { own_base } else { sill },
+                on_floor,
+                left,
+                right,
+                bottom: if on_floor { own_base } else { sill },
                 top: sill + dims.height + rh,
             })
         })
@@ -1000,7 +1016,7 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
     let mut plates: Vec<(u32, Member)> = Vec::new();
     let mut pieces: Vec<(String, f64, f64)> = Vec::new();
     let (mut from, mut after) = (a, "start".to_string());
-    for r in roughs.iter().filter(|r| r.door && r.right > a && r.left < b) {
+    for r in roughs.iter().filter(|r| r.on_floor && r.right > a && r.left < b) {
         if r.left - from > EPS {
             pieces.push((after.clone(), from, r.left));
         }
@@ -1121,7 +1137,7 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
             Some("it stands below the bottom plates".to_string())
         } else if r.bottom > lowest_ceiling(ends[0], ends[1]) - EPS {
             Some(format!("its rough opening is in the top plates (it starts {:.0} mm up)", r.bottom - own_base))
-        } else if !r.door && sill_under < highest_floor(r.left, r.right) - EPS {
+        } else if !r.on_floor && sill_under < highest_floor(r.left, r.right) - EPS {
             Some(format!("its sill would be under the bottom plates (its rough opening starts {:.0} mm up)", r.bottom - own_base))
         } else {
             None
@@ -1199,12 +1215,12 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
             flats(members, "top", ends, over, lowest_ceiling(ends[0], ends[1]) - over);
         }
         let under = r.bottom - f64::from(t.sill_plates) * th;
-        let bottom_flat = !r.door && under - lowest_floor(r.left, r.right) < short - EPS;
+        let bottom_flat = !r.on_floor && under - lowest_floor(r.left, r.right) < short - EPS;
         if bottom_flat {
             let on = highest_floor(r.left, r.right);
             flats(members, "bottom", [r.left, r.right], on, under - on);
         }
-        if !r.door {
+        if !r.on_floor {
             for i in 0..t.sill_plates {
                 let z = r.bottom - f64::from(i) * th;
                 members.push(Member::new(
@@ -1275,7 +1291,7 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
                         upright(members, format!("{}/cripple/top/{i}", r.guid), Role::Cripple, c, &|_| over, &ceiling);
                     }
                 }
-                if !r.door && !bottom_flat {
+                if !r.on_floor && !bottom_flat {
                     let under = r.bottom - f64::from(t.sill_plates) * th;
                     if long(&floor, &|_| under) {
                         upright(members, format!("{}/cripple/bottom/{i}", r.guid), Role::Cripple, c, &floor, &|_| under);

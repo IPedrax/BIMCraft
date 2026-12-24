@@ -123,6 +123,7 @@ impl BimApp {
         self.status = crate::Status {
             text: t("Edit Profile: sketch the wall's outline, and any holes, on its face; then Finish Edit Mode").into(),
             error: false,
+            folders: Vec::new(),
         };
     }
 
@@ -137,7 +138,7 @@ impl BimApp {
     pub(crate) fn go_to_view_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.go_to_view.take() else { return };
         let (mut open, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("go-to-view"), t("Go To View")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("go-to-view"), t("Go To View")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("The wall's profile is sketched in a view that looks at it. Pick one to open:"));
                 ui.add_space(6.0);
@@ -156,7 +157,7 @@ impl BimApp {
             self.open_sheet(sheet);
             self.sketch_profile(d.wall);
             if self.sketch.is_none() {
-                self.status = crate::Status { text: tf("Couldn't sketch the profile in {}", &[&name]), error: true };
+                self.status = crate::Status { text: tf("Couldn't sketch the profile in {}", &[&name]), error: true, folders: Vec::new() };
             }
             return;
         }

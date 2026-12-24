@@ -23,6 +23,7 @@ pub(super) struct Request {
 pub(super) struct Device {
     pub device: eframe::egui_wgpu::wgpu::Device,
     pub queue: eframe::egui_wgpu::wgpu::Queue,
+    pub loss: crate::gpu::DeviceLoss,
 }
 
 impl Request {
@@ -151,7 +152,7 @@ fn on_card(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Option<Image>> {
     if gpu.is_none() {
-        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone()).ok()?);
+        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone(), device.loss.clone()).ok()?);
     }
     let drawer = gpu.as_mut()?;
     let (cam, cut) = card.through(m, id, pixels)?;
@@ -196,8 +197,20 @@ impl Renderer {
                 // Old geometry let go before the new snapshot's whole work is made.
                 self.work = None;
                 self.model = None;
-                self.work = Some(Arc::new(render::SectionWork::new_deferred_cancellable(m, cancelled)?));
+                self.work = Some(Arc::new(render::SectionWork::new_deferred_for_view_cancellable(m, request.id, cancelled)?));
             }
+            self.model = Some(Arc::clone(m));
+        }
+        // Another view's phase, or one the edit changed, leaves out other elements: other geometry.
+        if !self.work.as_ref().is_some_and(|w| w.serves(m, request.id)) {
+            self.base = None;
+            if let Some(making) = self.card.take() {
+                making.stop();
+            }
+            self.picking.set(None);
+            self.work = None;
+            self.model = None;
+            self.work = Some(Arc::new(render::SectionWork::new_deferred_for_view_cancellable(m, request.id, cancelled)?));
             self.model = Some(Arc::clone(m));
         }
         let work_arc = Arc::clone(self.work.as_ref()?);
@@ -219,8 +232,9 @@ impl Renderer {
             self.base = None;
             // The drawing over the picture beside the picture, which uses the render threads.
             let device = request.card.as_ref().filter(|_| !self.card_failed);
-            // The card's scene of this state and section, where it is made or being made: a pan or a zoom is drawn from it.
-            let card = match (device, &mut self.card) {
+            // A card holds the default mesh. The overlay and raster use the finer mesh together when curves need it.
+            let default = device.is_some() && !render::section_needs_fine_cancellable(m, work, request.id, view, cancelled)?;
+            let card = match (device.filter(|_| default), &mut self.card) {
                 (Some(_), Some(making)) if making.is_of(m, request.id) => making.wait(cancelled)?,
                 _ => None,
             };
@@ -242,7 +256,7 @@ impl Renderer {
                 };
                 let picture = match drawn {
                     Some(picture) => picture,
-                    None => render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled)
+                    None => render::section_picture_kept_of_cancellable(m, work, (request.id, view, pixels), &[], kept, cancelled)
                         .map(|(image, kept)| (image, Some(kept))),
                 };
                 (overlay.join().ok().flatten(), picture)
@@ -397,6 +411,40 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
             };
             assert_fresh(&frame);
             break;
+        }
+    }
+
+    /// Two views of two phases one after the other, and the door taken down while one is on screen: each frame has the
+    /// openings of its own phase.
+    #[test]
+    fn a_view_of_another_phase_and_an_edit_of_one_draw_their_own_openings() {
+        let mut s = bimcraft_core::engine::Session::new();
+        s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
+        s.phase = Some("New Construction".into());
+        let door = s.execute("door", &json!({"at": [2000, 0]})).unwrap()["id"].as_u64().unwrap();
+        s.phase = None;
+        let views = ["Existing", "New Construction"].map(|phase| {
+            let v = s.execute("section", &json!({"start": [-500, -1500], "end": [8500, -1500]})).unwrap()["id"].as_u64().unwrap();
+            s.execute("graphics", &json!({"view": v, "phase": phase})).unwrap();
+            v
+        });
+        let ask = |s: &bimcraft_core::engine::Session, id| Request {
+            model: Arc::clone(&s.model),
+            id,
+            view: None,
+            size: [400, 300],
+            fit_height: 280,
+            ppp: 1.0,
+            tints: Vec::new(),
+            card: None,
+        };
+        let mut renderer = Renderer::default();
+        let frames = views.map(|v| renderer.render(ask(&s, v), &Cancel::default()).unwrap());
+        frames.iter().for_each(assert_fresh);
+        assert_ne!(frames[0].image.as_ref().unwrap().rgba, frames[1].image.as_ref().unwrap().rgba);
+        s.execute("modify", &json!({"id": door, "params": {"Phase Created": "Existing", "Phase Demolished": "New Construction"}})).unwrap();
+        for v in [views[1], views[0]] {
+            assert_fresh(&renderer.render(ask(&s, v), &Cancel::default()).unwrap());
         }
     }
 

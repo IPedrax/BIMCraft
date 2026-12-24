@@ -149,11 +149,15 @@ impl BimApp {
     fn start_dialog(&mut self, ctx: &Context, frame: Option<&eframe::Frame>, request: Request) {
         if let Some(open) = &self.dialog {
             if open.started.elapsed() < DIALOG_TIMEOUT {
-                self.status = Status { text: tf("A file dialog is already open ({}). Close it or wait.", &[t(open.what)]), error: false };
+                self.status = Status {
+                    text: tf("A file dialog is already open ({}). Close it or wait.", &[t(open.what)]),
+                    error: false,
+                    folders: Vec::new(),
+                };
                 return;
             }
             log::warn!("file dialog `{}` did not answer in {:?}; starting another", open.what, DIALOG_TIMEOUT);
-            self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true };
+            self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true, folders: Vec::new() };
             self.dialog = None;
         }
         let ask = match frame {
@@ -186,7 +190,8 @@ impl BimApp {
             Err(TryRecvError::Empty) => {
                 if open.started.elapsed() >= DIALOG_TIMEOUT {
                     log::warn!("file dialog `{}` timed out after {:?}", open.what, DIALOG_TIMEOUT);
-                    self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true };
+                    self.status =
+                        Status { text: t("The file dialog did not answer; try again.").to_string(), error: true, folders: Vec::new() };
                 } else {
                     let left = DIALOG_TIMEOUT - open.started.elapsed();
                     self.dialog = Some(open);

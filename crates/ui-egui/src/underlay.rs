@@ -98,10 +98,13 @@ fn worker(ctx: &Context) -> Latest<Job, Made> {
             let cancelled = || cancel.cancelled();
             let m = &job.model;
             let section = core::shown(m, job.target).is_some_and(|u| core::kind(m, u.view) == Some(Kind::Section));
-            if section && !kept.as_ref().is_some_and(|(k, _)| Arc::ptr_eq(k, m)) {
+            let source = core::shown(m, job.target).and_then(|u| m.elements.id(u.view)).filter(|_| section);
+            if let Some(source) = source
+                && !kept.as_ref().is_some_and(|(k, w)| Arc::ptr_eq(k, m) && w.serves(m, source))
+            {
                 // The old model's work goes before the new is made.
                 kept = None;
-                kept = Some((Arc::clone(m), bimcraft_core::render::SectionWork::new_deferred_cancellable(m, &cancelled)?));
+                kept = Some((Arc::clone(m), bimcraft_core::render::SectionWork::new_deferred_for_view_cancellable(m, source, &cancelled)?));
             }
             let work = kept.as_ref().filter(|_| section).map(|(_, w)| w);
             make(m, work, job.target, job.view, &cancelled)
@@ -200,7 +203,7 @@ impl Layer {
                     .iter()
                     .map(|px| Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), px[3]))
                     .collect();
-                let image = ColorImage { size: [picture.width as usize, picture.height as usize], pixels, source_size: Default::default() };
+                let image = ColorImage::new([picture.width as usize, picture.height as usize], pixels);
                 self.texture = Some((Arc::downgrade(made), dark, ctx.load_texture("underlay", image, TextureOptions::LINEAR)));
             }
             if let Some((_, _, texture)) = &self.texture {
@@ -301,7 +304,7 @@ impl BimApp {
             let label = ui.label(t("Show Underlay"));
             let mut on = u.as_ref().is_some_and(|u| u.on);
             let r = ui.checkbox(&mut on, "").labelled_by(label.id).on_hover_text(t("Show another view under this one"));
-            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, t("Show Underlay")));
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, t("Show Underlay")));
             if r.changed() {
                 toggle = Some(on);
             }
@@ -319,7 +322,7 @@ impl BimApp {
             }
             ui.label(t("Underlay Settings"));
             let r = crate::properties::wide_button(ui, t("Edit…"));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t("Edit Underlay Settings")));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("Edit Underlay Settings")));
             edit = r.clicked();
             ui.end_row();
         });
@@ -356,13 +359,13 @@ impl BimApp {
         let title = tf("Underlay Settings: {}", &[model.view_name(view).unwrap_or_default()]);
         let mut set: Option<serde_json::Value> = None;
         let (mut close, mut pick) = (false, None);
-        let r = Modal::new(egui::Id::new("underlay-settings"), title).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("underlay-settings"), title).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 egui::Grid::new("underlay-settings-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
                     let label = ui.label(t("Show Underlay"));
                     let mut on = u.as_ref().is_some_and(|u| u.on);
                     let r = ui.add_enabled(u.is_some(), egui::Checkbox::without_text(&mut on)).labelled_by(label.id);
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, u.is_some(), on, t("Show Underlay")));
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, u.is_some(), on, t("Show Underlay")));
                     if r.changed() {
                         set = Some(json!({"on": on}));
                     }
@@ -403,7 +406,7 @@ impl BimApp {
                                 );
                             }
                             let hex = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hex));
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hex));
                             if r.clicked() {
                                 set = Some(json!({"color": c}));
                             }
@@ -483,7 +486,7 @@ impl BimApp {
         }
         if let Some(edit) = pick {
             self.underlay_edit = Some(edit);
-            self.status = Status { text: t(edit.prompt()).into(), error: false };
+            self.status = Status { text: t(edit.prompt()).into(), error: false, folders: Vec::new() };
         }
         if close || r.should_close() {
             self.underlay_dialog = None;
@@ -590,7 +593,7 @@ impl BimApp {
             };
             self.underlay_edit = next;
             match next {
-                Some(e) => self.status = Status { text: t(e.prompt()).into(), error: false },
+                Some(e) => self.status = Status { text: t(e.prompt()).into(), error: false, folders: Vec::new() },
                 None if !self.status.error => self.status = Status::default(),
                 None => {}
             }

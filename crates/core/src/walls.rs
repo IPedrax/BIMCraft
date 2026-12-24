@@ -11,6 +11,8 @@ mod compound;
 mod index;
 pub(crate) mod profile;
 pub(crate) mod slant;
+pub mod sweep_ends;
+pub mod sweeps;
 pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
@@ -1047,24 +1049,31 @@ impl Plane {
 /// or floor it's attached to, that one's plane there (each of a roof's slopes over its own part of
 /// the plan, in convex pieces), and outside it still `own`.
 #[derive(Clone)]
-struct Bound {
-    regions: Vec<(Vec<P2>, Plane)>,
+pub(crate) struct Bound {
+    regions: crate::derived::RoofBound,
     own: f64,
 }
 
 impl Bound {
     /// The roof or floor `id` from below (with `top`, from above), or `own` without one.
     fn of(m: &Model, id: Option<Guid>, top: bool, own: f64) -> Bound {
+        // From below its underside (a shaped one's level under a variable layer), from above its top: kept with the model
+        // until it changes, as a wall's height is asked again and again.
+        if let Some(rid) = id.and_then(|g| m.elements.id(g))
+            && let Some(Element::Roof(r)) = m.elements.get(rid)
+        {
+            let regions = m.derived.roof_bound(m, rid, top, || {
+                m.roof_prisms(r)
+                    .into_iter()
+                    .flat_map(|(ring, bottom, up)| {
+                        let plane = if top { up } else { bottom };
+                        convex_pieces(&ring).into_iter().map(move |c| (c, plane))
+                    })
+                    .collect()
+            });
+            return Bound { regions, own };
+        }
         let regions = match id.and_then(|id| m.elements.get(id)) {
-            // From below its underside (a shaped one's level under a variable layer), from above its top.
-            Some(Element::Roof(r)) => m
-                .roof_prisms(r)
-                .into_iter()
-                .flat_map(|(ring, bottom, up)| {
-                    let plane = if top { up } else { bottom };
-                    convex_pieces(&ring).into_iter().map(move |c| (c, plane))
-                })
-                .collect(),
             // A shaped one's underside under a variable layer: level.
             Some(Element::Floor(f)) if !top && m.floor_under(f).is_some() => {
                 let under = m.floor_under(f).map_or(Plane::flat(0.0), |(p, _)| p);
@@ -1080,9 +1089,11 @@ impl Bound {
                 let plane = Plane { z: face.z - if top { 0.0 } else { m.floor_depth(f) }, ..face };
                 convex_pieces(&f.boundary).into_iter().map(|c| (c, plane)).collect()
             }
+            // The ground a base stands on: a toposolid's top and its sub-divisions', each piece its plane.
+            Some(Element::Toposolid(t)) if top => crate::site::cutfill::ground(m, t),
             _ => Vec::new(),
         };
-        Bound { regions, own }
+        Bound { regions: std::sync::Arc::new(regions), own }
     }
 
     /// The plane over `q`: of the part over it, or within a millimetre of it; of two, the lower.
@@ -1092,7 +1103,7 @@ impl Bound {
     }
 
     /// Its height over `q`.
-    fn at(&self, q: P2) -> f64 {
+    pub(crate) fn at(&self, q: P2) -> f64 {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
@@ -1100,7 +1111,7 @@ impl Bound {
     fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
         let mut rest = vec![ring];
-        for (piece, plane) in &self.regions {
+        for (piece, plane) in self.regions.iter() {
             let mut outside = Vec::new();
             for r in rest {
                 let (inn, out_) = split(r, piece);
@@ -1190,7 +1201,7 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
 }
 
 /// A wall's base and top: what it's attached to, or a level plane.
-fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
+pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
     (Bound::of(m, w.attach_base, true, m.own_base(w)), Bound::of(m, w.attach_top, false, m.own_top(w)))
 }
 
@@ -1220,7 +1231,7 @@ pub(crate) fn profile(m: &Model, w: &Wall, top: bool, off: f64, s0: f64, s1: f64
     let axis = Axis::of(w);
     let (p, q) = (axis.at(s0, off), axis.at(s1, off));
     let mut cuts = vec![s0, s1];
-    for (ring, _) in &bound.regions {
+    for (ring, _) in bound.regions.iter() {
         cuts.extend(geom::ring_edges(ring).filter_map(|(a, b)| geom::crossing(p, q, a, b)).map(|t| s0 + t * (s1 - s0)));
     }
     cuts.sort_by(f64::total_cmp);
@@ -1251,6 +1262,14 @@ pub fn heights(m: &Model, w: &Wall) -> (f64, f64) {
     if w.attach_base.is_none() && w.attach_top.is_none() {
         return (m.own_base(w), m.own_top(w));
     }
+    // Measured against what it's attached to once for the model as it is: joins, bounds and every piece of its solid ask.
+    m.derived.wall_heights(m, w, || measured_heights(m, w))
+}
+
+/// [`heights`] of a wall attached to a roof or a floor: its faces' and centre line's lowest base and highest top along it.
+fn measured_heights(m: &Model, w: &Wall) -> (f64, f64) {
+    #[cfg(test)]
+    MEASURED.with(|n| n.set(n.get() + 1));
     let (base, top) = bounds(m, w);
     let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
     let len = axis.length();
@@ -1274,36 +1293,18 @@ pub struct Hole {
 /// The hole `o` cuts in wall `w`: its type's width either side of its middle and its height above its bottom
 /// (`Model::opening_middle`). Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
 pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
+    // A panel opening fills a curtain wall cell; no wall stands there to cut.
+    if o.cell.is_some() {
+        return None;
+    }
     let t = m.opening_type(e)?;
     let (middle, sill) = m.opening_middle(o);
     let bottom = m.own_base(w) + sill;
     Some(Hole { s0: middle - t.width / 2.0, s1: middle + t.width / 2.0, bottom, top: bottom + t.height })
 }
 
-/// Hole `h` of wall `w` kept within the wall: along its length, and between its base and its top, which slope or follow
-/// what the wall is attached to (each sampled along the hole and across the wall's thickness, the lowest top and the highest
-/// base taken). None where nothing of it is left. What fills a hole where its opening isn't there stays inside the wall
-///, whatever the opening's head or sill.
-pub(crate) fn within(m: &Model, w: &Wall, h: Hole) -> Option<Hole> {
-    let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
-    let (s0, s1) = (h.s0.max(0.0), h.s1.min(axis.length()));
-    if s1 <= s0 + 1e-6 {
-        return None;
-    }
-    let (base, top) = bounds(m, w);
-    let mut out = Hole { s0, s1, ..h };
-    for i in 0..=8 {
-        let s = s0 + (s1 - s0) * f64::from(i) / 8.0;
-        for off in [ext, (ext + int) / 2.0, int] {
-            let q = axis.at(s, off);
-            (out.bottom, out.top) = (out.bottom.max(base.at(q)), out.top.min(top.at(q)));
-        }
-    }
-    (out.top > out.bottom + 1e-6 && out.bottom.is_finite() && out.top.is_finite()).then_some(out)
-}
-
 /// A column's base and top: what it's attached to, or a level plane.
-fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
+pub(crate) fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
     (Bound::of(m, col.attach_base, true, m.column_own_base(col)), Bound::of(m, col.attach_top, false, m.column_own_top(col)))
 }
 
@@ -1341,20 +1342,12 @@ pub fn column_prisms(m: &Model, e: &Element) -> Vec<Prism> {
 /// The sides of the notches wall `id`'s doors and windows cut where they rise past its top, as Revit lets them: a line across
 /// the wall from face to face at each jamb whose head reaches the top there, which a plan seeing the wall from above draws.
 pub fn notches(m: &Model, id: Id) -> Vec<[P2; 2]> {
-    notches_of(m, id, |_| true)
-}
-
-/// [`notches`] of the doors and windows `keep` keeps: those a view's phase shows.
-pub(crate) fn notches_of(m: &Model, id: Id, keep: impl Fn(&Element) -> bool) -> Vec<[P2; 2]> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let guid = m.guid(id);
     let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
     let mut out = Vec::new();
     for e in m.lookup().referrers(&guid).filter_map(|k| m.elements.get(k)) {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
-        if !keep(e) {
-            continue;
-        }
         let Some(h) = hole(m, w, e, o).filter(|_| o.host == guid) else { continue };
         for s in [h.s0, h.s1] {
             if h.top >= top_at(m, w, s) - 1e-6 {
@@ -1401,7 +1394,7 @@ pub(crate) fn prisms_rect_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Pr
 
 /// The doors and windows in wall `id`, in order of id: the openings `index` lists in it, or the wall's referrers in the
 /// model's lookup that are hosted by it (a wall schedule asked every element for each wall's, which was walls × elements).
-pub(crate) fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn Iterator<Item = &'a Element> + 'a> {
+fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn Iterator<Item = &'a Element> + 'a> {
     let guid = m.guid(id);
     match index {
         Some(index) => Box::new(index.openings(guid).iter().filter_map(|id| m.elements.get(*id))),
@@ -1517,7 +1510,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
             }
             continue;
         }
-        let flat = |z: f64| Bound { regions: Vec::new(), own: z };
+        let flat = |z: f64| Bound { regions: Default::default(), own: z };
         let mut floors: Vec<Bound> = vec![base.clone()];
         let mut ceilings: Vec<Bound> = Vec::new();
         for (g0, g1) in gaps {
@@ -1945,4 +1938,16 @@ mod tests {
         assert_eq!(at(100003), Hole { s0: 1550.0, s1: 2450.0, bottom: 500.0, top: 2600.0 });
         assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 1400.0, top: 2900.0 });
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many attached walls' heights this thread has measured against what they're attached to (tests only).
+    static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many attached walls' heights this thread has measured so far (tests only).
+#[cfg(test)]
+pub(crate) fn heights_measured() -> usize {
+    MEASURED.with(|n| n.get())
 }
