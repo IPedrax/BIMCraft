@@ -135,6 +135,30 @@ fn a_takeoff_is_kept_until_something_built_or_a_material_changes() {
     assert_eq!((&c.rows, &c.ids, &c.totals), (&whole.rows, &whole.ids, &whole.totals));
 }
 
+/// A door schedule of what a project adds to a category's own fields: a key table's column, heights over the level, a comment,
+/// and formulas and totals of the numbers its cells show. The first door picks a row of the table.
+fn reckoned(s: &mut Session) -> Schedule {
+    run(
+        s,
+        "key_table",
+        json!({"name": "Hardware", "columns": [{"name": "Lock"}, {"name": "Leaves", "kind": "number"}],
+            "rows": [{"key": "HW1", "values": {"Lock": "Mortise", "Leaves": 2}}]}),
+    );
+    run(s, "parameter", json!({"name": "Hardware", "kind": "key", "table": "Hardware", "categories": ["door"]}));
+    let door = first(s, "door");
+    run(s, "modify", json!({"id": door, "params": {"Hardware": "HW1"}}));
+    let fields = json!(["Mark", "Hardware", "Lock", "Leaves", "Sill", "Elevation from Level", "Comments", {"name": "Width", "total": true},
+        {"name": "Clear", "formula": "Width - 2", "kind": "length", "total": true}, {"name": "Twice", "formula": "Clear * 2", "kind": "length"}]);
+    run(s, "schedule", json!({"name": "Reckoned", "category": "door", "fields": fields, "sort": ["Lock", "Mark"], "calculate": "shown"}));
+    let made = s.model.elements.iter().find_map(|(id, e)| match e {
+        crate::model::Element::Schedule(sc) if sc.name == "Reckoned" => Some((*id, sc.clone())),
+        _ => None,
+    });
+    let (id, sc) = made.expect("the schedule");
+    run(s, "delete", json!({"ids": [id]}));
+    sc
+}
+
 /// Random edits, some undone, each followed by every category's schedule with every field.
 fn held(s: &mut Session, seed: u64, edits: usize, edit: impl Fn(&mut Session, &mut Dice) -> (String, serde_json::Value)) {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15 ^ seed);
@@ -145,6 +169,7 @@ fn held(s: &mut Session, seed: u64, edits: usize, edit: impl Fn(&mut Session, &m
         Schedule { of: "door".into(), ..of("doors", &["Mark", "Type", "Width", "Height", "Level", "Wall", "Phase Created", "Count"]) },
         Schedule { of: "wall".into(), ..of("walls", &["ID", "Type", "Level", "Length", "Height", "Area", "Openings Area", "Volume"]) },
         Schedule { of: "component".into(), ..of("components", &["Family", "Type", "Level", "Work Plane", "Room Number", "Shared East"]) },
+        reckoned(s),
     ]);
     let ask = |s: &Session, what: &str| {
         for (i, sc) in schedules.iter().enumerate() {
@@ -198,4 +223,69 @@ fn the_hidden_columns_are_there_for_a_window_to_show_and_for_nothing_else() {
     assert_eq!(names(&all), ["Mark", "Width", "Type"]);
     assert!(all.rows.iter().all(|r| r[1].as_f64().is_some_and(|w| w > 0.0)));
     assert_eq!(names(&table_kept(&s.model, Some(id), &sc).unwrap()), ["Mark", "Type"], "the two are kept apart");
+}
+
+#[test]
+fn a_key_tables_row_changed_shows_in_the_kept_rows() {
+    let mut s = tower();
+    let sc = reckoned(&mut s);
+    let locks = |s: &Session| table_kept(&s.model, None, &sc).unwrap().rows.iter().filter(|r| r[2] == json!("Mortise")).count();
+    assert_eq!(locks(&s), 1);
+    let door = s.model.elements.iter().filter(|(_, e)| e.category() == "door").nth(1).map(|(id, _)| *id).unwrap();
+    run(&mut s, "modify", json!({"id": door, "params": {"Hardware": "HW1"}}));
+    assert_eq!((locks(&s), made(&s, "door")), (2, Some(1)), "one door picked a row");
+    run(&mut s, "key_table", json!({"name": "Hardware", "rows": [{"key": "HW1", "values": {"Lock": "Latch"}}]}));
+    assert_eq!((locks(&s), made(&s, "door")), (0, None), "the row is every door's");
+}
+
+#[test]
+fn how_a_schedule_calculates_and_shows_its_numbers_is_told_apart() {
+    let mut s = tower();
+    let mut sc = reckoned(&mut s);
+    // `rows::table` holds each to the table made whole.
+    for units in ["ft-in", "m", "mm"] {
+        run(&mut s, "units", json!({"length": units}));
+        for calculate in [super::Calculate::Shown, super::Calculate::Exact] {
+            sc.calculate = calculate;
+            for decimals in [None, Some(0), Some(3)] {
+                sc.fields[7].format = decimals.map(|d| super::FieldFormat { decimals: Some(d), ..Default::default() });
+                super::rows::table(&s.model, &TableKey::Builtin("door".into()), &sc, None).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_sheets_plans_show_is_left_out_of_the_kept_rows_and_makes_none_again() {
+    let mut s = tower();
+    let id = |v: serde_json::Value| v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap();
+    let mut on = Vec::new();
+    let m = &s.model;
+    let named = |e: &crate::model::Element| m.level_of(e).and_then(|l| m.level(l)).map(|l| l.name.clone());
+    let with: std::collections::BTreeSet<String> = m.elements.values().filter(|e| e.category() == "door").filter_map(named).collect();
+    let levels: Vec<Id> = m.elements.keys().copied().filter(|id| m.level(*id).is_some_and(|l| with.contains(&l.name))).collect();
+    assert!(levels.len() > 1, "doors on two floors");
+    let sc = json!({"name": "Doors", "category": "door", "fields": ["Mark", "Level"], "visible_in": "sheet"});
+    let schedule = id(s.execute("schedule", &sc).unwrap());
+    for (i, level) in levels.iter().take(2).enumerate() {
+        let sheet = id(s.execute("sheet", &json!({"number": format!("T{i}")})).unwrap());
+        run(&mut s, "place", json!({"sheet": sheet, "view": level, "at": [200, 200]}));
+        run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "at": [500, 200]}));
+        on.push(sheet);
+    }
+    let Some(crate::model::Element::Schedule(sc)) = s.model.elements.get(schedule).cloned() else { panic!("the schedule") };
+    let rows = |s: &Session, sheet: Option<Id>| super::table_kept_on(&s.model, Some(schedule), &sc, sheet).unwrap().rows.len();
+    let made = |s: &Session| s.model.derived.schedule_rows().lock().unwrap().made(&TableKey::Element(s.model.guid(schedule)));
+    let all = rows(&s, None);
+    let (a, b) = (rows(&s, Some(on[0])), rows(&s, Some(on[1])));
+    assert!(a > 0 && b > 0 && a < all && b < all, "{a} and {b} of {all}");
+    assert_eq!(made(&s), Some(0), "the sheets' tables are of the rows its own page has");
+    let door = super::table_kept_on(&s.model, Some(schedule), &sc, Some(on[0])).unwrap().ids[0][0];
+    run(&mut s, "delete", json!({"ids": [door]}));
+    let after = rows(&s, Some(on[0])) + rows(&s, Some(on[1]));
+    assert_eq!(after + 1, a + b, "the door is gone from its floor's sheet");
+    // What the plan shows changes with nothing built: the sheet's table follows, of the same rows.
+    run(&mut s, "crop", json!({"view": levels[0], "region": [[900000, 900000], [901000, 901000]]}));
+    assert_eq!(rows(&s, Some(on[0])), 0);
+    assert_eq!(made(&s), Some(0));
 }
