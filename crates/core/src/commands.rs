@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::cad::{Cad, Colors};
-use crate::classification::keynotes;
+use crate::classification::{keynote_links, keynotes};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
@@ -3326,6 +3326,54 @@ pub static ALL: &[Command] = &[
         "{table?} for each parameter a table fills: how many of its elements or types are classified, which aren't, and which hold \
          a code the table doesn't (after a new edition)",
         crate::classification::check_command,
+    ),
+    other(
+        "keynotes",
+        ui_msg!("Keynotes"),
+        "{table?} where the project's keynotes come from: `using`, the table tags and legends read; `sources`, each table of the \
+         project and each loaded link that holds keynotes: {table (null for a link's not used yet), link: {id, name, path, table} | \
+         null, status (loaded, not loaded, not linked, or gone from its file), keynotes (how many), pending (changed here and not \
+         yet in the link's file)}. And the keynotes of `table` (by default the one in use) as `rows`: {id, its GUID, the same in \
+         the link's file; key; text; under, the key above; change (added or edited, not yet synced) with what it `was`}, with \
+         those `removed`",
+        keynote_links::list,
+    )
+    .menu("Manage > Keynotes"),
+    edit(
+        "keynote_source",
+        ui_msg!("Use Keynotes"),
+        &[],
+        "{link, table?} or {table}: the keynotes the project uses. `link` is a link (its id or name) whose file holds keynotes: \
+         they are copied in as a table of the project, `Keynote (the link's name)`, that follows the file at each open and \
+         `reload`; `table` says which where the file holds several. Or `table` alone, one the project has (`keynotes` lists \
+         them). Makes the parameters Keynote Number and Keynote Title where there are none. Returns `table`, how many \
+         `keynotes`, and the keys in use that it doesn't have (`not_in_it`). Then `classify {assign: [{target, table, code}]}` \
+         gives a type its key",
+        keynote_links::source,
+    ),
+    edit(
+        "keynote_edit",
+        ui_msg!("Edit Keynotes"),
+        &[],
+        "{table?, set?: [{id?, key?, text?, under?: key | id | null}], remove?: [ids], revert?: [ids]} keynotes of `table` (by \
+         default the one in use, or the project's own, made with its first): `set` with an `id` (from `keynotes`; or its key) \
+         changes one, without adds one, its `key` required. What holds a key follows it to a new key and text. All or none. \
+         In a link's table the changes stay here, `pending`, until `keynote_sync` writes them to the link's file; `revert` takes \
+         such a change back",
+        keynote_links::edit,
+    ),
+    edit_files(
+        "keynote_sync",
+        ui_msg!("Sync Keynotes"),
+        &[],
+        "{table?, ids?, take?: {id: mine | theirs}, dry_run?} writes the keynotes of a link changed here into the link's own file, \
+         one by one (only `ids`, where given), and takes in what others changed there. The file is read as it is now: a keynote \
+         changed on one side only goes to the other, and one changed on both is left as it is on each and answered in \
+         `conflicts`: {id, key, why, can_keep_mine, mine, theirs, was}; call again with `take` to say whose stands. Nothing else in the file \
+         changes but what holds a key that changed. Undo here doesn't undo the file. Returns `written`, `received` (how many), \
+         `conflicts` and `pending`",
+        keynote_links::sync,
+        Files::Write,
     ),
     edit(
         "project_info",
@@ -7411,6 +7459,7 @@ pub(crate) fn new_at(
     crate::autosave::atomic_write(file, &text).map_err(|e| bad(c, e))?;
     s.reset(model, Some(file.to_path_buf()));
     s.mark_saved();
+    s.disk = keynote_links::stamp(file);
     Ok(json!({"path": file, "name": name, "saved_current": saved_current}))
 }
 
@@ -7489,6 +7538,8 @@ fn with_links(s: &mut Session, mut reply: Value) -> Value {
     if !failed.is_empty() {
         reply["links_not_loaded"] = json!(failed);
     }
+    // The links' keynotes as their files have them now.
+    keynote_links::pull(s);
     let failed = relink_cads(s);
     if !failed.is_empty() {
         reply["cads_not_reloaded"] = json!(failed);
@@ -7536,6 +7587,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         None => false,
     } || ext(&path) == crate::files::TEMPLATE;
     let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+    let disk = keynote_links::stamp(&path);
     let ifc = ext(&path) == "ifc";
     // Held to the memory the machine has free, where the app measures it; else to a fixed size.
     let budget = match memory::Budget::start(size, if ifc { memory::IFC } else { memory::PROJECT }) {
@@ -7637,6 +7689,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     budget.check().map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     let name = m.name.clone();
     s.reset(m, (!template).then(|| path.clone()));
+    s.disk = disk.filter(|_| !template);
     let mut reply = json!({"path": path, "name": name});
     if template {
         reply["template"] = json!(true);
@@ -7987,6 +8040,7 @@ fn reload(s: &mut Session, p: &Value) -> R {
             Err(error) => failed.extend(names.into_iter().map(|name| json!({"name": name, "error": error}))),
         }
     }
+    keynote_links::pull(s);
     Ok(json!({"reloaded": reloaded, "failed": failed}))
 }
 
@@ -8024,6 +8078,8 @@ fn reload_from(s: &mut Session, p: &Value) -> R {
     }
     m.loaded.remove(&old);
     m.loaded.insert(path.clone(), other);
+    keynote_links::moved(m, &old, &path);
+    keynote_links::pull(s);
     Ok(json!({"path": path, "links": names, "elements": elements}))
 }
 
@@ -8206,6 +8262,7 @@ pub(crate) fn save_at(s: &mut Session, file: Option<&Path>, p: &Value) -> R {
         write_plan(&render::plan(&s.seen(), level, 1600, 1000), &path)?;
         return Ok(json!({"path": path, "format": format}));
     }
+    let synced = keep_synced_keynotes(s, &path);
     let compressed = write_project(s, c, p, &path)?;
     // A template is a copy for new projects to start from: the project still saves to its own file.
     if format == crate::files::TEMPLATE {
@@ -8215,8 +8272,60 @@ pub(crate) fn save_at(s: &mut Session, file: Option<&Path>, p: &Value) -> R {
     if s.read_only.is_none() {
         s.path = Some(path.clone());
         s.mark_saved();
+        s.disk = keynote_links::stamp(&path);
     }
-    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "saved": true}))
+    let mut reply = json!({"path": path, "format": "bimcraft", "compressed": compressed, "saved": true});
+    if let Some((taken, kept)) = synced.filter(|(n, kept)| *n > 0 || !kept.is_empty()) {
+        (reply["keynotes_taken_in"], reply["keynotes_kept"]) = (json!(taken), json!(kept));
+    }
+    Ok(reply)
+}
+
+/// The project about to be saved over its own file, which someone wrote to since it was opened: the keynotes they synced into
+/// it from projects that link it are taken in, or this save would lose them. How many, and those changed here too.
+fn keep_synced_keynotes(s: &mut Session, path: &Path) -> Option<(usize, Vec<Value>)> {
+    let own = s.path.as_deref().is_some_and(|own| same_file(own, path)) && s.central_root.is_none();
+    let now = keynote_links::stamp(path)?;
+    if !own || s.disk == Some(now) || keynote_links::own_tables(&s.model).next().is_none() {
+        return None;
+    }
+    let saved = s.saved.clone()?;
+    let file = read_project(path, None).ok()?;
+    let mut next = (*s.model).clone();
+    let done = keynote_links::take_in(&mut next, &saved, &file);
+    if done.0 > 0 && next.check().is_ok() {
+        s.model = Arc::new(next);
+    }
+    Some(done)
+}
+
+/// A project read to be written again: how much this version left out of it, and whether it was zipped.
+pub(crate) struct Reread {
+    pub model: Arc<Model>,
+    pub left_out: usize,
+    pub zipped: bool,
+}
+
+/// The project at `path` as [`read_project`] reads it, and what writing it again must know.
+pub(crate) fn read_source(path: &Path) -> Result<Reread, String> {
+    use std::io::Read as _;
+    let mut other = Session::new();
+    let reply = open_file(&mut other, &json!({"path": path})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
+    let mut head = [0; 4];
+    let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head));
+    let left_out = reply["left_out_count"].as_u64().unwrap_or(0) as usize;
+    Ok(Reread { model: other.model, left_out, zipped: read.is_ok() && crate::bimc::is_zip(&head) })
+}
+
+/// `m` written to `path`, zipped or not, if `still` says so once it is ready to be: whether it was.
+pub(crate) fn write_model(m: &Model, path: &Path, zip: bool, still: impl Fn() -> bool) -> Result<bool, String> {
+    let text = m.to_json()?;
+    let bytes = if zip { crate::bimc::pack(&text, 6)? } else { text.into_bytes() };
+    if !still() {
+        return Ok(false);
+    }
+    crate::bimc::write(path, &bytes)?;
+    Ok(true)
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
@@ -14044,7 +14153,7 @@ fn reindex(s: &Session) -> Vec<Value> {
 // ---------- CAD drawings ----------
 
 /// The file `path` names, a relative one beside the project's file: where a link or a linked drawing is read from.
-fn beside(s: &Session, path: &str) -> PathBuf {
+pub(crate) fn beside(s: &Session, path: &str) -> PathBuf {
     let at = PathBuf::from(path);
     match (&s.path, at.is_relative()) {
         (Some(project), true) => project.parent().map_or(at.clone(), |dir| dir.join(&at)),
