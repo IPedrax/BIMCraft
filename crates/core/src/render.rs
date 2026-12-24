@@ -3444,7 +3444,7 @@ fn section_scene_kept(
         }
         _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled)?, false),
     };
-    let scene = Scene::section_of(m, tris, cancelled)?;
+    let scene = Scene::section_of(m, tris, cancelled)?.with_symbols(m, (&cam, &clip), &look);
     Some(SceneKept { scene, cam, clip, look, again })
 }
 
@@ -3568,6 +3568,7 @@ fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, p
     #[cfg(test)]
     if twins() {
         let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::new(m) };
+        let whole = whole.with_symbols(m, (&cam, &clip), &look);
         if let Err(e) = picture.same_as(&whole.cut_detailed(&cam, &clip, tints, &look, &detail)) {
             panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
         }

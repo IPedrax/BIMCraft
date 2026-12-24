@@ -2683,7 +2683,7 @@ impl FamilyEditor {
                 let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
                 // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
-                let body = scene.as_ref().and_then(|s| s.body_hit(q));
+                let body = scene.as_ref().and_then(|s| s.body_hit(q).or_else(|| s.upright_symbol(p)));
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -3250,7 +3250,14 @@ fn snap_targets(
     avoid: &[Picked],
 ) -> SnapTargets {
     let (traces, mut segments) = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
-    if let Ok(marks) = f.marks(values) {
+    if let Which::Elevation(_) = which {
+        // What an elevation draws of them: those on the upright planes it looks at.
+        let lines = f.facing_lines(values).unwrap_or_default();
+        segments.extend(lines.iter().filter(|l| l.faces(which.back())).map(|l| {
+            let [a, b] = l.ends.map(|p| st.to_view(which, p));
+            (a, b)
+        }));
+    } else if let Ok(marks) = f.marks(values) {
         for mark in marks {
             if let bimcraft_core::family::Mark::Line(pts) = mark {
                 for w in pts.windows(2) {
