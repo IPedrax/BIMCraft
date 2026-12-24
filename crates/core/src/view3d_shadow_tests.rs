@@ -352,3 +352,72 @@ fn what_a_section_box_cuts_away_casts_nothing_and_its_caps_are_lit_as_the_faces_
     assert_eq!(side(90.0), [255, 255, 255], "lit from the east");
     assert_eq!(side(270.0), [204, 204, 204], "lit from the west, the cap is turned from the light");
 }
+
+#[test]
+fn a_section_box_being_dragged_keeps_the_map_until_its_command_runs() {
+    let mut s = lit(180.0, 30.0);
+    run(&mut s, "section_box", json!({"min": [-1000, -1000, -1000], "max": [13000, 13000, 4000]}));
+    let scene = Scene::new(&s.model);
+    let (look, l, none) = (Look::of_3d(&s.model), toward(180.0, 30.0), || false);
+    let map = scene.shadow_map(&look, l, &none).unwrap();
+    // Each move of the mouse is another box: the picture is cut to it, the shadows are those of the box before.
+    for top in [3500.0, 2500.0, 1500.0] {
+        let dragged = look.clone().dragging_section_box(Some(([-1000.0, -1000.0, -1000.0], [13000.0, 13000.0, top])));
+        assert_eq!(dragged.section_box().map(|b| b.1[2]), Some(top));
+        assert!(Arc::ptr_eq(&map, &scene.shadow_map(&dragged, l, &none).unwrap()), "dragged to {top}");
+        let again = dragged.dragging_section_box(Some(([-1000.0, -1000.0, -1000.0], [13000.0, 13000.0, top - 100.0])));
+        assert!(Arc::ptr_eq(&map, &scene.shadow_map(&again, l, &none).unwrap()));
+    }
+    assert_eq!(scene.shadow_maps(), 1);
+    // The command ran: the view's own box is the new one, and its map is another.
+    run(&mut s, "section_box", json!({"min": [-1000, -1000, -1000], "max": [13000, 13000, 1500]}));
+    let cut = Look::of_3d(&s.model);
+    assert!(!cut.casts_as(&look));
+    assert!(!Arc::ptr_eq(&map, &scene.shadow_map(&cut, l, &none).unwrap()));
+}
+
+#[test]
+fn a_building_cut_open_by_a_section_box_that_holds_none_of_its_corners_still_casts_inside() {
+    // A slab over the wall and the floor; the box runs through the middle of all three, so no corner of any lies in it.
+    let build = |cast: bool| {
+        let (mut s, _) = yard();
+        run(&mut s, "level", json!({"elevation": 3300, "name": "Roof"}));
+        run(&mut s, "floor", json!({"boundary": [[3000, 4900], [9000, 4900], [9000, 9000], [3000, 9000]], "level": "Roof"}));
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 60}, "cast_shadows": cast}));
+        run(&mut s, "section_box", json!({"min": [4000, 1000, -1000], "max": [8000, 11000, 5000]}));
+        s
+    };
+    let (cast, open) = (build(true), build(false));
+    let look = Look::of_3d(&cast.model);
+    let scene = Scene::new(&cast.model);
+    let map = scene.shadow_map(&look, toward(180.0, 60.0), &|| false).expect("what the box keeps of them casts");
+    // Fitted to what the box keeps: 4 m across the light, at the 25 mm a house gets.
+    assert!((map.texel() - 25.0).abs() < 1e-9 && map.size().0 > 160 && map.size().0 < 180, "{:?} of {}", map.size(), map.texel());
+    // Seen from the east, into the cut: the floor under the slab, north of the wall, is dark; south of it, in the sun.
+    let cam = scene.fit(-20.0, 25.0, 960, 800);
+    let under: P3 = [7000.0, 7500.0, 0.0];
+    let dark = capped(&cast.model, &cam, under);
+    let lit = capped(&open.model, &cam, under);
+    assert!(dark.iter().zip(&lit).all(|(d, l)| d < l), "the floor under the slab: {dark:?} against {lit:?}");
+    let sunny: P3 = [7000.0, 2500.0, 0.0];
+    assert_eq!(capped(&cast.model, &cam, sunny), capped(&open.model, &cam, sunny));
+}
+
+#[test]
+fn a_shadows_edge_is_smooth_up_close_not_a_comb_of_texels() {
+    // The wall's shadow on the floor, its edge running east to west 5.2 m north of the wall, seen from above so near
+    // that a texel of the map is 16 px: along a line across the edge the tone falls step by small step.
+    let s = lit(180.0, 30.0);
+    let scene = Scene::new(&s.model);
+    let look = Look::of_3d(&s.model);
+    let edge = 6100.0 + 3000.0 / 30f64.to_radians().tan();
+    let cam = Camera { scale: 16.0 / 25.0, target: [6000.0, edge, 0.0], width: 200, height: 200, ..scene.fit(-90.0, 89.0, 200, 200) };
+    let image = scene.render_in(&cam, &[], &look);
+    let column: Vec<u8> = (0..200).map(|y| image.rgba[(y * 200 + 100) * 4]).collect();
+    let (darkest, lightest) = (*column.iter().min().unwrap(), *column.iter().max().unwrap());
+    assert!(lightest > darkest + 20, "the edge crosses the picture: {darkest} to {lightest}");
+    let most = column.windows(2).map(|w| w[0].abs_diff(w[1])).max().unwrap();
+    assert!(most <= (lightest - darkest) / 8, "no step of more than an eighth of the way: {most} of {}", lightest - darkest);
+    let tones: std::collections::BTreeSet<u8> = column.iter().copied().collect();
+    assert!(tones.len() >= 12, "many tones across the edge, not the four of whole texels: {}", tones.len());
+}
