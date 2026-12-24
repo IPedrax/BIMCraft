@@ -130,7 +130,7 @@ pub fn offset(line: &[P2], d: f64) -> Option<Vec<P2>> {
     let normal = |a: P2, b: P2| {
         let v = b - a;
         let len = v.length();
-        (len > TOL).then(|| P2(-v.1 / len, v.0 / len))
+        (len > TOL).then_some(P2(-v.1 / len, v.0 / len))
     };
     let n = line.len();
     let mut out = Vec::with_capacity(n);

@@ -60,5 +60,5 @@ fn section(regions: &[Region]) -> Option<(f64, f64)> {
             (area + cross, moment + (a.0 + b.0) * cross)
         },
     );
-    (twice_area > 0.0).then(|| (twice_area / 2.0, origin.0 + moment / (3.0 * twice_area)))
+    (twice_area > 0.0).then_some((twice_area / 2.0, origin.0 + moment / (3.0 * twice_area)))
 }
