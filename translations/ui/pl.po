@@ -4351,11 +4351,11 @@ msgstr ""
 msgid "Cells case"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid/edit.rs:402
+#: crates/ui-egui/src/schedgrid/edit.rs:403
 msgid "Cells left as they were: {}. The first: {}"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid/edit.rs:297
+#: crates/ui-egui/src/schedgrid/edit.rs:298
 msgid "Cells that can't be typed in, left as they were: {}"
 msgstr ""
 
@@ -4494,7 +4494,7 @@ msgstr ""
 msgid "Changed"
 msgstr "Zmieniono"
 
-#: crates/ui-egui/src/schedgrid/edit.rs:397
+#: crates/ui-egui/src/schedgrid/edit.rs:398
 msgid "Changed the type {}: {} elements are of it."
 msgstr ""
 
@@ -10869,7 +10869,7 @@ msgstr "Pliki tego typu"
 msgid "Fill"
 msgstr "Wypełnienie"
 
-#: crates/ui-egui/src/schedgrid/edit.rs:316
+#: crates/ui-egui/src/schedgrid/edit.rs:317
 msgid "Fill Down"
 msgstr ""
 
