@@ -665,6 +665,9 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("graphic_display_options", json!({"light": {"azimuth": 1e308, "altitude": -1e308}})),
         ("graphic_display_options", json!({"light": {"date": "9999-99-99", "time": "99:99", "utc_offset_minutes": 1e300}})),
         ("graphic_display_options", json!({"light": {"date": "0001-01-01", "time": "00:00", "utc_offset_minutes": 840}})),
+        ("graphic_display_options", json!({"cast_shadows": true, "light": {"azimuth": 1e-300, "altitude": 1e-300}})),
+        ("graphic_display_options", json!({"cast_shadows": 1e308})),
+        ("graphic_display_options", json!({"cast_shadows": true, "light": {"date": "2026-06-21", "time": "12:00"}})),
         // And with what is wrong in each.
         ("duplicate_view", json!({"view": 100000, "mode": "dependent", "name": ""})),
         (

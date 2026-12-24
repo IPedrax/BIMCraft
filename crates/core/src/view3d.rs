@@ -145,6 +145,10 @@ pub struct DisplayOptions {
     /// normals (Boucheny's, as Potree and CloudCompare draw it). On unless turned off, as theirs is: a file says so only when off.
     #[serde(default = "shown", skip_serializing_if = "is_shown")]
     pub eye_dome: bool,
+    /// Cast shadows (`view3d/shadow.rs`): what stands between the view's light and a face darkens it. Off unless turned
+    /// on, and nothing is cast by the viewer's light.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_shadows: bool,
     /// Where its light comes from (`view3d/light.rs`): the viewer's unless set, and a file says so only then.
     #[serde(default, skip_serializing_if = "light::Light::is_viewer")]
     pub light: light::Light,
@@ -164,7 +168,14 @@ fn is_none(px: &u32) -> bool {
 
 impl Default for DisplayOptions {
     fn default() -> DisplayOptions {
-        DisplayOptions { edges: true, silhouette: 0, ambient_shadows: false, eye_dome: true, light: light::Light::Viewer }
+        DisplayOptions {
+            edges: true,
+            silhouette: 0,
+            ambient_shadows: false,
+            eye_dome: true,
+            cast_shadows: false,
+            light: light::Light::Viewer,
+        }
     }
 }
 
@@ -730,6 +741,7 @@ mod patch;
 #[cfg(test)]
 mod patch_tests;
 mod picking;
+pub mod shadow;
 pub use patch::{Patch, Patched};
 pub use picking::PickCandidate;
 mod screen;
@@ -5315,6 +5327,10 @@ pub struct Scene {
     near: OnceLock<screen::Near>,
     /// The masses, which a section's picture leaves out: it outlines where its line cuts them.
     masses: BTreeSet<Id>,
+    /// The ground's elements (toposolids), which a shadow map is not fitted to (`shadow.rs`).
+    grounds: BTreeSet<Id>,
+    /// The shadow maps made of it, kept for every camera (`shadow.rs`).
+    shadows: shadow::Kept,
     /// Each level's plane: its name, and the corners of its extent at its elevation.
     levels: Vec<(Id, String, [P3; 4])>,
     /// Each scope box's twelve edges, drawn as lines over the picture as a level's are ([`box_marks`]).
@@ -6043,6 +6059,8 @@ impl Scene {
             skins: Vec::new(),
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
+            grounds: BTreeSet::new(),
+            shadows: shadow::Kept::default(),
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
@@ -6170,6 +6188,8 @@ impl Scene {
             skins: made.skins,
             frames: pattern_frames(m),
             masses,
+            grounds: grounds_of(m),
+            shadows: shadow::Kept::default(),
             levels,
             boxes: scope_boxes(m),
             scans,
@@ -6472,6 +6492,8 @@ impl Scene {
             skins: Vec::new(),
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
+            grounds: BTreeSet::new(),
+            shadows: shadow::Kept::default(),
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
@@ -6505,6 +6527,11 @@ fn skins_of(m: &Model, skins: &mut [Option<Sampler>], used: &BTreeSet<u32>) {
             *slot = x.texture.as_ref().and_then(|t| Sampler::new(t, x.color, &m.images));
         }
     }
+}
+
+/// The ground's elements: the toposolids and toposurfaces.
+pub(crate) fn grounds_of(m: &Model) -> BTreeSet<Id> {
+    m.elements.iter().filter(|(_, e)| matches!(e, Element::Toposolid(_) | Element::Toposurface(_))).map(|(id, _)| *id).collect()
 }
 
 /// What a scene takes of the whole model, not of each element's triangles: the masses, each level's plane, and the scans. A
@@ -8143,6 +8170,7 @@ impl Scene {
             faces: Arc::clone(&self.faces),
             section_paint: None,
             surfaces: None,
+            cast: None,
         }
     }
 
@@ -8393,6 +8421,25 @@ impl Scene {
         let tints: BTreeMap<Id, Rgb> = tints.iter().copied().collect();
         let tri = |k: usize| hit.get(k).map(|&t| t as usize).filter(|t| *t < self.tris.len());
         let through = |k: usize| seen.get(k).map(|&t| t as usize).filter(|t| *t < self.tris.len());
+        // Cast shadows: the scene's depths as the view's light sees them, which the scene keeps for every camera
+        // (`shadow.rs`). None from the viewer's light, nor in a section's picture.
+        let cast = match (display.cast_shadows, look.lit()) {
+            (true, light::Lit::From(toward)) => self.shadow_map(look, toward, cancelled),
+            _ => None,
+        };
+        if cancelled() {
+            return Image::empty();
+        }
+        // What a cast shadow leaves of the colour at pixel `k`, which shows triangle `t`: 1 in the open. The point is where the
+        // pixel's ray meets the triangle's plane, worked out in `f64`: the picture's depth is too coarse far off. Shaded, a
+        // face in shadow shows what one edge on to the light does; Hidden Line, one tone for a face in shadow and a face
+        // turned from the light.
+        let cast_at = |t: usize, k: usize| -> f64 {
+            let (Some(map), Some(tri), Some(z)) = (cast.as_deref(), self.tris.get(t), depth.get(k)) else { return 1.0 };
+            let n = unit(cross(sub(tri.p[1], tri.p[0]), sub(tri.p[2], tri.p[0])));
+            let p = shadow::on_plane(cam, ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5), *z, tri.p[0], n);
+            map.leaves(&shade, flat, p, if dot(n, toward(p)) < 0.0 { mul(n, -1.0) } else { n })
+        };
         let plane = |k: usize| tri(k).and_then(|t| self.planes.get(t)).map(|p| *p as usize);
         // The scan a point at pixel `k` is of, and its colour.
         let dot = |k: usize| {
@@ -8418,6 +8465,10 @@ impl Scene {
                 (true, ..) => tint.copied().unwrap_or_else(edge_of),
                 (false, _, Some(s)) => {
                     let s = shadows.as_ref().and_then(|v| v.get(k)).map_or(s, |l| paint(s, f64::from(*l)));
+                    let s = match (cast.is_some(), tri(k)) {
+                        (true, Some(t)) => paint(s, cast_at(t, k)),
+                        _ => s,
+                    };
                     tint.map_or(s, |c| mix(s, *c))
                 }
                 (false, _, None) => PAPER,
@@ -8636,6 +8687,7 @@ impl Scene {
             faces: Arc::clone(&self.faces),
             section_paint: section_paint.map(Arc::new),
             surfaces: None,
+            cast: cast.clone(),
         }
     }
 }
@@ -9868,6 +9920,8 @@ pub struct Image {
     section_paint: Option<Arc<SectionPaint>>,
     /// The faces of a section's that show a surface pattern, for the drawing over it.
     surfaces: Option<Arc<Surfaces>>,
+    /// The shadow map its shadows were cast by, which a section box's caps laid over it take theirs from (`caps.rs`).
+    cast: Option<Arc<shadow::ShadowMap>>,
 }
 
 struct SectionPaint {
@@ -9889,6 +9943,7 @@ impl Image {
             faces: Arc::default(),
             section_paint: None,
             surfaces: None,
+            cast: None,
         }
     }
 
@@ -9975,6 +10030,7 @@ impl Image {
             faces: Arc::new(faces.into_iter().collect()),
             view_width: width,
             view_height: height,
+            cast: None,
         }
     }
 
@@ -10777,6 +10833,7 @@ mod tests {
             faces: Arc::new([""].into_iter().collect()),
             section_paint: None,
             surfaces: None,
+            cast: None,
         };
         assert!(image.covered(0.0, 0.0));
         assert_eq!(image.face(0.0, 0.0), None);

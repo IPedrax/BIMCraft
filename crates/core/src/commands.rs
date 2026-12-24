@@ -5924,7 +5924,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Graphic Display Options"),
         &["GD"],
         "{view?: a 3D view's name or id ({3D} unless given), edges?: true | false, silhouette?: px, ambient_shadows?: true | \
-         false, eye_dome?: true | false, light?: \"viewer\" | {azimuth, altitude} | {date, time, utc_offset_minutes?}} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
+         false, eye_dome?: true | false, cast_shadows?: true | false, light?: \"viewer\" | {azimuth, altitude} | {date, time, utc_offset_minutes?}} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
          surfaces meet in Shaded (on unless turned off; Hidden Line always draws them); `silhouette`, an outline that many \
          pixels wide (a whole number, 0 to 10; 0, the default, for none) round what stands in front of what is further off \
          or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on); `eye_dome`, \
@@ -5934,7 +5934,10 @@ pub static ALL: &[Command] = &[
          project north and above the horizon (0 to 90); or `{date: \"YYYY-MM-DD\", time: \"HH:MM\", utc_offset_minutes?}`, the sun \
          at the project's place by the clock there (without an offset, the place's longitude to the nearest hour, which knows \
          no daylight saving time: the reply's `sun` says the offset used, where the sun stands and whether it is `down`, when \
-         the view is lit from the viewer). What is left \
+         the view is lit from the viewer); `cast_shadows`, what stands between the light and a face darkens it (off unless \
+         turned on; Shaded and Hidden Line; glass and what a view makes half clear or clearer cast none, and a point cloud \
+         neither casts nor takes one). The viewer's light casts nothing, so with it on the reply's `shadows_cast` says whether the view \
+         casts any now and `shadows_why_not` what to change when it doesn't. What is left \
          out stays as it was; with none of them it only says what the view has",
         graphic_display_options,
     ),
@@ -11360,6 +11363,7 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         silhouette: silhouette.unwrap_or(was.silhouette),
         ambient_shadows: on("ambient_shadows")?.unwrap_or(was.ambient_shadows),
         eye_dome: on("eye_dome")?.unwrap_or(was.eye_dome),
+        cast_shadows: on("cast_shadows")?.unwrap_or(was.cast_shadows),
         light: match p.get("light") {
             v if absent(v) => was.light,
             Some(v) => display_light(c, m, v)?,
@@ -11379,6 +11383,16 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         "view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows,
         "eye_dome": now.eye_dome,
     });
+    // Cast shadows are told when on, as the light is when it isn't the viewer's: whether the view casts any now, and what to
+    // change when it is asked to and can't.
+    if now.cast_shadows {
+        told["cast_shadows"] = json!(true);
+        let why_not = view3d::shadow::why_not(&s.model, now.light);
+        told["shadows_cast"] = json!(why_not.is_none());
+        if let Some(why) = why_not {
+            told["shadows_why_not"] = json!(why);
+        }
+    }
     // The light is told when it isn't the viewer's; the sun's with where it stands and the clock that was used.
     if !now.light.is_viewer() {
         told["light"] = json!(view3d::light::File::from(now.light));

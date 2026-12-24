@@ -770,8 +770,49 @@ anything kept by its look is kept by the vector. `Shade` is the one formula for 
 and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62% edge on, 100% square to the light, and under
 a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
 light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
-mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. Cast shadows are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
+mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
 menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+
+Cast shadows (`view3d/shadow.rs`, `graphic_display_options`' `cast_shadows`, the dialog's Cast Shadows tick) darken a face
+where something stands between it and the view's light. The scene's opaque triangles are drawn once from the light, depths
+only (`ShadowMap`, made by the rasterizer the picture uses, through a parallel camera whose back is the light's vector), and a
+pixel of the picture is in shadow where its point lies behind the map's depth. The point is where the pixel's ray meets its
+triangle's plane, worked out in `f64`, not the picture's `f32` depth, so it is exact far from the camera; it is tested a
+little out along the face's normal (0.4 of a texel square to the light, up to 2.3 edge on) with half a texel of depth to spare, which keeps a lit face from shading itself
+without letting light in under an eave, and the nine texels round it, weighed by where the point lies in its own, soften the edge, which is smooth however near the
+camera stands (`OUT_SQUARE`, `OUT_EDGE_ON` and `DEPTH_SPARE` are the numbers, named for a painter that samples the map
+another way to read). In shadow a face shows what one turned
+straight from the light shows, 52% (`Shade::shadowed`), so a shadow is as dark as the darkest wall, never darker, and a face turned from the
+light is unchanged. Hidden Line shows one tone, 80% of the paper (`HIDDEN_LINE_TONE`), for a face in shadow and a face turned
+from the light; Wireframe shows none. What casts is what the view shows that is less than half clear (`CLEAR`): glass casts
+none, a wall the view makes 30% see-through still does. The map is fitted (`Scene::shadow_fit`, the camera and the texel any painter of the map draws through) to what casts that
+is not ground (toposolids and toposurfaces receive, and cast where they fall inside it), inside the view's section box
+(each face's box cut to it, since a wall the box cuts open has no corner inside), at 25 mm a texel up to 4,096 texels
+a side and four million in all (a map is drawn again after each edit), when the texels grow instead (`ShadowMap::texel` says how coarse). Scans neither cast nor take a shadow. The map
+depends on the scene, the light's vector and what the view shows (`Look::casts_as`: not its style, its display options or
+its light), never on the camera or the picture's size, and a section box being dragged casts as the box before it did until its command runs (`Look::dragging_section_box`): the scene keeps two (`Scene::shadow_map`), so the window and a sheet
+share one, turning the view makes none, and an edit makes one with the new scene. A command that makes a picture makes its scene too, as ever, so each picture of
+a shadowed view through `render` or `export` pays for its map (about a second on a 20 storey tower). Hidden Line's tone does
+not depend on how high the sun stands, which is what a shadow study on a sheet wants; Shaded's shadow is fainter the lower
+the sun (71% of the open ground at 18 degrees, 55% at 60). The viewer's light casts nothing, since it
+lights whatever is seen; with the tick on, the command's reply says whether shadows are cast now (`shadows_cast`) and what to
+change when they aren't (`shadows_why_not`: the viewer's light, the sun down, a project with no place), and ticking Cast
+Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A section's and an elevation's pictures cast none.
+
+The card casts the same shadows from the same map: it holds the map's depths in a buffer (`gpu.rs`'s `Cast`, sent once a
+map, 4 bytes a texel) and the opaque surfaces' shader (`cast_lit` and `cast_leaves` in `gpu.wgsl`) places a point by the
+map's `Frame` and weighs the nine texels as `ShadowMap::lit` does, so the two pictures differ only by `f32` at a shadow's
+edge; hidden line's tone goes to the picture's pass beside the colour. The card draws no pass from the light: it holds only
+what the camera sees of a big mesh, and a map from part of it would lose the shadows of what is out of sight. The worker
+that makes a scene and its mesh makes the map with them (`orbit.rs`'s `cast_by`), so the interface's thread only hands the
+card what is kept: a turn of the camera sends nothing, a change of light or of the Cast Shadows tick keeps the mesh
+(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own (`Scene::shadow_map_over`), which goes when the patch
+does: the scene's own map (made and kept first where the scene has none for this light), its depths copied and drawn again
+only in the rectangle round the elements that cast otherwise than before, through the map's camera moved by whole texels
+(`touch_shadow_map`; a patch makes again what touches the edit too, most of it as it was, so only an element whose casting
+triangles differ counts). An edit that changes nothing that casts has the scene's own map, the same `Arc`, and the card
+is sent nothing; one that reaches past the map or over half of it has a map made whole (`ShadowMap::drawn` says how many
+texels were drawn). The processor's own picture after an edit (`update.rs`) still makes its map whole.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,

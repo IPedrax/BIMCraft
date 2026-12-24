@@ -1515,6 +1515,9 @@ pub struct Look {
     style: VisualStyle,
     /// The section box a 3D view is cut to, its min and max corners, while it's on.
     section: Option<([f64; 3], [f64; 3])>,
+    /// While its section box is dragged, the box the view had before: what casts its shadows until the drag's command
+    /// runs, so a shadow map isn't made for every move of the mouse.
+    section_before: Option<Option<([f64; 3], [f64; 3])>>,
     /// A 3D view's Graphic Display Options: its edges, silhouettes and ambient shadows.
     display: crate::view3d::DisplayOptions,
     /// A 3D view's light worked out: the sun's also moves with the project's place, which the options don't say.
@@ -1839,10 +1842,24 @@ impl Look {
         self.lit
     }
 
-    /// Whether it looks as `other` does but for where the light comes from: what the card draws with the mesh it holds,
-    /// handed the other light.
+    /// Whether it casts shadows: asked to, and lit by a light that stands in the model (the viewer's casts none).
+    pub fn casts_shadows(&self) -> bool {
+        self.display.cast_shadows && matches!(self.lit, crate::view3d::light::Lit::From(_))
+    }
+
+    /// Whether what casts a shadow in it is what does in `other`: the same but for its visual style, its display options
+    /// and its light, which change how a picture is drawn and not what stands in it, and for a section box being dragged.
+    pub fn casts_as(&self, other: &Look) -> bool {
+        let (section, section_before) = (other.section, other.section_before);
+        self.shadow_section() == other.shadow_section()
+            && Look { style: other.style, display: other.display, lit: other.lit, section, section_before, ..self.clone() } == *other
+    }
+
+    /// Whether it looks as `other` does but for where the light comes from and whether it casts shadows: what the card
+    /// draws with the mesh it holds, handed the other light and its shadow map.
     pub fn same_but_light(&self, other: &Look) -> bool {
-        let display = crate::view3d::DisplayOptions { light: other.display.light, ..self.display };
+        let display =
+            crate::view3d::DisplayOptions { light: other.display.light, cast_shadows: other.display.cast_shadows, ..self.display };
         Look { display, lit: other.lit, ..self.clone() } == *other
     }
 
@@ -1854,6 +1871,17 @@ impl Look {
     /// This look cut to section box `section` instead: a box being dragged, before its command runs.
     pub fn with_section_box(self, section: Option<([f64; 3], [f64; 3])>) -> Look {
         Look { section, ..self }
+    }
+
+    /// This look with its section box at `section` while the box is dragged: drawn cut to it, its shadows still cast by
+    /// what the box held when the drag began ([`Look::shadow_section`]).
+    pub fn dragging_section_box(self, section: Option<([f64; 3], [f64; 3])>) -> Look {
+        Look { section_before: Some(self.shadow_section()), section, ..self }
+    }
+
+    /// The section box that says what casts shadows in it: its own, or while that is dragged, the one before the drag.
+    pub fn shadow_section(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.section_before.unwrap_or(self.section)
     }
 
     /// What the default 3D view looks like: as its own view's graphics say once something has changed

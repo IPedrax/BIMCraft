@@ -31,6 +31,8 @@ pub(crate) struct DisplayDialog {
     date: String,
     time: String,
     offset: f64,
+    /// Ticking Cast Shadows stood the light still, where the viewer's was: said under the tick.
+    stood: bool,
 }
 
 /// Where a view's light comes from, as the dialog's three choices.
@@ -78,6 +80,7 @@ impl DisplayDialog {
             date: format!("{:04}-06-21", this_year()),
             time: "12:00".into(),
             offset: hour,
+            stood: false,
         };
         match light::File::from(options.light) {
             light::File::Word(_) => {}
@@ -105,6 +108,25 @@ impl DisplayDialog {
             Kind::Viewer => json!("viewer"),
             Kind::Fixed => json!({"azimuth": self.azimuth.rem_euclid(360.0), "altitude": self.altitude.clamp(0.0, 90.0)}),
             Kind::Sun => json!({"date": self.date.trim(), "time": self.time.trim(), "utc_offset_minutes": (self.offset * 60.0).round()}),
+        }
+    }
+
+    /// What the row under Cast Shadows says while it is ticked, and whether it is a warning: why nothing is cast, or that
+    /// the tick stood the light still.
+    fn shadows_told(&self, m: &bimcraft_core::model::Model) -> Option<(String, bool)> {
+        if !self.options.cast_shadows {
+            return None;
+        }
+        match self.kind {
+            Kind::Viewer => Some((t("The viewer's light casts no shadows: choose a fixed direction or the sun").to_string(), true)),
+            Kind::Fixed if self.stood => Some((t("The light now stands still where the view's light was").to_string(), false)),
+            Kind::Fixed => None,
+            Kind::Sun => match self.light() {
+                Ok(Light::Sun(at)) if at.sun(m).is_ok_and(|sun| sun.down()) => {
+                    Some((t("The sun is down at this time: nothing casts a shadow").to_string(), true))
+                }
+                _ => None,
+            },
         }
     }
 
@@ -190,6 +212,31 @@ impl BimApp {
                     crate::style::section(ui, t("Shadows"));
                     ui.checkbox(&mut d.options.ambient_shadows, t("Show Ambient Shadows"))
                         .on_hover_text(t("Soft shadows where faces meet inside a corner"));
+                    // Begun from the viewer's light, a fixed light stands where that stood: the picture stays, and stops turning.
+                    let from_view = |d: &mut DisplayDialog| {
+                        if let Some(Light::Fixed { azimuth, altitude }) = cam.as_ref().map(Light::fixed_from) {
+                            (d.azimuth, d.altitude) = (azimuth, altitude);
+                        }
+                    };
+                    // A project's view casts shadows from a light that stands in the model: ticked under the viewer's, the light
+                    // is stood still where it is.
+                    if family.is_none() {
+                        let cast = ui
+                            .add_enabled(style != VisualStyle::Wireframe, Checkbox::new(&mut d.options.cast_shadows, t("Cast Shadows")))
+                            .on_hover_text(t("What stands between the light and a face darkens it"))
+                            .on_disabled_hover_text(t("Wireframe has no faces for a shadow to fall on"));
+                        if cast.clicked() && d.options.cast_shadows && d.kind == Kind::Viewer {
+                            from_view(d);
+                            (d.kind, d.stood) = (Kind::Fixed, true);
+                        }
+                        let told = d.shadows_told(model);
+                        if let Some((text, warning)) = &told {
+                            ui.horizontal(|ui| {
+                                ui.add_space(18.0);
+                                ui.label(RichText::new(text).small().color(if *warning { pal().error } else { pal().muted }));
+                            });
+                        }
+                    }
                     ui.add_space(8.0);
                     ui.label(RichText::new(t("Point Clouds")).strong());
                     ui.checkbox(&mut d.options.eye_dome, t("Eye-Dome Lighting"))
@@ -208,12 +255,6 @@ impl BimApp {
                         let fixed = ui
                             .radio(d.kind == Kind::Fixed, t("Fixed direction"))
                             .on_hover_text(t("The light stands still on the building while the view turns"));
-                        // Begun from the viewer's light, it stands where that stood: the picture stays, and stops turning.
-                        let from_view = |d: &mut DisplayDialog| {
-                            if let Some(Light::Fixed { azimuth, altitude }) = cam.as_ref().map(Light::fixed_from) {
-                                (d.azimuth, d.altitude) = (azimuth, altitude);
-                            }
-                        };
                         if fixed.clicked() && d.kind != Kind::Fixed {
                             if d.kind == Kind::Viewer {
                                 from_view(d);
@@ -343,7 +384,7 @@ impl BimApp {
         let view = self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id));
         let p = json!({
             "view": view, "edges": o.edges, "silhouette": o.silhouette, "ambient_shadows": o.ambient_shadows, "eye_dome": o.eye_dome,
-            "light": light_param,
+            "cast_shadows": o.cast_shadows, "light": light_param,
         });
         if self.run("graphic_display_options", p).is_some() {
             return true;

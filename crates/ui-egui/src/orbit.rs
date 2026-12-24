@@ -51,6 +51,7 @@ use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d;
 use bimcraft_core::view3d::background::Background;
 use bimcraft_core::view3d::gpu::{CapPicker, Hit, Mesh, Patched};
+use bimcraft_core::view3d::shadow::ShadowMap;
 use bimcraft_core::view3d::{
     AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, STEEPEST, Scene, Surface, box_grips,
     move_box_face, on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
@@ -228,6 +229,8 @@ struct SceneDone {
     /// An edit's patch over `mesh`, which is then the mesh of `base`'s scene (`scene`), drawn for `model`.
     patched: Option<Arc<Patched>>,
     base: Option<(Arc<Model>, Arc<Scene>)>,
+    /// The shadows the card draws `model` with, where its view casts them: the scene's map, or the patch's.
+    shadow: Option<Arc<ShadowMap>>,
 }
 
 /// An edit's patch over the scene and mesh of a model before the job's, drawn for the job's model: the scene and mesh as they
@@ -253,6 +256,11 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
         Ok(None) => return Err(()),
         Err(_) => return Ok(None),
     };
+    // The shadows of the model as edited: the scene's own map after a change of light, the patch's after an edit.
+    let shadow = cast_by(&look, &|toward| base.shadow_map_over(&look, toward, &patch, &job.model, &cancelled));
+    if cancelled() {
+        return Err(());
+    }
     let patched = Patched::new(Arc::clone(mesh), Arc::new(own), patch.gone);
     if !patched.prepare_picking_cancellable(&cancelled) {
         return Err(());
@@ -266,7 +274,17 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
         mesh: Some(Ok(Arc::clone(mesh))),
         patched: Some(Arc::new(patched)),
         base: Some((Arc::clone(base_model), Arc::clone(base))),
+        shadow,
     }))
+}
+
+/// The shadow map the card draws a view that looks as `look` with, which `make` makes for a light: made here, on the
+/// worker, so the interface's thread only hands the card what the scene keeps. None for a view that casts none.
+fn cast_by(look: &Look, make: &dyn Fn([f64; 3]) -> Option<Arc<ShadowMap>>) -> Option<Arc<ShadowMap>> {
+    match look.lit() {
+        view3d::light::Lit::From(toward) if look.casts_shadows() => make(toward),
+        _ => None,
+    }
 }
 
 fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<SceneDone> {
@@ -291,6 +309,7 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
             mesh: None,
             patched: None,
             base: None,
+            shadow: None,
         });
     }
     let scene = match (job.scene, job.from) {
@@ -327,7 +346,12 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
     // not at the first move of the pointer over a big model.
     let picks = Arc::clone(&scene);
     let _ = std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks());
-    Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None })
+    // The card's shadows are the scene's map, which it keeps for every camera.
+    let shadow = mesh.as_ref().and_then(|_| cast_by(&look, &|toward| scene.shadow_map(&look, toward, &|| cancel.cancelled())));
+    if cancel.cancelled() {
+        return None;
+    }
+    Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None, shadow })
 }
 
 /// How many of their points the 3D view draws at most, unless the user said (Settings > Graphics): on the card, and on the processor.
@@ -671,6 +695,8 @@ pub struct Orbit {
     /// both stand for the model now until the patch is big ([`big`]), editing pauses for [`COMPACT`] and the scene is made
     /// whole on the worker.
     pub(crate) patched: Option<Arc<Patched>>,
+    /// The shadow map the card draws the view's shadows from, as the worker made it with the scene or the patch.
+    pub(crate) shadow: Option<Arc<ShadowMap>>,
     base: Option<(Arc<Model>, Arc<Scene>)>,
     pub(crate) patched_at: Option<std::time::Instant>,
     /// The model the scene is being made whole for, under a patch.
@@ -845,6 +871,7 @@ impl Default for Orbit {
             extent: None,
             last: None,
             patched: None,
+            shadow: None,
             base: None,
             patched_at: None,
             compacting: None,
@@ -1761,6 +1788,7 @@ impl Orbit {
         }
         let_go(&mut self.patched, done.patched);
         let_go(&mut self.base, done.base);
+        self.shadow = done.shadow;
         self.compacting = None;
         match done.mesh {
             Some(mesh) => let_go(&mut self.mesh, Some((Arc::clone(&done.model), mesh))),
@@ -2174,7 +2202,10 @@ impl Orbit {
                 let patched = self.patched.as_ref().filter(|p| Arc::ptr_eq(&p.base, mesh));
                 gpu.set_patch(patched);
                 // The view's light as the model has it now: the mesh may have been made under another.
-                gpu.light = Some(self.look(model).lit());
+                let look = self.look(model);
+                gpu.light = Some(look.lit());
+                // Its shadows, from the map the worker made with the scene or the patch: none while the view casts none.
+                gpu.shadow = self.shadow.clone().filter(|_| look.casts_shadows());
                 match gpu.draw_capped(mesh, &cam, tints, rgb(color(render::PAPER)), cut, caps.as_ref()) {
                     Ok(whole) => {
                         self.picker = Some(match patched {
@@ -2193,7 +2224,7 @@ impl Orbit {
             if !drawn {
                 // As the view shown says: what it hides, and the colours it draws in.
                 let look = self.look(model);
-                let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
+                let look = if reboxed.is_some() { look.dragging_section_box(reboxed) } else { look };
                 // The nodes the indexes' cache holds of those the picture wants; the loaders read the rest.
                 let detail = nodes.map(|_| view3d::scan_detail(model, &cam, &look, self.nodes_most(false), false)).unwrap_or_default();
                 let mut image = scene.render_detailed_scaled(&cam, tints, &look, &detail, scale);

@@ -40968,6 +40968,30 @@ msgstr ""
 msgid "Where the viewer's light stands as the view looks now"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:222
+msgid "Cast Shadows"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:122
+msgid "The light now stands still where the view's light was"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:126
+msgid "The sun is down at this time: nothing casts a shadow"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:121
+msgid "The viewer's light casts no shadows: choose a fixed direction or the sun"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:223
+msgid "What stands between the light and a face darkens it"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:224
+msgid "Wireframe has no faces for a shadow to fall on"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"
@@ -54032,4 +54056,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:9111
 #~ msgid "Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."
+#~ msgstr ""
+#: crates/ui-egui/src/display.rs:121
+#~ msgid "A view with shadows is drawn by the processor, not the graphics card"
 #~ msgstr ""
