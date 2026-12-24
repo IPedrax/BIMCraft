@@ -268,11 +268,12 @@ impl Family {
             }
             out.symbols.push(copy);
         }
-        // A group all of whose symbols are copied: another of its name, of the copies.
-        for g in &self.groups {
+        // A group all of whose symbols are copied: another of its name, of the copies. One of 3D parts has its name alone, so
+        // its copies are plain parts.
+        for g in self.groups.iter().filter(|g| !g.solid()) {
             let mapped: Option<Vec<Guid>> = g.symbols.iter().map(|s| out.guids.get(s).copied()).collect();
             if let Some(symbols) = mapped {
-                out.groups.push(crate::family::groups::Group { guid: Guid::new(), name: g.name.clone(), symbols });
+                out.groups.push(crate::family::groups::Group { guid: Guid::new(), name: g.name.clone(), symbols, ..Default::default() });
             }
         }
         for &i in &copying.connectors {

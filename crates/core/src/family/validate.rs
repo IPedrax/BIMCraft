@@ -196,6 +196,11 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
         }
     }
+    for (i, a) in f.arrays.iter().enumerate() {
+        for e in a.exprs() {
+            add(&mut out, &|| format!("array {}", i + 1), e);
+        }
+    }
     for e in f.room_calculation_point.iter().flatten() {
         add(&mut out, &|| "`room_calculation_point`".to_string(), e);
     }
@@ -251,6 +256,7 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         };
         let shapes = f.shapes(&values);
         let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
+        let (mut idle, mut used) = (BTreeMap::new(), BTreeSet::new());
         for void in shapes.iter().filter(|s| s.void) {
             let cuts = f.forms.get(void.index).map(super::Form::cuts).unwrap_or_default();
             let cut =
@@ -258,13 +264,19 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
             // A door's or a window's cuts its wall ([`Family::host_voids`]), where it reaches it, unless it cuts the forms alone.
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.
-            if !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0) {
-                let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
-                faults
-                    .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
-                    .or_default()
-                    .insert(ty.clone());
+            let useless =
+                !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0);
+            // An arrayed void cuts nothing only where none of its items does.
+            if !useless {
+                idle.remove(&void.index);
+                used.insert(void.index);
+            } else if !used.contains(&void.index) {
+                idle.insert(void.index, host);
             }
+        }
+        for (index, host) in idle {
+            let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
+            faults.entry(format!("form {}: its void passes through {what}; it cuts nothing", index + 1)).or_default().insert(ty.clone());
         }
         if !f.category.hosted() {
             continue;

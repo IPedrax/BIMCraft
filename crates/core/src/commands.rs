@@ -3313,11 +3313,16 @@ pub static ALL: &[Command] = &[
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
-         names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols: [guid, …], \
-         at?: [x, y], angle?}] (Create Group: symbols by GUID, groups of one name one type, each standing at `at` turned \
-         `angle`), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, count, rows?, fit?: second|last|last_space, \
-         to?: [x, y], to2?: [x, y], centre?: [x, y], angle?}] (a group repeated, its first item the group: count, rows, to, \
-         to2, centre and angle numbers or formulas of its parameters, the items laid out as the `array` command's), \
+         names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols?: [guid, …], \
+         forms?: [guid, …], instances?: [guid, …]}] (Create Group: symbols by GUID, groups of one name one type; or 3D parts, \
+         forms and nested instances, under a name of their own), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, \
+         count, rows?, fit?: second|last|last_space|between, to?: [x, y], to2?: [x, y], centre?: [x, y], angle?, host?}] (a \
+         group repeated, its first item the group: count, rows, to, to2, centre and angle numbers or formulas of its \
+         parameters, the items laid out as the `array` command's. Of 3D parts: `host` {plane: guid} the plane whose axes to, to2 \
+         and centre are in and whose normal it turns round (Ref. Level unless said; Center (Front/Back) goes up), `fit` between \
+         spaces the items evenly over the reach with neither end taken, from where the parts are drawn, the count may be 0, and \
+         the count `roundup(Length / Spacing) + 1` with `fit` last, or `roundup(Length / Spacing) - 1` with between, keeps them \
+         that far apart at most, centre to centre), \
          symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
          (\"start\", \"end\", \"all\", {\"side\": line GUID}, {\"side\": L, \"along\": path line}, {\"top_side\": T}, {\"edge\": i}, \
@@ -25194,6 +25199,7 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
             for v in list {
                 patches.instances_deleted.push(take_part(c, name, &mut f.nested_instances, v, "nested_instance")?);
             }
+            f.prune_groups();
         }
         Some(v) => return Err(bad(c, format!("`delete_nested_instance` is a list of ids or GUIDs, not {v}"))),
     }
@@ -25858,6 +25864,8 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             }
             patches.forms_deleted.push(gone.id);
         }
+        // A form gone is gone from its group, as a symbol is.
+        f.prune_groups();
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.
     // A reporting parameter is one dimension's: a label that makes it two is refused, while one a file brings stays (it

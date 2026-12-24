@@ -643,13 +643,14 @@ pub fn form_at_among(
     shown: &dyn Fn(usize) -> bool,
 ) -> Option<usize> {
     let mut read = HashMap::new();
+    let Ok(repeats) = family.repeats(values) else { return None };
     let mut best: Option<(f64, usize)> = None;
     for i in 0..family.forms.len() {
         if family.forms[i].void || !shown(i) {
             continue;
         }
-        let Some(piece) = family.solid(i, values, &mut read).ok().flatten() else { continue };
-        for t in &piece.tris {
+        let pieces = family.solids(i, values, &repeats, &mut read).unwrap_or_default();
+        for t in pieces.iter().flat_map(|p| &p.tris) {
             let q = t.map(|p| st.to_view(which, p));
             if !inside(&q, at) {
                 continue;
@@ -795,13 +796,15 @@ pub fn form_edge_at_among(
     shown: &dyn Fn(usize) -> bool,
 ) -> Option<usize> {
     let mut read = HashMap::new();
+    let Ok(repeats) = family.repeats(values) else { return None };
     let mut best: Option<(f64, usize)> = None;
     for i in (0..family.forms.len()).filter(|i| !family.forms[*i].void && shown(*i)) {
-        let Some(piece) = family.solid(i, values, &mut read).ok().flatten() else { continue };
-        if let Some(d) = edge_near(&piece.tris, st, which, at, reach)
-            && best.is_none_or(|(b, _)| d < b)
-        {
-            best = Some((d, i));
+        for piece in family.solids(i, values, &repeats, &mut read).unwrap_or_default() {
+            if let Some(d) = edge_near(&piece.tris, st, which, at, reach)
+                && best.is_none_or(|(b, _)| d < b)
+            {
+                best = Some((d, i));
+            }
         }
     }
     best.map(|(_, i)| i)
@@ -830,7 +833,7 @@ pub fn face_in_box(
 ) -> bool {
     let tris: Vec<[P3; 3]> = match part {
         Part::Form(i) if family.forms.get(i).is_some_and(|f| !f.void) => {
-            family.solid(i, values, &mut HashMap::new()).ok().flatten().map(|p| p.tris).unwrap_or_default()
+            family.form_pieces(i, values).into_iter().flat_map(|p| p.tris).collect()
         }
         Part::Form(_) => Vec::new(),
         Part::Nested(i) => nested_drawn(family, values, st, which, i),
@@ -869,13 +872,14 @@ pub fn form_corners(family: &Family, values: &BTreeMap<String, Val>, i: usize) -
 /// origin as {3D} shows it: the one nearest the eye there.
 pub fn form_at_3d(family: &Family, values: &BTreeMap<String, Val>, cam: &view3d::Camera, px: (f64, f64)) -> Option<usize> {
     let mut read = HashMap::new();
+    let Ok(repeats) = family.repeats(values) else { return None };
     let mut best: Option<(f64, usize)> = None;
     for i in 0..family.forms.len() {
         if family.forms[i].void {
             continue;
         }
-        let Some(piece) = family.solid(i, values, &mut read).ok().flatten() else { continue };
-        for t in &piece.tris {
+        let pieces = family.solids(i, values, &repeats, &mut read).unwrap_or_default();
+        for t in pieces.iter().flat_map(|p| &p.tris) {
             let q = t.map(|p| cam.project(p));
             if q.iter().any(|(x, y, z)| !(x.is_finite() && y.is_finite() && z.is_finite())) {
                 continue;
@@ -905,6 +909,7 @@ pub enum Part {
 pub fn part_at_3d(family: &Family, values: &BTreeMap<String, Val>, cam: &view3d::Camera, px: (f64, f64)) -> Option<Part> {
     let flexed = family.flexed(values).ok()?;
     let mut read = HashMap::new();
+    let repeats = flexed.repeats(values).ok()?;
     let mut best: Option<(f64, Part)> = None;
     let mut seen = |tris: &[[P3; 3]], part: Part| {
         for t in tris {
@@ -919,7 +924,7 @@ pub fn part_at_3d(family: &Family, values: &BTreeMap<String, Val>, cam: &view3d:
         if flexed.forms[i].void {
             continue;
         }
-        if let Some(piece) = flexed.solid(i, values, &mut read).ok().flatten() {
+        for piece in flexed.solids(i, values, &repeats, &mut read).unwrap_or_default() {
             seen(&piece.tris, Part::Form(i));
         }
     }
@@ -967,13 +972,14 @@ impl References3d {
         form_shown: &dyn Fn(usize) -> bool,
     ) -> References3d {
         let Ok(flexed) = family.flexed(values) else { return References3d::default() };
+        let Ok(repeats) = flexed.repeats(values) else { return References3d::default() };
         let mut read = HashMap::new();
         let mut out = References3d::default();
         for i in 0..flexed.forms.len() {
             if flexed.forms[i].void || !form_shown(i) {
                 continue;
             }
-            if let Some(piece) = flexed.solid(i, values, &mut read).ok().flatten() {
+            for piece in flexed.solids(i, values, &repeats, &mut read).unwrap_or_default() {
                 out.candidates.extend(super::sketch::creases(&piece.tris).into_iter().map(|e| (Reference3d::Edge(i), e)));
                 out.solids.extend(piece.tris);
             }
@@ -1080,8 +1086,7 @@ pub fn outline_edges(family: &Family, values: &BTreeMap<String, Val>, st: &Stage
     if i >= family.forms.len() {
         return Vec::new();
     }
-    let Some(piece) = family.solid(i, values, &mut HashMap::new()).ok().flatten() else { return Vec::new() };
-    seen_edges(&piece.tris, st, which)
+    family.form_pieces(i, values).iter().flat_map(|p| seen_edges(&p.tris, st, which)).collect()
 }
 
 /// The edges solid `tris` (in the family's axes) is seen with in view `which`, as [`outline_edges`] says.

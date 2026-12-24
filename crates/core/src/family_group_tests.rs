@@ -147,3 +147,229 @@ fn a_copy_of_a_whole_group_is_another_group_of_its_name() {
     assert_eq!(c.groups[0].symbols, [c.symbols[0].guid], "of the copy");
     assert_ne!(c.groups[0].guid, Guid::parse(G).unwrap(), "a group of its own");
 }
+
+const F1: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3311";
+const F2: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3312";
+const N1: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3321";
+
+/// The plane Center (Front/Back): its x the family's, its y up.
+fn upright() -> Value {
+    json!({"plane": crate::family::CENTER_FRONT_BACK})
+}
+
+/// A sash 900 wide and 600 tall with a 20 mm bar drawn at its left edge, `Bars` of them spaced between its edges.
+fn sash() -> Value {
+    json!({
+        "name": "Sash", "category": "generic",
+        "parameters": [{"name": "Width", "value": 900}, {"name": "Bars", "kind": "integer", "value": 2}],
+        "types": {"Two": {}, "None": {"Bars": 0}, "Wide": {"Width": 1200, "Bars": 5}},
+        "forms": [{"guid": F1, "host": upright(), "profile": [[-10, 0], [10, 0], [10, 600], [-10, 600]], "from": -10, "to": 10}],
+        "groups": [{"guid": G, "name": "Bar", "forms": [F1]}],
+        "arrays": [{"group": G, "count": "Bars", "to": ["Width", 0], "fit": "between", "host": upright()}],
+    })
+}
+
+/// The middles of a family's pieces for type `t`, whole millimetres, in order.
+fn middles(f: &Family, t: &str) -> Vec<[i64; 3]> {
+    let pieces = f.pieces(&f.values(t, &BTreeMap::new()).unwrap()).unwrap();
+    let mut out: Vec<[i64; 3]> = pieces.iter().map(middle).collect();
+    out.sort();
+    out
+}
+
+fn middle(p: &crate::family::Piece) -> [i64; 3] {
+    std::array::from_fn(|k| {
+        let along = || p.tris.iter().flatten().map(|q| q[k]);
+        ((along().fold(f64::INFINITY, f64::min) + along().fold(f64::NEG_INFINITY, f64::max)) / 2.0).round() as i64
+    })
+}
+
+/// The volume a type's pieces hold, mm³, by their triangles turned out.
+fn volume(f: &Family, t: &str) -> f64 {
+    let pieces = f.pieces(&f.values(t, &BTreeMap::new()).unwrap()).unwrap();
+    let six = |[a, b, c]: &[[f64; 3]; 3]| {
+        a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+    };
+    pieces.iter().flat_map(|p| &p.tris).map(six).sum::<f64>() / 6.0
+}
+
+#[test]
+fn bars_between_two_ends_divide_the_width_evenly_and_may_be_none() {
+    let mut s = Session::new();
+    run(&mut s, "family", sash());
+    let f = &s.model.families["Sash"];
+    assert_eq!(middles(f, "Two"), [[300, 0, 300], [600, 0, 300]], "two bars, three equal lights, none where the bar is drawn");
+    assert_eq!(middles(f, "Wide").iter().map(|m| m[0]).collect::<Vec<_>>(), [200, 400, 600, 800, 1000]);
+    assert!(middles(f, "None").is_empty(), "a sash of no bars");
+    assert!((volume(f, "Two") - 2.0 * 20.0 * 20.0 * 600.0).abs() < 1.0, "each a whole solid, turned out");
+}
+
+#[test]
+fn shelves_go_up_and_a_maximum_spacing_sets_how_many() {
+    let mut s = Session::new();
+    let mut p = sash();
+    p["name"] = json!("Bookcase");
+    p["parameters"] = json!([{"name": "Height", "value": 2100}, {"name": "Most", "value": 400}]);
+    p["types"] = json!({"T": {}});
+    p["forms"] = json!([{"guid": F1, "profile": [[0, 0], [800, 0], [800, 300], [0, 300]], "from": 0, "to": 20}]);
+    p["arrays"] = json!([{"group": G, "count": "roundup(Height / Most) + 1", "to": [0, "Height"], "fit": "last", "host": upright()}]);
+    run(&mut s, "family", p);
+    let up: Vec<i64> = middles(&s.model.families["Bookcase"], "T").iter().map(|m| m[2]).collect();
+    assert_eq!(up, [10, 360, 710, 1060, 1410, 1760, 2110], "350 apart, the first and the last at the ends");
+}
+
+#[test]
+fn a_radial_array_turns_solids_round_its_planes_normal_and_a_matrix_goes_both_ways() {
+    let mut s = Session::new();
+    let mut p = sash();
+    p["forms"][0]["profile"] = json!([[100, -10], [500, -10], [500, 10], [100, 10]]);
+    p["arrays"] = json!([{"group": G, "kind": "radial", "count": 3, "centre": [0, 0], "angle": 180, "fit": "last", "host": upright()}]);
+    run(&mut s, "family", p.clone());
+    assert_eq!(middles(&s.model.families["Sash"], "Two"), [[-300, 0, 0], [0, 0, 300], [300, 0, 0]], "a fanlight's bars");
+    let a =
+        json!({"group": G, "kind": "matrix", "count": 2, "rows": 2, "to": [900, 0], "to2": [0, 600], "fit": "between", "host": upright()});
+    p["arrays"] = json!([a]);
+    run(&mut s, "family", p);
+    assert_eq!(middles(&s.model.families["Sash"], "Two"), [[600, 0, 200], [600, 0, 400], [900, 0, 200], [900, 0, 400]]);
+}
+
+#[test]
+fn an_arrayed_void_cuts_at_each_item_and_a_cut_form_is_cut_at_each() {
+    let mut s = Session::new();
+    let slab = json!({"guid": F2, "profile": [[0, 0], [1000, 0], [1000, 100], [0, 100]], "from": 0, "to": 50});
+    let hole = json!({"guid": F1, "void": true, "profile": [[50, 20], [100, 20], [100, 80], [50, 80]], "from": -10, "to": 60});
+    let of = |group: Value, count: u32, to: Value| {
+        json!({"name": "Slab", "category": "generic", "types": {"T": {}}, "forms": [slab, hole],
+            "groups": [{"guid": G, "name": "Cut", "forms": group}], "arrays": [{"group": G, "count": count, "to": to}]})
+    };
+    let (whole, one) = (1000.0 * 100.0 * 50.0, 50.0 * 60.0 * 50.0);
+    run(&mut s, "family", of(json!([F1]), 6, json!([150, 0])));
+    let f = &s.model.families["Slab"];
+    assert_eq!(f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).unwrap().len(), 1);
+    assert!((volume(f, "T") - (whole - 6.0 * one)).abs() < 1.0, "six holes: {}", volume(f, "T"));
+    // The slab and its hole repeated together: three slabs, each with its hole.
+    run(&mut s, "family", of(json!([F2, F1]), 3, json!([0, 200])));
+    assert!((volume(&s.model.families["Slab"], "T") - 3.0 * (whole - one)).abs() < 1.0);
+}
+
+#[test]
+fn a_windows_arrayed_voids_each_cut_its_wall() {
+    let mut s = Session::new();
+    let p = json!({"name": "Slits", "category": "window", "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}],
+        "types": {"T": {}},
+        "forms": [{"guid": F1, "void": true, "cuts": "host", "host": upright(), "profile": [[-400, 0], [-300, 0], [-300, 1200], [-400, 1200]], "from": -500, "to": 500}],
+        "groups": [{"guid": G, "name": "Slit", "forms": [F1]}], "arrays": [{"group": G, "count": 4, "to": [200, 0], "host": upright()}]});
+    run(&mut s, "family", p);
+    let f = &s.model.families["Slits"];
+    let v = f.values("T", &BTreeMap::new()).unwrap();
+    assert_eq!(f.host_voids(&v).unwrap().len(), 4);
+    assert!((f.host_void_area(&v).unwrap() - 4.0 * 100.0 * 1200.0).abs() < 1.0);
+}
+
+#[test]
+fn a_nested_familys_items_carry_its_symbols_and_shared_ones_keep_who_they_are() {
+    let mut s = Session::new();
+    let post = json!({"category": "generic", "types": {"P": {}}, "shared": true,
+        "symbols": [{"line": [[-10, -10], [10, 10]]}],
+        "forms": [{"profile": [[-10, -10], [10, -10], [10, 10], [-10, 10]], "from": 0, "to": 900}]});
+    let rail = |count: u32| {
+        json!({"name": "Rail", "category": "generic", "types": {"R": {}}, "nest": {"name": "Post", "definition": post},
+        "nested_instances": [{"guid": N1, "family": "Post", "type": "P", "at": [50, 0]}],
+        "groups": [{"guid": G, "name": "Posts", "instances": [N1]}], "arrays": [{"group": G, "count": count, "to": [100, 0]}]})
+    };
+    run(&mut s, "family", rail(3));
+    let f = &s.model.families["Rail"];
+    assert_eq!(middles(f, "R").iter().map(|m| m[0]).collect::<Vec<_>>(), [50, 150, 250]);
+    assert_eq!(lines(f, "R").len(), 3, "each item's own symbols in plan");
+    let v = f.values("R", &BTreeMap::new()).unwrap();
+    let before: Vec<Vec<Guid>> = f.shared_instances(&v).into_iter().map(|x| x.path).collect();
+    assert_eq!(before.len(), 3);
+    assert_eq!(before[0][0].to_string(), N1, "the first is the instance itself");
+    assert!(before.iter().all(|p| f.nested_values(p, &v).is_some()), "each names the family it shows");
+    let shown: Vec<Vec<Guid>> = f.pieces(&v).unwrap().into_iter().map(|p| p.nested).collect();
+    assert_eq!(shown, before, "the pieces say which item they are of");
+    let mut more = f.clone();
+    more.arrays[0].count = crate::family::Expr::Number(5.0);
+    let after: Vec<Vec<Guid>> = more.shared_instances(&v).into_iter().map(|x| x.path).collect();
+    assert_eq!((after.len(), &after[..3]), (5, &before[..]), "more posts, and the first three the same as they were");
+    // In rows and columns, another column leaves the second row's items who they were.
+    let mut grid = f.clone();
+    let number = crate::family::Expr::Number;
+    grid.arrays[0].kind = crate::array::Kind::Matrix;
+    (grid.arrays[0].rows, grid.arrays[0].to2) = (Some(number(2.0)), Some([number(0.0), number(500.0)]));
+    let three: Vec<Vec<Guid>> = grid.shared_instances(&v).into_iter().map(|x| x.path).collect();
+    grid.arrays[0].count = number(4.0);
+    let four: Vec<Vec<Guid>> = grid.shared_instances(&v).into_iter().map(|x| x.path).collect();
+    assert_eq!((three.len(), four.len()), (6, 8));
+    assert_eq!(three[3..], four[4..7]);
+}
+
+#[test]
+fn arrays_of_3d_parts_that_dont_hold_are_refused_saying_why() {
+    let mut s = Session::new();
+    let big: Vec<Value> = (0..3)
+        .map(|k| json!({"guid": format!("3f2504e0-4f89-41d3-9a0c-0305e82c33a{k}"), "profile": [[0, 0], [9, 0], [9, 9]], "to": 9}))
+        .collect();
+    let all: Vec<Value> = big.iter().map(|f| f["guid"].clone()).collect();
+    for (change, says) in [
+        (json!({"groups": [{"guid": G, "name": "Bar", "forms": [F2]}]}), "a form the family hasn't"),
+        (json!({"groups": [{"guid": G, "name": "Bar"}]}), "it holds no symbols, forms"),
+        (
+            json!({"symbols": [{"guid": A, "line": [[0, 0], [9, 0]]}], "groups": [{"guid": G, "name": "Bar", "forms": [F1], "symbols": [A]}]}),
+            "not both",
+        ),
+        (
+            json!({"symbols": [{"guid": A, "line": [[0, 0], [9, 0]]}], "groups": [{"guid": G, "name": "Bar", "symbols": [A]}]}),
+            "for an array of forms",
+        ),
+        (json!({"arrays": [{"group": G, "count": -1, "to": [100, 0]}]}), "it takes 0 to 1000"),
+        (json!({"arrays": [{"group": G, "count": 2, "to": [100, 0], "host": {"plane": H}}]}), "its host"),
+        (json!({"arrays": [{"group": G, "count": "Bras", "to": [100, 0]}]}), "Bras"),
+        (
+            json!({"arrays": [{"group": G, "kind": "matrix", "count": 900, "rows": 900, "to": [1, 0], "to2": [0, 1]}]}),
+            "more than 1000 items",
+        ),
+        (
+            json!({"forms": big, "groups": [{"guid": G, "name": "Bar", "forms": all}], "arrays": [{"group": G, "count": 900, "to": [1, 0]}]}),
+            "more than 2000 copies",
+        ),
+    ] {
+        let mut p = sash();
+        for (k, v) in change.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        let e = s.execute("family", &p).unwrap_err();
+        assert!(e.contains(says), "{change}: {e}");
+    }
+}
+
+#[test]
+fn an_array_follows_a_renamed_parameter_and_goes_with_its_last_form() {
+    let mut s = Session::new();
+    run(&mut s, "family", sash());
+    let mut f = s.model.families["Sash"].clone();
+    f.rename_parameter("Bars", "Vertical Bars");
+    f.rename_parameter("Width", "Glass Width");
+    assert_eq!(middles(&f, "Two").len(), 2);
+    assert!(f.unknown_names().is_empty(), "{:?}", f.unknown_names());
+    run(&mut s, "family", json!({"name": "Sash", "delete_form": [F1]}));
+    let f = &s.model.families["Sash"];
+    assert!(f.groups.is_empty() && f.arrays.is_empty());
+}
+
+#[test]
+fn a_cutter_outside_the_array_cuts_each_item_where_it_stands() {
+    let mut s = Session::new();
+    // Bars 100 apart through a void 250 wide over the first three.
+    let bar = json!({"guid": F1, "profile": [[0, 0], [20, 0], [20, 20], [0, 20]], "from": 0, "to": 500});
+    let notch = json!({"guid": F2, "void": true, "profile": [[-10, -10], [240, -10], [240, 30], [-10, 30]], "from": 400, "to": 600});
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Bars", "category": "generic", "types": {"T": {}}, "forms": [bar, notch],
+        "groups": [{"guid": G, "name": "Bar", "forms": [F1]}], "arrays": [{"group": G, "count": 5, "to": [100, 0]}]}),
+    );
+    let f = &s.model.families["Bars"];
+    let tops: Vec<f64> = f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).unwrap().iter().map(|p| p.top).collect();
+    assert_eq!(tops, [400.0, 400.0, 400.0, 500.0, 500.0]);
+}

@@ -3,6 +3,8 @@
 //! become mesh pieces for existing consumers. Adaptive and project-view booleans have separate builders.
 
 use super::faces::{self, FormFace, Table};
+use super::groups::Item;
+use super::nested::within_built;
 use super::{Family, Form, Node, Piece, Val, heights};
 use crate::csg;
 use crate::ids::Guid;
@@ -21,6 +23,12 @@ pub(super) trait FormKernel {
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Vec<Self::Solid>, String>;
+
+    /// `solids`, one form's, at each of `items` in turn.
+    fn copies(&self, solids: Vec<Self::Solid>, items: &[Item]) -> Result<Vec<Self::Solid>, String>;
+
+    /// `cutters`, one form's, at each of `items` in turn.
+    fn moved_cutters(&self, cutters: &[Self::Cutter], items: &[Item]) -> Result<Vec<Self::Cutter>, String>;
 
     /// Keep the void's original geometry and face keys for subtraction.
     fn cutter(&self, form: &Form, solid: Self::Solid) -> Self::Cutter;
@@ -64,6 +72,17 @@ impl FormKernel for MeshKernel {
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Vec<Piece>, String> {
         family.mesh_form(form, values, read)
+    }
+
+    fn copies(&self, solids: Vec<Piece>, items: &[Item]) -> Result<Vec<Piece>, String> {
+        within_built(solids.iter().map(|s| s.tris.len()).sum(), items.len())?;
+        Ok(items.iter().flat_map(|i| solids.iter().map(|s| i.place.piece(s.clone()))).collect())
+    }
+
+    fn moved_cutters(&self, cutters: &[Mesh], items: &[Item]) -> Result<Vec<Mesh>, String> {
+        within_built(cutters.iter().map(|c| c.tris.len()).sum(), items.len())?;
+        let at = |i: &Item, c: &Mesh| Mesh { tris: c.tris.iter().map(|t| t.map(|p| i.place.point(p))).collect(), ..c.clone() };
+        Ok(items.iter().flat_map(|i| cutters.iter().map(|c| at(i, c))).collect())
     }
 
     fn cutter(&self, form: &Form, solid: Piece) -> Mesh {

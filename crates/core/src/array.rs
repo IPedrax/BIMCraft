@@ -80,6 +80,9 @@ pub enum Fit {
     Last,
     /// To one space past the last (Archicad's Distribute −1): the items divide the length into `count` spaces.
     LastSpace,
+    /// Between the two ends, neither taken: the items divide the length into `count` + 1 spaces, as a sash's bars its lights.
+    /// A family's array of 3D parts alone takes it (`family/groups.rs`), as nothing stands where its parts are drawn.
+    Between,
 }
 
 impl Fit {
@@ -88,6 +91,7 @@ impl Fit {
             Fit::Second => "second",
             Fit::Last => "last",
             Fit::LastSpace => "last_space",
+            Fit::Between => "between",
         }
     }
 
@@ -105,12 +109,13 @@ impl Fit {
 
     /// How many spaces it divides a length into, of `n` items; `whole`, a full turn or a closed path.
     pub fn spaces(self, n: usize, whole: bool) -> f64 {
-        let n = n.max(2) as f64;
+        let (count, n) = (n as f64, n.max(2) as f64);
         match self {
             Fit::Second => 1.0,
             Fit::Last if whole => n,
             Fit::Last => n - 1.0,
             Fit::LastSpace => n,
+            Fit::Between => count + 1.0,
         }
     }
 }
@@ -536,6 +541,9 @@ fn opening(e: &Element) -> Option<(&Opening, bool)> {
 /// or windows of its wall), each in no other array.
 pub fn check(m: &Model, id: Id, a: &Array, items: &mut BTreeMap<Guid, Id>) -> Result<(), String> {
     let who = format!("array {id}");
+    if a.fit == Fit::Between {
+        return Err(format!("{who}: `between` spaces a family's 3D parts; an array of the project's fits second, last or last_space"));
+    }
     layout(a).map_err(|e| format!("{who}: {e}"))?;
     if a.places.len() != a.items() {
         return Err(format!("{who}: it keeps {} places for {} items", a.places.len(), a.items()));
