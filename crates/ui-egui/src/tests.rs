@@ -5270,7 +5270,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 42, "with Fascias");
+    assert_eq!(categories.len(), 43, "with Fascias and Keynotes");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -7880,6 +7880,7 @@ mod purge;
 mod pyaddins;
 mod qol;
 mod railing;
+mod ready_made;
 mod rebar_detail;
 mod reinforce;
 mod renovation;
@@ -7888,6 +7889,7 @@ mod ribbon_fit;
 mod rooms;
 mod run_script_shortcut;
 mod scale;
+mod schedgrid;
 mod scope_boxes;
 mod section_box;
 mod shape3d;

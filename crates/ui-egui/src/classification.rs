@@ -368,7 +368,10 @@ impl BimApp {
             ui.add(TextEdit::singleline(&mut d.edition).desired_width(100.0).hint_text("2024-07"));
         });
         let Some(sys) = d.system_def() else { return };
-        ui.label(RichText::new(format!("{} · {}", sys.publisher, sys.region)).color(pal().muted));
+        ui.label(
+            RichText::new([sys.publisher, sys.region].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · "))
+                .color(pal().muted),
+        );
         ui.label(RichText::new(sys.note).color(pal().muted).small());
         ui.add_space(6.0);
         if !sys.tables.is_empty() {
