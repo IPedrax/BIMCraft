@@ -1269,6 +1269,12 @@ Other model creation/modification tools still use their supported plan/3D workfl
 
 ## Lengths in fields
 
+A new length's box is `length::model` (`length.rs`), or `length::paper` for a size on a sheet (a text's height, a tick), which is in
+inches in a feet project and in millimetres in any other; the Family Editor's are. Both show and take the project's units: `3' 6"`,
+`3'-6 1/2"`, `3-1/2"`, `3/32`; what is typed is read on Enter or when the box is left, never key by key, and a box left as it was
+keeps its value whole. `length::follow` tells them the open project's units each frame. A box that keeps its text as typed (the
+Options Bar's Offset in the Family Editor) is tidied by `length::tidy` once it is left.
+
 A dialog that fills a field from the model and reads every field back when OK or Apply is pressed (Type Properties, a room type's
 offsets, a stair type's rules, Edit Pattern, a view range, Reinforce, a project parameter's value, a family's type parameters)
 fills a length with `Units::field`, never `Units::length`. `length` is what drawings show, rounded (3 mm in metres is `0.00`), so

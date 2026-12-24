@@ -298,7 +298,7 @@ fn a_press_on_a_plane_not_selected_wobbling_a_few_points_moves_nothing() {
 const SILL_WINDOW: &str = r#"family {"name": "Sill Window", "category": "window", "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}], "types": {"T": {}}, "ref_planes": [{"guid": "f1000000-0000-4000-8000-000000000003", "name": "Head", "start": [-1500, 0, 1200], "end": [1500, 0, 1200], "up": [0, 1, 0]}, {"guid": "f1000000-0000-4000-8000-000000000004", "name": "Sill", "start": [-1500, 0, 0], "end": [1500, 0, 0], "up": [0, 1, 0]}], "dimensions": [{"refs": [{"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"}, {"plane": "f1000000-0000-4000-8000-000000000004"}], "view": "front", "at": [1300, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true}], "forms": [{"plane": "xz", "profile": [[-450, 0], [450, 0], [450, 1200], [-450, 1200]], "from": -40, "to": 40}]}"#;
 
 /// The pointer over family point `p` in the view shown.
-fn hover_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
+pub(super) fn hover_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();

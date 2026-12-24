@@ -244,16 +244,17 @@ pub fn axis_line(axis: &[[Expr; 2]; 2]) -> FormLine {
 }
 
 /// `new` (lines drawn on screen, by sketch mode) with what `old` held where they are the same: a line that keeps the GUID
-/// it had and comes, read by `num`, to where it was shown (`shown`: `old` as the type flexes it, F7b; within [`TOL`]) keeps
-/// what `old` holds, its formulas; a line moved or new holds numbers.
+/// it had and comes, read by `num`, to where it was shown (`shown`: `old` as the type flexes it, F7b; within a hundredth of a millimetre,
+/// so a length typed 1/32" longer isn't lost) keeps what `old` holds, its formulas; a line moved or new holds numbers.
 pub fn kept(old: &[FormLine], shown: &[FormLine], new: Vec<FormLine>, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Vec<FormLine> {
+    const NEAR: f64 = 0.01;
     let mut same = |a: &FormLine, b: &FormLine| -> bool {
         let (Ok(x), Ok(y)) = (a.curve(num), b.curve(num)) else { return false };
         let (px, py) = (x.curve.handles(), y.curve.handles());
         matches!(&x.curve, crate::curves::Curve::Circle { .. }) == matches!(&y.curve, crate::curves::Curve::Circle { .. })
             && px.len() == py.len()
-            && px.iter().zip(&py).all(|(p, q)| p.dist(*q) <= TOL)
-            && (x.curve.length() - y.curve.length()).abs() <= TOL
+            && px.iter().zip(&py).all(|(p, q)| p.dist(*q) <= NEAR)
+            && (x.curve.length() - y.curve.length()).abs() <= NEAR
     };
     new.into_iter()
         .map(|l| {
