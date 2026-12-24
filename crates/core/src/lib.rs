@@ -55,6 +55,8 @@ pub mod codes;
 pub mod column_schedule;
 #[cfg(test)]
 mod column_schedule_tests;
+// Its tests of file sizes stand beside what they test.
+#[allow(clippy::items_after_test_module)]
 mod commands;
 #[cfg(test)]
 mod component_dims_tests;
