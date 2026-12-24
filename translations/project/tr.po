@@ -913,13 +913,10 @@ msgstr "Profil"
 msgid "Project"
 msgstr "Proje"
 
+#: crates/core/src/starters/sheet.rs:65
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Proje No."
-
-#: crates/core/src/starters/sheet.rs:65
-msgid "Project number"
-msgstr ""
 
 #: crates/core/src/commands.rs:14614
 msgid "Property Line"
@@ -1445,3 +1442,6 @@ msgstr "Evet"
 msgid "spatial"
 msgstr "mekânsal"
 
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

@@ -21196,13 +21196,10 @@ msgstr ""
 msgid "Project Zero"
 msgstr "Zero del progetto"
 
+#: crates/core/src/starters/sheet.rs:65
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Progetto n."
-
-#: crates/core/src/starters/sheet.rs:65
-msgid "Project number"
-msgstr ""
 
 #: crates/ui-egui/src/presets.rs:262
 #: crates/ui-egui/src/presets.rs:400
@@ -45881,4 +45878,7 @@ msgstr "Sopra"
 #~ msgstr ""
 #: crates/ui-egui/src/starter_library.rs:607
 #~ msgid "The library shown: BIMCraft's own, or a project or template of yours"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
 #~ msgstr ""

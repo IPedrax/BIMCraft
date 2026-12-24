@@ -60,9 +60,9 @@ pub fn title_block(language: Language) -> Option<Family> {
         rule(up(106.0)),
         label(STRIP, up(104.0), msg!("Client")),
         field(STRIP, up(99.0), 3.0, "top", whole, "Client Name", "CLIENT"),
-        // Two cells a row: the project's number and its status, who drew it, the revision, the date and the scale.
+        // Two cells a row: the project's number and the revision, then who drew it and the date.
         rule(up(90.0)),
-        label(STRIP, up(88.0), msg!("Project number")),
+        label(STRIP, up(88.0), msg!("Project no.")),
         field(STRIP, up(79.0), 2.5, "bottom", half, "Project Number", "0001"),
         label(STRIP / 2.0, up(88.0), msg!("Revision")),
         field(STRIP / 2.0, up(79.0), 2.5, "bottom", half, "Current Revision", "1"),
