@@ -180,6 +180,14 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         since: "1.0",
     },
     FieldSchema {
+        name: "surface_patterns",
+        kind: "object",
+        writable: true,
+        constraint: "how the pattern on each side lies: {exterior?, interior?}, each {start?: [mm along, mm up], angle?, lock?}",
+        example: Some("{\"exterior\": {\"angle\": 0}}"),
+        since: "1.0",
+    },
+    FieldSchema {
         name: "curtain",
         kind: "object|null",
         writable: true,

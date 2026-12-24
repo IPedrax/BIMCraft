@@ -639,7 +639,7 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
         crate::commands::delete_ids(s, &taken_free)?;
         removed.extend(taken_free);
     }
-    let edges_of = |s: &Session, id: &Id| s.model.elements.get(*id).and_then(Element::run).is_some_and(&touches);
+    let edges_of = |s: &Session, id: &Id| s.model.elements.get(*id).and_then(Element::run).is_some_and(touches);
     let ids: Vec<Id> = if remove {
         ids.into_iter().filter(|id| taken.contains(id) || !owners.contains(id)).collect()
     } else {

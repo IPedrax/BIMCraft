@@ -190,7 +190,7 @@ fn family(rows: &[&HeadRow], language: Language) -> Value {
         t
     };
     let types: Map<String, Value> = rows.iter().map(|r| (r.name.clone(), Value::Object(values(r)))).collect();
-    let of = |name: &str| first.map(&values).and_then(|t| t.get(name).cloned()).unwrap_or(json!(0));
+    let of = |name: &str| first.map(values).and_then(|t| t.get(name).cloned()).unwrap_or(json!(0));
     let length = |name: &str| json!({"name": name, "kind": "length", "value": of(name)});
     let angle = |name: &str, instance: bool, value: Value| json!({"name": name, "kind": "angle", "instance": instance, "value": value});
     let number = |name: &str, instance: bool, value: Value| json!({"name": name, "kind": "number", "instance": instance, "value": value});

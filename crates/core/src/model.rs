@@ -19242,8 +19242,8 @@ impl Model {
                 }
                 match &t.type_name {
                     Some(name) => {
-                        if t.member.is_some() || t.span.is_some() || t.view.is_some_and(|v| self.vertical_view(v)) {
-                            return Err(format!("{who}: a framing tag and a section's or an elevation's tag take no tag type"));
+                        if t.member.is_some() || t.span.is_some() {
+                            return Err(format!("{who}: a framing tag reads its member; it takes no tag type"));
                         }
                         let ty = known(&who, name, &self.tag_types)?;
                         if t.part.is_some() && ty.of != crate::tag_parts::KIND {
