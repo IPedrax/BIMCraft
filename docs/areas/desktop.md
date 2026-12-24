@@ -932,7 +932,9 @@ on a schedule row in an inactive window both activates that window and picks wha
 activates it. A pick made on a schedule row is applied once, after every view has drawn (`BimApp::pending_pick`), so the plan,
 the section and the 3D view all show it in the same frame. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
-fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
+fills it, and a click on it never reaches the view. While a sketch, a toposolid's points, Edit Group or a railing's Edit Hosts (Finish alone) is open it starts with Finish and Cancel
+(`BimApp::mode_chips`) in the Tools palette's layout, where the palette's own pair moves with the list over it; under the ribbon it has them
+only while the ribbon doesn't show its Mode panel (`mode_shown`). File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
 Text holds 4.5:1 and a focus ring or an icon 3:1 on what it sits on, in both themes (`style::tests` computes WCAG's ratio for every pair the
 window draws): `accent` is for fills, strokes and the drawing, `accent_ink` for the accent as text, an icon or a focus ring
