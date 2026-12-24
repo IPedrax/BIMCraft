@@ -4299,7 +4299,7 @@ msgstr "Seramik karo"
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8904
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "Zincir"
@@ -11499,7 +11499,7 @@ msgstr "{} formülü"
 msgid "Formwork Area"
 msgstr "Kalıp Alanı"
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr "Temel"
 
@@ -13611,7 +13611,7 @@ msgstr "Elemanı Yalıt (HI)"
 msgid "Isolated Footing"
 msgstr "Tekil Temel"
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "Tekil Temel (FI): temelin geleceği yere tıklayın"
 
@@ -13875,7 +13875,7 @@ msgstr "Az önce"
 msgid "Justification"
 msgstr "Hizalama"
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr "Hizalama:"
 
@@ -15792,7 +15792,7 @@ msgid "Medium Lines"
 msgstr "Orta Çizgiler"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr "Elemanlar"
@@ -15803,7 +15803,7 @@ msgstr "Elemanlar"
 msgid "Members ({})"
 msgstr "Elemanlar ({})"
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr "Elemanlar: seçili iskeletli duvarın, döşemenin veya çatının elemanları ve kesim listesi, bir İskelet Sisteminin elemanları veya bir İskelet Elemanının verileri; Kopyala"
 
@@ -18088,7 +18088,7 @@ msgstr "Ötele referans düzlemlerini ve referans çizgilerini alır: bir formun
 #: crates/ui-egui/src/lib.rs:8884
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr "Öteleme:"
@@ -20112,14 +20112,14 @@ msgid "Place Lighting Fixture"
 msgstr "Aydınlatma Armatürü Yerleştir"
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr "Elemanları Yerleştir"
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Elemanları Yerleştir: iskelet elemanlarını `framing_members` gibi anahtarla yapın veya değiştirin; seçili elemanın değerleri doldurulur"
 
@@ -24164,14 +24164,14 @@ msgstr ""
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr "Önce iskeletlenecek duvar, döşeme veya çatıları seçin."
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr "Önce iskeleti kaldırılacak duvar, döşeme veya çatıları seçin."
 
@@ -28664,7 +28664,7 @@ msgstr "Görünümün çalışma düzlemi üzerinde imleci izlerler; gidecekleri
 msgid "Thickness"
 msgstr "Kalınlık"
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr "Kalınlık:"
 
@@ -29215,8 +29215,8 @@ msgstr "Üst Kat"
 msgid "Top Offset"
 msgstr "Üst Öteleme"
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr "Üst Öteleme:"
 
@@ -30939,7 +30939,7 @@ msgstr "Duvar Bileşeni:"
 msgid "Wall Footing"
 msgstr "Sürekli Temel"
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Sürekli Temel (FW): bir duvarın altına, başına ve sonuna veya bir tıklama zincirine tıklayın"
 
@@ -31054,7 +31054,7 @@ msgid "Warnings"
 msgstr "Uyarılar"
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr "Uyarılar ({}):"
 
@@ -32397,7 +32397,7 @@ msgstr "yönetmelik"
 msgid "code or title"
 msgstr "kod veya başlık"
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr "kolon: {}"
 
@@ -33556,11 +33556,11 @@ msgstr "tek bir taramanın istasyonları olarak getirilen {} dosya"
 msgid "{} findings in {} elements"
 msgstr "{} bulgu, {} elemanda"
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr "{} döşeme ve {} çatı {} olarak iskeletlendi: {} eleman."
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr "{} döşeme {} olarak iskeletlendi: {} eleman."
 
@@ -34007,7 +34007,7 @@ msgstr "{} çalıştı."
 msgid "{} redefined from lines"
 msgstr "{} çizgilerden yeniden tanımlandı"
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr "{} çatı {} olarak iskeletlendi: {} eleman."
 
@@ -34145,15 +34145,15 @@ msgstr "{} görünüm ve pafta, tek dosyada"
 msgid "{} walls"
 msgstr "{} duvar"
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr "{} duvar ve {} döşeme {} olarak iskeletlendi: {} eleman."
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr "{} duvar ve {} çatı {} olarak iskeletlendi: {} eleman."
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr "{} duvar {} olarak iskeletlendi: {} eleman."
 
@@ -34161,7 +34161,7 @@ msgstr "{} duvar {} olarak iskeletlendi: {} eleman."
 msgid "{} walls, {} floors and {} roofs"
 msgstr "{} duvar, {} döşeme ve {} çatı"
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "{} duvar, {} döşeme ve {} çatı {} olarak iskeletlendi: {} eleman."
 
@@ -34333,8 +34333,8 @@ msgstr "{}: Bu alan zorunludur"
 msgid "{}: Type"
 msgstr "{}: Tip"
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr "{}: `{}` bir yükseklik değil"
 
@@ -34503,7 +34503,7 @@ msgid "{}: valid"
 msgstr "{}: geçerli"
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr "{}: {}"
