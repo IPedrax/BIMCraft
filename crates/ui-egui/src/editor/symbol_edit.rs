@@ -39,7 +39,7 @@ pub(crate) fn offset_points(pts: &[P2], d: f64) -> Option<Vec<P2>> {
     let left = |a: P2, b: P2| {
         let w = b - a;
         let l = w.length();
-        (l > 1e-9).then(|| P2(-w.1 / l, w.0 / l))
+        (l > 1e-9).then_some(P2(-w.1 / l, w.0 / l))
     };
     let pieces: Vec<(P2, P2)> = pts.windows(2).filter_map(|w| left(w[0], w[1]).map(|n| (w[0] + n * d, w[1] + n * d))).collect();
     let (first, last) = (pieces.first()?, pieces.last()?);

@@ -911,7 +911,7 @@ impl BimApp {
         {
             let sheet = match model.elements.get(id) {
                 Some(Element::DetailView(v)) if v.target.is_some() => {
-                    v.target.and_then(|t| model.elements.id(t)).map_or_else(|| Sheet::Section(id), Sheet::Drafting)
+                    v.target.and_then(|t| model.elements.id(t)).map_or(Sheet::Section(id), Sheet::Drafting)
                 }
                 _ if model.plan_level(id).is_some() => Sheet::Plan(id),
                 _ => Sheet::Section(id),
