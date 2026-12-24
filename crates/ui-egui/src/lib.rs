@@ -4308,7 +4308,8 @@ impl BimApp {
         };
     }
 
-    /// The shortcuts a text field leaves alone: Save, Save As, Open, New, Find, Settings, Export PDF and Properties.
+    /// The shortcuts a text field leaves alone: Save, Save As, Open, New, Find, Settings, Export PDF and Properties; and Undo
+    /// and Redo where a schedule's grid has the keyboard, which keeps Ctrl+F for its own Find.
     fn global_shortcuts(&mut self, ctx: &Context, events: &[Event]) {
         const ALLOWED: &[&str] = &[
             "cmd.save",
@@ -4321,13 +4322,19 @@ impl BimApp {
             "ui.file.export_pdf",
             "ui.palette.properties",
         ];
+        let grid = self.schedule_has_keys(ctx);
         let mut handled: Vec<(Key, Option<Key>, Modifiers)> = Vec::new();
         for event in events {
             let Event::Key { key, physical_key, pressed: true, repeat: false, modifiers, .. } = event else { continue };
             let physical = physical_key.unwrap_or(*key);
             let chord = shortcuts::KeyChord::from_event(physical, *modifiers);
             let Some(action) = self.shortcuts.action_for_chord(&chord).cloned() else { continue };
-            if !ALLOWED.contains(&action.as_ref()) {
+            let allowed = match action.as_ref() {
+                "cmd.undo" | "cmd.redo" => grid && self.sketch.is_none() && !self.chain_active(),
+                "ui.find" if grid && physical == Key::F => false,
+                id => ALLOWED.contains(&id),
+            };
+            if !allowed {
                 continue;
             }
             handled.push((*key, *physical_key, *modifiers));
