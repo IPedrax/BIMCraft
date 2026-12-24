@@ -2354,8 +2354,8 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
+            10 + 6 + crate::fixtures::library(language).len() + 1 + 2,
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family and the gutters' two profiles"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -2370,7 +2370,7 @@ fn a_new_project_comes_with_a_library_of_families() {
                 let (pieces, strokes) = s.model.opening_local(&s.model.elements[&id]).unwrap_or_else(|| panic!("{family}: {t}"));
                 assert!(!pieces.is_empty() && (f.category != crate::family::Category::Door || !strokes.is_empty()), "{family}: {t}");
             }
-            for t in f.types.keys().filter(|_| !f.category.hosted()) {
+            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile()) {
                 let id = run(&mut s, "component", json!({"family": family, "type": t, "at": [0, 0]}))["id"].as_u64().unwrap();
                 let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("no component") };
                 assert!(!s.model.component_pieces(c).is_empty(), "{family}: {t}");
@@ -3271,6 +3271,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.

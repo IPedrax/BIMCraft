@@ -777,6 +777,8 @@ impl Model {
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
                 "fascia" => self.types.fascia.remove(name).is_some(),
+                "gutter" => self.types.gutter.remove(name).is_some(),
+                "downspout" => self.types.downspout.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
@@ -832,6 +834,8 @@ impl Model {
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
                 "fascia" => mv(&mut self.types.fascia, from, to),
+                "gutter" => mv(&mut self.types.gutter, from, to),
+                "downspout" => mv(&mut self.types.downspout, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
@@ -935,6 +939,8 @@ impl Model {
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
         add(Kind::Type("fascia".into()), &mut t.fascia.keys());
+        add(Kind::Type("gutter".into()), &mut t.gutter.keys());
+        add(Kind::Type("downspout".into()), &mut t.downspout.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
@@ -1497,6 +1503,7 @@ impl Model {
             }
             if let crate::model::Element::Roof(r) = e {
                 r.fascias.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                r.gutters.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1726,8 +1733,12 @@ impl crate::model::Element {
                 for fa in &mut x.fascias {
                     f(&Kind::Type("fascia".into()), &mut fa.type_name);
                 }
+                for g in &mut x.gutters {
+                    f(&Kind::Type("gutter".into()), &mut g.type_name);
+                }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Downspout(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
@@ -1946,7 +1957,16 @@ impl Model {
                 family_and_type(family, type_name, f);
             }
         }
-        // A fascia type's profile family and type, and its material.
+        for x in t.downspout.values_mut().filter(|x| !x.material.is_empty()) {
+            f(&Kind::Material, &mut x.material);
+        }
+        // A fascia type's, and a gutter type's, profile family and type, and its material.
+        for x in t.gutter.values_mut() {
+            family_and_type(&mut x.profile, &mut x.profile_type, f);
+            if !x.material.is_empty() {
+                f(&Kind::Material, &mut x.material);
+            }
+        }
         for x in t.fascia.values_mut() {
             family_and_type(&mut x.profile, &mut x.profile_type, f);
             if !x.material.is_empty() {
@@ -2291,7 +2311,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 10] = [
+const ELEMENT_PARTS: [&str; 11] = [
     "sketch line",
     "shape point",
     "split line",
@@ -2300,13 +2320,15 @@ const ELEMENT_PARTS: [&str; 10] = [
     "framing edit",
     "wall sweep",
     "fascia",
+    "gutter",
     "railing part",
     "contour label",
 ];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
 /// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, a roof's
-/// fascias, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and its GUID.
+/// fascias and gutters, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list,
+/// its id and its GUID.
 pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -2326,6 +2348,7 @@ pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)>
     }
     if let Element::Roof(r) = e {
         out.extend(r.fascias.iter().enumerate().map(|(k, x)| ("fascia", k, x.id, x.guid)));
+        out.extend(r.gutters.iter().enumerate().map(|(k, x)| ("gutter", k, x.id, x.guid)));
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
@@ -2355,6 +2378,7 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Roof(r) = e {
         r.fascias.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        r.gutters.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));

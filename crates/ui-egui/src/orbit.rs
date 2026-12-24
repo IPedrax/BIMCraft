@@ -22,7 +22,9 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+mod downspouts;
 mod fascias;
+mod gutters;
 mod openings;
 mod placement;
 mod sweep_edit;
@@ -752,6 +754,16 @@ pub struct Orbit {
     sweep: Option<sweeps::SweepAim>,
     /// The eave the Roof: Fascia tool would give or take a fascia where the cursor is (`fascias.rs`).
     fascia: Option<fascias::FasciaAim>,
+    /// The eave the Roof: Gutter tool would give or take a gutter where the cursor is (`gutters.rs`).
+    gutter: Option<gutters::GutterAim>,
+    /// The edge a click just hung a gutter on, until the cursor leaves it: it doesn't light as one to take off meanwhile.
+    gutter_fresh: Option<[P3; 2]>,
+    /// The gutter under the pointer in Modify, lit in place of its roof; Tab goes on to the roof.
+    gutter_hot: Option<(Id, usize)>,
+    /// The gutter under the pointer that Tab went on from, to its roof, until the pointer leaves it.
+    gutter_passed: Option<(Id, usize)>,
+    /// Where the Roof: Downspout tool would put a downspout (`downspouts.rs`).
+    downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
@@ -862,7 +874,12 @@ impl Default for Orbit {
             placement_drag: None,
             opening: None,
             sweep: None,
+            downspout: None,
             fascia: None,
+            gutter: None,
+            gutter_fresh: None,
+            gutter_hot: None,
+            gutter_passed: None,
             sweep_edit: Default::default(),
             base3: None,
             fitted: None,
@@ -2459,6 +2476,8 @@ impl BimApp {
             self.opening_hover(&model, on_view);
             self.sweep_hover(&model, on_view);
             self.fascia_hover(&model, on_view);
+            self.gutter_hover(&model, on_view);
+            self.downspout_hover(&model, on_view);
             self.hold_sweep_height(&model);
             self.sweep_edit_hover(&model, on_view);
         }
@@ -2555,7 +2574,7 @@ impl BimApp {
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().or(self.gutter_sel).map(|(roof, _)| roof)];
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -3201,6 +3220,18 @@ impl BimApp {
         if let Some((wall, _)) = hot_sweep {
             hover_lit.retain(|id| *id != wall);
         }
+        // A roof's gutter under the pointer too: what a click takes is what lights (`gutters.rs`).
+        let on_gutter = if modify { gutters::hovered_gutter(&model, hovered, &o.sweep_edit) } else { None };
+        if tabbed && on_gutter.is_some() {
+            o.gutter_passed = on_gutter;
+        }
+        if o.gutter_passed != on_gutter {
+            o.gutter_passed = None;
+        }
+        o.gutter_hot = on_gutter.filter(|_| o.gutter_passed.is_none());
+        if let Some((roof, _)) = o.gutter_hot {
+            hover_lit.retain(|id| *id != roof);
+        }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {
                 hover_lit.push(id);
@@ -3773,6 +3804,7 @@ impl BimApp {
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.sweep_pick_up(&model, &found);
                 self.fascia_pick_up(&model, &found);
+                self.gutter_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -3816,6 +3848,8 @@ impl BimApp {
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
             Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
             Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
+            Some(_) if self.tool == Tool::Gutter => self.place_gutter_3d(),
+            Some(_) if self.tool == Tool::Downspout => self.place_downspout_3d(),
             Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
             Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
@@ -3895,6 +3929,9 @@ impl BimApp {
         self.paint_sweep(&p, &screen);
         self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
+        self.paint_gutter_selected(&p, &screen);
+        self.paint_gutter(&p, &screen);
+        self.paint_downspout(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
