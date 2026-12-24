@@ -1742,10 +1742,8 @@ pub(crate) enum Subject {
 
 /// A type's layer as typed: what it does, what it's made of, how thick, whether it's variable (a floor's or a roof's),
 /// whether the framing members stand in it (a structure layer of a wall's, a floor's or a roof's), and the length its
-/// thickness opened with.
-/// A layer as typed: its function, material, thickness, variable, framed, the length it opened with, and the GUID of the
-/// layer it was (nil for one inserted), which the `type` command keeps it by, so what measures to it stays on it.
-type LayerRow = (Function, String, String, bool, bool, OriginalLength, bimcraft_core::ids::Guid);
+/// thickness opened with, and which layer it is (its GUID, nil for a new one).
+type LayerRow = (Function, String, String, bool, bool, OriginalLength, Guid);
 
 /// The text a length field opened with and its unrounded value. Keep both: the project's display
 /// may round, and parsing even precise text intentionally rounds newly typed input to a micron.
@@ -2839,7 +2837,7 @@ impl TypeDialog {
                 false,
                 false,
                 OriginalLength::new(m, thickness),
-                bimcraft_core::ids::Guid::from_u128(0),
+                Guid::default(),
             )],
             layers => layers.iter().map(typed).collect(),
         }
@@ -2899,7 +2897,7 @@ impl TypeDialog {
                 if *framed && *function == Function::Structure {
                     l["framed"] = json!(true);
                 }
-                // The layer it was, so a dimension to it stays on it; a duplicate's layers are its own.
+                // Itself still, wherever it was moved to; a copy's are the copy's own.
                 if !copy && !guid.is_nil() {
                     l["guid"] = json!(guid);
                 }
@@ -7040,10 +7038,7 @@ fn layer_editor(
     // A finish 10 mm thick, on the exterior side.
     if ui.button(t("Insert Layer")).clicked() {
         let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
-        layers.insert(
-            0,
-            (Function::Finish, String::new(), original.text.clone(), false, false, original, bimcraft_core::ids::Guid::from_u128(0)),
-        );
+        layers.insert(0, (Function::Finish, String::new(), original.text.clone(), false, false, original, Guid::default()));
     }
 }
 
