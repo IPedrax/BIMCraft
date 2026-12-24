@@ -182,6 +182,10 @@ pub(crate) struct PluginDialog {
     pub(crate) empty: String,
     pub(crate) search: bool,
     pub(crate) search_text: String,
+    /// When `Some`, the header shows a local "Used only" checkbox; toggling it filters rows in this same dialog.
+    pub(crate) used_only_filter: Option<bool>,
+    pub(crate) used_only: bool,
+    pub(crate) keep_open_actions: std::collections::BTreeSet<String>,
     pub(crate) rows: Vec<ListRow>,
     pub(crate) forms: BTreeMap<String, PluginForm>,
     pub(crate) open_rows: BTreeSet<String>,
@@ -854,12 +858,16 @@ impl BimApp {
             answer.rows.iter().map(|row| (row.id.clone(), PluginForm::from_field_list(&row.fields, &self.session.model))).collect();
         let mut open_rows = BTreeSet::new();
         let mut search_text = String::new();
+        let mut used_only = answer.used_only_filter.unwrap_or(false);
         let previous = self.plugin_dialog.take();
         if let Some(prev) = previous
             && prev.plugin == plugin
         {
             if answer.search {
                 search_text = prev.search_text;
+            }
+            if prev.used_only_filter.is_some() && answer.used_only_filter.is_some() {
+                used_only = prev.used_only;
             }
             if let Some(focus) = answer.focus_row.as_deref()
                 && let Some(prev_form) = prev.forms.get(focus)
@@ -893,6 +901,9 @@ impl BimApp {
             empty: answer.empty,
             search: answer.search,
             search_text,
+            used_only_filter: answer.used_only_filter,
+            used_only,
+            keep_open_actions: answer.keep_open_actions,
             rows: answer.rows,
             forms,
             open_rows,
@@ -1096,35 +1107,50 @@ impl BimApp {
                     ui.add(Label::new(RichText::new(&dialog.message).color(pal().muted)).selectable(true));
                     ui.add_space(6.0);
                 }
-                if dialog.search && dialog.rows.len() > 1 {
-                    let width = ui.available_width();
-                    let edit = egui::TextEdit::singleline(&mut dialog.search_text)
-                        .margin(egui::Margin { left: 6, right: 26, top: 2, bottom: 2 })
-                        .hint_text(t("Search"));
-                    let response = ui.add_sized([width, 22.0], edit);
-                    if !dialog.search_text.is_empty() {
-                        let rect =
-                            egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
-                        let hit = ui.interact(rect, ui.scope_id().with(("plugin-dialog-clear", dialog.serial)), egui::Sense::click());
-                        let ink = if hit.hovered() { pal().text } else { pal().muted };
-                        let cross = rect.shrink(5.0);
-                        let painter = ui.painter();
-                        painter.line_segment([cross.left_top(), cross.right_bottom()], egui::Stroke::new(1.5, ink));
-                        painter.line_segment([cross.right_top(), cross.left_bottom()], egui::Stroke::new(1.5, ink));
-                        if hit.on_hover_text(t("Clear search")).clicked() {
-                            dialog.search_text.clear();
-                            dialog.open_rows.clear();
+                if dialog.used_only_filter.is_some() || (dialog.search && dialog.rows.len() > 1) {
+                    ui.horizontal(|ui| {
+                        if dialog.used_only_filter.is_some() {
+                            ui.checkbox(&mut dialog.used_only, t("Used only"))
+                                .on_hover_text(t("Show only rows marked as used in the project"));
                         }
-                    }
+                        if dialog.search && dialog.rows.len() > 1 {
+                            let width = ui.available_width();
+                            let edit = egui::TextEdit::singleline(&mut dialog.search_text)
+                                .margin(egui::Margin { left: 6, right: 26, top: 2, bottom: 2 })
+                                .hint_text(t("Search"));
+                            let response = ui.add_sized([width, 22.0], edit);
+                            if !dialog.search_text.is_empty() {
+                                let rect = egui::Rect::from_center_size(
+                                    response.rect.right_center() - egui::vec2(13.0, 0.0),
+                                    egui::vec2(18.0, 18.0),
+                                );
+                                let hit =
+                                    ui.interact(rect, ui.scope_id().with(("plugin-dialog-clear", dialog.serial)), egui::Sense::click());
+                                let ink = if hit.hovered() { pal().text } else { pal().muted };
+                                let cross = rect.shrink(5.0);
+                                let painter = ui.painter();
+                                painter.line_segment([cross.left_top(), cross.right_bottom()], egui::Stroke::new(1.5, ink));
+                                painter.line_segment([cross.right_top(), cross.left_bottom()], egui::Stroke::new(1.5, ink));
+                                if hit.on_hover_text(t("Clear search")).clicked() {
+                                    dialog.search_text.clear();
+                                    dialog.open_rows.clear();
+                                }
+                            }
+                        }
+                    });
                     ui.add_space(4.0);
                 }
                 let query = if dialog.search { dialog.search_text.trim().to_lowercase() } else { String::new() };
+                let used_only = dialog.used_only;
                 let visible: Vec<usize> = dialog
                     .rows
                     .iter()
                     .enumerate()
                     .filter(|(_, row)| {
-                        query.is_empty() || row.title.to_lowercase().contains(&query) || row.subtitle.to_lowercase().contains(&query)
+                        (!used_only || row.used != Some(false))
+                            && (query.is_empty()
+                                || row.title.to_lowercase().contains(&query)
+                                || row.subtitle.to_lowercase().contains(&query))
                     })
                     .map(|(i, _)| i)
                     .collect();
@@ -1281,8 +1307,9 @@ impl BimApp {
             self.plugin_dialog = Some(dialog);
             return;
         };
-        // The dialog closes on the action: run it through the panel it came from (one undo step, progress, Cancel,
-        // next, refresh) or as the plugin's ordinary function.
+        // A keep-open action (e.g. Preview) leaves this window in place while it runs, so the redraw with its
+        // preview picture replaces the open dialog instead of making the window vanish and reappear.
+        let keep_open = dialog.keep_open_actions.contains(&choice.function);
         let origin = dialog
             .origin_panel
             .as_deref()
@@ -1293,13 +1320,22 @@ impl BimApp {
                 self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true, folders: Vec::new() };
                 return;
             }
+            if keep_open {
+                self.plugin_dialog = Some(dialog);
+            }
             self.run_panel_row(name, &choice.function, &choice.row, choice.params);
             return;
         }
         let id = format!("plugin:{}:{}", dialog.plugin, choice.function);
         if self.plugin_function(&id).is_none() {
             self.plugins.note(&dialog.plugin, Level::Warning, format!("the dialog calls `{}`, which this plugin hasn't", choice.function));
+            if keep_open {
+                self.plugin_dialog = Some(dialog);
+            }
             return;
+        }
+        if keep_open {
+            self.plugin_dialog = Some(dialog);
         }
         let mut params = choice.params;
         params.insert("row".to_string(), serde_json::Value::String(choice.row));

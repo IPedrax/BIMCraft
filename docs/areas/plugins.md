@@ -1293,6 +1293,15 @@ publish step is needed.
   most 128 KiB and 256 by 256 pixels, drawn in a 96×64 point box with a **Preview** caption. It leaves the 24 point
   `preview` beside the title unchanged. A broken or over-limit URI logs one line in the plugin log and leaves that row
   without the picture; the rest of the dialog still opens. Panel `list` rows do not accept `preview_large`.
+- `filter` is an optional dialog-level object `{"used_only": true|false}` (or `null`): when present, the header shows
+  a local **Used only** checkbox beside the search field. Rows carrying `"used": false` (a dialog-only boolean, absent
+  by default) are hidden while it is checked. Toggling the checkbox filters the rows in the same open dialog without
+  calling the plugin, replacing the dialog or losing expanded rows, unsaved form values, search text or scroll position.
+  Panel `list` rows do not accept `used`.
+- `keep_open_actions` is an optional dialog-level array of at most 32 function names of this plugin: when one of
+  those buttons is pressed, the window stays open while the function runs (through the panel's background path or
+  directly), and a `dialog` answer from that call replaces it in place with `focus_row` preserving the expanded row.
+  Other actions close the window while they run, as before.
 - `focus_row` is an optional dialog-level row id (1–64 characters) for redrawing an open dialog from the same plugin:
   that row stays expanded, the search text is kept when the new dialog also has `search: true`, and the row's unsaved
   field values are carried into the new form's defaults when the new field schema doesn't set a different `default`

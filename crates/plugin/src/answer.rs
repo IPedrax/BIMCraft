@@ -93,6 +93,9 @@ pub struct ListRow {
     /// A larger picture shown in the expanded dialog row: a PNG as `data:image/png;base64,…` up to 128 KiB and
     /// 256×256 px. Dialog rows alone use it; the small `preview` beside the title is kept as it was.
     pub preview_large: Option<String>,
+    /// Whether this row represents an asset used in the project, for the dialog's local "Used only" filter.
+    /// Dialog rows alone use it; `false` hides the row while that filter is on.
+    pub used: Option<bool>,
     /// The schema of the row's form, each a field with an `id` and a `type`.
     pub fields: Vec<Value>,
     /// What the row offers to call.
@@ -154,6 +157,11 @@ pub struct DialogAnswer {
     /// The text shown when the list is empty or the filter matches nothing; empty means the host's own wording.
     pub empty: String,
     pub rows: Vec<ListRow>,
+    /// Whether the window shows a local "Used only" filter checkbox beside the search field, and its initial state.
+    /// The checkbox filters rows locally without calling the plugin or replacing the open dialog.
+    pub used_only_filter: Option<bool>,
+    /// Functions whose action keeps this dialog open while it runs (at most 32 names).
+    pub keep_open_actions: BTreeSet<String>,
     /// The row to keep expanded when a new dialog replaces the open one: its unsaved form values and the search
     /// text are carried over, so a Preview button can redraw the dialog without resetting what the user typed.
     pub focus_row: Option<String>,
@@ -169,6 +177,8 @@ impl Default for DialogAnswer {
             search: true,
             empty: String::new(),
             rows: Vec::new(),
+            used_only_filter: None,
+            keep_open_actions: BTreeSet::new(),
             focus_row: None,
         }
     }
@@ -183,7 +193,7 @@ impl DialogAnswer {
             return Err(format!("dialog must be an object, not {v}"));
         };
         for key in object.keys() {
-            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link" | "focus_row") {
+            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link" | "filter" | "focus_row" | "keep_open_actions") {
                 return Err(format!("dialog has the field `{key}`, which it hasn't"));
             }
         }
@@ -228,6 +238,28 @@ impl DialogAnswer {
             Some(Value::Object(link)) => Some(link_from(link)?),
             Some(other) => return Err(format!("dialog.link must be an object or null, not {other}")),
         };
+        let used_only_filter = match object.get("filter") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(filter)) => Some(filter_from(filter)?),
+            Some(other) => return Err(format!("dialog.filter must be an object or null, not {other}")),
+        };
+        let keep_open_actions = match object.get("keep_open_actions") {
+            None | Some(Value::Null) => BTreeSet::new(),
+            Some(Value::Array(names)) => {
+                if names.len() > 32 {
+                    return Err("dialog.keep_open_actions has more than 32 functions".to_string());
+                }
+                names
+                    .iter()
+                    .map(|name| match name.as_str() {
+                        Some(name) if (1..=64).contains(&name.chars().count()) => Ok(name.to_string()),
+                        Some(_) => Err("dialog.keep_open_actions names a function of 1 to 64 characters".to_string()),
+                        None => Err(format!("dialog.keep_open_actions must name strings, not {name}")),
+                    })
+                    .collect::<Result<BTreeSet<String>, String>>()?
+            }
+            Some(other) => return Err(format!("dialog.keep_open_actions must be an array or null, not {other}")),
+        };
         let focus_row = match object.get("focus_row") {
             None | Some(Value::Null) => None,
             Some(Value::String(id)) if (1..=64).contains(&id.chars().count()) => Some(id.clone()),
@@ -253,7 +285,32 @@ impl DialogAnswer {
             parsed.push(row);
         }
         let focus_row = focus_row.filter(|id| ids.contains(id));
-        Ok(DialogAnswer { title, message, tone, link, search, empty, rows: parsed, focus_row })
+        Ok(DialogAnswer {
+            title,
+            message,
+            tone,
+            link,
+            search,
+            empty,
+            rows: parsed,
+            used_only_filter,
+            keep_open_actions,
+            focus_row,
+        })
+    }
+}
+
+/// The local filters a dialog offers: today only `used_only`, a checkbox beside the search field.
+fn filter_from(object: &Map<String, Value>) -> Result<bool, String> {
+    for key in object.keys() {
+        if key != "used_only" {
+            return Err(format!("dialog.filter has the field `{key}`, which it hasn't"));
+        }
+    }
+    match object.get("used_only") {
+        Some(Value::Bool(on)) => Ok(*on),
+        None => Err("dialog.filter needs `used_only`: true or false".to_string()),
+        Some(other) => Err(format!("dialog.filter.used_only must be true or false, not {other}")),
     }
 }
 
@@ -439,13 +496,13 @@ fn list_from(v: &Value) -> Result<PanelList, String> {
     Ok(PanelList { rows: out })
 }
 
-fn row_from(v: &Value, at: &str, allow_large_preview: bool) -> Result<ListRow, String> {
+fn row_from(v: &Value, at: &str, dialog_row: bool) -> Result<ListRow, String> {
     let Some(row) = v.as_object() else {
         return Err(format!("{at} must be an object, not {v}"));
     };
     for key in row.keys() {
         if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "preview" | "fields" | "actions")
-            && !(allow_large_preview && key == "preview_large")
+            && !(dialog_row && matches!(key.as_str(), "preview_large" | "used"))
         {
             return Err(format!("{at} has the field `{key}`, which a row hasn't"));
         }
@@ -476,7 +533,7 @@ fn row_from(v: &Value, at: &str, allow_large_preview: bool) -> Result<ListRow, S
         }
         Some(other) => return Err(format!("{at}: its `preview` must be a string, not {other}")),
     };
-    let preview_large = if allow_large_preview {
+    let preview_large = if dialog_row {
         match row.get("preview_large") {
             None | Some(Value::Null) => None,
             Some(Value::String(s)) if s.len() <= MAX_ROW_PREVIEW => Some(s.clone()),
@@ -484,6 +541,15 @@ fn row_from(v: &Value, at: &str, allow_large_preview: bool) -> Result<ListRow, S
                 return Err(format!("{at}: its `preview_large` is longer than {MAX_ROW_PREVIEW} bytes"));
             }
             Some(other) => return Err(format!("{at}: its `preview_large` must be a string, not {other}")),
+        }
+    } else {
+        None
+    };
+    let used = if dialog_row {
+        match row.get("used") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(on)) => Some(*on),
+            Some(other) => return Err(format!("{at}: its `used` must be true or false, not {other}")),
         }
     } else {
         None
@@ -513,7 +579,7 @@ fn row_from(v: &Value, at: &str, allow_large_preview: bool) -> Result<ListRow, S
         }
         Some(other) => return Err(format!("{at}: its `actions` must be an array, not {other}")),
     };
-    Ok(ListRow { id, title, subtitle, icon, badge, preview, preview_large, fields, actions })
+    Ok(ListRow { id, title, subtitle, icon, badge, preview, preview_large, used, fields, actions })
 }
 
 fn action_from(v: &Value, row: &str, index: usize) -> Result<ListAction, String> {
