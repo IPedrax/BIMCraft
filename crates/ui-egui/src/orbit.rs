@@ -251,7 +251,7 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
         Err(_) => return Ok(None),
     };
     // The shadows of the model as edited: the scene's own map after a change of light, the patch's after an edit.
-    let shadow = cast_by(&look, &|toward| base.shadow_map_over(&look, toward, &patch, &cancelled));
+    let shadow = cast_by(&look, &|toward| base.shadow_map_over(&look, toward, &patch, &job.model, &cancelled));
     if cancelled() {
         return Err(());
     }
