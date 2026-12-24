@@ -1352,6 +1352,8 @@ pub struct Look {
     section: Option<([f64; 3], [f64; 3])>,
     /// A 3D view's Graphic Display Options: its edges, silhouettes and ambient shadows.
     display: crate::view3d::DisplayOptions,
+    /// A 3D view's light worked out: the sun's also moves with the project's place, which the options don't say.
+    lit: crate::view3d::light::Lit,
     /// How it looks at a family's forms and at what detail, which their Visibility Settings read (F8).
     forms: crate::family::visibility::FormView,
     /// The parts of stairs it hides, a bit for each tag ([`StairPart::tag`]); none, those hidden unless a view shows them.
@@ -1519,7 +1521,7 @@ impl Look {
             _ => Seen::ThreeD,
         };
         let forms = crate::family::visibility::FormView { seen, ..look.forms };
-        Look { section: m.section_box(view), display, forms, fade: Fade::of(m), ..look }
+        Look { section: m.section_box(view), display, lit: display.light.lit(m), forms, fade: Fade::of(m), ..look }
     }
 
     /// How it looks at a family's forms, and at what detail (F8).
@@ -1582,6 +1584,18 @@ impl Look {
     /// How a 3D view draws its edges and shadows: its Graphic Display Options.
     pub fn display(&self) -> crate::view3d::DisplayOptions {
         self.display
+    }
+
+    /// Where its light comes from, worked out.
+    pub fn lit(&self) -> crate::view3d::light::Lit {
+        self.lit
+    }
+
+    /// Whether it looks as `other` does but for where the light comes from: what the card draws with the mesh it holds,
+    /// handed the other light.
+    pub fn same_but_light(&self, other: &Look) -> bool {
+        let display = crate::view3d::DisplayOptions { light: other.display.light, ..self.display };
+        Look { display, lit: other.lit, ..self.clone() } == *other
     }
 
     /// The section box the view is cut to, its min and max corners: none unless it's a 3D view with one turned on.

@@ -707,8 +707,22 @@ holds such a pair is drawn in the edge's colour, so a straight outline is exactl
 no pass is added: `the_card_draws_edges_silhouettes_and_ambient_shadows_as_the_processor_does` compares them. The card draws a
 scan's points in the same pass as the surfaces, so a pixel a point covers is asked of no neighbour for a silhouette and counts as
 nothing for ambient shadows, as the processor, which finds both before its points are drawn, has it: the two can differ only under
-a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does. Cast shadows
-from a sun are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
+a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does.
+
+A 3D view's light (`view3d/light.rs`, `graphic_display_options`' `light`, the dialog's Lighting rows) comes from one of three
+places. `"viewer"`, the default, is over the viewer's left shoulder and turns with the camera, as every view was lit before.
+`{azimuth, altitude}` stands still on the building: degrees clockwise from project north and above the horizon, so it reads
+against the plan and doesn't move when the site's angle to true north is set. `{date, time, utc_offset_minutes?}` is the sun at
+the project's place (`sun.rs`, turned from true north to project north through the site's own conversion); each view has its
+own date and time, so a sun study is several views side by side. Without an offset the clock is the place's longitude to the
+nearest hour, never UTC, and the reply's `sun` says which was used; the dialog shows it beside the time (`UTC-3`). While the
+sun is down, or the project has no place, the view is lit from the viewer and the dialog says why; the command refuses the sun
+for a project with no place. `Light::lit` works the light out as `Lit` (the viewer's, or a vector), which `Look::lit` holds, so
+anything kept by its look is kept by the vector. `Shade` is the one formula for the processor's picture, a section box's caps
+and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62% edge on, 100% square to the light, and under
+a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
+light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
+mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. Cast shadows are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
 menu, alike in both looks of the window, and runs the command on the 3D view on screen.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
