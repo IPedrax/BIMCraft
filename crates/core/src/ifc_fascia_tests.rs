@@ -104,7 +104,7 @@ fn a_fascias_angle_is_written_in_the_files_plane_angle_unit_and_its_length_is_th
 }
 
 #[test]
-fn two_fascias_on_one_roof_are_two_coverings_of_it_and_a_run_on_a_gable_writes_nothing() {
+fn two_fascias_on_one_roof_are_two_coverings_of_it_and_a_run_on_a_gable_writes_its_rake_boards() {
     let (mut s, id) = hip();
     run(&mut s, "fascia", json!({"roof": id, "edges": [0, 2], "type": "Small"}));
     run(&mut s, "fascia", json!({"roof": id, "edges": [1, 3], "type": "Large"}));
@@ -120,16 +120,17 @@ fn two_fascias_on_one_roof_are_two_coverings_of_it_and_a_run_on_a_gable_writes_n
     assert_eq!(covers.len(), 1, "one relation for the roof");
     assert_eq!(refs(&f.args(covers[0])[5]).len(), 2);
     assert_eq!(f.of("IFCCOVERINGTYPE").len(), 2);
-    // The east edge made a gable: the second fascia's run there is a rake now, and only its west run is written.
+    // The east edge made a gable: the second fascia goes up both its slopes as rake boards, beside its west run.
     run(&mut s, "modify", json!({"id": id, "gables": [1]}));
     let f = File::read(&ifc::export(&s.model));
     let second = f.of("IFCCOVERING").into_iter().find(|c| f.args(*c)[0] == fascia_guid(&s, id, 1)).unwrap();
-    assert_eq!(f.items(second).len(), 1);
-    // Both of its edges gables: nothing written for it, and the first still is.
+    assert_eq!(f.items(second).len(), 3);
+    // Both of its edges gables: four rake boards, and the first fascia is still written.
     run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
     let f = File::read(&ifc::export(&s.model));
-    let left: Vec<&str> = f.of("IFCCOVERING").into_iter().map(|c| f.args(c)[0].as_str()).collect::<Vec<_>>();
-    assert_eq!(left, [fascia_guid(&s, id, 0).as_str()]);
+    assert_eq!(f.of("IFCCOVERING").len(), 2);
+    let second = f.of("IFCCOVERING").into_iter().find(|c| f.args(*c)[0] == fascia_guid(&s, id, 1)).unwrap();
+    assert_eq!(f.items(second).len(), 4);
 }
 
 #[test]

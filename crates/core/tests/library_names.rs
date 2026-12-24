@@ -57,7 +57,10 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
         ("soffit type's layer", false, |s| {
             a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 100}]}))
         }),
-        ("gutter type", false, |s| a_type(s, "gutter", json!({"material": "Oak"}))),
+        ("gutter type", false, |s| {
+            band(s);
+            a_type(s, "gutter", json!({"profile": "Band", "profile_type": "Small", "material": "Oak"}));
+        }),
         ("downspout type", false, |s| a_type(s, "downspout", json!({"width": 100, "depth": 75, "material": "Oak"}))),
         ("fascia type", false, |s| {
             band(s);
@@ -284,7 +287,7 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
             run(s, "fascia", json!({"roof": roof, "type": t}))
         }),
         ("soffit", "soffit", layered.clone(), |s, t| run(s, "soffit", json!({"boundary": square(0.0), "offset": 2800, "type": t}))),
-        ("gutter", "gutter", json!({}), |s, t| {
+        ("gutter", "gutter", json!({"profile": "Band", "profile_type": "Small"}), |s, t| {
             let roof = run(s, "roof", json!({"boundary": square(0.0), "slope": 30}))["id"].clone();
             run(s, "gutter", json!({"roof": roof, "type": t}))
         }),

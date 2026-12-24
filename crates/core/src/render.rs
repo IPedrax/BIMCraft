@@ -12946,8 +12946,12 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
     if turn.is_finite() { upright(turn) } else { 0.0 }
 }
 
-/// [`tag_turn`] of a Model tag in section or elevation `v`: along its host as the view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
+/// [`tag_turn`] in section or elevation `v`: Horizontal level and Vertical upright, as in a plan; Model along its host as the
+/// view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
 fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
+    if t.orientation != TagOrientation::Model {
+        return tag_turn(m, t, 0.0);
+    }
     let along = (v.end - v.start).unit();
     let turn = m
         .elements

@@ -112,8 +112,8 @@ part ([IFC import](ifc-import.md#classes)): the profile family isn't in the file
 
 A roof's fascias (`Roof::fascias`) go out as a wall's sweeps do, through the same writer (`Step::sweeps` in
 `ifc/coverings.rs`, with `roof_fascias` in place of `wall_sweeps`): each fascia one product, whichever eaves it runs along,
-its body a closed face set for each run built, mitres included; a run on an edge that is no longer a level eave isn't in it,
-and a fascia with no run built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
+its body a closed face set for each run built, mitres included, the rake boards up a gable among them; an edge that can carry
+none (`fascia::edge_kind`) has no run in it, and a fascia with no run built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
 predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would file it with wall cladding), its Name and
 its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
 covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
