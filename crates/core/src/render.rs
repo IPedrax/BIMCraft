@@ -10934,19 +10934,19 @@ fn tag_leader_line(
     if !own.is_empty() {
         let words: Vec<Vec<P2>> = own.iter().map(|w| own_box(w).iter().map(read).collect()).collect();
         let from = P2((start - head).dot(right), (start - head).dot(up));
-        if words.iter().any(|w| passes(w, from, to)) {
+        // With air about them, so it never reads as a line under one.
+        let aired: Vec<Vec<P2>> = (own.iter().zip(&words))
+            .map(|(w, about)| {
+                let (air, middle) = (0.15 * w.size * sheet::DENSITY * k, about.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * 0.25);
+                about.iter().map(|p| P2(p.0 + air.copysign(p.0 - middle.0), p.1 + air.copysign(p.1 - middle.1))).collect()
+            })
+            .collect();
+        if aired.iter().any(|w| passes(w, from, to)) {
             // What it runs to is under them.
             if bend.is_none() && words.iter().any(|w| passes(w, to, to)) {
                 return None;
             }
-            // With air about them, so it never reads as a line under one.
-            let aired: Vec<Vec<P2>> = (own.iter().zip(&words))
-                .map(|(w, about)| {
-                    let (air, middle) = (0.15 * w.size * sheet::DENSITY * k, about.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * 0.25);
-                    about.iter().map(|p| P2(p.0 + air.copysign(p.0 - middle.0), p.1 + air.copysign(p.1 - middle.1))).collect()
-                })
-                .collect();
-            if let Some((from, corner)) = clear_of_words(&ring, &aired, to, (4.0 * k, bend.is_none())) {
+            if let Some((from, corner)) = clear_of_words(&ring, &aired, (from, to), (4.0 * k, bend.is_none())) {
                 return Some([Some(end), bend, corner.map(at), Some(at(from))].into_iter().flatten().collect());
             }
         }
@@ -10976,11 +10976,12 @@ fn passes(shape: &[P2], a: P2, b: P2) -> bool {
     from <= to
 }
 
-/// Where a leader leaves shape `ring` to run to `to` clear of the boxes `words` by it, and the corner it turns on the way: straight from
-/// the middle of a side, else from anywhere on the outline; else, where it may turn, level from a side past the words, `gap` clear of
-/// them. With words before and after the shape and more in the way, it leaves from the outer end of one of those, as a note's does. The
-/// shortest of each; none when nothing is clear, or only a long way round.
-fn clear_of_words(ring: &[P2], words: &[Vec<P2>], to: P2, (gap, turns): (f64, bool)) -> Option<(P2, Option<P2>)> {
+/// Where a leader that would go from `from`, on shape `ring`, to `to` through the boxes `words` leaves instead, clear of them, and the
+/// corner it turns on the way. Through the word before or after the shape, it leaves from that word's outer end by a short level run, as a
+/// note's does. Else it goes straight from the middle of a side, else from anywhere on the outline; else, where it may turn, level from
+/// a side past the words, `gap` clear of them, or from the outer end of a word beside the shape. The shortest of each; none when nothing
+/// is clear, or only a long way round.
+fn clear_of_words(ring: &[P2], words: &[Vec<P2>], (from, to): (P2, P2), (gap, turns): (f64, bool)) -> Option<(P2, Option<P2>)> {
     let clear = |a: P2, b: P2| !passes(ring, a, b) && !words.iter().any(|w| passes(w, a, b));
     let far = |n: P2| ring.iter().map(|p| p.dot(n)).fold(0.0, f64::max);
     let sides: Vec<P2> = [P2(-1.0, 0.0), P2(1.0, 0.0), P2(0.0, -1.0), P2(0.0, 1.0)].into_iter().map(|n| n * far(n)).collect();
@@ -11004,13 +11005,26 @@ fn clear_of_words(ring: &[P2], words: &[Vec<P2>], to: P2, (gap, turns): (f64, bo
         }
         shortest(found)
     };
+    // The outer end of a word beside the shape.
+    let span = |w: &[P2], of: fn(&P2) -> f64| w.iter().map(of).fold((f64::MAX, f64::MIN), |s, v| (s.0.min(v), s.1.max(v)));
+    let end = |w: &Vec<P2>| {
+        let ((low, high), (l, r)) = (span(w, |p| p.1), span(w, |p| p.0));
+        (low < 0.0 && high > 0.0).then(|| P2(if r < 0.0 { l } else { r }, 0.0))
+    };
+    if let Some(s) = words.iter().filter(|w| passes(w, from, to)).find_map(end) {
+        let corner = P2(s.0 + (2.5 * gap).copysign(s.0), 0.0);
+        if turns && clear(s, corner) && clear(corner, to) {
+            return Some((s, Some(corner)));
+        }
+        if let Some(found) = straight(&[s]) {
+            return Some(found);
+        }
+    }
     let found = straight(&sides).or_else(|| straight(ring));
     if found.is_some() || !turns {
         return found;
     }
-    let span = |w: &Vec<P2>, of: fn(&P2) -> f64| w.iter().map(of).fold((f64::MAX, f64::MIN), |s, v| (s.0.min(v), s.1.max(v)));
-    let beside = words.iter().filter(|w| matches!(span(w, |p| p.1), (low, high) if low < 0.0 && high > 0.0));
-    let ends: Vec<P2> = beside.map(|w| span(w, |p| p.0)).map(|(l, r)| P2(if r < 0.0 { l } else { r }, 0.0)).collect();
+    let ends: Vec<P2> = words.iter().filter_map(end).collect();
     turned(&sides[..2]).or_else(|| straight(&ends)).or_else(|| turned(&ends))
 }
 
