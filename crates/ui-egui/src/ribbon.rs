@@ -5,8 +5,8 @@
 use std::cell::{Cell, RefCell};
 
 use egui::{
-    Align2, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-    WidgetInfo, WidgetType, pos2, vec2,
+    Align2, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::lang::t;
@@ -254,7 +254,7 @@ fn panel_menu_popup(r: &Response, key: &str) {
 
 /// The panels menu's id of the panel whose key is `key`, apart from the list of its tools, which hangs on the same response.
 fn panel_menu_id(key: &str) -> Id {
-    Id::new(("ribbon-panel-menu", key))
+    Id::unique(("ribbon-panel-menu", key))
 }
 
 /// The tab a panel's key is in: `tab:<tab>/<panel>` read back, a plugin's `plugin:<name>` and a family document's `family:<DocTab>`
@@ -475,6 +475,14 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(false));
 }
 
+/// The height of a big button: a panel of small buttons only, one row, reserves it so that its name sits on the ribbon's
+/// baseline with the others' (FE-17's Modify panel). In a panel's list it is nothing.
+pub(crate) fn full_height(ui: &mut Ui) {
+    if !listing() {
+        ui.allocate_exact_size(vec2(0.0, 60.0), Sense::hover());
+    }
+}
+
 /// A ribbon panel: its tools over its name, which lists them (on a family's tab, only while some are handed over); or, folded,
 /// one button that does. Taken out of the window, it is drawn in Edit Tools alone, dimmed, under an empty box that brings it
 /// back.
@@ -506,7 +514,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
                 // Painted: a panel may be named as a tab is (the Structure tab's Structure panel), and its tools say the rest. Its
                 // name takes the right click that opens the panels menu, and names it for screen readers; a left click does nothing.
                 let (r, label) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-                label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, t(title)));
+                label.widget_info(|| WidgetInfo::labeled(Role::Label, true, t(title)));
                 let at = r.left_bottom() - vec2(0.0, 6.0);
                 ui.painter().text(at, Align2::LEFT_BOTTOM, t(title), FontId::proportional(11.5), pal().muted);
                 panel_menu_popup(&label, &key);
@@ -523,7 +531,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         return;
     }
     let name = t(title);
-    let id = ui.id().with(("ribbon-panel", title));
+    let id = ui.scope_id().with(("ribbon-panel", title));
     // Edit Tools shows every tool, its box to tick: no panel folds it to its list there.
     let fit = if editing { None } else { FITS.with(|f| f.borrow().iter().find(|(n, _)| n == title).map(|(_, fit)| *fit)) };
     let shows = match fit {
@@ -598,7 +606,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
             ui.painter().text(r.center() - vec2(5.0, 0.0), Align2::CENTER_CENTER, name, font, pal().muted);
             caret(ui, pos2(r.center().x + text / 2.0 + 3.0, r.center().y), pal().muted);
             let label = format!("{name} ▾");
-            title_row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+            title_row.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
             open_if_asked(ui, &title_row);
             list(&title_row.clone().on_hover_text(name), &mut add);
             panel_menu_popup(&title_row, &key);
@@ -690,7 +698,7 @@ fn list(r: &Response, add: &mut impl FnMut(&mut Ui)) {
 fn folded_button(ui: &mut Ui, name: &str) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(FOLDED, 76.0), Sense::click());
     let label = format!("{name} ▾");
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
     let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&r));
     let corner = 6.0;
     if r.hovered() || open {
@@ -841,7 +849,7 @@ mod tests {
     /// How wide the tab of `panels` is with every tool shown, and how wide each panel is.
     fn natural(panels: &[(&str, &[f32])]) -> (f32, Vec<f32>) {
         let ctx = egui::Context::default();
-        let key = Id::new("measure");
+        let key = Id::unique("measure");
         frame(&ctx, key, 10_000.0, panels);
         let (seen, whole, _) = kept_for(&ctx, key);
         (whole, seen.iter().map(|p| p.natural).collect())
@@ -854,7 +862,7 @@ mod tests {
         // Room for the tab with Last folded, and 2 to spare: Last folds, and Wide keeps all its tools.
         let room = whole - (each[1] - FOLDED) + 2.0 + SLACK;
         let ctx = egui::Context::default();
-        let key = Id::new("tab");
+        let key = Id::unique("tab");
         let drawn = settle(&ctx, key, room, panels, 8);
         assert_eq!(drawn, [("Wide".into(), each[0]), ("Last".into(), FOLDED)]);
         // Its width with every tool shown is what it was, and nothing was missed.
@@ -872,7 +880,7 @@ mod tests {
             let (whole, _) = natural(panels);
             let room = whole - 30.0 + SLACK;
             let ctx = egui::Context::default();
-            let key = Id::new("tab");
+            let key = Id::unique("tab");
             // The first frame lays out every tool; the second fits, missing nothing.
             frame(&ctx, key, room, panels);
             frame(&ctx, key, room, panels);
@@ -892,7 +900,7 @@ mod tests {
         let (whole, _) = natural(narrow);
         let room = whole - 50.0 + SLACK;
         let ctx = egui::Context::default();
-        let key = Id::new("context tab");
+        let key = Id::unique("context tab");
         settle(&ctx, key, room, narrow, 1);
         settle(&ctx, key, room, wider, 8);
         assert!(kept_for(&ctx, key).2 > 0.0, "the panel was misjudged");
@@ -909,7 +917,7 @@ mod tests {
     fn a_tab_too_wide_for_any_fit_settles_and_stops_asking_for_frames() {
         let panels: &[(&str, &[f32])] = &[("A", &[60.0, 60.0, 60.0]), ("B", &[90.0, 90.0]), ("C", &[150.0])];
         let ctx = egui::Context::default();
-        let key = Id::new("tab");
+        let key = Id::unique("tab");
         let mut last = Vec::new();
         let mut asked = true;
         for _ in 0..16 {

@@ -3,8 +3,8 @@
 use std::hash::Hash;
 
 use egui::{
-    Align2, Area, Context, CursorIcon, Frame, Id, Label, ModalResponse, Order, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui,
-    UiBuilder, UiKind, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetInfo, WidgetType, vec2,
+    Align2, Area, Context, CursorIcon, Frame, Id, Label, ModalResponse, Order, Pos2, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui,
+    UiBuilder, UiKind, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetInfo, vec2,
 };
 
 use crate::lang::t;
@@ -26,7 +26,7 @@ const FILE_DIALOG: &str = "popup-file-dialog-open";
 /// main window forward, and a dialog left open would stay behind it. Where the system won't keep a window on top (Wayland),
 /// that dialog could then be reached only from the taskbar, with the main window dimmed and taking no clicks.
 pub(crate) fn file_dialog_open(ctx: &Context, open: bool) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(FILE_DIALOG), open));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(FILE_DIALOG), open));
 }
 
 pub(crate) struct Modal {
@@ -36,11 +36,13 @@ pub(crate) struct Modal {
     min_height: f32,
     closable: bool,
     dimmed: bool,
+    /// Drawn inside the main window even where dialogs are windows of their own.
+    inside: bool,
 }
 
 impl Modal {
     pub(crate) fn new(id: Id, title: impl Into<String>) -> Self {
-        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true, dimmed: true }
+        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true, dimmed: true, inside: false }
     }
 
     pub(crate) fn width(mut self, width: f32) -> Self {
@@ -53,9 +55,10 @@ impl Modal {
         self
     }
 
-    /// The window behind stays as bright as it was, for a dialog whose choices show there.
-    pub(crate) fn undimmed(mut self) -> Self {
-        self.dimmed = false;
+    /// Part of the main window, which stays as bright as it was: for a dialog whose choices show there. Never a window of its
+    /// own, which a system may leave under the main one while that is still opening.
+    pub(crate) fn over_the_window(mut self) -> Self {
+        (self.dimmed, self.inside) = (false, true);
         self
     }
 
@@ -72,7 +75,7 @@ impl Modal {
     }
 
     pub(crate) fn show<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
-        if crate::own_window::native(ctx) {
+        if crate::own_window::native(ctx) && !self.inside {
             return self.show_own(ctx, content);
         }
         let previous = ctx.memory(|m| m.area_rect(self.id));
@@ -120,7 +123,7 @@ impl Modal {
         ui.set_max_height(most);
         let least = self.min_height.min((room.y - FRAME_MARGIN).max(0.0));
         ui.set_min_height(least);
-        ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
+        ui.data_mut(|d| d.insert_temp(ui.scope_id().with(MIN_HEIGHT), least));
     }
 
     /// The title bar: the title, which drags the dialog, and the corner's close button. Whether the button was clicked, and
@@ -151,7 +154,7 @@ impl Modal {
             ui.painter().line_segment([c + a, c + b], Stroke::new(1.8, ink));
         }
         let label = t("Close dialog");
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, self.closable, label));
         let close = r.on_hover_text(t("Close")).clicked();
         ui.add_space(4.0);
         (close, drag)
@@ -182,7 +185,7 @@ impl Modal {
         let room = room(ctx);
         let backdrop = self.over(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
         // Put away while the system's file dialog is open: shown again, it is a new window, in front.
-        if ctx.data(|d| d.get_temp::<bool>(Id::new(FILE_DIALOG))).unwrap_or(false) {
+        if ctx.data(|d| d.get_temp::<bool>(Id::unique(FILE_DIALOG))).unwrap_or(false) {
             return Response { embedded: None, close: false, closable: self.closable };
         }
         if backdrop.backdrop_response.clicked() || backdrop.backdrop_response.drag_started() {
@@ -200,7 +203,10 @@ impl Modal {
             d.insert_temp(shown_id, frame);
             last
         });
-        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
+        // No dialog window on the window's first frame: the font atlas has not reached the card yet, and a dialog's window
+        // applies its share of the atlas before the main window's frame does — egui-wgpu panics on a partial atlas update
+        // for a texture not yet made. Measured there, it opens on the frame after.
+        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame) || frame == 0;
         if fresh {
             let open = Rect::from_min_size(Pos2::ZERO, vec2(width, room.y));
             let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));
@@ -232,7 +238,7 @@ impl Modal {
             let ctx = ui.ctx().clone();
             // The viewport asked outside `data_mut`: the context's lock is held there, and asking for it again never returns.
             let here = ctx.viewport_id();
-            ctx.data_mut(|d| d.insert_temp(Id::new((ROOM, here)), room));
+            ctx.data_mut(|d| d.insert_temp(Id::unique((ROOM, here)), room));
             let all = ui.max_rect();
             ui.painter().rect_filled(all, 0.0, ctx.global_style().visuals.window_fill);
             ui.painter().rect_stroke(all, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
@@ -292,9 +298,9 @@ fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
 
 /// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it
 /// holds.
-fn room(ctx: &Context) -> Vec2 {
+pub(crate) fn room(ctx: &Context) -> Vec2 {
     let here = ctx.viewport_id();
-    ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
+    ctx.data(|d| d.get_temp::<Vec2>(Id::unique((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
 }
 
 pub(crate) struct Response<R> {
@@ -335,7 +341,7 @@ pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
     let footer = dialog_row(ui) + 12.0;
     let max_height = body_room(ui);
-    let least = ui.data(|d| d.get_temp::<f32>(ui.id().with(MIN_HEIGHT))).unwrap_or(0.0);
+    let least = ui.data(|d| d.get_temp::<f32>(ui.scope_id().with(MIN_HEIGHT))).unwrap_or(0.0);
     let min_height = (ui.max_rect().top() + least - ui.cursor().top() - footer).clamp(0.0, max_height);
     ScrollArea::vertical()
         .id_salt(salt)

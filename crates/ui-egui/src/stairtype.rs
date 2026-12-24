@@ -553,7 +553,7 @@ fn rules(ui: &mut Ui, rows: &mut [Rule], units: Units, code: &str) {
                 let word = if side == 0 { t("min.") } else { t("max.") };
                 let tick = ui.checkbox(&mut rule.on[side], word);
                 let name = format!("{} {}", t(rule.label), word);
-                tick.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, rule.on[side], name.clone()));
+                tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, rule.on[side], name.clone()));
                 let hint = match rule.holds {
                     Holds::Length => units.name(),
                     Holds::Degrees => "°",

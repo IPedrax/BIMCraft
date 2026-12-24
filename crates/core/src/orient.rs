@@ -13,6 +13,7 @@ use crate::ids::Key;
 use bimcraft_i18n::ui_msg;
 
 use crate::model::{Element, Id, Model};
+use crate::view3d::STEEPEST;
 
 /// How far a section box stands clear of the model where the view limits nothing, mm (as `section_box` fits one).
 pub const ROOM: f64 = 300.0;
@@ -98,7 +99,7 @@ pub fn orient(m: &Model, to: impl Key, ceiling: bool) -> Option<Orient> {
                     Some(c) => looking_from(std::array::from_fn(|i| c.eye[i] - c.target[i]))?,
                     None => (v.azimuth, v.elevation),
                 };
-                Some(Orient { azimuth, elevation: elevation.clamp(-89.0, 89.0), section_box: None })
+                Some(Orient { azimuth, elevation: elevation.clamp(-STEEPEST, STEEPEST), section_box: None })
             }
             _ => None,
         },
@@ -135,11 +136,11 @@ fn boxed(lo: [f64; 3], hi: [f64; 3]) -> Option<([f64; 3], [f64; 3])> {
     Some(out)
 }
 
-/// A plan, looked at from above (or a ceiling plan from below, a degree short of straight, facing north, as the ViewCube's
+/// A plan, looked at from above (or a ceiling plan from below, straight along z, facing north, as the ViewCube's
 /// Top and Bottom are): its crop, else the model's extent, from the bottom of its view range to its cut plane (a ceiling
 /// plan's from its cut plane to the top).
 fn plan(m: &Model, key: impl Key, ceiling: bool) -> Orient {
-    let elevation = if ceiling { -89.0 } else { 89.0 };
+    let elevation = if ceiling { -STEEPEST } else { STEEPEST };
     let all = extent(m);
     let range = m.plan_range(key);
     let (bottom, top) = if ceiling { (range.cut, range.top) } else { (range.bottom.max(range.depth), range.cut) };
@@ -221,13 +222,13 @@ mod tests {
     fn a_plan_is_looked_at_from_above_and_a_ceiling_plan_from_below() {
         let mut s = sample();
         let r = s.execute("orient_to_view", &json!({"to": "Level 1"})).unwrap();
-        assert!(near(r["azimuth"].as_f64().unwrap(), -90.0) && near(r["elevation"].as_f64().unwrap(), 89.0), "{r}");
+        assert!(near(r["azimuth"].as_f64().unwrap(), -90.0) && near(r["elevation"].as_f64().unwrap(), 90.0), "{r}");
         // From the bottom of the view range to the cut plane.
         let m = &s.model;
         let range = m.plan_range(m.view_named("Level 1").unwrap());
         assert_eq!(r["section_box"]["max"][2].as_f64(), Some(range.cut), "{r}");
         let r = s.execute("orient_to_view", &json!({"to": "Level 1", "ceiling": true, "box": false})).unwrap();
-        assert!(near(r["elevation"].as_f64().unwrap(), -89.0) && r["section_box"].is_null(), "{r}");
+        assert!(near(r["elevation"].as_f64().unwrap(), -90.0) && r["section_box"].is_null(), "{r}");
     }
 
     #[test]

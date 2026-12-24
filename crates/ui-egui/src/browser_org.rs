@@ -102,8 +102,9 @@ impl BimApp {
             f
         };
         let (mut ok, mut cancel) = (false, false);
-        let r =
-            Modal::new(egui::Id::new("browser-organization"), t("Browser Organization")).width(520.0).min_height(240.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("browser-organization"), t("Browser Organization")).width(520.0).min_height(240.0).show(
+            ctx,
+            |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t("How the Project Browser organizes views, sheets and schedules."));
                     ui.add_space(6.0);
@@ -146,7 +147,8 @@ impl BimApp {
                         ok |= ui.button(t("OK")).clicked();
                     });
                 });
-            });
+            },
+        );
         if ok {
             let commands = d.commands(&self.session.model);
             if commands.is_empty() {

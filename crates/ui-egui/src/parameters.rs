@@ -13,8 +13,8 @@ use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, table};
 use bimcraft_i18n::msg;
 use egui::containers::menu::{MenuButton, MenuConfig};
 use egui::{
-    Align, Button, ComboBox, Context, Grid, Id as UiId, Label, Layout, PopupCloseBehavior, RichText, ScrollArea, TextEdit, Ui, WidgetInfo,
-    WidgetType, vec2,
+    Align, Button, ComboBox, Context, Grid, Id as UiId, Label, Layout, PopupCloseBehavior, RichText, Role, ScrollArea, TextEdit, Ui,
+    WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
@@ -68,7 +68,7 @@ fn scope_combo(ui: &mut Ui, salt: impl egui::AsIdSalt, now: &mut Scope, label: &
             ui.selectable_value(now, s, t(scope_name(s)));
         }
     });
-    combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label));
+    combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label));
     *now != was
 }
 
@@ -90,7 +90,7 @@ fn group_values_combo(ui: &mut Ui, salt: impl egui::AsIdSalt, vary: &mut bool, l
             ui.selectable_value(vary, v, t(group_values_name(v)));
         }
     });
-    combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label));
+    combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label));
     combo.response.on_hover_text(t(GROUP_VALUES_TIP));
 }
 
@@ -241,7 +241,7 @@ fn mark(ui: &mut Ui, status: &str) {
         }
     }
     let words = t(status_words(status));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, words));
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
     r.on_hover_text(words);
 }
 
@@ -272,7 +272,7 @@ fn is_dictionary_file(path: &str) -> bool {
 
 /// Where the Dictionaries tab remembers the one in use, while the window is closed.
 fn pick_memory() -> UiId {
-    UiId::new("project-parameters-dictionary")
+    UiId::unique("project-parameters-dictionary")
 }
 
 /// The window's names for `cats`; a file's own names for categories, which a dictionary may hold, as they are.
@@ -678,7 +678,7 @@ fn rows_of(m: &Model) -> Vec<Row> {
 fn tick(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
     let r = ui.checkbox(on, "");
     let now = *on;
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, now, label));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, now, label));
     r.changed()
 }
 
@@ -687,7 +687,7 @@ fn field(ui: &mut Ui, text: &mut String, width: f32, label: &str) -> egui::Respo
     // Sized, not asked for: in a table's grid a field wanting a width gets what's left of the column.
     let height = ui.spacing().interact_size.y;
     let r = ui.add_sized([width, height], TextEdit::singleline(text));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label));
+    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label));
     r
 }
 
@@ -833,7 +833,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let mut close = false;
         let (mut cancel_review, mut apply_review) = (false, false);
-        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters")).width(1040.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("project-parameters"), t("Project Parameters")).width(1040.0).min_height(560.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 if d.review.is_some() {
@@ -1087,7 +1087,7 @@ impl BimApp {
                             }
                         });
                     let kind_label = tf("Type of {}", &[&label]);
-                    kinds.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, kind_label.clone()));
+                    kinds.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, kind_label.clone()));
                     scope_combo(ui, ("parameter-scope", i), &mut r.scope, &tf("Instance or Type of {}", &[&label]));
                     // A type's value is its type's, grouped or not.
                     ui.add_enabled_ui(r.scope == Scope::Instance, |ui| {
@@ -1313,7 +1313,7 @@ impl BimApp {
                             }
                         });
                         let label = tf("Map {}", &[raw]);
-                        combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
+                        combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
                         ui.add_space(8.0);
                     }
                 });
@@ -1456,7 +1456,7 @@ impl BimApp {
                                             },
                                         );
                                         let label = tf("Decision for {}", &[&name]);
-                                        combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
+                                        combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
                                     }
                                     if !notes.is_empty() {
                                         ui.add(Label::new(RichText::new(notes.join("; ")).color(pal().muted).size(12.0)).wrap());
@@ -1695,7 +1695,7 @@ impl BimApp {
                                     }
                                 });
                                 let kind_label = tf("Type of {}", &[&label]);
-                                kinds.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, kind_label.clone()));
+                                kinds.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, kind_label.clone()));
                             }
                             field(ui, &mut r.group, 80.0, &tf("Group of {}", &[&label]));
                             let mut scope = if r.instance { Scope::Instance } else { Scope::Type };
@@ -1745,7 +1745,7 @@ impl BimApp {
                         }
                     }
                 });
-                combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Family")));
+                combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Family")));
             });
             ScrollArea::vertical().id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
                 Grid::new("family-parameter-table").striped(true).num_columns(5).spacing([8.0, 3.0]).show(ui, |ui| {
@@ -1871,7 +1871,7 @@ impl BimApp {
                         let on = d.pick.as_ref() == Some(name);
                         let radio = ui.add_enabled(usable && (!dirty || on), egui::RadioButton::new(on, ""));
                         let label = tf("Use {}", &[name]);
-                        radio.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, usable, on, label.clone()));
+                        radio.widget_info(|| WidgetInfo::selected(Role::RadioButton, usable, on, label.clone()));
                         if !usable {
                             radio.on_disabled_hover_text(t("Parameters were imported from this file. It is not a dictionary to edit."));
                         } else if dirty && !on {
@@ -2083,7 +2083,7 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
         }
     });
     let kind_label = tf("Type of {}", &[&label]);
-    kinds.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, kind_label.clone()));
+    kinds.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, kind_label.clone()));
     let mut scope = q.scope.unwrap_or_default();
     if scope_combo(ui, ("dictionary-scope", i), &mut scope, &tf("Instance or Type of {}", &[&label])) {
         q.scope = Some(scope);
@@ -2119,7 +2119,7 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
                 }
             });
         });
-        menu.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, categories_label.clone()));
+        menu.widget_info(|| WidgetInfo::labeled(Role::Button, true, categories_label.clone()));
         wrapped(ui, category_names(q.categories.iter()), 200.0);
     });
     ui.end_row();

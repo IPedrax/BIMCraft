@@ -311,7 +311,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     let mut base = Old::new(std::mem::replace(&mut old.d, Drawing::new(how.view)), HashSet::new(), again_under);
     for _ in 0..TRIES {
         // Which of them the plan shows now: the rest look at what they did.
-        let mut components = crate::component_geometry::Components::new(m);
+        let mut components = crate::component_geometry::Components::for_view(m, &how.view);
         let candidates: Vec<(Id, &Element)> = only.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
         let near = near_only(m, candidates, how.near);
         let shown: BTreeSet<Id> = if how.up {
@@ -545,7 +545,11 @@ fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     let underlay = underlay.into_iter().filter(|id| !only.contains(id)).chain(new_underlay).collect();
     let rooms = rooms.into_iter().filter(|(id, _)| !only.contains(id)).chain(new_rooms).collect();
     let coloured = coloured.into_iter().filter(|id| !only.contains(id)).chain(new_coloured).collect();
+    // The shared nested instances: the old drawing's of the hosts not drawn again, and the new one's of those that are.
+    let mut nested: Vec<crate::render::NestedPick> = old.d.nested.iter().filter(|n| !only.contains(&n.host)).cloned().collect();
+    nested.extend(std::mem::take(&mut b.nested).into_iter().filter(|n| only.contains(&n.host)));
     splice(&mut old, &mut b, u16::MAX, false)?;
+    b.nested = nested;
     if !old.under {
         b.pictured = old.d.pictured;
     }
