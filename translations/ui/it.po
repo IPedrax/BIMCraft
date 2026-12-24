@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:659
+#: crates/core/src/commands/areas.rs:664
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:728
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:700
+#: crates/core/src/commands/areas.rs:705
 #: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
@@ -6283,7 +6283,7 @@ msgstr "Comandi, uno per riga (id {parametri json}; # inizia un commento):"
 msgid "Comments"
 msgstr ""
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
 msgid "Common"
@@ -11965,7 +11965,7 @@ msgstr ""
 msgid "Gap to Element"
 msgstr "Distanza dall'elemento"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Garage"
 msgstr ""
 
@@ -12264,8 +12264,8 @@ msgstr "Aggancio alla griglia"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Le griglie partono da 0, 0 in ogni vista e ruotano insieme."
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Gross Building"
 msgstr ""
 
@@ -15032,7 +15032,7 @@ msgstr "Ascolta su:"
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "In ascolto su 127.0.0.1, porta {}: gli agenti si collegano con bimcraft-cli mcp --connect {}"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
@@ -16849,7 +16849,7 @@ msgstr ""
 msgid "N/S"
 msgstr "N/S"
 
-#: crates/core/src/areas.rs:457
+#: crates/core/src/areas.rs:459
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
@@ -18756,7 +18756,7 @@ msgstr "Originale"
 msgid "Orthogonal Guides"
 msgstr "Guide ortogonali"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
@@ -19350,7 +19350,7 @@ msgstr ""
 msgid "Path to Python"
 msgstr "Percorso di Python"
 
-#: crates/core/src/areas.rs:172
+#: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr ""
 
@@ -20905,7 +20905,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Porcellana"
 
-#: crates/core/src/areas.rs:173
+#: crates/core/src/areas.rs:175
 msgid "Porch"
 msgstr ""
 
@@ -22545,8 +22545,8 @@ msgstr "Palette Ristrutturazione: lo stato con cui si disegnano i nuovi elementi
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "Ristrutturazione: quale fase dei lavori mostra questa vista: tutto, ciò che c'era prima, ciò che si demolisce, o ciò che si costruisce"
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Rentable"
 msgstr ""
 
