@@ -128,9 +128,12 @@ fn project_parameters_for_sheets_and_title_blocks_are_filled_in_properties_and_l
 /// A sheet made as an A3 whose title block is then an A1: the window's paper is the A1 the title block draws.
 #[test]
 fn the_paper_on_screen_is_the_title_blocks() {
-    let mut h = app(r#"sheet {"number": "S1", "size": "A1"}
-        sheet {"number": "S2", "size": "A3"}
-        title_block {"sheet": "S2", "type": "Default Title Block: A1"}"#);
+    let mut h = app(&format!(
+        "{}\nsheet {{\"number\": \"S1\", \"title_block\": \"Test Title Block: A1\"}}\n\
+         sheet {{\"number\": \"S2\", \"title_block\": \"Test Title Block: A3\"}}\n\
+         title_block {{\"sheet\": \"S2\", \"type\": \"Test Title Block: A1\"}}",
+        title_block_family()
+    ));
     let sheet = h.state().session.model.sheet_numbered("S2").unwrap();
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();

@@ -2007,7 +2007,9 @@ impl BimApp {
             } else {
                 msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes")
             };
-            panel(ui, "Mode", |ui| {
+            self.mode_shown = ui.ctx().cumulative_pass_nr();
+            // Kept whole while the tab makes room, so Finish and Cancel never hand over to a list.
+            ribbon::kept(ui, "Mode", |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let tip = msg!("Cancel Edit Mode: drop the lines, keep it as it was");
