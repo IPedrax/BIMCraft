@@ -129,6 +129,8 @@ mod family_constraint_tests;
 #[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
+mod family_elevation_tests;
+#[cfg(test)]
 mod family_face_tests;
 #[cfg(test)]
 mod family_fineness_tests;

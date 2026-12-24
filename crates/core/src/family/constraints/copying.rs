@@ -247,7 +247,8 @@ impl Family {
         out.carry_paint(self, &copying.forms, None);
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
-            out.symbols.push(Symbol { id: 0, pinned: false, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });
+            let (host, guid) = (out.host(s.host), if s.guid.is_nil() { s.guid } else { Guid::new() });
+            out.symbols.push(Symbol { id: 0, pinned: false, guid, host, ..s.clone() });
         }
         for &i in &copying.connectors {
             let Some(c) = self.connectors.get(i) else { continue };

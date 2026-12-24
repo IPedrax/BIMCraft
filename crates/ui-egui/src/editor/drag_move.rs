@@ -561,7 +561,12 @@ impl FamilyEditor {
                 Picked::Symbol(i) => {
                     let Some(s) = self.symbols.get(i) else { continue };
                     let mut y = s.symbol()?;
-                    let by = |p: &mut [Expr; 2]| shifted(&mut p[0], d[0]) && shifted(&mut p[1], d[1]);
+                    // Its numbers are its plane's x and y, less what the plane it is on moved by itself.
+                    let fr = f.frame(&y.host)?;
+                    let host = moving.host_shift(&f, &y.host, d);
+                    let own = [d[0] - host[0], d[1] - host[1], d[2] - host[2]];
+                    let along = |a: [f64; 3]| own[0] * a[0] + own[1] * a[1] + own[2] * a[2];
+                    let by = |p: &mut [Expr; 2]| shifted(&mut p[0], along(fr.x)) && shifted(&mut p[1], along(fr.y));
                     let mut ok = y.line.iter_mut().all(by);
                     if let Some(c) = y.arc.as_mut() {
                         ok &= by(&mut c.centre);
