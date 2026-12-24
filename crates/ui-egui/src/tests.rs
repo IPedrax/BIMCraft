@@ -8446,6 +8446,7 @@ mod minimap;
 mod notes;
 mod objectstyles;
 mod orbit_key;
+mod orbit_picks;
 mod orbit_selection;
 mod origin;
 mod own_windows;

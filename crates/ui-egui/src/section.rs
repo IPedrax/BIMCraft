@@ -387,8 +387,10 @@ impl BimApp {
         // Under the cursor: what's drawn over the picture, else what the picture shows.
         let pick = |cut: &Cut, d: &render::Drawing, (x, y): (f32, f32)| {
             let (x, y) = unproject((x, y));
-            d.pick((x, y), PICK / k)
-                .or_else(|| cut.image.as_ref().filter(|_| displaying)?.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]))
+            d.pick((x, y), PICK / k).or_else(|| {
+                let image = cut.image.as_ref().filter(|_| displaying)?;
+                image.pick_within(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1], f64::from(PICK / k) * source_ppp[0])
+            })
         };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(

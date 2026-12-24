@@ -1933,6 +1933,12 @@ impl Look {
         self.section_before.unwrap_or(self.section)
     }
 
+    /// This look with elements `ids` hidden too: what a scene before an edit still holds of what the edit made again.
+    pub fn without(mut self, ids: &BTreeSet<Id>) -> Look {
+        Arc::make_mut(&mut self.hidden).extend(ids);
+        self
+    }
+
     /// What the default 3D view looks like: as its own view's graphics say once something has changed
     /// them, else as those of a view with none (its last phase, and its sets' primary options).
     pub fn of_3d(m: &Model) -> Look {
