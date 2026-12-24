@@ -587,6 +587,11 @@ enclosed or redundant, which no tag says; the label, in pixels of the screen and
 Tags don't make room for each other yet, and a
 viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
 
+A tag may have words of its own round what it says (`prefix`, `suffix`, `above`, `below`; Before, After, Above and Below in Properties, as a
+dimension's text): `TYP.` after one number, `VERIFY IN FIELD` under another, its type and every other tag as they were. A space goes between
+those on a line; the lines over and under are in the type's lettering, inside its shape. A tag with nothing to say still says so, without them.
+Schedules, legends and the keynote list never read them.
+
 A leader is straight unless the tag says otherwise: `leader_bend` bends it, `leader_end` ends it off the point the tag names, both mm
 from that point as `offset` is, so they go with the element and stay when the tag alone is dragged; `leader_side` is the side of the
 words it leaves from. One bent or ended by hand is drawn however near the tag stands (`never` draws none), and putting the tag back clears

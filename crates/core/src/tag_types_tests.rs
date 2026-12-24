@@ -838,3 +838,38 @@ fn the_tag_of_a_mass_shaped_like_an_l_points_inside_it() {
     let Some(Element::Mass(ms)) = s.model.elements.get(mass) else { panic!("a mass") };
     assert!(crate::geom::contains(&ms.boundary, at), "{at:?}");
 }
+
+#[test]
+fn a_tag_has_words_of_its_own_round_what_it_says_and_no_other_tag_has_them() {
+    let mut s = Session::new();
+    let (_, d) = door(&mut s);
+    run(&mut s, "modify", json!({"id": d, "mark": "D7"}));
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above"}));
+    let (one, other) = (placed(&mut s, d, "D"), placed(&mut s, d, "D"));
+    let says = |s: &Session, id| s.model.tag_text(&tag(s, id));
+    let plain = says(&s, other);
+    let small = prims(&s, one);
+    run(&mut s, "modify", json!({"id": one, "suffix": " TYP. ", "prefix": "(E)"}));
+    assert_eq!((says(&s, one), says(&s, other)), (format!("(E) {plain} TYP."), plain.clone()));
+    run(&mut s, "modify", json!({"id": one, "above": "VERIFY", "below": "IN FIELD"}));
+    assert_eq!(says(&s, one), format!("VERIFY\n(E) {plain} TYP.\nIN FIELD"));
+    let high = |p: &[Prim]| {
+        let ys: Vec<f32> = p.iter().flat_map(|p| p.points()).map(|p| p.1).collect();
+        ys.iter().copied().fold(f32::MIN, f32::max) - ys.iter().copied().fold(f32::MAX, f32::min)
+    };
+    assert!(high(&prims(&s, one)) > 1.5 * high(&small), "its shape goes round all of it");
+    // Of no type, on lines of their own too; a file keeps them; and "" takes them off.
+    run(&mut s, "modify", json!({"id": one, "type": null, "label": "Mark"}));
+    assert_eq!(says(&s, one), "VERIFY\n(E) D7 TYP.\nIN FIELD");
+    assert!(high(&prims(&s, one)) > 1.5 * high(&small));
+    let again = crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert!(again == *s.model);
+    run(&mut s, "modify", json!({"id": one, "prefix": "", "suffix": "", "above": "", "below": ""}));
+    assert_eq!(says(&s, one), "D7");
+    // What says nothing still says so, and what isn't a line of words is refused.
+    run(&mut s, "modify", json!({"id": one, "suffix": "TYP.", "label": "Comments"}));
+    assert_eq!(says(&s, one), "?");
+    for bad in [json!("a\nb"), json!("x".repeat(201)), json!(7)] {
+        assert!(s.execute("modify", &json!({"id": one, "above": bad})).is_err(), "{bad}");
+    }
+}
