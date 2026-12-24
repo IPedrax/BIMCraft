@@ -1,4 +1,4 @@
-//! Starter Library (Manage, and Insert): what a new BIMCraft project starts with, and the projects of the user's own kept as
+//! Starter Library (Insert): what a new BIMCraft project starts with, and the projects of the user's own kept as
 //! libraries, listed by category with a picture of each entry, and brought into this project with what they need. What it lists
 //! is the core's `starters`; Add runs the `starters` command. The list is worked out when the window opens and when the
 //! project or the library's file changed, and a picture once, on a thread of its own; nothing of either is done per frame.
@@ -318,7 +318,7 @@ impl StarterLibrary {
 }
 
 impl BimApp {
-    /// The ribbon's Starter Library button, on Manage and on Insert.
+    /// The ribbon's Starter Library button, on Insert.
     pub(crate) fn starter_library_button(&mut self, ui: &mut Ui) {
         let tip = msg!(
             "Starter Library: the families, types and materials a new project starts with, and those of your own library files, brought into this project"

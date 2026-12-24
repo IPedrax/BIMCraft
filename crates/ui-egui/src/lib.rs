@@ -7476,7 +7476,6 @@ impl BimApp {
             if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {
                 self.open_favorites();
             }
-            self.starter_library_button(ui);
             let tip =
                 msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
             if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {

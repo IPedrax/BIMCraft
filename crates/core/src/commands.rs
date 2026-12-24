@@ -3479,7 +3479,7 @@ pub static ALL: &[Command] = &[
         starters,
         Files::Conditional,
     )
-    .menu("Manage > Starter Library"),
+    .menu("Insert > Starter Library"),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),

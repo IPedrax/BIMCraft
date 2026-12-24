@@ -2,7 +2,7 @@
 
 What a new project starts with, for a project that lacks it, and the user's own project files read the same way. The engine is
 `crates/core/src/starters.rs` (its pictures `starters/picture.rs`), the command `starters`, the window
-`crates/ui-egui/src/starter_library.rs` (Manage > Starter Library, and Insert).
+`crates/ui-egui/src/starter_library.rs` (Insert > Starter Library).
 
 ## One place for a tool's starters
 
