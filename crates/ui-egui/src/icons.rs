@@ -56,7 +56,6 @@ icon_names! {
     AreaPlan,
     AreaLine,
     Area,
-    PickWalls,
     ExteriorWalls,
     Level,
     Grid,
@@ -445,12 +444,6 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.5, 4.5), (14.5, 4.5), (14.5, 8.7), (20.5, 8.7), (20.5, 19.7), (3.5, 19.7)]);
             g.line(&[(7.0, 11.8), (13.0, 11.8)]);
             g.line(&[(7.0, 15.4), (16.5, 15.4)]);
-        }
-        Icon::PickWalls => {
-            // A wall, the line along its outside, and the pointer that took it.
-            g.line(&[(3.0, 6.0), (21.0, 6.0)]);
-            g.closed(&[(3.0, 9.6), (21.0, 9.6), (21.0, 14.6), (3.0, 14.6)]);
-            g.closed(&[(12.6, 11.8), (20.2, 17.4), (16.7, 17.9), (14.8, 20.9)]);
         }
         Icon::ExteriorWalls => {
             // A building's walls, and the line round them.

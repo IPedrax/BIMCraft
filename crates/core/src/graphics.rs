@@ -1576,6 +1576,8 @@ impl Default for Look {
             display: Default::default(),
             forms: Default::default(),
             parts_hidden: None,
+            lit: Default::default(),
+            section_before: None,
             parts: Default::default(),
             fade: Default::default(),
             unframed: false,
