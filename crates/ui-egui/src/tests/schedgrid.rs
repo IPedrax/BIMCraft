@@ -302,6 +302,26 @@ fn a_cell_is_typed_in_and_enter_goes_down() {
 }
 
 #[test]
+fn tab_writes_the_cell_and_goes_along_the_row_with_the_keyboard() {
+    let mut h = doors();
+    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Comments", "Width"]}));
+    h.run();
+    let at = h.get_by_label("D-1").rect().center();
+    click_at(&mut h, at);
+    types(&mut h, "A-1");
+    h.key_press(Key::Tab);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().to.1, 1);
+    assert!(h.state().schedule_has_keys(&h.ctx), "the keys stay in the grid");
+    types(&mut h, "Rehang");
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().to.1, 0);
+    assert!(h.state().schedule_has_keys(&h.ctx));
+    assert!(column_of(&h, 0).contains(&"A-1".to_string()) && column_of(&h, 1).contains(&"Rehang".to_string()));
+}
+
+#[test]
 fn a_length_typed_in_metres_is_the_types_and_the_window_says_how_many_it_reaches() {
     let mut h = doors();
     let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Width").center().x);
