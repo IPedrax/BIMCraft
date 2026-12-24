@@ -1004,7 +1004,7 @@ msgstr ""
 msgid "A table of your own: code, name, #rrggbb"
 msgstr "Własna tabela: kod, nazwa, #rrggbb"
 
-#: crates/ui-egui/src/tagtypes.rs:422
+#: crates/ui-egui/src/tagtypes.rs:423
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1351,7 +1351,7 @@ msgid "Add Option"
 msgstr "Dodaj opcję"
 
 #: crates/ui-egui/src/materials.rs:1033
-#: crates/ui-egui/src/tagtypes.rs:215
+#: crates/ui-egui/src/tagtypes.rs:213
 msgid "Add Parameter"
 msgstr "Dodaj parametr"
 
@@ -2385,7 +2385,7 @@ msgstr "Wymiary kątowe nie są jeszcze dostępne podczas szkicowania."
 msgid "Annotate"
 msgstr "Adnotuj"
 
-#: crates/ui-egui/src/browser.rs:2506
+#: crates/ui-egui/src/browser.rs:2515
 #: crates/ui-egui/src/underlay.rs:426
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
@@ -2929,7 +2929,7 @@ msgid "Arrow Filled Wide"
 msgstr ""
 
 #: crates/ui-egui/src/spots.rs:289
-#: crates/ui-egui/src/tagtypes.rs:525
+#: crates/ui-egui/src/tagtypes.rs:526
 msgid "Arrowhead Size"
 msgstr "Rozmiar grotu strzałki"
 
@@ -3530,7 +3530,7 @@ msgstr "Tralka: {}"
 msgid "Balusters"
 msgstr "Tralki"
 
-#: crates/ui-egui/src/browser.rs:2303
+#: crates/ui-egui/src/browser.rs:2312
 #: crates/ui-egui/src/editor.rs:1726
 msgid "Balusters and Newels"
 msgstr ""
@@ -4087,7 +4087,7 @@ msgstr ""
 msgid "Browser Organization Scheme"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2353
+#: crates/ui-egui/src/browser.rs:2362
 msgid "Browser Organization…"
 msgstr ""
 
@@ -4685,7 +4685,7 @@ msgstr "Kamera: kliknij miejsce, w którym stoi jej oko, a następnie to, na co 
 #: crates/ui-egui/src/standards.rs:880
 #: crates/ui-egui/src/standards.rs:936
 #: crates/ui-egui/src/tagdrawn.rs:178
-#: crates/ui-egui/src/tagtypes.rs:425
+#: crates/ui-egui/src/tagtypes.rs:426
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:785
 #: crates/ui-egui/src/texttypes.rs:433
@@ -5175,7 +5175,7 @@ msgstr "Płytka ceramiczna"
 #: crates/ui-egui/src/lib.rs:10641
 #: crates/ui-egui/src/linestyles.rs:497
 #: crates/ui-egui/src/linestyles.rs:517
-#: crates/ui-egui/src/structure.rs:308
+#: crates/ui-egui/src/structure.rs:306
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "Łańcuch"
@@ -7099,7 +7099,7 @@ msgstr "Zimna woda"
 msgid "Collaborate"
 msgstr "Współpracuj"
 
-#: crates/ui-egui/src/browser.rs:2362
+#: crates/ui-egui/src/browser.rs:2371
 #: crates/ui-rune/src/messages.rs:87
 msgid "Collapse All"
 msgstr "Zwiń wszystko"
@@ -8344,11 +8344,11 @@ msgstr ""
 msgid "Create Print Set"
 msgstr "Utwórz zestaw wydruków"
 
-#: crates/ui-egui/src/browser.rs:2339
+#: crates/ui-egui/src/browser.rs:2348
 msgid "Create Print Set of {}…"
 msgstr "Utwórz zestaw wydruków {}…"
 
-#: crates/ui-egui/src/browser.rs:2341
+#: crates/ui-egui/src/browser.rs:2350
 #: crates/ui-rune/src/messages.rs:97
 msgid "Create Print Set…"
 msgstr "Utwórz zestaw wydruków…"
@@ -9035,7 +9035,7 @@ msgstr "Domyślna grubość"
 msgid "Default Units"
 msgstr "Domyślne jednostki"
 
-#: crates/ui-egui/src/tagtypes.rs:486
+#: crates/ui-egui/src/tagtypes.rs:487
 msgid "Default for {}"
 msgstr ""
 
@@ -9410,7 +9410,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:27782
+#: crates/core/src/commands.rs:27788
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -9539,7 +9539,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć górne i dolne końce ścian oraz słupów do samodzielnego stanu"
 
-#: crates/core/src/commands.rs:27401
+#: crates/core/src/commands.rs:27407
 #: crates/ui-egui/src/draw.rs:896
 #: crates/ui-egui/src/editor/document.rs:1007
 #: crates/ui-egui/src/editor/document.rs:1676
@@ -9611,7 +9611,7 @@ msgstr "Poziomy szczegółowości"
 
 #: crates/core/src/commands.rs:5239
 #: crates/core/src/shortcuts.rs:108
-#: crates/ui-egui/src/browser.rs:2510
+#: crates/ui-egui/src/browser.rs:2519
 #: crates/ui-egui/src/draw.rs:901
 #: crates/ui-rune/src/views.rs:600
 msgid "Detail Line"
@@ -10094,7 +10094,7 @@ msgid "Done."
 msgstr "Gotowe."
 
 #: crates/core/src/commands.rs:802
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 #: crates/ui-egui/src/curtain.rs:719
@@ -10231,7 +10231,7 @@ msgstr ""
 msgid "Downspouts deleted with their gutter: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:27472
+#: crates/core/src/commands.rs:27478
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "Rysowanie"
@@ -10482,7 +10482,7 @@ msgstr ""
 msgid "Drawing the preview…"
 msgstr "Tworzenie podglądu…"
 
-#: crates/ui-egui/src/tagtypes.rs:493
+#: crates/ui-egui/src/tagtypes.rs:494
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -11719,7 +11719,7 @@ msgstr "Każdy zestaw wydruków jest tutaj dostępny we wszystkich już zapisany
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Każda krawędź określająca nachylenie używa nowego kąta. Krawędzie pionowe zachowują swoje ustawienia."
 
-#: crates/ui-egui/src/tagtypes.rs:356
+#: crates/ui-egui/src/tagtypes.rs:357
 msgid "Every tag is clear already"
 msgstr ""
 
@@ -11743,7 +11743,7 @@ msgstr "Każdy widok znajduje się na arkuszu."
 msgid "Every view of the print set, a page each"
 msgstr "Każdy widok zestawu wydruków, po jednej stronie"
 
-#: crates/ui-egui/src/tagtypes.rs:392
+#: crates/ui-egui/src/tagtypes.rs:393
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -11845,7 +11845,7 @@ msgstr "Wyjście"
 msgid "Exit Full Screen {}"
 msgstr "Wyjdź z trybu pełnoekranowego {}"
 
-#: crates/ui-egui/src/browser.rs:2358
+#: crates/ui-egui/src/browser.rs:2367
 #: crates/ui-rune/src/messages.rs:138
 msgid "Expand All"
 msgstr "Rozwiń wszystkie"
@@ -12460,7 +12460,7 @@ msgstr "Wypełnij elementy przecinane przez pola przekroju"
 
 #: crates/core/src/commands.rs:5091
 #: crates/core/src/shortcuts.rs:109
-#: crates/ui-egui/src/browser.rs:2509
+#: crates/ui-egui/src/browser.rs:2518
 #: crates/ui-egui/src/editor/document.rs:1034
 #: crates/ui-egui/src/editor/document.rs:1697
 #: crates/ui-egui/src/editor.rs:2226
@@ -13352,7 +13352,7 @@ msgstr "W przypadku agenta bez wiersza poleceń (okno czatu): skopiuj instrukcje
 msgid "For example: {}"
 msgstr "Na przykład: {}"
 
-#: crates/ui-egui/src/tagtypes.rs:488
+#: crates/ui-egui/src/tagtypes.rs:489
 msgid "For kinds with no default tag type of their own."
 msgstr ""
 
@@ -13448,7 +13448,7 @@ msgstr "Formuła parametru {}"
 msgid "Formwork Area"
 msgstr "Powierzchnia deskowania"
 
-#: crates/ui-egui/src/structure.rs:190
+#: crates/ui-egui/src/structure.rs:188
 msgid "Foundation"
 msgstr "Fundament"
 
@@ -13822,7 +13822,7 @@ msgstr "Odstęp przy słupkach"
 msgid "Gap at the top"
 msgstr "Odstęp u góry"
 
-#: crates/ui-egui/src/tagtypes.rs:510
+#: crates/ui-egui/src/tagtypes.rs:511
 msgid "Gap on Paper"
 msgstr ""
 
@@ -13868,7 +13868,7 @@ msgstr ""
 msgid "Generic"
 msgstr "Ogólny"
 
-#: crates/ui-egui/src/browser.rs:2301
+#: crates/ui-egui/src/browser.rs:2310
 #: crates/ui-egui/src/editor.rs:1680
 #: crates/ui-egui/src/editor.rs:1723
 msgid "Generic Annotation"
@@ -14020,9 +14020,9 @@ msgstr ""
 msgid "Gradient"
 msgstr "Gradient"
 
-#: crates/core/src/commands.rs:22666
-#: crates/core/src/commands.rs:22691
-#: crates/core/src/commands.rs:22694
+#: crates/core/src/commands.rs:22672
+#: crates/core/src/commands.rs:22697
+#: crates/core/src/commands.rs:22700
 #: crates/core/src/table.rs:500
 msgid "Graphic"
 msgstr ""
@@ -14058,9 +14058,9 @@ msgid "Graphic Overrides"
 msgstr "Nadpisania graficzne"
 
 #: crates/core/src/commands.rs:2955
-#: crates/core/src/commands.rs:22797
+#: crates/core/src/commands.rs:22803
 #: crates/ui-egui/src/browser.rs:1822
-#: crates/ui-egui/src/browser.rs:2491
+#: crates/ui-egui/src/browser.rs:2500
 #: crates/ui-egui/src/table_edit.rs:416
 msgid "Graphic Schedule"
 msgstr ""
@@ -14812,7 +14812,7 @@ msgstr "Horyzont"
 #: crates/ui-egui/src/orbit/reveals.rs:345
 #: crates/ui-egui/src/orbit/sweep_edit.rs:452
 #: crates/ui-egui/src/orbit/sweeps.rs:143
-#: crates/ui-egui/src/tagtypes.rs:513
+#: crates/ui-egui/src/tagtypes.rs:514
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Poziomo"
@@ -16088,7 +16088,7 @@ msgstr "Izoluj element (HI)"
 msgid "Isolated Footing"
 msgstr "Stopa fundamentowa"
 
-#: crates/ui-egui/src/structure.rs:192
+#: crates/ui-egui/src/structure.rs:190
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "Stopa fundamentowa (FI): kliknij miejsce jej umieszczenia"
 
@@ -16385,7 +16385,7 @@ msgstr "Właśnie teraz"
 msgid "Justification"
 msgstr "Wyrównanie"
 
-#: crates/ui-egui/src/structure.rs:292
+#: crates/ui-egui/src/structure.rs:290
 msgid "Justification:"
 msgstr "Wyrównanie:"
 
@@ -16809,7 +16809,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10303
 #: crates/ui-egui/src/lib.rs:10395
 #: crates/ui-egui/src/properties.rs:476
-#: crates/ui-egui/src/tagtypes.rs:521
+#: crates/ui-egui/src/tagtypes.rs:522
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "Linia odniesienia"
@@ -16973,7 +16973,7 @@ msgstr "Szerokość stopki"
 
 #: crates/core/src/commands.rs:2940
 #: crates/ui-egui/src/browser.rs:1820
-#: crates/ui-egui/src/browser.rs:2489
+#: crates/ui-egui/src/browser.rs:2498
 #: crates/ui-egui/src/table_edit.rs:414
 #: crates/ui-rune/src/views.rs:580
 msgid "Legend"
@@ -17379,7 +17379,7 @@ msgstr "Grubość linii"
 msgid "Line {}"
 msgstr "Linia {}"
 
-#: crates/ui-egui/src/tagtypes.rs:159
+#: crates/ui-egui/src/tagtypes.rs:157
 msgid "Line's Text Type"
 msgstr ""
 
@@ -17609,7 +17609,7 @@ msgstr ""
 msgid "Load Profile: a profile family's file, loaded into this family and swept"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:421
+#: crates/ui-egui/src/tagtypes.rs:422
 msgid "Load Starter Types"
 msgstr ""
 
@@ -18586,7 +18586,7 @@ msgid "Medium Lines"
 msgstr "Linie średnie"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:186
+#: crates/ui-egui/src/structure.rs:184
 #: crates/ui-rune/src/props/table.rs:110
 msgid "Members"
 msgstr "Elementy"
@@ -18597,7 +18597,7 @@ msgstr "Elementy"
 msgid "Members ({})"
 msgstr "Elementy ({})"
 
-#: crates/ui-egui/src/structure.rs:184
+#: crates/ui-egui/src/structure.rs:182
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr "Elementy zaznaczonej ściany szkieletowej, podłogi lub dachu oraz ich zestawienie cięć; elementy systemu szkieletowego albo dane elementu szkieletowego; polecenie Kopiuj przenosi tabele"
 
@@ -18892,7 +18892,7 @@ msgstr "Tryb"
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:10286
 #: crates/ui-egui/src/stairtype.rs:306
-#: crates/ui-egui/src/tagtypes.rs:515
+#: crates/ui-egui/src/tagtypes.rs:516
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:456
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -19372,8 +19372,8 @@ msgstr "Przesuń podkład: kliknij miejsce docelowe punktu"
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:8247
 #: crates/ui-egui/src/routing.rs:634
-#: crates/ui-egui/src/tagtypes.rs:200
-#: crates/ui-egui/src/tagtypes.rs:201
+#: crates/ui-egui/src/tagtypes.rs:198
+#: crates/ui-egui/src/tagtypes.rs:199
 #: crates/ui-rune/src/family/dialogs/types.rs:313
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -19948,9 +19948,9 @@ msgstr "Utwórz z tego widoku…"
 msgid "New length:"
 msgstr "Nowa długość:"
 
-#: crates/ui-egui/src/tagtypes.rs:167
-#: crates/ui-egui/src/tagtypes.rs:190
-#: crates/ui-egui/src/tagtypes.rs:191
+#: crates/ui-egui/src/tagtypes.rs:165
+#: crates/ui-egui/src/tagtypes.rs:188
+#: crates/ui-egui/src/tagtypes.rs:189
 msgid "New line after"
 msgstr ""
 
@@ -20063,7 +20063,7 @@ msgid "No Title Block"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4412
-#: crates/ui-egui/src/tagtypes.rs:411
+#: crates/ui-egui/src/tagtypes.rs:412
 msgid "No Type"
 msgstr ""
 
@@ -20715,7 +20715,7 @@ msgstr "Uwaga"
 
 #: crates/core/src/commands.rs:2982
 #: crates/ui-egui/src/browser.rs:1821
-#: crates/ui-egui/src/browser.rs:2490
+#: crates/ui-egui/src/browser.rs:2499
 #: crates/ui-egui/src/table_edit.rs:415
 #: crates/ui-rune/src/views.rs:581
 msgid "Note Block"
@@ -21025,7 +21025,7 @@ msgstr "Liczbowy"
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:937
 #: crates/ui-egui/src/tagdrawn.rs:180
-#: crates/ui-egui/src/tagtypes.rs:426
+#: crates/ui-egui/src/tagtypes.rs:427
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:786
 #: crates/ui-egui/src/texttypes.rs:434
@@ -21240,7 +21240,7 @@ msgstr "Polecenie Odsuń działa na płaszczyznach i liniach odniesienia: aby od
 #: crates/ui-egui/src/lib.rs:10621
 #: crates/ui-egui/src/properties.rs:4271
 #: crates/ui-egui/src/sketch.rs:2545
-#: crates/ui-egui/src/structure.rs:302
+#: crates/ui-egui/src/structure.rs:300
 #: crates/ui-rune/src/messages.rs:264
 msgid "Offset:"
 msgstr "Odsunięcie:"
@@ -21341,7 +21341,7 @@ msgstr ""
 msgid "One Row for Joined Windows"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:519
+#: crates/ui-egui/src/tagtypes.rs:520
 msgid "One Tag for Joined Windows"
 msgstr ""
 
@@ -21726,7 +21726,7 @@ msgstr ""
 msgid "Orientation"
 msgstr "Orientacja"
 
-#: crates/ui-egui/src/tagtypes.rs:517
+#: crates/ui-egui/src/tagtypes.rs:518
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -22109,7 +22109,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1556
 #: crates/ui-egui/src/parameters.rs:2023
 #: crates/ui-egui/src/site/landscape.rs:683
-#: crates/ui-egui/src/tagtypes.rs:188
+#: crates/ui-egui/src/tagtypes.rs:186
 #: crates/ui-egui/src/templates.rs:600
 #: crates/ui-rune/src/family/dialogs/types.rs:275
 msgid "Parameter"
@@ -23544,14 +23544,14 @@ msgid "Place Lighting Fixture"
 msgstr "Umieść oprawę oświetleniową"
 
 #: crates/ui-egui/src/browser.rs:2037
-#: crates/ui-egui/src/structure.rs:180
+#: crates/ui-egui/src/structure.rs:178
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:113
 msgid "Place Members"
 msgstr "Umieść elementy"
 
-#: crates/ui-egui/src/structure.rs:178
+#: crates/ui-egui/src/structure.rs:176
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Umieść elementy: utwórz lub zmień elementy konstrukcji szkieletowej według klucza, tak jak robi to `framing_members`; wartości wybranego elementu zostaną wypełnione"
 
@@ -24199,7 +24199,7 @@ msgstr "Pionowo"
 #: crates/ui-egui/src/properties.rs:846
 #: crates/ui-egui/src/properties.rs:6630
 #: crates/ui-egui/src/railingtype.rs:418
-#: crates/ui-egui/src/tagtypes.rs:506
+#: crates/ui-egui/src/tagtypes.rs:507
 #: crates/ui-egui/src/underlay.rs:442
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:422
@@ -24377,7 +24377,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:701
 #: crates/ui-egui/src/standards.rs:728
-#: crates/ui-egui/src/tagtypes.rs:484
+#: crates/ui-egui/src/tagtypes.rs:485
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "Podgląd"
@@ -24534,7 +24534,7 @@ msgstr ""
 msgid "Profile:"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2302
+#: crates/ui-egui/src/browser.rs:2311
 #: crates/ui-egui/src/editor/document.rs:3451
 #: crates/ui-egui/src/editor/document.rs:3519
 #: crates/ui-egui/src/editor.rs:1725
@@ -24802,7 +24802,7 @@ msgstr "Wydawca"
 msgid "Publisher key: {}"
 msgstr "Klucz wydawcy: {}"
 
-#: crates/ui-egui/src/browser.rs:2349
+#: crates/ui-egui/src/browser.rs:2358
 #: crates/ui-egui/src/lib.rs:7800
 msgid "Publisher…"
 msgstr "Wydawca…"
@@ -25857,8 +25857,8 @@ msgstr "Usuń malowanie"
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr "Usuń malowanie: usuń farbę z powierzchni wskazanej w widoku 3D"
 
-#: crates/ui-egui/src/tagtypes.rs:195
-#: crates/ui-egui/src/tagtypes.rs:196
+#: crates/ui-egui/src/tagtypes.rs:193
+#: crates/ui-egui/src/tagtypes.rs:194
 msgid "Remove Parameter"
 msgstr ""
 
@@ -26069,7 +26069,7 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr "Powiel schody na każdym kolejnym poziomie; na każdej kondygnacji będzie tyle stopni, ile wynika z jej wysokości"
 
 #: crates/core/src/commands.rs:5142
-#: crates/ui-egui/src/browser.rs:2511
+#: crates/ui-egui/src/browser.rs:2520
 #: crates/ui-egui/src/draw.rs:934
 #: crates/ui-rune/src/views.rs:601
 msgid "Repeating Detail"
@@ -28271,14 +28271,14 @@ msgstr "Najpierw wybierz zbrojone belki, kolumny, stopy fundamentowe lub podłog
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr "Najpierw wybierz ściany, podłogi lub dachy, dla których chcesz utworzyć konstrukcję szkieletową."
 
-#: crates/ui-egui/src/structure.rs:273
+#: crates/ui-egui/src/structure.rs:271
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr "Najpierw wybierz ściany, podłogi lub dachy, z których chcesz usunąć konstrukcję szkieletową."
 
@@ -28533,7 +28533,7 @@ msgstr "Otwór w szybie: kliknij dwa przeciwległe narożniki; otwór przechodzi
 #: crates/ui-egui/src/railingtype.rs:465
 #: crates/ui-egui/src/railingtype.rs:597
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:500
+#: crates/ui-egui/src/tagtypes.rs:501
 msgid "Shape"
 msgstr "Kształt"
 
@@ -30996,7 +30996,7 @@ msgstr "System"
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
 #: crates/ui-egui/src/spots.rs:141
-#: crates/ui-egui/src/tagtypes.rs:467
+#: crates/ui-egui/src/tagtypes.rs:468
 #: crates/ui-egui/src/viewporttype.rs:67
 msgid "System Family: {}"
 msgstr "Rodzina systemowa: {}"
@@ -31106,7 +31106,7 @@ msgid "Tag"
 msgstr "Znacznik"
 
 #: crates/ui-egui/src/lib.rs:8362
-#: crates/ui-egui/src/tagtypes.rs:403
+#: crates/ui-egui/src/tagtypes.rs:404
 msgid "Tag All"
 msgstr "Oznacz wszystko"
 
@@ -31148,7 +31148,7 @@ msgstr ""
 msgid "Tag what has no tag in this view: doors, windows and the kinds you tick"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:143
+#: crates/ui-egui/src/tagtypes.rs:141
 msgid "Tag's Text Type"
 msgstr ""
 
@@ -31161,11 +31161,11 @@ msgstr "Oznaczony element"
 msgid "Tagged twice: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:357
+#: crates/ui-egui/src/tagtypes.rs:358
 msgid "Tags moved to a clear spot: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:358
+#: crates/ui-egui/src/tagtypes.rs:359
 msgid "Tags moved to a clear spot: {}. With no clear spot near: {}"
 msgstr ""
 
@@ -31460,8 +31460,8 @@ msgstr "Rozmiar tekstu"
 
 #: crates/ui-egui/src/properties.rs:8410
 #: crates/ui-egui/src/properties.rs:9433
-#: crates/ui-egui/src/tagtypes.rs:142
-#: crates/ui-egui/src/tagtypes.rs:496
+#: crates/ui-egui/src/tagtypes.rs:140
+#: crates/ui-egui/src/tagtypes.rs:497
 msgid "Text Type"
 msgstr "Typ tekstu"
 
@@ -31521,7 +31521,7 @@ msgstr "Tekst: kliknij miejsce wstawienia zwykłego tekstu, a następnie wpisz g
 
 #: crates/core/src/commands.rs:2929
 #: crates/ui-egui/src/browser.rs:1819
-#: crates/ui-egui/src/browser.rs:2488
+#: crates/ui-egui/src/browser.rs:2497
 #: crates/ui-egui/src/table_edit.rs:413
 #: crates/ui-rune/src/views.rs:579
 msgid "TextTable"
@@ -32415,7 +32415,7 @@ msgstr "Najbliższy punkt linii symbolicznej"
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr "Nowa wersja zacznie obowiązywać przy następnym uruchomieniu. Stary folder zostanie zachowany jako kopia zapasowa."
 
-#: crates/ui-egui/src/tagtypes.rs:192
+#: crates/ui-egui/src/tagtypes.rs:190
 msgid "The next parameter starts a new line."
 msgstr ""
 
@@ -33512,7 +33512,7 @@ msgstr "Grubość"
 msgid "Thickness (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:331
+#: crates/ui-egui/src/structure.rs:329
 msgid "Thickness:"
 msgstr "Grubość:"
 
@@ -34163,8 +34163,8 @@ msgstr ""
 msgid "Top Offset"
 msgstr "Odsunięcie górne"
 
-#: crates/ui-egui/src/structure.rs:305
-#: crates/ui-egui/src/structure.rs:333
+#: crates/ui-egui/src/structure.rs:303
+#: crates/ui-egui/src/structure.rs:331
 msgid "Top Offset:"
 msgstr "Odsunięcie górne:"
 
@@ -34377,7 +34377,7 @@ msgstr "Przezroczystość"
 msgid "Transparent"
 msgstr "Przezroczysty"
 
-#: crates/ui-egui/src/tagtypes.rs:503
+#: crates/ui-egui/src/tagtypes.rs:504
 msgid "Transparent Background"
 msgstr ""
 
@@ -34706,7 +34706,7 @@ msgstr "Parametry typu"
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:324
 #: crates/ui-egui/src/spots.rs:133
-#: crates/ui-egui/src/tagtypes.rs:465
+#: crates/ui-egui/src/tagtypes.rs:466
 #: crates/ui-egui/src/viewporttype.rs:62
 #: crates/ui-rune/src/finder.rs:175
 #: crates/ui-rune/src/ui/types.rs:264
@@ -35271,7 +35271,7 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:28330
+#: crates/core/src/commands.rs:28336
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
@@ -35635,7 +35635,7 @@ msgstr "Wersja {} → {}"
 #: crates/ui-egui/src/orbit/reveals.rs:349
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #: crates/ui-egui/src/orbit/sweeps.rs:146
-#: crates/ui-egui/src/tagtypes.rs:514
+#: crates/ui-egui/src/tagtypes.rs:515
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Pionowo"
@@ -36158,7 +36158,7 @@ msgstr "Warstwa ściany:"
 msgid "Wall Footing"
 msgstr "Ława fundamentowa ściany"
 
-#: crates/ui-egui/src/structure.rs:196
+#: crates/ui-egui/src/structure.rs:194
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Ława fundamentowa ściany (FW): kliknij jej początek i koniec lub kolejne punkty pod ścianą"
 
@@ -36340,7 +36340,7 @@ msgstr "Ostrzeżenia"
 
 #: crates/ui-egui/src/site/irrigation_check.rs:186
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:261
+#: crates/ui-egui/src/structure.rs:259
 msgid "Warnings ({}):"
 msgstr "Ostrzeżenia ({}):"
 
@@ -36455,7 +36455,7 @@ msgstr "Co rysuje okno. Tryb automatyczny używa procesora, gdy komputer nie ma 
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Grubość linii każdego pióra na papierze, w mm. Wbudowanych wartości nie można edytować; kopia projektu zachowuje własne wartości."
 
-#: crates/ui-egui/src/tagtypes.rs:405
+#: crates/ui-egui/src/tagtypes.rs:406
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -36815,7 +36815,7 @@ msgid "Winders:"
 msgstr "Stopnie zabiegowe:"
 
 #: crates/core/src/commands.rs:818
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 #: crates/ui-egui/src/curtain.rs:719
@@ -37363,7 +37363,7 @@ msgstr "Pomniejsz"
 msgid "Zoom to Fit"
 msgstr "Dopasuj do widoku"
 
-#: crates/ui-egui/src/structure.rs:226
+#: crates/ui-egui/src/structure.rs:224
 msgid "`{}` has no layer to frame. Click Edit Type and tick Framed on its structure layer."
 msgstr ""
 
@@ -37814,7 +37814,7 @@ msgid "circle"
 msgstr "okrąg"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1069
+#: crates/ui-egui/src/section.rs:1072
 msgid "click a level line"
 msgstr "kliknij linię poziomu"
 
@@ -37868,7 +37868,7 @@ msgstr "kod"
 msgid "code or title"
 msgstr "kod lub tytuł"
 
-#: crates/ui-egui/src/structure.rs:438
+#: crates/ui-egui/src/structure.rs:436
 msgid "column: {}"
 msgstr "kolumna: {}"
 
@@ -38675,7 +38675,7 @@ msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
 #: crates/ui-egui/src/orbit.rs:4197
 #: crates/ui-egui/src/paper.rs:354
-#: crates/ui-egui/src/section.rs:1092
+#: crates/ui-egui/src/section.rs:1095
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "to narzędzie działa w widokach rzutu: otwórz taki widok z Przeglądarki projektu"
 
@@ -38898,8 +38898,8 @@ msgstr "Zestawienie {}"
 msgid "{} Settings"
 msgstr "Ustawienia {}"
 
-#: crates/ui-egui/src/tagtypes.rs:111
-#: crates/ui-egui/src/tagtypes.rs:467
+#: crates/ui-egui/src/tagtypes.rs:109
+#: crates/ui-egui/src/tagtypes.rs:468
 msgid "{} Tag"
 msgstr ""
 
@@ -39130,11 +39130,11 @@ msgstr "{} ustaleń w {} elementach"
 msgid "{} findings in {} plans"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:255
+#: crates/ui-egui/src/structure.rs:253
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr "{} stropów i {} dachów w konstrukcji typu {}: {} elementów."
 
-#: crates/ui-egui/src/structure.rs:251
+#: crates/ui-egui/src/structure.rs:249
 msgid "{} floors framed as {}: {} members."
 msgstr "{} stropów w konstrukcji typu {}: {} elementów."
 
@@ -39633,7 +39633,7 @@ msgstr "Uruchomiono {}."
 msgid "{} redefined from lines"
 msgstr "{} zdefiniowano ponownie na podstawie linii"
 
-#: crates/ui-egui/src/structure.rs:252
+#: crates/ui-egui/src/structure.rs:250
 msgid "{} roofs framed as {}: {} members."
 msgstr "{} dachów w konstrukcji typu {}: {} elementów."
 
@@ -39811,15 +39811,15 @@ msgstr "{} widoków i arkuszy w jednym pliku"
 msgid "{} walls"
 msgstr "{} ścian"
 
-#: crates/ui-egui/src/structure.rs:253
+#: crates/ui-egui/src/structure.rs:251
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr "{} ścian i {} stropów w konstrukcji typu {}: {} elementów."
 
-#: crates/ui-egui/src/structure.rs:254
+#: crates/ui-egui/src/structure.rs:252
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr "{} ścian i {} dachów w konstrukcji typu {}: {} elementów."
 
-#: crates/ui-egui/src/structure.rs:250
+#: crates/ui-egui/src/structure.rs:248
 msgid "{} walls framed as {}: {} members."
 msgstr "{} ścian w konstrukcji typu {}: {} elementów."
 
@@ -39827,7 +39827,7 @@ msgstr "{} ścian w konstrukcji typu {}: {} elementów."
 msgid "{} walls, {} floors and {} roofs"
 msgstr "{} ścian, {} stropów i {} dachów"
 
-#: crates/ui-egui/src/structure.rs:256
+#: crates/ui-egui/src/structure.rs:254
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "{} ścian, {} stropów i {} dachów w konstrukcji typu {}: {} elementów."
 
@@ -40016,8 +40016,8 @@ msgid "{}: Type"
 msgstr "{}: Typ"
 
 #: crates/ui-egui/src/route_draw.rs:242
-#: crates/ui-egui/src/structure.rs:341
-#: crates/ui-egui/src/structure.rs:365
+#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:363
 msgid "{}: `{}` is not a height"
 msgstr "{}: `{}` nie jest wysokością"
 
@@ -40194,10 +40194,10 @@ msgstr "{}: te ściany są równoległe, więc nie tworzą narożnika."
 msgid "{}: valid"
 msgstr "{}: prawidłowe"
 
-#: crates/ui-egui/src/browser.rs:2494
-#: crates/ui-egui/src/browser.rs:2500
+#: crates/ui-egui/src/browser.rs:2503
+#: crates/ui-egui/src/browser.rs:2509
 #: crates/ui-egui/src/favorites.rs:165
-#: crates/ui-egui/src/structure.rs:359
+#: crates/ui-egui/src/structure.rs:357
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 #: crates/ui-rune/src/views.rs:584
 #: crates/ui-rune/src/views.rs:590
@@ -40908,7 +40908,7 @@ msgctxt "category"
 msgid "Tag"
 msgstr "Etykieta"
 
-#: crates/ui-egui/src/browser.rs:2503
+#: crates/ui-egui/src/browser.rs:2512
 #: crates/ui-egui/src/lang.rs:445
 #: crates/ui-rune/src/props/names.rs:86
 #: crates/ui-rune/src/views.rs:593

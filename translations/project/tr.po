@@ -367,7 +367,7 @@ msgid "Copper"
 msgstr "Bakır"
 
 #: crates/core/src/commands.rs:4713
-#: crates/core/src/commands.rs:27936
+#: crates/core/src/commands.rs:27942
 msgid "Copy"
 msgstr "Kopyala"
 
@@ -453,7 +453,7 @@ msgstr "Yıkım"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27782
+#: crates/core/src/commands.rs:27788
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -477,7 +477,7 @@ msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27401
+#: crates/core/src/commands.rs:27407
 msgid "Detail"
 msgstr "Detay"
 
@@ -514,7 +514,7 @@ msgstr "Dağıtım Panosu"
 msgid "Distribution System"
 msgstr "Dağıtım Sistemi"
 
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 msgid "Door"
@@ -592,9 +592,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:27115
-#: crates/core/src/commands.rs:27145
-#: crates/core/src/commands.rs:35289
+#: crates/core/src/commands.rs:27121
+#: crates/core/src/commands.rs:27151
+#: crates/core/src/commands.rs:35295
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Görünüş"
@@ -1099,7 +1099,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:8048
-#: crates/core/src/commands.rs:32826
+#: crates/core/src/commands.rs:32832
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5305
 #: crates/core/src/model.rs:11409
@@ -1749,8 +1749,8 @@ msgstr "Şap"
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:27001
-#: crates/core/src/commands.rs:35288
+#: crates/core/src/commands.rs:27007
+#: crates/core/src/commands.rs:35294
 #: crates/core/src/schedule.rs:1732
 #: crates/core/src/schedule.rs:1760
 msgid "Section"
@@ -2137,7 +2137,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:28330
+#: crates/core/src/commands.rs:28336
 msgid "Unnamed"
 msgstr "Adsız"
 
@@ -2279,7 +2279,7 @@ msgstr "Genişlik"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 msgid "Window"

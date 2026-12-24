@@ -256,7 +256,7 @@ msgid "Copper"
 msgstr "Мідь"
 
 #: crates/core/src/commands.rs:4713
-#: crates/core/src/commands.rs:27936
+#: crates/core/src/commands.rs:27942
 msgid "Copy"
 msgstr "Копіювати"
 
@@ -342,7 +342,7 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:27782
+#: crates/core/src/commands.rs:27788
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -361,7 +361,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27401
+#: crates/core/src/commands.rs:27407
 msgid "Detail"
 msgstr "Деталь"
 
@@ -393,7 +393,7 @@ msgstr "Розподільний щит"
 msgid "Distribution System"
 msgstr "Система розподілу"
 
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 msgid "Door"
@@ -459,9 +459,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:27115
-#: crates/core/src/commands.rs:27145
-#: crates/core/src/commands.rs:35289
+#: crates/core/src/commands.rs:27121
+#: crates/core/src/commands.rs:27151
+#: crates/core/src/commands.rs:35295
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -923,7 +923,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:8048
-#: crates/core/src/commands.rs:32826
+#: crates/core/src/commands.rs:32832
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5305
 #: crates/core/src/model.rs:11409
@@ -1358,8 +1358,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:27001
-#: crates/core/src/commands.rs:35288
+#: crates/core/src/commands.rs:27007
+#: crates/core/src/commands.rs:35294
 #: crates/core/src/schedule.rs:1732
 #: crates/core/src/schedule.rs:1760
 msgid "Section"
@@ -1726,7 +1726,7 @@ msgstr "Розмір блока"
 msgid "Unit Width"
 msgstr "Ширина блока"
 
-#: crates/core/src/commands.rs:28330
+#: crates/core/src/commands.rs:28336
 msgid "Unnamed"
 msgstr "Без назви"
 
@@ -1853,7 +1853,7 @@ msgstr "Широкі лінії"
 msgid "Width"
 msgstr "Ширина"
 
-#: crates/core/src/commands.rs:22796
+#: crates/core/src/commands.rs:22802
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 msgid "Window"
