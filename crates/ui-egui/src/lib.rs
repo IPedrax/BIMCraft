@@ -70,6 +70,7 @@ mod stairtype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
+mod columnsched;
 mod coordination;
 mod graphics;
 mod gridtypes;
@@ -3160,6 +3161,7 @@ impl BimApp {
                 Some(Element::Schedule(sc)) => sc.name.clone(),
                 Some(Element::PanelSchedule(ps)) => ps.name.clone(),
                 Some(Element::RebarDetail(rd)) => rd.name.clone(),
+                Some(Element::ColumnSchedule(cs)) => cs.name.clone(),
                 _ => "Schedule".into(),
             },
             Sheet::Family(..) => self.family_tab_name(sheet),
@@ -3179,6 +3181,9 @@ impl BimApp {
             Sheet::Paper(_) => "Sheet",
             Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::PanelSchedule(_))) => "Panel Schedule",
             Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::RebarDetail(_))) => "Reinforcement Detail",
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::ColumnSchedule(_))) => {
+                "Graphical Column Schedule"
+            }
             Sheet::Schedule(_) | Sheet::Table(_) => "Schedule",
             Sheet::Family(id, view) => {
                 return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), editor::views::view_title(view))).unwrap_or_default();
@@ -3628,7 +3633,10 @@ impl BimApp {
             Sheet::Paper(id) => m.sheet(*id).is_some(),
             Sheet::View3D | Sheet::Schedule(_) => true,
             Sheet::Table(id) => {
-                matches!(m.elements.get(id), Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)))
+                matches!(
+                    m.elements.get(id),
+                    Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_))
+                )
             }
         };
         self.views.retain(exists);
@@ -7304,14 +7312,22 @@ impl BimApp {
                 if ui.button(t("Material Takeoff…")).clicked() {
                     self.new_takeoff = Some(takeoff::NewTakeoff::new(&self.session.model));
                 }
+                if ui.button(t("Graphical Column Schedule")).clicked() {
+                    self.make_column_schedule();
+                }
                 ui.separator();
                 for (cat, name) in SCHEDULES {
                     if ui.button(t(name)).clicked() {
                         self.open_sheet(Sheet::Schedule(cat));
                     }
                 }
-                let made: Vec<(Id, String)> =
-                    self.schedules().into_iter().chain(self.panel_schedules()).map(|(id, n)| (id, n.to_string())).collect();
+                let made: Vec<(Id, String)> = self
+                    .schedules()
+                    .into_iter()
+                    .chain(self.panel_schedules())
+                    .chain(self.column_schedules())
+                    .map(|(id, n)| (id, n.to_string()))
+                    .collect();
                 for (id, name) in made {
                     if ui.button(name).clicked() {
                         self.open_sheet(Sheet::Table(id));

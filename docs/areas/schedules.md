@@ -220,6 +220,24 @@ going on to the next one not placed.
 A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.
 Its table, file and fields are in [classification](classification.md#keynotes).
 
+## Graphical column schedules
+
+`column_schedule` makes a view that draws the project's columns side by side against its levels (`Element::ColumnSchedule`,
+category `columnschedule`; `column_schedule.rs`). It isn't a table of fields: it is a view of its own, as a rebar detail is, that
+goes on a sheet with `place` at its own scale and prints with it. It holds only what is chosen: the scale, the kinds of column, the
+levels it runs between and the ones it draws no line for, whether like places are drawn once, whether columns off the grid lines
+are in it, and how many stand in a row. `layout` works out the rest from the model each time.
+
+- **A place** is where columns stand within 5 mm of one another in plan; its stretches run from the bottom up, each with its type.
+- **A location** is the two grid lines nearest the place that cross, letters first: `A-1`. Off them, it says by how much,
+  `B(-200)-1(300)`, positive to the north and the east. A line counts as near by its drawn length, so of two lines that lie on one
+  another the one that reaches the column names it. With no two lines that cross, the location is the point.
+- **Drawing** (`sheet/columns.rs`): heights at the view's scale, strips as wide as the type within 2 and 12 mm on paper, types
+  lettered up their side, locations in a row of cells. Each strip belongs to its column, so a view can pick and highlight it.
+
+In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
+drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and

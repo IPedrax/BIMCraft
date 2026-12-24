@@ -7796,6 +7796,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod column_schedule;
 mod component_paint;
 mod contour;
 mod control;

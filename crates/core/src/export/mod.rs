@@ -83,6 +83,8 @@ pub enum Kind {
     Schedule,
     /// A reinforced member's detail drawing.
     RebarDetail,
+    /// The columns drawn against the levels.
+    ColumnSchedule,
     /// The whole project.
     Project,
 }
@@ -98,6 +100,7 @@ impl Kind {
             Kind::Sheet => "Sheet",
             Kind::Schedule => "Schedule",
             Kind::RebarDetail => "Reinforcement Detail",
+            Kind::ColumnSchedule => "Graphical Column Schedule",
             Kind::Project => "Project",
         }
     }
@@ -105,7 +108,7 @@ impl Kind {
     /// What content it can be made into.
     pub fn gives(self) -> &'static [Takes] {
         match self {
-            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail => &[Takes::Drawing],
+            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail | Kind::ColumnSchedule => &[Takes::Drawing],
             Kind::View3D => &[Takes::Drawing, Takes::Model],
             Kind::Schedule => &[Takes::Table, Takes::Drawing],
             Kind::Project => &[Takes::Model],
@@ -124,6 +127,7 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
         Element::Sheet(_) => Kind::Sheet,
         Element::Schedule(_) => Kind::Schedule,
         Element::RebarDetail(_) => Kind::RebarDetail,
+        Element::ColumnSchedule(_) => Kind::ColumnSchedule,
         _ => return None,
     })
 }

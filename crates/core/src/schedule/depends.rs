@@ -24,6 +24,7 @@ pub(super) enum Reach {
 /// Kinds that nothing built is worked out from: views, what is drawn in them, and the sheets' contents.
 const DRAWN: &[&str] = &[
     "annotation",
+    "columnschedule",
     "detail",
     "elevation",
     "line",
