@@ -603,7 +603,7 @@ impl BimApp {
             self.schedule_bar(ui, &sc, &mut view, table.as_deref(), &mut asked);
             // Its own page lists everything; its sheets, less.
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
-                let said = if schedule::lists_notes(&sc) {
+                let said = if sc.category() == "keynote" {
                     t("On a sheet, this lists only the notes tagged in that sheet's views.")
                 } else {
                     t("On a sheet, this lists only what that sheet's plans show.")

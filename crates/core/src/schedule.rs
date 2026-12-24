@@ -3223,11 +3223,6 @@ pub fn is_plan(m: &Model, view: impl crate::ids::Key) -> bool {
         && m.plan_level(view).is_some()
 }
 
-/// Whether schedule `sc` is a keynote legend, which lists notes.
-pub fn lists_notes(sc: &Schedule) -> bool {
-    category(&sc.of) == keynotes::KEYNOTE
-}
-
 /// Whether a schedule of `cat` may list only what `view` shows: a plan; or, of a keynote legend, any view tags are put in, as a tag is
 /// put in one view by hand, where a section sees elements through the building.
 pub fn may_list(m: &Model, cat: &str, view: impl crate::ids::Key) -> bool {
