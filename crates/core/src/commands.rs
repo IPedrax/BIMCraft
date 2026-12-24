@@ -249,16 +249,17 @@ pub static ALL: &[Command] = &[
     other(
         "assets",
         ui_msg!("Asset Manager"),
-        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures} what the project draws with, as the \
+        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures|families|types} what the project draws with, as the \
          Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, library `id` \
          and `guid`, `uses` and `used_by`, where it is used: `{kind: element, id, category}` (a detail line its style, a face \
          painted its material, a filled region its type), `{kind: type, category, name, what}` (a wall type's layer, a pipe \
          type's material), or `{kind, name}` of a family, a material (its picture and fill patterns), a fill_type (its \
          patterns), a line_style (its pattern), a grid_type, a view_template, a group (a member of its type) or a \
-         phase_override. A picture has its `size`, px, and `label`, the name it came in with. It changes nothing",
+         phase_override. A picture has its `size`, px, and `label`, the name it came in with; a family and a system type their \
+         `category`, and a family its `types`: those two are listed to look at, and come in with `starters`. It changes nothing",
         assets,
     )
-    .menu("Manage > Asset Manager"),
+    .menu("Insert > Asset Manager"),
     edit(
         "delete_assets",
         ui_msg!("Delete Assets"),
@@ -3464,7 +3465,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Starter Library"),
         &[],
         "{category?, names?: [name | {category, name}, …], path?, existing?: skip|rename} the starter library: what a new project starts with (families, \
-         materials, and the types of walls, floors, roofs, railings, curtain walls, fascias and the rest) and the starter title \
+         materials, and the types of walls, floors, roofs, railings, curtain walls, fascias and the rest) and title \
          blocks, for a project that lacks them: an older one, a purged one, one from IFC. `path` reads another project (.bimc) or \
          template (.bimt) as the library in its place: one of your own families, types and materials; its elements stay there. With \
          neither `category` nor `names` it lists them and changes nothing: `library`, by category, each `{name, what: \
@@ -3479,7 +3480,7 @@ pub static ALL: &[Command] = &[
         starters,
         Files::Conditional,
     )
-    .menu("Insert > Starter Library"),
+    .menu("Insert > Asset Manager"),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),
@@ -7850,9 +7851,9 @@ fn assets(s: &mut Session, p: &Value) -> R {
     let c = "assets";
     let kind = string(c, p, "kind")?;
     if let Some(k) = &kind
-        && !crate::assets::KINDS.contains(&k.as_str())
+        && !crate::assets::KINDS.iter().chain(&crate::assets::LISTED).any(|x| x == k)
     {
-        return Err(bad(c, format!("`kind` is {}, not `{k}`", crate::assets::KIND_NAMES)));
+        return Err(bad(c, format!("`kind` is {}, or families or types, not `{k}`", crate::assets::KIND_NAMES)));
     }
     Ok(crate::assets::list(&s.model, kind.as_deref()))
 }

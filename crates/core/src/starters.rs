@@ -9,6 +9,7 @@
 //! rename and purge go by, with the entry alone in a bare model: a new kind of type that follows renames is carried whole.
 
 mod picture;
+pub mod sheet;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -90,9 +91,13 @@ pub struct Added {
     pub left_out: Vec<String>,
 }
 
-/// BIMCraft's own library in `language`: a new project, with the starter title blocks as families of a type for each paper.
+/// BIMCraft's own library in `language`: a new project, with the plain title block ([`sheet::title_block`]) and the starter
+/// title blocks as families of a type for each paper.
 pub fn own(language: Language) -> Library {
     let mut m = Model::new_in("", language);
+    if let Some(f) = sheet::title_block(language) {
+        m.families.insert(language.word(sheet::NAME).to_string(), f);
+    }
     for name in crate::title_starters::names() {
         let Some(tb) = crate::title_starters::make(name, language) else { continue };
         let papers: Vec<(String, P2)> =
@@ -392,6 +397,46 @@ pub fn add(to: &mut Model, library: &Library, wanted: &[(Kind, String)], existin
         }
     }
     Ok(out)
+}
+
+/// What adding one entry does besides, told before it is added.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Brings {
+    /// What it needs, and what that needs, less what the project has.
+    pub with: BTreeSet<(Kind, String)>,
+    /// What it uses of the project's own, by its name there, where it differs from the library's.
+    pub uses: BTreeSet<(Kind, String)>,
+}
+
+/// What [`add`] would do besides for the library's `kind` `name` alone.
+pub fn brings(library: &Library, to: &Model, kind: &Kind, name: &str) -> Brings {
+    let from = &*library.model;
+    let bare = bare(from);
+    let none = needs(&bare);
+    let mut out = Brings::default();
+    let mut seen: BTreeSet<(Kind, String)> = BTreeSet::new();
+    let mut todo = vec![(kind.clone(), name.to_string())];
+    while let Some(entry) = todo.pop() {
+        let mut alone = bare.clone();
+        // A built-in pattern, or a name no library holds, comes with nothing.
+        if !seen.insert(entry.clone()) || !copy_definition(&mut alone, from, &entry.0, &entry.1, &entry.1) {
+            continue;
+        }
+        if seen.len() > 1 {
+            out.with.insert(entry);
+        }
+        let refs: Vec<(Kind, String)> =
+            needs(&alone).into_iter().filter(|(r, n)| *n > none.get(r).copied().unwrap_or(0)).map(|(r, _)| r).collect();
+        for r in &refs {
+            // A family named with its type is told by the type.
+            let typed = r.0 == Kind::Family && refs.iter().any(|(k, n)| *k == Kind::FamilyType && n.starts_with(&format!("{}: ", r.1)));
+            if let Some(named) = (!typed).then(|| differs(library, &bare, to, r)).flatten() {
+                out.uses.insert((r.0.clone(), named));
+            }
+        }
+        todo.extend(refs.into_iter().filter(|(k, n)| *k != Kind::FamilyType && here(to, from, k, n).is_none()));
+    }
+    out
 }
 
 /// A model to hold one entry at a time: `like`'s language, with none of the kinds [`add`] brings.

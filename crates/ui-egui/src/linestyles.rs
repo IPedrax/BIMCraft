@@ -143,16 +143,30 @@ fn sample(ui: &mut Ui, segments: &[Segment], width: f32, k: f32) {
 /// A row of a Line Style list: a short line as the style draws it, and its `name`. `style` is none for what draws nothing
 /// (Invisible) or by something else (By Category), which has a blank where the sample goes.
 pub(crate) fn style_row(ui: &mut Ui, m: &Model, style: Option<&LineStyle>, current: bool, name: &str) -> bool {
-    let sample = style.map(|s| {
-        let segments = s.pattern.as_ref().and_then(|p| m.line_patterns.get(p)).map_or(&[][..], |p| p.0.as_slice());
-        // A style's own colour, but black, which is the paper's ink in whichever theme.
-        let ink = match s.color {
-            [0, 0, 0] => ui.visuals().text_color(),
-            [r, g, b] => egui::Color32::from_rgb(r, g, b),
-        };
-        (segments, ink)
-    });
-    sample_row(ui, sample, current, name)
+    sample_row(ui, style.map(|s| style_sample(ui, m, s)), current, name)
+}
+
+/// What a sample of `style` is drawn with: its pattern's segments, and its ink.
+fn style_sample<'a>(ui: &Ui, m: &'a Model, style: &LineStyle) -> (&'a [Segment], egui::Color32) {
+    let segments = style.pattern.as_ref().and_then(|p| m.line_patterns.get(p)).map_or(&[][..], |p| p.0.as_slice());
+    // A style's own colour, but black, which is the paper's ink in whichever theme.
+    let ink = match style.color {
+        [0, 0, 0] => ui.visuals().text_color(),
+        [r, g, b] => egui::Color32::from_rgb(r, g, b),
+    };
+    (segments, ink)
+}
+
+/// A line across `rect` as the project's line style `name` draws it, or its line pattern of that name with `pattern`.
+pub(crate) fn paint_named(ui: &Ui, m: &Model, name: &str, pattern: bool, rect: egui::Rect) {
+    let sample = if pattern {
+        m.line_patterns.get(name).map(|p| (p.0.as_slice(), ui.visuals().text_color()))
+    } else {
+        m.line_styles.get(name).map(|s| style_sample(ui, m, s))
+    };
+    if let Some((segments, ink)) = sample {
+        creator::paint_in(ui, segments, rect, 3.0, ink);
+    }
 }
 
 /// A row of any list that picks how a line is drawn (a style, a pattern, a dash): `sample`, the pattern's segments and its ink

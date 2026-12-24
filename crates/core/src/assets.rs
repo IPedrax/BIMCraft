@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::ids::Id;
-use crate::library::Kind;
+use crate::library::{Entry, Kind};
 use crate::model::Model;
 
 /// The kinds the Asset Manager lists, as `assets` names them, in the order its tabs have them.
@@ -19,6 +19,10 @@ pub const KINDS: [&str; 6] = ["materials", "fill_types", "fill_patterns", "line_
 
 /// Their names, for an error.
 pub const KIND_NAMES: &str = "materials, fill_types, fill_patterns, line_patterns, line_styles or pictures";
+
+/// What `assets` lists besides, to look at: families and system types. A `.bima` doesn't hold them and `delete_assets` doesn't
+/// take them; they come in from a library (`starters`).
+pub const LISTED: [&str; 2] = ["families", "types"];
 
 /// The library kind each of [`KINDS`] is.
 fn library_kind(kind: &str) -> Option<Kind> {
@@ -123,6 +127,7 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
             add(&Kind::Material, &x.material, User::Type { category: category.into(), name: name.clone(), what: "material".into() });
         }
     }
+    type_users(m, &mut add);
     for (name, f) in m.families.iter() {
         f.clone().material_refs_mut(&mut |mat| add(&Kind::Material, mat, User::Family(name.clone())));
     }
@@ -169,9 +174,80 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
     out
 }
 
+/// What the project's types name besides their layers', runs' and curtain parts' materials: the other types they are made with,
+/// their profile and heading families, and their parts' materials.
+fn type_users(m: &Model, add: &mut dyn FnMut(&Kind, &str, User)) {
+    let of = |category: &str, name: &str, what: &str| User::Type { category: category.into(), name: name.into(), what: what.into() };
+    let framing = Kind::Type("framing".into());
+    let t = &*m.types;
+    for (name, x) in &t.wall {
+        if let Some(mut layout) = x.curtain.clone() {
+            layout.names_mut(&mut |k, n| add(k, n, of("wall", name, "curtain grid")));
+        }
+        add(&framing, x.framing.as_deref().unwrap_or_default(), of("wall", name, "framing"));
+    }
+    for (name, x) in &t.floor {
+        add(&framing, x.framing.as_deref().unwrap_or_default(), of("floor", name, "framing"));
+    }
+    for (name, x) in &t.roof {
+        add(&framing, x.framing.as_deref().unwrap_or_default(), of("roof", name, "framing"));
+    }
+    for (name, x) in &t.room {
+        add(&Kind::Type("floor".into()), x.floor.as_deref().unwrap_or_default(), of("room", name, "floor"));
+        add(&Kind::Type("ceiling".into()), x.ceiling.as_deref().unwrap_or_default(), of("room", name, "ceiling"));
+    }
+    for (name, x) in &t.framing {
+        add(&Kind::Material, x.material.as_deref().unwrap_or_default(), of("framing", name, "material"));
+        for section in x.sections.values() {
+            add(&Kind::Material, &section.material, of("framing", name, "material"));
+        }
+    }
+    for (name, x) in &t.framing_system {
+        add(&framing, x.framing_type.as_deref().unwrap_or_default(), of("framingsystem", name, "framing"));
+        for section in x.sections.values() {
+            add(&Kind::Material, &section.material, of("framingsystem", name, "material"));
+        }
+    }
+    for (category, types) in [("mullion", &t.mullion), ("corner_mullion", &t.corner_mullion)] {
+        for (name, x) in types {
+            if let crate::curtain::MullionProfile::Family { family, .. } = &x.profile {
+                add(&Kind::Family, family, of(category, name, "profile"));
+            }
+        }
+    }
+    for (name, x) in &t.fascia {
+        add(&Kind::Family, &x.profile, of("fascia", name, "profile"));
+        add(&Kind::Material, &x.material, of("fascia", name, "material"));
+    }
+    for (name, x) in &t.railing {
+        let parts = x.rails.iter().map(|p| &p.material).chain(x.posts.iter().map(|p| &p.material));
+        for material in parts.chain(x.panel.iter().map(|p| &p.material)) {
+            add(&Kind::Material, material, of("railing", name, "material"));
+        }
+    }
+    for (name, x) in &m.section_types {
+        for family in [&x.heading.family, &x.start_family, &x.end_family].into_iter().flatten() {
+            add(&Kind::Family, &family.family, of("section", name, "heading"));
+        }
+    }
+    let headings = [
+        ("elevation", m.elevation_types.iter().map(|(n, x)| (n, &x.heading)).collect::<Vec<_>>()),
+        ("level", m.level_types.iter().map(|(n, x)| (n, &x.heading)).collect()),
+        ("spot", m.spot_elevation_types.iter().map(|(n, x)| (n, &x.heading)).collect()),
+        ("grid", m.grid_types.iter().map(|(n, x)| (n, &x.heading)).collect()),
+    ];
+    for (category, types) in headings {
+        for (name, heading) in types {
+            if let Some(family) = &heading.family {
+                add(&Kind::Family, &family.family, of(category, name, "heading"));
+            }
+        }
+    }
+}
+
 /// Whether the Asset Manager lists entries of `kind`.
 fn library_kind_listed(kind: &Kind) -> bool {
-    KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
+    matches!(kind, Kind::Type(_) | Kind::Family) || KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
 }
 
 /// The names of the project's assets of one of [`KINDS`], in order.
@@ -188,7 +264,8 @@ pub fn names(m: &Model, kind: &str) -> Vec<String> {
 }
 
 /// The list for each kind `kind` names, or for every kind: `{materials: [row, …], …}`, a row `{name, id, guid, uses,
-/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with.
+/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with. Of [`LISTED`], a row says its `category` too, and
+/// a family's its `types`.
 pub fn list(m: &Model, kind: Option<&str>) -> Value {
     let users = users(m);
     let mut out = serde_json::Map::new();
@@ -214,6 +291,26 @@ pub fn list(m: &Model, kind: Option<&str>) -> Value {
             })
             .collect();
         out.insert((*k).to_string(), Value::Array(rows));
+    }
+    let wants = |k: &str| kind.is_none_or(|want| want == k);
+    let row = |lk: &Kind, name: &str, category: &str| {
+        let by: Vec<Value> = users.get(&(lk.clone(), name.to_string())).into_iter().flatten().map(|u| u.json(m)).collect();
+        let (id, guid) = (m.library.id(lk, name), m.library.guid(lk, name));
+        json!({"name": name, "category": category, "id": id, "guid": guid, "uses": by.len(), "used_by": by})
+    };
+    if wants("families") {
+        let rows = m.families.iter().map(|(name, f)| {
+            let mut row = row(&Kind::Family, name, &crate::family::category_name(f.category));
+            row["types"] = json!(f.types.keys().collect::<Vec<_>>());
+            row
+        });
+        out.insert("families".into(), rows.collect());
+    }
+    if wants("types") {
+        let mut types: Vec<(&str, &Entry)> =
+            m.library.entries().filter_map(|(_, e)| if let Kind::Type(c) = &e.kind { Some((c.as_str(), e)) } else { None }).collect();
+        types.sort_by_key(|(category, e)| (*category, &e.name));
+        out.insert("types".into(), types.into_iter().map(|(category, e)| row(&e.kind, &e.name, category)).collect());
     }
     Value::Object(out)
 }

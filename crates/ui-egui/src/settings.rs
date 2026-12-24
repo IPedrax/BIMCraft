@@ -155,7 +155,7 @@ pub struct Settings {
     pub tab_groups: bool,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
-    /// The projects and templates the Starter Library lists as libraries, and the one it showed last (none for BIMCraft's own).
+    /// The projects and templates the Asset Manager lists as libraries, and the one it showed last (none for BIMCraft's own).
     pub library_files: Vec<PathBuf>,
     pub library_shown: Option<PathBuf>,
     /// The plans' old origin marker (now the Internal Origin, Site's in Visibility/Graphics: kept so a settings file reads

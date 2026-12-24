@@ -7667,6 +7667,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 mod adaptive_modelling;
 mod align;
 mod annotation_views;
+mod asset_library;
 mod asset_manager;
 mod assistant;
 mod autosave;
@@ -7780,7 +7781,6 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
-mod starter_library;
 mod starting_view;
 mod status_links;
 mod steel;
