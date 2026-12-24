@@ -202,6 +202,19 @@ The grid marks what fails in red with a corner, what changed in amber, saying wh
 snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
 when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
 
+## Rooms not placed yet
+
+A building's programme can be written in the room schedule before there are walls: `room_add {rooms}` makes rooms with a number, a
+name, a type and parameters' values and no place (`Element::UnplacedRoom`, `rooms/unplaced.rs`). They are of the category
+`room`, so a room schedule lists them beside the placed ones and their cells are typed in the same way; their level, area and
+other sizes are empty, not zero, and the field **Placed** says no. Nothing that asks where a room is sees them: plans, tags, the
+building code's checks and IFC match `Element::Room`.
+
+`room {point, place}` puts one between walls: the same element, so its id, GUID, name and values stay. `room_unplace` takes a room
+off its plan again: its tags go, and the floor and ceiling made for it unless `keep_finishes`. In the window, a room schedule's
+bar has a Rooms menu (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
+going on to the next one not placed.
+
 ## Keynote legends
 
 A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.
