@@ -101,6 +101,26 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+## How a table is kept
+
+A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
+put back where they sort; totals and groups are then added up from the rows. An undo or a redo is one more edit. What each field
+reads says how far an edit reaches (`schedule/depends.rs`):
+
+| The schedule's fields read | Made again after an edit |
+|---|---|
+| Their element, its type, its host and its level: marks, types, sizes, lengths, phases, project and family parameters | The rows of what changed and of what points at it |
+| The room a component is in | The same, while only components, doors and windows changed; else every row |
+| A wall's area, openings' area and volume | The same, and the walls near the one that changed |
+| Anything else: a floor's area, a room's, a member's bars, a circuit's load | Every row |
+
+A level, a type, a family, a material or a project setting changed makes every row again, on every core. A tag, a view, a sheet's
+viewport or a schedule's own look makes none. A material takeoff, wall sweeps and fascias are kept whole until something built or a
+setting changes.
+
+What only plans show (`visible_in`) is left out after the rows are made, so a view or a crop changed makes none again, and the
+same rows serve every sheet the schedule stands on.
+
 A schedule or a panel schedule goes on as many sheets as it is placed on, once on each (`Model::check`, `tables_placed`); every
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists

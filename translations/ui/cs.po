@@ -1607,7 +1607,7 @@ msgstr ""
 msgid "Against {}"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1412
+#: crates/core/src/schedule.rs:1416
 msgid "Age"
 msgstr ""
 
@@ -2498,8 +2498,8 @@ msgstr ""
 msgid "Archive (PDF/A), version, and the document's title"
 msgstr ""
 
-#: crates/core/src/schedule.rs:946
-#: crates/core/src/schedule.rs:1007
+#: crates/core/src/schedule.rs:950
+#: crates/core/src/schedule.rs:1011
 #: crates/core/src/takeoff.rs:322
 #: crates/ui-egui/src/editor.rs:345
 #: crates/ui-egui/src/key_tables.rs:39
@@ -3330,7 +3330,7 @@ msgstr ""
 msgid "Blocking Heights"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1435
+#: crates/core/src/schedule.rs:1439
 #: crates/ui-egui/src/plants.rs:610
 msgid "Bloom Months"
 msgstr ""
@@ -3394,7 +3394,7 @@ msgstr ""
 msgid "Borders"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1407
+#: crates/core/src/schedule.rs:1411
 #: crates/ui-egui/src/plants.rs:535
 msgid "Botanical Name"
 msgstr ""
@@ -3641,7 +3641,7 @@ msgstr "Název budovy"
 msgid "Building Shell"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1585
+#: crates/core/src/schedule.rs:1589
 #: crates/ui-egui/src/properties.rs:339
 msgid "Building Story"
 msgstr ""
@@ -4225,7 +4225,7 @@ msgstr ""
 msgid "Categories:"
 msgstr ""
 
-#: crates/core/src/schedule.rs:998
+#: crates/core/src/schedule.rs:1002
 #: crates/core/src/takeoff.rs:317
 #: crates/ui-egui/src/editor/document.rs:3149
 #: crates/ui-egui/src/editor/selection.rs:203
@@ -4660,7 +4660,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Kontrola aktualizací…"
 
-#: crates/core/src/commands.rs:7516
+#: crates/core/src/commands.rs:7545
 #: crates/core/src/import.rs:5836
 msgid "Checking the model"
 msgstr ""
@@ -6301,7 +6301,7 @@ msgstr ""
 msgid "Common"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1408
+#: crates/core/src/schedule.rs:1412
 #: crates/ui-egui/src/plants.rs:535
 msgid "Common Name"
 msgstr ""
@@ -7023,7 +7023,7 @@ msgstr "Nastavení se nepodařilo uložit: {}"
 msgid "Couldn't sketch the profile in {}"
 msgstr ""
 
-#: crates/core/src/schedule.rs:962
+#: crates/core/src/schedule.rs:966
 #: crates/ui-egui/src/filter.rs:31
 #: crates/ui-egui/src/framing_ui.rs:528
 #: crates/ui-egui/src/linestyles/creator.rs:190
@@ -7382,7 +7382,7 @@ msgstr ""
 msgid "Curb"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1150
+#: crates/core/src/schedule.rs:1154
 #: crates/ui-egui/src/properties.rs:354
 msgid "Curb Length"
 msgstr ""
@@ -7501,7 +7501,7 @@ msgstr ""
 msgid "Custom…"
 msgstr ""
 
-#: crates/core/src/schedule.rs:977
+#: crates/core/src/schedule.rs:981
 #: crates/ui-egui/src/lib.rs:8292
 #: crates/ui-egui/src/materials.rs:748
 #: crates/ui-egui/src/objectstyles.rs:86
@@ -7755,7 +7755,7 @@ msgstr "Datová zásuvka (DT): datový bod v místě kliknutí na stěně; Mezer
 msgid "Data Outlets"
 msgstr "Datové zásuvky"
 
-#: crates/core/src/schedule.rs:1440
+#: crates/core/src/schedule.rs:1444
 msgid "Database Source"
 msgstr ""
 
@@ -8183,7 +8183,7 @@ msgstr "Zbourané"
 msgid "Demolition"
 msgstr "Demolice"
 
-#: crates/core/src/schedule.rs:1444
+#: crates/core/src/schedule.rs:1448
 #: crates/ui-egui/src/framing_ui.rs:823
 #: crates/ui-egui/src/framing_ui.rs:1011
 #: crates/ui-egui/src/properties.rs:384
@@ -8211,7 +8211,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23437
+#: crates/core/src/commands.rs:23466
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -8317,7 +8317,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23259
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8817,7 +8817,7 @@ msgstr ""
 msgid "Door Rough Opening: Added Width"
 msgstr ""
 
-#: crates/core/src/schedule.rs:852
+#: crates/core/src/schedule.rs:856
 msgid "Door Schedule"
 msgstr "Výkaz dveří"
 
@@ -9875,7 +9875,7 @@ msgstr ""
 msgid "Elevation Types"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1663
+#: crates/core/src/schedule.rs:1667
 #: crates/ui-egui/src/properties.rs:518
 #: crates/ui-rune/src/props/table.rs:258
 msgid "Elevation from Level"
@@ -10549,7 +10549,7 @@ msgstr ""
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Skupiny rovnoběžných čar: výkresové v mm na papíře, stejné v libovolném měřítku; modelové v mm v budově."
 
-#: crates/core/src/schedule.rs:944
+#: crates/core/src/schedule.rs:948
 #: crates/ui-egui/src/editor/document.rs:984
 #: crates/ui-egui/src/parameters.rs:1696
 #: crates/ui-egui/src/parameters.rs:1757
@@ -10800,7 +10800,7 @@ msgstr "Soubory"
 msgid "Files of this kind"
 msgstr ""
 
-#: crates/core/src/schedule.rs:978
+#: crates/core/src/schedule.rs:982
 #: crates/ui-egui/src/materials.rs:569
 #: crates/ui-egui/src/properties.rs:359
 #: crates/ui-egui/src/properties.rs:8598
@@ -11439,7 +11439,7 @@ msgstr "Půdorys: {}"
 msgid "Floor Plans"
 msgstr "Půdorysy"
 
-#: crates/core/src/schedule.rs:855
+#: crates/core/src/schedule.rs:859
 msgid "Floor Schedule"
 msgstr "Výkaz podlah"
 
@@ -11517,7 +11517,7 @@ msgstr ""
 msgid "Flow Spacing…"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1434
+#: crates/core/src/schedule.rs:1438
 msgid "Flower Colour"
 msgstr ""
 
@@ -11589,7 +11589,7 @@ msgstr ""
 msgid "Foliage"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1433
+#: crates/core/src/schedule.rs:1437
 msgid "Foliage Colour"
 msgstr ""
 
@@ -11713,7 +11713,7 @@ msgstr "Vzorec"
 msgid "Formula of {}"
 msgstr ""
 
-#: crates/core/src/schedule.rs:981
+#: crates/core/src/schedule.rs:985
 #: crates/ui-egui/src/properties.rs:294
 #: crates/ui-egui/src/properties.rs:537
 #: crates/ui-egui/src/properties.rs:556
@@ -11862,7 +11862,7 @@ msgstr ""
 msgid "Framing Systems"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1548
+#: crates/core/src/schedule.rs:1552
 msgid "Framing Type"
 msgstr ""
 
@@ -12351,7 +12351,7 @@ msgstr "Přichytávání k mřížce"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Mřížky začínají v každém pohledu v bodě 0, 0 a otáčejí se společně."
 
-#: crates/core/src/schedule.rs:1527
+#: crates/core/src/schedule.rs:1531
 msgid "Gross Floor Area"
 msgstr "Hrubá podlažní plocha"
 
@@ -12432,7 +12432,7 @@ msgstr "Skupina:"
 msgid "Groups"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1423
+#: crates/core/src/schedule.rs:1427
 #: crates/ui-egui/src/plants.rs:603
 msgid "Growth Rate"
 msgstr ""
@@ -12472,7 +12472,7 @@ msgstr ""
 msgid "Gypsum board"
 msgstr "Sádrokarton"
 
-#: crates/core/src/schedule.rs:1418
+#: crates/core/src/schedule.rs:1422
 #: crates/ui-egui/src/plants.rs:508
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/plants.rs:599
@@ -12525,7 +12525,7 @@ msgstr "Předat relaci této osobě: ta ji bude hostovat a ostatní se přesunou
 msgid "Handing the session to {}…"
 msgstr "Předávání relace uživateli {}…"
 
-#: crates/core/src/schedule.rs:1428
+#: crates/core/src/schedule.rs:1432
 #: crates/ui-egui/src/plants.rs:606
 msgid "Hardiness Zones"
 msgstr ""
@@ -12551,7 +12551,7 @@ msgstr ""
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr ""
 
-#: crates/core/src/schedule.rs:1652
+#: crates/core/src/schedule.rs:1656
 #: crates/ui-egui/src/properties.rs:240
 #: crates/ui-egui/src/properties.rs:255
 #: crates/ui-rune/src/props/table.rs:52
@@ -12895,9 +12895,9 @@ msgstr ""
 msgid "Horizontal: the sweep runs along the wall at the cursor's height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1287
-#: crates/core/src/schedule.rs:1546
-#: crates/core/src/schedule.rs:1565
+#: crates/core/src/schedule.rs:1291
+#: crates/core/src/schedule.rs:1550
+#: crates/core/src/schedule.rs:1569
 #: crates/ui-egui/src/cowork.rs:545
 #: crates/ui-egui/src/editor/extrusion.rs:288
 #: crates/ui-egui/src/framing_ui.rs:495
@@ -12923,13 +12923,13 @@ msgstr "Hostitel"
 msgid "Host (xyz)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1290
+#: crates/core/src/schedule.rs:1294
 #: crates/ui-egui/src/steel.rs:187
 msgid "Host Mark"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1547
-#: crates/core/src/schedule.rs:1566
+#: crates/core/src/schedule.rs:1551
+#: crates/core/src/schedule.rs:1570
 msgid "Host Type"
 msgstr ""
 
@@ -13866,7 +13866,7 @@ msgstr ""
 msgid "Invalid Dimensions"
 msgstr "Neplatné kóty"
 
-#: crates/core/src/schedule.rs:1439
+#: crates/core/src/schedule.rs:1443
 msgid "Invasive In"
 msgstr ""
 
@@ -14228,8 +14228,8 @@ msgstr ""
 msgid "Kerf"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1554
-#: crates/core/src/schedule.rs:1573
+#: crates/core/src/schedule.rs:1558
+#: crates/core/src/schedule.rs:1577
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:887
 #: crates/ui-egui/src/framing_ui.rs:902
@@ -14584,7 +14584,7 @@ msgstr ""
 msgid "Leaf Material"
 msgstr "Materiál křídla"
 
-#: crates/core/src/schedule.rs:1419
+#: crates/core/src/schedule.rs:1423
 #: crates/ui-egui/src/plants.rs:600
 msgid "Leaf Retention"
 msgstr ""
@@ -14824,7 +14824,7 @@ msgstr ""
 msgid "Level Elevation"
 msgstr "Výška podlaží"
 
-#: crates/core/src/schedule.rs:856
+#: crates/core/src/schedule.rs:860
 msgid "Level Schedule"
 msgstr "Výkaz podlaží"
 
@@ -14870,7 +14870,7 @@ msgstr ""
 msgid "Library ({})"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1430
+#: crates/core/src/schedule.rs:1434
 #: crates/ui-egui/src/plants.rs:509
 #: crates/ui-egui/src/plants.rs:607
 #: crates/ui-egui/src/settings.rs:723
@@ -15848,7 +15848,7 @@ msgid "Masking Region: sketch an area that hides what's under it, in this view"
 msgstr "Maskovací oblast: načrtněte v tomto pohledu oblast, která skryje prvky pod sebou"
 
 #: crates/core/src/commands.rs:815
-#: crates/core/src/schedule.rs:1572
+#: crates/core/src/schedule.rs:1576
 #: crates/ui-egui/src/lib.rs:6793
 msgid "Mass"
 msgstr "Objem"
@@ -15896,7 +15896,7 @@ msgstr ""
 msgid "Matched properties: applied type '{}' to {} element(s)"
 msgstr "Shoda vlastností: použit typ '{}' na {} prvek (prvky)"
 
-#: crates/core/src/schedule.rs:1009
+#: crates/core/src/schedule.rs:1013
 #: crates/core/src/takeoff.rs:319
 #: crates/ui-egui/src/adaptive_editor.rs:501
 #: crates/ui-egui/src/adaptive_editor.rs:562
@@ -15991,12 +15991,12 @@ msgstr "Materiály: knihovna projektu, barva každého materiálu ve 3D a vzory 
 msgid "Materials: the project's materials, which the family's forms and parameters name; it changes the project now"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1420
+#: crates/core/src/schedule.rs:1424
 #: crates/ui-egui/src/plants.rs:601
 msgid "Mature Height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1421
+#: crates/core/src/schedule.rs:1425
 #: crates/ui-egui/src/plants.rs:602
 msgid "Mature Spread"
 msgstr ""
@@ -16258,7 +16258,7 @@ msgstr "Minimální úhel"
 msgid "Minimum Fixtures by Use"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1429
+#: crates/core/src/schedule.rs:1433
 #: crates/ui-egui/src/plants.rs:605
 msgid "Minimum Temperature"
 msgstr ""
@@ -17093,7 +17093,7 @@ msgstr ""
 msgid "National grid"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1437
+#: crates/core/src/schedule.rs:1441
 #: crates/ui-egui/src/plants.rs:612
 msgid "Native Regions"
 msgstr ""
@@ -17152,7 +17152,7 @@ msgstr ""
 msgid "Net"
 msgstr ""
 
-#: crates/core/src/schedule.rs:979
+#: crates/core/src/schedule.rs:983
 #: crates/ui-egui/src/properties.rs:360
 msgid "Net Cut/Fill"
 msgstr ""
@@ -17407,7 +17407,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3508
+#: crates/core/src/schedule.rs:3494
 #: crates/ui-egui/src/properties.rs:1638
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -18118,7 +18118,7 @@ msgstr ""
 msgid "Now {}"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1033
+#: crates/core/src/schedule.rs:1037
 #: crates/ui-egui/src/adaptive_editor.rs:634
 #: crates/ui-egui/src/key_tables.rs:36
 #: crates/ui-egui/src/materials.rs:833
@@ -18367,7 +18367,7 @@ msgid "Off: no agent can reach this window"
 msgstr "Vypnuto: žádný agent se k tomuto oknu nedostane"
 
 #: crates/core/src/commands.rs:3875
-#: crates/core/src/schedule.rs:956
+#: crates/core/src/schedule.rs:960
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:390
 #: crates/ui-egui/src/editor/nested.rs:303
@@ -18769,7 +18769,7 @@ msgid "Opening"
 msgstr "Otvor"
 
 #: crates/core/src/family.rs:349
-#: crates/core/src/schedule.rs:948
+#: crates/core/src/schedule.rs:952
 #: crates/ui-egui/src/properties.rs:243
 #: crates/ui-egui/src/properties.rs:258
 #: crates/ui-egui/src/properties.rs:521
@@ -18802,7 +18802,7 @@ msgstr ""
 msgid "Openings"
 msgstr "Otvory"
 
-#: crates/core/src/schedule.rs:947
+#: crates/core/src/schedule.rs:951
 #: crates/ui-egui/src/properties.rs:231
 #: crates/ui-egui/src/properties.rs:286
 #: crates/ui-egui/src/properties.rs:315
@@ -18831,7 +18831,7 @@ msgstr "Otevře stránku vydání na GitHubu. Tato verze se nemůže sama aktual
 msgid "Open…"
 msgstr "Otevřít…"
 
-#: crates/core/src/schedule.rs:958
+#: crates/core/src/schedule.rs:962
 #: crates/ui-egui/src/editor/document.rs:2960
 #: crates/ui-rune/src/family/dialogs/category.rs:301
 #: crates/ui-rune/src/family/dialogs/category.rs:329
@@ -19499,7 +19499,7 @@ msgstr ""
 msgid "Path Curb"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1149
+#: crates/core/src/schedule.rs:1153
 #: crates/ui-egui/src/properties.rs:353
 msgid "Path Length"
 msgstr ""
@@ -19591,8 +19591,8 @@ msgstr ""
 msgid "Performance"
 msgstr "Výkon"
 
-#: crates/core/src/schedule.rs:1028
-#: crates/core/src/schedule.rs:1037
+#: crates/core/src/schedule.rs:1032
+#: crates/core/src/schedule.rs:1041
 msgid "Perimeter"
 msgstr "Obvod"
 
@@ -20706,7 +20706,7 @@ msgstr "Jednobarevné"
 msgid "Plan"
 msgstr "Půdorys"
 
-#: crates/core/src/schedule.rs:949
+#: crates/core/src/schedule.rs:953
 #: crates/ui-egui/src/properties.rs:285
 #: crates/ui-egui/src/properties.rs:306
 #: crates/ui-egui/src/properties.rs:642
@@ -20743,7 +20743,7 @@ msgstr ""
 msgid "Plant Database: BIMCraft's plant library and the project's own plants; search by any name, give a plant to a planting type, import and export"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1417
+#: crates/core/src/schedule.rs:1421
 msgid "Plant Family"
 msgstr ""
 
@@ -20755,7 +20755,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8777
+#: crates/core/src/commands.rs:8806
 msgid "Plant List"
 msgstr ""
 
@@ -20776,7 +20776,7 @@ msgstr ""
 msgid "Plant:"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1413
+#: crates/core/src/schedule.rs:1417
 msgid "Planted Height"
 msgstr ""
 
@@ -20999,7 +20999,7 @@ msgstr ""
 msgid "Point, Northing, Easting, Z, Description"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1156
+#: crates/core/src/schedule.rs:1160
 #: crates/ui-egui/src/coordinates.rs:33
 #: crates/ui-egui/src/editor.rs:1651
 #: crates/ui-egui/src/properties.rs:369
@@ -21311,7 +21311,7 @@ msgstr ""
 msgid "Product Information"
 msgstr ""
 
-#: crates/core/src/schedule.rs:967
+#: crates/core/src/schedule.rs:971
 #: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/orbit/fascias.rs:254
 #: crates/ui-egui/src/presets.rs:391
@@ -21565,7 +21565,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1011
-#: crates/core/src/commands.rs:14777
+#: crates/core/src/commands.rs:14806
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21987,8 +21987,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7448
-#: crates/core/src/commands.rs:7473
+#: crates/core/src/commands.rs:7477
+#: crates/core/src/commands.rs:7502
 msgid "Reading the file"
 msgstr ""
 
@@ -22029,7 +22029,7 @@ msgstr ""
 msgid "Rebar"
 msgstr ""
 
-#: crates/core/src/schedule.rs:983
+#: crates/core/src/schedule.rs:987
 #: crates/ui-egui/src/properties.rs:296
 #: crates/ui-egui/src/properties.rs:539
 #: crates/ui-egui/src/properties.rs:558
@@ -22043,7 +22043,7 @@ msgstr ""
 msgid "Rebar Ratio"
 msgstr ""
 
-#: crates/core/src/schedule.rs:982
+#: crates/core/src/schedule.rs:986
 #: crates/ui-egui/src/properties.rs:295
 #: crates/ui-egui/src/properties.rs:538
 #: crates/ui-egui/src/properties.rs:557
@@ -23184,7 +23184,7 @@ msgstr ""
 msgid "Riser Finish Thickness"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1488
+#: crates/core/src/schedule.rs:1492
 msgid "Riser Height"
 msgstr "Výška stupně"
 
@@ -23209,7 +23209,7 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:206
 #: crates/core/src/model.rs:2789
-#: crates/core/src/schedule.rs:1487
+#: crates/core/src/schedule.rs:1491
 msgid "Risers"
 msgstr "Počet stupňů"
 
@@ -23217,8 +23217,8 @@ msgstr "Počet stupňů"
 msgid "Risers, treads, widths, landings, winders, nosings, handrails and guards of stairs."
 msgstr ""
 
-#: crates/core/src/schedule.rs:1549
-#: crates/core/src/schedule.rs:1568
+#: crates/core/src/schedule.rs:1553
+#: crates/core/src/schedule.rs:1572
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
 #: crates/ui-egui/src/framing_ui.rs:888
@@ -23373,7 +23373,7 @@ msgstr ""
 msgid "Room Finish Schedule"
 msgstr ""
 
-#: crates/core/src/schedule.rs:974
+#: crates/core/src/schedule.rs:978
 msgid "Room Name"
 msgstr ""
 
@@ -23381,11 +23381,11 @@ msgstr ""
 msgid "Room Names"
 msgstr ""
 
-#: crates/core/src/schedule.rs:973
+#: crates/core/src/schedule.rs:977
 msgid "Room Number"
 msgstr ""
 
-#: crates/core/src/schedule.rs:851
+#: crates/core/src/schedule.rs:855
 msgid "Room Schedule"
 msgstr "Výkaz místností"
 
@@ -24224,8 +24224,8 @@ msgid "Seconds"
 msgstr ""
 
 #: crates/core/src/commands.rs:2674
-#: crates/core/src/schedule.rs:1550
-#: crates/core/src/schedule.rs:1569
+#: crates/core/src/schedule.rs:1554
+#: crates/core/src/schedule.rs:1573
 #: crates/core/src/shortcuts.rs:124
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -24242,7 +24242,7 @@ msgstr "Řez"
 msgid "Section (CR): click its start, then its end; it looks to the left of the line"
 msgstr "Řez (CR): klikněte na začátek a konec řezu; pohled směřuje vlevo od čáry"
 
-#: crates/core/src/schedule.rs:968
+#: crates/core/src/schedule.rs:972
 msgid "Section Area"
 msgstr ""
 
@@ -24828,7 +24828,7 @@ msgstr ""
 msgid "Shaft Opening: click two opposite corners; it cuts the floors, ceilings and roofs it passes through"
 msgstr "Šachtový otvor: klikněte na dva protilehlé rohy; protne podlahy, podhledy a střechy, kterými prochází"
 
-#: crates/core/src/schedule.rs:1291
+#: crates/core/src/schedule.rs:1295
 #: crates/ui-egui/src/properties.rs:5864
 #: crates/ui-egui/src/railingtype.rs:307
 #: crates/ui-egui/src/railingtype.rs:308
@@ -24856,7 +24856,7 @@ msgstr ""
 msgid "Shape by Topography"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1443
+#: crates/core/src/schedule.rs:1447
 msgid "Share"
 msgstr ""
 
@@ -24870,11 +24870,11 @@ msgstr "Sdílená"
 msgid "Shared (the survey's, the site's)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:985
+#: crates/core/src/schedule.rs:989
 msgid "Shared East"
 msgstr ""
 
-#: crates/core/src/schedule.rs:987
+#: crates/core/src/schedule.rs:991
 msgid "Shared Elevation"
 msgstr ""
 
@@ -24886,7 +24886,7 @@ msgstr "Sdílená rodina je již načtena"
 msgid "Shared Nested Instance"
 msgstr ""
 
-#: crates/core/src/schedule.rs:986
+#: crates/core/src/schedule.rs:990
 msgid "Shared North"
 msgstr ""
 
@@ -24936,7 +24936,7 @@ msgstr "Sestavení výkresu"
 msgid "Sheet Height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:857
+#: crates/core/src/schedule.rs:861
 msgid "Sheet List"
 msgstr ""
 
@@ -25231,11 +25231,11 @@ msgstr "Zobrazit: pracovní rovina barevně zvýrazněná v pohledu, zapnuto neb
 msgid "Shower"
 msgstr "Sprcha"
 
-#: crates/core/src/schedule.rs:1410
+#: crates/core/src/schedule.rs:1414
 msgid "Shown Height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1411
+#: crates/core/src/schedule.rs:1415
 msgid "Shown Spread"
 msgstr ""
 
@@ -25291,7 +25291,7 @@ msgstr "Znaménko za číslem"
 msgid "Silhouettes"
 msgstr "Siluety"
 
-#: crates/core/src/schedule.rs:1059
+#: crates/core/src/schedule.rs:1063
 #: crates/ui-egui/src/editor.rs:2373
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
@@ -25545,7 +25545,7 @@ msgid "Sliding Window"
 msgstr "Posuvné okno"
 
 #: crates/core/src/model.rs:2790
-#: crates/core/src/schedule.rs:1165
+#: crates/core/src/schedule.rs:1169
 #: crates/core/src/site/colours.rs:52
 #: crates/ui-egui/src/properties.rs:3404
 #: crates/ui-egui/src/properties.rs:3537
@@ -25740,12 +25740,12 @@ msgstr "Pohovka"
 msgid "Soft shadows where faces meet inside a corner"
 msgstr "Měkké stíny v místech, kde se plochy stýkají ve vnitřním koutě"
 
-#: crates/core/src/schedule.rs:1431
+#: crates/core/src/schedule.rs:1435
 #: crates/ui-egui/src/plants.rs:608
 msgid "Soil"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1432
+#: crates/core/src/schedule.rs:1436
 #: crates/ui-egui/src/plants.rs:609
 msgid "Soil pH"
 msgstr ""
@@ -25836,7 +25836,7 @@ msgstr ""
 msgid "Sorting/Grouping"
 msgstr "Řazení/seskupování"
 
-#: crates/core/src/schedule.rs:1156
+#: crates/core/src/schedule.rs:1160
 #: crates/ui-egui/src/codes.rs:1166
 #: crates/ui-egui/src/materials.rs:925
 #: crates/ui-egui/src/parameters.rs:1051
@@ -26460,7 +26460,7 @@ msgstr "Třmínky"
 msgid "Stock"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1552
+#: crates/core/src/schedule.rs:1556
 msgid "Stock Length"
 msgstr ""
 
@@ -26568,8 +26568,8 @@ msgstr ""
 
 #: crates/core/src/codes.rs:85
 #: crates/core/src/family.rs:470
-#: crates/core/src/schedule.rs:1095
-#: crates/core/src/schedule.rs:1118
+#: crates/core/src/schedule.rs:1099
+#: crates/core/src/schedule.rs:1122
 msgid "Structural"
 msgstr "Konstrukční"
 
@@ -27006,7 +27006,7 @@ msgstr "Symboly"
 msgid "Synthetic Highrise"
 msgstr ""
 
-#: crates/core/src/schedule.rs:955
+#: crates/core/src/schedule.rs:959
 #: crates/ui-egui/src/classification.rs:317
 #: crates/ui-egui/src/editor/connectors.rs:243
 #: crates/ui-egui/src/editor/connectors.rs:250
@@ -29565,7 +29565,7 @@ msgstr ""
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1604
+#: crates/core/src/schedule.rs:1608
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
 #: crates/ui-egui/src/classification.rs:797
@@ -29805,7 +29805,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1061
-#: crates/core/src/commands.rs:14860
+#: crates/core/src/commands.rs:14889
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29867,7 +29867,7 @@ msgstr ""
 msgid "Totals formatting"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1438
+#: crates/core/src/schedule.rs:1442
 #: crates/ui-egui/src/plants.rs:613
 msgid "Toxic to Pets"
 msgstr ""
@@ -29906,7 +29906,7 @@ msgstr "Průhlednost"
 msgid "Transparent"
 msgstr "Průhledné"
 
-#: crates/core/src/schedule.rs:1489
+#: crates/core/src/schedule.rs:1493
 msgid "Tread"
 msgstr "Šířka stupně"
 
@@ -30360,7 +30360,7 @@ msgstr ""
 msgid "UTM zone on the national datum"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1039
+#: crates/core/src/schedule.rs:1043
 #: crates/ui-egui/src/properties.rs:272
 #: crates/ui-rune/src/props/table.rs:69
 msgid "Unbounded Height"
@@ -30640,11 +30640,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:23810
+#: crates/core/src/commands.rs:23839
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
-#: crates/core/src/commands.rs:7490
+#: crates/core/src/commands.rs:7519
 msgid "Unpacking the project"
 msgstr ""
 
@@ -30869,7 +30869,7 @@ msgstr ""
 msgid "User Interface"
 msgstr "Uživatelské rozhraní"
 
-#: crates/core/src/schedule.rs:1436
+#: crates/core/src/schedule.rs:1440
 #: crates/ui-egui/src/plants.rs:611
 msgid "Uses"
 msgstr ""
@@ -31398,8 +31398,8 @@ msgstr ""
 msgid "Voltages"
 msgstr "Napětí"
 
-#: crates/core/src/schedule.rs:975
-#: crates/core/src/schedule.rs:1571
+#: crates/core/src/schedule.rs:979
+#: crates/core/src/schedule.rs:1575
 #: crates/ui-egui/src/editor.rs:346
 #: crates/ui-egui/src/key_tables.rs:40
 #: crates/ui-egui/src/parameters.rs:33
@@ -31488,7 +31488,7 @@ msgstr ""
 msgid "Wall Openings"
 msgstr ""
 
-#: crates/core/src/schedule.rs:854
+#: crates/core/src/schedule.rs:858
 msgid "Wall Schedule"
 msgstr "Výkaz stěn"
 
@@ -31613,12 +31613,12 @@ msgstr ""
 msgid "Water"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1424
+#: crates/core/src/schedule.rs:1428
 #: crates/ui-egui/src/plants.rs:604
 msgid "Water Need"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1427
+#: crates/core/src/schedule.rs:1431
 msgid "Water Need Total"
 msgstr ""
 
@@ -31626,7 +31626,7 @@ msgstr ""
 msgid "Water at a wall"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1425
+#: crates/core/src/schedule.rs:1429
 msgid "Water per Week"
 msgstr ""
 
@@ -31635,8 +31635,8 @@ msgstr ""
 msgid "Wave"
 msgstr "Vlna"
 
-#: crates/core/src/schedule.rs:970
-#: crates/core/src/schedule.rs:1286
+#: crates/core/src/schedule.rs:974
+#: crates/core/src/schedule.rs:1290
 #: crates/ui-egui/src/steel.rs:195
 #: crates/ui-egui/src/steel.rs:221
 #: crates/ui-egui/src/steel.rs:274
@@ -31647,7 +31647,7 @@ msgstr "Hmotnost"
 msgid "Weight (mm)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:969
+#: crates/core/src/schedule.rs:973
 msgid "Weight per Metre"
 msgstr ""
 
@@ -32046,7 +32046,7 @@ msgstr ""
 msgid "Window Rough Opening: Added Width"
 msgstr ""
 
-#: crates/core/src/schedule.rs:853
+#: crates/core/src/schedule.rs:857
 msgid "Window Schedule"
 msgstr "Výkaz oken"
 
@@ -32316,11 +32316,11 @@ msgstr ""
 msgid "Y, X, Z"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1422
+#: crates/core/src/schedule.rs:1426
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3508
+#: crates/core/src/schedule.rs:3494
 #: crates/ui-egui/src/properties.rs:1637
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -33874,10 +33874,10 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (hlavní)"
 
-#: crates/core/src/schedule.rs:3378
-#: crates/core/src/schedule.rs:3379
-#: crates/core/src/schedule.rs:3418
-#: crates/core/src/schedule.rs:3749
+#: crates/core/src/schedule.rs:3364
+#: crates/core/src/schedule.rs:3365
+#: crates/core/src/schedule.rs:3404
+#: crates/core/src/schedule.rs:3726
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
