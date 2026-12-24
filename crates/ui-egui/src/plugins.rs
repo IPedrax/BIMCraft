@@ -18,6 +18,7 @@ use bimcraft_plugin::{
     UpdateRecord, UpdateSettings, update,
 };
 use egui::{Align, Context, Id as UiId, Label, Layout, OpenUrl, RichText, ScrollArea, Ui};
+use serde_json::{Map, Value};
 
 use crate::markdown::{self, Document};
 use crate::plugin_form::PluginForm;
@@ -838,8 +839,48 @@ impl BimApp {
                 }
             }
             row.actions.retain(|action| functions.contains(&action.function));
+            if let Some(source) = &row.preview_large
+                && !crate::plugin_panels::valid_large_preview(source)
+            {
+                self.plugins.note(
+                    plugin,
+                    Level::Warning,
+                    format!("the row `{}` names a `preview_large` the host can't draw; the row stays without it", row.id),
+                );
+                row.preview_large = None;
+            }
         }
-        let forms = answer.rows.iter().map(|row| (row.id.clone(), PluginForm::from_field_list(&row.fields, &self.session.model))).collect();
+        let mut forms: BTreeMap<String, PluginForm> =
+            answer.rows.iter().map(|row| (row.id.clone(), PluginForm::from_field_list(&row.fields, &self.session.model))).collect();
+        let mut open_rows = BTreeSet::new();
+        let mut search_text = String::new();
+        let previous = self.plugin_dialog.take();
+        if let Some(prev) = previous
+            && prev.plugin == plugin
+        {
+            if answer.search {
+                search_text = prev.search_text;
+            }
+            if let Some(focus) = answer.focus_row.as_deref()
+                && let Some(prev_form) = prev.forms.get(focus)
+                && let Some(form) = forms.get_mut(focus)
+            {
+                // Carry unsaved edits only for fields whose new schema didn't set a different default explicitly.
+                let prev_row = prev.rows.iter().find(|row| row.id == focus);
+                let new_row = answer.rows.iter().find(|row| row.id == focus);
+                let default_of = |row: Option<&ListRow>, id: &str| {
+                    row.and_then(|row| row.fields.iter().find(|field| field.get("id").and_then(Value::as_str) == Some(id)))
+                        .and_then(|field| field.get("default"))
+                        .cloned()
+                };
+                let carried: Map<String, Value> =
+                    prev_form.carried_values().into_iter().filter(|(id, _)| default_of(prev_row, id) == default_of(new_row, id)).collect();
+                form.apply_values(&carried, &self.session.model);
+            }
+        }
+        if let Some(focus) = answer.focus_row.as_deref() {
+            open_rows.insert(focus.to_string());
+        }
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let serial = NEXT.fetch_add(1, Ordering::Relaxed);
         self.plugin_dialog = Some(PluginDialog {
@@ -851,10 +892,10 @@ impl BimApp {
             link: answer.link,
             empty: answer.empty,
             search: answer.search,
-            search_text: String::new(),
+            search_text,
             rows: answer.rows,
             forms,
-            open_rows: BTreeSet::new(),
+            open_rows,
             serial,
         });
     }
@@ -1161,6 +1202,13 @@ impl BimApp {
                         let mut more_pressed: Option<(String, String)> = None;
                         egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
                             form.draw(ui, &model);
+                            if let Some(source) = &row.preview_large
+                                && let Some(texture) = crate::plugin_panels::large_preview_texture(ui.ctx(), source)
+                            {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(t("Preview")).small().color(pal().muted));
+                                ui.add(egui::Image::new((texture.id(), crate::plugin_panels::LARGE_PREVIEW_BOX)).corner_radius(3.0));
+                            }
                             if let Some(error) = &form.error {
                                 ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
                             }

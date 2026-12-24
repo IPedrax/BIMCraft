@@ -1391,6 +1391,11 @@ while the status stays queryable through `luxcore_render_status`. A finished job
 viewer with **Open Folder** and **Close**; failures show the error in the status bar and, if the progress dialog is
 open, there with a button to Settings > Rendering. Headless/CLI/MCP hosts have no windows and use the commands alone.
 
+In a plugin's modal list dialog (`plugin_dialogs`), an expanded row may also show a **Preview** picture under its form
+(`preview_large`, up to 256×256 px in a 96×64 point box) beside the small 24 point thumbnail in the row's header. A
+redrawn dialog that names `focus_row` keeps that row expanded with its unsaved form values and search text, so a
+material preview button can refresh the swatch without resetting what the user typed.
+
 ## Compressed save
 
 File > Settings > Files has **Compressed save** (a tick in the File menu too), off at first and kept in `settings.json`: on, Save

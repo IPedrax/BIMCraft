@@ -154,6 +154,51 @@ impl PluginForm {
         self.resolve(model)
     }
 
+    /// The values as the user has them now, best effort: unlike [`Self::resolve_values`], an empty or partly typed
+    /// field is skipped instead of failing, so a redrawn dialog can keep unsaved edits.
+    pub(crate) fn carried_values(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        for field in &self.fields {
+            let value = match &field.kind {
+                Kind::Bool => json!(field.on),
+                Kind::Choice(_) => {
+                    let Some(value) = &field.choice else { continue };
+                    value.clone()
+                }
+                Kind::Integer | Kind::Number => {
+                    let text = field.text.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    match text.parse::<i64>() {
+                        Ok(n) => json!(n),
+                        Err(_) => match text.parse::<f64>() {
+                            Ok(n) if n.is_finite() => json!(n),
+                            _ => continue,
+                        },
+                    }
+                }
+                Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => {
+                    let text = field.text.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    json!(text)
+                }
+                Kind::Level | Kind::Library(_) | Kind::View3D | Kind::Text | Kind::Path => {
+                    let text = field.text.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    json!(text)
+                }
+                Kind::Selection | Kind::Unsupported(_) => continue,
+            };
+            out.insert(field.name.clone(), value);
+        }
+        out
+    }
+
     /// The `fields` the form was built from: a list row's answer is compared with them, and a changed schema rebuilds the
     /// form, keeping the values of the fields that remain.
     pub(crate) fn schema(&self) -> &[Value] {

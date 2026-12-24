@@ -90,6 +90,9 @@ pub struct ListRow {
     /// A small picture the row shows before its title: a PNG as a `data:image/png;base64,…` URI (up to 128 KiB), or a
     /// short file name the host shows as text; the host decodes it and falls back to the icon.
     pub preview: Option<String>,
+    /// A larger picture shown in the expanded dialog row: a PNG as `data:image/png;base64,…` up to 128 KiB and
+    /// 256×256 px. Dialog rows alone use it; the small `preview` beside the title is kept as it was.
+    pub preview_large: Option<String>,
     /// The schema of the row's form, each a field with an `id` and a `type`.
     pub fields: Vec<Value>,
     /// What the row offers to call.
@@ -151,6 +154,9 @@ pub struct DialogAnswer {
     /// The text shown when the list is empty or the filter matches nothing; empty means the host's own wording.
     pub empty: String,
     pub rows: Vec<ListRow>,
+    /// The row to keep expanded when a new dialog replaces the open one: its unsaved form values and the search
+    /// text are carried over, so a Preview button can redraw the dialog without resetting what the user typed.
+    pub focus_row: Option<String>,
 }
 
 impl Default for DialogAnswer {
@@ -163,6 +169,7 @@ impl Default for DialogAnswer {
             search: true,
             empty: String::new(),
             rows: Vec::new(),
+            focus_row: None,
         }
     }
 }
@@ -176,7 +183,7 @@ impl DialogAnswer {
             return Err(format!("dialog must be an object, not {v}"));
         };
         for key in object.keys() {
-            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link") {
+            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link" | "focus_row") {
                 return Err(format!("dialog has the field `{key}`, which it hasn't"));
             }
         }
@@ -221,6 +228,12 @@ impl DialogAnswer {
             Some(Value::Object(link)) => Some(link_from(link)?),
             Some(other) => return Err(format!("dialog.link must be an object or null, not {other}")),
         };
+        let focus_row = match object.get("focus_row") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(id)) if (1..=64).contains(&id.chars().count()) => Some(id.clone()),
+            Some(Value::String(_)) => return Err("dialog.focus_row is 1 to 64 characters".to_string()),
+            Some(other) => return Err(format!("dialog.focus_row must be a string or null, not {other}")),
+        };
         let Some(rows) = object.get("rows") else {
             return Err("dialog.rows is required".to_string());
         };
@@ -233,13 +246,14 @@ impl DialogAnswer {
         let mut parsed = Vec::with_capacity(rows.len());
         let mut ids = BTreeSet::new();
         for (i, row) in rows.iter().enumerate() {
-            let row = row_from(row, &format!("dialog.rows[{i}]"))?;
+            let row = row_from(row, &format!("dialog.rows[{i}]"), true)?;
             if !ids.insert(row.id.clone()) {
                 return Err(format!("dialog.rows[{i}] repeats the id `{}`", row.id));
             }
             parsed.push(row);
         }
-        Ok(DialogAnswer { title, message, tone, link, search, empty, rows: parsed })
+        let focus_row = focus_row.filter(|id| ids.contains(id));
+        Ok(DialogAnswer { title, message, tone, link, search, empty, rows: parsed, focus_row })
     }
 }
 
@@ -420,17 +434,19 @@ fn list_from(v: &Value) -> Result<PanelList, String> {
     }
     let mut out = Vec::with_capacity(rows.len());
     for (i, row) in rows.iter().enumerate() {
-        out.push(row_from(row, &format!("panel.list.rows[{i}]"))?);
+        out.push(row_from(row, &format!("panel.list.rows[{i}]"), false)?);
     }
     Ok(PanelList { rows: out })
 }
 
-fn row_from(v: &Value, at: &str) -> Result<ListRow, String> {
+fn row_from(v: &Value, at: &str, allow_large_preview: bool) -> Result<ListRow, String> {
     let Some(row) = v.as_object() else {
         return Err(format!("{at} must be an object, not {v}"));
     };
     for key in row.keys() {
-        if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "preview" | "fields" | "actions") {
+        if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "preview" | "fields" | "actions")
+            && !(allow_large_preview && key == "preview_large")
+        {
             return Err(format!("{at} has the field `{key}`, which a row hasn't"));
         }
     }
@@ -460,6 +476,18 @@ fn row_from(v: &Value, at: &str) -> Result<ListRow, String> {
         }
         Some(other) => return Err(format!("{at}: its `preview` must be a string, not {other}")),
     };
+    let preview_large = if allow_large_preview {
+        match row.get("preview_large") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) if s.len() <= MAX_ROW_PREVIEW => Some(s.clone()),
+            Some(Value::String(_)) => {
+                return Err(format!("{at}: its `preview_large` is longer than {MAX_ROW_PREVIEW} bytes"));
+            }
+            Some(other) => return Err(format!("{at}: its `preview_large` must be a string, not {other}")),
+        }
+    } else {
+        None
+    };
     let fields = match row.get("fields") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(list)) => {
@@ -485,7 +513,7 @@ fn row_from(v: &Value, at: &str) -> Result<ListRow, String> {
         }
         Some(other) => return Err(format!("{at}: its `actions` must be an array, not {other}")),
     };
-    Ok(ListRow { id, title, subtitle, icon, badge, preview, fields, actions })
+    Ok(ListRow { id, title, subtitle, icon, badge, preview, preview_large, fields, actions })
 }
 
 fn action_from(v: &Value, row: &str, index: usize) -> Result<ListAction, String> {
@@ -786,5 +814,34 @@ mod tests {
         let answer =
             DialogAnswer::from_json(&json!({"title": "t", "rows": [], "link": {"url": "https://example.org", "label": label}})).unwrap();
         assert_eq!(answer.link.unwrap().label.unwrap().chars().count(), MAX_LINK_LABEL);
+    }
+
+    #[test]
+    fn dialog_preview_large_and_focus_row_are_checked() {
+        let answer = DialogAnswer::from_json(&json!({
+            "title": "Materials",
+            "focus_row": "brick",
+            "rows": [{"id": "brick", "title": "Brick", "preview": "data:image/png;base64,iVBOR",
+                      "preview_large": "data:image/png;base64,iVBOR"}]
+        }))
+        .unwrap();
+        assert_eq!(answer.focus_row.as_deref(), Some("brick"));
+        assert_eq!(answer.rows[0].preview_large.as_deref(), Some("data:image/png;base64,iVBOR"));
+
+        // A focus row that isn't in the answer is ignored, and a panel list row can't declare `preview_large`.
+        let answer = DialogAnswer::from_json(&json!({"title": "t", "focus_row": "gone", "rows": [{"id": "a", "title": "A"}]})).unwrap();
+        assert_eq!(answer.focus_row, None);
+        let list = PanelAnswer::from_json(&json!({"list": {"rows": [{"id": "a", "title": "A", "preview_large": "x"}]}})).unwrap();
+        assert_eq!(list.list.unwrap().rows[0].preview_large, None);
+
+        let long = "x".repeat(MAX_ROW_PREVIEW + 1);
+        for broken in [
+            json!({"title": "t", "focus_row": 7, "rows": []}),
+            json!({"title": "t", "focus_row": "a".repeat(65), "rows": []}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "A", "preview_large": long}]}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "A", "preview_large": 7}]}),
+        ] {
+            assert!(DialogAnswer::from_json(&broken).is_err(), "{broken} was taken");
+        }
     }
 }

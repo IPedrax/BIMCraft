@@ -1268,7 +1268,7 @@ publish step is needed.
   (default `true`; the search field is shown when there is more than one row); `empty` is optional, at most 400
   characters (the localized "No items" when absent or empty); `rows` is required, 0 to 2000 rows. A row has the same
   shape and limits as a panel `list` row (`id` 1–64 characters, `title`, `subtitle?`, `icon?`, `badge?`, `preview?`,
-  `fields?`, `actions?` up to 4), and its `id` is unique within the dialog. An unknown key, wrong type, over-limit
+  `fields?`, `actions?` up to 4, plus dialog-only `preview_large?`), and its `id` is unique within the dialog. An unknown key, wrong type, over-limit
   value, duplicate `id` or row outside the panel's limits refuses the whole dialog with one line in the plugin log;
   the other keys of the answer are still handled.
 - `tone` is optional and one of `info` (the default and the neutral look), `warning`, `error` or `success`; `null` is
@@ -1289,6 +1289,15 @@ publish step is needed.
   row whose actions were all dropped stays without buttons. `preview` is a PNG as `data:image/png;base64,…` (at most
   128 KiB and 128 by 128 pixels, drawn 24 points square and cached like a panel list row), or a short file name drawn
   as small text beside the icon; a broken picture falls back to the icon.
+- `preview_large` is a dialog row's optional larger picture under its form: a PNG as `data:image/png;base64,…` of at
+  most 128 KiB and 256 by 256 pixels, drawn in a 96×64 point box with a **Preview** caption. It leaves the 24 point
+  `preview` beside the title unchanged. A broken or over-limit URI logs one line in the plugin log and leaves that row
+  without the picture; the rest of the dialog still opens. Panel `list` rows do not accept `preview_large`.
+- `focus_row` is an optional dialog-level row id (1–64 characters) for redrawing an open dialog from the same plugin:
+  that row stays expanded, the search text is kept when the new dialog also has `search: true`, and the row's unsaved
+  field values are carried into the new form's defaults when the new field schema doesn't set a different `default`
+  explicitly. An id that isn't one of the new dialog's rows is ignored; older dialogs without `focus_row` still close
+  all rows on replacement.
 - The window is a modal 680 points wide with its title, message, local search, scrolling rows and Close (× and
   Escape close it). Typing filters the rows by `title`/`subtitle` locally without calling the plugin; Escape first
   clears a non-empty search. A row shows its preview or icon, title, subtitle, badge and first action on the line;

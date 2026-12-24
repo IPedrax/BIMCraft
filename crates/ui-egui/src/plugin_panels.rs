@@ -1496,6 +1496,10 @@ fn draw_widget(
 const MAX_LIST_PREVIEW: usize = 128 << 10;
 /// The largest side, in pixels, of a preview picture a list row decodes.
 const MAX_LIST_PREVIEW_SIDE: u32 = 128;
+/// The largest side, in pixels, of a `preview_large` picture in an expanded dialog row.
+const MAX_LARGE_PREVIEW_SIDE: u32 = 256;
+/// The size, in points, of the large preview box drawn inside an expanded dialog row.
+pub(crate) const LARGE_PREVIEW_BOX: egui::Vec2 = egui::vec2(96.0, 64.0);
 /// The side, in points, of the thumbnail drawn beside a row's title.
 const LIST_PREVIEW_SIZE: f32 = 24.0;
 
@@ -1515,6 +1519,33 @@ impl ListPreviewCache {
 /// The texture of a row's `preview` when it is a small PNG as `data:image/png;base64,…`: decoded once and cached;
 /// none for another string, a damaged picture or one over the side limit.
 pub(crate) fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
+    preview_texture(ctx, source, MAX_LIST_PREVIEW_SIDE, 0)
+}
+
+/// The texture of a dialog row's `preview_large`, up to 256×256 px, with its own cache entry.
+pub(crate) fn large_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
+    preview_texture(ctx, source, MAX_LARGE_PREVIEW_SIDE, 1)
+}
+
+/// Whether a `preview_large` data URI is a PNG within the byte and side limits, so a damaged picture gets one warning
+/// in the plugin log and leaves the row without an image instead of breaking the dialog.
+pub(crate) fn valid_large_preview(source: &str) -> bool {
+    let Some(encoded) = source.strip_prefix("data:image/png;base64,") else { return false };
+    if source.len() > MAX_LIST_PREVIEW {
+        return false;
+    }
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()) else { return false };
+    if bytes.is_empty() || bytes.len() > MAX_LIST_PREVIEW {
+        return false;
+    }
+    let mut decoder = png::Decoder::new(bytes.as_slice());
+    decoder.set_limits(png::Limits { bytes: 2 << 20 });
+    let Ok(reader) = decoder.read_info() else { return false };
+    let info = reader.info();
+    info.width > 0 && info.height > 0 && info.width <= MAX_LARGE_PREVIEW_SIDE && info.height <= MAX_LARGE_PREVIEW_SIDE
+}
+
+fn preview_texture(ctx: &egui::Context, source: &str, max_side: u32, salt: u64) -> Option<egui::TextureHandle> {
     let encoded = source.strip_prefix("data:image/png;base64,")?;
     if source.len() > MAX_LIST_PREVIEW {
         return None;
@@ -1522,17 +1553,18 @@ pub(crate) fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<
     let key = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        source.hash(&mut hasher);
+        (source, salt).hash(&mut hasher);
         hasher.finish()
     };
+    let cache_id = ListPreviewCache::id().with(salt);
     let cached: Option<Option<egui::TextureHandle>> =
-        ctx.data_mut(|data| data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id()).textures.get(&key).cloned());
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<ListPreviewCache>(cache_id).textures.get(&key).cloned());
     if let Some(hit) = cached {
         return hit;
     }
-    let decoded = decode_list_preview(ctx, encoded);
+    let decoded = decode_list_preview(ctx, encoded, max_side);
     ctx.data_mut(|data| {
-        let cache = data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id());
+        let cache = data.get_temp_mut_or_default::<ListPreviewCache>(cache_id);
         if cache.textures.len() >= 512 {
             cache.textures.clear();
         }
@@ -1541,7 +1573,7 @@ pub(crate) fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<
     decoded
 }
 
-fn decode_list_preview(ctx: &egui::Context, encoded: &str) -> Option<egui::TextureHandle> {
+fn decode_list_preview(ctx: &egui::Context, encoded: &str, max_side: u32) -> Option<egui::TextureHandle> {
     let bytes = base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).ok()?;
     if bytes.is_empty() || bytes.len() > MAX_LIST_PREVIEW {
         return None;
@@ -1554,7 +1586,7 @@ fn decode_list_preview(ctx: &egui::Context, encoded: &str) -> Option<egui::Textu
         let info = reader.info();
         (info.width, info.height)
     };
-    if width == 0 || height == 0 || width > MAX_LIST_PREVIEW_SIDE || height > MAX_LIST_PREVIEW_SIDE {
+    if width == 0 || height == 0 || width > max_side || height > max_side {
         return None;
     }
     let mut buf = vec![0u8; reader.output_buffer_size()];
