@@ -8,7 +8,7 @@ which asks the model through `crates/assistant` ([the assistant](assistant.md)).
 ## Systems, and no tables
 
 BIMCraft knows how each system looks (`SYSTEMS`): Uniclass 2015, OmniClass, UniFormat, MasterFormat, NBR 15965, CoClass,
-CCI, NL-SfB and COBie 2.4. It knows their tables, how a code is written, which parameters each table fills, and whose
+CCI, NL-SfB and COBie 2.4, and the office's own [keynotes](#keynotes). It knows their tables, how a code is written, which parameters each table fills, and whose
 value each one is. It **ships no table**, because their publishers own them. The user loads the edition they hold from
 `.csv` or `.xlsx` (`classification_table`). A table of any other system loads as `custom` under a name of the user's.
 
@@ -79,6 +79,59 @@ longer has.
 - It lists the selection category's candidates, a search, or the whole table as a tree. A click gives the selection that
   code.
 - Next Unclassified selects what's left, one type at a time, and a count says how much is classified.
+
+## Keynotes
+
+Keynotes are the office's own notes, a key and its text, and one more system here (`keynote`, `classification/keynotes.rs`):
+the Classification Manager loads them, makes Keynote Number and Keynote Title, and gives a type its key. No keynotes are
+shipped.
+
+- **The file** is a text file of a line each: key, text and the key above it, parted by tabs, with no headings and `#`
+  before a remark, in UTF-8 or UTF-16. A line with a tab makes the file one parted by tabs, as a text may hold commas. A
+  `.csv` or `.xlsx`, with or without headings, reads too.
+- **Loaded again**, the file rewords the title of every type and element that holds one of its keys (`reword`). A key the
+  file no longer has stays with the text it had, and `classification_check` names it.
+- **A tag** labelled Keynote Number or Keynote Title shows its element's.
+- **The legend** is a schedule of the category `keynote`: a row for each keynote in use, sorted and grouped by key, with
+  its text read from the table (empty for a key it doesn't have). Its other fields are Keynote Group (the text of the key
+  above), Tagged (a tag of the element shows its keynote), Category, Type, Level and Count. A filter of Tagged equals yes
+  lists only what the drawings point at. It is worked out, so its cells aren't typed in.
+
+A keynote is a type's (or, with the scope changed, an element's). Materials have none yet.
+
+### A linked file's keynotes
+
+One file (an office's standards, the lead discipline's project) can hold the keynotes, and every project that links it use
+them, edit them and write the edits back. `classification/keynote_links.rs`; the window is Manage > Keynotes
+(`crates/ui-egui/src/keynotes.rs`).
+
+- **Every keynote has a GUID** (`Item::guid`), the same in the file it is from and in each project that uses it. It is what an
+  edit, a sync and a key given again are matched by. A file from before they had one gets GUIDs made of its table's GUID and
+  the key, so each reader makes the same. A keynote has no six-digit id: a table may hold 100,000. Loading a text file again
+  keeps the GUIDs of the keys it still has.
+- **Used**: `keynote_source {link}` copies the link's table in as `Keynote (link's name)` (`Table::link`: the link's path and the
+  table's GUID there) and points Keynote Number at it, so tags, legends, schedules and `classify` read it as any table. One
+  table is in use at a time, as Revit has one keynote file; the others stay in the project to switch back to. Being a copy, it
+  opens where the link's file isn't. It follows the file whenever links are read: at open, `reload` and `reload_from`
+  (`pull`). A link's own copies of another file's keynotes aren't offered: link the file they are from.
+- **Edited**: `keynote_edit`. In a link's table each changed keynote keeps how it stood in the file (`Change::Edited`), a new one
+  is `Added`, and one taken out waits in `Linked::removed`. A pull leaves these alone. Whatever
+  changes a keynote table's rows, `keynote_edit` or another editor, ends with `keynote_links::track(before, after)`: it works the marks
+  out from the GUIDs, so an edit made any other way would never be synced. What holds a key follows it (`rekey`,
+  `reword`), here and in the link's file.
+- **Synced**: `keynote_sync` reads the file as it is now and compares three states of each waiting keynote: before, here and in
+  the file. Changed here only, it is written; changed there only, taken in; changed on both to different things, left on both
+  sides and answered in `conflicts` until `take {id: mine | theirs}`. A key another keynote of the file has, or a group that
+  isn't there yet, waits too, with the reason. The rest goes: one conflict holds up nothing else.
+- **Several at once**: a sync holds a lock beside the file (`.<name>.keynotes-lock`, let go when it is done, and taken for
+  abandoned after two minutes), writes whole and at once, and starts again if the file was saved since it was read.
+- **The file open in someone's window**: `save` over a file written since it was opened takes the keynotes synced into it
+  meanwhile (`take_in`), three-way too; of one changed in both the one saving keeps theirs, and the reply names it
+  (`keynotes_kept`). Only keynotes are merged so: of two full saves of one project the last still stands.
+- **Refused**: a file this version left something out of (writing would lose it), a read-only one, a session that may only read,
+  a Co-Work guest (the host syncs) and a central folder's links. Undo in the project doesn't undo the file: the keynotes wait
+  again, and the next sync finds them there already.
+- The file is written as `save` writes it, so one of an older format becomes one of this version's.
 
 ## The AI step
 
