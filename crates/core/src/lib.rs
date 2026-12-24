@@ -10,6 +10,8 @@ pub mod alignment;
 pub mod annotation_crop;
 #[cfg(test)]
 mod annotation_crop_tests;
+#[cfg(test)]
+mod area_speed_tests;
 pub mod areas;
 pub mod array;
 #[cfg(test)]

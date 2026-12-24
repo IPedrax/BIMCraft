@@ -753,6 +753,9 @@ pub struct Derived {
     model_box: Mutex<Option<KeptBox>>,
     /// Each level's rooms' plan, with the token and version of the elements it is of.
     plans: Mutex<Option<KeptPlans>>,
+    /// The outlines of what each level's cut walls enclose ([`crate::areas`]), with what they were made of: a move of a wall that
+    /// area lines are on asks them several times over.
+    outlines: Mutex<Option<KeptOutlines>>,
     /// Each schedule's table, with the token and version of the elements it is of.
     tables: Mutex<Option<KeptTables>>,
     /// Each dimension's direction and where its references stand along it ([`crate::model::Model::stations`]), with what they
@@ -935,6 +938,9 @@ type KeptPorts = (
 );
 type Families = BTreeMap<String, crate::family::Family>;
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
+type KeptOutlines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(Guid, u64), Outlines>);
+/// A level's outlines, each in stretches along its walls.
+pub(crate) type Outlines = Arc<Vec<Vec<crate::areas::Run>>>;
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
 pub(crate) type Anchors = Arc<(crate::geom::P2, Vec<f64>)>;
@@ -1177,6 +1183,65 @@ impl Derived {
             }
         }
         made
+    }
+
+    /// What `make` finds of the outlines of the walls `level`'s plan cuts at the height given with it (as bits), kept until the elements or the types change.
+    pub(crate) fn outlines(
+        &self,
+        elements: &Elements,
+        types: &crate::shared::Shared<crate::model::Types>,
+        level: (Guid, u64),
+        make: impl FnOnce() -> Vec<Vec<crate::areas::Run>>,
+    ) -> Outlines {
+        let state = elements.state();
+        if let Ok(now) = self.outlines.lock()
+            && let Some((t, v, of, kept)) = now.as_ref()
+            && (*t, *v) == state
+            && of.is_of(types)
+            && let Some(found) = kept.get(&level)
+        {
+            return Arc::clone(found);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.outlines.lock() {
+            match now.as_mut() {
+                Some((t, v, of, kept)) if (*t, *v) == state && of.is_of(types) => {
+                    kept.insert(level, Arc::clone(&made));
+                }
+                _ => *now = Some((state.0, state.1, types.identity(), HashMap::from([(level, Arc::clone(&made))]))),
+            }
+        }
+        made
+    }
+
+    /// Takes what is kept of the walls (their index, heights and outlines, and the roofs over them) from the elements' state `was` to
+    /// `now`, where all that changed between the two is area lines and areas, which none of it is made of.
+    pub(crate) fn walls_stand(&self, was: (u64, u64), now: (u64, u64)) {
+        fn to(t: &mut u64, v: &mut u64, was: (u64, u64), now: (u64, u64)) {
+            if (*t, *v) == was {
+                (*t, *v) = now;
+            }
+        }
+        if let Ok(mut kept) = self.index.lock()
+            && let Some((t, v, ..)) = kept.as_mut()
+        {
+            to(t, v, was, now);
+        }
+        if let Ok(mut kept) = self.outlines.lock()
+            && let Some((t, v, ..)) = kept.as_mut()
+        {
+            to(t, v, was, now);
+        }
+        if let Ok(mut kept) = self.wall_heights.lock()
+            && let Some((t, v, ..)) = kept.as_mut()
+        {
+            to(t, v, was, now);
+        }
+        if let Ok(mut kept) = self.roof_bounds.lock()
+            && let Some((t, v, ..)) = kept.as_mut()
+        {
+            to(t, v, was, now);
+        }
     }
 
     /// The box round every solid of `m`, made by `make` and kept until what it is made of changes.
@@ -1595,6 +1660,9 @@ impl Derived {
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
         }
+        if let Ok(mut outlines) = self.outlines.lock() {
+            *outlines = None;
+        }
         if let Ok(mut tables) = self.tables.lock() {
             *tables = None;
         }
@@ -1842,6 +1910,7 @@ impl Clone for Derived {
             parent_ports: Mutex::new(self.ports.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
             plans: Mutex::new(None),
+            outlines: Mutex::new(None),
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             wall_volumes: Mutex::new(None),

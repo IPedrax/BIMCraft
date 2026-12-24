@@ -193,6 +193,9 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     if !walls_went && (s.model.lookup().rare("area").next().is_none() || !areas::lines_changed(&s.model, before)) {
         return v;
     }
+    let walls = s.model.elements.state();
+    #[cfg(test)]
+    let stood = s.model.elements.clone();
     // First, so that no side of a porch that went with its house is run on to meet it.
     let drawn = if walls_went { areas::carried_drawn(&s.model, before) } else { Vec::new() };
     let mut lines: Vec<Value> = Vec::new();
@@ -206,13 +209,16 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         }
     }
     for again in all {
-        let was = std::sync::Arc::clone(&s.model);
+        // A copy to go back to, not a second hold on the model: that would have the first line laid copy the model away from the
+        // one the command was given, and what the command changed would be lost to the check, which then goes through everything.
+        // Going back to it is that slow way, and rare: only lines that can't be laid do.
+        let was = Model::clone(&s.model);
         for (made, exterior) in [(again.outline, true), (again.carried, false)] {
             if made.is_empty() {
                 continue;
             }
             let Ok(told) = lay(s, again.level, &again.set, made, exterior, Vec::new(), &again.spans) else {
-                s.model = std::sync::Arc::clone(&was);
+                s.model = std::sync::Arc::new(was);
                 break;
             };
             let Some(o) = v.as_object_mut() else { continue };
@@ -249,6 +255,14 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         add(o, "areas_lost", &lost);
         add(o, "warnings", said.get(..10).unwrap_or(&said));
     }
+    // Nothing but area lines and areas went: what is kept of the walls is still so, for the check and the next command.
+    #[cfg(test)]
+    for id in stood.keys().chain(s.model.elements.keys()) {
+        let (a, b) = (stood.get(*id), s.model.elements.get(*id));
+        let ours = |e: Option<&Element>| e.is_none_or(|e| matches!(e, Element::AreaLine(_) | Element::Area(_)));
+        assert!(a == b || ours(a) && ours(b), "element {id} changed while area lines followed their walls");
+    }
+    s.model.derived.walls_stand(walls, s.model.elements.state());
     v
 }
 
