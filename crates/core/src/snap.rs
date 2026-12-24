@@ -520,7 +520,7 @@ impl<'a> Scene<'a> {
                 }
                 for (mark, ..) in m.component_marks(c) {
                     match mark {
-                        crate::family::Mark::Line(pts) => {
+                        crate::family::Mark::Line { pts, .. } => {
                             for w in pts.windows(2) {
                                 s.segment(w[0], w[1], Some(id));
                             }

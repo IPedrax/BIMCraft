@@ -843,7 +843,7 @@ fn each_irrigation_kind_draws_its_own_symbol() {
     let across = |n: f64| {
         let marks = super::symbol::of_component(&s.model, &c, n).unwrap();
         let points = marks.iter().filter(|(_, sub, _)| sub.is_none()).flat_map(|(m, ..)| match m {
-            crate::family::Mark::Line(p) => p.clone(),
+            crate::family::Mark::Line { pts: p, .. } => p.clone(),
             _ => Vec::new(),
         });
         points.map(|p| p.0).fold(0.0, f64::max) * 2.0
@@ -1965,7 +1965,7 @@ fn a_through_valves_symbol_has_a_stub_each_side_and_says_which_way_it_goes() {
         let marks = super::symbol::marks(kind, 400.0, 0.0, std::f64::consts::TAU);
         let xs = marks.iter().flat_map(|m| m.points()).map(|p| p.0);
         assert!(xs.clone().fold(0.0, f64::min) < -201.0 && xs.fold(0.0, f64::max) > 201.0, "{kind}");
-        let arrow = |m: &Mark| matches!(m, Mark::Line(p) if p.len() == 4 && p.iter().all(|p| p.0 > 200.0));
+        let arrow = |m: &Mark| matches!(m, Mark::Line { pts: p, .. } if p.len() == 4 && p.iter().all(|p| p.0 > 200.0));
         assert_eq!(marks.iter().filter(|m| arrow(m)).count(), 1, "{kind}: an arrowhead at its outlet alone");
     }
 }

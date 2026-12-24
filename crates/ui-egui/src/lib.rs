@@ -8547,13 +8547,13 @@ impl BimApp {
                         ui.label(t("Every view is on a sheet."));
                     }
                     for (view, label) in views {
-                        if ui.button(label).clicked() {
+                        if ui.button(&label).clicked() {
                             let mut p = json!({"sheet": sheet, "view": view});
                             // The 3D view as it's turned on screen.
                             if let (Some("{3D}"), Some(c)) = (p["view"].as_str(), self.orbit.camera) {
                                 (p["azimuth"], p["elevation"]) = (json!(c.azimuth), json!(c.elevation));
                             }
-                            self.run("place", p);
+                            self.place_view(sheet, &label, p);
                         }
                     }
                 });

@@ -1202,12 +1202,7 @@ impl Format {
     fn render(&self, quantity: bimcraft_core::units::Quantity, number: String, zero: &str, unit: &str) -> String {
         let o = self.options(quantity);
         let number = o.without_trailing_zeros(number);
-        let number = if o.suppress_zero_feet {
-            let short = number.strip_prefix("0'-").or_else(|| number.strip_prefix("-0'-")).map(str::to_string);
-            short.unwrap_or(number)
-        } else {
-            number
-        };
+        let number = o.without_zero_feet(number);
         let number = self.display.decimal_style.apply(number, o.digit_grouping);
         let zero = self.display.decimal_style.apply(o.without_trailing_zeros(zero.to_string()), o.digit_grouping);
         let show = self.shows_units(quantity);

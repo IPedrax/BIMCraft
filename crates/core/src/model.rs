@@ -14206,6 +14206,12 @@ impl Model {
         self.dimension_types.get(&d.type_name).cloned().unwrap_or_default()
     }
 
+    /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the
+    /// project's Length format suppresses them.
+    pub fn dimension_length(&self, t: &crate::dims::DimensionType, mm: f64) -> String {
+        self.display.options(crate::units::Quantity::Length).without_zero_feet(t.length(self.units, self.decimals, mm))
+    }
+
     /// What a dimension's numbers read, as its type and its own text say: each segment's length (a baseline string's
     /// from its first reference; an ordinate's, each witness line's, the first 0), an angle in degrees, a radius or a
     /// diameter after its type's symbol, an arc's length. Its prefix and suffix round each; its replacement stands for
@@ -14213,7 +14219,7 @@ impl Model {
     pub fn dimension_labels(&self, d: &Dimension) -> Vec<String> {
         let t = self.dimension_type(d);
         let values = self.dimension_values(d);
-        let length = |x: f64| t.length(self.units, self.decimals, x);
+        let length = |x: f64| self.dimension_length(&t, x);
         let shown: Vec<String> = match d.kind {
             DimKind::Aligned | DimKind::Linear => {
                 let sums = values.iter().scan(0.0, |sum, v| {

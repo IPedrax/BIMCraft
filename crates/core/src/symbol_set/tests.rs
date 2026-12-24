@@ -421,7 +421,7 @@ fn a_family_without_the_offset_draws_its_symbol_where_it_did() {
     let id = run(&mut s, "component", json!({"family": "Tick", "at": [1000, 1000], "angle": 90}))["id"].as_u64().unwrap();
     let Some(crate::model::Element::Component(c)) = s.model.elements.get(id).cloned() else { panic!() };
     let marks: Vec<_> = s.model.component_marks(&c).into_iter().map(|(m, ..)| m).collect();
-    assert_eq!(marks, [crate::family::Mark::Line(vec![P2(1000.0, 1000.0), P2(1000.0, 1100.0)])]);
+    assert_eq!(marks, [crate::family::Mark::Line { pts: vec![P2(1000.0, 1000.0), P2(1000.0, 1100.0)], style: None }]);
     // A value by the name means nothing to a family that has no such parameter: it is refused, as any other unknown one.
     assert!(s.execute("modify", &json!({"id": id, "params": {"Symbol Offset X": 500}})).is_err());
 }
@@ -445,7 +445,7 @@ fn an_unusable_symbol_offset_is_refused_and_never_breaks_the_plan() {
     let Some(crate::model::Element::Component(mut c)) = s.model.elements.get(id).cloned() else { panic!() };
     let plain = s.model.component_marks(&c);
     let Some(on) = plain.iter().find_map(|(m, ..)| match m {
-        crate::family::Mark::Line(pts) => pts.first().copied(),
+        crate::family::Mark::Line { pts, .. } => pts.first().copied(),
         _ => None,
     }) else {
         panic!("{plain:?}")

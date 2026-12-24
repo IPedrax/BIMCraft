@@ -40804,6 +40804,10 @@ msgstr ""
 msgid "Finish: stop editing the railing's hosts"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:353
+msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

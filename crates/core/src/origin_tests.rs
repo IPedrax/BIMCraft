@@ -122,7 +122,7 @@ fn placed(m: &Model, id: Id) -> Value {
         .component_marks(c)
         .iter()
         .map(|(k, ..)| match k {
-            crate::family::Mark::Line(points) => points.iter().map(|q| [rounded(q.0), rounded(q.1)]).collect(),
+            crate::family::Mark::Line { pts: points, .. } => points.iter().map(|q| [rounded(q.0), rounded(q.1)]).collect(),
             other => panic!("a line: {other:?}"),
         })
         .collect();

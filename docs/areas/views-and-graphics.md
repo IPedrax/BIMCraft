@@ -193,6 +193,14 @@ free place and its paper test account for the turn and the title. A section's or
 `Prim::Image.angle` and painters turn it at paint time, without resampling; `sheet::corners` gives the four corners in
 paper mm to a front end's preview.
 
+A section's picture on a sheet has five pixels to the millimetre, and one picture has at most `view3d::MAX_SIDE` pixels
+a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and joins them, each drawn a few pixels past its
+seam so that an edge on the seam is whole; `MAX_PARTED`, the most
+pixels so joined, is more than the largest custom sheet has.
+
+A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
+its frame is measured from there, not from the start of the view it is a detail of.
+
 The sizes come from public standards. The A and B series are ISO 216's: A0 841 × 1189 to A4 210 × 297 mm, and B1 707 × 1000, B2
 500 × 707, B3 353 × 500 and B4 250 × 353 mm. ANSI A to E are ANSI/ASME Y14.1's (Decimal Inch Drawing Sheet Size and Format): 8.5 × 11,
 11 × 17, 17 × 22, 22 × 34 and 34 × 44 in. Y14.1's own sizes are lettered flat sizes A to F and roll sizes G to K, and the ARCH series
@@ -1063,6 +1071,14 @@ below by name); plans picked together and a template's are Associated Level, Lev
 each plan measuring from its own level. A plan following a template that controls its range shows it greyed, the template named.
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
+
+A floor plan that looks down on a roof hides what stands under it (`render/under_roofs.rs`): the lines of walls, columns, runs,
+stairs, ramps, railings, floors, components and lower roofs are left out where a roof the view shows is over them, and stay where they rise through it, as a
+chimney does, stand clear of its eaves or are under one of its openings. Heights are compared along each line, so a roof plan needs no
+view range set to the storey under its roof. A roof joined into another (`Roof::join`) hides the other's eave, which goes on under
+it, and isn't hidden by it. A roof the view hides hides nothing, nor does one the cut plane passes through; the ground
+is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
+a plan drawn again after an edit hides the same.
 
 ## Selecting overlapping project elements
 

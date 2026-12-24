@@ -2130,6 +2130,9 @@ the element, its category or its subcategory (Visibility/Graphics or a filter) s
 all; a patterned fill's lines, as a filled region's patterns, take only halftone. So a luminaire draws its quadrants yellow
 under a black outline, and a filter that colours sockets red still does.
 
+A symbol's `line` and `arc` may name one of the project's line styles (`style`, as `Hidden Lines`): a plan draws them in its
+pattern, pen and colour, the symbol's own `color` over the style's. A style the project lacks, or none, is the category's line.
+
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
 `Opening` for a door or a window, or one the family defines; `Family::check` refuses a name neither has, saying which there are);
 a view hides and restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter

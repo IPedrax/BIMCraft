@@ -53,6 +53,7 @@ mod regions;
 mod section_again;
 mod spots;
 mod surfaces;
+mod under_roofs;
 
 pub use again::PlanKept;
 pub use spots::leader_end;
@@ -3831,9 +3832,42 @@ pub fn section_picture_of_cancellable(
     (!cancelled()).then_some(image)
 }
 
-/// [`section_picture`], of `w`'s solids and points.
+/// The most pixels a picture made in parts has: more than the whole of the largest custom paper, 6,096 px square.
+const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
+/// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
+const SEAM: u32 = 8;
+
+/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
+/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
 pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    section_picture_of_in(m, w, id, view, view, tints)
+    let size = (view.width, view.height);
+    let one = size.0.max(size.1) <= view3d::MAX_SIDE;
+    if one || u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
+        return section_picture_of_in(m, w, id, view, view, tints);
+    }
+    let mut whole = Image::blank(size.0, size.1);
+    let step = view3d::MAX_SIDE - 2 * SEAM;
+    // Each part's own pixels, and those drawn: a seam's worth more on every side that has a neighbour.
+    let spans = |side: u32| {
+        (0..side).step_by(step as usize).map(move |from| {
+            let to = (from + step).min(side);
+            (from, to, from.saturating_sub(SEAM), (to + SEAM).min(side))
+        })
+    };
+    for (top, bottom, y0, y1) in spans(size.1) {
+        for (left, right, x0, x1) in spans(size.0) {
+            let part = View {
+                cx: view.cx + (f64::from(x0 + x1) - f64::from(size.0)) / 2.0 / view.scale,
+                cy: view.cy - (f64::from(y0 + y1) - f64::from(size.1)) / 2.0 / view.scale,
+                width: x1 - x0,
+                height: y1 - y0,
+                ..view
+            };
+            let picture = section_picture_of_in(m, w, id, view, part, tints)?;
+            whole.put(&picture, (left - x0, top - y0), (left, top), (right - left, bottom - top));
+        }
+    }
+    Some(whole)
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
@@ -7467,13 +7501,8 @@ fn plan_raw_capturing<'m>(
             // the view range's top. Under the cut plane, another level's roof is seen from above, as a roof is on its own
             // level's plan: in projection down to the bottom, past it in the underlay.
             Element::Roof(r) => {
-                let (eave, ridge) = m
-                    .roof_faces(r)
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
-                if matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay)) {
+                let (eave, ridge) = eave_and_ridge(m, r);
+                if roof_from_above(&range, (eave, ridge)) {
                     if range.under(ridge) {
                         underlay.insert(id);
                     }
@@ -7523,6 +7552,10 @@ fn plan_raw_capturing<'m>(
             .map(|(id, _)| *id)
             .collect();
         pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
+    }
+    // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    if !up {
+        under_roofs::Roofs::new(m, &elements, |id, r| shown(id) && roof_from_above(&range, eave_and_ridge(m, r))).hide(&mut d);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -7804,9 +7837,10 @@ fn toposolid_zone(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
 }
 
 /// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its fills first, under the
-/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines and lettering in the category's pen,
-/// its dots solid. A view's override of the element or its subcategory that sets a colour recolours them all
-/// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
+/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines in their line styles (none, the
+/// category's pen), its lettering in the category's pen, its dots solid. A view's override of the element or its subcategory
+/// that sets a colour recolours them all ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone
+/// fades them.
 fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
     let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
@@ -7821,7 +7855,15 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
         let (ink, pen) = (ink(color), if color.is_some() { BY_CATEGORY_OWN_COLOUR } else { BY_CATEGORY });
         match mark {
             Mark::Fill { .. } => {}
-            Mark::Line(pts) => d.line(pts, pen, ink, false),
+            // In its symbol's line style, under the symbol's own colour; with none, or one the project doesn't have, the category's.
+            Mark::Line { pts, style } => match style.as_deref().and_then(|n| m.line_styles.get(n)) {
+                Some(st) => {
+                    let mut st = st.clone();
+                    st.color = color.unwrap_or(st.color);
+                    d.styled(m, &st, pts.iter().map(|p| d.view.px(*p)).collect(), false);
+                }
+                None => d.line(pts, pen, ink, false),
+            },
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
                     d.line(&line, pen, ink, false);
@@ -7874,7 +7916,7 @@ fn plant_marks(
         }
         d.sub(sub);
         match (&mark, st) {
-            (crate::family::Mark::Line(pts), Some(st)) => {
+            (crate::family::Mark::Line { pts, .. }, Some(st)) => {
                 let px: Vec<(f32, f32)> = pts.iter().map(|p| d.view.px(*p)).collect();
                 d.styled(m, st, px, false);
             }
@@ -8230,7 +8272,7 @@ fn nested_picks(d: &mut Drawing, m: &Model, (host, c): (Id, &crate::model::Compo
                 .marks
                 .iter()
                 .filter_map(|k| match k {
-                    crate::family::Mark::Line(pts) => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
+                    crate::family::Mark::Line { pts, .. } => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
                     _ => None,
                 })
                 .collect(),
@@ -11010,6 +11052,20 @@ fn note_head(d: &mut Drawing, t: &crate::text::TextType, from: (f32, f32), to: (
         let mm = spots::paper_mm(d);
         spots::arrowhead(d, (t.leader_arrowhead, Pen::PROJECTION), b, (b - a).unit(), t.arrowhead_size * mm, INK);
     }
+}
+
+/// The lowest and the highest a roof's underside reaches: its eaves' height and its ridge's.
+fn eave_and_ridge(m: &Model, r: &Roof) -> (f64, f64) {
+    m.roof_faces(r)
+        .into_iter()
+        .flatten()
+        .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+}
+
+/// Whether a plan of `range` draws a roof reaching from `eave` to `ridge` as seen from above: it is under the cut plane.
+fn roof_from_above(range: &PlanRange, (eave, ridge): (f64, f64)) -> bool {
+    matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay))
 }
 
 /// A roof in the plan of its level: its outline, and where its slopes meet, its ridges, hips and

@@ -99,14 +99,14 @@ fn bow_tie(r: f64) -> Vec<P2> {
 /// An arrowhead `long` long and `wide` each side of its middle, its tip at `tip`, pointing `way` (a unit).
 fn arrow(tip: P2, way: P2, long: f64, wide: f64) -> Mark {
     let (back, side) = (tip - way * long, P2(-way.1, way.0) * wide);
-    Mark::Line(closed(vec![tip, back + side, back - side]))
+    Mark::Line { pts: closed(vec![tip, back + side, back - side]), style: None }
 }
 
 /// The stub each side of a valve `r` from its middle to its edge, an arrowhead on its outlet's.
 fn stubs(r: f64) -> [Mark; 3] {
     [
-        Mark::Line(vec![P2(-r * STUB, 0.0), P2(-r, 0.0)]),
-        Mark::Line(vec![P2(r, 0.0), P2(r * (STUB - 0.4), 0.0)]),
+        Mark::Line { pts: vec![P2(-r * STUB, 0.0), P2(-r, 0.0)], style: None },
+        Mark::Line { pts: vec![P2(r, 0.0), P2(r * (STUB - 0.4), 0.0)], style: None },
         arrow(P2(r * STUB, 0.0), P2(1.0, 0.0), r * 0.4, r * 0.22),
     ]
 }
@@ -119,54 +119,59 @@ pub fn marks(kind: &str, size: f64, way: f64, arc: f64) -> Vec<Mark> {
     let full = arc >= TAU - 1e-9;
     let mut shapes: Vec<Mark> = match kind {
         // The quarter, the half or the whole circle it waters, and the way it faces.
-        "spray" if full => vec![Mark::Line(ring(r)), Mark::Dot { centre: P2(0.0, 0.0), radius: r * 0.2 }],
+        "spray" if full => vec![Mark::Line { pts: ring(r), style: None }, Mark::Dot { centre: P2(0.0, 0.0), radius: r * 0.2 }],
         "spray" => {
             let mut pie = vec![P2(0.0, 0.0)];
             pie.extend((0..=16).map(|k| polar(r, arc * (f64::from(k) / 16.0 - 0.5))));
-            vec![Mark::Line(closed(pie)), Mark::Dot { centre: P2(0.0, 0.0), radius: r * 0.2 }]
+            vec![Mark::Line { pts: closed(pie), style: None }, Mark::Dot { centre: P2(0.0, 0.0), radius: r * 0.2 }]
         }
         // A circle with a solid arrowhead turning in it.
         "rotor" => {
             let tip = [0.0, 2.4, -2.4].map(|a: f64| polar(r * 0.95, a)).to_vec();
-            vec![Mark::Line(ring(r)), filled(tip)]
+            vec![Mark::Line { pts: ring(r), style: None }, filled(tip)]
         }
         // A circle crossed.
         "impact" => {
             let q = [TAU / 8.0, TAU * 3.0 / 8.0];
-            let mut out = vec![Mark::Line(ring(r))];
-            out.extend(q.map(|a| Mark::Line(vec![polar(r, a), polar(-r, a)])));
+            let mut out = vec![Mark::Line { pts: ring(r), style: None }];
+            out.extend(q.map(|a| Mark::Line { pts: vec![polar(r, a), polar(-r, a)], style: None }));
             out
         }
         // A small square with a dot.
         "bubbler" => {
             let h = r * 0.7;
-            vec![Mark::Line(closed(vec![P2(-h, -h), P2(h, -h), P2(h, h), P2(-h, h)])), Mark::Dot { centre: P2(0.0, 0.0), radius: h * 0.35 }]
+            vec![
+                Mark::Line { pts: closed(vec![P2(-h, -h), P2(h, -h), P2(h, h), P2(-h, h)]), style: None },
+                Mark::Dot { centre: P2(0.0, 0.0), radius: h * 0.35 },
+            ]
         }
         "drip_emitter" => vec![Mark::Dot { centre: P2(0.0, 0.0), radius: r * 0.4 }],
         // A valve's bow tie in a circle; a master's in a square, one half of it solid.
-        "zone_valve" => vec![Mark::Line(ring(r)), Mark::Line(bow_tie(r * 0.75))],
+        "zone_valve" => vec![Mark::Line { pts: ring(r), style: None }, Mark::Line { pts: bow_tie(r * 0.75), style: None }],
         "master_valve" => vec![
-            Mark::Line(closed(vec![P2(-r, -r), P2(r, -r), P2(r, r), P2(-r, r)])),
-            Mark::Line(bow_tie(r * 0.8)),
+            Mark::Line { pts: closed(vec![P2(-r, -r), P2(r, -r), P2(r, r), P2(-r, r)]), style: None },
+            Mark::Line { pts: bow_tie(r * 0.8), style: None },
             filled(vec![P2(0.0, 0.0), P2(r * 0.8, -r * 0.48), P2(r * 0.8, r * 0.48)]),
         ],
         // A box with its lid's two diagonals.
         "valve_box" => {
             let h = r * 0.7;
             vec![
-                Mark::Line(closed(vec![P2(-r, -h), P2(r, -h), P2(r, h), P2(-r, h)])),
-                Mark::Line(vec![P2(-r, -h), P2(r, h)]),
-                Mark::Line(vec![P2(-r, h), P2(r, -h)]),
+                Mark::Line { pts: closed(vec![P2(-r, -h), P2(r, -h), P2(r, h), P2(-r, h)]), style: None },
+                Mark::Line { pts: vec![P2(-r, -h), P2(r, h)], style: None },
+                Mark::Line { pts: vec![P2(-r, h), P2(r, -h)], style: None },
             ]
         }
         // A triangle standing on its pipe.
-        "quick_coupler" => vec![Mark::Line(closed([TAU / 4.0, TAU * 7.0 / 12.0, TAU * 11.0 / 12.0].map(|a| polar(r, a)).to_vec()))],
+        "quick_coupler" => {
+            vec![Mark::Line { pts: closed([TAU / 4.0, TAU * 7.0 / 12.0, TAU * 11.0 / 12.0].map(|a| polar(r, a)).to_vec()), style: None }]
+        }
         // A long box with an arrow the way the water goes.
         "backflow" => {
             let h = r * 0.5;
             vec![
-                Mark::Line(closed(vec![P2(-r, -h), P2(r, -h), P2(r, h), P2(-r, h)])),
-                Mark::Line(vec![P2(-r * 0.6, 0.0), P2(r * 0.6, 0.0)]),
+                Mark::Line { pts: closed(vec![P2(-r, -h), P2(r, -h), P2(r, h), P2(-r, h)]), style: None },
+                Mark::Line { pts: vec![P2(-r * 0.6, 0.0), P2(r * 0.6, 0.0)], style: None },
                 filled(vec![P2(r * 0.6, 0.0), P2(r * 0.1, h * 0.6), P2(r * 0.1, -h * 0.6)]),
             ]
         }
@@ -230,8 +235,8 @@ impl Sign {
         let (l, v) = (self.half, self.v);
         let ring = vec![P2(-l, -self.down), P2(l, -self.down), P2(l, self.up), P2(-l, self.up)];
         let crate::render::Rgb(r, g, b) = crate::render::PAPER;
-        let mut out = vec![(filled(ring.clone()), None, Some([r, g, b])), (Mark::Line(closed(ring)), None, None)];
-        out.push((Mark::Line(vec![P2(-l - v * 0.35, 0.0), P2(self.x(self.b.count), 0.0)]), None, None));
+        let mut out = vec![(filled(ring.clone()), None, Some([r, g, b])), (Mark::Line { pts: closed(ring), style: None }, None, None)];
+        out.push((Mark::Line { pts: vec![P2(-l - v * 0.35, 0.0), P2(self.x(self.b.count), 0.0)], style: None }, None, None));
         if self.larger() {
             // Past the end across from the inlet, clear of the outlets; the lettering itself stays level.
             let w = self.b.along;
@@ -253,11 +258,11 @@ impl Sign {
         let at = |dx: f64, y: f64| P2(x + dx * v, side * y * v);
         let (low, high, wide) = (0.5, 1.0, 0.15);
         vec![
-            Mark::Line(vec![at(0.0, 0.0), at(0.0, low)]),
+            Mark::Line { pts: vec![at(0.0, 0.0), at(0.0, low)], style: None },
             Mark::Label { at: at(0.26, 0.26), height: v * 0.3, text: number.to_string(), align: Align::Center },
-            Mark::Line(closed(vec![at(-wide, low), at(wide, high), at(-wide, high), at(wide, low)])),
+            Mark::Line { pts: closed(vec![at(-wide, low), at(wide, high), at(-wide, high), at(wide, low)]), style: None },
             arrow(at(0.0, TOP), P2(0.0, side), v * 0.22, v * 0.11),
-            Mark::Line(vec![at(0.0, TOP), self.outlet(number)]),
+            Mark::Line { pts: vec![at(0.0, TOP), self.outlet(number)], style: None },
         ]
     }
 }
@@ -340,8 +345,10 @@ pub fn of_component(m: &Model, c: &Component, n: f64) -> Option<Vec<Tagged>> {
         _ => (sizes.valve_mm * n, c.angle.to_radians(), TAU),
     };
     if let Some(s) = sector.map(|s| Sector { at, ..s }) {
-        out.extend(s.hatch(sizes.hatch_mm * n, MAX_HATCH).into_iter().map(|l| (Mark::Line(l.to_vec()), Some(COVERAGE), None)));
-        out.push((Mark::Line(s.outline()), Some(THROW), None));
+        out.extend(
+            s.hatch(sizes.hatch_mm * n, MAX_HATCH).into_iter().map(|l| (Mark::Line { pts: l.to_vec(), style: None }, Some(COVERAGE), None)),
+        );
+        out.push((Mark::Line { pts: s.outline(), style: None }, Some(THROW), None));
     }
     out.extend(marks(kind, size, way, arc).into_iter().map(|k| (k.map(|p| p + at), None, None)));
     Some(out)

@@ -58,7 +58,7 @@ fn on_swing(s: &Session, id: Id, key: &str) -> P2 {
         .iter()
         .filter(|(_, sub, _)| *sub == Some(key))
         .filter_map(|(m, ..)| match m {
-            crate::family::Mark::Line(pts) => Some(pts.clone()),
+            crate::family::Mark::Line { pts, .. } => Some(pts.clone()),
             _ => None,
         })
         .max_by_key(|pts| pts.len())
