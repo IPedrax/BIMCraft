@@ -138,7 +138,9 @@ mod tests {
             assert_eq!(stands(&s, id), says, "{what}");
         }
         // Every built category has both fields.
-        for cat in schedule::categories().into_iter().filter(|c| !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar"))
+        for cat in schedule::categories()
+            .into_iter()
+            .filter(|c| !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar" | "keynote"))
         {
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();
             for f in ["Level", "Elevation from Level"] {
