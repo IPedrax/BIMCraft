@@ -508,6 +508,7 @@ pub fn pick(c: &Curve, at: P2, by: f64) -> Option<Curve> {
 pub fn element_curve(m: &Model, id: Id) -> Option<Curve> {
     match m.elements.get(id)? {
         Element::DetailLine(l) => Some(l.curve.clone()),
+        Element::AreaLine(l) => Some(l.curve.clone()),
         Element::Wall(w) => Some(Curve::arc(w.start, w.end, w.arc)),
         Element::Grid(g) => Some(Curve::line(g.start, g.end)),
         crate::model::run_arm!(r) => Some(Curve::line(r.start, r.end)),

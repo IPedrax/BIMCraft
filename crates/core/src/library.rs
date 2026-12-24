@@ -75,6 +75,10 @@ pub enum Kind {
     DistributionSystem,
     /// A wire type, with the ampacity of each section.
     WireType,
+    /// An area set: one way to measure the building.
+    AreaSet,
+    /// An area type: the set, colour and total group of its areas.
+    AreaType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
     /// A technical standard of the project's own.
@@ -133,6 +137,8 @@ impl Kind {
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
+            Kind::AreaSet => "area set".into(),
+            Kind::AreaType => "area type".into(),
             Kind::TitleBlock => "title block".into(),
             Kind::Standard => "technical standard".into(),
             Kind::Dictionary => "parameter dictionary".into(),
@@ -182,6 +188,8 @@ impl Kind {
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
+            "area-set" => Kind::AreaSet,
+            "area-type" => Kind::AreaType,
             "title-block" => Kind::TitleBlock,
             "standard" => Kind::Standard,
             "location" => Kind::Location,
@@ -231,6 +239,8 @@ impl fmt::Display for Kind {
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
+            Kind::AreaSet => f.write_str("area-set"),
+            Kind::AreaType => f.write_str("area-type"),
             Kind::TitleBlock => f.write_str("title-block"),
             Kind::Standard => f.write_str("standard"),
             Kind::Dictionary => f.write_str("dictionary"),
@@ -981,6 +991,8 @@ impl Model {
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
+        add(Kind::AreaSet, &mut self.area_sets.keys());
+        add(Kind::AreaType, &mut self.area_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
         add(Kind::Standard, &mut self.standards.keys());
         add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
@@ -1683,6 +1695,14 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
     }
     let mut fields: Vec<&mut String> = sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
     rules_refs(&mut fields, &mut sc.filters, f);
+    // A schedule of areas keeps to its set, and to the types it lists, by name.
+    if sc.category() == "area" {
+        for x in &mut sc.filters {
+            if let (field @ ("Area Set" | "Type"), serde_json::Value::String(n)) = (x.field.as_str(), &mut x.value) {
+                f(if field == "Type" { &Kind::AreaType } else { &Kind::AreaSet }, n);
+            }
+        }
+    }
 }
 
 impl crate::model::Element {
@@ -1735,6 +1755,13 @@ impl crate::model::Element {
                 }
             }
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Area(x) => f(&Kind::AreaType, &mut x.type_name),
+            Element::AreaLine(x) => f(&Kind::AreaSet, &mut x.set),
+            Element::PlanView(v) => {
+                if let Some(set) = &mut v.area_set {
+                    f(&Kind::AreaSet, set);
+                }
+            }
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
@@ -2047,6 +2074,9 @@ impl Model {
         f(&Kind::Location, &mut self.coordinates.active);
         for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
             f(&Kind::PrintSet, &mut e.print_set);
+        }
+        for t in self.area_types.values_mut() {
+            f(&Kind::AreaSet, &mut t.set);
         }
         for d in self.distribution_systems.values_mut() {
             for v in d.voltages_mut() {
