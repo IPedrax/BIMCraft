@@ -1,0 +1,1181 @@
+//! The schedule on screen, as a grid: only the rows and columns in sight are laid out, however many the schedule has. Its
+//! headings and first columns stay while the rest scrolls; a column is resized, moved, sorted, totalled, hidden and renamed at its
+//! heading; cells are picked in ranges, with the mouse or the arrows, and what they add up to is said below. What it changes
+//! of the schedule goes through the `schedule` command ([`BimApp::change_schedule`]); how each view of one is scrolled, zoomed
+//! and picked is the window's ([`View`]), never the project's.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use bimcraft_core::model::{Id, Model, Schedule};
+use bimcraft_core::schedule::{self, Alignment, Column, Field, Filter, Kind, Op, Sort, Table};
+use bimcraft_i18n::msg;
+use egui::containers::scroll_area::{DragScroll, ScrollSource};
+use egui::text::{LayoutJob, TextFormat, TextWrapping};
+use egui::{
+    Align2, Color32, CursorIcon, EventFilter, FontId, Frame, Galley, Id as UiId, Key, Modifiers, Pos2, Rect, Response, RichText, Role,
+    ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
+};
+use serde_json::{Value, json};
+
+use crate::context;
+use crate::icons::Icon;
+use crate::lang::{t, tf};
+use crate::style::pal;
+use crate::{BimApp, canvas};
+
+/// A row's and the headings' height, a cell's margin at each side, and the row numbers' width, at zoom 1.
+const ROW: f32 = 23.0;
+const HEAD: f32 = 27.0;
+const PAD: f32 = 7.0;
+const GUTTER: f32 = 44.0;
+/// How wide a column of its own width on paper shows, a millimetre: the interface's lettering is larger than the sheet's.
+const PER_MM: f32 = 5.0;
+/// The narrowest and widest a column fitted to its cells is.
+const FIT: std::ops::RangeInclusive<f32> = 44.0..=460.0;
+const ZOOM: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+/// How many rows, spread over the table, a column is fitted to.
+const FITTED: usize = 2000;
+/// The most cells a range is added up over.
+const ADDED: usize = 2_000_000;
+
+/// How one schedule is looked at in the window.
+#[derive(Clone)]
+pub(crate) struct View {
+    pub(crate) zoom: f32,
+    /// How many columns stay at the left while the rest scrolls.
+    pub(crate) frozen: usize,
+    /// Whether the columns it hides show, dimmed.
+    pub(crate) hidden: bool,
+    /// Whether it shows its sheet's fills, colours and letter case.
+    pub(crate) dressed: bool,
+    /// Whether it shows only the rows of what's selected.
+    pub(crate) selected_only: bool,
+    /// The cell the keys start from, and the range's far corner: a row and a column as shown.
+    pub(crate) at: Option<(usize, usize)>,
+    pub(crate) to: (usize, usize),
+    /// Bring the cell at `to` into sight on the next frame.
+    reveal: bool,
+    /// What was selected when it was last drawn: a selection made elsewhere brings its row into sight.
+    seen: Vec<Id>,
+    pub(crate) find: String,
+    /// The columns' widths fitted to their cells at zoom 1, and the table they are of.
+    fitted: Option<(Arc<Table>, bool, Vec<f32>)>,
+    /// A column being made wider: which, and how wide it is now.
+    wide: Option<(usize, f32)>,
+    /// The heading being written: which column's, and what is typed.
+    rename: Option<(usize, String)>,
+    /// The cell a right click was on.
+    menu_at: Option<(usize, usize)>,
+    /// The grid's own place among what may have the keyboard.
+    keys: Option<UiId>,
+}
+
+impl Default for View {
+    fn default() -> View {
+        View {
+            zoom: 1.0,
+            frozen: 1,
+            hidden: false,
+            dressed: false,
+            selected_only: false,
+            at: None,
+            to: (0, 0),
+            reveal: false,
+            seen: Vec::new(),
+            find: String::new(),
+            fitted: None,
+            wide: None,
+            rename: None,
+            menu_at: None,
+            keys: None,
+        }
+    }
+}
+
+impl View {
+    /// The range picked: its first and last row, and its first and last column.
+    pub(crate) fn range(&self) -> Option<[(usize, usize); 2]> {
+        let (r, c) = self.at?;
+        let (r1, c1) = self.to;
+        Some([(r.min(r1), r.max(r1)), (c.min(c1), c.max(c1))])
+    }
+
+    fn go(&mut self, to: (usize, usize), further: bool) {
+        self.to = to;
+        if !further || self.at.is_none() {
+            self.at = Some(to);
+        }
+        self.reveal = true;
+    }
+}
+
+/// What the grid asks for once it is drawn.
+#[derive(Default)]
+struct Asked {
+    /// The `schedule` command's parameters, without its name.
+    change: Option<Value>,
+    /// Elements to pick, as a click with these keys does.
+    pick: Option<(Vec<Id>, Modifiers)>,
+    /// Schedule Properties at this tab, with this field picked.
+    dialog: Option<(usize, Option<usize>)>,
+    action: Option<context::Action>,
+}
+
+/// How a cell's value reads: in the project's units, or the field's own, with its prefix and suffix.
+struct Reads<'a> {
+    m: &'a Model,
+    sc: &'a Schedule,
+    show_units: bool,
+    /// In the letter case its sheet writes it in.
+    cased: bool,
+}
+
+impl Reads<'_> {
+    fn value(&self, c: &Column, format: Option<&schedule::FieldFormat>, v: &Value) -> String {
+        // As on the sheet: a cell whose value is zero is left empty when the schedule says so.
+        if self.sc.suppress_zero && v.as_f64() == Some(0.0) {
+            return String::new();
+        }
+        let m = self.m;
+        let show = schedule::Show {
+            units: m.units,
+            display: &m.display,
+            decimals: m.decimals,
+            show_units: self.show_units,
+            signs: m.signs.clone(),
+            rounding: m.rounding,
+        };
+        let text = schedule::shown_formatted(show, c.kind, format, v);
+        if v.is_boolean() { t(&text).to_string() } else { text }
+    }
+
+    fn cell(&self, c: &Column, v: &Value) -> String {
+        let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), self.value(c, c.format.as_ref(), v));
+        if self.cased { schedule::in_case(&text, c.cell_case) } else { text }
+    }
+
+    fn total(&self, i: usize, c: &Column, v: &Value) -> String {
+        if v.is_null() && i == 0 {
+            return self.sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(self.sc)).to_string());
+        }
+        let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
+        let text = schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text);
+        if self.cased { schedule::in_case(&text, c.total_case) } else { text }
+    }
+
+    fn heading(&self, c: &Column) -> String {
+        let named = Column { heading: t(&c.heading).to_string(), ..c.clone() };
+        let show = schedule::unit_show(&self.m.display, self.show_units, c.kind, c.format.as_ref());
+        let case = if self.cased { c.heading_case } else { schedule::TextCase::AsTyped };
+        schedule::heading_shown(self.m.units, &self.m.display, show, case, &named)
+    }
+}
+
+/// Where the grid's rows and columns stand on screen.
+struct Lay {
+    /// What of the window it has.
+    clip: Rect,
+    /// Where its content's corner is, scrolled.
+    origin: Pos2,
+    /// Each column's left edge from the row numbers' right one, and the last one's right edge.
+    edges: Vec<f32>,
+    frozen: usize,
+    rows: usize,
+    row: f32,
+    head: f32,
+    gutter: f32,
+}
+
+impl Lay {
+    fn columns(&self) -> usize {
+        self.edges.len().saturating_sub(1)
+    }
+
+    fn width(&self) -> f32 {
+        self.edges.last().copied().unwrap_or(0.0)
+    }
+
+    /// Where the columns that scroll come out from: right of those that stay.
+    fn held(&self) -> f32 {
+        self.clip.left() + self.gutter + self.edges.get(self.frozen).copied().unwrap_or(0.0)
+    }
+
+    /// Column `c` across the window, before what covers it.
+    fn across(&self, c: usize) -> (f32, f32) {
+        let from = if c < self.frozen { self.clip.left() } else { self.origin.x } + self.gutter;
+        let edge = |i: usize| from + self.edges.get(i).copied().unwrap_or(0.0);
+        (edge(c), edge(c + 1))
+    }
+
+    fn down(&self, r: usize) -> (f32, f32) {
+        let top = self.origin.y + self.head + r as f32 * self.row;
+        (top, top + self.row)
+    }
+
+    fn cell(&self, r: usize, c: usize) -> Rect {
+        let ((x0, x1), (y0, y1)) = (self.across(c), self.down(r));
+        Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
+    }
+
+    fn heading(&self, c: usize) -> Rect {
+        let (x0, x1) = self.across(c);
+        Rect::from_min_max(pos2(x0, self.clip.top()), pos2(x1, self.clip.top() + self.head))
+    }
+
+    /// What of the window column `c` may draw in: right of the columns that stay, unless it is one.
+    fn seen(&self, c: usize, below: bool) -> Rect {
+        let left = if c < self.frozen { self.clip.left() + self.gutter } else { self.held() };
+        let top = self.clip.top() + if below { self.head } else { 0.0 };
+        Rect::from_min_max(pos2(left, top), self.clip.max)
+    }
+
+    /// The rows in sight.
+    fn in_sight(&self) -> std::ops::Range<usize> {
+        let top = self.clip.top() + self.head - self.origin.y - self.head;
+        let first = (top / self.row).floor().max(0.0) as usize;
+        let last = ((top + self.clip.height()) / self.row).ceil().max(0.0) as usize;
+        first.min(self.rows)..last.min(self.rows)
+    }
+
+    /// The columns in sight.
+    fn shown(&self) -> Vec<usize> {
+        let sight = self.clip.x_range();
+        (0..self.columns())
+            .filter(|c| {
+                let (x0, x1) = self.across(*c);
+                *c < self.frozen || (x1 > self.held() && x0 < sight.max)
+            })
+            .collect()
+    }
+
+    fn row_at(&self, y: f32) -> usize {
+        (((y - self.origin.y - self.head) / self.row).floor().max(0.0) as usize).min(self.rows.saturating_sub(1))
+    }
+
+    fn column_at(&self, x: f32) -> usize {
+        let frozen = x < self.held();
+        let from = if frozen { self.clip.left() } else { self.origin.x } + self.gutter;
+        let c = self.edges.partition_point(|e| from + e <= x).saturating_sub(1);
+        c.min(self.columns().saturating_sub(1))
+    }
+
+    /// The gap between columns nearest `x`: what a column moved is let go in.
+    fn gap_at(&self, x: f32) -> usize {
+        let c = self.column_at(x);
+        let (x0, x1) = self.across(c);
+        if x > (x0 + x1) / 2.0 { c + 1 } else { c }
+    }
+}
+
+/// `text` on one line of `width`, cut with an ellipsis where it is longer.
+fn line(ui: &Ui, text: &str, size: f32, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::single_section(text.to_string(), TextFormat::simple(FontId::proportional(size), color));
+    job.wrap = TextWrapping::truncate_at_width(width.max(1.0));
+    ui.painter().layout_job(job)
+}
+
+/// Draws `text` in `rect` by `alignment`, only within `sight`; bold, struck twice. Whether all of it fitted.
+#[allow(clippy::too_many_arguments)]
+fn write(ui: &Ui, rect: Rect, sight: Rect, text: &str, size: f32, color: Color32, alignment: Alignment, bold: bool) -> bool {
+    if text.is_empty() {
+        return true;
+    }
+    let pad = PAD * size / 13.0;
+    let galley = line(ui, text, size, color, rect.width() - 2.0 * pad);
+    let x = match alignment {
+        Alignment::Left => rect.left() + pad,
+        Alignment::Center => rect.center().x - galley.size().x / 2.0,
+        Alignment::Right => rect.right() - pad - galley.size().x,
+    };
+    let at = pos2(x, rect.center().y - galley.size().y / 2.0);
+    let whole = !galley.elided;
+    let painter = ui.painter().with_clip_rect(sight.intersect(rect).intersect(ui.clip_rect()));
+    if bold {
+        painter.galley(at + vec2(0.5, 0.0), Arc::clone(&galley), color);
+    }
+    painter.galley(at, galley, color);
+    whole
+}
+
+fn ink(c: [u8; 3]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+/// Each column's width at zoom 1: its own on paper, or fitted to its heading and the longest of its cells.
+fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f32> {
+    let fresh = view.fitted.as_ref().is_some_and(|(of, units, _)| Arc::ptr_eq(of, table) && *units == reads.show_units);
+    if !fresh {
+        let step = table.rows.len().div_ceil(FITTED).max(1);
+        let measure = |text: &str| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), Color32::WHITE).size().x;
+        let fit = |(i, c): (usize, &Column)| {
+            let cells = table.rows.iter().step_by(step).filter_map(|r| r.get(i)).map(|v| reads.cell(c, v));
+            let total = table.totals.iter().filter_map(|r| r.get(i)).map(|v| reads.total(i, c, v));
+            let longest = cells.chain(total).max_by_key(|s| s.chars().count()).unwrap_or_default();
+            // Its heading leaves room for the button beside it.
+            let wide = measure(&longest).max(measure(&reads.heading(c)) + 16.0) + 2.0 * PAD + 2.0;
+            wide.clamp(*FIT.start(), *FIT.end())
+        };
+        view.fitted = Some((Arc::clone(table), reads.show_units, table.columns.iter().enumerate().map(fit).collect()));
+    }
+    let fitted = view.fitted.as_ref().map(|(_, _, w)| w.as_slice()).unwrap_or_default();
+    let own = |c: &Column| c.width_mm.map(|mm| (mm as f32 * PER_MM).max(12.0));
+    let mut out: Vec<f32> =
+        table.columns.iter().enumerate().map(|(i, c)| own(c).unwrap_or(fitted.get(i).copied().unwrap_or(80.0))).collect();
+    if let Some((i, w)) = view.wide
+        && let Some(x) = out.get_mut(i)
+    {
+        *x = w;
+    }
+    out
+}
+
+/// What the cells of a range come to: how many are filled, and the sum of its numbers where it has any.
+struct Added {
+    filled: usize,
+    numbers: usize,
+    sum: f64,
+    /// What they all hold, where they hold the same.
+    column: Option<usize>,
+}
+
+fn added(table: &Table, rows: &[usize], [(r0, r1), (c0, c1)]: [(usize, usize); 2]) -> Option<Added> {
+    let cells = (r1 - r0 + 1).checked_mul(c1 - c0 + 1)?;
+    if !(2..=ADDED).contains(&cells) {
+        return None;
+    }
+    let mut out = Added { filled: 0, numbers: 0, sum: 0.0, column: None };
+    let mut kinds: Vec<Kind> = Vec::new();
+    for c in c0..=c1 {
+        let kind = table.columns.get(c)?.kind;
+        for r in rows.get(r0..=r1)? {
+            let v = table.rows.get(*r)?.get(c)?;
+            out.filled += usize::from(!v.is_null() && v.as_str() != Some(""));
+            if let Some(x) = v.as_f64() {
+                out.numbers += 1;
+                out.sum += x;
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                    out.column = Some(c);
+                }
+            }
+        }
+    }
+    if kinds.len() > 1 {
+        out.column = None;
+    }
+    Some(out)
+}
+
+/// The filter that keeps the rows holding what `v` is, or that leaves them out.
+fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
+    let empty = v.is_null() || v.as_str() == Some("");
+    let (op, value) = match (empty, keep) {
+        (true, true) => (Op::HasNoValue, Value::Null),
+        (true, false) => (Op::HasValue, Value::Null),
+        (false, true) => (Op::Equals, v.clone()),
+        (false, false) => (Op::NotEquals, v.clone()),
+    };
+    Filter { field: field.to_string(), op, value }
+}
+
+/// The schedule as the grid draws it.
+struct Shown<'a> {
+    m: &'a Model,
+    sc: &'a Schedule,
+    table: &'a Arc<Table>,
+    /// Its fields, hidden ones too, and which of them each column is.
+    fields: &'a [Field],
+    of: &'a [usize],
+    /// The rows of the table it shows, in order.
+    rows: &'a [usize],
+    selected: &'a HashSet<Id>,
+    /// Whether its columns are its own to change: a material takeoff's are not.
+    open: bool,
+}
+
+impl Shown<'_> {
+    fn field(&self, column: usize) -> Option<(usize, &Field)> {
+        let i = *self.of.get(column)?;
+        Some((i, self.fields.get(i)?))
+    }
+
+    fn ids(&self, row: usize) -> &[Id] {
+        self.rows.get(row).and_then(|r| self.table.ids.get(*r)).map_or(&[], Vec::as_slice)
+    }
+
+    fn value(&self, row: usize, column: usize) -> Option<&Value> {
+        self.table.rows.get(*self.rows.get(row)?)?.get(column)
+    }
+
+    /// Its fields with that of `column` changed.
+    fn with(&self, column: usize, change: impl FnOnce(&mut Field)) -> Option<Value> {
+        let (i, _) = self.field(column)?;
+        let mut fields = self.fields.to_vec();
+        change(fields.get_mut(i)?);
+        Some(json!({"fields": fields}))
+    }
+
+    /// Its fields with that of `column` before that of the column at `gap`, or last.
+    fn moved(&self, column: usize, gap: usize) -> Option<Value> {
+        let from = *self.of.get(column)?;
+        let to = self.of.get(gap).copied().unwrap_or(self.fields.len());
+        if gap == column || gap == column + 1 {
+            return None;
+        }
+        let mut fields = self.fields.to_vec();
+        let field = fields.remove(from);
+        fields.insert(if to > from { to - 1 } else { to }, field);
+        Some(json!({"fields": fields}))
+    }
+
+    /// What a right click on column `c`'s heading, or its button, offers.
+    fn heading_menu(&self, ui: &mut Ui, c: usize, view: &mut View, asked: &mut Asked) {
+        let Some((i, f)) = self.field(c) else { return };
+        let sorted = self.sc.sort.first().filter(|s| s.field == f.name).map(|s| s.descending);
+        let item = |ui: &mut Ui, on: bool, enabled: bool, label: &str| {
+            let hit = ui.add_enabled(enabled, egui::Button::new(t(label)).selected(on)).clicked();
+            if hit {
+                ui.close();
+            }
+            hit
+        };
+        // First by this field; the ones it sorted by before come after it.
+        let sort = |descending: bool| {
+            let mut sort = vec![Sort { field: f.name.clone(), descending }];
+            sort.extend(self.sc.sort.iter().filter(|s| s.field != f.name).cloned());
+            sort.truncate(schedule::MAX_FIELDS);
+            json!({"sort": sort})
+        };
+        if item(ui, sorted == Some(false), self.open, msg!("Sort Ascending")) {
+            asked.change = Some(sort(false));
+        }
+        if item(ui, sorted == Some(true), self.open, msg!("Sort Descending")) {
+            asked.change = Some(sort(true));
+        }
+        let filtered = self.sc.filters.iter().any(|x| x.field == f.name);
+        if item(ui, false, self.open && filtered, msg!("Clear This Field's Filters")) {
+            let left: Vec<&Filter> = self.sc.filters.iter().filter(|x| x.field != f.name).collect();
+            asked.change = Some(json!({"filters": left}));
+        }
+        ui.separator();
+        if item(ui, false, self.open, msg!("Rename Heading")) {
+            view.rename = Some((c, f.heading.clone().unwrap_or_else(|| t(&f.name).to_string())));
+        }
+        let numbers = self.table.columns.get(c).is_some_and(|c| !matches!(c.kind, Kind::Text | Kind::YesNo));
+        if item(ui, f.total, self.open && numbers, msg!("Calculate Total")) {
+            asked.change = self.with(c, |f| {
+                f.total = !f.total;
+                f.middle = f.middle && !f.total;
+            });
+        }
+        if item(ui, false, self.open, msg!("Format…")) {
+            asked.dialog = Some((3, Some(i)));
+        }
+        ui.separator();
+        ui.add_enabled_ui(self.open, |ui| {
+            ui.menu_button(t(msg!("Insert Field")), |ui| {
+                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    let there: HashSet<&str> = self.fields.iter().map(|f| f.name.as_str()).collect();
+                    for (name, _) in schedule::fields(self.m, &self.sc.category()) {
+                        if there.contains(name.as_str()) {
+                            continue;
+                        }
+                        if ui.button(t(&name)).clicked() {
+                            let mut fields = self.fields.to_vec();
+                            fields.insert(i + 1, Field { name: name.clone(), ..Field::default() });
+                            asked.change = Some(json!({"fields": fields}));
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        });
+        let last = self.fields.iter().filter(|f| !f.hidden).count() < 2;
+        if f.hidden {
+            if item(ui, false, self.open, msg!("Unhide Column")) {
+                asked.change = self.with(c, |f| f.hidden = false);
+            }
+        } else if item(ui, false, self.open && !last, msg!("Hide Column")) {
+            asked.change = self.with(c, |f| f.hidden = true);
+        }
+        if item(ui, false, self.open && f.width_mm.is_some(), msg!("Fit Column to Its Cells")) {
+            asked.change = self.with(c, |f| f.width_mm = None);
+        }
+        ui.separator();
+        if item(ui, false, true, msg!("Freeze up to This Column")) {
+            view.frozen = c + 1;
+        }
+        if item(ui, false, view.frozen > 0, msg!("Unfreeze Columns")) {
+            view.frozen = 0;
+        }
+    }
+
+    /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
+    fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
+        let Some((r, c)) = view.menu_at else { return };
+        let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
+        for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
+            if ui.add_enabled(self.open, egui::Button::new(t(label))).clicked() {
+                let mut filters = self.sc.filters.clone();
+                filters.push(filter_by(&f.name, v, keep));
+                asked.change = Some(json!({"filters": filters}));
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
+}
+
+impl BimApp {
+    /// Runs `schedule` on the one on screen with `change`: one every project has becomes the project's by it.
+    pub(crate) fn change_schedule(&mut self, mut change: Value) -> bool {
+        let Some((_, sc)) = self.shown_schedule() else { return false };
+        change["name"] = json!(sc.name);
+        self.run("schedule", change).is_some()
+    }
+
+    /// How the schedule on screen is looked at.
+    pub(crate) fn schedule_view(&mut self) -> &mut View {
+        self.schedule_views.entry(self.sheet).or_default()
+    }
+
+    /// Whether something is being written in the schedule on screen.
+    pub(crate) fn schedule_writes(&self) -> bool {
+        self.schedule_views.get(&self.sheet).is_some_and(|v| v.rename.is_some())
+    }
+
+    /// Escape in the schedule on screen: what is being written is given up, else the cells picked are let go. (A field has
+    /// lost the keyboard by then, and left to itself would write what it holds.)
+    pub(crate) fn schedule_escape(&mut self) {
+        let Some(view) = self.schedule_views.get_mut(&self.sheet) else { return };
+        if view.rename.take().is_none() {
+            view.at = None;
+        }
+    }
+
+    /// Whether the keyboard is the schedule's grid's: no text is typed there, so Undo and Redo are the project's, and Ctrl+F
+    /// finds in the schedule.
+    pub(crate) fn schedule_has_keys(&self, ctx: &egui::Context) -> bool {
+        let keys = self.schedule_views.get(&self.sheet).and_then(|v| v.keys);
+        keys.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+    }
+
+    /// The schedule on screen: its name and controls, its grid, and what the cells picked come to.
+    pub(crate) fn schedule(&mut self, ui: &mut Ui) {
+        if let Some(id) = self.showing_panel_schedule() {
+            return self.panel_schedule_view(ui, id);
+        }
+        if let Some(id) = self.showing_rebar_detail() {
+            return self.rebar_detail_view(ui, id);
+        }
+        let Some((id, sc)) = self.shown_schedule() else { return };
+        let mut view = self.schedule_views.remove(&self.sheet).unwrap_or_default();
+        let model = Arc::clone(&self.session.model);
+        let look = |m: &Model, sc: &Schedule, hidden: bool| {
+            if hidden { schedule::table_with_hidden(m, id, sc) } else { schedule::table_kept(m, id, sc) }
+        };
+        let made = look(&model, &sc, view.hidden);
+        let (groups, levels) = (self.context_items(), self.level_choices());
+        let mut asked = Asked::default();
+        Frame::new().fill(pal().surface).inner_margin(egui::Margin { left: 12, right: 6, top: 10, bottom: 4 }).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), Sense::click());
+            context::menu(&ground, &groups, &levels, &mut asked.action);
+            let mut table_rect = Rect::NOTHING;
+            let table = made.as_ref().ok().cloned();
+            self.schedule_bar(ui, &sc, &mut view, table.as_deref(), &mut asked);
+            // Its own page lists everything; its sheets, less.
+            if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
+                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+            }
+            // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
+            let added = self.schedule_note(ui, &sc).then(|| self.shown_schedule()).flatten();
+            let (model, sc, made) = match added {
+                Some((_, sc)) => {
+                    let model = Arc::clone(&self.session.model);
+                    let made = look(&model, &sc, view.hidden);
+                    (model, sc, made)
+                }
+                None => (Arc::clone(&model), sc.clone(), made),
+            };
+            let table = made.as_ref().ok().cloned();
+            match table {
+                None => {
+                    ui.label(made.err().unwrap_or_default());
+                }
+                Some(table) if table.rows.is_empty() => {
+                    let name = self.view_name(self.sheet);
+                    ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
+                }
+                Some(table) => {
+                    let selected: HashSet<Id> = self.selection.iter().copied().collect();
+                    let rows: Vec<usize> = (0..table.rows.len())
+                        .filter(|r| !view.selected_only || table.ids.get(*r).is_some_and(|ids| ids.iter().any(|id| selected.contains(id))))
+                        .collect();
+                    let open = sc.takeoff.is_none();
+                    let fields = if open { schedule::fields_of(&sc) } else { Vec::new() };
+                    let of: Vec<usize> = (0..fields.len()).filter(|i| view.hidden || fields.get(*i).is_some_and(|f| !f.hidden)).collect();
+                    let shown =
+                        Shown { m: &model, sc: &sc, table: &table, fields: &fields, of: &of, rows: &rows, selected: &selected, open };
+                    let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
+                    let below = 22.0;
+                    let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
+                    ui.allocate_ui(size, |ui| {
+                        table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &levels);
+                    });
+                    status(ui, &shown, &reads, &view);
+                }
+            }
+            // A click on the schedule's empty ground drops the pick, as Escape does: Properties shows the schedule again. Its
+            // headings and totals are the table's, not empty ground.
+            if ground.clicked()
+                && asked.pick.is_none()
+                && let Some(at) = ground.interact_pointer_pos()
+                && !table_rect.contains(at)
+            {
+                view.at = None;
+                asked.pick = Some((Vec::new(), Modifiers::NONE));
+            }
+        });
+        self.schedule_views.insert(self.sheet, view);
+        if let Some(pick) = asked.pick {
+            self.pending_pick = Some(pick);
+        }
+        if let Some((tab, field)) = asked.dialog {
+            self.open_schedule_properties(tab, field);
+        }
+        if let Some(change) = asked.change
+            && self.change_schedule(change)
+        {
+            ui.ctx().request_repaint();
+        }
+        if let Some(action) = asked.action {
+            self.act(action);
+        }
+    }
+
+    /// The schedule's name, and what is done to the whole of it.
+    fn schedule_bar(&mut self, ui: &mut Ui, sc: &Schedule, view: &mut View, table: Option<&Table>, asked: &mut Asked) {
+        let name = self.view_name(self.sheet);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(&name).heading());
+            ui.add_space(12.0);
+            if ui.button(t(msg!("Fields…"))).on_hover_text(t(msg!("Schedule Properties: the fields it shows"))).clicked() {
+                asked.dialog = Some((0, None));
+            }
+            let toggle = |ui: &mut Ui, on: &mut bool, label: &str, tip: &str| {
+                if ui.add(egui::Button::new(t(label)).selected(*on)).on_hover_text(t(tip)).clicked() {
+                    *on = !*on;
+                }
+            };
+            toggle(ui, &mut view.dressed, msg!("As on Sheet"), msg!("Show the fills, colours and letter case the sheet has"));
+            if sc.fields.iter().any(|f| f.hidden) {
+                toggle(ui, &mut view.hidden, msg!("Hidden Columns"), msg!("Show the columns it hides, dimmed; a sheet never has them"));
+            }
+            let tip = msg!("Show only the rows of what is selected in the model");
+            toggle(ui, &mut view.selected_only, msg!("Selected Only"), tip);
+            let picked = !self.selection.is_empty();
+            let tip = t(msg!("Show the selected elements in a view of the model"));
+            if ui.add_enabled(picked, egui::Button::new(t(msg!("Highlight in Model")))).on_hover_text(tip).clicked() {
+                self.highlight_in_model();
+            }
+            let find = UiId::unique("schedule-find");
+            let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));
+            typed.widget_info(|| WidgetInfo {
+                label: Some(t(msg!("Find in schedule")).to_string()),
+                ..WidgetInfo::text_edit(true, "", &view.find, "")
+            });
+            let again = typed.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if again && let Some(table) = table {
+                let model = Arc::clone(&self.session.model);
+                let reads = Reads { m: &model, sc, show_units: self.show_units, cased: false };
+                let back = ui.input(|i| i.modifiers.shift);
+                if let Some(at) = next_match(table, &reads, &view.find, view.at, back) {
+                    view.selected_only = false;
+                    view.go(at, false);
+                    asked.pick = table.ids.get(at.0).map(|ids| (ids.clone(), Modifiers::NONE));
+                }
+                typed.request_focus();
+            }
+            ui.label(RichText::new(format!("{:.0} %", view.zoom * 100.0)).color(pal().muted));
+        });
+        ui.add_space(6.0);
+    }
+
+    /// The Modify tab's Schedule panel, with a schedule on screen: Schedule Properties at each of its tabs.
+    pub(crate) fn schedule_panel(&mut self, ui: &mut Ui) {
+        if self.shown_schedule().is_none_or(|(_, sc)| sc.takeoff.is_some()) {
+            return;
+        }
+        crate::ribbon::panel(ui, msg!("Schedule"), |ui| {
+            for (tab, icon, label, tip) in [
+                (0, Icon::Schedule, msg!("Schedule Fields"), msg!("The fields the schedule shows, and their order")),
+                (1, Icon::Filter, msg!("Schedule Filter"), msg!("Which elements the schedule lists")),
+                (2, Icon::Schedule, msg!("Schedule Sorting"), msg!("How its rows are sorted and grouped, and its totals")),
+                (3, Icon::Properties, msg!("Schedule Formatting"), msg!("Each column's heading, alignment, units and conditional formats")),
+                (4, Icon::TypeProperties, msg!("Schedule Appearance"), msg!("Its text, lines, fills and stripes on a sheet")),
+            ] {
+                if crate::small_button(ui, icon, label, false, tip).clicked() {
+                    self.open_schedule_properties(tab, None);
+                }
+            }
+        });
+    }
+
+    /// Opens the plan the selected elements are in, zoomed to them.
+    pub(crate) fn highlight_in_model(&mut self) {
+        if let Some((level, [lo, hi])) = bimcraft_core::inquiry::shown(&self.session.model, &self.selection) {
+            self.open_sheet(crate::Sheet::Plan(level));
+            self.canvas.show(level, lo, hi);
+        }
+    }
+
+    /// The grid. Where on screen its table is.
+    #[allow(clippy::too_many_arguments)]
+    fn schedule_cells(
+        &mut self,
+        ui: &mut Ui,
+        shown: &Shown,
+        reads: &Reads,
+        view: &mut View,
+        asked: &mut Asked,
+        groups: &[Vec<context::Item>],
+        levels: &context::Levels,
+    ) -> Rect {
+        let table = shown.table;
+        let k = view.zoom;
+        let mut edges = vec![0.0];
+        for w in widths(ui, view, table, reads) {
+            edges.push(edges.last().copied().unwrap_or(0.0) + w * k);
+        }
+        view.frozen = view.frozen.min(table.columns.len());
+        // Columns that stay leave at least half the window to the rest.
+        let room = ui.available_width() / 2.0;
+        let frozen = (0..=view.frozen).rev().find(|n| edges.get(*n).is_some_and(|w| *w <= room)).unwrap_or(0);
+        let (row, head, gutter) = (ROW * k, HEAD * k, GUTTER * k);
+        let last = shown.rows.len().saturating_sub(1);
+        if view.at.is_some_and(|(r, c)| r > last || c >= table.columns.len()) {
+            view.at = None;
+        }
+        view.to = (view.to.0.min(last), view.to.1.min(table.columns.len().saturating_sub(1)));
+        // Picked elsewhere (a plan, the browser): its first row comes into sight.
+        if view.seen != self.selection {
+            let mine = view.at.is_some()
+                && view.range().is_some_and(|[(r0, r1), _]| (r0..=r1).any(|r| shown.ids(r).iter().any(|id| shown.selected.contains(id))));
+            if !mine && let Some(r) = (0..shown.rows.len()).find(|r| shown.ids(*r).iter().any(|id| shown.selected.contains(id))) {
+                view.at = Some((r, 0));
+                view.to = (r, 0);
+                view.reveal = true;
+            }
+            view.seen = self.selection.clone();
+        }
+        let totals = usize::from(table.totals.is_some());
+        let content = vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + (shown.rows.len() + totals) as f32 * row + 24.0);
+        let source = ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() };
+        let grid = ui.scope_id().with("schedule grid");
+        view.keys = Some(grid);
+        let mut rect = Rect::NOTHING;
+        ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source).show_viewport(ui, |ui, _| {
+            ui.set_min_size(content);
+            let origin = ui.min_rect().min;
+            let lay = Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, head, gutter };
+            rect = Rect::from_min_size(lay.clip.min, vec2(gutter + lay.width(), content.y - 24.0)).intersect(lay.clip);
+            if view.reveal {
+                view.reveal = false;
+                let cell = lay.cell(view.to.0, view.to.1);
+                let left = if view.to.1 < frozen { cell.left().max(lay.held()) } else { cell.left() - (lay.held() - lay.clip.left()) };
+                ui.scroll_to_rect(Rect::from_min_max(pos2(left, cell.top() - head), cell.max), None);
+            }
+            let body = Rect::from_min_max(pos2(lay.clip.left(), lay.clip.top() + head), rect.max);
+            let cells = ui.interact(body, grid, Sense::click_and_drag());
+            self.schedule_body(ui, &lay, shown, reads, view);
+            self.schedule_pointer(ui, &lay, shown, &cells, view, asked);
+            cells.context_menu(|ui| {
+                shown.cell_menu(ui, view, asked);
+                context::menu_body(ui, groups, levels, &mut asked.action);
+            });
+            self.schedule_headings(ui, &lay, shown, reads, view, asked);
+            if !self.passive {
+                keys(ui, &cells, &lay, shown, view, asked);
+            }
+        });
+        rect
+    }
+
+    /// The rows in sight, and the totals under the last.
+    fn schedule_body(&mut self, ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &View) {
+        let (table, k) = (shown.table, view.zoom);
+        let size = 13.0 * k;
+        let app = &shown.sc.appearance;
+        // On its sheet it is ink on paper, whatever the window's look.
+        let (ground, text, dim) =
+            if view.dressed { (Color32::WHITE, Color32::BLACK, Color32::from_gray(150)) } else { (pal().surface, pal().text, pal().muted) };
+        let rule = Stroke::new(1.0, if view.dressed { Color32::from_gray(200) } else { pal().border });
+        let columns = lay.shown();
+        let range = view.range();
+        let find = view.find.trim().to_lowercase();
+        let edge = (lay.clip.left() + lay.gutter + lay.width()).min(lay.clip.right());
+        let hovered = ui.input(|i| i.pointer.hover_pos()).filter(|p| lay.clip.contains(*p) && p.y > lay.clip.top() + lay.head);
+        // The columns that stay are drawn last, over the ones that scroll under them.
+        for r in lay.in_sight() {
+            let Some(row) = shown.rows.get(r).and_then(|r| table.rows.get(*r)) else { continue };
+            let ids = shown.ids(r);
+            let picked = ids.iter().any(|id| shown.selected.contains(id));
+            let (y0, y1) = lay.down(r);
+            let below = lay.clip.top() + lay.head;
+            let band = Rect::from_min_max(pos2(lay.clip.left(), y0.max(below)), pos2(edge, y1));
+            if !band.is_positive() {
+                continue;
+            }
+            for &c in columns.iter().rev() {
+                let (Some(column), Some(v)) = (table.columns.get(c), row.get(c)) else { continue };
+                let (cell, sight) = (lay.cell(r, c), lay.seen(c, true));
+                let area = cell.intersect(sight);
+                if !area.is_positive() {
+                    continue;
+                }
+                let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
+                let look = view.dressed.then(|| schedule::cell_look(&shown.sc.conditional, &column.field, column.kind, v, shown.m.units));
+                let look = look.unwrap_or_default();
+                let fill = if view.dressed {
+                    let stripe = app.stripe.filter(|_| r % 2 == 1);
+                    look.background.or(stripe).or(app.cell.background).map_or(ground, ink)
+                } else {
+                    ground
+                };
+                let painter = ui.painter();
+                painter.rect_filled(area, 0.0, fill);
+                if picked {
+                    painter.rect_filled(area, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.35));
+                }
+                if range.is_some_and(|[(r0, r1), (c0, c1)]| (r0..=r1).contains(&r) && (c0..=c1).contains(&c)) {
+                    painter.rect_filled(area, 0.0, pal().accent.gamma_multiply(0.16));
+                }
+                let said = reads.cell(column, v);
+                if !find.is_empty() && said.to_lowercase().contains(&find) {
+                    painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
+                }
+                let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
+                let whole = write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked);
+                ui.painter().vline(area.right(), area.y_range(), rule);
+                ui.painter().hline(area.x_range(), area.bottom(), rule);
+                let about = ui.interact(area, ui.scope_id().with(("cell", r, c)), Sense::hover());
+                about.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &said));
+                if !whole {
+                    about.on_hover_text(&said);
+                }
+            }
+            // Its number down the side, which picks the whole row.
+            let number = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(lay.clip.left() + lay.gutter, y1));
+            let sight = Rect::from_min_max(pos2(lay.clip.left(), below), lay.clip.max);
+            ui.painter().with_clip_rect(sight.intersect(ui.clip_rect())).rect_filled(number, 0.0, pal().panel);
+            write(ui, number, sight, &(r + 1).to_string(), 11.0 * k, pal().muted, Alignment::Right, false);
+            if hovered.is_some_and(|p| band.contains(p)) && !self.passive {
+                ui.painter().rect_filled(band, 0.0, pal().accent.gamma_multiply(0.08));
+            }
+            self.schedule_rows.push((self.sheet, band, ids.to_vec()));
+        }
+        if let Some(totals) = &table.totals {
+            for &c in columns.iter().rev() {
+                let (Some(column), Some(v)) = (table.columns.get(c), totals.get(c)) else { continue };
+                let (cell, sight) = (lay.cell(lay.rows, c), lay.seen(c, true));
+                let area = cell.intersect(sight);
+                if !area.is_positive() {
+                    continue;
+                }
+                let fill = if view.dressed { app.total.background.map_or(ground, ink) } else { pal().bar };
+                ui.painter().rect_filled(area, 0.0, fill);
+                let said = reads.total(c, column, v);
+                write(ui, cell, sight, &said, size, text, column.total_alignment, true);
+                ui.painter().hline(area.x_range(), area.top(), Stroke::new(1.5, if view.dressed { text } else { pal().muted }));
+                let about = ui.interact(area, ui.scope_id().with(("total", c)), Sense::hover());
+                about.widget_info(|| WidgetInfo::labeled(Role::Label, true, &said));
+            }
+        }
+        // Where the columns that stay end.
+        if lay.frozen > 0 && lay.held() < edge {
+            let last = if table.totals.is_some() { lay.rows } else { lay.rows.saturating_sub(1) };
+            let foot = lay.cell(last, 0).bottom().min(lay.clip.bottom());
+            ui.painter().vline(lay.held(), lay.clip.top()..=foot, Stroke::new(1.5, pal().muted));
+        }
+    }
+
+    /// Clicks and drags over the cells: a cell, a range of them, whole rows by their numbers; each picks what its rows list.
+    fn schedule_pointer(&mut self, ui: &Ui, lay: &Lay, shown: &Shown, cells: &Response, view: &mut View, asked: &mut Asked) {
+        if lay.rows == 0 {
+            return;
+        }
+        let last = lay.columns().saturating_sub(1);
+        // The totals under the last row are no row to pick.
+        let on = |p: Pos2| (p.y < lay.down(lay.rows).0).then(|| (lay.row_at(p.y), lay.column_at(p.x)));
+        let whole = |p: Pos2| p.x < lay.clip.left() + lay.gutter;
+        if cells.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::Cell);
+        }
+        if cells.secondary_clicked() {
+            view.menu_at = cells.interact_pointer_pos().and_then(on);
+        }
+        if cells.clicked()
+            && let Some(p) = cells.interact_pointer_pos()
+            && let Some((r, c)) = on(p)
+        {
+            cells.request_focus();
+            let keys = canvas::click_modifiers(ui);
+            if whole(p) {
+                (view.at, view.to) = (Some((r, 0)), (r, last));
+            } else {
+                (view.at, view.to) = (Some((r, c)), (r, c));
+            }
+            asked.pick = Some((shown.ids(r).to_vec(), keys));
+        }
+        if cells.drag_started_by(egui::PointerButton::Primary)
+            && let Some(p) = ui.input(|i| i.pointer.press_origin())
+            && let Some((r, c)) = on(p)
+        {
+            cells.request_focus();
+            (view.at, view.to) = if whole(p) { (Some((r, 0)), (r, last)) } else { (Some((r, c)), (r, c)) };
+        }
+        if cells.dragged_by(egui::PointerButton::Primary)
+            && let Some(p) = cells.interact_pointer_pos()
+        {
+            let to = (
+                lay.row_at(p.y),
+                if view.to.1 == last && view.at.is_some_and(|a| a.1 == 0) && whole(p) { last } else { lay.column_at(p.x) },
+            );
+            if to != view.to {
+                view.to = to;
+                view.reveal = !lay.clip.shrink(lay.row).contains(p);
+            }
+            ui.ctx().request_repaint();
+        }
+        if cells.drag_stopped() {
+            asked.pick = Some((picked_ids(shown, view), Modifiers::NONE));
+        }
+    }
+
+    /// The headings: a click picks a column's cells, a drag moves it, its right edge makes it wider, and its button and a right
+    /// click offer the rest.
+    fn schedule_headings(&mut self, ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &mut View, asked: &mut Asked) {
+        let k = view.zoom;
+        let last = lay.rows.saturating_sub(1);
+        let heading = &shown.sc.appearance.heading;
+        let fill = if view.dressed { heading.background.map_or(Color32::WHITE, ink) } else { pal().bar };
+        let text = if view.dressed { Color32::BLACK } else { pal().text };
+        let mut gap = None;
+        for &c in lay.shown().iter().rev() {
+            let Some(column) = shown.table.columns.get(c) else { continue };
+            let (cell, sight) = (lay.heading(c), lay.seen(c, false));
+            let area = cell.intersect(sight);
+            if !area.is_positive() {
+                continue;
+            }
+            let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
+            ui.painter().rect_filled(area, 0.0, fill);
+            if view.range().is_some_and(|[(r0, r1), (c0, c1)]| r0 == 0 && r1 == last && last > 0 && (c0..=c1).contains(&c)) {
+                ui.painter().rect_filled(area, 0.0, pal().accent.gamma_multiply(0.2));
+            }
+            let id = ui.scope_id().with(("heading", c));
+            let said = reads.heading(column);
+            if let Some((_, typed)) = view.rename.as_mut().filter(|(i, _)| *i == c) {
+                let field = ui.put(area.shrink(1.0), TextEdit::singleline(typed).id(id.with("rename")));
+                field.widget_info(|| WidgetInfo::text_edit(true, "", "", t(msg!("Heading"))));
+                if field.lost_focus() {
+                    let typed = typed.trim().to_string();
+                    asked.change = shown.with(c, |f| f.heading = (!typed.is_empty() && typed != f.name).then_some(typed));
+                    view.rename = None;
+                } else if !field.has_focus() {
+                    field.request_focus();
+                }
+                continue;
+            }
+            let grab = ui.interact(area, id, Sense::click_and_drag());
+            grab.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, &said));
+            let button = 15.0 * k;
+            let label = Rect::from_min_max(cell.min, pos2(cell.right() - button, cell.bottom()));
+            write(ui, label, sight, &said, 13.0 * k, if hidden { pal().muted } else { text }, column.heading_alignment, true);
+            // Which way it sorts, or the button for what else it does.
+            let sorted = shown.field(c).and_then(|(_, f)| shown.sc.sort.iter().find(|s| s.field == f.name)).map(|s| s.descending);
+            let more =
+                Rect::from_min_max(pos2(cell.right() - button - 2.0, cell.top()), pos2(cell.right() - 4.0, cell.bottom())).intersect(sight);
+            if more.is_positive() {
+                let r = ui.interact(more, id.with("more"), Sense::click());
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Column: {}", &[&said])));
+                let color = if r.hovered() || sorted.is_some() { pal().accent_ink } else { pal().muted };
+                arrow(ui, more.center(), 3.5 * k, sorted != Some(false), color);
+                egui::Popup::menu(&r).show(|ui| shown.heading_menu(ui, c, view, asked));
+            }
+            grab.context_menu(|ui| shown.heading_menu(ui, c, view, asked));
+            if grab.clicked() {
+                (view.at, view.to) = (Some((0, c)), (last, c));
+            }
+            if grab.dragged() && shown.open {
+                ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+                gap = ui.input(|i| i.pointer.interact_pos()).map(|p| lay.gap_at(p.x));
+            }
+            if grab.drag_stopped()
+                && shown.open
+                && let Some(p) = ui.input(|i| i.pointer.interact_pos())
+            {
+                asked.change = shown.moved(c, lay.gap_at(p.x)).or(asked.change.take());
+            }
+            // Its right edge, over the heading beside it.
+            let side = Rect::from_min_max(pos2(cell.right() - 4.0, cell.top()), pos2(cell.right() + 3.0, cell.bottom())).intersect(sight);
+            if side.is_positive() && shown.open {
+                let edge = ui.interact(side, id.with("edge"), Sense::click_and_drag());
+                edge.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Width of {}", &[&said])));
+                if edge.hovered() || edge.dragged() {
+                    ui.ctx().set_cursor_icon(CursorIcon::ResizeColumn);
+                }
+                if edge.dragged() {
+                    let was = view.wide.filter(|(i, _)| *i == c).map_or(cell.width() / k, |(_, w)| w);
+                    view.wide = Some((c, (was + edge.drag_delta().x / k).clamp(12.0, 4000.0)));
+                }
+                if edge.drag_stopped()
+                    && let Some((_, w)) = view.wide.take()
+                {
+                    // To the half millimetre, as widths on paper are typed.
+                    let mm = (f64::from(w / PER_MM) * 2.0).round() / 2.0;
+                    asked.change = shown.with(c, |f| f.width_mm = Some(mm.clamp(1.0, 2000.0)));
+                }
+                if edge.double_clicked() {
+                    asked.change = shown.with(c, |f| f.width_mm = None);
+                }
+            }
+            ui.painter().vline(area.right(), area.y_range(), Stroke::new(1.0, pal().border));
+        }
+        let corner = Rect::from_min_size(lay.clip.min, vec2(lay.gutter, lay.head));
+        ui.painter().rect_filled(corner, 0.0, pal().panel);
+        let all = ui.interact(corner, ui.scope_id().with("every cell"), Sense::click());
+        all.widget_info(|| WidgetInfo::labeled(Role::Button, true, t(msg!("Every Cell"))));
+        if all.clicked() && lay.rows > 0 {
+            (view.at, view.to) = (Some((0, 0)), (last, lay.columns().saturating_sub(1)));
+        }
+        let foot = lay.clip.top() + lay.head;
+        let right = (lay.clip.left() + lay.gutter + lay.width()).min(lay.clip.right());
+        ui.painter().hline(lay.clip.left()..=right, foot, Stroke::new(1.5, pal().muted));
+        if let Some(gap) = gap {
+            let x = if gap < lay.columns() { lay.across(gap).0 } else { lay.across(gap.saturating_sub(1)).1 };
+            ui.painter().vline(x, lay.clip.y_range(), Stroke::new(2.0, pal().accent));
+        }
+    }
+}
+
+/// The elements the rows picked list, each once.
+fn picked_ids(shown: &Shown, view: &View) -> Vec<Id> {
+    let Some([(r0, r1), _]) = view.range() else { return Vec::new() };
+    let mut there = HashSet::new();
+    (r0..=r1).flat_map(|r| shown.ids(r)).copied().filter(|id| there.insert(*id)).collect()
+}
+
+/// A small arrow down, or up.
+fn arrow(ui: &Ui, at: Pos2, half: f32, down: bool, color: Color32) {
+    let way = if down { half * 0.6 } else { -half * 0.6 };
+    let points = vec![at + vec2(-half, -way), at + vec2(half, -way), at + vec2(0.0, way)];
+    ui.painter().add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+}
+
+/// The keys the grid takes while it has them: arrows, Tab, Home, End and the Page keys move the cell, with Shift the range's
+/// corner; Ctrl+A takes every cell, Escape lets go; Ctrl with the wheel zooms, and Zoom to Fit (Ctrl+0) puts it back.
+fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
+    if cells.contains_pointer() || cells.has_focus() {
+        let zoom = ui.input(|i| i.zoom_delta());
+        if zoom != 1.0 {
+            view.zoom = (view.zoom * zoom).clamp(*ZOOM.start(), *ZOOM.end());
+        }
+    }
+    if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() {
+        return;
+    }
+    let held = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
+    ui.memory_mut(|m| m.set_focus_lock_filter(cells.id, held));
+    let (rows, columns) = (lay.rows - 1, lay.columns().saturating_sub(1));
+    let page = ((lay.clip.height() / lay.row) as usize).saturating_sub(2).max(1);
+    let (r, c) = view.to;
+    let mut go: Option<((usize, usize), bool)> = None;
+    ui.input_mut(|i| {
+        // Shift first: a key asked for without it is taken with it too.
+        for further in [true, false] {
+            let with = if further { Modifiers::SHIFT } else { Modifiers::NONE };
+            let far = with | Modifiers::COMMAND;
+            for (keys, key, to) in [
+                (with, Key::ArrowUp, (r.saturating_sub(1), c)),
+                (with, Key::ArrowDown, ((r + 1).min(rows), c)),
+                (with, Key::ArrowLeft, (r, c.saturating_sub(1))),
+                (with, Key::ArrowRight, (r, (c + 1).min(columns))),
+                (with, Key::PageUp, (r.saturating_sub(page), c)),
+                (with, Key::PageDown, ((r + page).min(rows), c)),
+                (with, Key::Home, (r, 0)),
+                (with, Key::End, (r, columns)),
+                (far, Key::Home, (0, 0)),
+                (far, Key::End, (rows, columns)),
+                (far, Key::ArrowUp, (0, c)),
+                (far, Key::ArrowDown, (rows, c)),
+            ] {
+                if i.consume_key(keys, key) {
+                    go = Some((to, further));
+                }
+            }
+        }
+        // Along the row, and on to the next one.
+        if i.consume_key(Modifiers::SHIFT, Key::Tab) {
+            go = Some((if c > 0 { (r, c - 1) } else { (r.saturating_sub(1), if r > 0 { columns } else { 0 }) }, false));
+        }
+        if i.consume_key(Modifiers::NONE, Key::Tab) {
+            go = Some((if c < columns { (r, c + 1) } else { ((r + 1).min(rows), if r < rows { 0 } else { columns }) }, false));
+        }
+    });
+    if let Some((to, further)) = go {
+        let row = view.range().map(|[rows, _]| rows);
+        view.go(to, further);
+        if view.range().map(|[rows, _]| rows) != row {
+            asked.pick = Some((picked_ids(shown, view), Modifiers::NONE));
+        }
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
+        (view.at, view.to) = (Some((0, 0)), (rows, columns));
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+        ui.memory_mut(|m| m.request_focus(UiId::unique("schedule-find")));
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        view.at = None;
+        cells.surrender_focus();
+        asked.pick = Some((Vec::new(), Modifiers::NONE));
+    }
+}
+
+/// The next cell after `from` that says `what`, in any case, row by row and round again; the one before, `back`.
+fn next_match(table: &Table, reads: &Reads, what: &str, from: Option<(usize, usize)>, back: bool) -> Option<(usize, usize)> {
+    let what = what.trim().to_lowercase();
+    let columns = table.columns.len();
+    let all = table.rows.len().checked_mul(columns).filter(|n| *n > 0 && !what.is_empty())?;
+    let start = from.map_or(if back { 0 } else { all - 1 }, |(r, c)| (r * columns + c).min(all - 1));
+    (1..=all).map(|n| if back { (start + all - n) % all } else { (start + n) % all }).map(|n| (n / columns, n % columns)).find(|(r, c)| {
+        let cell = table.columns.get(*c).zip(table.rows.get(*r).and_then(|row| row.get(*c)));
+        cell.is_some_and(|(column, v)| reads.cell(column, v).to_lowercase().contains(&what))
+    })
+}
+
+/// Under the grid: how many rows there are, and what the cells picked come to.
+fn status(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &View) {
+    let mut said = vec![tf("Rows: {}", &[&shown.rows.len().to_string()])];
+    if let Some(a) = view.range().and_then(|range| added(shown.table, shown.rows, range)) {
+        said.push(tf("Count: {}", &[&a.filled.to_string()]));
+        if a.numbers > 0 {
+            let show = |x: f64| match a.column.and_then(|c| shown.table.columns.get(c)) {
+                Some(c) => reads.value(c, c.format.as_ref(), &json!(x)),
+                None => format!("{}", (x * 1000.0).round() / 1000.0),
+            };
+            said.push(tf("Sum: {}", &[&show(a.sum)]));
+            said.push(tf("Average: {}", &[&show(a.sum / a.numbers as f64)]));
+        }
+    }
+    let rect = ui.available_rect_before_wrap();
+    let font = FontId::proportional(12.0);
+    let galley = ui.painter().layout_no_wrap(said.join("    "), font.clone(), pal().muted);
+    let at = pos2(rect.left() + 2.0, rect.top() + 3.0);
+    let r = ui.interact(Rect::from_min_size(at, galley.size()), ui.scope_id().with("schedule status"), Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, said.join("    ")));
+    ui.painter().text(at, Align2::LEFT_TOP, said.join("    "), font, pal().muted);
+}
