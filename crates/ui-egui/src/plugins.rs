@@ -1310,10 +1310,11 @@ impl BimApp {
         // A keep-open action (e.g. Preview) leaves this window in place while it runs, so the redraw with its
         // preview picture replaces the open dialog instead of making the window vanish and reappear.
         let keep_open = dialog.keep_open_actions.contains(&choice.function);
+        let plugin = dialog.plugin.clone();
         let origin = dialog
             .origin_panel
-            .as_deref()
-            .filter(|name| crate::dock::plugin_palettes().into_iter().any(|panel| panel.name == *name && panel.plugin == dialog.plugin));
+            .clone()
+            .filter(|name| crate::dock::plugin_palettes().into_iter().any(|panel| panel.name == *name && panel.plugin == plugin));
         if let Some(name) = origin {
             if self.plugin_job.is_some() {
                 self.plugin_dialog = Some(dialog);
@@ -1323,7 +1324,7 @@ impl BimApp {
             if keep_open {
                 self.plugin_dialog = Some(dialog);
             }
-            self.run_panel_row(name, &choice.function, &choice.row, choice.params);
+            self.run_panel_row(&name, &choice.function, &choice.row, choice.params);
             return;
         }
         let id = format!("plugin:{}:{}", dialog.plugin, choice.function);

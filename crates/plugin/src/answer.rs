@@ -193,7 +193,10 @@ impl DialogAnswer {
             return Err(format!("dialog must be an object, not {v}"));
         };
         for key in object.keys() {
-            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link" | "filter" | "focus_row" | "keep_open_actions") {
+            if !matches!(
+                key.as_str(),
+                "title" | "message" | "search" | "empty" | "rows" | "tone" | "link" | "filter" | "focus_row" | "keep_open_actions"
+            ) {
                 return Err(format!("dialog has the field `{key}`, which it hasn't"));
             }
         }
@@ -285,18 +288,7 @@ impl DialogAnswer {
             parsed.push(row);
         }
         let focus_row = focus_row.filter(|id| ids.contains(id));
-        Ok(DialogAnswer {
-            title,
-            message,
-            tone,
-            link,
-            search,
-            empty,
-            rows: parsed,
-            used_only_filter,
-            keep_open_actions,
-            focus_row,
-        })
+        Ok(DialogAnswer { title, message, tone, link, search, empty, rows: parsed, used_only_filter, keep_open_actions, focus_row })
     }
 }
 
