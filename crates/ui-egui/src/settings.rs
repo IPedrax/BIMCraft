@@ -141,6 +141,8 @@ pub struct Settings {
     pub cloud_index_dir: Option<String>,
     /// LuxCoreRender: the console executable when the user picked one, its diagnostic switches and defaults.
     pub luxcore_console: Option<String>,
+    /// The last non-empty console path the user chose, so a lost or cleared `console` can be restored on load.
+    pub luxcore_last_console: Option<String>,
     pub luxcore_keep_temp: bool,
     pub luxcore_threads: u32,
     pub luxcore_max_triangles: u64,
@@ -235,6 +237,7 @@ impl Settings {
             "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
             "render": {"luxcore": {
                 "console": self.luxcore_console,
+                "last_console": self.luxcore_last_console,
                 "keep_temp": self.luxcore_keep_temp,
                 "threads": self.luxcore_threads,
                 "max_triangles": self.luxcore_max_triangles,
@@ -320,6 +323,10 @@ impl Settings {
                 Some(Value::String(s)) if s.trim().is_empty() => None,
                 Some(Value::String(s)) if s.len() <= 4096 => Some(s.clone()),
                 _ => base.luxcore_console.clone(),
+            },
+            luxcore_last_console: match v.pointer("/render/luxcore/last_console") {
+                Some(Value::String(s)) if !s.trim().is_empty() && s.len() <= 4096 => Some(s.clone()),
+                _ => base.luxcore_last_console.clone(),
             },
             luxcore_keep_temp: v.pointer("/render/luxcore/keep_temp").and_then(Value::as_bool).unwrap_or(base.luxcore_keep_temp),
             luxcore_threads: v
@@ -430,9 +437,6 @@ fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::write(&staged, text).map_err(|e| e.to_string())?;
     std::fs::rename(&staged, path).map_err(|e| e.to_string())
 }
-
-/// Plugin ids whose loaded state makes the LuxCore Rendering settings page available.
-const LUXCORE_RENDER_PLUGINS: &[&str] = &["bimcraft-scripts"];
 
 /// A page of the Settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -578,10 +582,25 @@ impl BimApp {
             .and_then(|v| v.get("shortcuts"))
             .and_then(Value::as_object)
             .is_some_and(|o| o.get("version").and_then(Value::as_u64) != Some(2));
-        let kept = match raw {
+        let mut kept = match raw {
             Some(v) => Settings::from_json(&v, now),
             None => now,
         };
+        let mut keep_dirty = migrating;
+        // An existing settings file gains a memory of the chosen console on first load.
+        if kept.luxcore_last_console.as_deref().unwrap_or("").trim().is_empty()
+            && kept.luxcore_console.as_deref().is_some_and(|console| !console.trim().is_empty())
+        {
+            kept.luxcore_last_console = kept.luxcore_console.clone();
+            keep_dirty = true;
+        }
+        // A rebuilt plugin, an older settings file or an accidental blank must not erase the chosen console.
+        if kept.luxcore_console.as_deref().unwrap_or("").trim().is_empty()
+            && kept.luxcore_last_console.as_deref().is_some_and(|last| !last.trim().is_empty())
+        {
+            kept.luxcore_console = kept.luxcore_last_console.clone();
+            keep_dirty = true;
+        }
         (self.lang, self.ribbon_min, self.docking) = (kept.language, kept.ribbon_minimized, kept.docking.clone());
         (self.compact, self.profile, self.scale) = (kept.compact, kept.profile, kept.scale);
         (self.scheme, self.accent) = (kept.scheme, kept.accent);
@@ -603,6 +622,7 @@ impl BimApp {
         self.use_scan_memory();
         self.session.index_dir = kept.cloud_index_dir.as_ref().map(std::path::PathBuf::from);
         self.luxcore_path = kept.luxcore_console.clone().unwrap_or_default();
+        self.luxcore_last_console = kept.luxcore_last_console.clone();
         self.luxcore_keep_temp = kept.luxcore_keep_temp;
         self.luxcore_threads = kept.luxcore_threads;
         self.luxcore_max_triangles = kept.luxcore_max_triangles;
@@ -641,7 +661,7 @@ impl BimApp {
             },
             None => a.remember = false,
         }
-        self.settings_kept = if migrating { None } else { Some(kept) };
+        self.settings_kept = if keep_dirty { None } else { Some(kept) };
         self.settings_path = Some(path);
     }
 
@@ -690,6 +710,7 @@ impl BimApp {
             cloud_points_3d: self.scan_points,
             cloud_index_dir: self.session.index_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
             luxcore_console: if self.luxcore_path.trim().is_empty() { None } else { Some(self.luxcore_path.clone()) },
+            luxcore_last_console: self.luxcore_last_console.clone(),
             luxcore_keep_temp: self.luxcore_keep_temp,
             luxcore_threads: self.luxcore_threads,
             luxcore_max_triangles: self.luxcore_max_triangles,
@@ -736,19 +757,9 @@ impl BimApp {
         self.settings_kept = Some(now);
     }
 
-    /// Whether a loaded plugin can drive the host's LuxCore render commands. The Settings > Rendering page holds
-    /// the LuxCore console and render settings for that plugin, so it is hidden while no such plugin is loaded.
-    fn rendering_settings_visible(&self) -> bool {
-        self.plugins.plugins.iter().any(|plugin| plugin.status.is_loaded() && LUXCORE_RENDER_PLUGINS.contains(&plugin.manifest.id.as_str()))
-    }
-
     /// The Settings window, while it's open: its pages down the left, the one picked beside them.
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
-        let show_rendering = self.rendering_settings_visible();
-        if page == Page::Rendering && !show_rendering {
-            page = Page::Interface;
-        }
         let mut close = false;
         let r = Modal::new(UiId::unique("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -758,9 +769,6 @@ impl BimApp {
                     ui.vertical(|ui| {
                         ui.set_width(150.0);
                         for p in Page::ALL {
-                            if p == Page::Rendering && !show_rendering {
-                                continue;
-                            }
                             if ui.selectable_label(page == p, t(p.name())).clicked() {
                                 page = p;
                             }
@@ -772,11 +780,7 @@ impl BimApp {
                             Page::Interface => self.interface_page(ui, ctx),
                             Page::Performance => self.performance_page(ui),
                             Page::Graphics => self.graphics_page(ui),
-                            Page::Rendering => {
-                                if show_rendering {
-                                    self.rendering_page(ui, ctx);
-                                }
-                            }
+                            Page::Rendering => self.rendering_page(ui, ctx),
                             Page::Files => self.files_page(ui),
                             Page::Templates => self.templates_page(ui, ctx),
                             Page::Agents => self.agents_page(ui),
@@ -1202,6 +1206,7 @@ fn graphics_later(ui: &mut Ui) {
 
 impl BimApp {
     fn rendering_page(&mut self, ui: &mut Ui, ctx: &Context) {
+        let previous_path = self.luxcore_path.clone();
         heading(ui, "LuxCore");
         ui.label(
             RichText::new(t("LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH \
@@ -1228,6 +1233,7 @@ impl BimApp {
         });
         let mut test = false;
         let mut clear = false;
+        let mut forget = false;
         ui.horizontal(|ui| {
             if ui.button(t("Test")).clicked() {
                 test = true;
@@ -1235,8 +1241,16 @@ impl BimApp {
             if self.luxcore_test.is_some() && ui.button(t("Clear")).clicked() {
                 clear = true;
             }
+            if self.luxcore_last_console.is_some() && ui.button(t("Forget path")).clicked() {
+                forget = true;
+            }
         });
         if clear {
+            self.luxcore_test = None;
+        }
+        if forget {
+            self.luxcore_path.clear();
+            self.luxcore_last_console = None;
             self.luxcore_test = None;
         }
         if let Some((ok, message)) = &self.luxcore_test {
@@ -1271,6 +1285,12 @@ impl BimApp {
                 .labelled_by(l.id)
                 .on_hover_text(t("WGS84 longitude used by sun_sky when the project has no georeferenced position."));
         });
+        if self.luxcore_path != previous_path {
+            let chosen = self.luxcore_path.trim();
+            if !chosen.is_empty() {
+                self.luxcore_last_console = Some(chosen.to_string());
+            }
+        }
         self.sync_luxcore_settings();
         if test {
             let result = match self.exec("luxcore_render_info", &json!({})) {

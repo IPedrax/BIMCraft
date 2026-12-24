@@ -1375,12 +1375,14 @@ samples are the ones to fix. Measured with it on the annotated 100-storey tower 
 
 File > Settings > Rendering (`settings.rs`, `Page::Rendering`) keeps the host's LuxCoreRender settings in
 `settings.json` under `render.luxcore`: `console` (the `luxcoreconsole` path; empty searches `PATH` and standard
-folders, and headless hosts also read `BIMCRAFT_LUXCORE_CONSOLE`), `keep_temp`, `threads` (0 = auto), `max_triangles`
-(default 10,000,000) and `sun_latitude`/`sun_longitude` (55.75/37.62, used by `sun_sky` when the project has no WGS84
-position). The Rendering page is shown only while the loaded `bimcraft-scripts` plugin (the plugin that drives the
-host's LuxCore render commands) is present; without it the page is hidden and its saved settings stay in
-`settings.json`. Test calls `luxcore_render_info` and shows the version, engines, OpenCL availability, device count and
-binary. The settings are mirrored into the session, whose `luxcore` jobs build scenes from the current view, run
+folders, and headless hosts also read `BIMCRAFT_LUXCORE_CONSOLE`), `last_console` (the last non-empty path the user
+chose, restored into `console` on load if `console` was blanked by an older file or a rebuild), `keep_temp`, `threads`
+(0 = auto), `max_triangles` (default 10,000,000) and `sun_latitude`/`sun_longitude` (55.75/37.62, used by `sun_sky`
+when the project has no WGS84 position). The Rendering page belongs to the host and stays available even when no
+plugin is loaded, so rebuilding or disabling a plugin never hides the console path or clears it; clearing the field
+by hand leaves `last_console` for recovery on the next start, and **Forget path** clears both. Test calls `luxcore_render_info` and shows the version, engines,
+OpenCL availability, device count and binary. The settings are mirrored into the session, whose `luxcore` jobs build
+scenes from the current view, run
 `luxcoreconsole` without a shell and remove their temporary folders when done (or on failure/cancel/session exit).
 
 `ui-egui/src/luxcore.rs` polls `bimcraft_core::luxcore::ui_jobs` each frame: a new active job opens a native

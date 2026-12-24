@@ -1503,6 +1503,7 @@ pub struct BimApp {
     pub(crate) plugin_job: Option<crate::plugin_panels::PanelJob>,
     /// LuxCore console settings mirrored in the session, its Test result, and the progress/result windows.
     pub(crate) luxcore_path: String,
+    pub(crate) luxcore_last_console: Option<String>,
     pub(crate) luxcore_keep_temp: bool,
     pub(crate) luxcore_threads: u32,
     pub(crate) luxcore_max_triangles: u64,
@@ -2760,6 +2761,7 @@ impl BimApp {
             plugin_settings_open: None,
             plugin_job: None,
             luxcore_path,
+            luxcore_last_console: None,
             luxcore_keep_temp,
             luxcore_threads,
             luxcore_max_triangles,
@@ -5961,6 +5963,7 @@ impl BimApp {
         fresh.plugin_settings_open = self.plugin_settings_open.take();
         fresh.plugin_job = self.plugin_job.take();
         fresh.luxcore_path = self.luxcore_path.clone();
+        fresh.luxcore_last_console = self.luxcore_last_console.clone();
         fresh.luxcore_keep_temp = self.luxcore_keep_temp;
         fresh.luxcore_threads = self.luxcore_threads;
         fresh.luxcore_max_triangles = self.luxcore_max_triangles;
