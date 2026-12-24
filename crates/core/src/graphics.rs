@@ -1934,7 +1934,7 @@ impl Look {
     }
 
     /// This look with elements `ids` hidden too: what a scene before an edit still holds of what the edit made again.
-    pub fn without(mut self, ids: &BTreeSet<Id>) -> Look {
+    pub fn hiding(mut self, ids: &BTreeSet<Id>) -> Look {
         Arc::make_mut(&mut self.hidden).extend(ids);
         self
     }

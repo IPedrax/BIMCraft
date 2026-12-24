@@ -3178,7 +3178,7 @@ impl BimApp {
         // is not picked for them. For Attach it is only where it is of what Attach takes.
         let lines_pick = picks_ready && !(paint || unpaint || trimming);
         // Under an edit's patch the scene is the one before it: what the edit made again is not where that has it.
-        let unpatched = o.patched.as_ref().map(|p| look3.clone().without(&p.gone));
+        let unpatched = o.patched.as_ref().map(|p| look3.clone().hiding(&p.gone));
         let near_look = unpatched.as_ref().unwrap_or(&look3);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
