@@ -201,7 +201,11 @@ fn a_plan_exported_as_dwg_reads_back_with_its_layers_where_it_was() {
     assert!(read.entities.iter().any(|e| matches!(e.shape, Shape::Fill { solid: true, .. })), "the cut walls' fill");
     // The variables dictionary AutoCAD writes, in the DWG's named objects.
     let text = String::from_utf8_lossy(&back.dxf);
-    assert!(text.contains("AcDbVariableDictionary") && text.contains("CANNOSCALE"), "the variables dictionary");
+    assert_eq!(text.matches("AcDbVariableDictionary").count(), 1, "one variables dictionary");
+    // What the core's DXF has of it, and the rest.
+    for name in ["WIPEOUTFRAME", "CANNOSCALE", "CMLEADERSTYLE", "CTABLESTYLE", "DIMASSOC", "HIDETEXT"] {
+        assert!(text.contains(name), "{name} in the variables dictionary");
+    }
 }
 
 #[test]
