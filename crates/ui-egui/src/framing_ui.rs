@@ -275,7 +275,7 @@ impl BimApp {
             direction: String::new(),
             error: None,
         };
-        if let Some(Element::FramingSystem(sys)) = self.selection.as_slice().first().and_then(|id| m.elements.get(*id)) {
+        if let Some(Element::FramingSystem(sys)) = self.selection.first().and_then(|id| m.elements.get(*id)) {
             draft.id = self.selection.first().copied();
             draft.name = sys.name.clone();
             draft.kind = sys.kind.name().into();
@@ -293,7 +293,7 @@ impl BimApp {
             draft.material = rule.material.clone().unwrap_or_default();
             draft.density = rule.density.map_or_else(String::new, |x| x.to_string());
             draft.direction = rule.direction.clone().unwrap_or_default();
-        } else if let Some((id, e)) = self.selection.as_slice().first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
+        } else if let Some((id, e)) = self.selection.first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
             draft.host = Some(id);
             draft.kind = match e {
                 Element::Wall(_) => "wall",
@@ -314,7 +314,7 @@ impl BimApp {
     pub(crate) fn open_framing_members(&mut self) {
         let m = &self.session.model;
         let mut draft = MembersDraft { system: None, host: None, prune: false, rows: Vec::new(), error: None, place: false };
-        match self.selection.as_slice().first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
+        match self.selection.first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
             Some((id, Element::FramingMember(mb))) => {
                 draft.system = mb.system.and_then(|g| m.elements.id(g));
                 draft.host = mb.host.and_then(|g| m.elements.id(g));
@@ -460,7 +460,7 @@ impl BimApp {
     /// Structure > Framing > Members: a framed host's members and cut list, a Framing System's stored members, or a
     /// Framing Member's own data. Every framing element the selection may be.
     pub(crate) fn open_framing_info(&mut self) {
-        let Some(&id) = self.selection.as_slice().first() else {
+        let Some(&id) = self.selection.first() else {
             self.status = Status {
                 text: t("Select a wall, floor, roof, framing system or framing member first.").into(),
                 error: true,
