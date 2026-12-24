@@ -79,6 +79,27 @@ fn position(year: u32, day: i32, seconds: i32, latitude: f64, longitude: f64) ->
     (azimuth, up.atan2(horizontal).to_degrees())
 }
 
+/// Whether `text` is a Gregorian date in `YYYY-MM-DD` form.
+pub(crate) fn valid_date(text: &str) -> bool {
+    date(text).is_some()
+}
+
+/// Whether `text` is a 24-hour time in `HH:MM` or `HH:MM:SS` form.
+pub(crate) fn valid_time(text: &str) -> bool {
+    time(text).is_some()
+}
+
+/// The sun's azimuth (degrees clockwise from north) and altitude (degrees above the horizon) at local time
+/// `date`/`time`, for a place at `latitude` and `longitude` degrees. The caller has already checked both formats.
+pub(crate) fn azimuth_altitude(date_text: &str, time_text: &str, latitude: f64, longitude: f64) -> Option<(f64, f64)> {
+    let (year, day) = date(date_text)?;
+    let seconds = time(time_text)?;
+    let (Some(azimuth), altitude) = position(year, day, seconds, latitude, longitude) else {
+        return None;
+    };
+    Some((azimuth, altitude))
+}
+
 pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "sun";
     only(c, p, &["date", "time", "utc_offset_minutes", "latitude", "longitude"])?;

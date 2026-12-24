@@ -39,6 +39,10 @@ pub struct Palette {
     pub control: Color32,
     pub border: Color32,
     pub error: Color32,
+    /// The warning tone's accent, holding contrast on the cards.
+    pub warning: Color32,
+    /// The success tone's accent, holding contrast on the cards.
+    pub success: Color32,
     /// Revit's contextual tabs (Modify | …) stand out in green.
     pub context: Color32,
     pub context_fill: Color32,
@@ -75,6 +79,8 @@ pub const LIGHT: Palette = Palette {
     control: rgb(0xE0E3E9),
     border: rgb(0xD0D4DC),
     error: rgb(0xCC2020),
+    warning: rgb(0x9A5B00),
+    success: rgb(0x15803D),
     context: rgb(0x15803D),
     context_fill: rgb(0xDCFCE7),
     on_context: rgb(0xFFFFFF),
@@ -105,6 +111,8 @@ pub const DARK: Palette = Palette {
     control: rgb(0x3A404C),
     border: rgb(0x3F4552),
     error: rgb(0xF87171),
+    warning: rgb(0xFBBF24),
+    success: rgb(0x4ADE80),
     context: rgb(0x4ADE80),
     context_fill: rgb(0x14341F),
     on_context: rgb(0x0F1F16),
@@ -286,7 +294,13 @@ fn with_ground(p: Palette, ground: Color32) -> Palette {
     q.context = step(p.context, ink, &[q.context_fill], 4.5);
     q.on_context = ink_on(q.context);
     let on = grounds(&q);
-    (q.muted, q.icon, q.error) = (step(p.muted, ink, &on, 4.5), step(p.icon, ink, &on, 3.0), step(p.error, ink, &on, 4.5));
+    (q.muted, q.icon, q.error, q.warning, q.success) = (
+        step(p.muted, ink, &on, 4.5),
+        step(p.icon, ink, &on, 3.0),
+        step(p.error, ink, &on, 4.5),
+        step(p.warning, ink, &on, 4.5),
+        step(p.success, ink, &on, 4.5),
+    );
     with_text(q, p.text)
 }
 

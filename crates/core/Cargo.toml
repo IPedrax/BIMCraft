@@ -19,6 +19,7 @@ bimcraft-i18n = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tiny-skia = { workspace = true }
+log = { workspace = true }
 roxmltree = { workspace = true }
 flate2 = { workspace = true }
 krilla = { workspace = true }
@@ -45,7 +46,7 @@ quick-xml = { version = "0.41", features = ["serialize"] }
 rhai = { version = "1.27", default-features = false, features = ["std", "no_time", "no_module", "no_custom_syntax"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rustix = { version = "1.1.5", features = ["fs"] }
+rustix = { version = "1.1.5", features = ["fs", "process"] }
 
 [build-dependencies]
 bimcraft-i18n = { workspace = true, features = ["catalog"] }

@@ -2909,7 +2909,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.wall,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
+                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None, function: Default::default() },
             );
             let location = located(id).filter(|_| !turned);
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
@@ -2971,7 +2971,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.wall,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
+            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None, function: Default::default() },
         );
         raw.push(RawWall {
             ifc: id,

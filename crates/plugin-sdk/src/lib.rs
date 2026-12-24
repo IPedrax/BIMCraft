@@ -1,17 +1,21 @@
-//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1 and 2): typed calls to the host, the exported entry points a plugin
-//! module needs, and a macro that turns safe Rust handlers into the module's functions.
+//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1–5): typed calls to the host, the exported entry points a
+//! plugin module needs, and a macro that turns safe Rust handlers into the module's functions.
 //!
 //! A plugin crate is a `cdylib` for `wasm32-unknown-unknown`:
 //!
 //! ```ignore
 //! use serde_json::{Value, json};
 //!
+//! fn describe(_: &Value) -> Result<Value, String> {
+//!     Ok(json!({"settings": null, "panels": [], "functions": [{"id": "summary", "label": "Summary"}]}))
+//! }
+//!
 //! fn summary(_: &Value) -> Result<Value, String> {
 //!     let rooms = bimcraft_plugin_sdk::execute("elements", &json!({"category": "room"}))?;
 //!     Ok(json!({"rooms": rooms["count"]}))
 //! }
 //!
-//! bimcraft_plugin_sdk::export! { "summary" => summary }
+//! bimcraft_plugin_sdk::export! { "describe" => describe, "summary" => summary }
 //! ```
 //!
 //! The host calls `bimcraft_run` with the function's name and its parameters as JSON, both in the guest's linear memory.
@@ -20,15 +24,48 @@
 //! no randomness, because the host doesn't import them. Its only network is the update channel it declares, and even
 //! there the host does the request ([`check_update`], [`apply_update`]).
 //!
-//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1 or 2 is read by this host, and one built for another is
-//! refused at load.
+//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2, 3, 4 or 5 is read by this host, and one built
+//! for another is refused at load.
 //!
 //! A plugin of ABI 2 may also declare **panels**: dockable palettes the app draws, with fields, buttons, a table and text.
+//! ABI 3 adds the host's `search` and `list` (rows that open into a form and call an action), icons from a fixed set,
+//! a Settings window whose values `settings()` reads, and the read-only script folder `scripts_list`/`scripts_read`.
 //! The guest writes no UI code: it declares the widgets in `plugin.json`, and a function answers with `panel`:
 //!
 //! ```json
 //! {"panel": {"values": {"level": "Level 1"}, "text": "3 rooms, 42.5 m²",
 //!            "table": {"rows": [["Level 1", "42.5"]]}, "badge": "5", "error": null}}
+//! ```
+//!
+//! ABI 4 makes the plugin describe itself: `plugin.json` is minimal (`id`, `version`, `name`, `abi`, `module`, and
+//! `permissions`/`update` when needed), and the host calls `describe` once before any command. That call has no session
+//! (a model command, files, update and scripts are unavailable), runs with 50 M fuel and zero commands, and answers the
+//! description/author/license/link/icon, the Settings window, the panels and the functions. The host checks the answer
+//! by the manifest's rules and builds the UI from it. The metadata fields and `icon` are optional; `settings` (which
+//! may be `null`), `panels` and `functions` are required.
+//!
+//! ABI 5 adds [`http`] (HTTPS to one to four hosts the manifest declares under `net`, with the user's permission),
+//! the plugin's own storage ([`storage_get`], [`storage_set`], [`storage_remove`]) and [`instance_id`], a stable id of
+//! the installation. An ABI 5 manifest carries `net` when it asks for it; ABI 1–4 are read as before. An ABI 5 host
+//! may also draw a function's optional `dialog` answer as a modal list of rows whose actions call this plugin's
+//! functions; check `host_info().plugin_dialogs` and keep a panel list fallback when an older host leaves it out.
+//! The dialog may carry a `tone` (`info`, `warning`, `error` or `success`) and a `link` (`{"url": "https://…",
+//! "label": "Buy Pro"}`) for an informational notice with a main button that opens the http(s) URL in the user's
+//! browser on a click; check `host_info().dialog_tones` and `host_info().dialog_links` before sending them, and keep
+//! the plain dialog on an older host. A list may be empty (`"rows": []`) for a notice without rows.
+//!
+//! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
+//! this plugin's functions with `{"row": "<id>", ...the form's values}`. A row may also carry `preview`, a small PNG
+//! of up to 128 by 128 pixels as `data:image/png;base64,…` (at most 128 KiB) drawn beside its title, or a short file
+//! name drawn as text beside its icon:
+//!
+//! ```json
+//! {"panel": {"list": {"rows": [
+//!   {"id": "02", "title": "02. Rooms on a level", "subtitle": "level, min area", "icon": "script",
+//!    "fields": [{"id": "level", "type": "string", "x-bimcraft": {"kind": "level"}},
+//!               {"id": "min_area", "type": "number", "unit": "area", "default": 0}],
+//!    "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]}
+//! ]}}}
 //! ```
 //!
 //! The widget values are the call's `params`, exactly as a function's own parameters: a button of the panel calls a
@@ -37,8 +74,9 @@
 
 use serde_json::json;
 
-/// The host ABI this SDK speaks: the manifest's `abi` must be this number.
-pub const ABI: u32 = 1;
+/// The host ABI this SDK speaks: the manifest's `abi` for a plugin using its ABI 5 calls ([`http`], storage and
+/// [`instance_id`]); manifests of ABI 1–4 keep working on the same host.
+pub const ABI: u32 = 5;
 
 /// The level of a log line: an information, a warning or an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +110,85 @@ unsafe extern "C" {
     fn host_update_check_raw() -> i64;
     #[link_name = "update_apply"]
     fn host_update_apply_raw() -> i64;
+    #[link_name = "settings"]
+    fn host_settings_raw() -> i64;
+    #[link_name = "scripts_list"]
+    fn host_scripts_list_raw() -> i64;
+    #[link_name = "scripts_read"]
+    fn host_scripts_read_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "http"]
+    fn host_http_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "storage_get"]
+    fn host_storage_get_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "storage_set"]
+    fn host_storage_set_raw(key_ptr: u32, key_len: u32, value_ptr: u32, value_len: u32) -> i64;
+    #[link_name = "storage_remove"]
+    fn host_storage_remove_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "instance_id"]
+    fn host_instance_id_raw() -> i64;
+}
+
+/// `bimcraft.http`: an HTTPS request through the host, for a plugin of ABI 5 that declared `net`.
+/// The answer is `{status, headers, body}`, or a refusal in `error` with a code and a line.
+#[cfg(target_arch = "wasm32")]
+pub fn http(request: &Value) -> Result<Value, String> {
+    let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+    let packed = unsafe { host_http_raw(text.as_ptr() as u32, text.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn http(_request: &Value) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_get(key: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_get_raw(key.as_ptr() as u32, key.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_get(_key: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_set(key: &str, value: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_set_raw(key.as_ptr() as u32, key.len() as u32, value.as_ptr() as u32, value.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_set(_key: &str, _value: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_remove(key: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_remove_raw(key.as_ptr() as u32, key.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_remove(_key: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn instance_id() -> Result<Value, String> {
+    let packed = unsafe { host_instance_id_raw() };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn instance_id() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
 }
 
 /// Runs a BIMCraft command with JSON parameters and gives its result, exactly as `Session::execute` would: the model's
@@ -121,7 +238,17 @@ pub fn error(text: &str) {
     note(Level::Error, text);
 }
 
-/// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only.
+/// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only. `markdown_reports`
+/// is `true` when a report object can ask for Markdown, `plugin_dialogs` is `true` when the host draws a function's
+/// `dialog` answer as a modal list, `dialog_links` is `true` when it draws the dialog's checked http(s) link button,
+/// `dialog_tones` is `true` when it shows a dialog's tone accent and label, and `progress_batches` is `true` when the
+/// host shows a script's `@batch <n>` service log line under the progress bar. `elements_options` names the optional `elements` parameters this host
+/// accepts (`count_only`, `only`, `categories`), and `box_hits`, `room_dimension_plan` and `door_dimension_plan`
+/// are `true` when it runs those native query commands; an older host leaves any of them out, so check before
+/// using that form.
+/// `selection` and `selection_guids` hold the window's selected element ids and GUIDs when the call started (empty
+/// without a selection or session, and absent on an older host); `selection` may be passed directly as a command's
+/// `[id | GUID, …]` parameter.
 #[cfg(target_arch = "wasm32")]
 pub fn host_info() -> Result<Value, String> {
     let packed = unsafe { host_info_raw() };
@@ -159,6 +286,49 @@ pub fn apply_update() -> Result<Value, String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_update() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The values the user saved in this plugin's Settings window, as the manifest's `settings.fields` name them: an object,
+/// `{}` when the user saved nothing. ABI 3 alone; the values are the user's, so never log them.
+#[cfg(target_arch = "wasm32")]
+pub fn settings() -> Result<Value, String> {
+    let packed = unsafe { host_settings_raw() };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's settings aren't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn settings() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The files of the read-only scripts folder the user chose in Settings. The answer is `{"files": [{"name", "size"}]}`;
+/// only `*.py` and `scripts.json` of that folder, one level and never a symlink. It needs the user's `files` permission.
+#[cfg(target_arch = "wasm32")]
+pub fn scripts_list() -> Result<Value, String> {
+    let packed = unsafe { host_scripts_list_raw() };
+    envelope(packed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn scripts_list() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The text of one file `scripts_list` named: the source of a debug script, or the folder's `scripts.json`.
+#[cfg(target_arch = "wasm32")]
+pub fn scripts_read(name: &str) -> Result<String, String> {
+    let packed = unsafe { host_scripts_read_raw(name.as_ptr() as u32, name.len() as u32) };
+    let reply = envelope(packed)?;
+    match reply {
+        Value::String(text) => Ok(text),
+        other => Err(format!("the host's reply isn't a string: {other}")),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn scripts_read(_: &str) -> Result<String, String> {
     Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
 }
 
@@ -217,7 +387,8 @@ pub fn free(ptr: u32, len: u32) {
 
 /// The body of `bimcraft_run`: reads the name and parameters the host put in memory, calls the handler, and returns its
 /// reply in a fresh block. A handler's `Err` becomes `{"bimcraftError": "..."}`, which the host turns back into a failed
-/// call and rolls the whole plugin call back.
+/// call and rolls the whole plugin call back. An ABI 4 host also calls `describe` once before any command, with no
+/// session; declare it like every other function.
 #[doc(hidden)]
 pub fn run(name_ptr: u32, name_len: u32, params_ptr: u32, params_len: u32, handler: impl Fn(&str, &Value) -> Result<Value, String>) -> i64 {
     let name = read(name_ptr, name_len);
@@ -250,10 +421,12 @@ fn write(bytes: &[u8]) -> i64 {
 }
 
 /// Declares the functions a plugin brings and the Rust handlers that run them, and exports the entry points the host
-/// looks for: `bimcraft_run`, `bimcraft_alloc` and `bimcraft_free`.
+/// looks for: `bimcraft_run`, `bimcraft_alloc` and `bimcraft_free`. A plugin of ABI 4 also declares `describe`, which
+/// answers the metadata, Settings, panels and functions its minimal `plugin.json` leaves out.
 ///
 /// ```ignore
 /// bimcraft_plugin_sdk::export! {
+///     "describe" => describe,
 ///     "summary" => summary,
 ///     "write_note" => write_note,
 /// }

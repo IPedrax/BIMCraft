@@ -167,6 +167,8 @@ request wakes the window (`Context::request_repaint`, from the context the first
 most; ten seconds, in all, to say the first line whole (a byte now and then does not count), and what is not a request, a web page's
 HTTP say, is answered with an error and closed. A test (`tests/control.rs`) plays the agent on a real connection while the harness runs frames.
 
+MCP server and the MCP script tools: the two MCP script tools (`plugin_script_list` and `plugin_script_run`, [plugins](plugins.md#mcp-script-tools)) go over the bridge as `{"op": "plugin_script_list", "plugin"?, "panel"?}` and `{"op": "plugin_script_run", "plugin", "row", "panel"?, "action"?, "values"?}`. The catalog runs on the window's session in the frame, in a read-only transaction, and answers at once. A run is checked against the fresh catalog, and its batches then go to a worker thread one at a time (`PanelJob::start_mcp_script_job`, the same worker as a panel's call): the status bar shows the running script's `@progress` stage and counts, its batch number and Cancel (`Progress::cancel`), and the one bridge reply is sent when the last batch ends, a batch fails, or Cancel stops the batches after the one running. The connection thread waits for that reply without the ten-minute `ANSWER` limit while the connection is open (the per-batch 30-minute hang guard still applies), and a peer that has closed is seen and sets the job's abandoned flag so the remaining batches stop. While a plugin job runs, `answer_agents` runs `execute` and `script` requests through `Session::reading` (reads answer; a change is refused, naming the running script) and refuses `lifecycle` requests, and `BimApp::exec` likewise lets the interface only read, so accepting the next batch into the project (`Session::accept_background`) cannot overwrite a concurrent edit; a second `plugin_script_run` is refused as busy.
+
 A connected agent can read the current desktop context with the MCP tool `desktop_context` (no arguments), or the authenticated
 bridge request `{"token": T, "op": "context"}`. The window answers on its UI thread with `project` (the project name), `selection`
 (an array of `{id, guid, category}` for selected elements still present), and `active_view` (`{kind, name, id, guid}`). View kinds are
@@ -539,7 +541,10 @@ triangles, so where the machine has no graphics card the window doesn't use wgpu
 (Automatic, Graphics card, Processor: `drawing` in `settings.json`, read at the next start); else the processor when the graphics
 ladder reached its last rung, `software` (`startup.rs`: every backend died; a 0.12.0 mark that ended on OpenGL moves on to it);
 else wgpu lists the adapters (`software::adapters`, no device made) and the processor draws when every one is a software one or
-there is none. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
+there is none, and also when every one that is not software is on wgpu's OpenGL backend: on an NVIDIA card under Mesa that backend
+drew the interface's letters as others altogether (the menus and panels in the wrong glyphs while the drawing stayed right), and
+egui's atlas goes to the card whole and then a glyph at a time, which is what it got wrong. A card on Vulkan, DirectX 12 or Metal
+is drawn on. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
 `software::window::run` then opens a winit window as eframe would (egui-winit's `create_window`, `State`, `update_viewport_info`,
 `process_viewport_commands`: input, IME, the clipboard, the cursor, the app's own title bar's drag and resize, CancelClose for the
 unsaved-changes prompt), runs the same frame (`BimApp::logic_on` and `show`, through the `Host` trait that `eframe::Frame` also
@@ -1042,7 +1047,7 @@ edited in the same tabs: Overview (region, governing body, references, descripti
 Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
 Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
 `UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
-`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
+`UA – Title Block` (DSTU form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
@@ -1365,6 +1370,31 @@ WAYLAND_DISPLAY=wayland-bench bimcraft --bench tower.scenario --bench-out run.js
 The window still draws on the real card; only the presentation is virtual. To see where a slow frame goes, sample the window's
 main thread while the scenario runs (`eu-stack -p PID`, which needs no privileges where `perf` does): the frames named in the
 samples are the ones to fix. Measured with it on the annotated 100-storey tower (2026-11-14): [large projects](../large-project-files-todo.md).
+
+## LuxCoreRender settings and render windows
+
+File > Settings > Rendering (`settings.rs`, `Page::Rendering`) keeps the host's LuxCoreRender settings in
+`settings.json` under `render.luxcore`: `console` (the `luxcoreconsole` path; empty searches `PATH` and standard
+folders, and headless hosts also read `BIMCRAFT_LUXCORE_CONSOLE`), `last_console` (the last non-empty path the user
+chose, restored into `console` on load if `console` was blanked by an older file or a rebuild), `keep_temp`, `threads`
+(0 = auto), `max_triangles` (default 10,000,000) and `sun_latitude`/`sun_longitude` (55.75/37.62, used by `sun_sky`
+when the project has no WGS84 position). The Rendering page belongs to the host and stays available even when no
+plugin is loaded, so rebuilding or disabling a plugin never hides the console path or clears it; clearing the field
+by hand leaves `last_console` for recovery on the next start, and **Forget path** clears both. Test calls `luxcore_render_info` and shows the version, engines,
+OpenCL availability, device count and binary. The settings are mirrored into the session, whose `luxcore` jobs build
+scenes from the current view, run
+`luxcoreconsole` without a shell and remove their temporary folders when done (or on failure/cancel/session exit).
+
+`ui-egui/src/luxcore.rs` polls `bimcraft_core::luxcore::ui_jobs` each frame: a new active job opens a native
+progress dialog with phase, percentage, samples, elapsed time and Cancel (closing it leaves the render running),
+while the status stays queryable through `luxcore_render_status`. A finished job with `open: true` opens a PNG
+viewer with **Open Folder** and **Close**; failures show the error in the status bar and, if the progress dialog is
+open, there with a button to Settings > Rendering. Headless/CLI/MCP hosts have no windows and use the commands alone.
+
+In a plugin's modal list dialog (`plugin_dialogs`), an expanded row may also show a **Preview** picture under its form
+(`preview_large`, up to 256×256 px in a 96×64 point box) beside the small 24 point thumbnail in the row's header. A
+redrawn dialog that names `focus_row` keeps that row expanded with its unsaved form values and search text, so a
+material preview button can refresh the swatch without resetting what the user typed.
 
 ## Compressed save
 

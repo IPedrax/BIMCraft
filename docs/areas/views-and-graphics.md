@@ -91,7 +91,7 @@ block, and the level heads, spot elevations, section and elevation types and tex
 series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
 (Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
 rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
-`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is DSTU form 3 (Appendix D): 185 × 55
 mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
 signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
 organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. A project under it with no title block family gets it
@@ -1189,7 +1189,9 @@ measure only: locks, equality and driving values are refused. The plan reference
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
-(`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two
+(`Reference {id, face}`: a wall's centre line, faces, ends and layer boundaries (`Face::Layer(k)`, `{"layer": k}`, file format 22: 0 its
+exterior/left face, `n` its interior/right face of an `n`-layer wall, 1 without layers, straight walls only; mirrored and flipped walls keep
+the number), a door's or window's centre and jambs, a column's or structural column's two
 centre lines, along its angle and across it (`Face::Across`, file format 18), its left and right faces and its start and end caps (`Model::column_reference_line`;
 a round one has only its centre lines), a grid, a straight detail line, a component's reference planes) or, with
 `point: start|end`, the point at that end of one (`Model::reference_point`: a wall's centre line ends where its location line does, a face where
@@ -1427,7 +1429,7 @@ already worked this way; the near clip is the same plane on the other side, so `
 `Clip { near: -near, far: depth - near }` (`Clip`'s depth runs toward the camera). `crop` limits a view along its line and up,
 not in depth, and `crop`, `scale` and `place` change neither clip. A `near` above 0 also cuts away the plane of the cut
 itself, on the line: that is the price of the band, so ordinary sections and elevations leave it at 0. The wall-elevations
-plugin of ТЗ-029.2 uses the band to see one wall and a little behind it.
+plugin of TZ-029.2 uses the band to see one wall and a little behind it.
 
 An elevation's mark is apart from its line (`Section::mark`; none while it has never been moved apart, and the mark is then at
 the line's middle). A drag of an elevation's mark runs `move` with `end: mark`: the mark alone goes anywhere. When it crosses

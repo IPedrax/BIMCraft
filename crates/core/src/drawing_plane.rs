@@ -133,6 +133,7 @@ fn face_name(f: Face) -> &'static str {
         Face::Plane(_) => "reference plane",
         Face::Top => "top",
         Face::Bottom => "bottom",
+        Face::Layer(_) => "layer boundary",
     }
 }
 

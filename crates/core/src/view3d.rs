@@ -4428,6 +4428,8 @@ pub(crate) struct Facet {
     pub color: Rgb,
     /// How see-through, percent: as much as its material, or the view makes it.
     pub clearness: u8,
+    /// One more than where its material is in the library; 0 for a triangle with no known material.
+    pub material: u32,
 }
 
 /// A scan as a point cloud places it: its points and colours (shared with the model's), and where they go.
@@ -5991,7 +5993,14 @@ impl Scene {
                 let n = curve.map_or(face, |n| unit(n[k]));
                 if dot(n, n) > 0.5 { n } else { face }
             });
-            Facet { owner: t.owner, corners: t.p, normals, color: t.surface(look), clearness: t.alpha(look).min(100) }
+            Facet {
+                owner: t.owner,
+                corners: t.p,
+                normals,
+                color: t.surface(look),
+                clearness: t.alpha(look).min(100),
+                material: if t.texture() > 0 { t.texture() } else { t.paint },
+            }
         })
     }
 
@@ -8379,7 +8388,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
@@ -8519,6 +8528,29 @@ struct SectionPaint {
 }
 
 impl Image {
+    /// An empty picture of `width` x `height` pixels: every pixel the paper's colour and no hit, so
+    /// [`Background::paint`] fills it.
+    pub(crate) fn blank(width: u32, height: u32) -> Self {
+        let count = (width as usize).saturating_mul(height as usize);
+        let mut rgba = Vec::with_capacity(count.saturating_mul(4));
+        let paper = [PAPER.0, PAPER.1, PAPER.2, 255];
+        for _ in 0..count {
+            rgba.extend_from_slice(&paper);
+        }
+        Self {
+            width,
+            height,
+            view_width: width,
+            view_height: height,
+            rgba,
+            hit: Arc::new(vec![u32::MAX; count]),
+            depth: Arc::new(Vec::new()),
+            owners: Arc::new(Vec::new()),
+            faces: Arc::default(),
+            section_paint: None,
+        }
+    }
+
     fn empty() -> Self {
         Self {
             width: 1,

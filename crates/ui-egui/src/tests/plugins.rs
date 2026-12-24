@@ -1,6 +1,8 @@
 //! Plugins in the window: their tab on the ribbon, its buttons, and the Plugins window that switches one off.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use bimcraft_core::sample::SAMPLE;
 use bimcraft_plugin::Plugins;
@@ -303,6 +305,152 @@ fn opened_pages(h: &Harness<BimApp>) -> Vec<String> {
         .collect()
 }
 
+fn dialog_has_search(h: &Harness<BimApp>) -> bool {
+    use egui_kittest::kittest::By;
+    h.query_all(By::new().role(Role::TextInput)).any(|node| {
+        let node = node.accesskit_node();
+        node.label().as_deref() == Some("Search") || node.placeholder() == Some("Search")
+    })
+}
+
+fn apply_dialog(h: &mut Harness<'static, BimApp>, dialog: serde_json::Value) {
+    h.state_mut().apply_plugin_dialog("sample", &dialog, None);
+    h.run();
+}
+
+/// A window with one loaded ABI 5 plugin that needs no built fixture: a tiny WAT module that describes a `summary`
+/// function and answers the same JSON to every call, under a minimal manifest.
+fn window_with_wat_plugin(dir: &Path) -> Harness<'static, BimApp> {
+    let plugin = dir.join("sample");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = json!({"id": "sample", "version": "0.1.0", "name": "Sample", "abi": 5, "module": "plugin.wasm"});
+    std::fs::write(plugin.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    let described = r#"{"settings":null,"panels":[],"functions":[{"id":"summary","label":"Area Summary"}]}"#;
+    let data = described.replace('"', "\\\"");
+    let module = wat::parse_str(format!(
+        r#"(module
+             (memory (export "memory") 1)
+             (data (i32.const 16) "{data}")
+             (func (export "bimcraft_alloc") (param i32) (result i32) (i32.const 1024))
+             (func (export "bimcraft_run") (param i32 i32 i32 i32) (result i64)
+               (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const {len}))))"#,
+        len = described.len()
+    ))
+    .unwrap();
+    let plugins = Plugins::load_from_with_module(Some(dir), module);
+    assert!(plugins.plugins.first().is_some_and(|p| p.status.is_loaded()), "{:?}", plugins.plugins.first().map(|p| &p.status));
+    let mut h = app(SAMPLE);
+    h.state_mut().use_plugins(plugins);
+    h.run();
+    h
+}
+
+#[test]
+fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    let url = "https://bimcraft-scripts.pages.dev/pricing";
+    let dialog = json!({
+        "title": "Free monthly runs used up",
+        "message": "Upgrade to Pro for unlimited runs.",
+        "tone": "warning",
+        "search": false,
+        "empty": "Nothing here",
+        "rows": [],
+        "link": {"url": url, "label": "Buy Pro"}
+    });
+    apply_dialog(&mut h, dialog);
+    assert!(h.query_by_label("Free monthly runs used up").is_some());
+    assert!(h.query_by_label("Upgrade to Pro for unlimited runs.").is_some());
+    assert!(h.query_by_label("Warning").is_some(), "the tone has a label and symbol, not only colour");
+    assert!(h.query_by_label("Buy Pro").is_some());
+    assert!(h.query_by_label("Close").is_some());
+    assert!(!dialog_has_search(&h), "no search field for an empty list");
+    assert!(h.query_by_label("No items").is_none(), "no fallback empty line for an empty list");
+    assert!(h.query_by_label("Nothing here").is_none(), "nor the plugin's empty text");
+    assert!(opened_pages(&h).is_empty(), "showing the dialog never opens its link");
+    h.get_by_label("Buy Pro").click();
+    h.step();
+    assert_eq!(opened_pages(&h), [url.to_string()]);
+    assert!(h.state().plugin_dialog.is_none(), "following the link closes the window");
+}
+
+#[test]
+fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
+    let url = "https://bimcraft-scripts.pages.dev/pricing";
+    let notice = || {
+        json!({
+            "title": "Free monthly runs used up",
+            "message": "Upgrade to Pro for unlimited runs.",
+            "tone": "warning",
+            "search": false,
+            "rows": [],
+            "link": {"url": url, "label": "Buy Pro"}
+        })
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    apply_dialog(&mut h, notice());
+    press(&mut h, "Close");
+    assert!(h.state().plugin_dialog.is_none());
+    assert!(opened_pages(&h).is_empty(), "Close never opens the link");
+
+    // Escape, in a window of its own: no click has moved the focus or the pointer before it.
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    apply_dialog(&mut h, notice());
+    key(&mut h, Key::Escape);
+    assert!(h.state().plugin_dialog.is_none());
+    assert!(opened_pages(&h).is_empty(), "Escape never opens the link");
+}
+
+#[test]
+fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    for (tone, label) in [("warning", "Warning"), ("error", "Error"), ("success", "Success")] {
+        apply_dialog(&mut h, json!({"title": "Notice", "message": "Tone body", "tone": tone, "rows": []}));
+        assert!(h.query_by_label("Tone body").is_some());
+        assert!(h.query_by_label(label).is_some(), "tone {tone} has its label");
+        press(&mut h, "Close");
+        assert!(h.state().plugin_dialog.is_none());
+    }
+    // A dialog without `tone` keeps the old neutral look and its rows and actions work as before.
+    apply_dialog(
+        &mut h,
+        json!({
+            "title": "Choose one",
+            "message": "Pick a row",
+            "rows": [{"id": "one", "title": "One row", "actions": [{"label": "Summarise", "function": "summary"}]}]
+        }),
+    );
+    assert!(h.query_by_label_contains("One row").is_some());
+    assert!(h.query_by_label("Summarise").is_some());
+    assert!(h.query_by_label("Info").is_none(), "the default tone adds no banner");
+    press(&mut h, "Summarise");
+    assert!(h.state().plugin_dialog.is_none(), "the action closes the dialog");
+    assert!(opened_pages(&h).is_empty());
+}
+
+#[test]
+fn a_broken_dialog_link_is_refused_and_logged_without_opening_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    apply_dialog(&mut h, json!({"title": "Bad link", "message": "not shown", "rows": [], "link": {"url": "javascript:alert(1)"}}));
+    assert!(h.state().plugin_dialog.is_none(), "a refused dialog opens no window");
+    assert!(h.query_by_label("not shown").is_none());
+    assert!(opened_pages(&h).is_empty());
+    assert!(
+        h.state()
+            .plugins
+            .log()
+            .iter()
+            .any(|entry| entry.level == bimcraft_plugin::Level::Warning && entry.text.contains("dialog.link.url")),
+        "the refusal is one line in the plugin log: {:?}",
+        h.state().plugins.log()
+    );
+}
+
 #[test]
 fn a_plain_string_report_is_still_text() {
     let mut h = app(SAMPLE);
@@ -494,4 +642,308 @@ fn a_wide_panel_does_not_widen_the_dock() {
     h.run();
     let dock = 1280.0 - h.state().view_rect.right();
     assert!(dock <= 330.0, "the dock keeps its width, not {dock}");
+}
+
+#[test]
+fn a_settings_window_follows_the_manifest_order_and_hides_the_folder_in_embedded() {
+    use crate::plugin_form::PluginForm;
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let fields = json!([
+        {"id": "mode", "type": "string", "title": "Scripts",
+         "enum": ["debug", "embedded"], "default": "embedded"},
+        {"id": "folder", "type": "string", "title": "Scripts folder", "required": true,
+         "x-bimcraft": {"kind": "path", "folder": true},
+         "visible_when": {"field": "mode", "equals": "debug"}}
+    ]);
+    let mut form = PluginForm::from_settings(fields.as_array().unwrap(), &model);
+    assert_eq!(form.field_names(), ["mode", "folder"], "the array's order, not the ids' alphabet");
+    // embedded: the folder is hidden, and its required, empty path doesn't block the save.
+    let embedded = json!({"mode": "embedded"});
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    assert!(!form.visible("folder"));
+    assert!(form.resolve_values(&model).is_ok(), "{:?}", form.resolve_values(&model));
+    // A path saved in debug survives a trip through embedded and comes back.
+    form.apply_values(json!({"mode": "debug", "folder": "/tmp/scripts"}).as_object().unwrap(), &model);
+    assert!(form.visible("folder"));
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    form.apply_values(json!({"mode": "debug"}).as_object().unwrap(), &model);
+    assert_eq!(form.resolve_values(&model).unwrap()["folder"], json!("/tmp/scripts"));
+}
+
+#[test]
+fn a_hidden_settings_field_keeps_its_value_and_is_not_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let mut plugins = Plugins::load_from(Some(dir.path()));
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    // A path that doesn't exist: it must not block saving the mode that hides it.
+    let saved = BTreeMap::from([("mode".to_string(), json!("debug")), ("folder".to_string(), json!("/definitely/not/a/folder"))]);
+    plugins.set_plugin_settings("sample", saved).unwrap();
+    let mut dialog = crate::plugins::PluginSettingsDialog::open(&plugins, "sample", &model).expect("the plugin has settings");
+    dialog.select_for_test("mode", "embedded");
+    let values = dialog.resolve_for_test(&model).expect("a hidden folder is not checked");
+    assert_eq!(values["mode"], json!("embedded"));
+    assert_eq!(values["folder"], json!("/definitely/not/a/folder"), "the hidden field keeps its value");
+    // Shown again, the same path is checked and the save says it can't be read.
+    dialog.select_for_test("mode", "debug");
+    assert!(dialog.resolve_for_test(&model).is_err(), "a visible folder is checked");
+}
+
+#[test]
+fn saving_a_plugins_settings_keeps_its_palette_and_its_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    // The sample plugin gets the settings of the specification: a mode, and the folder it shows only in debug.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let model = h.state().session.model.clone();
+    let dialog = crate::plugins::PluginSettingsDialog::open(&h.state().plugins, "sample", &model).expect("the plugin has settings");
+    h.state_mut().plugin_settings_open = Some(dialog);
+    h.run();
+    assert!(h.query_by_label("Scripts folder").is_none(), "embedded hides the folder");
+    // The dialog's Save is the lower of the two the ribbon and the footer carry.
+    let save = h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the dialog has Save");
+    save.click();
+    h.run();
+    h.run();
+    assert!(h.state().plugin_settings_open.is_none(), "Save closes the window");
+    assert!(h.state().docking.shown(palette), "the palette stays open: it is not rebuilt");
+    assert!(h.state().session.external_command("plugin:sample:summary").is_some(), "its commands stay registered");
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
+    assert_eq!(state["plugin_settings"]["sample"]["mode"], json!("embedded"));
+}
+
+/// The progress row of a running panel: the bar's text and the Cancel button beside it.
+fn assert_panel_bar(h: &Harness<'static, BimApp>, text: &str) {
+    assert!(h.query_by_label(text).is_some(), "the bar shows {text}");
+    assert!(h.query_by_label("Cancel").is_some(), "the bar has its Cancel");
+}
+
+#[test]
+fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    // A running job asks for a frame every 100 ms, which `run` waits on until its steps are used up: the test steps a
+    // frame at a time, as the window does between those repaints.
+    let progress = Arc::new(bimcraft_core::progress::Progress::new());
+    let first = h.state_mut().start_job_for_test("plugin:sample:areas", Arc::clone(&progress));
+    h.step();
+    first.progress.reported(1, 3, "one");
+    h.step();
+    assert_panel_bar(&h, "1 / 3");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    // The first batch ends and the next starts: the job stays, and the bar stays with its value.
+    first.send(json!({"next": {"cursor": 2}}));
+    h.step();
+    assert!(h.state().plugin_job.is_some(), "no frame without a job at the boundary");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert_panel_bar(&h, "1 / 3");
+    let second = h.state_mut().take_next_job_for_test().expect("the next batch is there");
+    second.progress.reported(2, 3, "two");
+    h.step();
+    assert_panel_bar(&h, "2 / 3");
+    second.send(json!({"next": {"cursor": 3}}));
+    h.step();
+    let third = h.state_mut().take_next_job_for_test().expect("the third batch is there");
+    // A lower report at a new batch does not take the bar back.
+    third.progress.reported(1, 3, "reset");
+    h.step();
+    assert_panel_bar(&h, "2 / 3");
+    third.progress.reported(3, 3, "three");
+    h.step();
+    assert_panel_bar(&h, "3 / 3");
+    // The run ends: the bar goes with it.
+    third.send(json!({}));
+    h.step();
+    assert!(h.state().plugin_job.is_none());
+    assert!(!h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert!(h.query_by_label("3 / 3").is_none(), "the bar left with the run");
+}
+
+#[test]
+fn a_view3d_field_offers_the_models_3d_views() {
+    use crate::plugin_form::PluginForm;
+    let mut h = app(SAMPLE);
+    h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-6000.0, -9000.0, 6000.0], "target": [4000.0, 3000.0, 1500.0]}));
+    h.state_mut().run("camera", json!({"name": "Walk", "eye": [4000.0, -8000.0, 1500.0], "target": [4000.0, 3000.0, 1500.0]}));
+    let model = h.state().session.model.clone();
+    let fields = json!([{"id": "view", "type": "string", "title": "3D view", "default": "",
+                         "x-bimcraft": {"kind": "view3d"}}]);
+    let mut form = PluginForm::from_field_list(fields.as_array().unwrap(), &model);
+    assert_eq!(form.resolve_values(&model).unwrap()["view"], json!("{3D}"), "the default 3D view is picked");
+    form.set_text("view", "Walk");
+    assert_eq!(form.resolve_values(&model).unwrap()["view"], json!("Walk"), "a named 3D view is sent");
+}
+
+#[test]
+fn a_row_whose_fields_change_gets_a_new_form_and_keeps_the_values_of_the_fields_that_remain() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let name = "plugin:sample:areas";
+    let row = |fields: serde_json::Value| json!([{"id": "01", "title": "01. Project report", "fields": fields}]);
+    // The panel's first answer: one row with one field.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    let model = h.state().session.model.clone();
+    {
+        let state = h.state_mut().plugin_panel_states.get_mut(name).expect("the panel has a state");
+        assert!(state.open_row("01"), "the row opens");
+        assert_eq!(state.row_form("01").expect("the row has a form").field_names(), ["level"]);
+        state.row_form_mut("01").expect("the row has a form").set_text("level", "Level 2");
+    }
+    // The plugin adds a field: the form is rebuilt, the level typed into it is carried over, and the new field starts at
+    // its default.
+    h.state_mut()
+        .apply_panel_list_for_test(
+            name,
+            row(json!([
+                {"id": "level", "type": "string", "title": "Level"},
+                {"id": "start", "type": "string", "title": "Start", "default": "start"}
+            ])),
+        )
+        .unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level", "start"], "the new field is there");
+        let values = form.resolve_values(&model).expect("the form resolves");
+        assert_eq!(values["level"], json!("Level 2"), "the value typed is carried over");
+        assert_eq!(values["start"], json!("start"), "the new field starts at its default");
+        assert!(state.row_open("01"), "the row stays open");
+    }
+    // The field goes: it leaves the form, and the level is still there.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level"], "the field that went left the form");
+        assert_eq!(form.resolve_values(&model).expect("the form resolves")["level"], json!("Level 2"));
+        assert!(state.row_open("01"), "the row is still open");
+    }
+}
+
+#[test]
+fn a_plugin_that_asks_for_the_network_gets_it_only_from_the_user_and_its_data_can_be_cleared() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("billing");
+    std::fs::create_dir_all(&folder).unwrap();
+    // An ABI 5 plugin described by the sandbox's fixture: it needs no build of its own.
+    let describe = wat::parse_str(include_str!("../../../plugin/tests/fixtures/describe.wat")).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), describe).unwrap();
+    let manifest = json!({
+        "id": "billing", "version": "1.0.0", "name": "Billing", "abi": 5, "module": "plugin.wasm",
+        "permissions": ["net"], "net": {"hosts": ["api.billing.example.org"], "methods": ["POST"]}
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    let mut h = app(SAMPLE);
+    h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
+    // The window is opened here rather than through Manage > Plugins: the plugin has no tab of its own, so a "Plugins"
+    // tab is on the ribbon as well as the menu item, and the label alone names two nodes.
+    h.state_mut().plugins_dialog = true;
+    h.run();
+    // The row says what the plugin may reach and that it may not yet.
+    assert!(h.query_by_label("Network access").is_some(), "the window asks about the network");
+    assert!(h.query_by_label_contains("api.billing.example.org").is_some(), "with the host it declares");
+    assert!(!h.state().plugins.permission_granted("billing", "net"));
+    press(&mut h, "Allow network access");
+    h.run();
+    h.run();
+    assert!(h.state().plugins.permission_granted("billing", "net"), "the grant is kept");
+    let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(kept.contains("net"), "in state.json: {kept}");
+    assert!(h.query_by_label("Revoke network access").is_some(), "and the row says it is allowed");
+    // The plugin's own data: its size is shown, and clearing it takes the storage and the id, not the plugin.
+    let data = dir.path().join(".data").join("billing");
+    std::fs::create_dir_all(&data).unwrap();
+    let storage = format!("{{\"runs\":\"{}\"}}", "x".repeat(2048));
+    std::fs::write(data.join("storage.json"), &storage).unwrap();
+    std::fs::write(data.join("instance"), "0123456789abcdef0123456789abcdef").unwrap();
+    h.run();
+    assert!(h.query_by_label_contains("Plugin data: 2 KiB").is_some(), "the row shows the size");
+    press(&mut h, "Clear plugin data");
+    h.run();
+    press(&mut h, "Clear");
+    h.run();
+    h.run();
+    assert!(!data.join("storage.json").is_file() && !data.join("instance").is_file(), "the data is gone");
+    assert!(folder.join("plugin.json").is_file(), "and the plugin stays installed");
+}
+
+#[test]
+fn a_settings_button_runs_its_function_and_is_not_a_saved_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    // The sample plugin's Settings gain a button beside an ordinary field: the button runs `summary` and saves nothing.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "note", "type": "string", "title": "Note"},
+            {"type": "button", "id": "license", "label": "Licence…", "function": "summary"}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let model = h.state().session.model.clone();
+    let dialog = crate::plugins::PluginSettingsDialog::open(&h.state().plugins, "sample", &model).expect("the plugin has settings");
+    h.state_mut().plugin_settings_open = Some(dialog);
+    h.run();
+    // The button is drawn, and the ordinary field with it: the button never reaches the form.
+    assert!(h.query_by_label("Licence…").is_some(), "the window draws the settings' button");
+    assert!(h.query_by_label("Note").is_some(), "and its ordinary fields");
+    h.get_by_label("Licence…").click();
+    h.run();
+    h.run();
+    assert!(h.state().plugin_settings_open.is_none(), "the button closes Settings and runs the function");
+    // A button is not a value: `state.json` keeps the fields, never the button's id.
+    let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap_or_default();
+    assert!(!kept.contains("\"license\""), "a button is not saved: {kept}");
 }

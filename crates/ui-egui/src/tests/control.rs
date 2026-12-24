@@ -595,3 +595,199 @@ fn pick_new_host_uses_the_connected_command_and_cancels_a_stale_user_pick() {
     h.state_mut().control = None;
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
+
+/// The sample plugin with a list panel of scripts, in `path`, or none when the fixture wasn't built.
+fn script_plugins(path: &std::path::Path) -> Option<bimcraft_plugin::Plugins> {
+    let module = bimcraft_plugin::testing::sample_wasm_or_skip()?;
+    let plugin = path.join("sample");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = json!({
+        "id": "sample",
+        "version": "0.1.0",
+        "name": "Sample",
+        "abi": 3,
+        "module": "sample_plugin.wasm",
+        "panels": [{"id": "scripts", "title": "Scripts", "on_open": "panel_catalog", "refresh": "panel_catalog",
+                    "widgets": [{"type": "list", "id": "scripts"}]}],
+        "functions": [
+            {"id": "summary", "label": "Summary"},
+            {"id": "panel_catalog", "label": "Panel Catalog"},
+            {"id": "run_script", "label": "Run Script"},
+            {"id": "check_script", "label": "Check Script"}
+        ]
+    });
+    std::fs::write(plugin.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    let plugins = bimcraft_plugin::Plugins::load_from_with_module(Some(path), module);
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    Some(plugins)
+}
+
+fn script_window(name: &str, plugins: bimcraft_plugin::Plugins) -> (Harness<'static, BimApp>, std::path::PathBuf) {
+    let file = std::env::temp_dir().join(format!("bimcraft-ui-control-{}-{name}", std::process::id())).join("bridge.json");
+    let mut h = app(bimcraft_core::sample::SAMPLE);
+    h.state_mut().use_plugins(plugins);
+    h.run();
+    h.state_mut().use_control(Control::start(0, Some(file.clone())).unwrap());
+    h.run();
+    (h, file)
+}
+
+fn level_count(h: &Harness<BimApp>) -> usize {
+    h.state().session.model.levels().len()
+}
+
+#[test]
+fn an_agent_lists_and_runs_plugin_scripts_through_the_window_with_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(plugins) = script_plugins(dir.path()) else { return };
+    let (mut h, file) = script_window("mcp-scripts", plugins);
+    // The catalog is read-only: no undo step, no changed model, the rows with their fields and actions.
+    let model = std::sync::Arc::clone(&h.state().session.model);
+    let history = h.state().session.history().len();
+    let lines = vec![request(&h, json!({"op": "plugin_script_list", "plugin": "sample", "panel": "scripts"}))];
+    let replies = ask(&mut h, lines);
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    let listed = &replies[0]["ok"];
+    assert_eq!(listed["errors"], json!([]), "{listed}");
+    let scripts = listed["scripts"].as_array().unwrap();
+    assert_eq!(scripts.len(), 4);
+    let one = scripts.iter().find(|r| r["row"] == "one").unwrap();
+    assert_eq!(one["title"], json!("One level"));
+    assert_eq!(one["fields"].as_array().unwrap().len(), 3);
+    assert_eq!(one["actions"][0]["function"], json!("run_script"));
+    assert!(std::sync::Arc::ptr_eq(&model, &h.state().session.model), "listing changed no model");
+    assert_eq!(h.state().session.history().len(), history, "listing made no undo step");
+    // One batch: makes the level, reports Markdown and is one undo step.
+    let before = level_count(&h);
+    let lines = vec![request(
+        &h,
+        json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "one",
+               "values": {"elevation": 4200, "name": "Added", "style": "bold"}}),
+    )];
+    let replies = ask(&mut h, lines);
+    let ran = &replies[0]["ok"];
+    assert_eq!(ran["batches"], json!(1), "{ran}");
+    assert_eq!(ran["action"], json!("run_script"));
+    assert_eq!(ran["report"]["format"], json!("markdown"));
+    assert!(ran["report"]["text"].as_str().unwrap().contains("**made Added**"), "{ran}");
+    assert_eq!(level_count(&h), before + 1);
+    assert_eq!(h.state().session.history().last(), Some(&"Sample: Run Script (all batches)"));
+    assert_eq!(h.state().session.history().len(), history + 1);
+    // Several `next` batches: one joined report and one undo step; one undo takes them all back.
+    let lines = vec![request(
+        &h,
+        json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "multi", "values": {"batches": 2}}),
+    )];
+    let replies = ask(&mut h, lines);
+    let ran = &replies[0]["ok"];
+    assert_eq!(ran["batches"], json!(2), "{ran}");
+    assert_eq!(ran["report"], json!({"text": "part 1\n\nall 2 parts", "format": "markdown"}));
+    assert_eq!(level_count(&h), before + 3);
+    assert_eq!(h.state().session.history().last(), Some(&"Sample: Run Script (all batches)"));
+    assert_eq!(h.state().session.history().len(), history + 2, "the two batches are one undo step");
+    h.state_mut().exec("undo", &json!({})).unwrap();
+    assert_eq!(level_count(&h), before + 1, "one undo took both batches back");
+    // A failing second batch keeps the first, names the batch, and leaves its level.
+    let lines = vec![request(&h, json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "broken"}))];
+    let replies = ask(&mut h, lines);
+    let error = replies[0]["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("plugin `sample`")
+            && error.contains("panel `scripts`")
+            && error.contains("row `broken`")
+            && error.contains("action `run_script`"),
+        "{error}"
+    );
+    assert!(error.contains("batch 2 failed") && error.contains("the second batch failed after a change"), "{error}");
+    assert!(error.contains("1 earlier batch stays accepted"), "{error}");
+    assert_eq!(level_count(&h), before + 2, "the accepted first batch stays, the failing second is rolled back");
+    assert_eq!(h.state().session.history().last(), Some(&"Sample: Run Script"));
+    h.state_mut().control = None;
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[test]
+fn plugin_script_runs_respect_read_only_window_and_request_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(plugins) = script_plugins(dir.path()) else { return };
+    let (mut h, file) = script_window("mcp-scripts-readonly", plugins);
+    let before = level_count(&h);
+    // A --read-only agent may list and run a reading script, but a changing script is refused.
+    let lines = vec![
+        request(&h, json!({"op": "plugin_script_list", "panel": "scripts", "read_only": true})),
+        request(&h, json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "read", "read_only": true})),
+        request(
+            &h,
+            json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "one",
+                   "values": {"elevation": 1000}, "read_only": true}),
+        ),
+    ];
+    let replies = ask(&mut h, lines);
+    assert_eq!(replies[0]["ok"]["scripts"].as_array().unwrap().len(), 4, "{replies:?}");
+    assert_eq!(replies[1]["ok"]["action"], json!("check_script"), "{replies:?}");
+    assert_eq!(replies[1]["ok"]["report"], json!({"text": format!("{before} level(s)"), "format": "text"}));
+    let error = replies[2]["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("batch 1 failed") && error.contains("--read-only") && error.contains("no earlier batch was accepted"),
+        "{error}"
+    );
+    assert_eq!(level_count(&h), before, "the read-only agent changed nothing");
+    // A window that lets agents only read says so, and reading scripts still answer.
+    h.state_mut().agents.edit = false;
+    let lines = vec![
+        request(
+            &h,
+            json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "one", "values": {"elevation": 1000}}),
+        ),
+        request(&h, json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "read"})),
+    ];
+    let replies = ask(&mut h, lines);
+    let error = replies[0]["error"].as_str().unwrap_or_default();
+    assert!(error.contains("File > Settings > Agents") && error.contains("batch 1 failed"), "{error}");
+    assert_eq!(replies[1]["ok"]["action"], json!("check_script"), "{replies:?}");
+    assert_eq!(level_count(&h), before);
+    h.state_mut().control = None;
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[test]
+fn a_running_plugin_script_refuses_another_and_lets_agents_only_read_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(plugins) = script_plugins(dir.path()) else { return };
+    let (mut h, file) = script_window("mcp-scripts-busy", plugins);
+    // A panel job in progress: another script is refused as busy, and ordinary agent requests may only read.
+    let progress = Arc::new(bimcraft_core::progress::Progress::new());
+    let job = h.state_mut().start_job_for_test("plugin:sample:scripts", Arc::clone(&progress));
+    h.step();
+    assert!(h.state().plugin_job.is_some());
+    let wall_count = walls(&h).len();
+    let history = h.state().session.history().len();
+    let lines = vec![
+        request(&h, json!({"op": "plugin_script_run", "plugin": "sample", "panel": "scripts", "row": "read"})),
+        request(&h, json!({"op": "execute", "command": "wall", "params": {"points": [[0, 7100], [5000, 7100]]}})),
+        request(&h, json!({"op": "execute", "command": "inspect"})),
+        request(&h, json!({"op": "lifecycle", "action": "save", "file": file.parent().unwrap().join("saved.bimc")})),
+    ];
+    let replies = ask(&mut h, lines);
+    let busy = replies[0]["error"].as_str().unwrap_or_default();
+    assert!(busy.contains("already running"), "{busy}");
+    let edit = replies[1]["error"].as_str().unwrap_or_default();
+    assert!(edit.contains("plugin script is running") && edit.contains("would change the project"), "{edit}");
+    assert!(replies[2]["ok"]["counts"]["wall"].is_u64(), "reads still answer while a script runs: {:?}", replies[2]);
+    let save = replies[3]["error"].as_str().unwrap_or_default();
+    assert!(save.contains("plugin script is running"), "{save}");
+    assert_eq!((walls(&h).len(), h.state().session.history().len()), (wall_count, history), "nothing changed meanwhile");
+    // The job ends: the agent edits again.
+    job.send(json!({}));
+    h.step();
+    assert!(h.state().plugin_job.is_none());
+    let lines = vec![request(&h, json!({"op": "execute", "command": "wall", "params": {"points": [[0, 7100], [5000, 7100]]}}))];
+    let replies = ask(&mut h, lines);
+    assert!(
+        replies[0]["ok"]["ids"].as_array().is_some_and(|ids| ids.len() == 1 && ids[0].is_u64()),
+        "the agent's wall was made: {replies:?}"
+    );
+    assert_eq!(walls(&h).len(), wall_count + 1);
+    h.state_mut().control = None;
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}

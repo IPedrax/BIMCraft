@@ -152,6 +152,8 @@ fn a_conditional_command_says_which_parameters_reach_the_disk() {
     for id in ["import_fill_patterns", "compare_crosscheck"] {
         assert!(given(id, json!({"path": "in.txt"})), "`{id}` reads a file");
     }
+    assert!(given("component_place", json!({"family": "tiles/a.bimf"})), "a .bimf file is read");
+    assert!(!given("component_place", json!({"family": "Tile"})), "a loaded family's name reads no file");
 }
 
 /// An 8 x 6 m box of walls on Level 1; the ids of its walls, bottom one first.

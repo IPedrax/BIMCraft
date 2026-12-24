@@ -661,6 +661,9 @@ pub(crate) fn instances_in(m: &Model, ids: &[Id]) -> Vec<Id> {
 
 /// A placed instance that is a copy: its members left for the copy to place anew.
 pub(crate) fn as_copy(e: &mut Element) {
+    if let Element::Dimension(d) = e {
+        d.auto = None;
+    }
     if let Some(slots) = super::slots_mut(e) {
         for s in slots.iter_mut().filter(|s| !s.excluded) {
             s.element = Guid::default();

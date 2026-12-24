@@ -789,6 +789,7 @@ fn dimension_to_type(mut e: Element) -> Element {
     if let Element::Dimension(d) = &mut e {
         d.view = Some(view_token());
         d.level = view_level_token();
+        d.auto = None;
     }
     e
 }
@@ -801,6 +802,7 @@ fn dimension_placed(mut e: Element, f: &Frame) -> Element {
         } else {
             d.view = Some(view);
         }
+        d.auto = None;
     }
     e
 }
