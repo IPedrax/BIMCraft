@@ -715,6 +715,9 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
+    /// version of the elements they are of: every schedule on a sheet asks its plans' once.
+    plan_lists: Mutex<Option<KeptPlanLists>>,
     /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
     /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
     /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
@@ -727,6 +730,8 @@ pub struct Derived {
     /// Each component shape's pieces in its own axes, with the families they were made of: shared by the model's copies, so a
     /// plan drawn again (a pan, an edit) makes no family's geometry again.
     shapes: Arc<Mutex<KeptShapes>>,
+    /// The schedules' rows, brought up to date by what an edit reaches ([`crate::schedule::rows`]): the copies share them.
+    schedule_rows: Arc<Mutex<crate::schedule::rows::Store>>,
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
@@ -823,6 +828,7 @@ type KeptAnchors = (
     HashMap<Id, Anchors>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
+type KeptPlanLists = (u64, u64, HashMap<(Guid, bool), Arc<BTreeSet<Id>>>);
 
 /// The views' [`crate::snap::Far`], by view and whether a stair lends only its line's corners, with the token and version of
 /// the elements and the types and families they were made with.
@@ -1013,6 +1019,11 @@ impl Derived {
         Ok(made)
     }
 
+    /// The schedules' rows kept, the model's copies' too.
+    pub(crate) fn schedule_rows(&self) -> Arc<Mutex<crate::schedule::rows::Store>> {
+        Arc::clone(&self.schedule_rows)
+    }
+
     /// Dimension `id`'s direction and its references' places along it in `m`, found by `make` and kept until the elements,
     /// the types or the families change (a reference's line may be a wall's face or a family's plane).
     pub(crate) fn anchors(&self, m: &crate::model::Model, id: Id, make: impl FnOnce() -> (crate::geom::P2, Vec<f64>)) -> Anchors {
@@ -1056,6 +1067,28 @@ impl Derived {
             }
             if let Some((_, _, all)) = now.as_mut() {
                 all.insert(level, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// What `make` finds of the elements plan `key.0` shows (its ceiling plan, `key.1`), kept until the elements change.
+    pub(crate) fn plan_list(&self, elements: &Elements, key: (Guid, bool), make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.plan_lists.lock()
+            && let Some((t, v, all)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && let Some(list) = all.get(&key)
+        {
+            return Arc::clone(list);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.plan_lists.lock() {
+            if now.as_ref().is_none_or(|(t, v, _)| (*t, *v) != (token, version)) {
+                *now = Some((token, version, HashMap::new()));
+            }
+            if let Some((_, _, all)) = now.as_mut() {
+                all.insert(key, Arc::clone(&made));
             }
         }
         made
@@ -1226,6 +1259,9 @@ impl Derived {
         }
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
+        }
+        if let Ok(mut lists) = self.plan_lists.lock() {
+            *lists = None;
         }
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
@@ -1430,10 +1466,12 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            plan_lists: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
+            schedule_rows: Arc::clone(&self.schedule_rows),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
             top_plans: Arc::clone(&self.top_plans),
