@@ -1849,7 +1849,7 @@ msgstr "Allineati ai piani selezionati"
 msgid "Aligned to Selected Views"
 msgstr "Allineati alle viste selezionate"
 
-#: crates/ui-egui/src/orbit.rs:3655
+#: crates/ui-egui/src/orbit.rs:3645
 msgid "Aligned to wall"
 msgstr ""
 
@@ -13911,7 +13911,7 @@ msgid "Home"
 msgstr "Home"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4335
+#: crates/ui-egui/src/orbit.rs:4325
 msgid "Home View"
 msgstr "Vista iniziale"
 
@@ -21282,7 +21282,7 @@ msgstr "Scegli un cerchio o un arco, poi clicca dove va la quota."
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da quotare."
 
-#: crates/ui-egui/src/orbit.rs:4059
+#: crates/ui-egui/src/orbit.rs:4049
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 
@@ -21290,7 +21290,7 @@ msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 msgid "Pick a curved wall or an arc."
 msgstr "Scegli un muro curvo o un arco."
 
-#: crates/ui-egui/src/orbit.rs:3976
+#: crates/ui-egui/src/orbit.rs:3966
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Scegli una faccia di un muro, un solaio, un controsoffitto o una copertura su cui posizionarlo."
 
@@ -34043,7 +34043,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3654
+#: crates/ui-egui/src/orbit.rs:3644
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -35002,7 +35002,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:4494
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4338
+#: crates/ui-egui/src/orbit.rs:4328
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -35456,7 +35456,7 @@ msgid "circle"
 msgstr "cerchio"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:917
+#: crates/ui-egui/src/section.rs:915
 msgid "click a level line"
 msgstr "clicca la linea di un piano"
 
@@ -35476,11 +35476,11 @@ msgstr "clicca una linea di griglia della facciata continua"
 msgid "click on the curtain wall"
 msgstr "clicca sulla facciata continua"
 
-#: crates/ui-egui/src/orbit.rs:4167
+#: crates/ui-egui/src/orbit.rs:4157
 msgid "click on the floor's top"
 msgstr "clicca sulla superficie superiore del solaio"
 
-#: crates/ui-egui/src/orbit.rs:4031
+#: crates/ui-egui/src/orbit.rs:4021
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "clicca sul piano di lavoro, dove la vista non gli è allineata"
 
@@ -36275,9 +36275,9 @@ msgstr "questa macchina"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4017
+#: crates/ui-egui/src/orbit.rs:4007
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:939
+#: crates/ui-egui/src/section.rs:937
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "questo strumento funziona nelle piante: aprine una dal Browser di progetto"
 
@@ -37090,7 +37090,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:9440
-#: crates/ui-egui/src/orbit.rs:3720
+#: crates/ui-egui/src/orbit.rs:3710
 #: crates/ui-egui/src/route_draw.rs:110
 msgid "{} of {} {}"
 msgstr "{} di {} {}"
@@ -39060,10 +39060,6 @@ msgstr "Destra"
 msgctxt "side"
 msgid "Top"
 msgstr "Sopra"
-
-#: crates/ui-egui/src/orbit/fascias.rs:173
-msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
-msgstr ""
 
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
@@ -51182,4 +51178,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:173
+#~ msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
 #~ msgstr ""

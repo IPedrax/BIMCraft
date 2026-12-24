@@ -13899,7 +13899,7 @@ msgid "Home"
 msgstr "Ana Sayfa"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4335
+#: crates/ui-egui/src/orbit.rs:4325
 msgid "Home View"
 msgstr "Ana Görünüm"
 
@@ -21266,7 +21266,7 @@ msgstr "Bir çember veya yay seçin, sonra ölçünün geleceği yere tıklayın
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Ölçülendirmek için modelin bir köşesini, kenarını veya yüzünü seçin."
 
-#: crates/ui-egui/src/orbit.rs:4059
+#: crates/ui-egui/src/orbit.rs:4049
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Ölçmek için modelin bir köşesini, kenarını veya yüzünü seçin."
 
@@ -21274,7 +21274,7 @@ msgstr "Ölçmek için modelin bir köşesini, kenarını veya yüzünü seçin.
 msgid "Pick a curved wall or an arc."
 msgstr "Eğri bir duvar veya yay seçin."
 
-#: crates/ui-egui/src/orbit.rs:3976
+#: crates/ui-egui/src/orbit.rs:3966
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Üzerine yerleştirmek için bir duvarın, döşemenin, tavanın veya çatının yüzünü seçin."
 
@@ -34962,7 +34962,7 @@ msgstr "Uzaklaştır"
 #: crates/ui-egui/src/canvas.rs:4494
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4338
+#: crates/ui-egui/src/orbit.rs:4328
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -35416,7 +35416,7 @@ msgid "circle"
 msgstr "çember"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:917
+#: crates/ui-egui/src/section.rs:915
 msgid "click a level line"
 msgstr "bir kat çizgisine tıklayın"
 
@@ -35436,11 +35436,11 @@ msgstr "cephe duvarının bir ızgara çizgisine tıklayın"
 msgid "click on the curtain wall"
 msgstr "cephe duvarına tıklayın"
 
-#: crates/ui-egui/src/orbit.rs:4167
+#: crates/ui-egui/src/orbit.rs:4157
 msgid "click on the floor's top"
 msgstr "döşemenin üstüne tıklayın"
 
-#: crates/ui-egui/src/orbit.rs:4031
+#: crates/ui-egui/src/orbit.rs:4021
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "görünümün boyunca bakmadığı yerde çalışma düzlemine tıklayın"
 
@@ -36235,9 +36235,9 @@ msgstr "bu makine"
 msgid "this project has no level or reference plane to set"
 msgstr "bu projede ayarlanacak bir kat veya referans düzlemi yok"
 
-#: crates/ui-egui/src/orbit.rs:4017
+#: crates/ui-egui/src/orbit.rs:4007
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:939
+#: crates/ui-egui/src/section.rs:937
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "bu araç plan görünümlerinde çalışır: Proje Ağacı'ndan birini açın"
 
@@ -37050,7 +37050,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} / {} yükseldi, eğim {}"
 
 #: crates/ui-egui/src/canvas.rs:9440
-#: crates/ui-egui/src/orbit.rs:3720
+#: crates/ui-egui/src/orbit.rs:3710
 #: crates/ui-egui/src/route_draw.rs:110
 msgid "{} of {} {}"
 msgstr "{}: {} {}"
@@ -39020,10 +39020,6 @@ msgstr "Sağ"
 msgctxt "side"
 msgid "Top"
 msgstr "Üst"
-
-#: crates/ui-egui/src/orbit/fascias.rs:173
-msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
-msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
@@ -42844,3 +42840,6 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+#: crates/ui-egui/src/orbit/fascias.rs:173
+#~ msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+#~ msgstr ""
