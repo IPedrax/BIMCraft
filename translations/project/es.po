@@ -913,12 +913,9 @@ msgstr ""
 msgid "Project"
 msgstr "Proyecto"
 
+#: crates/core/src/starters/sheet.rs:65
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
-msgstr ""
-
-#: crates/core/src/starters/sheet.rs:65
-msgid "Project number"
 msgstr ""
 
 #: crates/core/src/commands.rs:14614
@@ -1466,3 +1463,6 @@ msgstr "espacial"
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "ESCALA SEGÚN SE INDICA"
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

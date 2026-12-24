@@ -860,7 +860,7 @@ msgstr "Сосна"
 
 #: crates/core/src/starters/sheet.rs:15
 msgid "Plain Title Block"
-msgstr ""
+msgstr "Простий основний напис"
 
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
@@ -913,13 +913,10 @@ msgstr "Профіль"
 msgid "Project"
 msgstr "Проєкт"
 
+#: crates/core/src/starters/sheet.rs:65
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Номер проєкту"
-
-#: crates/core/src/starters/sheet.rs:65
-msgid "Project number"
-msgstr ""
 
 #: crates/core/src/commands.rs:14614
 msgid "Property Line"
@@ -961,7 +958,7 @@ msgstr "Ред."
 
 #: crates/core/src/starters/sheet.rs:67
 msgid "Revision"
-msgstr ""
+msgstr "Редакція"
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -1445,3 +1442,6 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

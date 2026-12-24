@@ -253,10 +253,11 @@ fn families_and_types_are_listed_with_what_uses_them() {
     assert_eq!(used["used_by"], json!([{"kind": "element", "id": wall, "category": "wall"}]), "{used}");
     assert!(used["guid"].is_string() && used["id"].is_u64(), "{used}");
     // A fascia type's profile family, and the material it is of.
-    let of = s.model.families.iter().find(|(_, f)| f.is_profile()).map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()));
-    let (family, ty) = of.expect("a starter profile family");
+    let shape = json!([{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]},
+                       {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]);
+    run(&mut s, "family", json!({"name": "Board", "category": "profile", "types": {"Small": {}}, "profile": shape}));
     let material = s.model.materials.keys().next().unwrap().clone();
-    run(&mut s, "type", json!({"category": "fascia", "name": "Eave", "profile": family, "profile_type": ty, "material": material}));
+    run(&mut s, "type", json!({"category": "fascia", "name": "Eave", "profile": "Board", "profile_type": "Small", "material": material}));
     let v = run(&mut s, "assets", json!({}));
     let (name, fascia) = s.model.types.fascia.iter().next().unwrap();
     let user = |r: &Value, what: &str| {

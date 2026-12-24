@@ -913,13 +913,10 @@ msgstr "Profiel"
 msgid "Project"
 msgstr "Project"
 
+#: crates/core/src/starters/sheet.rs:65
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Projectnr."
-
-#: crates/core/src/starters/sheet.rs:65
-msgid "Project number"
-msgstr ""
 
 #: crates/core/src/commands.rs:14614
 msgid "Property Line"
@@ -1466,3 +1463,6 @@ msgstr "ruimtelijk"
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "SCHAAL ZOALS AANGEGEVEN"
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

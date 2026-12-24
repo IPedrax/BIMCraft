@@ -412,10 +412,11 @@ fn what_an_entry_brings_is_told_before_it_is_added() {
     emptied.elements = crate::ids::Elements::new();
     emptied.sync_library();
     let items = starters::list(&library, &emptied);
-    for category in ["wall", "floor"] {
-        let i = items.iter().find(|i| i.category == category).unwrap();
+    let mut said = 0;
+    for i in items.iter().filter(|i| ["wall", "floor"].contains(&i.category.as_str())) {
+        let category = &i.category;
         let told = starters::brings(&library, &emptied, &i.kind, &i.name);
-        assert!(!told.with.is_empty() && told.uses.is_empty(), "{category} {}: {told:?}", i.name);
+        assert!(told.uses.is_empty(), "{category} {}: {told:?}", i.name);
         let mut to = emptied.clone();
         let made = starters::add(&mut to, &library, &[(i.kind.clone(), i.name.clone())], crate::bima::Existing::Skip).unwrap();
         let with: std::collections::BTreeSet<_> = made.with.into_iter().collect();
@@ -430,7 +431,9 @@ fn what_an_entry_brings_is_told_before_it_is_added() {
         other.sync_library();
         let told = starters::brings(&library, &other, &i.kind, &i.name);
         assert!(told.uses.contains(&(Kind::Material, name.clone())) && !told.with.contains(&(Kind::Material, name)), "{told:?}");
+        said += 1;
     }
+    assert!(said > 1, "walls of layers bring their materials");
 }
 
 /// The plain title block goes on a sheet of each of its papers, letters what the sheet and the project say, and keeps its
