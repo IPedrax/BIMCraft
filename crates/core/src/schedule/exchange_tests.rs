@@ -135,13 +135,14 @@ fn the_sheet_has_headings_units_locked_cells_and_drop_downs() {
         sheet.contains(r#"showErrorMessage="1" sqref="C2:C4"><formula1>&apos;_Lists&apos;!$A$1"#),
         "a type is one of the door types: {sheet}"
     );
-    // A mark is typed in, a level a door follows its wall in isn't.
+    // A mark is typed in, and a door's level; a count isn't.
     let look = |at: &str| {
         let head = sheet.split(&format!(r#"<c r="{at}" s=""#)).nth(1).unwrap();
         let n: usize = head.split('"').next().unwrap().parse().unwrap();
         parts["xl/styles.xml"].split("<cellXfs").nth(1).unwrap().split("<xf ").nth(n + 1).unwrap().to_string()
     };
-    assert!(look("B2").contains(r#"locked="0""#) && look("E2").contains(r#"locked="1""#));
+    let locked = ["B2", "E2", "F2"].map(|at| look(at).contains(r#"locked="1""#));
+    assert_eq!(locked, [false, false, true]);
 }
 
 #[test]
