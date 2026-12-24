@@ -634,8 +634,7 @@ tag {"category": "window", "type": "Mine"}
         h.state_mut().selection = vec![ids(&h, "tag")[0]];
         h.run();
         press(&mut h, "Edit Type");
-        h.get_by_label("One Tag for Joined Windows").click();
-        h.run();
+        pick(&mut h, Role::CheckBox, "One Tag for Joined Windows");
         press(&mut h, "OK");
         assert_eq!(h.state().session.model.tag_types["Mine"].whole_unit, whole);
     }

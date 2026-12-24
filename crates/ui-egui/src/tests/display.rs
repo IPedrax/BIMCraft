@@ -15,9 +15,13 @@ fn open(h: &Harness<BimApp>) -> bool {
 
 /// The dialog's own button `label`: of those so named (Properties has an Apply too), the one under its title nearest across.
 fn button_of_dialog(h: &mut Harness<BimApp>, label: &str) {
-    let title = h.get_by_label("Graphic Display Options").rect().center();
+    let heading = h.get_by_label("Graphic Display Options").rect();
+    let title = heading.center();
     let off = |r: egui::Rect| (r.center().x - title.x).abs();
-    let at = h.get_all_by_label(label).map(|n| n.rect()).filter(|r| r.top() > title.y).min_by(|a, b| off(*a).total_cmp(&off(*b)));
+    // Not left of the heading: the Properties palette beside the dialog has an Apply of its own, and the heading stands at the
+    // dialog's left, not over its middle.
+    let inside = |r: &egui::Rect| r.top() > title.y && r.left() >= heading.left();
+    let at = h.get_all_by_label(label).map(|n| n.rect()).filter(inside).min_by(|a, b| off(*a).total_cmp(&off(*b)));
     click_at(h, at.map(|r| r.center()).unwrap_or(title));
 }
 
