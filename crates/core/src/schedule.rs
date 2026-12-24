@@ -1809,15 +1809,11 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
-    if cat == crate::keynotes::KIND {
-        return crate::keynotes::fields(m);
-    }
     // A material's own, which a tag of it says.
     if cat == crate::materials::CATEGORY {
         let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
         let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), held(p.kind)));
-        let looked = crate::key_tables::looked_up(m, cat).map(|l| (l.name(), held(l.column.kind)));
-        return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).chain(looked).collect();
+        return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
     }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();

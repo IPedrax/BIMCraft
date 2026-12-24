@@ -265,7 +265,6 @@ mod join_geometry_tests;
 pub mod key_tables;
 #[cfg(test)]
 mod keynote_tests;
-pub mod keynotes;
 #[cfg(test)]
 mod landscape_tests;
 #[cfg(test)]

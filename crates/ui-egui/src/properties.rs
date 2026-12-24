@@ -1720,7 +1720,7 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Mode
                     tb.shown(&v.name, &v.typed);
                 } else {
                     let name = v.name.clone();
-                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name, None);
+                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name);
                     match tb.row(&name, list).flatten() {
                         Some(key_tables::Picked::Nothing) => v.typed.clear(),
                         Some(key_tables::Picked::Key(k)) => v.typed = k,
@@ -5377,7 +5377,7 @@ impl BimApp {
                         if p.read_only || theirs {
                             ui.add_enabled(false, egui::Label::new(if varies { t("<varies>") } else { now.unwrap_or_default() }));
                         } else {
-                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name, None) {
+                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name) {
                                 Some(key_tables::Picked::Nothing) => change = Some((name.to_string(), Ok(Value::Null))),
                                 Some(key_tables::Picked::Key(k)) => change = Some((name.to_string(), Ok(json!(k)))),
                                 Some(key_tables::Picked::EditTable) => table_asked = Some((table.clone(), now.map(str::to_string))),

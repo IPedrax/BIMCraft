@@ -1,7 +1,7 @@
 //! A grid of cells to type in, as a spreadsheet's: a cell or a range picked with the mouse or the arrows, a value typed over or
 //! edited in place, Tab and Enter from cell to cell, copy and paste as tab-separated text. It draws and reads the keys; what a
 //! cell holds is its caller's, which is told what was done ([`Did`]) and says whether it was taken ([`Cells::go`]).
-//! Key Tables is its first user.
+//! Key Tables types in it, and the Classification Manager's keynotes.
 
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
@@ -15,11 +15,14 @@ use crate::style::pal;
 
 const ROW: f32 = 24.0;
 /// The column of row numbers, and the last one that adds a column.
-const NUMBERS: f32 = 40.0;
+pub(crate) const NUMBERS: f32 = 40.0;
 const PLUS: f32 = 30.0;
 const PAD: f32 = 7.0;
 /// A tick box's side.
 const TICK: f32 = 14.0;
+/// How far a step of a tree goes in, and how wide the button of a cell's list is.
+const STEP: f32 = 14.0;
+const ARROW: f32 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Holds {
@@ -50,7 +53,16 @@ pub(crate) struct Grid<'a> {
     pub tail: &'a str,
     /// Whether the keys are its to take: not while a box stands over it.
     pub live: bool,
+    /// Whether its columns are its caller's own and its rows in an order of their own: a row can be added or deleted, no more.
+    pub fixed: bool,
+    /// The column that is stepped in under the row above, and by how many steps in each row.
+    pub tree: Option<(usize, &'a dyn Fn(usize) -> usize)>,
+    /// The column picked from a list too, and a row's list: what each choice types, and what it says.
+    pub picks: Option<(usize, &'a Choices<'a>)>,
 }
+
+/// The choices of a row's cell: what each types, and what it says.
+pub(crate) type Choices<'a> = dyn Fn(usize) -> Vec<(String, String)> + 'a;
 
 /// Where the pick goes after a value is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +170,13 @@ impl Cells {
 
     pub(crate) fn editing(&self) -> bool {
         self.edit.is_some()
+    }
+
+    /// The row picked is at `row` now, the column kept: rows sort themselves as they are typed.
+    pub(crate) fn moved(&mut self, row: usize) {
+        if let Some((_, column)) = self.at {
+            (self.at, self.from, self.seek) = (Some((row, column)), (row, column), true);
+        }
     }
 
     pub(crate) fn picked(&self) -> Option<(usize, usize)> {
@@ -446,7 +465,7 @@ impl Cells {
         for c in grid.columns {
             lefts.push(lefts.last().copied().unwrap_or(0.0) + c.width);
         }
-        let width = lefts.last().copied().unwrap_or(0.0) + PLUS;
+        let width = lefts.last().copied().unwrap_or(0.0) + if grid.fixed { 1.0 } else { PLUS };
         let height = ROW * (grid.rows + 2) as f32;
         let origin = ui.max_rect().min;
         ui.set_min_size(vec2(width, height));
@@ -504,6 +523,8 @@ impl Cells {
                     if column.holds == Holds::Tick && refused.is_none() {
                         tick(&painter, at.center(), text == "1");
                     } else {
+                        let steps = grid.tree.filter(|(tree, _)| *tree == c).map_or(0, |(_, steps)| steps(r));
+                        let at = at.with_min_x((at.left() + STEP * steps as f32).min(at.right() - 4.0 * PAD).max(at.left()));
                         written(&painter, at, &text, column.holds == Holds::Number, &font, ink);
                     }
                     if refused.is_some() {
@@ -546,7 +567,7 @@ impl Cells {
                     } else if r_.double_clicked() && column.holds != Holds::Tick {
                         self.edit_in_place(grid, r, c);
                     }
-                    r_.context_menu(|ui| row_menu(ui, r, did));
+                    r_.context_menu(|ui| row_menu(ui, r, grid.fixed, did));
                 }
             }
         }
@@ -610,7 +631,7 @@ impl Cells {
                     self.tabbed = None;
                     self.take_keys = true;
                 }
-                n.context_menu(|ui| row_menu(ui, r, did));
+                n.context_menu(|ui| row_menu(ui, r, grid.fixed, did));
             }
         }
 
@@ -645,6 +666,9 @@ impl Cells {
                         self.take_keys = true;
                     }
                 }
+                if grid.fixed {
+                    continue;
+                }
                 h.context_menu(|ui| {
                     for (label, ask, on) in [
                         (msg!("Rename…"), HeadingMenu::Rename, true),
@@ -664,7 +688,7 @@ impl Cells {
         }
         // A column to add, after the last.
         let plus = Rect::from_min_size(pos2(origin.x + width - PLUS, shown.top()), vec2(PLUS, ROW));
-        if plus.intersect(heads).width() > 1.0 {
+        if !grid.fixed && plus.intersect(heads).width() > 1.0 {
             let r = ui.interact(plus.intersect(heads), id.with("add-column"), Sense::CLICK).on_hover_text(t("Add a column"));
             r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Add a column")));
             let painter = ui.painter().with_clip_rect(heads.intersect(ui.clip_rect()));
@@ -708,7 +732,42 @@ impl Cells {
             let painter = ui.painter().with_clip_rect(area.expand(1.0).intersect(ui.clip_rect()));
             let wrong = self.edit.is_none() && (grid.refused)(r, c).is_some();
             painter.rect_stroke(at, 0.0, Stroke::new(2.0, if wrong { pal().error } else { pal().accent }), StrokeKind::Inside);
+            if let Some((_, choices)) = grid.picks.filter(|(column, _)| *column == c && r < grid.rows && self.edit.is_none()) {
+                let button = at.shrink(2.0).with_min_x(at.right() - ARROW);
+                if let Some(text) = self.choose(ui, id, button.intersect(area), at, &|| choices(r)) {
+                    did.push(Did::Typed { row: r, column: c, text, go: Go::Stay });
+                }
+            }
         }
+    }
+
+    /// The list of the cell picked at `at`, opened by the arrow at `button`: the text of the one chosen.
+    fn choose(&mut self, ui: &mut Ui, id: UiId, button: Rect, at: Rect, choices: &dyn Fn() -> Vec<(String, String)>) -> Option<String> {
+        if button.width() < 1.0 || button.height() < 1.0 {
+            return None;
+        }
+        let r = ui.interact(button, id.with("choose"), Sense::CLICK);
+        r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Choose from the list")));
+        let painter = ui.painter().with_clip_rect(button);
+        painter.rect_filled(button, 0.0, if r.hovered() { pal().hover_fill } else { pal().surface });
+        let c = button.center();
+        let caret = vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)];
+        painter.add(Shape::convex_polygon(caret, pal().icon, Stroke::NONE));
+        let mut chosen = None;
+        egui::Popup::menu(&r).id(id.with("choices")).anchor(at).width(at.width().max(260.0)).show(|ui| {
+            let choices = choices();
+            let height = ui.spacing().interact_size.y;
+            ScrollArea::vertical().max_height(height * 10.0).show_rows(ui, height, choices.len(), |ui, range| {
+                ui.set_min_width(240.0);
+                for (text, said) in choices.get(range).unwrap_or_default() {
+                    if ui.add(egui::Button::selectable(false, said).truncate()).clicked() {
+                        chosen = Some(text.clone());
+                        ui.close();
+                    }
+                }
+            });
+        });
+        chosen
     }
 
     /// The edit left by a click elsewhere, its value given to be taken.
@@ -743,10 +802,13 @@ fn held((row, column): (usize, usize), rows: usize, columns: usize) -> (usize, u
     if row >= rows { (rows, 0) } else { (row, column.min(columns.saturating_sub(1))) }
 }
 
-fn row_menu(ui: &mut Ui, row: usize, did: &mut Vec<Did>) {
+fn row_menu(ui: &mut Ui, row: usize, fixed: bool, did: &mut Vec<Did>) {
     for (label, ask) in
         [(msg!("Insert Row Above"), RowMenu::Above), (msg!("Insert Row Below"), RowMenu::Below), (msg!("Delete Row"), RowMenu::Delete)]
     {
+        if fixed && ask != RowMenu::Delete {
+            continue;
+        }
         if ui.button(t(label)).clicked() {
             did.push(Did::Row(ask, row));
             ui.close();

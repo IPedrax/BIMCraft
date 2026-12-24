@@ -456,13 +456,7 @@ impl Model {
         if name == NAME {
             return Some(material.to_string()).filter(|n| !n.trim().is_empty());
         }
-        let x = self.materials.get(material)?;
-        if let Some(l) = crate::key_tables::look(self, KIND, name) {
-            let held = crate::key_tables::material_value(self, x, &l)?;
-            return Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::held(l.column.kind), held))
-                .filter(|v| !v.trim().is_empty());
-        }
-        let held = x.parameters.get(name)?;
+        let held = materials::value(self, material, name)?;
         let kind = materials::built_in(name).or_else(|| self.parameters.get(name).map(|p| p.kind))?;
         Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::held(kind), held)).filter(|v| !v.trim().is_empty())
     }
