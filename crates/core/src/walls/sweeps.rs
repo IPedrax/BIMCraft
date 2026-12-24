@@ -1007,7 +1007,7 @@ pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index
             P2((c + square * x - start).dot(u), z + p.1)
         };
         for (mark, ..) in marks {
-            if let crate::family::Mark::Line { pts: pts, .. } = mark
+            if let crate::family::Mark::Line { pts, .. } = mark
                 && pts.len() >= 2
                 && pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())
             {

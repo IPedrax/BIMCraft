@@ -37,7 +37,7 @@ fn lines(f: &Family, t: &str) -> Vec<Vec<crate::geom::P2>> {
         .unwrap()
         .into_iter()
         .filter_map(|m| match m {
-            Mark::Line { pts: pts, .. } => Some(pts),
+            Mark::Line { pts, .. } => Some(pts),
             _ => None,
         })
         .collect()

@@ -8962,8 +8962,8 @@ impl BimApp {
                     let found = crate::groups::picks(m, &d.in_box(from, q, q.0 < from.0), None, None, true);
                     self.pick_up(found, click_modifiers(ui));
                 }
-                // A drafting view shows no witness grips, so none is in hand here.
-                Drag::Witness { .. } => {}
+                // A drafting view shows no witness grips and holds no camera, so none is in hand here.
+                Drag::Witness { .. } | Drag::Camera(_) => {}
             }
             taken = true;
         }
