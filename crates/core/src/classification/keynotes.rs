@@ -136,19 +136,45 @@ pub(crate) const TEXT: &str = msg!("Keynote Text");
 pub(crate) const GROUP: &str = msg!("Keynote Group");
 pub(crate) const TAGGED: &str = msg!("Tagged");
 
+/// The keynotes in use: a legend's rows before its filters, and the tags that say them, each with the element whose row it says:
+/// its host's, or, of a layer or of a place, its own.
+#[derive(Debug, Default)]
+pub(crate) struct Notes {
+    rows: Vec<(Id, Value)>,
+    tags: BTreeMap<Id, Id>,
+}
+
+impl Notes {
+    /// The elements whose rows a tag that `views` letter says, each a view and whether it is its ceiling plan.
+    pub(crate) fn lettered_in(&self, m: &Model, views: impl IntoIterator<Item = (Guid, bool)>) -> BTreeSet<Id> {
+        let lettered = |(view, up)| crate::render::tags_lettered(m, view, up, self.tags.keys().copied());
+        views.into_iter().flat_map(lettered).filter_map(|tag| self.tags.get(&tag).copied()).collect()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread found the keynotes in use.
+    pub(crate) static FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The keynotes in use, found once for the state of the elements: every sheet a legend stands on asks them.
+pub(crate) fn notes(m: &Model) -> std::sync::Arc<Notes> {
+    m.derived.notes(&m.elements, || find(m))
+}
+
 /// A legend's rows: one for each element with a keynote, so that they count and pick what has it, with the keynote's text as
 /// its table has it, the text of the key above, and whether a tag of the element shows it.
 pub(crate) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
-    let mut labels: BTreeSet<(Guid, &str)> = BTreeSet::new();
-    for e in m.elements.values() {
-        if let Element::Tag(t) = e
-            && let Some(label) = &t.label
-        {
-            labels.insert((t.host, label));
-        }
-    }
-    // A tag of a type for keynotes says it too, and one of a layer or of a place is a row of its own.
-    let shown: BTreeSet<Guid> = tags::shown(m).collect();
+    notes(m).rows.iter().filter_map(|(id, v)| Some((*id, m.elements.get(*id)?, v.clone()))).collect()
+}
+
+fn find(m: &Model) -> Notes {
+    #[cfg(test)]
+    FOUND.set(FOUND.get() + 1);
+    // A tag of a layer or of a place is a row of its own.
+    let said = tags::says(m, &bound(m).flat_map(|(b, _)| std::iter::once(&b.parameter).chain(&b.title)).map(String::as_str).collect());
+    let shown: BTreeSet<Id> = said.values().copied().collect();
     let mut out = Vec::new();
     for (b, table) in bound(m) {
         let Some(p) = m.parameters.get(&b.parameter) else { continue };
@@ -162,17 +188,13 @@ pub(crate) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
             let n = by_key.get(key).copied();
             let item: Option<&Item> = n.and_then(|n| table.items.get(n));
             let group = n.and_then(|n| parents.get(n).copied().flatten()).and_then(|n| table.items.get(n));
-            let host = m.guid(id);
-            let tagged = shown.contains(&host)
-                || labels.contains(&(host, b.parameter.as_str()))
-                || b.title.as_deref().is_some_and(|t| labels.contains(&(host, t)));
             let told = json!({
-                "id": id, "key": key, "text": item.map(|i| &i.title), "group": group.map(|i| &i.title), "tagged": tagged,
+                "id": id, "key": key, "text": item.map(|i| &i.title), "group": group.map(|i| &i.title), "tagged": shown.contains(&id),
                 "category": e.category(), "type": parameters::type_entry(e).map(|(_, t)| t), "level": m.level_of(e).map(|l| m.guid(l)),
             });
-            out.push((id, e, told));
+            out.push((id, told));
         }
     }
     out.extend(tags::rows(m));
-    out
+    Notes { rows: out, tags: said }
 }

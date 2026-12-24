@@ -603,7 +603,12 @@ impl BimApp {
             self.schedule_bar(ui, &sc, &mut view, table.as_deref(), &mut asked);
             // Its own page lists everything; its sheets, less.
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
-                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+                let said = if schedule::lists_notes(&sc) {
+                    t("On a sheet, this lists only the notes tagged in that sheet's views.")
+                } else {
+                    t("On a sheet, this lists only what that sheet's plans show.")
+                };
+                ui.label(RichText::new(said).color(pal().muted));
             }
             // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
             let added = self.schedule_note(ui, &sc).then(|| self.shown_schedule()).flatten();

@@ -96,6 +96,13 @@ shipped.
   its text read from the table (empty for a key it doesn't have). Its other fields are Keynote Group (the text of the key
   above), Tagged (a tag of the element shows its keynote), Category, Type, Level and Count. A filter of Tagged equals yes
   lists only what the drawings point at. It is worked out, so its cells aren't typed in.
+- **A legend by sheet** (`visible_in`, as other [schedules](schedules.md) have it) lists only the notes tagged in the views on its sheet,
+  or in views by name: plans, sections, elevations and details of them. The tag decides, not the element: a wall that shows with no
+  keynote on it isn't listed. What counts is what the view letters (`render::tags_lettered` asks what the drawing asks: its graphics,
+  its crop, what the tag names shown), of the tags that say a keynote (`tags::says`): one of a type for keynotes, one with Keynote Number
+  or Keynote Title among its words, or a plain label of either. Tagged asks the same. Count counts what has the note, not its tags:
+  a wall tagged twice counts once, and each note on a place by itself. The notes in use are found once for a state of the model
+  (`Derived::notes`), however many sheets hold the legend.
 
 - **Written in BIMCraft**: `classification_table {system: "keynote", rows: [{code, title, parent, was}], remove_rows}` adds, changes, renumbers
   and takes out rows, as the manager's System tab does in place. What has a number follows a row renumbered (`was`) or reworded, on types,

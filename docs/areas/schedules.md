@@ -254,6 +254,9 @@ deleted is forgotten, and a schedule left with none lists nothing and says so, n
 table and the file as that sheet has them; a table's cell on a sheet (`table.rs`) reads the schedule as that sheet has it. A
 total quoted to a reviewer (a building's area, its occupants) belongs in a schedule with this off.
 
+A keynote legend with it lists the notes *tagged* in those views ([classification](classification.md)), and takes sections,
+elevations and details of them as well as plans (`may_list`).
+
 ## Formulas and the numbers shown
 
 A schedule's formula works over what its fields are (`schedule/reckon.rs`), not only how many: a length times a length is an

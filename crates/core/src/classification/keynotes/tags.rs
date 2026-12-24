@@ -434,7 +434,7 @@ pub(crate) fn bring(to: &mut Model, from: &Model) {
 
 /// The keynote legend's rows of the tags: one for each that says the number of a material or of a place, so that a row is of a drawing,
 /// as the tag is. A type's or an element's own is that element's row.
-pub(super) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
+pub(super) fn rows(m: &Model) -> Vec<(Id, Value)> {
     let mut out = Vec::new();
     let table = list(m).map(|(_, t)| t);
     let by_code: BTreeMap<&str, usize> =
@@ -458,19 +458,34 @@ pub(super) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
             "category": host.map_or("tag", Element::category), "type": host.and_then(type_entry).map(|(_, t)| t),
             "level": level,
         });
-        out.push((id, e, row));
+        out.push((id, row));
     }
     out
 }
 
-/// The elements keynote tags say the type's or their own number of.
-pub(super) fn shown(m: &Model) -> impl Iterator<Item = Guid> {
-    m.elements.values().filter_map(|e| match e {
-        Element::Tag(t) if t.part.is_none() && t.note.is_none() && m.tags_keynote(t) => {
-            m.tagged_keynote(t).filter(|k| matches!(k.from, From::Type | From::Element)).map(|_| t.host)
+/// The tags that say a keynote, each with the element whose row of a legend that is: its host's where it letters the type's or the
+/// element's own, in a tag of a type for keynotes, or of any other that has one of the parameters `held` in it, or of none and that its
+/// label; its own of a material's or a place's.
+pub(super) fn says(m: &Model, held: &BTreeSet<&str>) -> BTreeMap<Id, Id> {
+    let says = |id: Id, t: &Tag| -> Option<Id> {
+        if m.tags_keynote(t) {
+            return match m.tagged_keynote(t)?.from {
+                From::Material | From::Place => Some(id),
+                From::Type | From::Element => m.elements.id(t.host),
+            };
         }
+        let letters = match m.tag_type(t) {
+            _ if m.tags_material(t) || t.part.is_some() => false,
+            Some(ty) => ty.parts.iter().any(|p| held.contains(p.parameter.as_str())),
+            None => t.label.as_deref().is_some_and(|l| held.contains(l)),
+        };
+        m.elements.id(t.host).filter(|_| letters)
+    };
+    let tags = m.elements.iter().filter_map(|(id, e)| match e {
+        Element::Tag(t) => Some((*id, t)),
         _ => None,
-    })
+    });
+    tags.filter_map(|(id, t)| Some((id, says(id, t)?))).collect()
 }
 
 impl Model {

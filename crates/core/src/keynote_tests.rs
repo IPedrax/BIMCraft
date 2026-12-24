@@ -147,3 +147,45 @@ fn the_file_loaded_again_rewords_what_has_its_keys_and_the_legend_on_screen() {
     let again = crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(again.classification, s.model.classification);
 }
+
+#[test]
+fn a_legend_counts_the_tags_a_view_letters_and_finds_the_notes_once_for_every_sheet() {
+    use crate::model::{Element, Id};
+    use crate::{render, schedule};
+    let (mut s, walls, door) = noted(NOTES.as_bytes());
+    give(&mut s, walls[0], "04 20.A1");
+    give(&mut s, door, "08 10.B2");
+    let plan = s.model.levels()[0].0;
+    let v = run(&mut s, "section", json!({"start": [-500, -2000], "end": [4500, -2000], "depth": 3000}));
+    let section = v["id"].as_u64().or(v["ids"][0].as_u64()).unwrap();
+    for (key, view) in [("level", plan), ("view", section)] {
+        run(&mut s, "tag", json!({"ids": [walls[0], door], "label": "Keynote Number", key: view}));
+    }
+    // One the section's depth leaves out, and one outside the plan's crop.
+    run(&mut s, "tag", json!({"ids": [walls[1]], "label": "Keynote Number", "level": plan}));
+    run(&mut s, "crop", json!({"view": plan, "region": [[-1000, -1500], [6000, 1500]]}));
+    // What says it is lettered is what the drawing letters.
+    let tags: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Tag(_))).map(|(id, _)| *id).collect();
+    let drawn = |d: render::Drawing| tags.iter().copied().filter(|t| d.owners.contains(&Some(*t))).collect::<Vec<Id>>();
+    let lettered = |view: Id| render::tags_lettered(&s.model, view, false, tags.iter().copied());
+    let of_plan = drawn(render::draw(&s.model, plan, render::plan_fit(&s.model, plan, 900, 900, false)));
+    let of_section = drawn(render::section(&s.model, section, render::section_fit(&s.model, section, 900, 900)));
+    assert_eq!((lettered(plan), lettered(section)), (of_plan.clone(), of_section.clone()));
+    assert_eq!((of_plan.len(), of_section.len()), (2, 2), "one of the plan's is cropped out");
+    // Ten sheets with one legend.
+    run(&mut s, "schedule", json!({"name": "Notes", "category": "keynote", "visible_in": "sheet"}));
+    let sheets: Vec<Id> = (0..10)
+        .map(|n| {
+            let id = run(&mut s, "sheet", json!({"number": format!("K{n}")}))["id"].as_u64().unwrap();
+            run(&mut s, "place", json!({"sheet": id, "view": "Notes", "at": [500, 200]}));
+            id
+        })
+        .collect();
+    run(&mut s, "place", json!({"sheet": sheets[0], "view": plan, "at": [200, 200]}));
+    let id = schedule::named(&s.model, "Notes").unwrap();
+    let Some(Element::Schedule(sc)) = s.model.elements.get(id) else { panic!("no schedule") };
+    let before = crate::classification::keynotes::FOUND.get();
+    let rows: Vec<usize> = sheets.iter().map(|on| schedule::table_kept_on(&s.model, Some(id), sc, Some(*on)).unwrap().rows.len()).collect();
+    assert_eq!(rows, [2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(crate::classification::keynotes::FOUND.get() - before <= 1, "found again for a sheet");
+}

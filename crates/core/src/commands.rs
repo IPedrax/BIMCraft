@@ -4955,7 +4955,8 @@ pub static ALL: &[Command] = &[
          told with a formula and no `units` is an old one, in mm, m² and m³); \
          `visible_in` lists only what plans show: \"sheet\", the plans on the sheet the schedule stands on (everything where it stands \
          on none), a list of plans' ids, those plans wherever it stands, or null, everything; a plan shows what it draws inside its crop, \
-         whatever covers it, so its range, graphics, filters and phase count, and its filters apply as well; `sheet` gives the table, \
+         whatever covers it, so its range, graphics, filters and phase count, and its filters apply as well; a keynote legend lists the \
+         notes whose tags the views letter, and takes sections, elevations and details of them too; `sheet` gives the table, \
          and the file, as that sheet has it; \
          `total` sums it in a totals row and `middle` averages it there and in grouped rows (the two are exclusive); \
          `alignment` lines its cells up in their column and `heading_alignment` its heading (the \
@@ -9093,7 +9094,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
                 let views = list.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<Vec<Guid>, _>>()?;
                 Some(schedule::VisibleIn::Views(views))
             }
-            v => return Err(bad(c, format!("`visible_in` is \"sheet\", a list of plans' ids, or null for everything, not {v}"))),
+            v => return Err(bad(c, format!("`visible_in` is \"sheet\", a list of views' ids, or null for everything, not {v}"))),
         };
         changed = true;
     }

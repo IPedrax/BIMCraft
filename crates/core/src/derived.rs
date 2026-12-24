@@ -723,6 +723,10 @@ pub struct Derived {
     /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
     /// version of the elements they are of: every schedule on a sheet asks its plans' once.
     plan_lists: Mutex<Option<KeptPlanLists>>,
+    /// The rows a keynote legend has before its filters and the tags that say them ([`crate::classification::keynotes::notes`]),
+    /// with the token and version of the elements they are of: one legend on ten sheets makes them once. It leans on a command's
+    /// copy starting with none, as `tag_spots` does.
+    notes: Mutex<Option<(u64, u64, Arc<crate::classification::keynotes::Notes>)>>,
     /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
     /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
     /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
@@ -1184,6 +1188,26 @@ impl Derived {
         made
     }
 
+    /// The keynotes in use as `make` finds them, kept while the elements are the same.
+    pub(crate) fn notes(
+        &self,
+        elements: &Elements,
+        make: impl FnOnce() -> crate::classification::keynotes::Notes,
+    ) -> Arc<crate::classification::keynotes::Notes> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.notes.lock()
+            && let Some((t, v, notes)) = now.as_ref()
+            && (*t, *v) == (token, version)
+        {
+            return Arc::clone(notes);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.notes.lock() {
+            *now = Some((token, version, Arc::clone(&made)));
+        }
+        made
+    }
+
     /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types or the
     /// families change.
     pub(crate) fn snap_far(
@@ -1355,6 +1379,9 @@ impl Derived {
         }
         if let Ok(mut lists) = self.plan_lists.lock() {
             *lists = None;
+        }
+        if let Ok(mut notes) = self.notes.lock() {
+            *notes = None;
         }
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
@@ -1562,6 +1589,7 @@ impl Clone for Derived {
             window_units: Mutex::new(None),
             tag_spots: Mutex::new(None),
             plan_lists: Mutex::new(None),
+            notes: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
