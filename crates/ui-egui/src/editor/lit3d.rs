@@ -14,6 +14,7 @@ use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id, View3D};
 use bimcraft_core::render::Rgb;
 use bimcraft_core::view3d::{Camera, PlaneMark};
+use std::collections::BTreeSet;
 
 /// What {3D} draws highlighted: a part of the family (`Part`), a reference plane or a reference line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -31,6 +32,7 @@ const VOID: &str = "(selected void)";
 pub(crate) struct FamilyScene {
     pub(crate) model: Arc<Model>,
     pub(crate) part: BTreeMap<Id, Part>,
+    pub(super) visible_parts: BTreeSet<Part>,
     pub(crate) key: u64,
 }
 
@@ -94,18 +96,6 @@ impl FamilyEditor {
             .chain(hovered.map(|h| (h, colour(crate::style::canvas_pal().hover))))
             .chain(chain.into_iter().map(|h| (h, colour(crate::style::canvas_pal().hover))))
             .collect()
-    }
-
-    /// A click in {3D} on `part` (none: on nothing): the form or nested instance selected, as a click selects it in a plan; on
-    /// nothing, the selection let go.
-    pub(crate) fn click_3d(&mut self, part: Option<Part>) {
-        match part {
-            Some(Part::Form(i)) => {
-                self.select_only_form(i);
-            }
-            Some(Part::Nested(i)) => self.select_nested(Some(i)),
-            None => self.let_everything_go(),
-        }
     }
 
     /// The family's {3D} staged anew where what it shows has changed: the draft, the type and its values, Preview Visibility,
@@ -230,7 +220,7 @@ impl FamilyEditor {
         }
         super::view_graphics::lay_over(&mut graphics, &own);
         graphics.elements.extend(parted);
-        m.insert(Element::View3D(View3D {
+        let view = m.insert(Element::View3D(View3D {
             name: "{3D}".into(),
             azimuth: AZIMUTH,
             elevation: ELEVATION,
@@ -249,7 +239,9 @@ impl FamilyEditor {
             background: Default::default(),
             scope_box: None,
         }));
-        Ok(FamilyScene { model: Arc::clone(&s.model), part, key })
+        let look = bimcraft_core::graphics::Look::of(m, view);
+        let visible_parts = part.iter().filter_map(|(id, p)| look.shows(*id).then_some(*p)).collect();
+        Ok(FamilyScene { model: Arc::clone(&s.model), part, visible_parts, key })
     }
 
     /// What {3D} lays over its picture through `cam`: Work Plane > Show's plane, and the reference plane or line selected.

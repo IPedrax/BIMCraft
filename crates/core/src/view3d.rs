@@ -6191,6 +6191,21 @@ impl Scene {
         self.hit_among(cam, at, look, 0..self.tris.len())
     }
 
+    /// Owners intersected by the ray, nearest first and each listed once. Use the same
+    /// surface test as a click, including view visibility and section box clipping.
+    pub fn owners_at(&self, cam: &Camera, at: (f64, f64), look: &Look) -> Vec<Id> {
+        let projection = cam.projector();
+        let mut hits = Vec::new();
+        self.for_each_triangle_near(&projection, at, |i| {
+            if let Some(depth) = self.covers((cam, &projection), at, look, i) {
+                hits.push((depth, i));
+            }
+        });
+        hits.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut seen = HashSet::new();
+        hits.into_iter().filter_map(|(_, i)| self.tris.get(i).map(|t| t.owner)).filter(|owner| seen.insert(*owner)).collect()
+    }
+
     /// The nearest triangle at pixel `at` of `among`, in order, that `look` shows.
     fn hit_among(&self, cam: &Camera, at: (f64, f64), look: &Look, among: impl Iterator<Item = usize>) -> Option<(f64, usize)> {
         let mut best: Option<(f64, usize)> = None;
