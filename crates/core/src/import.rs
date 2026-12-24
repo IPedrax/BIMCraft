@@ -764,6 +764,8 @@ struct Reader<'a> {
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
     unread: RefCell<HashMap<u64, &'static str>>,
+    /// Whether a half space is cut from what it clips: for a body that comes in as it is drawn, not one read for a size.
+    clips: Cell<bool>,
     /// The products a loop is about to read the bodies of, in its order, and each one's place in it ([`Reader::ahead`]); and
     /// the bodies read of the next [`AHEAD`] of them at once, on every core, by product (its entity's address in the file).
     ahead: RefCell<(Vec<u64>, HashMap<usize, usize>)>,
@@ -805,6 +807,7 @@ impl<'a> Reader<'a> {
             site: WORLD,
             base: WORLD,
             why: Cell::new(None),
+            clips: Cell::new(false),
             unread: RefCell::new(HashMap::new()),
             ahead: RefCell::default(),
             bodies: RefCell::default(),
@@ -1362,7 +1365,7 @@ impl<'a> Reader<'a> {
             }
             // A union is both; a difference its first less its second, where both are closed solids the cut can take
             // (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
-            // element is.
+            // element is, though a body that comes in as it is drawn is cut by a plain half space too (`clips`).
             "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => {
                 let mut first = Vec::new();
                 if let Some(id) = reference(a(1)) {
@@ -1378,6 +1381,10 @@ impl<'a> Reader<'a> {
                 match op {
                     Some("UNION") => out.extend(first.into_iter().chain(second)),
                     Some("DIFFERENCE") if !second.is_empty() => out.extend(shapes::cut(&first, &second).unwrap_or(first)),
+                    Some("DIFFERENCE") if self.clips.get() => match self.half_space(a(2)) {
+                        Some((at, past)) => out.extend(shapes::clipped(&first, at, past).unwrap_or(first)),
+                        None => out.extend(first),
+                    },
                     _ => out.extend(first),
                 }
             }
@@ -1437,6 +1444,16 @@ impl<'a> Reader<'a> {
             }
             _ => {}
         }
+    }
+
+    /// A plain `IfcHalfSpaceSolid` of a plane: a point of the plane and the way its material lies from there, a unit long. None for
+    /// a bounded one.
+    fn half_space(&self, v: Option<&V>) -> Option<(P3, P3)> {
+        let e = self.at(v).filter(|e| e.name == "IFCHALFSPACESOLID")?;
+        let plane = self.at(e.args.first()).filter(|p| p.name == "IFCPLANE")?;
+        let f = self.axes(reference(plane.args.first()));
+        // Its plane's normal points away from its material where the two agree.
+        Some((f.o, mul(f.z, if enumeration(e.args.get(1)) == Some("F") { 1.0 } else { -1.0 })))
     }
 
     /// A tessellated face set's faces in order, each its corners: one for each face it lists, so a colour map's index reads
@@ -1509,7 +1526,9 @@ impl<'a> Reader<'a> {
             }
             _ => {
                 let mut faces = Vec::new();
+                self.clips.set(true);
                 self.faces(id, depth, &mut faces);
+                self.clips.set(false);
                 out.push((look.cloned(), faces));
             }
         }

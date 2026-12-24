@@ -1,7 +1,7 @@
 //! Bodies IFC builds by turning, by sweeping along a curve and as advanced B-reps come in from IFC as meshes, each checked by
 //! its bounds and its volume: a profile revolved whole and through a quarter turn, a profile swept along a bent line from a
 //! fixed direction, part of that line by its parameters, a profile swept round an arc on a plane, a cylinder and a slab with a
-//! square hole as advanced B-reps, a quarter disk whose arc is a rational B-spline. A B-rep with a B-spline surface is left out
+//! square hole as advanced B-reps, a quarter disk whose arc is a rational B-spline, a box clipped by a half space. A B-rep with a B-spline surface is left out
 //! with a note that says so, and so is a body past the faces an item may take. Written by hand.
 
 use crate::import::{Imported, ifc};
@@ -147,10 +147,10 @@ fn a_profile_revolved_whole_and_through_a_quarter_turn_comes_in_as_its_solid() {
     let ring = mesh(&i.model, "Ring");
     assert!(near(volume(&ring), solid, 0.01), "{} against {solid}", volume(&ring));
     assert_eq!(bounds(&ring), ([-300.0, 0.0, -300.0], [300.0, 500.0, 300.0]));
-    // A quarter turn about y as IfcOpenShell turns it: from +x toward +z.
+    // A quarter turn about y as IFC4 says, clockwise looking along it: from +x toward -z.
     let quarter = mesh(&i.model, "Quarter");
     assert!(near(volume(&quarter), solid / 4.0, 0.01), "{} against {}", volume(&quarter), solid / 4.0);
-    assert_eq!(bounds(&quarter), ([0.0, 0.0, 0.0], [300.0, 500.0, 300.0]));
+    assert_eq!(bounds(&quarter), ([0.0, 0.0, -300.0], [300.0, 500.0, 0.0]));
 }
 
 #[test]
@@ -360,4 +360,32 @@ fn a_body_past_the_faces_an_item_may_take_is_left_out_saying_so() {
     let i = g.import();
     assert!(i.model.elements.values().all(|e| !matches!(e, Element::Component(_))));
     assert!(i.skipped.iter().any(|s| s.contains("faces")), "{:?}", i.skipped);
+}
+
+/// A box 1000 by 600 by 300 clipped by the plane that leans through its middle, its normal toward +x and +z, `agreed` as its
+/// half space says; its volume and box as a component comes in.
+fn clipped(agreed: &str) -> (f64, (P3, P3)) {
+    let mut g = G::new();
+    let block = g.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,600.)");
+    let body = g.add(&format!("IFCEXTRUDEDAREASOLID(#{block},#5,#8,300.)"));
+    let o = g.add("IFCCARTESIANPOINT((0.,0.,150.))");
+    let z = g.add("IFCDIRECTION((1.,0.,1.))");
+    let at = g.add(&format!("IFCAXIS2PLACEMENT3D(#{o},#{z},$)"));
+    let plane = g.add(&format!("IFCPLANE(#{at})"));
+    let half = g.add(&format!("IFCHALFSPACESOLID(#{plane},.{agreed}.)"));
+    let cut = g.add(&format!("IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#{body},#{half})"));
+    g.proxy("Cut", &[cut]);
+    let m: Model = g.import().model;
+    let tris = mesh(&m, "Cut");
+    (volume(&tris), bounds(&tris))
+}
+
+#[test]
+fn the_import_cuts_a_half_space_from_the_side_its_plane_says() {
+    let (want, near) = (1000.0 * 600.0 * 300.0 / 2.0, |a: f64, b: f64| (a - b).abs() < 1e-3);
+    // Its normal points away from its material where they agree: what is taken lies toward -x, else +x.
+    let (v, (lo, hi)) = clipped("T");
+    assert!(near(v / want, 1.0) && near(lo[0], -150.0) && near(hi[0], 500.0), "{v} {lo:?} {hi:?}");
+    let (v, (lo, hi)) = clipped("F");
+    assert!(near(v / want, 1.0) && near(lo[0], -500.0) && near(hi[0], 150.0), "{v} {lo:?} {hi:?}");
 }

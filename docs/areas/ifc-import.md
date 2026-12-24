@@ -11,14 +11,15 @@ how a file builds a body is what decides whether it comes in.
 ## Bodies
 
 `Reader::faces` reads a representation item as faces in its own coordinates: an extruded profile (tapered as its first
-profile), a disk swept along a curve (polygonal or not), a faceted B-rep, a shell or face set, a triangulated or polygonal
-face set, a mapped item, a box, a boolean result's first operand (and its second, a union's). `import/shapes.rs` reads the
+profile), a disk swept along a curve (polygonal or not), a faceted B-rep, a shell or face set, a triangulated or
+polygonal face set, a mapped item, a box, a boolean result's first operand (and its second, a union's; less its second,
+a difference's, where both are closed solids, and for a component less a plain half space). `import/shapes.rs` reads the
 rest that BIMCraft builds:
 
 - **Turned** (`IfcRevolvedAreaSolid`, tapered as its first profile): the profile turned about its axis in 32 steps a turn,
-  its holes cut in convex pieces as an extrusion's. A positive angle turns it as IfcOpenShell does, against the right hand
-  about the axis (about y, from x toward z): the IFC page couldn't be read from here, and IfcOpenShell is what exporters
-  are checked against (it agreed on volume and bounds, `import::shapes` and `ifc_geometry_tests.rs`).
+  its holes cut in convex pieces as an extrusion's. A positive angle turns it as the right hand turns
+  about the axis (about y, from z toward x), as IFC4.3 says: clockwise, looking along the axis. IfcOpenShell does the same
+  where the file gives its plane angle unit; without one it reads the angle otherwise, so check with a file that has it.
 - **Swept along a curve** (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid` on a plane): the profile square
   to the curve, its x toward the fixed direction or the plane's normal, as ISO 10303-42 lays a swept area. Along a polyline
   each segment's ring is mitred at the bends, and a bend that turns back on itself ends one piece; along a curve drawn as
