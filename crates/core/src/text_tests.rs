@@ -59,7 +59,7 @@ fn with_note(text: &str, kind: &str, more: Value) -> (Session, Id) {
 fn a_project_starts_with_text_types_that_are_library_entries_and_text_type_makes_renames_and_deletes_them() {
     let mut s = Session::new();
     let listed = run(&mut s, "text_type", json!({}));
-    assert_eq!(listed["types"].as_object().unwrap().keys().collect::<Vec<_>>(), ["2.5mm", "3.5mm", "5mm"]);
+    assert_eq!(listed["types"].as_object().unwrap().keys().collect::<Vec<_>>(), ["2.5mm", "3.5mm", "5mm", "BIMCraft Lettering 2.6mm"]);
     let fonts: Vec<&str> = listed["fonts"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     for f in ["Arial", "IBM Plex Sans", "IBM Plex Mono", "BIMCraft Lettering"] {
         assert!(fonts.contains(&f), "{f} in {fonts:?}");
@@ -205,11 +205,14 @@ fn a_file_from_before_text_types_gives_each_note_a_type_of_its_size() {
     let b = id_of(&run(&mut s, "text", json!({"text": "B", "at": [0, 0]})));
     let c = id_of(&run(&mut s, "text", json!({"text": "C", "at": [0, 0]})));
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    // As 0.9 wrote a project: format 7, no text types, notes with their sizes (one at the default, which a note left out).
+    // As 0.9 wrote a project: format 7, no text types or tag types, notes with their sizes (one at the default, which a note
+    // left out).
     file["format"] = json!(7);
-    file.as_object_mut().unwrap().remove("text_types");
+    for key in ["text_types", "tag_types", "tag_defaults"] {
+        file.as_object_mut().unwrap().remove(key);
+    }
     let library = file["library"].as_object_mut().unwrap();
-    library.retain(|_, v| !v.to_string().contains("text-type"));
+    library.retain(|_, v| !v.to_string().contains("text-type") && !v.to_string().contains("tag-type"));
     for (id, size) in [(a, None), (b, Some(3.5)), (c, Some(4.0))] {
         let e = file["elements"][id.to_string()].as_object_mut().unwrap();
         e.remove("type");
@@ -623,7 +626,7 @@ fn text_type_command_sets_letter_spacing_and_persists() {
     assert_eq!(back.text_types["Base"].letter_spacing, 1.2);
     assert_eq!(back.families["Tag"].text_types["Fam"].letter_spacing, 1.5);
     let value: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(value["format"], 22);
+    assert_eq!(value["format"], crate::model::FORMAT);
     // An old file (format 21) whose types have no `letter_spacing` opens with 0.
     fn drop_spacing(v: &mut Value) {
         match v {

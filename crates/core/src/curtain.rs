@@ -3405,9 +3405,15 @@ pub(crate) fn sync(m: &mut Model) -> Vec<u64> {
 }
 
 /// A command's reply, saying which walls went with their cells.
-pub(crate) fn warn_of_lost(mut v: serde_json::Value, lost: &[u64]) -> serde_json::Value {
-    if let (false, Some(o)) = (lost.is_empty(), v.as_object_mut()) {
-        let says = format!("the cells of walls {lost:?} are no longer on their curtain walls, so those walls were removed");
+pub(crate) fn warn_of_lost(v: serde_json::Value, lost: &[u64]) -> serde_json::Value {
+    let says = (!lost.is_empty())
+        .then(|| format!("the cells of walls {lost:?} are no longer on their curtain walls, so those walls were removed"));
+    warned(v, says)
+}
+
+/// `says` said in the reply `v` as its warning, after the one it has.
+pub(crate) fn warned(mut v: serde_json::Value, says: Option<String>) -> serde_json::Value {
+    if let (Some(says), Some(o)) = (says, v.as_object_mut()) {
         let warning = match o.get("warning").and_then(serde_json::Value::as_str) {
             Some(was) => format!("{was}; {says}"),
             None => says,

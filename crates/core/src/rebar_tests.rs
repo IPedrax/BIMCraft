@@ -128,8 +128,9 @@ fn a_bar_schedule_counts_bars_by_grade_diameter_and_length_and_adds_their_weight
             "sort": ["Diameter"], "grouped": true
         }),
     );
-    assert_eq!(r["rows"], json!([["CA-50", 8.0, 1160.0, 1.0, 0.458], ["CA-50", 12.5, 5900.0, 3.0, 17.052]]));
-    assert_eq!(r["totals"], json!([null, null, null, 4.0, 17.51]));
+    assert_eq!(r["rows"], json!([["CA-50", 8.0, 1160.0, 1.0, 0.46], ["CA-50", 12.5, 5900.0, 3.0, 17.04]]));
+    // Three bars shown as 5.68 kg each, and one as 0.46.
+    assert_eq!(r["totals"], json!([null, null, null, 4.0, 17.5]));
 }
 
 #[test]

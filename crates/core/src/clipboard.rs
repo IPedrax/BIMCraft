@@ -185,6 +185,8 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
 /// Where a view-specific element may be pasted: the frames it has a meaning in.
 fn fits(e: &Element, to: &Frame) -> bool {
     match e {
+        // A note on a place is of its view, plan or section.
+        Element::Tag(t) if t.note.is_some() => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
@@ -206,6 +208,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
                 *v = (l != view).then_some(view);
             }
         }
+        Element::Tag(t) if t.note.is_some() => (t.host, t.view) = (view, Some(view)),
         Element::Tag(Tag { view: v, .. }) => *v = plan(frame).filter(|l| *l != view).map(|_| view),
         Element::Dimension3D(d) => d.view = view,
         Element::CadImport(ci) => {
@@ -287,6 +290,10 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
         for g in m.elements.get(*id).map(Element::refs).unwrap_or_default() {
             if let Some(r) = m.elements.id(g) {
                 keep.insert(r);
+                // Where a tag's door is, its wall says: a tag without its door is pasted by that place.
+                if let (Some(Element::Tag(_)), Some(host)) = (m.elements.get(*id), m.elements.get(r)) {
+                    keep.extend(host.refs().into_iter().filter_map(|g| m.elements.id(g)));
+                }
             }
         }
     }
@@ -745,6 +752,25 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     }
                 };
                 into_view(&mut e, *view, frame);
+                if let (Some(Element::Tag(Tag { note: Some(was), .. })), Element::Tag(Tag { note: Some(now), .. })) =
+                    (from.elements.get(id), &mut e)
+                {
+                    now.at = crate::geom::micron(map(was.at));
+                }
+                // A tag without what it names, moved or in another plan or project, names the one of its kind it comes to.
+                if let (Some(Element::Tag(was)), Element::Tag(now), Frame::Plan { level, .. }) = (from.elements.get(id), &mut e, frame)
+                    && now.note.is_none()
+                    && !asked_guids.contains(&was.host)
+                    && !(t.in_place && to.elements.contains_key(was.host))
+                {
+                    match crate::tag_hosts::pasted(to, from, was, now, *level, shift) {
+                        Ok(tag) => *now = tag,
+                        Err(why) => {
+                            leave(id, &e, why);
+                            continue;
+                        }
+                    }
+                }
                 staged.push((id, e));
             }
             Ok(Sort::Model) => leave(id, e, "it is a model element: paste it onto levels, not into views".into()),
@@ -803,7 +829,6 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             Element::Rebar(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with the element it reinforces; copy that too")
             }
-            Element::Tag(tg) if !copied(&tg.host) && !here(&tg.host) => need = Some("it goes with what it names; copy that too"),
             Element::Spot(s) if s.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with what it measures; copy that too")
             }
@@ -894,6 +919,8 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
     let lost = |g: &Option<Guid>| g.is_some_and(|g| levels.get(&g).is_some_and(Option::is_none));
     // A top this project hasn't, as a height.
     match e {
+        // A level of its own this project hasn't: on its wall's.
+        Element::Door(o) | Element::Window(o) if lost(&o.level) => o.level = None,
         Element::Wall(w) if lost(&w.top_level) => {
             let top = w.top_level.map_or(0.0, |t| from.elevation(t)) + w.top_offset;
             w.height = (top - from.elevation(w.level) - w.base_offset).max(1.0);

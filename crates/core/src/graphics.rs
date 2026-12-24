@@ -159,6 +159,7 @@ pub struct Sub {
 /// view's [`Look`], for a kind of element).
 pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "roomreference", parent: "room", name: ui_msg!("Reference"), off: true },
+    Sub { key: "roomlabel", parent: "room", name: ui_msg!("Label"), off: false },
     Sub { key: "roomseparator", parent: "room", name: ui_msg!("Room Separation Lines"), off: false },
     // A door's swing and a window's opening lines: the family symbols that name it (`subcategory: "Opening"`), and a door
     // of the project's own type's swing.
@@ -777,6 +778,10 @@ pub struct Graphics {
     /// The layers of each CAD drawing it hides, by the drawing's name: Revit's Imported Categories, layer by layer.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub layers: BTreeMap<String, BTreeSet<String>>,
+    /// The kinds a plan tags as they are drawn in it, each as a tag type's `of` says it, and the type of its tags; none, the kind's
+    /// default ([`crate::tag_drawn`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_new: BTreeMap<String, Option<String>>,
     /// How stairs show in this view's plan, in place of what their types say; none, as each type says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stairs: Option<crate::model::PlanShows>,
@@ -840,6 +845,9 @@ impl Graphics {
         }
         if t.controls.contains(&Group::Stairs) {
             g.stairs = t.graphics.stairs;
+        }
+        if t.controls.contains(&Group::Tags) {
+            g.tag_new = t.graphics.tag_new.clone();
         }
         if t.controls.contains(&Group::Filters) {
             g.filters = t.graphics.filters.clone();
@@ -924,6 +932,7 @@ impl Graphics {
     /// there are.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         self.background_grid.check()?;
+        crate::tag_drawn::check(m, &self.tag_new)?;
         if let Some(a) = &self.surface_analysis {
             a.check(m)?;
         }
@@ -1101,10 +1110,12 @@ pub enum Group {
     BackgroundGrid,
     /// How a plan shows stairs, on the level below them, their own and the level above.
     Stairs,
+    /// The kinds a plan tags as they are drawn in it.
+    Tags,
 }
 
 impl Group {
-    pub const ALL: [Group; 10] = [
+    pub const ALL: [Group; 11] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1115,6 +1126,7 @@ impl Group {
         Group::Style,
         Group::BackgroundGrid,
         Group::Stairs,
+        Group::Tags,
     ];
 }
 
@@ -1151,8 +1163,11 @@ impl ViewKind {
                 !matches!(
                     (self, g),
                     (ViewKind::Plan, Group::Style)
-                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs)
-                        | (ViewKind::ThreeD, Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs)
+                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs | Group::Tags)
+                        | (
+                            ViewKind::ThreeD,
+                            Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs | Group::Tags
+                        )
                 )
             })
             .collect()
@@ -1264,6 +1279,7 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;
     follows(Group::Stairs, a.stairs == b.stairs, "stair display")?;
+    follows(Group::Tags, a.tag_new == b.tag_new, "tagging as you draw")?;
     if let (Element::Level(x), Element::Level(y)) = (old, new) {
         follows(Group::Range, x.view_range == y.view_range, "view range")?;
     }

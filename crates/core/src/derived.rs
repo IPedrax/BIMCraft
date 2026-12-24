@@ -715,6 +715,18 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    window_units: Mutex<Option<KeptUnits>>,
+    /// What tags say and where they stand by their types, kept until the elements, the types or the families change.
+    /// It leans, as `tables` does, on every command working on a copy of the model, which starts with none (`clone`): a command
+    /// that reads a tag and then changes a setting this isn't kept by (the units, the language) must call [`Derived::forget`].
+    tag_spots: Mutex<Option<KeptSpots>>,
+    /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
+    /// version of the elements they are of: every schedule on a sheet asks its plans' once.
+    plan_lists: Mutex<Option<KeptPlanLists>>,
+    /// The rows a keynote legend has before its filters and the tags that say them ([`crate::classification::keynotes::notes`]),
+    /// with the token and version of the elements they are of: one legend on ten sheets makes them once. It leans on a command's
+    /// copy starting with none, as `tag_spots` does.
+    notes: Mutex<Option<(u64, u64, Arc<crate::classification::keynotes::Notes>)>>,
     /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
     /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
     /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
@@ -727,6 +739,8 @@ pub struct Derived {
     /// Each component shape's pieces in its own axes, with the families they were made of: shared by the model's copies, so a
     /// plan drawn again (a pan, an edit) makes no family's geometry again.
     shapes: Arc<Mutex<KeptShapes>>,
+    /// The schedules' rows, brought up to date by what an edit reaches ([`crate::schedule::rows`]): the copies share them.
+    schedule_rows: Arc<Mutex<crate::schedule::rows::Store>>,
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
@@ -822,7 +836,29 @@ type KeptAnchors = (
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     HashMap<Id, Anchors>,
 );
+/// What tells one tag's words and usual place from another's within one state of the elements: what it names, its plan where it has one
+/// of its own, how it lies and its type. It must name everything `Model::typed_tag` reads of the tag.
+type SpotKey = (Guid, Option<Guid>, u8, String, Option<(Option<Guid>, Option<[u64; 2]>)>, Option<String>);
+/// A typed tag's words, its usual place and, for a material's, its leader's end.
+pub(crate) type TagSpot = (crate::tag_types::Words, crate::geom::P2, Option<crate::tag_parts::End>);
+/// The words and usual places of tags, each with the tag type and text types it was found with: a command may change those midway.
+type KeptSpots = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<TagSpot>)>,
+);
+/// Each wall's windows' units, and what the project calls the value that joins them.
+type KeptUnits = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<Guid, Arc<Vec<crate::window_units::Unit>>>,
+);
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
+type KeptPlanLists = (u64, u64, HashMap<(Guid, bool), Arc<BTreeSet<Id>>>);
 
 /// The views' [`crate::snap::Far`], by view and whether a stair lends only its line's corners, with the token and version of
 /// the elements and the types and families they were made with.
@@ -1013,6 +1049,11 @@ impl Derived {
         Ok(made)
     }
 
+    /// The schedules' rows kept, the model's copies' too.
+    pub(crate) fn schedule_rows(&self) -> Arc<Mutex<crate::schedule::rows::Store>> {
+        Arc::clone(&self.schedule_rows)
+    }
+
     /// Dimension `id`'s direction and its references' places along it in `m`, found by `make` and kept until the elements,
     /// the types or the families change (a reference's line may be a wall's face or a family's plane).
     pub(crate) fn anchors(&self, m: &crate::model::Model, id: Id, make: impl FnOnce() -> (crate::geom::P2, Vec<f64>)) -> Anchors {
@@ -1039,6 +1080,70 @@ impl Derived {
         made
     }
 
+    /// What `make` finds a tag like `t`, of type `ty`, says and where it stands by its type: kept until the elements, the types, the
+    /// families, `ty` or a text type it letters in change. The project's other settings reach it as they do a schedule's table: a
+    /// command's copy of the model finds it again.
+    pub(crate) fn typed_tag(
+        &self,
+        m: &crate::model::Model,
+        t: &crate::model::Tag,
+        ty: &crate::tag_types::TagType,
+        make: impl FnOnce() -> TagSpot,
+    ) -> Arc<TagSpot> {
+        let Some(name) = &t.type_name else { return Arc::new(make()) };
+        let (token, version) = m.elements.state();
+        let current =
+            |(a, b, types, families, _): &KeptSpots| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
+        let layer = m.by_part(t, ty).then(|| (t.part, t.leader_end.map(|p| [p.0.to_bits(), p.1.to_bits()])));
+        let key = (t.host, t.view, t.orientation as u8, name.clone(), layer, t.note.as_ref().map(|n| n.key.clone()));
+        if let Ok(now) = self.tag_spots.lock()
+            && let Some(kept) = now.as_ref().filter(|k| current(k))
+            && let Some((of, with, spot)) = kept.4.get(&key)
+            && of == ty
+            && with.iter().map(Option::as_ref).eq(ty.lettering(m))
+        {
+            return Arc::clone(spot);
+        }
+        let spot = Arc::new(make());
+        if let Ok(mut now) = self.tag_spots.lock() {
+            if !now.as_ref().is_some_and(current) {
+                *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((.., all)) = now.as_mut() {
+                all.insert(key, (ty.clone(), ty.lettering(m).map(|t| t.cloned()).collect(), Arc::clone(&spot)));
+            }
+        }
+        spot
+    }
+
+    /// The units `make` finds among wall `wall`'s windows, kept until the elements, the types or the families change.
+    pub(crate) fn window_units(
+        &self,
+        m: &crate::model::Model,
+        wall: Guid,
+        make: impl FnOnce() -> Vec<crate::window_units::Unit>,
+    ) -> Arc<Vec<crate::window_units::Unit>> {
+        let (token, version) = m.elements.state();
+        let current =
+            |(a, b, types, families, _): &KeptUnits| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
+        if let Ok(now) = self.window_units.lock()
+            && let Some(kept) = now.as_ref().filter(|k| current(k))
+            && let Some(units) = kept.4.get(&wall)
+        {
+            return Arc::clone(units);
+        }
+        let units = Arc::new(make());
+        if let Ok(mut now) = self.window_units.lock() {
+            if !now.as_ref().is_some_and(current) {
+                *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((.., all)) = now.as_mut() {
+                all.insert(wall, Arc::clone(&units));
+            }
+        }
+        units
+    }
+
     /// What `make` finds of `level`'s tags of no view, kept until the elements change.
     pub(crate) fn level_tags(&self, elements: &Elements, level: Guid, make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
         let (token, version) = elements.state();
@@ -1057,6 +1162,48 @@ impl Derived {
             if let Some((_, _, all)) = now.as_mut() {
                 all.insert(level, Arc::clone(&made));
             }
+        }
+        made
+    }
+
+    /// What `make` finds of the elements plan `key.0` shows (its ceiling plan, `key.1`), kept until the elements change.
+    pub(crate) fn plan_list(&self, elements: &Elements, key: (Guid, bool), make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.plan_lists.lock()
+            && let Some((t, v, all)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && let Some(list) = all.get(&key)
+        {
+            return Arc::clone(list);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.plan_lists.lock() {
+            if now.as_ref().is_none_or(|(t, v, _)| (*t, *v) != (token, version)) {
+                *now = Some((token, version, HashMap::new()));
+            }
+            if let Some((_, _, all)) = now.as_mut() {
+                all.insert(key, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// The keynotes in use as `make` finds them, kept while the elements are the same.
+    pub(crate) fn notes(
+        &self,
+        elements: &Elements,
+        make: impl FnOnce() -> crate::classification::keynotes::Notes,
+    ) -> Arc<crate::classification::keynotes::Notes> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.notes.lock()
+            && let Some((t, v, notes)) = now.as_ref()
+            && (*t, *v) == (token, version)
+        {
+            return Arc::clone(notes);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.notes.lock() {
+            *now = Some((token, version, Arc::clone(&made)));
         }
         made
     }
@@ -1224,8 +1371,17 @@ impl Derived {
         if let Ok(mut anchors) = self.anchors.lock() {
             *anchors = None;
         }
+        if let Ok(mut spots) = self.tag_spots.lock() {
+            *spots = None;
+        }
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
+        }
+        if let Ok(mut lists) = self.plan_lists.lock() {
+            *lists = None;
+        }
+        if let Ok(mut notes) = self.notes.lock() {
+            *notes = None;
         }
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
@@ -1430,10 +1586,15 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            window_units: Mutex::new(None),
+            tag_spots: Mutex::new(None),
+            plan_lists: Mutex::new(None),
+            notes: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
+            schedule_rows: Arc::clone(&self.schedule_rows),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
             top_plans: Arc::clone(&self.top_plans),
