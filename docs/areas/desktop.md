@@ -855,7 +855,7 @@ Search filters the tree. Double-click a view to open it and use
 the tabs to switch or close views. The default 3D tab accompanies a single plan on first entry. The properties
 palette sits below the Navigator. Drag the divider to give it more room. The view controls sit below the drawing.
 Choose **Floating** or **Compact** in Settings. The profile uses the shared theme and accent colours.
-Pick a preset from the project scale menu on the title bar. Use **Edit Tools** to choose toolbox and toolbar buttons.
+Pick a preset from the presets menu on the title bar. Use **Edit Tools** to choose toolbox and toolbar buttons.
 **Done** saves the changes in the active preset.
 The family editor keeps its own ribbon.
 
@@ -878,11 +878,17 @@ closes it. BIMCraft and Rev share keyboard shortcuts. The tests of what the tool
 layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on
-BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Scale, Edit Tools and presets (`presets.rs`)
-are window settings in `settings.json`, never in a project, and work the same on both. The project's scale (`presets::Scale`: Sketch,
-Studio, Team, Team the default so nobody loses a tool) leaves out panels and tools a project doesn't need yet (`Scale::hides`, by English
-name: below Team design options, links and inquiry, in Sketch also sheets, phasing and view templates); a chip on the title bar of both
-profiles switches it at any time and lists the presets with the one applied ticked, Edit Tools and Manage Presets. Edit Tools turns every
+BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Disciplines, Edit Tools and presets (`presets.rs`)
+are window settings in `settings.json`, never in a project, and work the same on both. The discipline (`presets::Discipline`:
+Architecture, MEP, Structural, Landscape, Team; Team, with everything, the default so nobody loses a tool) says which tabs the window
+starts with: every one has Architecture, Insert, Annotate, View, Manage and the rest of what all use, and leaves out the other
+disciplines' (`DISCIPLINE_TABS`, by the tab's English name; a tab not listed there is everyone's, so a new discipline's tab adds its
+line). A chip on the title bar of every profile switches it at any time and lists the user's presets with the one applied ticked, Edit
+Tools and Manage Presets. What is left out is `tabs_hidden`, by `BimApp::tab_name`: Edit Tools puts a box beside every tab (on the ribbon
+and the Tools palette's rail; the Archicad workspace, whose tabs are menus and groups, lists them at the top of the toolbox), which takes
+the tab out or brings it back, the last one excepted. Picking a discipline starts from its own tabs again; a preset of the user's keeps
+theirs. A tab taken out while it is open gives way to the first that is shown (`leave_hidden_tab`), and Find still has its tools.
+Edit Tools turns every
 tool, a ribbon button or a
 palette row, into a box to tick (`edit_tool`): a click ticks or clears it and takes no tool, and what is cleared is `tools_hidden`, left
 out of the ribbon and the palette (Find still lists it). A panel's name is a box too: clearing it hides the whole panel, in either profile,
@@ -890,8 +896,7 @@ and keeps its tools in Edit Tools and Find; what is cleared is `panels_hidden`, 
 `tab:plugin:<name>/<panel>`). A right click on a panel's name — on the ribbon, on a folded panel's button, in Edit Tools or in the Tools
 palette — opens the panels menu (`ribbon::panel_menu`): the tab's panels, ticked while they are shown, then **Other Tabs** with every
 other tab's, a plugin's or a family document's. A tick hides or shows the panel at once, through the same `panels_hidden` and the same
-queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. A panel the project's
-scale leaves out is listed unticked and disabled, with a tooltip. The menu changes the window, not a preset: **Done**, **Update from
+queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. The menu changes the window, not a preset: **Done**, **Update from
 Current Layout** or **Save Preset** keeps it. Both the menu and the preset editor list the panels from `BimApp::panel_groups`. A palette's dock
 header (or a tab of a stack of palettes, and a floating palette's title) takes the same right click: its menu lists every palette the window
 knows (`Palette::known`), ticked while it is open, and a tick closes or opens it at once through `Docking::show`, as View > User Interface's
@@ -900,18 +905,18 @@ this menu, Settings, the app bar's Palettes menu, View > User Interface and the 
 the ribbon in Rev and the left column in BIMCraft, not a palette. `Palette::switchable` is that list. Tools has no close box either, and
 BIMCraft keeps it in the layout whatever a file or a preset said: a layout that closed it has it back on the next frame, as the ribbon is
 always there; **Reset Palette Layout** remains for the palettes that do close. A tab every panel of which is hidden says so, with a button that brings them all back. **Done** in Edit
-Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the Project scale chip); with
-no preset chosen it changes the window only and says so. The ribbon and the
-palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel the scale or
+Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the presets menu); with
+no preset of the user's chosen it changes the window only and says so. The ribbon and the
+palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel
 the user does, `big_button`, `small_button`, `stacked_button` and `list_row` a tool. A preset (`presets::Preset`) keeps, by name, where the
-palettes are and which are closed, the panels and tools shown, the profile, the scale and the layout; reading a preset's palettes keeps
+palettes are and which are closed, the tabs, panels and tools shown, the profile, the discipline and the layout; reading a preset's palettes keeps
 exactly the set it was saved with (`Policy::Preset`), so a palette added by a later version stays closed in an old preset, while the
-window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, panels, tools and scale.
+window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, tabs, panels, tools and discipline.
 Settings > User Interface > Presets saves the layout now under a name, uses, edits or deletes one, shows every tool and every panel again,
-and edits a preset's profile, palettes, panels and scale without touching the window until Use. A preset's **Reset to Standard View**
+and edits a preset's profile, palettes, tabs, panels and discipline without touching the window until Use. A preset's **Reset to Standard View**
 resets its content (the standard layout of its profile, no hidden panels or tools, Team, floating), keeping its name, its place and its
 profile; the window's own **Reset Palette Layout** is a separate action: the standard docking of its profile, every panel and every tool
-shown again, the project's scale untouched. A settings file's presets are read as hostile: unnamed, over-long
+shown again, the discipline's tabs untouched. A settings file's presets are read as hostile: unnamed, over-long
 or repeated ones are left out, 32 at most; a preset from before profiles were kept in them leaves the window's profile alone when applied.
 Rev's ribbon never draws the Tools palette, but the palette stays in the layout as the user's intent: switching profiles no longer
 rewrites the saved palettes or the presets.
@@ -1031,7 +1036,7 @@ that stops following one has its own settings back as they were. The bar's Visib
 its own), lists <None> and the templates of the view's kind (`listed`), and a pick is one `graphics {template}`. Its Save as field makes one from
 the view as it is that controls only what it shows and its phase (`SET`: categories, filters, phase with its phase filter; `template {from,
 controls}`), and the view follows it, the two in one transaction and one undo step; a name a template has already is said and makes nothing, as
-`template` would change that one. The Sketch scale leaves the menu out with View Templates, and a long name is cut short on the bar. The bar
+`template` would change that one. A long name is cut short on the bar. The bar
 runs onto a second row where the view is narrower than it, never under the palettes beside the view: its rows run down, so `footer.rs` starts
 it as high as it was tall the frame before, and its foot stays on the view's.
 
@@ -1658,6 +1663,25 @@ command's `signs` parameter, because the printed drawing depends on them) win wh
 labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
 label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
 Changing them is one command, so Undo is one step.
+
+## The welcome
+
+A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
+contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of
+it later. Next is the only button, the dots under the page go to any page, and the × closes it.
+
+- **When:** the desktop's `main` opens it when there is no settings file (`settings::first_run`), never for `--bench`. A damaged file,
+  or a folder that cannot be read, is not a newcomer's.
+- **Live:** a pick changes the window at once, through what Settings uses (`change_profile`, `pick_theme`, `pick_discipline`), so the
+  dialog does not dim it (`popup::Modal::undimmed`) and the start page is put away until the end. Shortcuts follow the layout until the
+  user picks a set.
+- **What it leaves:** nothing is saved while it is open (`keep_settings`). Get started keeps the choices; the × (or Escape) puts back
+  what the window had, the defaults. Either writes the settings file, changed or not, so it does not return. A window closed
+  half-way has answered nothing, and meets the welcome again.
+- **Its pictures** are drawn in code: the logo building itself (`house`, after `assets/app-icon/bimcraft.svg`), and the layouts and
+  themes in small (`window`, in `style::palette`'s colours). The animation ends, so an idle welcome asks for no frames.
+- **To look at it:** `BIMCRAFT_WELCOME_DUMP=<folder> cargo test -p bimcraft-ui-egui --lib welcome_screenshots`. To meet it again, move
+  `settings.json` away.
 
 ## Benchmarking the window
 

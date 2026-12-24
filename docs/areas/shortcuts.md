@@ -63,8 +63,11 @@ survive New/Open and are never written into a project.
 
 ### Starting sets
 
-- **BIMCraft**: the starting set: the familiar two-letter commands (`WA`, `DR`, `WN`, `RM`, `CL`, `DI`, `TG`, `MV`, `CO`, `RO`, `MM`, `DM`, `AL`, `OF`, `DW`, `ZF`, `TL`, `CS`, `PP`, `NP`, `SA`, `VV`, `EH`, `HH`, `KS`, and others) plus the chords `Ctrl+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Ctrl+P`, `Ctrl+Z`, `F8`, `F2`, `F3`, `Ctrl+0`, and others.
-- **Revit-like**: mostly sequences.
+- Every set but the empty one has keys for the building tools Revit gives none: `FO` Floor, `CE` Ceiling, `SG` Stair, `RW` Ramp, `RI` Railing,
+  `SH` Shaft, `RX` Room Separator, `EV` Elevation. A combination Revit gives another tool is left alone (`RL`, `SX`).
+- **BIMCraft**: the starting set: the familiar two-letter commands (`WA`, `DR`, `WN`, `RM`, `CL`, `DI`, `TG`, `MV`, `CO`, `RO`, `MM`, `DM`, `AL`, `OF`, `DW`, `ZF`, `TL`, `CS`, `PP`, `NP`, `SA`, `VV`, `EH`, `HH`, `KS`, and others) plus the chords `Ctrl+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Ctrl+P`, `Ctrl+Z`, `F8`, `F2`, `F3`, `F6` and `F7` (the last section and sheet), `Shift+F3` and `Ctrl+F3` (perspective and axonometry), `Ctrl+Up` and `Ctrl+Down` (a story up or down), `Ctrl+0`, and others.
+- **Revit-like**: mostly sequences, with the chords for files, Find, Settings and the palettes, Undo, Redo and Delete, and
+  the stories (`Ctrl+Up`, `Ctrl+Down`).
 - **Archicad-like** keeps the two-letter shortcuts and adds the Windows editing and navigation keys below.
   Choosing the Archicad workspace switches untouched BIMCraft defaults to this set. Leaving restores the defaults.
   A named preset or a customized set stays active. Choose **Archicad-like** in Keyboard Shortcuts to switch manually.
@@ -115,7 +118,7 @@ keeps the starting set it was saved from.
 | Action | Before | Now |
 |---|---|---|
 | Home / start page | `Ctrl+U` under the earlier plan | `Ctrl+D` (2026-11-12) |
-| `Ctrl+D` | free under the earlier plan | Home in BIMCraft; Move in the Archicad-like profile |
+| `Ctrl+D` | free under the earlier plan | Home in BIMCraft; Move in the Archicad-like profile, where Home is `Ctrl+Shift+H` |
 | `Ctrl+U` | Home | free |
 | Alignment guides | `F8`, `F11` | `F8` only |
 | `F11` | alignment guides | free |

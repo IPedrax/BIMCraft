@@ -10,7 +10,6 @@ use egui::{
 };
 
 use crate::lang::t;
-use crate::presets::Scale;
 use crate::style::pal;
 
 /// How wide a folded panel is.
@@ -64,7 +63,7 @@ thread_local! {
     /// Whether the tabs' Select panel is left out: the Tools palette draws it once, over the tabs it shows.
     static SKIP_SELECT: Cell<bool> = const { Cell::new(false) };
     /// What the ribbon and the Tools palette leave out this frame, and whether Edit Tools is on (`presets.rs`).
-    static TOOL_RULES: RefCell<(std::collections::BTreeSet<String>, Scale, bool)> = RefCell::new(Default::default());
+    static TOOL_RULES: RefCell<(std::collections::BTreeSet<String>, bool)> = RefCell::new(Default::default());
     /// Whether a tab's tools are being drawn, on the ribbon or in the Tools palette: the rules apply there alone, not to the view
     /// control bar's buttons, which are drawn the same way.
     static IN_TOOLS: Cell<bool> = const { Cell::new(false) };
@@ -83,7 +82,7 @@ thread_local! {
     static SEEN_PANELS: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     /// How many panels the tab being drawn has drawn: none at all says so (every panel of it is hidden).
     static DRAWN_PANELS: Cell<usize> = const { Cell::new(0) };
-    /// How many panels of the tab being drawn the user took out: it says so only when some were, not when the scale hid them all.
+    /// How many panels of the tab being drawn the user took out: it says so only when some were.
     static HIDDEN_PANELS: Cell<usize> = const { Cell::new(0) };
     /// How the panels of the tab being drawn fit, by name; one not named shows all its tools.
     static FITS: RefCell<Vec<(String, Fit)>> = const { RefCell::new(Vec::new()) };
@@ -205,14 +204,14 @@ pub(crate) fn rows(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     LISTING.with(|l| l.set(false));
 }
 
-/// What the tools drawn this frame leave out (the user's hidden tools, the project's scale), and whether Edit Tools is on.
-pub(crate) fn tool_rules(hidden: std::collections::BTreeSet<String>, scale: Scale, editing: bool) {
-    TOOL_RULES.with(|r| *r.borrow_mut() = (hidden, scale, editing));
+/// What the tools drawn this frame leave out (the user's hidden tools), and whether Edit Tools is on.
+pub(crate) fn tool_rules(hidden: std::collections::BTreeSet<String>, editing: bool) {
+    TOOL_RULES.with(|r| *r.borrow_mut() = (hidden, editing));
 }
 
 /// Whether Edit Tools is on, for a tool of a tab being drawn: every one is a box to tick, what it shows.
 pub(crate) fn editing_tools() -> bool {
-    IN_TOOLS.with(Cell::get) && TOOL_RULES.with(|r| r.borrow().2)
+    IN_TOOLS.with(Cell::get) && TOOL_RULES.with(|r| r.borrow().1)
 }
 
 /// Whether the user took the tool named `name` (its English name) out.
@@ -220,14 +219,9 @@ pub(crate) fn tool_hidden(name: &str) -> bool {
     TOOL_RULES.with(|r| r.borrow().0.contains(name))
 }
 
-/// Whether the project's scale leaves out the panel or the tool named `name`.
-pub(crate) fn scale_hides(name: &str) -> bool {
-    TOOL_RULES.with(|r| r.borrow().1.hides(name))
-}
-
-/// Whether the tool named `name` is left out of what is drawn: the scale's, or the user's but in Edit Tools, where it shows unticked.
+/// Whether the tool named `name` is left out of what is drawn: the user's, but in Edit Tools, where it shows unticked.
 pub(crate) fn left_out(name: &str) -> bool {
-    IN_TOOLS.with(Cell::get) && (scale_hides(name) || (tool_hidden(name) && !editing_tools()))
+    IN_TOOLS.with(Cell::get) && tool_hidden(name) && !editing_tools()
 }
 
 /// Ticks or clears the tool named `name` in Edit Tools.
@@ -302,19 +296,12 @@ fn panel_menu(ui: &mut Ui, own: &str) {
     });
 }
 
-/// One panel's row in the panels menu: a box, ticked when the panel is shown; a panel the project's scale leaves out is unticked and
-/// cannot be ticked, and says why. Ticking or clearing it writes the panel's key to the queue Edit Tools writes, and closes the menu
+/// One panel's row in the panels menu: a box, ticked when the panel is shown. Ticking or clearing it writes the panel's key to the queue Edit Tools writes, and closes the menu
 /// when the panel it hangs from is the one taken out.
 fn panel_row(ui: &mut Ui, tab: &str, panel: &str, own: &str, hidden: &std::collections::BTreeSet<String>) {
     let key = format!("tab:{tab}/{panel}");
     let label = panel_label(tab, panel);
-    let by_scale = scale_hides(panel);
-    let mut on = !by_scale && !hidden.contains(&key);
-    if by_scale {
-        let r = ui.add_enabled(false, egui::Checkbox::new(&mut on, label));
-        r.on_disabled_hover_text(t("The project scale leaves this panel out"));
-        return;
-    }
+    let mut on = !hidden.contains(&key);
     if ui.checkbox(&mut on, label).changed() {
         toggle_panel(&key);
         if key == own {
@@ -340,7 +327,7 @@ fn panel_menu_id(key: &str) -> Id {
 
 /// The tab a panel's key is in: `tab:<tab>/<panel>` read back, a plugin's `plugin:<name>` and a family document's `family:<DocTab>`
 /// kept as they are.
-fn tab_of(key: &str) -> String {
+pub(crate) fn tab_of(key: &str) -> String {
     key.strip_prefix("tab:").and_then(|k| k.split_once('/')).map_or_else(String::new, |(tab, _)| tab.to_string())
 }
 
@@ -586,10 +573,6 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     let (kept, holds) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
     let yields = holds > 0;
     let chosen = CHOSEN.with(|c| c.borrow_mut().take());
-    // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
-    if scale_hides(title) {
-        return;
-    }
     let key = panel_key(title);
     note_panel(&key);
     let editing = editing_tools();

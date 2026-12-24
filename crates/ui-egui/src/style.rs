@@ -268,7 +268,7 @@ impl Scheme {
     pub const DARK_PRESETS: [Scheme; 3] = [Scheme::Dracula, Scheme::Midnight, Scheme::Amoled];
 
     /// Its name, which is its label too: names, so never translated.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Scheme::Own => "Own",
             Scheme::Dtg => "DTG",

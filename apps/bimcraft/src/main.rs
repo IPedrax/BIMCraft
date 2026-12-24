@@ -234,7 +234,12 @@ fn main() -> ExitCode {
         app.open_later(file);
     }
     if let Some(path) = settings {
+        // The first time, a newcomer picks the window's layout, colours and keys; a benchmark's window is nobody's.
+        let newcomer = !benching && bimcraft_ui_egui::settings::first_run(&path);
         app.use_settings(path);
+        if newcomer {
+            app.show_welcome();
+        }
     }
     // The recent files sit beside the favorites too; the files the arguments opened are the newest.
     if let Some(path) = &favorites {

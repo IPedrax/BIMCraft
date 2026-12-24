@@ -28,7 +28,7 @@ use crate::BimApp;
 use crate::assistant::Secret;
 use crate::dock::{Docking, Palette, Policy};
 use crate::lang::{Lang, t, tf};
-use crate::presets::{Preset, Scale, hidden_from_json, panels_from_json, presets_from_json};
+use crate::presets::{Discipline, Preset, hidden_from_json, panels_from_json, presets_from_json, tabs_from_json};
 use crate::style::{GuideStyle, Profile, Scheme, pal};
 use crate::updates::failed;
 
@@ -49,6 +49,12 @@ pub fn beside(favorites: &Path) -> PathBuf {
 /// The interface's language the settings file at `path` keeps, if it keeps one: a blank project starts in it.
 pub fn language_in(path: &Path) -> Option<Lang> {
     read(path)?["language"].as_str().and_then(Lang::from_code)
+}
+
+/// Whether the window opens for the first time: no settings file at `path`, and no doubt about it (a folder that cannot be read is
+/// no newcomer's). `main` opens the welcome then (`welcome.rs`).
+pub fn first_run(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false))
 }
 
 /// How the window was left: its size in points and whether it was maximized.
@@ -112,8 +118,9 @@ pub struct Settings {
     pub panel_colour: Option<[u8; 3]>,
     pub canvas_colour: Option<[u8; 3]>,
     pub text_colour: Option<[u8; 3]>,
-    /// The project's scale, the tools and panels taken out of the ribbon and the Tools palette, and the presets (`presets.rs`).
-    pub scale: Scale,
+    /// The discipline the window is laid out for, the tabs, tools and panels taken out of it, and the presets (`presets.rs`).
+    pub discipline: Discipline,
+    pub tabs_hidden: BTreeSet<String>,
     pub tools_hidden: BTreeSet<String>,
     /// The ribbon panels taken out of the window (`tab:<tab>/<panel>`); palettes are the layout's own list.
     pub panels_hidden: BTreeSet<String>,
@@ -213,7 +220,7 @@ impl Settings {
             "panel_colour": self.panel_colour,
             "canvas_colour": self.canvas_colour,
             "text_colour": self.text_colour,
-            "scale": self.scale.code(),
+            "discipline": self.discipline.code(),
             "tools_hidden": self.tools_hidden,
             "panels_hidden": self.panels_hidden,
             "presets": self.presets.iter().map(Preset::to_json).collect::<Vec<_>>(),
@@ -249,6 +256,7 @@ impl Settings {
         settings["select_by_face"] = Value::Bool(self.select_by_face);
         settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
         settings["select_pinned"] = Value::Bool(self.select_pinned);
+        settings["tabs_hidden"] = json!(self.tabs_hidden);
         if let Some(other) = &self.other_dock {
             settings["alternate_palettes"] = other.to_json(&Palette::known());
         }
@@ -280,7 +288,8 @@ impl Settings {
             panel_colour: own("panel_colour", base.panel_colour),
             canvas_colour: own("canvas_colour", base.canvas_colour),
             text_colour: own("text_colour", base.text_colour),
-            scale: v["scale"].as_str().and_then(Scale::from_code).unwrap_or(base.scale),
+            discipline: v["discipline"].as_str().and_then(Discipline::from_code).unwrap_or(base.discipline),
+            tabs_hidden: if v["tabs_hidden"].is_array() { tabs_from_json(&v["tabs_hidden"]) } else { base.tabs_hidden },
             tools_hidden: if v["tools_hidden"].is_array() { hidden_from_json(&v["tools_hidden"]) } else { base.tools_hidden },
             panels_hidden: if v["panels_hidden"].is_array() { panels_from_json(&v["panels_hidden"]) } else { base.panels_hidden },
             presets: if v["presets"].is_array() { presets_from_json(&v["presets"]) } else { base.presets },
@@ -528,6 +537,42 @@ pub(crate) fn precision_params(precision: Precision) -> Value {
     }
 }
 
+/// A theme the user can pick: light or dark, whether the canvas stays light in a dark one, and a preset's colours.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ThemeChoice {
+    pub label: &'static str,
+    pub theme: ThemePreference,
+    pub light_canvas: bool,
+    pub scheme: Scheme,
+}
+
+impl ThemeChoice {
+    const fn own(label: &'static str, theme: ThemePreference, light_canvas: bool) -> ThemeChoice {
+        ThemeChoice { label, theme, light_canvas, scheme: Scheme::Own }
+    }
+
+    /// A preset's, all of them dark: picked, it puts the window dark in its colours.
+    const fn preset(scheme: Scheme) -> ThemeChoice {
+        ThemeChoice { label: scheme.name(), theme: ThemePreference::Dark, light_canvas: false, scheme }
+    }
+
+    /// Whether the window, in `theme`, with its canvas light or not and in `scheme`, wears this one.
+    pub(crate) fn is(self, (theme, light_canvas, scheme): (ThemePreference, bool, Scheme)) -> bool {
+        self.scheme == scheme && (scheme != Scheme::Own || (self.theme, self.light_canvas) == (theme, light_canvas))
+    }
+}
+
+/// The themes, as Settings, the View tab's popup and the welcome list them.
+pub(crate) const THEMES: [ThemeChoice; 7] = [
+    ThemeChoice::own(msg!("As the System"), ThemePreference::System, false),
+    ThemeChoice::own(msg!("Light"), ThemePreference::Light, false),
+    ThemeChoice::own(msg!("Dark"), ThemePreference::Dark, false),
+    ThemeChoice::own(msg!("Dark UI, Light Canvas"), ThemePreference::Dark, true),
+    ThemeChoice::preset(Scheme::Dracula),
+    ThemeChoice::preset(Scheme::Midnight),
+    ThemeChoice::preset(Scheme::Amoled),
+];
+
 impl BimApp {
     /// Puts the interface in `lang`. The fonts with the hanzi and the Hangul are already behind the window's own, whatever it
     /// speaks. Chinese needs its glyphs: where the system has none the language stays as it was, and the status says why.
@@ -555,7 +600,8 @@ impl BimApp {
             None => now,
         };
         (self.lang, self.ribbon_min, self.docking) = (kept.language, kept.ribbon_minimized, kept.docking.clone());
-        (self.compact, self.profile, self.scale) = (kept.compact, kept.profile, kept.scale);
+        (self.compact, self.profile, self.discipline) = (kept.compact, kept.profile, kept.discipline);
+        self.tabs_hidden = kept.tabs_hidden.clone();
         (self.scheme, self.accent) = (kept.scheme, kept.accent);
         (self.panel_colour, self.canvas_colour, self.text_colour) = (kept.panel_colour, kept.canvas_colour, kept.text_colour);
         (self.tools_hidden, self.presets) = (kept.tools_hidden.clone(), kept.presets.clone());
@@ -635,7 +681,8 @@ impl BimApp {
             panel_colour: self.panel_colour,
             canvas_colour: self.canvas_colour,
             text_colour: self.text_colour,
-            scale: self.scale,
+            discipline: self.discipline,
+            tabs_hidden: self.tabs_hidden.clone(),
             tools_hidden: self.tools_hidden.clone(),
             panels_hidden: self.panels_hidden.clone(),
             presets: self.presets.clone(),
@@ -683,7 +730,8 @@ impl BimApp {
     /// Writes the settings file when what it keeps has changed, between drags: once a frame.
     pub(crate) fn keep_settings(&mut self, ctx: &Context) {
         let Some(path) = self.settings_path.clone() else { return };
-        if self.dragging.is_some() || ctx.input(|i| i.pointer.any_down()) {
+        // The welcome's choices are kept when it ends, or not at all.
+        if self.welcome.is_some() || self.dragging.is_some() || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         let now = self.settings_now(ctx.options(|o| o.theme_preference));
@@ -760,36 +808,30 @@ impl BimApp {
 
     /// The same choices in the ribbon's popup and File > Settings.
     pub(crate) fn theme_choices(&mut self, ui: &mut Ui, menu: bool) {
-        let current = (ui.ctx().options(|o| o.theme_preference), self.light_canvas);
-        let own = self.scheme == Scheme::Own;
-        for (label, theme, light_canvas) in [
-            (msg!("As the System"), ThemePreference::System, false),
-            (msg!("Light"), ThemePreference::Light, false),
-            (msg!("Dark"), ThemePreference::Dark, false),
-            (msg!("Dark UI, Light Canvas"), ThemePreference::Dark, true),
-        ] {
-            if ui.radio(own && current == (theme, light_canvas), t(label)).clicked() {
-                (self.light_canvas, self.scheme) = (light_canvas, Scheme::Own);
-                ui.ctx().set_theme(theme);
-                ui.ctx().request_repaint();
+        let now = (ui.ctx().options(|o| o.theme_preference), self.light_canvas, self.scheme);
+        // DTG has a light mode and a dark one, each a radio of its own, after the window's own and before the dark presets.
+        let own = THEMES.iter().copied().filter(|c| c.scheme == Scheme::Own);
+        let dark = THEMES.iter().copied().filter(|c| c.scheme != Scheme::Own);
+        let dtg = [(ThemePreference::Light, t("Light")), (ThemePreference::Dark, t("Dark"))].map(|(theme, mode)| {
+            let choice = ThemeChoice { label: "", theme, light_canvas: false, scheme: Scheme::Dtg };
+            (choice, now.0 == theme && now.2 == Scheme::Dtg, format!("{} {mode}", Scheme::Dtg.name()))
+        });
+        let named = |c: ThemeChoice| (c, c.is(now), t(c.label).to_string());
+        for (choice, on, label) in own.map(named).chain(dtg).chain(dark.map(named)) {
+            if ui.radio(on, label).clicked() {
+                self.pick_theme(ui.ctx(), choice);
                 if menu {
                     ui.close();
                 }
             }
         }
-        let dtg = [(ThemePreference::Light, t("Light")), (ThemePreference::Dark, t("Dark"))]
-            .map(|(theme, mode)| (Scheme::Dtg, theme, format!("{} {mode}", Scheme::Dtg.name())));
-        let dark = Scheme::DARK_PRESETS.map(|s| (s, ThemePreference::Dark, s.name().to_owned()));
-        for (scheme, theme, label) in dtg.into_iter().chain(dark) {
-            if ui.radio(self.scheme == scheme && current.0 == theme, label).clicked() {
-                (self.light_canvas, self.scheme) = (false, scheme);
-                ui.ctx().set_theme(theme);
-                ui.ctx().request_repaint();
-                if menu {
-                    ui.close();
-                }
-            }
-        }
+    }
+
+    /// Puts the window in `choice`'s colours.
+    pub(crate) fn pick_theme(&mut self, ctx: &Context, choice: ThemeChoice) {
+        (self.light_canvas, self.scheme) = (choice.light_canvas, choice.scheme);
+        ctx.set_theme(choice.theme);
+        ctx.request_repaint();
     }
 
     /// A box for each palette, shown or closed, and the layout the profile starts in: Settings > User Interface's, and the

@@ -41914,6 +41914,233 @@ msgstr "bir metraj tablosunu bırakmak için bir pafta açın"
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
 
+#: crates/ui-egui/src/presets.rs:396
+msgid "A preset of your own keeps its palettes, tabs, panels, tools and profile: save one, then Edit it"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6777
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr "Not Ayarları: çizgi kalınlıkları, çizgi stilleri, çizgi desenleri ve tarama desenleri, yarı ton ve Varlık Yöneticisi"
+
+#: crates/ui-egui/src/presets.rs:76
+msgid "Beams, foundations, framing and reinforcement, with the building they carry"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:614
+msgid "Border Line Weight"
+msgstr "Kenarlık Çizgi Kalınlığı"
+
+#: crates/ui-egui/src/presets.rs:78
+msgid "Every tab and every tool"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:617
+msgid "Leader/Border Offset"
+msgstr "Çıkma Çizgisi/Kenarlık Ötelemesi"
+
+#: crates/ui-egui/src/presets.rs:64
+msgid "MEP"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6104
+msgid "Open a plan to sketch a property line in."
+msgstr "Mülkiyet sınırı çizmek için bir plan açın."
+
+#: crates/ui-egui/src/presets.rs:75
+msgid "Plumbing, electrical, lightning protection and data, with the building they go in"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:672
+msgid "Replace with Wall"
+msgstr "Duvarla Değiştir"
+
+#: crates/ui-egui/src/notes.rs:615
+msgid "Show Border"
+msgstr "Kenarlığı Göster"
+
+#: crates/ui-egui/src/presets.rs:456
+msgid "Show Every Tab"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5713
+msgid "Show the {} tab"
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:74
+msgid "The building and its masses, without the structure and services tabs"
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:440
+msgid "The palettes, the tabs, the panels and the tools shown, the profile and the layout, kept under this name"
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:77
+msgid "The site and its masses, with the building that stands on it"
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:240
+msgid "The window keeps this layout; save it as a preset to come back to it after another one"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:787
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr "Boşluk Formları: katı bir form gibi çizilen; kendinden önceki katı formları kesen bir boşluk ekstrüzyonu, karışımı, döndürmesi, süpürmesi veya süpürmeli karışımı"
+
+#: crates/ui-egui/src/welcome.rs:322
+msgid "A ribbon over the view, Properties and the Project Browser on the left"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:325
+msgid "Archicad-like"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:391
+msgid "BIMCraft's, with the function keys for views and Archicad's chords for editing"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:57
+msgid "Colours"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:385
+msgid "Every shortcut can be changed later, one by one"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:290
+msgid "Free, open-source building information modeling"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:505
+msgid "Get started"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:401
+msgid "Hold this key and drag with the primary button; Shift and the middle button always orbit"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:301
+msgid "How to contribute"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:461
+msgid "Keyboard Shortcuts, and Find lists every tool with its keys"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:386
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:59
+msgid "Keys"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:459
+msgid "Layout, colours and preset"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:326
+msgid "Menus and an Info Box over the view, a Toolbox on the left, the Navigator on the right"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:297
+msgid "Model a building with walls, floors, roofs and rooms that know about each other, draw its plans, sections and sheets from the model, and exchange it as IFC. The community builds it, and you can too."
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:419
+#: crates/ui-egui/src/welcome.rs:433
+msgid "No key"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:460
+msgid "Orbit key"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:399
+msgid "Orbit the 3D view"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:488
+msgid "Page {} of {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:339
+msgid "Pick your colours"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:317
+msgid "Pick your layout"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:58
+msgid "Preset"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:60
+msgid "Ready"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:322
+msgid "Revit-like"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:460
+msgid "Settings ({}) > Graphics"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:459
+msgid "Settings ({}) > User Interface"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:321
+msgid "The tools in a palette on the left, the Inspector and the Navigator on the right"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:317
+#: crates/ui-egui/src/welcome.rs:339
+msgid "The window behind changes as you choose"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:390
+msgid "Two letters for a tool, and only a few chords"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:389
+msgid "Two letters for a tool, as WA for a wall, and chords for files, views and editing"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:301
+msgid "Website"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:55
+#: crates/ui-egui/src/welcome.rs:160
+msgid "Welcome"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:368
+msgid "What do you work on?"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:301
+msgid "Wiki"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:454
+msgid "You can change all of this at any time in the settings"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:452
+msgid "You're all set"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:385
+msgid "Your keys"
+msgstr ""
+
+#: crates/ui-egui/src/welcome.rs:368
+msgid "Your preset says which tabs the window shows; every tool stays in Find"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

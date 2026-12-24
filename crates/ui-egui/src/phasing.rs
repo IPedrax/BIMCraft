@@ -210,10 +210,9 @@ impl BimApp {
 
     /// The view control bar's renovation filter: which phase of the work the view shows, in plain words, set as Properties'
     /// Phase and Phase Filter are, in one `graphics` command. All is the view's own again (no phase, no filter); Existing,
-    /// the project's first phase. Greyed out where a view template sets the phase, and left out where the project's scale
-    /// leaves out phasing.
+    /// the project's first phase. Greyed out where a view template sets the phase.
     pub(crate) fn renovation_menu(&mut self, ui: &mut Ui) {
-        let Some(view) = self.graphic_view().filter(|_| !crate::ribbon::scale_hides("Phasing")) else { return };
+        let Some(view) = self.graphic_view() else { return };
         let m = Arc::clone(&self.session.model);
         let now = renovation(&m, &self.graphics_shown());
         let tip =
