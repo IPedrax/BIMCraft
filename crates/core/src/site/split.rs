@@ -76,7 +76,7 @@ fn interior(ring: &[P2]) -> Option<P2> {
     geom::triangulate(ring).into_iter().find_map(|[i, j, k]| {
         let (a, b, c) = (at(i)?, at(j)?, at(k)?);
         let area = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();
-        (area > 1e-3).then(|| P2((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0))
+        (area > 1e-3).then_some(P2((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0))
     })
 }
 
