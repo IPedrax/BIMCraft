@@ -752,11 +752,11 @@ msgstr "Nowy typ, kopia wyświetlonego typu"
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Nowa wersja jest gotowa: naciśnij Sprawdź aktualizacje, aby włączyć opcję Aktualizuj teraz."
 
-#: crates/ui-egui/src/keynote_list.rs:289
+#: crates/ui-egui/src/keynote_list.rs:287
 msgid "A note keeps its number. To take it out, pick the whole row and press Delete."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_list.rs:216
+#: crates/ui-egui/src/keynote_list.rs:214
 msgid "A note needs a number. To take {} out, right-click its row."
 msgstr ""
 
@@ -14689,7 +14689,7 @@ msgstr "Wyrównanie"
 msgid "Justification:"
 msgstr "Wyrównanie:"
 
-#: crates/ui-egui/src/keynote_list.rs:176
+#: crates/ui-egui/src/keynote_list.rs:174
 msgid "Keep"
 msgstr ""
 
@@ -30064,8 +30064,8 @@ msgstr ""
 msgid "There is a key {} already."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_list.rs:214
-#: crates/ui-egui/src/keynote_list.rs:217
+#: crates/ui-egui/src/keynote_list.rs:212
+#: crates/ui-egui/src/keynote_list.rs:215
 msgid "There is a keynote {} already."
 msgstr ""
 
@@ -30118,7 +30118,7 @@ msgstr "W projekcie nie ma rodziny {}"
 msgid "There is no family."
 msgstr "Dokument nie zawiera rodziny."
 
-#: crates/ui-egui/src/keynote_list.rs:221
+#: crates/ui-egui/src/keynote_list.rs:219
 msgid "There is no keynote {}. Pick one from the list."
 msgstr ""
 
@@ -35842,7 +35842,7 @@ msgstr ""
 msgid "{} notes are in use ({}). What has them keeps their numbers and text."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_list.rs:283
+#: crates/ui-egui/src/keynote_list.rs:281
 msgid "{} notes pasted."
 msgstr ""
 
