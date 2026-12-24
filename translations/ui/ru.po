@@ -4355,7 +4355,7 @@ msgstr "Керамическая плитка"
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8968
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "Цепочка"
@@ -11623,7 +11623,7 @@ msgstr "Формула «{}»"
 msgid "Formwork Area"
 msgstr "Площадь опалубки"
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr "Фундамент"
 
@@ -13743,7 +13743,7 @@ msgstr "Изолировать элемент (HI)"
 msgid "Isolated Footing"
 msgstr "Отдельный фундамент"
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "Отдельно стоящий фундамент (FI): укажите место фундамента"
 
@@ -14007,7 +14007,7 @@ msgstr "Только что"
 msgid "Justification"
 msgstr "Выравнивание"
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr "Выравнивание:"
 
@@ -15972,7 +15972,7 @@ msgid "Medium Lines"
 msgstr "Средние линии"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr "Элементы"
@@ -15983,7 +15983,7 @@ msgstr "Элементы"
 msgid "Members ({})"
 msgstr "Элементы ({})"
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr "Элементы: состав каркаса и ведомость раскроя выбранной стены, перекрытия или крыши, элементы каркасной системы или данные отдельного элемента. Команда «Копировать» копирует таблицы"
 
@@ -18286,7 +18286,7 @@ msgstr "Смещать можно опорные плоскости и лини�
 #: crates/ui-egui/src/lib.rs:8948
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr "Смещение:"
@@ -20327,14 +20327,14 @@ msgid "Place Lighting Fixture"
 msgstr "Разместить светильник"
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr "Разместить элементы"
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Разместить элементы: создать или изменить элементы каркаса по ключу, как в команде framing_members. Значения выбранного элемента подставляются автоматически"
 
@@ -24428,14 +24428,14 @@ msgstr "Выбрать основную надпись для доступа к 
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr "Сначала выберите стены, перекрытия или крыши для создания каркаса."
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr "Сначала выберите стены, перекрытия или крыши, у которых нужно удалить каркас."
 
@@ -28982,7 +28982,7 @@ msgstr "Объекты следуют за курсором по рабочей 
 msgid "Thickness"
 msgstr "Толщина"
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr "Толщина:"
 
@@ -29533,8 +29533,8 @@ msgstr "Верхний уровень"
 msgid "Top Offset"
 msgstr "Смещение сверху"
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr "Смещение сверху:"
 
@@ -31269,7 +31269,7 @@ msgstr "Компонент стены:"
 msgid "Wall Footing"
 msgstr "Ленточный фундамент"
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Ленточный фундамент под стеной (FW): укажите начало и конец или последовательность точек под стеной"
 
@@ -31388,7 +31388,7 @@ msgid "Warnings"
 msgstr "Предупреждения"
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr "Предупреждения ({}):"
 
@@ -32740,7 +32740,7 @@ msgstr "нормы"
 msgid "code or title"
 msgstr "код или название"
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr "колонна: {}"
 
@@ -33903,11 +33903,11 @@ msgstr "Файлов: {}. Импортированы как станции од�
 msgid "{} findings in {} elements"
 msgstr "Замечаний: {}, затронуто элементов: {}"
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr "Перекрытий: {}, крыш: {}. Каркас типа «{}», элементов: {}."
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr "Перекрытий: {}. Каркас типа «{}», элементов: {}."
 
@@ -34354,7 +34354,7 @@ msgstr "Скрипт «{}» выполнен."
 msgid "{} redefined from lines"
 msgstr "Штриховка «{}» перестроена по линиям"
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr "Крыш: {}. Каркас типа «{}», элементов: {}."
 
@@ -34492,15 +34492,15 @@ msgstr "Видов и листов в одном файле: {}"
 msgid "{} walls"
 msgstr "Стен: {}"
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr "Стен: {}, перекрытий: {}. Каркас типа «{}», элементов: {}."
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr "Стен: {}, крыш: {}. Каркас типа «{}», элементов: {}."
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr "Стен: {}. Каркас типа «{}», элементов: {}."
 
@@ -34508,7 +34508,7 @@ msgstr "Стен: {}. Каркас типа «{}», элементов: {}."
 msgid "{} walls, {} floors and {} roofs"
 msgstr "Стен: {}, перекрытий: {}, крыш: {}"
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "Стен: {}, перекрытий: {}, крыш: {}. Каркас типа «{}», элементов: {}."
 
@@ -34690,8 +34690,8 @@ msgstr "{}: обязательное поле"
 msgid "{}: Type"
 msgstr "{}: тип"
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr "{}: недопустимая высота «{}»"
 
@@ -34860,7 +34860,7 @@ msgid "{}: valid"
 msgstr "{}: корректно"
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr "{}: {}"

@@ -72,10 +72,12 @@ fn material_preview_is_read_only_and_respects_overrides() {
     use crate::texture::{Kind, Texture};
 
     let mut s = Session::new();
-    let mut mat = Material::default();
-    mat.color = [0xb2, 0x5c, 0x46];
-    mat.transparency = 0;
-    mat.texture = Some(Texture { kind: Kind::Brick, size: [900.0, 600.0], angle: 0.0, offset: [0.0, 0.0], image: String::new() });
+    let mat = Material {
+        color: [0xb2, 0x5c, 0x46],
+        transparency: 0,
+        texture: Some(Texture { kind: Kind::Brick, size: [900.0, 600.0], angle: 0.0, offset: [0.0, 0.0], image: String::new() }),
+        ..Material::default()
+    };
     s.model_mut().materials.insert("Brick".into(), mat);
     let before = s.seen();
     let undo = s.undo_len();
