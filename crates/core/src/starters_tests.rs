@@ -376,9 +376,9 @@ fn an_entry_is_pictured_by_what_it_looks_like() {
     for (category, on) in [("window", starters::On::Canvas), ("title_block", starters::On::Paper)] {
         let i = items.iter().find(|i| i.category == category).unwrap();
         let p = starters::picture(&own, i, 48).unwrap_or_else(|| panic!("{}", i.name));
-        let clear = p.rgba.chunks_exact(4).filter(|c| c[3] == 0).count();
+        let clear = p.rgba.as_chunks::<4>().0.iter().filter(|c| c[3] == 0).count();
         assert!(p.on == on && clear > 48 && clear < 48 * 44, "{}: {clear}", i.name);
-        assert!(p.rgba.chunks_exact(4).any(|c| c[3] == 255 && c[..3] != [255; 3]), "{}", i.name);
+        assert!(p.rgba.as_chunks::<4>().0.iter().any(|c| c[3] == 255 && c[..3] != [255; 3]), "{}", i.name);
     }
 }
 

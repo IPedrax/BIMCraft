@@ -86,7 +86,7 @@ fn shape(family: &Family, ty: &str, side: u32) -> Option<Picture> {
             }
         }
         at.sort_by(f64::total_cmp);
-        for pair in at.chunks_exact(2) {
+        for pair in at.as_chunks::<2>().0 {
             let sample = |x: f64| ((x - left) / step - 0.5).ceil().clamp(0.0, f64::from(n)) as u32;
             for col in sample(pair[0])..sample(pair[1]) {
                 if let Some(h) = hits.get_mut((row / SAMPLES * side + col / SAMPLES) as usize) {
@@ -143,7 +143,7 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     let half = f64::from(n) / 2.0;
     let fine = crate::render::raster(&d, n, n, k as f32, ((half - cx * k) as f32, (half - cy * k) as f32), None).ok()?;
     let mut dark = vec![0u8; (side * side) as usize];
-    for (i, px) in fine.chunks_exact(4).enumerate() {
+    for (i, px) in fine.as_chunks::<4>().0.iter().enumerate() {
         let (x, y) = (i as u32 % n / SAMPLES, i as u32 / n / SAMPLES);
         if let (Some(d), [r, g, b, _]) = (dark.get_mut((y * side + x) as usize), px) {
             *d = (*d).max(255 - *r.min(g).min(b));
