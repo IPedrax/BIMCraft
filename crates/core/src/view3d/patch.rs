@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::tris;
 use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
-use crate::model::{Id, Model};
+use crate::model::{Element, Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {

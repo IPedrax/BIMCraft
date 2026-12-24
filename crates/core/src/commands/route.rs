@@ -204,6 +204,7 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
         params: Default::default(),
         start_extension: 0.0,
         end_extension: 0.0,
+        curb: None,
     };
     let s = m.run_section(&probe, t);
     let outer = s.width.max(s.depth);
@@ -385,6 +386,7 @@ pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3
                     params: Default::default(),
                     start_extension: 0.0,
                     end_extension: 0.0,
+                    curb: None,
                 },
             )
         })

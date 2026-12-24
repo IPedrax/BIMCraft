@@ -428,6 +428,7 @@ impl Model {
             slope: so.slope,
             arrow: so.arrow,
             structural: false,
+            pattern_lock: None,
             exterior: false,
             hardscape: None,
             compositions: Vec::new(),

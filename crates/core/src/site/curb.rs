@@ -451,6 +451,13 @@ fn blank(type_name: &str, level: Guid) -> Run {
         join: true,
         system: String::new(),
         params: Default::default(),
+        start_extension: 0.0,
+        end_extension: 0.0,
+        size: None,
+        roll: 0.0,
+        slope_arrow: true,
+        follow: None,
+        drip: None,
     }
 }
 
