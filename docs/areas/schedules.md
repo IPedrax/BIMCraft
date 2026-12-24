@@ -121,6 +121,33 @@ schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export ne
 what is selected; a selection made in another view brings its first row into sight. **Highlight in Model** opens the plan the
 selected elements are in. The Modify tab's Schedule panel opens Schedule Properties at each of its tabs.
 
+## Typing in the grid
+
+A cell is written by `schedule_edit {schedule, set: [{ids, field, value}], dry_run?}` (`schedule/cells.rs`), which the CLI, scripts and
+MCP run as the window does. `cells::kept` says where a field's value is kept, and the command that sets it anywhere else writes it:
+
+| Kept in | Written by | For instance |
+|---|---|---|
+| The element | `modify` | A mark, comments, a room's name and number, a window's sill over its level, a level, a type, an instance parameter, a pick from a key table, a phase |
+| The element's name, which others follow | `rename` | A level's and a sheet's name |
+| Its type | `type`, `type_parameter`, `family` | A door's width, a type parameter, a family's type's value |
+| A key table's row | `key_table` | What a pick's row says: not typed in the schedule, since every pick of the row reads it |
+| Nowhere: it is worked out | | An area, a count, a formula, a height up to a level, a thickness of layers |
+
+After writing, the cell is read again, and one that doesn't say what was typed is taken back. A cell that can't be written is
+left out and said in `refused` with its reason, and the others are written, all in one undo step; two cells that give one type
+different values refuse the second. When the whole leaves the project wrong (`Model::check`), up to 400 cells are tried one by
+one and only the wrong ones left out; more than that change nothing. A text is read as typed: a length in the project's units or
+with its own (`2.1 m`), an area in the unit shown, a decimal comma where there is no point.
+
+In the window (`schedgrid/edit.rs`) a double click, F2, Enter or typing opens the cell, with what may be chosen there listed under it
+(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. A yes
+or no turns over at once. Ctrl+D fills a range from its first row; the square at the range's corner, dragged down, goes on in its
+series (`cells::series`: `D-01`, `D-02`). Copy and paste are a spreadsheet's (tabs and lines), one cell pasted over a range fills
+it; Delete clears cells, never elements; Replace All, beside the search, is one undo step. Cells that can't be typed in are paler and
+say why under the pointer. A type's cell changes every element of the type, and the status box says how many. A grouped row's cell
+writes all the elements the row lists.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
