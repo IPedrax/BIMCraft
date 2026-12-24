@@ -6914,7 +6914,7 @@ msgstr ""
 #: crates/ui-egui/src/plants.rs:782
 #: crates/ui-egui/src/plugins.rs:578
 #: crates/ui-egui/src/plugins.rs:751
-#: crates/ui-egui/src/popup.rs:268
+#: crates/ui-egui/src/popup.rs:278
 #: crates/ui-egui/src/properties.rs:7647
 #: crates/ui-egui/src/properties.rs:9953
 #: crates/ui-egui/src/publisher.rs:482
@@ -7002,7 +7002,7 @@ msgstr "Fechar sem carregar"
 msgid "Close Without Saving"
 msgstr ""
 
-#: crates/ui-egui/src/popup.rs:266
+#: crates/ui-egui/src/popup.rs:276
 msgid "Close dialog"
 msgstr "Fechar diálogo"
 
