@@ -40551,6 +40551,10 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr "Em linha"
 
+#: crates/ui-egui/src/lib.rs:8195
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Identificar as portas e janelas desta vista que não têm identificador"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

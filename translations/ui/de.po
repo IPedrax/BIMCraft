@@ -40550,6 +40550,10 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8195
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Alle Türen und Fenster in dieser Ansicht beschriften, die noch keine Beschriftung haben"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"
