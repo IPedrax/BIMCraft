@@ -7664,14 +7664,39 @@ impl BimApp {
         q: (f32, f32),
         shift: bool,
     ) -> (Found, Vec<AlignmentResult>, Option<ViewCamera>) {
-        let from = match drag.part {
-            render::CameraPart::Eye => vec![P2(drag.from.target[0], drag.from.target[1])],
-            render::CameraPart::Target => vec![P2(drag.from.eye[0], drag.from.eye[1])],
-            render::CameraPart::Line => vec![drag.base],
+        let fixed = match drag.part {
+            render::CameraPart::Eye => P2(drag.from.target[0], drag.from.target[1]),
+            render::CameraPart::Target => P2(drag.from.eye[0], drag.from.eye[1]),
+            render::CameraPart::Line => drag.base,
         };
-        let found = self.snap_without(m, level, v, q, &from, shift, &[drag.id]);
-        let alignments = self.alignments_for(m, level, v, &found, &from, GuideAt { at: v.mm(q), square: shift });
-        let at = Self::on_guide(found, &alignments);
+        let (mut found, alignments, pinned) = match drag.part {
+            render::CameraPart::Eye | render::CameraPart::Target => {
+                if shift {
+                    // Shift squares off the other point; it must not be a snap target itself (the camera avoids itself).
+                    let (p, along_x) = bimcraft_core::snap::orthogonal_step(fixed, v.mm(q));
+                    (self.snap_without(m, level, v, v.px(p), &[], false, &[drag.id]), Vec::new(), Some(along_x))
+                } else {
+                    let found = self.snap_without(m, level, v, q, &[], false, &[drag.id]);
+                    let alignments = self.alignments_for(m, level, v, &found, &[fixed], GuideAt { at: v.mm(q), square: false });
+                    (found, alignments, None)
+                }
+            }
+            render::CameraPart::Line => {
+                let from = [drag.base];
+                let found = self.snap_without(m, level, v, q, &from, shift, &[drag.id]);
+                let alignments = self.alignments_for(m, level, v, &found, &from, GuideAt { at: v.mm(q), square: shift });
+                (found, alignments, None)
+            }
+        };
+        let mut at = Self::on_guide(found, &alignments);
+        if let Some(along_x) = pinned {
+            if along_x {
+                at.1 = fixed.1;
+            } else {
+                at.0 = fixed.0;
+            }
+        }
+        found.at = at;
         let mut next = drag.from;
         match drag.part {
             render::CameraPart::Eye => next.eye = [at.0, at.1, drag.from.eye[2]],
