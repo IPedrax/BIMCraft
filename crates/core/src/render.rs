@@ -10797,7 +10797,11 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text_turned(&words.text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
+    let lines: Vec<&str> = words.text.split('\n').collect();
+    for (k, line) in lines.iter().enumerate() {
+        let down = (k as f32 - (lines.len() - 1) as f32 / 2.0) * TAG_LINE;
+        d.text_turned(line, (x + down * s, y + down * c), 10.0, -(turn.to_radians() as f32), INK);
+    }
     d.grow(from, (x, y));
 }
 
@@ -10812,6 +10816,9 @@ pub(crate) fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Roo
         .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
 }
 
+/// From one line of a tag of no type to the next, px, its lettering 10 px high.
+const TAG_LINE: f32 = 13.0;
+
 /// The outline of tag `t`'s words `words`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
 /// down as they read.
 fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
@@ -10822,7 +10829,8 @@ fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
         let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
         return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
     }
-    let (w, h) = ((font::width(&words.text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
+    let wide = words.text.split('\n').map(|l| font::width(l, 10.0)).fold(0.0, f32::max);
+    let (w, h) = ((wide / 2.0 + 5.0).max(8.0), 8.0 + words.text.matches('\n').count() as f32 * TAG_LINE / 2.0);
     if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
     } else {

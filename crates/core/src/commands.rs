@@ -2753,7 +2753,9 @@ pub static ALL: &[Command] = &[
          back where it belongs; `leader_bend: [dx, dy]` bends its leader there, `leader_end` ends it there (both mm from the point it \
          names, and going with it) and `leader_side` left|right|top|bottom is the side of its words it leaves from, null for each as at \
          first; `host: id` has it name another element, its words where they are. Its element deleted, a tag names another of the kind at \
-         that place, there already or made while the delete can be undone: the reply's `retagged` lists them. \
+         that place, there already or made while the delete can be undone: the reply's `retagged` lists them. `modify`'s `prefix`, `suffix`, \
+         `above` and `below` are words of this tag's own around what it says (`TYP.`, `(E)`), a space between; `above` and `below` are lines \
+         of their own; \"\" takes one off, and a tag with nothing to say doesn't show them. \
          `view` names a section, an elevation or a detail of one instead of a plan: the \
          tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
          `offset` along the view's line and up, mm (none: where its type puts it, one of no type on a door or window, else up and right); it goes with its element, \
@@ -19323,6 +19325,10 @@ fn tag(s: &mut Session, p: &Value) -> R {
             leader_bend: None,
             leader_end: None,
             leader_side: None,
+            prefix: String::new(),
+            suffix: String::new(),
+            above: String::new(),
+            below: String::new(),
             found: false,
             by_view: false,
             part: None,
@@ -19496,6 +19502,10 @@ fn place_note(s: &mut Session, p: &Value, key: &str, (type_name, _, leader, orie
         leader_bend: None,
         leader_end: None,
         leader_side: None,
+        prefix: String::new(),
+        suffix: String::new(),
+        above: String::new(),
+        below: String::new(),
         found: false,
         by_view: false,
         label: None,
@@ -19590,6 +19600,10 @@ fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, ori
             leader_bend: None,
             leader_end: None,
             leader_side: None,
+            prefix: String::new(),
+            suffix: String::new(),
+            above: String::new(),
+            below: String::new(),
             found: false,
             by_view: false,
             label: label.clone(),

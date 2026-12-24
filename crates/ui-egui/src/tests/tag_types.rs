@@ -873,3 +873,21 @@ fn the_keynote_tool_in_two_looks() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("keynote-list-{name}.png"))).unwrap();
     }
 }
+
+#[test]
+fn a_tag_s_own_words_are_typed_in_properties_and_leave_the_others_alone() {
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\ndoor {{\"at\": [4000, 0]}}"));
+    let doors = ids(&h, "door");
+    h.state_mut().run("tag", json!({"ids": doors})).unwrap();
+    let tags = ids(&h, "tag");
+    let (one, other) = (says(&h, tags[0]), says(&h, tags[1]));
+    h.state_mut().selection = vec![tags[0]];
+    h.run();
+    for (row, words) in [("After", "TYP."), ("Below", "VERIFY")] {
+        type_into(&mut h, row, words);
+        h.key_press(Key::Enter);
+        h.run();
+    }
+    assert_eq!(says(&h, tags[0]), format!("{one} TYP.\nVERIFY"));
+    assert_eq!(says(&h, tags[1]), other);
+}

@@ -278,6 +278,38 @@ pub(crate) struct Words {
     pub types: Vec<Option<String>>,
 }
 
+impl Tag {
+    /// Its own words: before, after, over and under what it says.
+    pub fn own_words(&self) -> [&String; 4] {
+        [&self.prefix, &self.suffix, &self.above, &self.below]
+    }
+
+    /// `words`, what it says, with its own round them: a space between those on a line, and lines over and under in its type's lettering.
+    pub(crate) fn with_own(&self, mut words: Words) -> Words {
+        let own = |w: &String| Some(w.trim().to_string()).filter(|w| !w.is_empty());
+        let [before, after, over, under] = self.own_words().map(own);
+        if let Some(w) = before {
+            words.text = format!("{w} {}", words.text);
+        }
+        if let Some(w) = after {
+            words.text = format!("{} {w}", words.text);
+        }
+        if let Some(w) = over {
+            words.text = format!("{w}\n{}", words.text);
+            if !words.types.is_empty() {
+                words.types.insert(0, None);
+            }
+        }
+        if let Some(w) = under {
+            words.text = format!("{}\n{w}", words.text);
+            if !words.types.is_empty() {
+                words.types.push(None);
+            }
+        }
+        words
+    }
+}
+
 impl From<String> for Words {
     fn from(text: String) -> Words {
         Words { text, types: Vec::new() }
@@ -706,7 +738,8 @@ impl Model {
     /// ([`crate::derived::Derived::typed_tag`]).
     pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<crate::derived::TagSpot> {
         let find = || {
-            let said = |words: Words| if words.text.is_empty() { "?".to_string().into() } else { ty.wrapped(self, words) };
+            // Words of its own go round what it says, and never hide that it says nothing.
+            let said = |words: Words| if words.text.is_empty() { "?".to_string().into() } else { ty.wrapped(self, t.with_own(words)) };
             let keynote = ty.of == keynotes::KIND;
             if self.by_part(t, ty) {
                 let material = self.tagged_material(t).map(|(name, _)| name).filter(|_| !keynote);
