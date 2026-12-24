@@ -140,7 +140,6 @@ pub mod spacemouse;
 mod spots;
 mod standards;
 mod start;
-mod starter_library;
 mod starting_view;
 mod status;
 mod steel;
@@ -1371,10 +1370,10 @@ pub struct BimApp {
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
-    /// The Starter Library, while it's open; the projects kept as libraries, and the one shown last (none for BIMCraft's own).
-    pub(crate) starter_library: Option<starter_library::StarterLibrary>,
+    /// The projects kept as libraries, the one shown last (none for BIMCraft's own), and what the Asset Manager showed last.
     pub(crate) library_files: Vec<std::path::PathBuf>,
     pub(crate) library_shown: Option<std::path::PathBuf>,
+    pub(crate) asset_source: Option<asset_manager::Source>,
     /// The family documents open, each a tab or more beside the project's (`editor/tabs.rs`), and the next one's id.
     families: Vec<editor::tabs::FamilyDoc>,
     next_doc: u32,
@@ -2665,9 +2664,9 @@ impl BimApp {
             materials_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
-            starter_library: None,
             library_files: Vec::new(),
             library_shown: None,
+            asset_source: None,
             families: Vec::new(),
             next_doc: 1,
             projects: Vec::new(),
@@ -3661,7 +3660,6 @@ impl BimApp {
             || self.materials_dialog.is_some()
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
-            || self.starter_library.is_some()
             || self.parameter_manager.is_some()
             || self.classification.is_some()
             || self.schedule_dialog.is_some()
@@ -7452,7 +7450,7 @@ impl BimApp {
                 }
             });
         });
-        panel(ui, msg!("Load from Library"), |ui| self.starter_library_button(ui));
+        panel(ui, msg!("Library"), |ui| self.asset_manager_button(ui));
     }
 
     /// Collaborate: Co-Work, others working on this project live.
@@ -7506,11 +7504,8 @@ impl BimApp {
                 || self.line_styles_dialog.is_some()
                 || self.fill_patterns_dialog.is_some()
                 || self.text_types_dialog.is_some()
-                || self.asset_manager.is_some()
                 || self.halftone_dialog.is_some();
-            let tip = msg!(
-                "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
-            );
+            let tip = msg!("Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone");
             let r = big_button(ui, Icon::AnnotationSettings, "Annotation Settings", open, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 // As wide as its longest name, not the window.
@@ -7543,12 +7538,6 @@ impl BimApp {
                 );
                 if list_row(ui, Icon::Halftone, "Halftone/Underlay", false, tip).clicked() {
                     self.open_halftone();
-                }
-                let tip = msg!(
-                    "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
-                );
-                if list_row(ui, Icon::Materials, "Asset Manager", false, tip).clicked() {
-                    self.open_asset_manager();
                 }
             });
             let now_std = self.session.model.standard();
@@ -10129,7 +10118,6 @@ impl BimApp {
         self.manage_links_window(ctx);
         self.coordination_window(ctx);
         self.asset_manager_window(ctx);
-        self.starter_library_window(ctx);
         self.pdf_page_window(ctx);
         self.purge_window(ctx);
         self.cowork_window(ctx);

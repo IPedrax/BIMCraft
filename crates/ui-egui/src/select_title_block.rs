@@ -76,8 +76,8 @@ impl BimApp {
                 if ui.button(t("Load…")).on_hover_text(tip).clicked() {
                     load = true;
                 }
-                let tip = t("Starter Library: BIMCraft's title blocks, and those of your library files");
-                if ui.button(t("Starter Library…")).on_hover_text(tip).clicked() {
+                let tip = t("Asset Manager: BIMCraft's title blocks, and those of your library files");
+                if ui.button(t("Asset Manager…")).on_hover_text(tip).clicked() {
                     library = true;
                 }
             });
@@ -96,7 +96,7 @@ impl BimApp {
             self.ask_file(ctx, dialog, false, |app, path| app.load_family_file(&path));
         }
         if library {
-            self.open_starter_library(ctx, Some("title_block"), crate::starter_library::Back::TitleBlock(d));
+            self.open_library(ctx, Some("title_block"), crate::asset_manager::Back::TitleBlock(d));
             return;
         }
         if !ok {

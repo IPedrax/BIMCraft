@@ -240,3 +240,58 @@ fn an_asset_is_deleted_unless_something_uses_it() {
     run(&mut s, "undo", json!({}));
     assert!(s.model.line_patterns.contains_key("Fence"), "undo brings them back");
 }
+
+#[test]
+fn families_and_types_are_listed_with_what_uses_them() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let wall = *s.model.elements.keys().last().unwrap();
+    let type_name = serde_json::to_value(s.model.elements.get(wall).unwrap()).unwrap()["type"].as_str().unwrap().to_string();
+    let v = run(&mut s, "assets", json!({"kind": "types"}));
+    assert_eq!(v.as_object().unwrap().len(), 1);
+    let used = v["types"].as_array().unwrap().iter().find(|r| r["category"] == "wall" && r["name"] == type_name.as_str()).unwrap();
+    assert_eq!(used["used_by"], json!([{"kind": "element", "id": wall, "category": "wall"}]), "{used}");
+    assert!(used["guid"].is_string() && used["id"].is_u64(), "{used}");
+    // A fascia type's profile family, and the material it is of.
+    let of = s.model.families.iter().find(|(_, f)| f.is_profile()).map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()));
+    let (family, ty) = of.expect("a starter profile family");
+    let material = s.model.materials.keys().next().unwrap().clone();
+    run(&mut s, "type", json!({"category": "fascia", "name": "Eave", "profile": family, "profile_type": ty, "material": material}));
+    let v = run(&mut s, "assets", json!({}));
+    let (name, fascia) = s.model.types.fascia.iter().next().unwrap();
+    let user = |r: &Value, what: &str| {
+        r["used_by"].as_array().unwrap().contains(&json!({"kind": "type", "category": "fascia", "name": name, "what": what}))
+    };
+    let profile = row(&v, "families", &fascia.profile);
+    assert!(user(&profile, "profile"), "{profile}");
+    assert!(profile["category"] == "profile" && !profile["types"].as_array().unwrap().is_empty(), "{profile}");
+    assert!(user(&row(&v, "materials", &fascia.material), "material"));
+}
+
+/// Whatever the project names of what `assets` lists, its row says something uses it: held against `Model::lib_refs_mut`, so
+/// a reference added there and forgotten here fails.
+#[test]
+fn nothing_the_project_names_is_listed_as_unused() {
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    let users = crate::assets::users(&s.model);
+    let mut missed = std::collections::BTreeSet::new();
+    let mut m = (*s.model).clone();
+    m.lib_refs_mut(&mut |k, n| {
+        use crate::library::Kind::{Family, FillPattern, FilledRegionType, LinePattern, LineStyle, Material, Picture, Type};
+        let listed = matches!(k, Type(_) | Family | Material | Picture | FillPattern | FilledRegionType | LinePattern | LineStyle);
+        if listed && !n.is_empty() && !users.contains_key(&(k.clone(), n.clone())) {
+            missed.insert(format!("{k}: {n}"));
+        }
+    });
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+#[test]
+fn families_and_types_are_neither_deleted_nor_exported_here() {
+    let mut s = Session::new();
+    let family = s.model.families.keys().next().unwrap().clone();
+    let before = s.model.families.len();
+    assert!(s.execute("delete_assets", &json!({"families": [family]})).is_err());
+    assert_eq!(s.model.families.len(), before);
+}

@@ -1,13 +1,14 @@
 # The starter library
 
 What a new project starts with, for a project that lacks it, and the user's own project files read the same way. The engine is
-`crates/core/src/starters.rs` (its pictures `starters/picture.rs`), the command `starters`, the window
-`crates/ui-egui/src/starter_library.rs` (Insert > Starter Library).
+`crates/core/src/starters.rs` (its pictures `starters/picture.rs`, its plain title block `starters/sheet.rs`), the command
+`starters`, and the window the Asset Manager's, with a library as its source ([assets](assets.md#the-window)).
 
 ## One place for a tool's starters
 
 A tool puts its starter types and families in `Model::new_in`, and nowhere else. `starters::own` is that new project, with the
-starter title blocks (`title_starters.rs`) as families of a type for each paper, so what a tool adds there is in the library
+plain title block (`starters/sheet.rs`: a border and a strip down the right edge, for building sheets from 11 x 17 in to ARCH E;
+it stands on no standard's title block) and the starter title blocks (`title_starters.rs`) as families of a type for each paper, so what a tool adds there is in the library
 with no list to add it to, and a project from before the tool gets it from the library. A tool needs no `<tool>_starters`
 command and no button of its own; its first click on a project without a type may call `starters::add` for its category.
 
@@ -44,30 +45,14 @@ their old names, so the library shows them as not there: they are not matched ac
 The symbol sets (`symbol_set`) are not in it: they are plan symbols of a standard, loaded a whole set at a time. Fill
 patterns and filled region types aren't entries of their own either: a pattern comes in with the material that uses it.
 
-## The window
+`starters::brings` tells what adding one entry would do besides, before it is added: what comes with it, and what it would use
+of the project's own that differs. The window shows it beside the entry picked.
 
-Categories at the left with a count each; at the right the entries of one, each with its picture, its name and its types or its
-thickness. Search goes through every category. An entry the project has keeps its row, says In project and can't be ticked. Add
-to Project brings the ticked ones in as one step and leaves the window open; a double click brings in one. One the project has
-otherwise says Different in project, and comes in beside the project's; its row then says what it is called here. A category in
-weak ink has nothing the project lacks. While searching, the counts are of what is found, and a click on a category goes to its
-hits. The list at the top left is the library shown: BIMCraft,
-the user's files, and Add Library…. The files are kept in the settings (`libraries`).
-
-Opened from Load Family's place (placing a component) or from Select Title Block, it starts on that category, closes after Add
-and hands what was added to the tool.
-
-A thing's picture stands on the canvas's colour, as in the 3D view; a title block's is white paper in any look.
-
-Nothing is worked out per frame: the entries, their categories and counts are worked out when the window opens and when the project changes, a file is read once on
-a thread of its own (and again after it was saved), and a picture is drawn once, on a thread. Add hands the library read to the
-command (`Session::ready`), so a big file isn't read twice.
-
-## Beside Favorites and the Asset Manager
+## Beside Favorites and `.bima` files
 
 Favorites (`favorites.rs`) keep single materials and families picked out of projects, in one file of the user's; they hold no
-system types, so no wall, fascia or railing type, and nothing a new project starts with. The Asset Manager's `.bima` files carry
-materials, patterns, line styles and pictures, not families or types. The three overlap in materials and families. A library is
-the one of them that is a project: opened, drawn in and saved as one, and shared by an office as one file.
+system types, so no wall, fascia or railing type, and nothing a new project starts with. A `.bima` file carries materials,
+patterns, line styles and pictures, not families or types. They overlap in materials and families. A library is the one of them
+that is a project: opened, drawn in and saved as one, and shared by an office as one file.
 
-Tests: `crates/core/src/starters_tests.rs` and `crates/ui-egui/src/tests/starter_library.rs`.
+Tests: `crates/core/src/starters_tests.rs` and `crates/ui-egui/src/tests/asset_library.rs`.
