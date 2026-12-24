@@ -171,12 +171,51 @@ fn comments_are_typed_in_every_category_and_in_a_schedule_of_several() {
     let (door, wall) = (of(&s, "door")[0], of(&s, "wall")[0]);
     run(&mut s, "schedule_edit", json!({"schedule": "wall", "set": [{"id": wall, "field": "Comments", "value": "North"}]}));
     assert_eq!(cell(&s, wall, "Comments"), json!("North"));
-    let several = json!({"name": "All", "categories": ["door", "wall"], "fields": ["Category", "Mark", "Comments"]});
+    let several =
+        json!({"name": "All", "category": "multicategory", "categories": ["door", "wall"], "fields": ["Category", "Mark", "Comments"]});
     run(&mut s, "schedule", several);
     let set = json!([{"id": door, "field": "Comments", "value": "a"}, {"id": wall, "field": "Mark", "value": "W1"}]);
     let out = run(&mut s, "schedule_edit", json!({"schedule": "All", "set": set}));
     assert_eq!(out["refused"], json!([]), "{out}");
     assert_eq!((cell(&s, door, "Comments"), cell(&s, wall, "Mark")), (json!("a"), json!("W1")));
+}
+
+#[test]
+fn a_first_mark_comments_or_type_mark_typed_makes_its_parameter() {
+    let mut s = house();
+    let (wall, room, door, window) = (of(&s, "wall")[0], of(&s, "room")[0], of(&s, "door")[0], of(&s, "window")[0]);
+    assert!(s.model.parameters.is_empty());
+    let said = [
+        ("wall", wall, "Mark", "W-1"),
+        ("wall", wall, "Type Mark", "A"),
+        ("room", room, "Comments", "Quiet"),
+        ("door", door, "Comments", "Rehang"),
+        ("door", door, "Type Mark", "D1"),
+        ("window", window, "Comments", "Obscured"),
+    ];
+    for (of, id, field, value) in said {
+        // Emptying what nothing has yet changes nothing.
+        let empty = run(&mut s, "schedule_edit", json!({"schedule": of, "set": [{"id": id, "field": field, "value": null}]}));
+        assert!(empty.get("refused").is_none_or(|r| r.as_array().is_some_and(Vec::is_empty)), "{field}: {empty}");
+        let out = run(&mut s, "schedule_edit", json!({"schedule": of, "set": [{"id": id, "field": field, "value": value}]}));
+        assert_eq!(out["changed"].as_array().map(Vec::len), Some(1), "{field}: {out}");
+        assert_eq!(cell(&s, id, field), json!(value), "{field}");
+    }
+    let other = of(&s, "door")[1];
+    assert_eq!(
+        (cell(&s, other, "Type Mark"), cell(&s, other, "Comments")),
+        (json!("D1"), Value::Null),
+        "the type's, and the element's own"
+    );
+}
+
+#[test]
+fn a_ready_made_door_schedules_comments_are_typed() {
+    let mut s = house();
+    let made = run(&mut s, "schedule", json!({"template": "door_schedule"}));
+    let door = of(&s, "door")[0];
+    run(&mut s, "schedule_edit", json!({"schedule": made["id"], "set": [{"id": door, "field": "Comments", "value": "Rehang"}]}));
+    assert_eq!(cell(&s, door, "Comments"), json!("Rehang"));
 }
 
 #[test]
