@@ -110,7 +110,8 @@ fn categories(ui: &mut Ui, d: &mut AssetManager) {
     }
 }
 
-/// What the window lists, in a list: this project, BIMCraft's library, the user's files by name, and Add Library….
+/// What the window lists, in a list: this project, BIMCraft's library, the user's files by name, Add Library… and, of a file
+/// shown, Remove from List.
 fn sources(ui: &mut Ui, d: &AssetManager, files: &[PathBuf], asked: &mut Asked) {
     let label = |p: &Path| p.file_stem().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
     let shown = match &d.source {
@@ -118,10 +119,8 @@ fn sources(ui: &mut Ui, d: &AssetManager, files: &[PathBuf], asked: &mut Asked) 
         Source::Own => "BIMCraft".to_string(),
         Source::File(p) => label(p),
     };
-    let is_file = matches!(d.source, Source::File(_));
     let named = ui.label(RichText::new(t("Show")).color(pal().muted)).rect.width() + ui.spacing().item_spacing.x;
-    let width = CATEGORIES - named - if is_file { 74.0 } else { 0.0 };
-    let r = ComboBox::from_id_salt("asset-source").selected_text(shown).width(width).truncate().show_ui(ui, |ui| {
+    let r = ComboBox::from_id_salt("asset-source").selected_text(shown).width(CATEGORIES - named).truncate().show_ui(ui, |ui| {
         if ui.selectable_label(d.source == Source::Project, t("This Project")).clicked() {
             asked.source = Some(Source::Project);
         }
@@ -137,13 +136,19 @@ fn sources(ui: &mut Ui, d: &AssetManager, files: &[PathBuf], asked: &mut Asked) 
         }
         ui.separator();
         asked.more = ui.selectable_label(false, t("Add Library…")).clicked();
+        if matches!(d.source, Source::File(_)) {
+            let tip = t("Take this library off the list; its file stays");
+            asked.forget = ui.selectable_label(false, t("Remove from List")).on_hover_text(tip).clicked();
+        }
     });
     r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Source")));
-    r.response.on_hover_text(t("What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"));
-    if is_file {
-        let tip = t("Take this library off the list; its file stays");
-        asked.forget = ui.button(t("Remove")).on_hover_text(tip).clicked();
-    }
+    r.response.on_hover_ui(|ui| {
+        // The whole of a file's name, which the list may cut short.
+        if let Source::File(p) = &d.source {
+            ui.label(RichText::new(p.display().to_string()).strong());
+        }
+        ui.label(t("What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"));
+    });
 }
 
 /// What the picked entry is and, of this project, where it is used; of a library, what comes in with it.
