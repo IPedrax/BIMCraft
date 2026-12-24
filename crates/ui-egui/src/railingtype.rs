@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
     Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailProfile, RailingPartKind,
@@ -93,6 +94,57 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
 /// A line of help under a section, in small grey letters.
 fn hint(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(t(text)).small().color(pal().muted)).wrap());
+}
+
+/// How a railing's balusters are spaced: one choice, for what the type holds as `per_tread` and `single`, which never go
+/// together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SpaceBy {
+    Distance,
+    PerTread,
+    One,
+}
+
+/// What balusters are given when they are first spaced per tread, or by a distance they have none of, mm.
+const PER_TREAD: u32 = 2;
+const SPACING: f64 = 120.0;
+
+impl SpaceBy {
+    fn of(p: &PostPart) -> SpaceBy {
+        match p {
+            _ if p.single => SpaceBy::One,
+            _ if p.per_tread > 0 => SpaceBy::PerTread,
+            _ => SpaceBy::Distance,
+        }
+    }
+
+    fn set(self, p: &mut PostPart) {
+        p.single = self == SpaceBy::One;
+        p.per_tread = if self == SpaceBy::PerTread { p.per_tread.max(PER_TREAD) } else { 0 };
+        if self != SpaceBy::One && p.spacing <= 0.0 {
+            p.spacing = SPACING;
+        }
+    }
+
+    fn all() -> [(SpaceBy, String); 3] {
+        [
+            (SpaceBy::Distance, t(msg!("Distance")).to_string()),
+            (SpaceBy::PerTread, t(msg!("Number per tread")).to_string()),
+            (SpaceBy::One, t(msg!("One in each bay")).to_string()),
+        ]
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            SpaceBy::Distance => msg!(
+                "Balusters fill each bay, from one post to the next. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart from the start, the centre or the end of the bay, moved by the pattern offset."
+            ),
+            SpaceBy::PerTread => msg!(
+                "Every tread has this many balusters, evenly along the flight. On landings and level runs they are spread evenly, no more than the space between apart."
+            ),
+            SpaceBy::One => msg!("Places a single baluster in each bay. Add several, each with its own place, to build a pattern."),
+        }
+    }
 }
 
 /// A profile's outline `ring` filled with `colour`, each point of it where `at` puts it.
@@ -310,6 +362,17 @@ impl RailingEditor {
                 })
             }))
             .collect();
+        // What shapes a post or a baluster, in one list: a rectangle, a circle, then each type of each baluster family.
+        let uprights: Vec<((PartShape, Option<RailProfile>), String)> = shapes
+            .iter()
+            .map(|(s, label)| ((*s, None), label.clone()))
+            .chain(m.families.iter().filter(|(_, f)| f.category == Category::Baluster).flat_map(|(name, f)| {
+                f.types.keys().map(move |ty| {
+                    let of = RailProfile { family: name.clone(), type_name: ty.clone() };
+                    ((PartShape::Rectangle, Some(of)), format!("{name} : {ty}"))
+                })
+            }))
+            .collect();
         let names: Vec<String> = self.rails.iter().map(|r| r.name.clone()).collect();
         let refs = |first: &str| -> Vec<(Option<String>, String)> {
             std::iter::once((None, t(first).to_string())).chain(names.iter().map(|n| (Some(n.clone()), n.clone()))).collect()
@@ -391,16 +454,47 @@ impl RailingEditor {
                     if post || !another_post {
                         row(ui, msg!("Kind"), |ui| pick(ui, "post-kind", &mut q.kind, &kinds));
                     }
+                    // A post is no row of balusters: neither way of spacing one is a post's.
+                    if q.kind == PostKind::Post {
+                        (q.per_tread, q.single) = (0, false);
+                    }
                 });
                 hint(ui, msg!("A post always stands on the floor or the stair. A baluster can also stand on a rail."));
                 section(ui, msg!("Shape"), |ui| {
-                    row(ui, msg!("Shape"), |ui| pick(ui, "post-shape", &mut q.shape, &shapes));
-                    let round = q.shape == PartShape::Circle;
-                    row(ui, if round { msg!("Diameter") } else { msg!("Width (across)") }, |ui| length(ui, &mut q.width, units));
-                    if !round {
-                        row(ui, msg!("Depth (along)"), |ui| length(ui, &mut q.depth, units));
+                    let mut now = (if q.family.is_some() { PartShape::Rectangle } else { q.shape }, q.family.clone());
+                    row(ui, msg!("Shape"), |ui| pick(ui, "post-shape", &mut now, &uprights));
+                    if now.1 != q.family || (now.1.is_none() && now.0 != q.shape) {
+                        (q.shape, q.family) = now;
+                    }
+                    if q.family.is_none() {
+                        let round = q.shape == PartShape::Circle;
+                        row(ui, if round { msg!("Diameter") } else { msg!("Width (across)") }, |ui| length(ui, &mut q.width, units));
+                        if !round {
+                            row(ui, msg!("Depth (along)"), |ui| length(ui, &mut q.depth, units));
+                        }
                     }
                 });
+                if q.family.is_some() {
+                    hint(
+                        ui,
+                        msg!(
+                            "A family shapes it, standing on its origin. The railing sets the family's Height parameter to the height each one has where it stands."
+                        ),
+                    );
+                }
+                if q.kind == PostKind::Post {
+                    let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("Same as posts").to_string()))
+                        .chain(uprights.iter().filter(|((_, f), _)| f.is_some()).map(|((_, f), label)| (f.clone(), label.clone())))
+                        .collect();
+                    if others.len() > 1 {
+                        section(ui, msg!("Newels"), |ui| {
+                            row(ui, msg!("Start newel"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
+                            row(ui, msg!("End newel"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
+                        });
+                    }
+                } else {
+                    (q.start_family, q.end_family) = (None, None);
+                }
                 section(ui, msg!("Bottom"), |ui| {
                     if q.kind == PostKind::Post {
                         q.bottom = None;
@@ -418,10 +512,20 @@ impl RailingEditor {
                 });
                 hint(ui, msg!("Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."));
                 section(ui, msg!("Spacing"), |ui| {
+                    let by = SpaceBy::of(q);
                     if !post {
-                        row(ui, msg!("Only one in each bay"), |ui| {
-                            ui.checkbox(&mut q.single, "");
+                        let mut now = by;
+                        row(ui, msg!("Space by"), |ui| pick(ui, "baluster-space-by", &mut now, &SpaceBy::all()));
+                        if now != by {
+                            now.set(q);
+                        }
+                    }
+                    let by = SpaceBy::of(q);
+                    if !post && by == SpaceBy::PerTread {
+                        row(ui, msg!("Balusters per tread"), |ui| {
+                            ui.add(DragValue::new(&mut q.per_tread).range(1..=bimcraft_core::railings::MAX_PER_TREAD));
                         });
+                    } else if !post {
                         let places = [
                             (Placing::Spread, t("Spread evenly").to_string()),
                             (Placing::Start, t("From the start").to_string()),
@@ -433,8 +537,13 @@ impl RailingEditor {
                             row(ui, msg!("Pattern offset"), |ui| length(ui, &mut q.shift, units));
                         }
                     }
-                    let label = if post { msg!("Most space between") } else { msg!("Space between") };
-                    if post || !q.single {
+                    let label = match by {
+                        _ if post => Some(msg!("Most space between")),
+                        SpaceBy::Distance => Some(msg!("Space between")),
+                        SpaceBy::PerTread => Some(msg!("Space between on landings")),
+                        SpaceBy::One => None,
+                    };
+                    if let Some(label) = label {
                         row(ui, label, |ui| length(ui, &mut q.spacing, units));
                     }
                     if post {
@@ -475,12 +584,7 @@ impl RailingEditor {
                         ),
                     );
                 } else {
-                    hint(
-                        ui,
-                        msg!(
-                            "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
-                        ),
-                    );
+                    hint(ui, SpaceBy::of(q).about());
                 }
                 section(ui, msg!("Material"), |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "post-material", &mut q.material, &materials));
@@ -541,7 +645,8 @@ impl RailingEditor {
         p.rect_stroke(rect, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
         let (t, sections) = railings::profiled(m, &self.draft());
         let along = sample_length(&self.posts);
-        let pieces = railings::build(&t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false);
+        let pieces =
+            railings::build(m, &t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false).0;
         let top = railings::built_height(m, &self.draft()).max(100.0);
         let across = 400.0;
         let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
@@ -570,8 +675,28 @@ impl RailingEditor {
             }
             hits.push((r.expand(2.0), w));
         };
+        // A family's form as its triangles, flat, each point where `at` puts it.
+        let flat = |u: &railings::uprights::Upright, w: Which, at: &dyn Fn([f64; 3]) -> egui::Pos2| {
+            let colour = self.colour(m, w);
+            let mut mesh = egui::Mesh::default();
+            for t in u.mesh().0 {
+                let first = mesh.vertices.len() as u32;
+                for q in t {
+                    mesh.colored_vertex(at(q), colour);
+                }
+                mesh.add_triangle(first, first + 1, first + 2);
+            }
+            let bounds = mesh.calc_bounds();
+            p.add(egui::Shape::mesh(mesh));
+            bounds
+        };
+        let mut formed: Vec<(Rect, Which)> = Vec::new();
         for part in &pieces {
             let (s0, s1, z0, z1) = match &part.piece {
+                Piece::Upright(u) => {
+                    formed.push((flat(u, part.which, &|q| pos2(ex(q[0]), z(q[2]))).expand(2.0), part.which));
+                    continue;
+                }
                 Piece::Tube(g) => {
                     let r = g.width / 2.0;
                     (g.a[0].min(g.b[0]) - r, g.a[0].max(g.b[0]) + r, g.a[2].min(g.b[2]) - r, g.a[2].max(g.b[2]) + r)
@@ -607,7 +732,17 @@ impl RailingEditor {
             }
         }
         let rail_named = |n: &Option<String>| n.as_ref().and_then(|n| t.rails.iter().find(|r| &r.name == n));
-        for (i, q) in self.posts.iter().enumerate() {
+        for (i, q) in t.posts.iter().enumerate() {
+            // The first of a family's, as it stands, looking along the railing.
+            let first = pieces.iter().find(|p| p.which == Which::Post(i) && matches!(p.piece, Piece::Upright(_))).map(|p| &p.at);
+            if let Some(first) = first {
+                for part in pieces.iter().filter(|p| p.at == *first) {
+                    if let Piece::Upright(u) = &part.piece {
+                        formed.push((flat(u, part.which, &|q| pos2(sx(q[1]), z(q[2]))).expand(2.0), part.which));
+                    }
+                }
+                continue;
+            }
             let bottom = match (q.kind, rail_named(&q.bottom)) {
                 (PostKind::Baluster, Some(r)) => r.height + q.bottom_offset,
                 _ => q.bottom_offset,
@@ -623,6 +758,7 @@ impl RailingEditor {
             draw(rc, Which::Panel, false);
         }
         hits.extend(shaped);
+        hits.extend(formed);
         // The picked rail's profile large, or the first there is: the cut is too small to tell its shape by.
         let picked = match self.selected {
             Some(Which::Rail(i)) => Some(i),
@@ -1077,6 +1213,7 @@ impl BimApp {
                     let now = match &piece.piece {
                         Piece::Prism(ring, bottom, top) => ring.first().map_or(0.0, |q| top.at(*q) - bottom.at(*q)),
                         Piece::Tube(g) => g.b[2] - g.a[2],
+                        Piece::Upright(u) => u.height,
                         Piece::Sweep { .. } => 0.0,
                     };
                     let mut h = now;

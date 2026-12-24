@@ -1630,6 +1630,11 @@ placed piece's type selector in Properties (`card`). Wall: Sweep's Options Bar, 
 Profile and a mullion type's Profile use it; a tool that takes a profile adds a call, never a list of its own. A Sweep in the
 Family Editor names a profile nested in its own family, so its list is its own.
 
+**Balusters and Newels** (category `baluster`) are what a railing type's posts and balusters are shaped by (`PostPart.family`,
+`railings/uprights.rs`, [levels, walls and roofs](levels-walls-roofs.md)), never placed as components. New Family starts one as
+a square base, a turning (a revolve) of its own length and a square top that takes up the rest of `Height`, which the railing
+sets.
+
 ### A profile's dimensions, Align and locks
 
 A profile family's outline is dimensioned, aligned and locked as a form's sketch is (F7b), so a profile is made parametric

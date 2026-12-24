@@ -946,7 +946,8 @@ impl FamilyEditor {
                 Element::Door(o) | Element::Window(o) => s.model.opening_frame(o),
                 _ => None,
             });
-            for (name, g, o) in extra {
+            for (name, mut g, o) in extra {
+                super::stand_alone(&mut g);
                 let mut place = json!({"family": name, "type": type_name, "at": [0, 0], "params": self.preview_params});
                 if let Some((p, _, z)) = frame {
                     (place["at"], place["offset"]) = (json!([p.0, p.1]), json!(z));

@@ -4365,7 +4365,7 @@ impl BimApp {
             .iter()
             .filter(|(_, x)| match (category, &self.tool) {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
-                ("component", _) => !x.category.hosted() && !x.is_profile(),
+                ("component", _) => !x.category.hosted() && !x.is_profile() && x.category != bimcraft_core::family::Category::Baluster,
                 ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
             })

@@ -1260,6 +1260,23 @@ impl FamilyEditor {
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+        } else if category == Category::Baluster {
+            // A square base, a turning of its own length, and a square top that takes up what is left of the Height a railing
+            // gives it.
+            let points = [
+                ["0", "Base"],
+                ["Width * 0.45", "Base"],
+                ["Width * 0.25", "Base + Turning / 2"],
+                ["Width * 0.45", "Base + Turning"],
+                ["0", "Base + Turning"],
+            ];
+            let ends = points.iter().zip(points.iter().cycle().skip(1));
+            let mut turning: Vec<Value> = ends.map(|(a, b)| json!({"start": a, "end": b})).collect();
+            turning.push(json!({"start": ["0", "Base"], "end": ["0", "Base + Turning"], "axis": true}));
+            let square = |from: &str, to: &str| block(["-Width / 2", "Width / 2"], ["-Width / 2", "Width / 2"], [from, to]);
+            json!({"category": category, "parameters": [length("Width", 45.0), length("Base", 200.0), length("Turning", 450.0), length("Height", 860.0)],
+                   "types": {"Standard": {}},
+                   "forms": [square("0", "Base"), {"plane": "xz", "sketch": turning, "from": 0, "to": 360}, square("Base + Turning", "Height")]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
                    "types": {"1000 x 600": {}},
@@ -1479,6 +1496,7 @@ impl FamilyEditor {
             }
             // A label's part that says nothing shows its Sample Value here, as Revit's Family Editor does.
             scratch.samples = true;
+            stand_alone(&mut scratch);
             // The pictures its image parameters name go into the scratch project's picture table.
             scratch.intern_pictures(&mut m.images)?;
             m.families.insert(name.to_string(), scratch);
@@ -1547,6 +1565,14 @@ pub(super) fn missing_materials(base: &Model, f: &Family) -> Option<String> {
     })
 }
 
+/// A baluster or a newel, which a project stands only in a railing, as the generic model its document's scratch project places
+/// on its own; any other family as it is.
+pub(super) fn stand_alone(f: &mut Family) {
+    if f.category == Category::Baluster {
+        f.category = Category::Generic;
+    }
+}
+
 /// `place`, the `component` command's parameters putting family `f`'s axes' zero at its `at` and `offset` (none: its Default
 /// Elevation) in the document's scratch project, moved so the family's insertion point, its origin, is where its origin is
 /// drawn (O1): so its forms stand where its planes are.
@@ -1586,7 +1612,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 29] = [
+pub(crate) const CATEGORIES: [Category; 30] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1614,6 +1640,7 @@ pub(crate) const CATEGORIES: [Category; 29] = [
     Category::Profile,
     Category::Door,
     Category::Window,
+    Category::Baluster,
     Category::Annotation,
     Category::TitleBlock,
 ];
@@ -1678,6 +1705,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Annotation => msg!("Generic Annotation"),
         Category::TitleBlock => msg!("Title Blocks"),
         Category::Profile => msg!("Profiles"),
+        Category::Baluster => msg!("Balusters and Newels"),
     })
     .to_string()
 }
@@ -2970,7 +2998,7 @@ mod tests {
     #[test]
     fn a_new_family_is_one_that_builds_and_the_commands_params_rename_and_drop_types() {
         let m = Model::new("x");
-        for category in [Category::Furniture, Category::Door, Category::Window] {
+        for category in [Category::Furniture, Category::Door, Category::Window, Category::Baluster] {
             let ed = FamilyEditor::blank(category);
             let family = ed.family().unwrap();
             assert!(family.check(&|name| m.materials.contains_key(name)).is_ok(), "{category:?}");

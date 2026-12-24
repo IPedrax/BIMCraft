@@ -62,6 +62,7 @@ pub fn label(c: Category) -> &'static str {
         Category::TitleBlock => "Title Block",
         // Not offered either: a profile is drawn as sketch lines, which Rune's family editor doesn't edit yet.
         Category::Profile => "Profile",
+        Category::Baluster => "Balusters and Newels",
     }
 }
 

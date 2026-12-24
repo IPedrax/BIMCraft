@@ -821,7 +821,8 @@ its corner), on each flight's first and last step with `flight_ends`, and with `
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
 the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
-(`single`). A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+(`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
+`SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
 plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
 is under it, as its `plan` says on the level below, its own
 and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line
@@ -834,7 +835,19 @@ tread; and Panel Railing - 1000mm, glass between the same posts; both of RAL 703
 named rails, each a rectangle, a circle or a profile family's type (`profile`: {family, type}, Revit's rail Profile), its top
 `height` over the line and `offset` to its left; posts on the host at the
 ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
-underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
+underside or the railing's top; and a panel in each bay. A post or a baluster may be shaped by a family of category
+`baluster` ("Balusters and Newels", `PostPart.family`: {family, type}, `railings/uprights.rs`): it stands on the family's
+origin, its x along the railing, and the railing sets the family's `Height` parameter to the height each one has there, so
+the family's formulas say what stretches (a square end) and what keeps its size (a turning). Its width and depth are what
+the family builds. The posts at a railing's start and end may be of other families (`start_family`, `end_family`): the
+newels at the foot and the head of a stair. On a slope it stands where the line is lowest under it and goes up to where it is highest over it, so
+neither end leaves a gap; what is over is inside the rail. Each height is built once and kept (`Derived::shape`), up to
+`MAX_HEIGHTS` in one railing. What doesn't fit is said (`railings::fit`, `warnings` in the replies of `railing` and of the
+element): a height the family can't be built at (that one is drawn plain), a family without a `Height` that ends over or
+under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
+own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
+the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
+spacing. A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
 the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
 (plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the

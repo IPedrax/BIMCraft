@@ -412,8 +412,8 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::IrrigationSprinkler => "irrigationsprinkler",
         C::IrrigationValve => "irrigationvalve",
         C::Annotation | C::TitleBlock => "annotation",
-        // A profile is never placed or drawn by itself.
-        C::Door | C::Window | C::Profile => return None,
+        // A profile is never placed or drawn by itself; a baluster family, as its railing's part.
+        C::Door | C::Window | C::Profile | C::Baluster => return None,
     })
 }
 

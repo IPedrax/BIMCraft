@@ -517,6 +517,11 @@ impl DefaultShape {
     pub(crate) fn bounds(&self) -> Option<[[f64; 3]; 2]> {
         self.bounds
     }
+
+    /// Its pieces, shared with whoever keeps them.
+    pub(crate) fn shared(&self) -> Arc<Vec<Piece>> {
+        Arc::clone(&self.pieces)
+    }
 }
 
 impl<'a> Components<'a> {

@@ -634,3 +634,26 @@ fn a_family_plan_is_painted_as_vectors_as_a_project_plan_is_with_no_picture_uplo
     let origin = editor(&h).views.screen_of([0.0, 0.0, 0.0]).expect("a view shown");
     assert!(painted_points(&h).iter().any(|p| (p.y - origin.y).abs() < 1.5), "Ref. Level painted at {origin:?}");
 }
+
+/// A new baluster draws in every view of its editor, though a project places one only in a railing.
+#[test]
+fn a_new_baluster_family_is_drawn_in_every_view_of_its_editor() {
+    let mut h = app("");
+    new_family_of(&mut h, "Balusters and Newels");
+    h.run();
+    for which in [Some(Which::Plan), Some(Which::Elevation(Side::Front)), Some(Which::Elevation(Side::Left)), None] {
+        view(&mut h, which);
+        h.run();
+        assert!(!h.state().status.error, "{which:?}: {}", h.state().status.text);
+        assert!(h.query_by_label_contains("isn't placed on its own").is_none(), "{which:?}");
+        if which.is_some() {
+            let img = editor(&h).view_pixels().expect("the view was drawn");
+            assert!(darkest(img.pixels()) < 200, "{which:?}: nothing is drawn");
+        }
+    }
+    // The base's corner in the front elevation: 45 wide, 200 tall.
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    h.run();
+    let none: Pictures = Default::default();
+    assert!(darkest(&around(&h, &none, [22.5, 0.0, 100.0], 2)) < 300, "the base's right edge");
+}

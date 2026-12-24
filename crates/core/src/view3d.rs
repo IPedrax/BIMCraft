@@ -4253,6 +4253,23 @@ fn solids_in_capturing(
                                 details: None,
                             }
                         }
+                        crate::railings::Piece::Upright(u) => {
+                            let (tris, caps) = u.mesh();
+                            Solid::Mesh {
+                                flat_top: false,
+                                owner: id,
+                                color,
+                                tex,
+                                tris,
+                                caps,
+                                round: u.round(),
+                                shared: false,
+                                cut: true,
+                                vis: 0,
+                                part: tag,
+                                details: None,
+                            }
+                        }
                         crate::railings::Piece::Sweep { path, profile, round, .. } => {
                             let (tris, caps) = crate::railings::sweep(&path, &profile);
                             Solid::Mesh {

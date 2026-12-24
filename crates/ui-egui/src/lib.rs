@@ -11361,8 +11361,8 @@ impl BimApp {
         let m = &self.session.model;
         let fits = |f: &bimcraft_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
-            // A profile is swept along a wall or a path, never placed on its own.
-            _ => !f.is_profile(),
+            // A profile is swept along a wall or a path, and a baluster stands in a railing: neither is placed on its own.
+            _ => !f.is_profile() && f.category != bimcraft_core::family::Category::Baluster,
         };
         self.component
             .clone()
