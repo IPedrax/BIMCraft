@@ -127,7 +127,7 @@ settings!(
         spatial_guids, pinned, demand_factors, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,
         spot_elevation_types, level_types, section_types, elevation_types,
     ],
-    heavy [images, pdfs, clouds, cads, families],
+    heavy [images, pdfs, clouds, cads, families, schedule_snapshots],
     not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
 );
 

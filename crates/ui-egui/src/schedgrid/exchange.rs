@@ -343,7 +343,7 @@ impl BimApp {
     }
 
     /// A value of a change as the project's schedules show one, with its unit.
-    fn review_value(&self, change: &Value, key: &str) -> String {
+    pub(super) fn review_value(&self, change: &Value, key: &str) -> String {
         let m = &self.session.model;
         let kind: Kind = serde_json::from_value(change["kind"].clone()).unwrap_or(Kind::Text);
         let show = schedule::Show {
