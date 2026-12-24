@@ -162,7 +162,7 @@ impl BimApp {
         let head = Modal::new(egui::Id::unique("check-tags"), t("Check Tags"));
         let window = egui::Window::new(t("Check Tags")).title_bar(false).current_pos(at).default_width(420.0).max_width(640.0);
         let shown = window.show(ctx, |ui| {
-            let (close, drag) = head.title_bar(ui, f32::from(ui.spacing().window_margin.right));
+            let (close, drag) = head.title_bar(ui);
             open = !close;
             let count: usize = d.found.iter().map(|(_, _, rows)| rows.len()).sum();
             if d.found.is_empty() {
