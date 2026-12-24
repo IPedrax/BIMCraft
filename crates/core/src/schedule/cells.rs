@@ -70,13 +70,22 @@ fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
         {
             return Err(WORKED_OUT);
         }
+        // The first Mark, Comments or Type Mark typed in the project makes the parameter, as `modify` and `type_parameter` do.
+        if let Some(given) = crate::type_mark::unset_of(m, cat).find(|g| g.name == name) {
+            return of_parameter(e, given.scope);
+        }
         // What only a schedule of several categories has.
         return from(MULTI).map_or(Err(NONE_HERE), |from| own_field(m, e, from));
     };
     if p.read_only {
         return Err(DICTIONARY);
     }
-    match p.scope {
+    of_parameter(e, p.scope)
+}
+
+/// Where a project parameter's value for `e` is kept: its own, or its type's.
+fn of_parameter(e: &Element, scope: Scope) -> Result<Kept, &'static str> {
+    match scope {
         Scope::Instance => Ok(Kept::Params),
         Scope::Type => match (e.family(), crate::parameters::type_entry(e)) {
             (Some((f, t)), _) => Ok(Kept::TypeParameter(f.to_string(), t.to_string())),
@@ -390,6 +399,12 @@ fn write(s: &mut Session, id: Id, name: &str, at: &Kept, value: &Value) -> Resul
             run(s, "modify", &p)
         }
         Kept::Name => run(s, "rename", &json!({"id": id, "rename": value.as_str().unwrap_or_default()})),
+        // Nothing is let go of where the project has no parameter for it yet.
+        Kept::Params | Kept::TypeParameter(..)
+            if value.is_null() && before.elements.get(id).is_some_and(|e| crate::type_mark::unset(&before, e.category(), name)) =>
+        {
+            return Ok(());
+        }
         Kept::Params => run(s, "modify", &json!({"id": id, "params": map(name, stored)})),
         Kept::Type(cat, t, k) => {
             if value.is_null() {
