@@ -14,6 +14,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::cad::{Cad, Colors};
+use crate::classification::keynotes::tags as keynotes;
 use crate::cloud::Cloud;
 use crate::family::{Family, Piece};
 pub use crate::fills::FilledRegion;
@@ -2781,7 +2782,7 @@ pub struct Tag {
     /// The number and the place of a keynote that names no element: a note on what to do there. Its `host` and its `view` are then the
     /// view it is in, a level for its own plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<crate::keynotes::Note>,
+    pub note: Option<keynotes::Note>,
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
@@ -2880,7 +2881,7 @@ impl Tag {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
             "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
-            "keynote" => msg!("Number"),
+            "keynote" => keynotes::NUMBER,
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),
@@ -14287,7 +14288,8 @@ impl Model {
             }
             p.check_ifc().map_err(|e| format!("{who}: {e}"))?;
             if p.scope == Scope::Type {
-                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c, p.kind)) {
+                let keynote = p.categories.iter().any(|c| c == crate::materials::CATEGORY) && keynotes::of_notes(self, n, p);
+                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c, keynote)) {
                     return Err(format!(
                         "{who}: {c}s have no types, so it can't be a type parameter for them; make it an instance parameter or take {c} off"
                     ));
@@ -16894,7 +16896,7 @@ impl Model {
                 match &t.type_name {
                     Some(name) => {
                         let ty = known(&who, name, &self.tag_types)?;
-                        let note = ty.of == crate::tag_parts::KIND || ty.of == crate::keynotes::KIND;
+                        let note = ty.of == crate::tag_parts::KIND || ty.of == keynotes::KIND;
                         if t.part.is_some() && !note {
                             return Err(format!(
                                 "{who}: it names a layer, so its type is for a material or a keynote, not `{name}`, for a {}",

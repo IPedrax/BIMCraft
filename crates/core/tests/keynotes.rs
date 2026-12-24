@@ -2,7 +2,10 @@
 
 #[cfg(test)]
 mod tests {
+    use bimcraft_core::classification::keynotes::tags;
     use bimcraft_core::engine::Session;
+    use bimcraft_core::library::Kind;
+    use bimcraft_core::materials;
     use bimcraft_core::model::Model;
     use serde_json::{Value, json};
 
@@ -17,73 +20,249 @@ mod tests {
         e
     }
 
-    /// A made-up list, and what picks from it: the brick material W-01, the interior wall type P-01.
+    /// A row of the list as the command takes it.
+    fn row(code: &str, title: &str) -> Value {
+        json!({"code": code, "title": title})
+    }
+
+    /// `rows` written in the project's list.
+    fn write(s: &mut Session, rows: Value) -> Value {
+        run(s, "classification_table", json!({"system": "keynote", "rows": rows}))
+    }
+
+    /// A made-up list written in the project, and what holds its numbers: the material Brick W-01, the interior wall type P-01.
     fn listed() -> Session {
         let mut s = Session::new();
-        let rows = json!([{"key": "W-01", "values": {"Text": "FACE BRICK"}}, {"key": "W-02", "values": {"Text": "SHEATHING"}},
-            {"key": "P-01", "values": {"Text": "STUD PARTITION"}}]);
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rows": rows}));
-        run(&mut s, "material", json!({"name": "Brick", "parameters": {"Keynote": "W-01"}}));
-        run(&mut s, "type_parameter", json!({"category": "wall", "type": "Interior - 100mm", "values": {"Keynote": "P-01"}}));
+        write(&mut s, json!([row("W-01", "FACE BRICK"), row("W-02", "SHEATHING"), row("P-01", "STUD PARTITION")]));
+        number(&mut s, "Brick", "W-01");
+        type_number(&mut s, "Interior - 100mm", "P-01");
         s
     }
 
+    fn guid(s: &Session, kind: &Kind, name: &str) -> String {
+        s.model.library.guid(kind, name).unwrap().to_string()
+    }
+
+    fn number(s: &mut Session, material: &str, code: &str) {
+        let target = guid(s, &Kind::Material, material);
+        run(s, "classify", json!({"assign": [{"target": target, "table": "Keynote", "code": code}]}));
+    }
+
+    fn type_number(s: &mut Session, wall_type: &str, code: &str) {
+        let target = guid(s, &Kind::Type("wall".into()), wall_type);
+        run(s, "classify", json!({"assign": [{"target": target, "table": "Keynote", "code": code}]}));
+    }
+
+    /// The rows of the project's list: code, title and parent.
+    fn rows(m: &Model) -> Vec<(&str, &str, Option<&str>)> {
+        let (_, t) = tags::list(m).unwrap();
+        t.items.iter().map(|i| (i.code.as_str(), i.title.as_str(), i.parent.as_deref())).collect()
+    }
+
     fn of(m: &Model, material: &str) -> Value {
-        m.materials[material].parameters.get("Keynote").cloned().unwrap_or(Value::Null)
+        materials::value(m, material, tags::NUMBER).cloned().unwrap_or(Value::Null)
+    }
+
+    fn words(m: &Model, material: &str) -> Value {
+        materials::value(m, material, tags::TITLE).cloned().unwrap_or(Value::Null)
     }
 
     #[test]
-    fn the_first_list_of_keynotes_makes_its_column_and_the_parameter_that_picks_from_it() {
+    fn a_list_written_here_makes_the_parameters_that_hold_its_numbers_for_materials_too() {
         let s = listed();
-        let p = &s.model.parameters["Keynote"];
-        assert_eq!(p.table.as_deref(), Some("Keynotes"));
-        assert!(["wall", "door", "material"].iter().all(|c| p.categories.iter().any(|k| k == c)));
-        assert_eq!(s.model.library.by_guid(bimcraft_core::keynotes::GUID).map(|(_, e)| e.name.as_str()), Some("Keynote"));
-        assert_eq!(bimcraft_core::keynotes::parameter(&s.model).map(|(n, _)| n), Some("Keynote"));
-        // Another table makes nothing.
+        for n in [tags::NUMBER, tags::TITLE] {
+            let p = &s.model.parameters[n];
+            assert!(["wall", "door", "material"].iter().all(|c| p.categories.iter().any(|k| k == c)), "{n}: {:?}", p.categories);
+        }
+        assert_eq!(s.model.classification.bindings.len(), 1);
+        assert_eq!(tags::parameter(&s.model).map(|(n, _)| n), Some(tags::NUMBER));
+        // Another table of the project's own makes nothing.
         let mut other = Session::new();
-        run(&mut other, "key_table", json!({"name": "Use", "rows": [{"key": "B"}]}));
-        assert!(other.model.parameters.is_empty());
-    }
-
-    #[test]
-    fn a_project_with_a_keynote_of_its_own_keeps_it() {
-        let mut s = Session::new();
-        run(&mut s, "parameter", json!({"name": "Keynote", "categories": ["wall"]}));
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": "FACE BRICK"}}]}));
-        assert_eq!(s.model.parameters["Keynote"].categories, ["wall"]);
-        assert!(bimcraft_core::keynotes::parameter(&s.model).is_none());
-        // Nor is one made where its field would take another parameter's name.
-        let mut s = Session::new();
-        run(&mut s, "parameter", json!({"name": "Keynote Text", "categories": ["wall"]}));
-        run(&mut s, "key_table", json!({"name": "Keynotes"}));
-        assert!(!s.model.parameters.contains_key("Keynote"));
+        run(&mut other, "classification_table", json!({"name": "Use", "rows": [row("B", "Business")]}));
+        assert!(other.model.parameters.is_empty() && tags::list(&other.model).is_none());
+        // Any other parameter of types is still not for materials, which have none.
+        let e = fails(&mut other, "parameter", json!({"name": "By type", "categories": ["material"], "scope": "type"}));
+        assert!(e.contains("material"), "{e}");
     }
 
     #[test]
     fn a_wall_reads_its_types_note_and_a_material_its_own() {
         let mut s = listed();
         run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "type": "Interior - 100mm"}));
-        let t = run(&mut s, "schedule", json!({"category": "wall", "fields": ["Keynote", "Keynote Text"]}));
+        let t = run(&mut s, "schedule", json!({"category": "wall", "fields": [tags::NUMBER, tags::TITLE]}));
         assert_eq!(t["rows"][0], json!(["P-01", "STUD PARTITION"]), "{t}");
-        assert_eq!(s.model.material_field("Brick", "Keynote").as_deref(), Some("W-01"));
-        assert_eq!(s.model.material_field("Brick", "Keynote Text").as_deref(), Some("FACE BRICK"));
-        assert_eq!(s.model.material_field("Concrete", "Keynote Text"), None);
-        let e = fails(&mut s, "material", json!({"name": "Concrete", "parameters": {"Keynote": "W-99"}}));
-        assert!(e.contains("W-99") && e.contains("Keynotes"), "{e}");
+        assert_eq!(s.model.material_field("Brick", tags::NUMBER).as_deref(), Some("W-01"));
+        assert_eq!(s.model.material_field("Brick", tags::TITLE).as_deref(), Some("FACE BRICK"));
+        assert_eq!(s.model.material_field("Concrete", tags::TITLE), None);
+        let concrete = guid(&s, &Kind::Material, "Concrete");
+        let e = fails(&mut s, "classify", json!({"assign": [{"target": concrete, "table": "Keynote", "code": "W-99"}]}));
+        assert!(e.contains("W-99") && e.contains("Keynote"), "{e}");
+        // Said with the material's other parameters, a copy has them, and nothing takes them away.
+        let r = run(&mut s, "material", json!({"name": "Concrete", "parameters": {"Keynote Number": "W-02", "Mark": "C"}}));
+        assert_eq!(r["material"]["parameters"], json!({"Keynote Number": "W-02", "Mark": "C"}), "{r}");
+        run(&mut s, "material", json!({"name": "Brick", "duplicate": "Brick 2"}));
+        assert_eq!((of(&s.model, "Brick 2"), words(&s.model, "Brick 2")), (json!("W-01"), json!("FACE BRICK")));
+        run(&mut s, "material", json!({"name": "Brick 2", "rename": "Red Brick"}));
+        assert_eq!(of(&s.model, "Red Brick"), "W-01");
+        run(&mut s, "material", json!({"name": "Red Brick", "parameters": {"Keynote Number": null}}));
+        assert_eq!(of(&s.model, "Red Brick"), Value::Null);
+        run(&mut s, "material", json!({"name": "Red Brick", "delete": true}));
+        let p = &s.model.parameters[tags::TITLE];
+        assert_eq!(p.type_values.len(), 2, "a material deleted takes its words: {:?}", p.type_values);
     }
 
     #[test]
-    fn a_materials_pick_follows_its_row_and_keeps_it_from_being_taken_out() {
+    fn a_materials_number_stays_when_its_parameter_is_for_one_category_more() {
         let mut s = listed();
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rename_rows": {"W-01": "04.01"}}));
-        assert_eq!(of(&s.model, "Brick"), "04.01");
-        let e = fails(&mut s, "key_table", json!({"name": "Keynotes", "remove_rows": ["04.01"]}));
-        assert!(e.contains("1 material"), "{e}");
-        run(&mut s, "key_table", json!({"name": "Keynotes", "remove_rows": ["04.01"], "replace": "W-02"}));
-        assert_eq!(of(&s.model, "Brick"), "W-02");
-        run(&mut s, "key_table", json!({"name": "Keynotes", "remove_rows": ["W-02"], "replace": null}));
-        assert_eq!(of(&s.model, "Brick"), Value::Null);
+        let mut categories = s.model.parameters[tags::NUMBER].categories.clone();
+        categories.push("toposolid".into());
+        run(&mut s, "parameter", json!({"name": tags::NUMBER, "categories": categories}));
+        assert_eq!(of(&s.model, "Brick"), "W-01");
+    }
+
+    #[test]
+    fn what_holds_a_number_follows_its_row_renumbered_and_reworded_and_keeps_its_words_without_it() {
+        let mut s = listed();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "type": "Interior - 100mm"}));
+        let wall = wall["ids"][0].as_u64().or(wall["id"].as_u64()).unwrap();
+        // Two change places at once, one with new words.
+        let r = write(&mut s, json!([{"code": "P-01", "was": "W-01"}, {"code": "W-01", "was": "P-01", "title": "STUD WALL"}]));
+        assert_eq!(r["renamed"], json!({"W-01": "P-01", "P-01": "W-01"}), "{r}");
+        assert_eq!((of(&s.model, "Brick"), words(&s.model, "Brick")), (json!("P-01"), json!("FACE BRICK")));
+        let shown =
+            |s: &mut Session| run(s, "schedule", json!({"category": "wall", "fields": [tags::NUMBER, tags::TITLE]}))["rows"][0].clone();
+        assert_eq!(shown(&mut s), json!(["W-01", "STUD WALL"]));
+        // Taken out, what holds it keeps it, and the check names it.
+        let r = run(&mut s, "classification_table", json!({"system": "keynote", "remove_rows": ["P-01"]}));
+        assert_eq!(r["still_used"], json!({"P-01": 1}), "{r}");
+        assert_eq!((of(&s.model, "Brick"), words(&s.model, "Brick")), (json!("P-01"), json!("FACE BRICK")));
+        let c = run(&mut s, "classification_check", json!({}));
+        assert_eq!(c["bindings"][0]["not_in_table"], json!([{"owner": {"material": "Brick"}, "code": "P-01", "elements": 0}]), "{c}");
+        // Words typed over by hand differ from the row, and the check says so.
+        run(&mut s, "type_parameter", json!({"category": "wall", "type": "Interior - 100mm", "values": {"Keynote Title": "MINE"}}));
+        let c = run(&mut s, "classification_check", json!({}));
+        assert_eq!(c["bindings"][0]["title_differs"][0]["table_title"], "STUD WALL", "{c}");
+        while of(&s.model, "Brick") != "W-01" {
+            run(&mut s, "undo", json!({}));
+        }
+        assert_eq!((of(&s.model, "Brick"), shown(&mut s)), (json!("W-01"), json!(["P-01", "STUD PARTITION"])));
+        assert!(s.model.elements.contains_key(wall));
+    }
+
+    #[test]
+    fn rows_are_written_under_one_another_and_refused_what_they_cannot_be() {
+        let mut s = Session::new();
+        let r = write(&mut s, json!([row("04", "MASONRY"), {"code": " 04-1 ", "title": "FACE BRICK", "parent": "04"}]));
+        assert_eq!((&r["table"], &r["codes"]), (&json!("Keynote"), &json!(2)), "{r}");
+        assert_eq!(rows(&s.model), [("04", "MASONRY", None), ("04-1", "FACE BRICK", Some("04"))]);
+        // The parent called otherwise, what is under it follows; its parent taken off with null.
+        write(&mut s, json!([{"code": "05", "was": "04"}]));
+        assert_eq!(rows(&s.model)[1], ("04-1", "FACE BRICK", Some("05")));
+        write(&mut s, json!([{"code": "04-1", "parent": null}]));
+        assert_eq!(rows(&s.model)[1].2, None);
+        for bad in [
+            json!([{"code": "05", "parent": "04-1"}, {"code": "04-1", "parent": "05"}]),
+            json!([{"code": "05", "parent": "05"}]),
+            json!([{"code": "05", "parent": "nowhere"}]),
+            json!([{"code": "05", "was": "04-1"}]),
+            json!([{"code": "06", "was": "nowhere"}]),
+            json!([{"code": "06", "was": "05"}, {"code": "07", "was": "05"}]),
+            json!([row("", "NO CODE")]),
+            json!([row("08", &"x".repeat(5000))]),
+            json!([{"code": "08", "note": "misspelled"}]),
+            json!("rows"),
+        ] {
+            fails(&mut s, "classification_table", json!({"system": "keynote", "rows": bad}));
+        }
+        fails(&mut s, "classification_table", json!({"system": "keynote", "remove_rows": ["nowhere"]}));
+        fails(&mut s, "classification_table", json!({"system": "keynote", "rows": [], "path": "/nowhere.txt"}));
+        let e =
+            fails(&mut s, "classification_table", json!({"system": "uniclass", "name": "Uniclass Ss", "rows": [row("Ss_25", "Walls")]}));
+        assert!(e.contains("publisher"), "{e}");
+        // Tried first, it changes nothing.
+        let before = s.model.clone();
+        run(&mut s, "classification_table", json!({"system": "keynote", "rows": [row("09", "FINISHES")], "dry_run": true}));
+        assert!(s.model == before);
+    }
+
+    #[test]
+    fn a_parameter_in_the_way_is_said_and_the_next_number_makes_the_ones_that_hold_it() {
+        let mut s = Session::new();
+        run(&mut s, "parameter", json!({"name": "Keynote Number", "categories": ["wall"]}));
+        let r = write(&mut s, json!([row("W-01", "FACE BRICK")]));
+        assert!(r["warning"].as_str().unwrap().contains("rename it"), "{r}");
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}));
+        let wall = wall["ids"][0].as_u64().or(wall["id"].as_u64()).unwrap();
+        run(&mut s, "tag_type", json!({"starters": true}));
+        let e = fails(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}));
+        assert!(e.contains("`Keynote Number`") && e.contains("rename it"), "{e}");
+        run(&mut s, "parameter", json!({"name": "Keynote Number", "rename": "Old Note"}));
+        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}))["ids"][0].clone();
+        assert_eq!(says(&s, &t), "W-01");
+        // The parameters deleted come back the same way.
+        for n in [tags::NUMBER, tags::TITLE] {
+            run(&mut s, "parameter", json!({"name": n, "delete": true}));
+        }
+        assert!(tags::parameter(&s.model).is_none());
+        run(&mut s, "keynote", json!({"id": t, "key": "W-01"}));
+        assert_eq!(says(&s, &t), "W-01");
+        s.model.check().unwrap();
+    }
+
+    #[test]
+    fn a_project_whose_keynotes_are_a_file_alone_numbers_a_material_as_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.txt");
+        std::fs::write(&path, "# our notes\r\n04\tMASONRY\r\n04-1\tFACE BRICK, \"RUNNING\"\t04\r\n").unwrap();
+        let mut s = Session::new();
+        run(&mut s, "classification_table", json!({"system": "keynote", "path": path}));
+        run(&mut s, "classification_parameters", json!({"system": "keynote"}));
+        // As a project from before materials held one has it.
+        for n in [tags::NUMBER, tags::TITLE] {
+            let mut categories = s.model.parameters[n].categories.clone();
+            categories.retain(|c| c != "material");
+            run(&mut s, "parameter", json!({"name": n, "categories": categories}));
+        }
+        let (mut s, wall, layers) = with_wall(s);
+        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "key": "04-1"}))["ids"][0].clone();
+        assert_eq!(says(&s, &t), "04-1");
+        assert_eq!(words(&s.model, "Brick"), "FACE BRICK, \"RUNNING\"");
+        let place = run(&mut s, "tag", json!({"note": "04-1", "at": [0, 3000], "type": "Keynote with Text"}))["ids"][0].clone();
+        // The file loaded again rewords the material and the note on a place; a number it lost keeps its words in both.
+        std::fs::write(&path, "04-1\tBRICK VENEER\n").unwrap();
+        run(&mut s, "classification_table", json!({"system": "keynote", "path": path}));
+        assert_eq!((words(&s.model, "Brick"), says(&s, &place)), (json!("BRICK VENEER"), "04-1 BRICK VENEER".into()));
+        std::fs::write(&path, "05\tMETALS\n").unwrap();
+        run(&mut s, "classification_table", json!({"system": "keynote", "path": path}));
+        assert_eq!((words(&s.model, "Brick"), says(&s, &place)), (json!("BRICK VENEER"), "04-1 BRICK VENEER".into()));
+        let c = run(&mut s, "classification_check", json!({}));
+        assert_eq!(c["bindings"][0]["not_in_table"].as_array().map(Vec::len), Some(2), "{c}");
+        s.model.check().unwrap();
+    }
+
+    #[test]
+    fn a_legend_lists_the_notes_of_layers_and_places_a_tag_says() {
+        let (mut s, wall, layers) = tagged();
+        let legend = |s: &mut Session| run(s, "schedule", json!({"name": "Notes", "category": "keynote"}))["rows"].clone();
+        assert_eq!(legend(&mut s), json!([]), "a material's number is no drawing's until a tag says it");
+        run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0]}));
+        let place = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500]}))["ids"][0].clone();
+        run(&mut s, "tag", json!({"note": "W-02", "at": [3000, 1500]}));
+        assert_eq!(legend(&mut s), json!([["W-01", "FACE BRICK"], ["W-02", "SHEATHING"]]));
+        // The list without its row, the note on the drawing is listed with the words it says.
+        run(&mut s, "classification_table", json!({"system": "keynote", "remove_rows": ["W-02"]}));
+        assert_eq!(legend(&mut s)[1], json!(["W-02", "SHEATHING"]));
+        run(&mut s, "delete", json!({"ids": [place]}));
+        assert_eq!(legend(&mut s).as_array().map(Vec::len), Some(2));
+        // A whole wall's tag marks its type's as tagged.
+        type_number(&mut s, "Brick Wall", "P-01");
+        let tagged = |s: &mut Session| {
+            let filters = json!([{"field": "Tagged", "op": "equals", "value": true}]);
+            run(s, "schedule", json!({"name": "Shown", "category": "keynote", "filters": filters}))["rows"].as_array().map(Vec::len)
+        };
+        assert_eq!(tagged(&mut s), Some(2));
+        run(&mut s, "tag", json!({"id": wall, "keynote": true}));
+        assert_eq!(tagged(&mut s), Some(3));
     }
 
     #[test]
@@ -107,14 +286,25 @@ mod tests {
         // Into a project that has no list: the walls bring the rows they pick, their material's too.
         let mut to = Session::new();
         run(&mut to, "insert", json!({"path": path}));
-        assert_eq!(to.model.key_tables["Keynotes"].rows["W-01"].values["Text"], "FACE BRICK");
-        assert_eq!(bimcraft_core::keynotes::parameter(&to.model).map(|(n, _)| n), Some("Keynote"));
+        assert_eq!((of(&to.model, "Brick"), words(&to.model, "Brick")), (json!("W-01"), json!("FACE BRICK")));
+        assert_eq!(rows(&to.model)[0], ("W-01", "FACE BRICK", None));
+        assert_eq!(tags::parameter(&to.model).map(|(n, _)| n), Some(tags::NUMBER));
+        // Into one with a list of its own, which words its numbers its own way: only the rows it lacks.
+        let mut to = Session::new();
+        write(&mut to, json!([row("W-01", "BRICK VENEER")]));
+        run(&mut to, "insert", json!({"path": path}));
+        assert_eq!(rows(&to.model), [("W-01", "BRICK VENEER", None), ("P-01", "STUD PARTITION", None)]);
+        assert_eq!(words(&to.model, "Brick"), "BRICK VENEER");
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// [`listed`] with the starter tag types and a wall of two layers, brick outside, drawn in plan: its id and its layers' ids.
+    /// [`listed`] with a wall of two layers, brick outside, drawn in plan: its id and its layers' ids.
     fn tagged() -> (Session, u64, Vec<u64>) {
-        let mut s = listed();
+        with_wall(listed())
+    }
+
+    /// `s` with the starter tag types and such a wall.
+    fn with_wall(mut s: Session) -> (Session, u64, Vec<u64>) {
         run(&mut s, "tag_type", json!({"starters": true}));
         run(
             &mut s,
@@ -148,10 +338,10 @@ mod tests {
         // The element takes its outside face's until its type has its own.
         let whole = run(&mut s, "tag", json!({"id": wall, "keynote": true}));
         assert_eq!(whole["keynotes"], json!(["W-01"]));
-        run(&mut s, "type_parameter", json!({"category": "wall", "type": "Brick Wall", "values": {"Keynote": "P-01"}}));
+        type_number(&mut s, "Brick Wall", "P-01");
         assert_eq!(says(&s, &whole["ids"][0]), "P-01");
         assert_eq!(says(&s, &t["ids"][0]), "W-01");
-        run(&mut s, "material", json!({"name": "Concrete", "parameters": {"Keynote": "W-02"}}));
+        number(&mut s, "Concrete", "W-02");
         assert_eq!(says(&s, &bare["ids"][0]), "W-02");
     }
 
@@ -159,7 +349,7 @@ mod tests {
     fn a_tag_with_the_note_says_it_in_short_lines_and_follows_the_list() {
         let (mut s, wall, layers) = tagged();
         let long = "FACE BRICK ON GALVANIZED TIES IN MORTAR JOINTS TOOLED CONCAVE";
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": long}}]}));
+        write(&mut s, json!([row("W-01", long)]));
         let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "type": "Keynote with Text"}));
         let text = says(&s, &t["ids"][0]);
         assert!(text.starts_with("W-01 FACE BRICK") && text.contains('\n'), "{text}");
@@ -168,12 +358,11 @@ mod tests {
         assert_eq!(says(&s, &t["ids"][0]), format!("W-01 {long}"));
         let e = fails(&mut s, "tag_type", json!({"name": "Keynote with Text", "width": 1}));
         assert!(e.contains("width"), "{e}");
-        // Its column renamed, the type says it by its new name; a column a type says isn't taken out.
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rename_columns": {"Text": "Note"}}));
-        assert_eq!(s.model.tag_types["Keynote with Text"].parts[1].parameter, "Note");
+        // Its parameters called otherwise, the tag says them all the same.
+        run(&mut s, "parameter", json!({"name": tags::TITLE, "rename": "Spec Note"}));
         assert_eq!(says(&s, &t["ids"][0]), format!("W-01 {long}"));
-        let e = fails(&mut s, "key_table", json!({"name": "Keynotes", "remove_columns": ["Note"]}));
-        assert!(e.contains("Keynote with Text"), "{e}");
+        let e = fails(&mut s, "tag_type", json!({"name": "Keynote", "parts": [{"parameter": "Text"}]}));
+        assert!(e.contains(tags::NUMBER) && e.contains(tags::TITLE), "{e}");
     }
 
     #[test]
@@ -252,30 +441,27 @@ mod tests {
     }
 
     #[test]
-    fn a_note_on_a_place_follows_its_row_and_goes_with_it() {
+    fn a_note_on_a_place_follows_its_row_and_keeps_its_words_without_it() {
         let (mut s, _, _) = tagged();
-        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500]}));
+        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500], "type": "Keynote with Text"}));
         let id = t["ids"][0].clone();
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rename_rows": {"W-02": "S-01"}}));
-        assert_eq!(says(&s, &id), "S-01");
-        let e = fails(&mut s, "key_table", json!({"name": "Keynotes", "remove_rows": ["S-01"]}));
-        assert!(e.contains("1 tag"), "{e}");
-        // Through a file and back, and with the list renamed.
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rename": "Notes"}));
+        assert_eq!(says(&s, &id), "W-02 SHEATHING");
+        write(&mut s, json!([{"code": "S-01", "was": "W-02", "title": "PLYWOOD SHEATHING"}]));
+        assert_eq!(says(&s, &id), "S-01 PLYWOOD SHEATHING");
+        // Through a file and back, and with no list at all.
+        let r = run(&mut s, "classification_table", json!({"system": "keynote", "remove_rows": ["S-01"]}));
+        assert_eq!(r["still_used"], json!({"S-01": 1}), "{r}");
+        run(&mut s, "classification_table", json!({"name": "Keynote", "remove": true}));
         let mut again = Session::new();
         again.model = Model::from_json(&s.model.to_json().unwrap()).unwrap().into();
-        let mut s = again;
-        assert_eq!(says(&s, &id), "S-01");
-        run(&mut s, "modify", json!({"id": id, "note": {"key": "P-01"}}));
-        assert_eq!(note(&s, &id), ("P-01".into(), 2000.0, 1500.0));
-        run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["P-01"], "replace": "W-01"}));
-        assert_eq!(says(&s, &id), "W-01");
-        run(&mut s, "material", json!({"name": "Brick", "parameters": {"Keynote": null}}));
-        let gone = run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["W-01"], "replace": null}));
-        assert_eq!(gone["notes_deleted"], json!([id]));
-        assert!(!s.model.elements.contains_key(id.as_u64().unwrap()));
+        assert_eq!(says(&again, &id), "S-01 PLYWOOD SHEATHING");
+        assert!(tags::parameter(&again.model).is_some(), "the parameters are known without the list");
         run(&mut s, "undo", json!({}));
-        assert_eq!(says(&s, &id), "W-01");
+        // Moved it is still itself; another number is one of the list's.
+        run(&mut s, "modify", json!({"id": id, "note": {"at": [2100, 1500]}}));
+        assert_eq!(says(&s, &id), "S-01 PLYWOOD SHEATHING");
+        run(&mut s, "modify", json!({"id": id, "note": {"key": "P-01"}}));
+        assert_eq!((note(&s, &id), says(&s, &id)), (("P-01".into(), 2100.0, 1500.0), "P-01 STUD PARTITION".into()));
     }
 
     #[test]
@@ -307,14 +493,15 @@ mod tests {
         for listless in [true, false] {
             let mut to = Session::new();
             if !listless {
-                run(&mut to, "key_table", json!({"name": "Keynotes", "rows": [{"key": "X-01", "values": {"Text": "OTHER"}}]}));
+                write(&mut to, json!([row("X-01", "OTHER")]));
             }
             let made = bimcraft_core::insert::insert(std::sync::Arc::make_mut(&mut to.model), &s.model, &[id]).unwrap();
             let new = made.ids[&id];
             assert_eq!(says(&to, &json!(new)), "W-02", "{:?}", made.left_out);
-            let (_, list) = bimcraft_core::keynotes::list(&to.model).unwrap();
-            assert_eq!(list.rows["W-02"].values["Text"], json!("SHEATHING"));
-            assert!(!list.rows.contains_key("P-01") || listless);
+            let rows = rows(&to.model);
+            assert!(rows.contains(&("W-02", "SHEATHING", None)));
+            assert_eq!(rows.iter().filter(|r| r.0 == "W-02").count(), 1);
+            assert!(listless || rows[0] == ("X-01", "OTHER", None));
             to.model.check().unwrap();
         }
     }
@@ -388,29 +575,6 @@ mod tests {
     }
 
     #[test]
-    fn a_project_whose_pick_from_the_list_is_gone_has_it_back_with_the_next_number() {
-        let (mut s, wall, layers) = tagged();
-        run(&mut s, "parameter", json!({"name": "Keynote", "delete": true}));
-        assert!(bimcraft_core::keynotes::parameter(&s.model).is_none());
-        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "key": "W-02"}))["ids"][0].clone();
-        assert_eq!(says(&s, &t), "W-02");
-        assert_eq!(bimcraft_core::keynotes::parameter(&s.model).map(|(n, _)| n), Some("Keynote"));
-        s.model.check().unwrap();
-        // One of another kind by that name is in the way, and the reason says so.
-        let mut s = Session::new();
-        run(&mut s, "parameter", json!({"name": "Keynote", "categories": ["wall"]}));
-        let r = run(&mut s, "key_table", json!({"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": "FACE BRICK"}}]}));
-        assert!(r["warning"].as_str().unwrap().contains("rename it"), "{r}");
-        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}));
-        let wall = wall["ids"][0].as_u64().or(wall["id"].as_u64()).unwrap();
-        let e = fails(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}));
-        assert!(e.contains("`Keynote`") && e.contains("rename it"), "{e}");
-        run(&mut s, "parameter", json!({"name": "Keynote", "rename": "Old Note"}));
-        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}))["ids"][0].clone();
-        assert_eq!(says(&s, &t), "W-01");
-    }
-
-    #[test]
     fn a_whole_elements_number_is_changed_on_its_type_not_on_the_material_it_was_read_from() {
         let (mut s, wall, layers) = tagged();
         let whole = run(&mut s, "tag", json!({"id": wall, "keynote": true}))["ids"][0].clone();
@@ -427,31 +591,6 @@ mod tests {
         let stair = run(&mut s, "stair", json!({"start": [0, 8000], "end": [4000, 8000]}));
         let e = fails(&mut s, "tag", json!({"id": stair["id"], "keynote": true}));
         assert!(e.contains("note on its place"), "{e}");
-    }
-
-    #[test]
-    fn an_offices_list_comes_from_a_tab_separated_text_file() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("notes.txt");
-        std::fs::write(
-            &path,
-            "# our notes\r\n04\tMASONRY\r\n04-1\tFACE BRICK, \"RUNNING\"\t04\r\n\r\n04-2\tSILL; CAST STONE\t04\r\n04-2\tAGAIN\r\n",
-        )
-        .unwrap();
-        let mut s = Session::new();
-        let r = run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}));
-        assert_eq!((&r["added"], &r["refused"][0]["row"]), (&json!(3), &json!(6)), "{r}");
-        let rows = &s.model.key_tables["Keynotes"].rows;
-        assert_eq!(rows["04-1"].values["Text"], json!("FACE BRICK, \"RUNNING\""));
-        assert_eq!((&rows["04-2"].values["Text"], &rows["04-2"].values["Parent"]), (&json!("SILL; CAST STONE"), &json!("04")));
-        assert!(bimcraft_core::keynotes::parameter(&s.model).is_some());
-        // Read again it changes nothing, and one with the columns' names over them is read by those.
-        assert_eq!(run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}))["unchanged"], json!(3));
-        std::fs::write(&path, "Number\tParent\tText\n04-3\t04\tLINTEL\n").unwrap();
-        run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}));
-        assert_eq!(s.model.key_tables["Keynotes"].rows["04-3"].values["Text"], json!("LINTEL"));
-        std::fs::write(&path, "").unwrap();
-        assert!(fails(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path})).contains("empty"));
     }
 
     #[test]
@@ -479,8 +618,17 @@ mod tests {
             asked.push(("tag", json!({"id": wall, "keynote": true, "key": v})));
             asked.push(("tag", json!({"id": wall, "keynote": v, "at": v, "layer": v})));
             asked.push(("tag_type", json!({"name": "Keynote", "width": v, "align": v})));
-            asked.push(("key_table", json!({"name": "Keynotes", "rows": v})));
-            asked.push(("key_table", json!({"name": "Keynotes", "rows": [{"key": v, "values": {"Text": v}}]})));
+            for key in ["rows", "remove_rows", "system", "name", "edition"] {
+                let mut p = json!({"system": "keynote", "rows": [row("X", "Y")]});
+                p[key] = v.clone();
+                asked.push(("classification_table", p));
+            }
+            for key in ["code", "title", "parent", "was"] {
+                let mut r = row("X-1", "Y");
+                r[key] = v.clone();
+                asked.push(("classification_table", json!({"system": "keynote", "rows": [r]})));
+            }
+            asked.push(("material", json!({"name": "Brick", "parameters": {"Keynote Number": v}})));
         }
         for (command, p) in asked {
             if let Err(e) = s.execute(command, &p) {
@@ -489,24 +637,5 @@ mod tests {
             s.model.check().unwrap_or_else(|e| panic!("{command}: {e}"));
         }
         run(&mut s, "render", json!({"width": 200, "height": 150}));
-    }
-
-    #[test]
-    fn only_a_pick_is_a_materials_and_its_types_at_once_and_in_another_projects_file_the_types_keep_it() {
-        let mut s = listed();
-        assert!(s.model.parameters["Keynote"].categories.iter().any(|c| c == "material"));
-        // Anything else said of types is not for materials, which have none.
-        let e = s.execute("parameter", &json!({"name": "By type", "categories": ["material"], "scope": "type"})).unwrap_err();
-        assert!(e.contains("material"), "{e}");
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("office.bimparams").to_string_lossy().into_owned();
-        run(&mut s, "parameter_export", json!({"path": path}));
-        // Read back here, it is as it was; in a project without the list, it is words its types hold.
-        run(&mut s, "parameter_import", json!({"path": path}));
-        assert!(s.model.parameters["Keynote"].categories.iter().any(|c| c == "material"));
-        let mut other = Session::new();
-        run(&mut other, "parameter_import", json!({"path": path}));
-        let p = &other.model.parameters["Keynote"];
-        assert!(p.categories.iter().any(|c| c == "wall") && p.categories.iter().all(|c| c != "material"), "{:?}", p.categories);
     }
 }

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use bimcraft_i18n::ui_msg;
 use serde_json::Value;
 
-use crate::model::{MAX_TEXT, Material, Model, ParameterKind, PatternLayer};
+use crate::library::Kind as LibKind;
+use crate::model::{MAX_TEXT, Material, Model, ParameterKind, PatternLayer, Scope};
 use crate::texture::{Kind, Picture, Sampler, Texture};
 
 /// The category of project parameters a material's values are of.
@@ -39,17 +40,71 @@ pub fn known(m: &Model, name: &str) -> bool {
     built_in(name).is_some() || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == CATEGORY))
 }
 
+/// Whether `name` is a type parameter for materials, a keynote's: its value is kept by the material's GUID, as a type's is by its own.
+fn kept_as_a_types(m: &Model, name: &str) -> bool {
+    m.parameters.get(name).is_some_and(|p| p.scope == Scope::Type)
+}
+
+/// What material `material` holds of parameter `name`.
+pub fn value<'a>(m: &'a Model, material: &str, name: &str) -> Option<&'a Value> {
+    match m.parameters.get(name).filter(|p| p.scope == Scope::Type) {
+        Some(p) => p.type_values.get(&m.library.guid(&LibKind::Material, material)?),
+        None => m.materials.get(material)?.parameters.get(name),
+    }
+}
+
+/// Every value material `material` holds, by its parameter.
+pub fn values(m: &Model, material: &str) -> BTreeMap<String, Value> {
+    let mut out = m.materials.get(material).map_or_else(BTreeMap::new, |x| x.parameters.clone());
+    if let Some(g) = m.library.guid(&LibKind::Material, material) {
+        out.extend(m.parameters.iter().filter_map(|(n, p)| Some((n.clone(), p.type_values.get(&g)?.clone()))));
+    }
+    out
+}
+
+/// `value` given to material `material` as its value of parameter `name`; null takes it away.
+pub(crate) fn give(m: &mut Model, material: &str, name: &str, value: Value) -> Result<(), String> {
+    if !m.materials.contains_key(material) {
+        return Err(format!("there's no material `{material}`"));
+    }
+    if kept_as_a_types(m, name) {
+        // One just made has its GUID first.
+        m.sync_library();
+        let g = m.library.guid(&LibKind::Material, material).ok_or_else(|| format!("material `{material}` has no GUID yet"))?;
+        if let Some(p) = m.parameters.get_mut(name) {
+            if value.is_null() {
+                p.type_values.remove(&g)
+            } else {
+                p.type_values.insert(g, value)
+            };
+        }
+    } else if let Some(x) = m.materials.get_mut(material) {
+        if value.is_null() {
+            x.parameters.remove(name)
+        } else {
+            x.parameters.insert(name.to_string(), value)
+        };
+    }
+    Ok(())
+}
+
 /// Whether `v` is a value of the parameter `name` of a material.
 pub fn holds(m: &Model, name: &str, v: &Value) -> bool {
     match built_in(name) {
         Some(ParameterKind::Number) => v.as_f64().is_some_and(|x| x.is_finite() && x >= 0.0),
         Some(_) => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
-        None => m.parameters.get(name).is_some_and(|p| p.holds(v) && crate::key_tables::picks(m, p, v)),
+        None => m.parameters.get(name).is_some_and(|p| p.holds(v)),
     }
 }
 
-/// `values` set on `material`: null, or text with nothing in it, takes a value away.
-pub(crate) fn set_values(m: &Model, material: &mut Material, values: &serde_json::Map<String, Value>) -> Result<(), String> {
+/// `values` set on `material`: null, or text with nothing in it, takes a value away. Those kept by its GUID, for [`give`] once the
+/// project has it.
+pub(crate) fn set_values(
+    m: &Model,
+    material: &mut Material,
+    values: &serde_json::Map<String, Value>,
+) -> Result<Vec<(String, Value)>, String> {
+    let mut by_guid = Vec::new();
     for (name, v) in values {
         if !known(m, name) {
             let own: Vec<&str> = BUILT_IN.iter().map(|(n, ..)| *n).collect();
@@ -58,17 +113,18 @@ pub(crate) fn set_values(m: &Model, material: &mut Material, values: &serde_json
                 own.join(", ")
             ));
         }
-        if v.is_null() || v.as_str().is_some_and(|t| t.trim().is_empty()) {
+        let blank = v.is_null() || v.as_str().is_some_and(|t| t.trim().is_empty());
+        if kept_as_a_types(m, name) && (blank || holds(m, name, v)) {
+            by_guid.push((name.clone(), if blank { Value::Null } else { v.clone() }));
+        } else if blank {
             material.parameters.remove(name);
         } else if holds(m, name, v) {
             material.parameters.insert(name.clone(), v.clone());
-        } else if let Some(p) = m.parameters.get(name).filter(|p| p.kind == ParameterKind::Key) {
-            return Err(format!("`parameters`: {}", crate::key_tables::no_row(m, name, p, v)));
         } else {
             return Err(format!("`parameters`: {v} isn't a value of `{name}`"));
         }
     }
-    Ok(())
+    Ok(by_guid)
 }
 
 /// What's wrong with the materials' parameters, said so it can be put right.
@@ -83,7 +139,7 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
             return Err(format!("material `{n}`: it holds {} parameter values; it holds up to {MAX_VALUES}", x.parameters.len()));
         }
         for (name, v) in &x.parameters {
-            if !known(m, name) {
+            if !known(m, name) || kept_as_a_types(m, name) {
                 return Err(format!("material `{n}`: `{name}` isn't a parameter of materials; add it with `parameter`"));
             }
             if !holds(m, name, v) {
@@ -99,7 +155,7 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
 pub(crate) fn tidy(m: &mut Model) {
     let mut materials = std::mem::take(&mut m.materials);
     for x in materials.values_mut() {
-        x.parameters.retain(|name, v| known(m, name) && holds(m, name, v));
+        x.parameters.retain(|name, v| known(m, name) && !kept_as_a_types(m, name) && holds(m, name, v));
     }
     m.materials = materials;
 }

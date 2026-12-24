@@ -1,16 +1,14 @@
 //! Type Properties of a tag type: what its tags say of what they name (parameters, with words round them), its text type, its
 //! shape and its background. Edit Type opens it for a tag; for a tag of no type it starts one that draws the same.
 
+use bimcraft_core::classification::keynotes::tags as keynotes;
 use bimcraft_core::family::{Align as TextAlign, LabelPart, MAX_LABEL_PARTS};
 use bimcraft_core::geom::P2;
-use bimcraft_core::keynotes;
 use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
 use bimcraft_core::tag_parts;
-use bimcraft_core::tag_types::{
-    MAX_GAP, MAX_HEAD, MAX_WIDTH, MIN_WIDTH, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part,
-};
+use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, MAX_WIDTH, MIN_WIDTH, TagBackground, TagLeader, TagPosition, TagShape, TagType, part};
 use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, DragValue, Id as UiId, Layout, Role, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
@@ -477,7 +475,7 @@ impl BimApp {
         if !names.contains(&d.name) {
             names.push(d.name.clone());
         }
-        let fields: Vec<String> = bimcraft_core::schedule::fields(&model, category_of(&d.t.of)).into_iter().map(|(n, _)| n).collect();
+        let fields: Vec<String> = bimcraft_core::tag_types::fields(&model, &d.t.of).into_iter().map(|(n, _)| n).collect();
         let host = d.elements.iter().find_map(|id| match model.elements.get(*id) {
             Some(Element::Tag(t)) => Some(t.host),
             _ => None,

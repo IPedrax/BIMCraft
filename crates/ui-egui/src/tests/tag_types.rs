@@ -664,9 +664,13 @@ schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Cou
 
 /// The keynotes the tool picks from: brick has one, timber and plaster none yet.
 const KEYNOTES: &str = r#"
-key_table {"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": "BRICK VENEER"}}, {"key": "W-02", "values": {"Text": "WOOD STUDS"}}, {"key": "P-01", "values": {"Text": "PATCH TO MATCH"}}]}
-material {"name": "Brick", "parameters": {"Keynote": "W-01"}}
+classification_table {"system": "keynote", "rows": [{"code": "W-01", "title": "BRICK VENEER"}, {"code": "W-02", "title": "WOOD STUDS"}, {"code": "P-01", "title": "PATCH TO MATCH"}]}
+material {"name": "Brick", "parameters": {"Keynote Number": "W-01"}}
 "#;
+
+fn number_of(h: &Harness<'_, BimApp>, material: &str) -> Option<String> {
+    bimcraft_core::materials::value(&h.state().session.model, material, "Keynote Number").and_then(|v| Some(v.as_str()?.to_string()))
+}
 
 fn pick_number(h: &mut Harness<'_, BimApp>, label: &str, number: &str) {
     let combo = h.query_all_by_role_and_label(Role::ComboBox, label).last().unwrap();
@@ -694,7 +698,7 @@ fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is
     h.key_press(Key::Enter);
     h.run();
     assert_eq!(said(&h), ["W-01", "W-02"], "{}", h.state().status.text);
-    assert_eq!(h.state().session.model.materials["Timber"].parameters["Keynote"], json!("W-02"));
+    assert_eq!(number_of(&h, "Timber").as_deref(), Some("W-02"));
     // For this place alone, the material is left as it is.
     let plaster = layer_at(&h, 2);
     click(&mut h, P2(2800.0, plaster));
@@ -703,7 +707,7 @@ fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is
     h.run();
     press(&mut h, "OK");
     assert_eq!(said(&h), ["W-01", "W-02", "P-01"], "{}", h.state().status.text);
-    assert!(!h.state().session.model.materials["Plaster"].parameters.contains_key("Keynote"));
+    assert_eq!(number_of(&h, "Plaster"), None);
     // Changed on one, for all of the material.
     let first = ids(&h, "tag")[0];
     h.state_mut().set_tool(Tool::Modify);
@@ -713,14 +717,14 @@ fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is
     pick_number(&mut h, "Number:", "P-01");
     press(&mut h, "OK");
     assert_eq!(said(&h), ["P-01", "W-02", "P-01"], "{}", h.state().status.text);
-    assert_eq!(h.state().session.model.materials["Brick"].parameters["Keynote"], json!("P-01"));
+    assert_eq!(number_of(&h, "Brick").as_deref(), Some("P-01"));
 }
 
 #[test]
 fn the_keynote_tool_takes_the_whole_element_by_tab_and_a_place_by_the_options_bar_in_a_section() {
     let mut h = app(&format!("{LAYERS}{KEYNOTES}"));
     let section = ids(&h, "section")[0];
-    h.state_mut().run("type_parameter", json!({"category": "wall", "type": "T", "values": {"Keynote": "P-01"}}));
+    h.state_mut().run("type_parameter", json!({"category": "wall", "type": "T", "values": {"Keynote Number": "P-01"}}));
     h.state_mut().open_sheet(Sheet::Section(section));
     h.run();
     h.state_mut().set_tool(Tool::Keynote);
@@ -744,15 +748,63 @@ fn the_keynote_tool_takes_the_whole_element_by_tab_and_a_place_by_the_options_ba
 }
 
 #[test]
-fn the_keynote_tool_opens_the_list_where_there_is_none() {
+fn the_keynote_tool_opens_the_list_to_write_where_there_is_none() {
     let mut h = app(LAYERS);
     h.state_mut().set_tool(Tool::Keynote);
     h.run();
-    press(&mut h, "Import or Write Keynotes…");
-    assert!(h.state().key_tables_dialog.is_some());
+    press(&mut h, "Load or Write Keynotes…");
+    let write = |h: &mut Harness<'_, BimApp>, text: &str, then: Key| {
+        h.event(Event::Text(text.into()));
+        h.run();
+        h.key_press(then);
+        h.run();
+    };
+    let cell = |h: &mut Harness<'_, BimApp>, code: &str, column: &str| {
+        let at = h.get_by_role_and_label(Role::GridCell, &format!("{code}, {column}")).rect().center();
+        click_at(h, at);
+        h.run();
+    };
+    let add = h.get_by_role_and_label(Role::GridCell, "Click to add a note").rect().center();
+    click_at(&mut h, add);
+    h.run();
+    write(&mut h, "04-1", Key::Tab);
+    write(&mut h, "FACE BRICK", Key::Enter);
+    // Enter goes to the next one to add; it is sorted in above.
+    write(&mut h, "04", Key::Tab);
+    write(&mut h, "MASONRY", Key::Enter);
+    // A group that isn't there is refused where it stands, and put right.
+    cell(&mut h, "04-1", "Group");
+    write(&mut h, "05", Key::Enter);
+    h.get_by_label("There is no keynote 05. Pick one from the list.");
+    h.key_press(Key::Escape);
+    h.run();
+    h.get_by_label("Choose from the list").click();
+    h.run();
+    h.get_by_label("04  MASONRY").click();
+    h.run();
+    let list = |h: &Harness<'_, BimApp>| {
+        let (_, t) = bimcraft_core::classification::keynotes::tags::list(&h.state().session.model).unwrap();
+        t.items.iter().map(|i| (i.code.clone(), i.title.clone(), i.parent.clone())).collect::<Vec<_>>()
+    };
+    let row_of = |a: &str, b: &str, c: Option<&str>| (a.to_string(), b.to_string(), c.map(String::from));
+    assert_eq!(list(&h), [row_of("04-1", "FACE BRICK", Some("04")), row_of("04", "MASONRY", None)], "{}", h.state().status.text);
     let m = &h.state().session.model;
-    assert!(m.key_tables.contains_key("Keynotes") && m.parameters.contains_key("Keynote"));
-    assert!(m.tag_defaults.contains_key("keynote"), "types to say them by");
+    assert!(m.parameters.contains_key("Keynote Number") && m.tag_defaults.contains_key("keynote"), "what holds them and types to say them");
+    // Typed over, what has it follows; deleted, the list says what still has it.
+    h.state_mut().run("material", json!({"name": "Brick", "parameters": {"Keynote Number": "04-1"}}));
+    h.run();
+    cell(&mut h, "04-1", "Number");
+    write(&mut h, "04-2", Key::Enter);
+    assert_eq!(number_of(&h, "Brick").as_deref(), Some("04-2"));
+    let row = h.get_by_role_and_label(Role::RowHeader, "Row 2").rect().center();
+    click_at(&mut h, row);
+    h.key_press(Key::Delete);
+    h.run();
+    assert_eq!(list(&h).len(), 2, "asked first");
+    h.get_by_label("04-2 is in use (1). What has it keeps its number and text.");
+    press(&mut h, "Delete");
+    assert_eq!(list(&h), [row_of("04", "MASONRY", None)]);
+    assert_eq!(number_of(&h, "Brick").as_deref(), Some("04-2"));
 }
 
 #[test]
@@ -771,14 +823,14 @@ fn the_keynote_tool_asks_for_a_note_on_the_place_over_drawn_detail() {
 #[test]
 fn the_keynote_tool_says_what_is_in_its_way_and_brings_back_a_parameter_deleted() {
     let mut h = app(&format!(
-        "{LAYERS}parameter {{\"name\": \"Keynote\", \"categories\": [\"wall\"]}}\n{}",
+        "{LAYERS}parameter {{\"name\": \"Keynote Number\", \"categories\": [\"wall\"]}}\n{}",
         KEYNOTES.split("material").next().unwrap()
     ));
     h.state_mut().set_tool(Tool::Keynote);
     h.run();
-    let why = "“Keynote” is a parameter of another kind here. Rename it in Project Parameters to number elements.";
+    let why = "“Keynote Number” is a parameter of another kind here. Rename it in Project Parameters to number elements.";
     h.get_by_label(why);
-    h.state_mut().run("parameter", json!({"name": "Keynote", "delete": true}));
+    h.state_mut().run("parameter", json!({"name": "Keynote Number", "delete": true}));
     h.run();
     assert!(h.query_by_label(why).is_none());
     let brick = layer_at(&h, 0);
@@ -799,7 +851,7 @@ fn the_keynote_tool_in_two_looks() {
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
         h.set_size(vec2(1920., 1000.));
         h.state_mut().run("tag_type", json!({"name": "Keynote with Text", "default": true}));
-        h.state_mut().run("material", json!({"name": "Plaster", "parameters": {"Keynote": "P-01"}}));
+        h.state_mut().run("material", json!({"name": "Plaster", "parameters": {"Keynote Number": "P-01"}}));
         let section = ids(&h, "section")[0];
         h.state_mut().open_sheet(Sheet::Section(section));
         h.run();
@@ -814,5 +866,10 @@ fn the_keynote_tool_in_two_looks() {
         click(&mut h, P2(across[1], 1200.0));
         pick_number(&mut h, "Number:", "W-02");
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("keynote-number-{name}.png"))).unwrap();
+        h.state_mut().keynote_dialog = None;
+        h.state_mut().run("classification_table", json!({"system": "keynote", "rows": [{"code": "W", "title": "WALLS"}, {"code": "W-01", "parent": "W"}, {"code": "W-02", "parent": "W"}]}));
+        h.state_mut().open_keynotes();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("keynote-list-{name}.png"))).unwrap();
     }
 }

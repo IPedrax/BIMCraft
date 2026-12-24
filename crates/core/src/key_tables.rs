@@ -13,7 +13,7 @@ use crate::commands::{bad, flag, name_param, only, string};
 use crate::engine::Session;
 use crate::ids::Guid;
 use crate::library::{Entry, Kind as LibKind};
-use crate::model::{Element, Id, MAX_TEXT, Material, Model, ParameterKind, ProjectParameter};
+use crate::model::{Element, Id, MAX_TEXT, Model, ParameterKind, ProjectParameter};
 use crate::parameters::{kind_word, table};
 
 type R = Result<Value, String>;
@@ -28,7 +28,7 @@ const MAX_REFUSED: usize = 200;
 /// The heading of the keys in a table's file, which no column may take.
 const KEY: &str = "Key";
 /// The categories no pick is for: what holds its values of parameters otherwise than an element does.
-pub const NOT_PICKED: [&str; 2] = ["project", "titleblock"];
+pub const NOT_PICKED: [&str; 3] = ["project", "material", "titleblock"];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -175,12 +175,6 @@ pub fn value(m: &Model, e: &Element, l: &Look<'_>) -> Value {
         .and_then(|key| m.key_tables.get(l.table)?.rows.get(key)?.values.get(&l.column.name))
         // A number typed whole (15) reads as the schedule's own do.
         .map_or(Value::Null, |v| v.as_f64().map_or_else(|| v.clone(), |x| json!(x)))
-}
-
-/// What material `x` reads in field `l`.
-pub fn material_value<'a>(m: &'a Model, x: &Material, l: &Look<'_>) -> Option<&'a Value> {
-    let key = x.parameters.get(l.pick)?.as_str()?;
-    m.key_tables.get(l.table)?.rows.get(key)?.values.get(&l.column.name)
 }
 
 /// Whether a project has no tables, for a file to leave them out.
@@ -391,8 +385,6 @@ fn users(m: &Model, categories: &[String], name: &str) -> Vec<String> {
         .filter(|(_, f)| f.categories.iter().any(|k| categories.contains(k)) && f.rules.iter().any(|r| r.field == name))
         .map(|(n, _)| format!("view filter `{n}`"))
         .collect();
-    let types = m.tag_types.iter().filter(|(_, t)| categories.iter().any(|c| c == crate::tag_types::category_of(&t.of)) && t.reads(name));
-    out.extend(types.map(|(n, _)| format!("tag type `{n}`")));
     let mut tags = 0;
     for e in m.elements.values() {
         match e {
@@ -419,6 +411,8 @@ fn users(m: &Model, categories: &[String], name: &str) -> Vec<String> {
     if tags > 0 {
         out.push(format!("{tags} tag{}", if tags == 1 { "" } else { "s" }));
     }
+    let types = m.tag_types.iter().filter(|(_, t)| categories.iter().any(|c| c == crate::tag_types::category_of(&t.of)) && t.reads(name));
+    out.extend(types.map(|(n, _)| format!("tag type `{n}`")));
     out
 }
 
@@ -432,7 +426,7 @@ fn family_holds(m: &Model, e: &Element, name: &str) -> bool {
     e.family().and_then(|(f, _)| m.families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == name))
 }
 
-/// How many elements, types and materials pick each row of `table`, the rows none picks left out.
+/// How many elements and types pick each row of `table`, the rows none picks left out.
 pub fn used(m: &Model, table: &str) -> BTreeMap<String, usize> {
     let mut out = BTreeMap::new();
     for pick in picks_of(m, table) {
@@ -442,14 +436,8 @@ pub fn used(m: &Model, table: &str) -> BTreeMap<String, usize> {
             let key = e.params()?.get(&pick)?.as_str()?;
             (!family_holds(m, e, &pick)).then_some(key)
         });
-        let materials = m.materials.values().filter_map(|x| x.parameters.get(&pick)?.as_str());
-        for key in types.chain(elements).chain(materials) {
+        for key in types.chain(elements) {
             *out.entry(key.to_string()).or_insert(0) += 1;
-        }
-    }
-    if crate::keynotes::listed_in(m, table) {
-        for (_, note) in crate::keynotes::on_places(m) {
-            *out.entry(note.key.clone()).or_insert(0) += 1;
         }
     }
     out
@@ -468,9 +456,7 @@ pub fn picking(m: &Model, table: &str, key: &str) -> Vec<Id> {
             .iter()
             .any(|(pick, p)| crate::parameters::value_of(m, e, pick, p).and_then(Value::as_str) == Some(key) && !family_holds(m, e, pick))
     };
-    let noted = crate::keynotes::listed_in(m, table);
-    let says = |e: &Element| noted && matches!(e, Element::Tag(crate::model::Tag { note: Some(n), .. }) if n.key == key);
-    m.elements.iter().filter(|(_, e)| picked(e) || says(e)).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| picked(e)).map(|(id, _)| *id).collect()
 }
 
 /// Who picks `key` of `table`: how many of each category, a type counted as one.
@@ -482,27 +468,16 @@ pub fn pickers(m: &Model, table: &str, key: &str) -> BTreeMap<String, usize> {
         if types > 0 {
             *out.entry("type".to_string()).or_insert(0) += types;
         }
-        let materials = m.materials.values().filter(|x| x.parameters.get(&pick).and_then(Value::as_str) == Some(key)).count();
-        if materials > 0 {
-            *out.entry(crate::materials::CATEGORY.to_string()).or_insert(0) += materials;
-        }
         for e in m.elements.values() {
             if e.params().and_then(|ps| ps.get(&pick)).and_then(Value::as_str) == Some(key) && !family_holds(m, e, &pick) {
                 *out.entry(e.category().to_string()).or_insert(0) += 1;
             }
         }
     }
-    if crate::keynotes::listed_in(m, table) {
-        let notes = crate::keynotes::on_places(m).filter(|(_, n)| n.key == key).count();
-        if notes > 0 {
-            *out.entry("tag".to_string()).or_insert(0) += notes;
-        }
-    }
     out
 }
 
-/// Each pick of `table` of a key `to` names, given what it says instead: another key, or none. A note on a place given none has nothing
-/// left to say, and goes.
+/// Each pick of `table` of a key `to` names, given what it says instead: another key, or none.
 fn swap_picks(m: &mut Model, table: &str, to: &BTreeMap<String, Option<String>>) {
     if to.is_empty() {
         return;
@@ -516,19 +491,6 @@ fn swap_picks(m: &mut Model, table: &str, to: &BTreeMap<String, Option<String>>)
                 params.remove(pick);
             }
             None => {}
-        }
-    }
-    if crate::keynotes::listed_in(m, table) {
-        let notes: Vec<(Id, Option<String>)> =
-            crate::keynotes::on_places(m).filter_map(|(id, n)| Some((id, to.get(&n.key)?.clone()))).collect();
-        for (id, new) in notes {
-            let Some(new) = new else {
-                m.elements.remove(id);
-                continue;
-            };
-            if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
-                t.note.iter_mut().for_each(|n| n.key.clone_from(&new));
-            }
         }
     }
     for pick in picks_of(m, table) {
@@ -546,7 +508,6 @@ fn swap_picks(m: &mut Model, table: &str, to: &BTreeMap<String, Option<String>>)
                 put(params, &pick, to);
             }
         }
-        m.materials.values_mut().for_each(|x| put(&mut x.parameters, &pick, to));
         let families = m.families.clone();
         for e in crate::groups::member_elements_mut(m) {
             let theirs = e.family().and_then(|(f, _)| families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == pick));
@@ -581,26 +542,12 @@ impl Model {
                     params.insert(pick.clone(), Value::String(v));
                 }
             }
-            for x in self.materials.values_mut() {
-                if let Some(v) = x.parameters.get_mut(&pick)
-                    && let Some(new) = v.as_str().and_then(|k| row(&table, k))
-                {
-                    *v = Value::String(new);
-                }
-            }
             if let Some(p) = self.parameters.get_mut(&pick) {
                 for v in p.type_values.values_mut() {
                     if let Some(new) = v.as_str().and_then(|k| row(&table, k)) {
                         *v = Value::String(new);
                     }
                 }
-            }
-        }
-        let Some(table) = crate::keynotes::list(self).map(|(n, _)| n.clone()) else { return };
-        let notes: Vec<(Id, String)> = crate::keynotes::on_places(self).filter_map(|(id, n)| Some((id, row(&table, &n.key)?))).collect();
-        for (id, new) in notes {
-            if let Some(Element::Tag(t)) = self.elements.get_mut(id) {
-                t.note.iter_mut().for_each(|n| n.key.clone_from(&new));
             }
         }
     }
@@ -827,7 +774,6 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
         return Ok(json!({"deleted": name}));
     }
     let was = as_they_are(m);
-    let keynotes = crate::keynotes::list(m).is_some_and(|(n, _)| *n == name);
     let mut t = m.key_tables.get(&name).cloned().unwrap_or_default();
     // Renamed first, so the rest of the command says things by their new names.
     let keys = renames_of(c, p, "rename_rows")?;
@@ -851,9 +797,6 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("there's no column `{column}`")));
         }
         let old = columns.iter().find(|(_, new)| **new == column).map_or(column.as_str(), |(old, _)| old.as_str());
-        if keynotes && let Some(n) = crate::keynotes::reader(m, old) {
-            return Err(bad(c, format!("column `{column}` is said by tag type `{n}`; take it out of there first")));
-        }
         for w in was.iter().filter(|w| w.table == name && w.column == old) {
             let by = users(m, &w.categories, &w.name);
             if !by.is_empty() {
@@ -890,10 +833,6 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    // The list of keynotes has its notes' column from the start, for its first rows to say something in.
-    if name == crate::keynotes::TABLE && t.columns.is_empty() && !m.key_tables.contains_key(&name) {
-        t.columns.push(crate::keynotes::text());
-    }
     // Those named first, in that order; the others after them as they were.
     let order = list_of(c, p, "column_order")?;
     if let Some(none) = order.iter().find(|n| t.column(n).is_none()) {
@@ -927,10 +866,7 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
                     let is = if by.values().sum::<usize>() == 1 { "is" } else { "are" };
                     return Err(bad(
                         c,
-                        format!(
-                            "{} {is} `{key}`: give `replace` another key for them, or null to leave them blank and delete the notes on places that say it",
-                            said.join(", ")
-                        ),
+                        format!("{} {is} `{key}`: give `replace` another key for them, or null to leave them blank", said.join(", ")),
                     ));
                 }
             }
@@ -993,19 +929,10 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`replace`: table `{name}` has no key `{to}`")));
     }
     t.check().map_err(|e| bad(c, format!("table `{name}`: {e}")))?;
-    let is_new = m.key_tables.insert(name.clone(), t.clone()).is_none();
-    if is_new {
-        crate::keynotes::made(m, &name)?;
-        t = m.key_tables.get(&name).cloned().unwrap_or(t);
-    }
+    m.key_tables.insert(name.clone(), t.clone());
     // What picks the rows and reads the columns goes on as they are called now.
     let mut to: BTreeMap<String, Option<String>> = keys.iter().map(|(a, b)| (a.clone(), Some(b.clone()))).collect();
     to.extend(gone);
-    let notes_gone: Vec<Id> = if crate::keynotes::listed_in(m, &name) {
-        crate::keynotes::on_places(m).filter(|(_, n)| matches!(to.get(&n.key), Some(None))).map(|(id, _)| id).collect()
-    } else {
-        Vec::new()
-    };
     swap_picks(m, &name, &to);
     rename_entries(m, &LibKind::KeyRow, &name, &keys);
     rename_entries(m, &LibKind::KeyColumn, &name, &columns);
@@ -1027,9 +954,6 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     let table = |t: &str| if t == name { new.clone() } else { t.to_string() };
     let column = |t: &str, c: &str| if t == name { columns.get(c).cloned().unwrap_or_else(|| c.to_string()) } else { c.to_string() };
     follow(m, &was, &|pick| pick.to_string(), &table, &column);
-    if keynotes {
-        crate::keynotes::columns_renamed(m, &columns);
-    }
     // A pick named as its table is one thing with it: it is renamed with it, so its columns stay called what they were.
     let along = new != name && m.parameters.get(&name).is_some_and(|q| q.table.as_deref() == Some(new.as_str()));
     let mut renamed = None;
@@ -1048,14 +972,6 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     out["picks"] = json!(picks_of(&s.model, &new));
     if let Some(renamed) = renamed {
         out["renamed"] = renamed;
-    }
-    if !notes_gone.is_empty() {
-        out["notes_deleted"] = json!(notes_gone);
-    }
-    if crate::keynotes::listed_in(&s.model, &new)
-        && let Some(why) = crate::keynotes::in_the_way(&s.model)
-    {
-        out["warning"] = json!(why);
     }
     Ok(out)
 }
@@ -1220,12 +1136,6 @@ fn cell(m: &Model, kind: ParameterKind, per: Option<f64>, text: &str, decimal: b
     .filter(|v| kind.holds(v))
 }
 
-/// The rows of a text with tabs between its columns, one for each line; none for one that is a remark (`#`).
-fn tabbed(text: &str) -> Vec<Vec<String>> {
-    let row = |l: &str| if l.starts_with('#') { Vec::new() } else { l.split('\t').take(64).map(|x| x.trim().to_string()).collect() };
-    text.trim_start_matches('\u{feff}').lines().take(table::MAX_ROWS).map(row).collect()
-}
-
 pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let c = "key_table_import";
     only(c, p, &["name", "path", "replace", "check"])?;
@@ -1243,36 +1153,17 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
         let first = text.lines().next().unwrap_or("");
         decimal = first.matches(';').count() > first.matches(',').count();
         table::read_csv(&text)
-    } else if lower.ends_with(".txt") || lower.ends_with(".tsv") {
-        tabbed(&table::decode(&bytes))
     } else {
-        return Err(bad(c, format!("{path}: a path ending .csv, .xlsx, or .txt or .tsv for one with tabs between its columns")));
+        return Err(bad(c, format!("{path}: a path ending .csv or .xlsx")));
     };
-    if read.iter().all(|r| r.iter().all(|x| x.trim().is_empty())) {
-        return Err(bad(c, format!("{path}: it is empty")));
-    }
+    let Some((head, body)) = read.split_first() else { return Err(bad(c, format!("{path}: it is empty"))) };
     let check = flag(c, p, "check")?;
     let m = &s.model;
     let mut t = m.key_tables.get(&name).cloned().unwrap_or_default();
     let was = t.clone();
-    // The line its rows start at: an office's list of keynotes has no headings over it.
-    let notes =
-        !lower.ends_with(".xlsx") && !lower.ends_with(".csv") && (name == crate::keynotes::TABLE || crate::keynotes::listed_in(m, &name));
-    let bare = if notes { crate::keynotes::unheaded(&t, &read) } else { None };
-    let first = if bare.is_some() { 1 } else { 2 };
-    let (head, body): (Vec<String>, &[Vec<String>]) = match (bare, read.split_first()) {
-        (Some(head), _) => {
-            for name in head.iter().skip(1).filter(|n| t.column(n).is_none()).cloned().collect::<Vec<_>>() {
-                t.columns.push(Column { name, kind: ParameterKind::Text });
-            }
-            (head, &read)
-        }
-        (None, Some((head, body))) => (head.clone(), body),
-        (None, None) => return Err(bad(c, format!("{path}: it is empty"))),
-    };
     // Each heading after the keys' is a column: one there is, or a new one of the kind its unit or its cells say.
     let mut columns: Vec<(usize, Column, Option<f64>)> = Vec::new();
-    let mut added_columns: Vec<String> = t.columns.iter().filter(|x| was.column(&x.name).is_none()).map(|x| x.name.clone()).collect();
+    let mut added_columns = Vec::new();
     for (i, h) in head.iter().enumerate().skip(1).filter(|(_, h)| !h.trim().is_empty()) {
         let (short, unit) = unit_of(h);
         let known = t.column(h.trim()).or_else(|| t.column(short)).cloned();
@@ -1308,7 +1199,7 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let mut seen = BTreeSet::new();
     let (mut added, mut changed, mut unchanged) = (0usize, 0usize, 0usize);
     'rows: for (n, r) in body.iter().enumerate() {
-        let line = n + first;
+        let line = n + 2;
         let key = r.first().map(|k| k.trim()).unwrap_or_default();
         if key.is_empty() {
             if r.iter().any(|x| !x.trim().is_empty()) {
@@ -1377,10 +1268,7 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     }
     t.check().map_err(|e| bad(c, format!("{path}: {e}")))?;
     if !check {
-        let m = s.model_mut();
-        if m.key_tables.insert(name.clone(), t).is_none() {
-            crate::keynotes::made(m, &name)?;
-        }
+        s.model_mut().key_tables.insert(name.clone(), t);
     }
     let mut out = json!({"name": name, "added": added, "changed": changed, "unchanged": unchanged, "refused": refused});
     if more_refused > 0 {
@@ -1391,11 +1279,6 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     }
     if !removed.is_empty() {
         out["removed"] = json!(removed);
-    }
-    if crate::keynotes::listed_in(&s.model, &name)
-        && let Some(why) = crate::keynotes::in_the_way(&s.model)
-    {
-        out["warning"] = json!(why);
     }
     Ok(out)
 }
