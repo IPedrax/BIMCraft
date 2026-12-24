@@ -119,7 +119,8 @@ fn sources(ui: &mut Ui, d: &AssetManager, files: &[PathBuf], asked: &mut Asked) 
         Source::File(p) => label(p),
     };
     let is_file = matches!(d.source, Source::File(_));
-    let width = if is_file { CATEGORIES - 74.0 } else { CATEGORIES };
+    let named = ui.label(RichText::new(t("Show")).color(pal().muted)).rect.width() + ui.spacing().item_spacing.x;
+    let width = CATEGORIES - named - if is_file { 74.0 } else { 0.0 };
     let r = ComboBox::from_id_salt("asset-source").selected_text(shown).width(width).truncate().show_ui(ui, |ui| {
         if ui.selectable_label(d.source == Source::Project, t("This Project")).clicked() {
             asked.source = Some(Source::Project);

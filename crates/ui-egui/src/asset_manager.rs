@@ -695,7 +695,7 @@ impl BimApp {
                 ui.horizontal(|ui| {
                     if d.of_this_project() {
                         project_foot(ui, &d, &mut asked);
-                    } else {
+                    } else if !d.chosen.is_empty() {
                         ui.label(RichText::new(tf("{} chosen", &[&d.chosen.len().to_string()])).color(pal().muted));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

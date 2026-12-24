@@ -81,6 +81,7 @@ fn what_an_emptied_project_lacks_comes_back_in_one_step() {
     open(&mut h);
     category(&mut h, "Ceilings");
     settle(&mut h);
+    assert!(h.query_by_label("0 chosen").is_none(), "nothing is said of a choice until there is one");
     for name in &had {
         press(&mut h, name);
     }
