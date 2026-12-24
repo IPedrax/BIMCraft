@@ -16,15 +16,13 @@ fn a_wall_that_area_lines_follow_is_checked_with_what_it_changed_not_the_whole_m
     let made = run(&mut s, "wall", json!({"points": [[0, 0], [0, 8000], [10_000, 8000], [10_000, 0]], "closed": true}));
     let walls: Vec<Id> = made["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
     // Enough elements that a model copied once more shares too few of its chunks to say what changed.
-    let points: Vec<Value> = (0..1500).map(|k| json!([[20_000 + 100 * k, 0], [20_000 + 100 * k, 500]])).collect();
-    for p in points {
+    let level = s.model.guid(s.model.levels()[0].0);
+    for k in 0..1500 {
+        let x = 20_000.0 + 100.0 * f64::from(k);
         s.model_mut().insert(Element::AreaLine(crate::areas::AreaLine {
-            level: s.model.guid(s.model.levels()[0].0),
+            level,
             set: "Rentable".into(),
-            curve: crate::curves::Curve::line(
-                crate::geom::P2(p[0][0].as_f64().unwrap(), 0.0),
-                crate::geom::P2(p[1][0].as_f64().unwrap(), 500.0),
-            ),
+            curve: crate::curves::Curve::line(crate::geom::P2(x, 0.0), crate::geom::P2(x, 500.0)),
             picked: None,
         }));
     }
