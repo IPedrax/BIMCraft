@@ -50,7 +50,7 @@ impl BimApp {
     pub(crate) fn select_title_block_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.select_title_block.take() else { return };
         let all = choices(&self.session.model);
-        let (mut ok, mut cancel, mut load) = (false, false, false);
+        let (mut ok, mut cancel, mut load, mut library) = (false, false, false, false);
         let title = if d.sheet.is_some() { t("Title Block") } else { t("New Sheet") };
         let r = Modal::new(UiId::unique("select-title-block"), title).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -76,6 +76,10 @@ impl BimApp {
                 if ui.button(t("Load…")).on_hover_text(tip).clicked() {
                     load = true;
                 }
+                let tip = t("Asset Manager: BIMCraft's title blocks, and those of your library files");
+                if ui.button(t("Asset Manager…")).on_hover_text(tip).clicked() {
+                    library = true;
+                }
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -90,6 +94,10 @@ impl BimApp {
         if load {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
             self.ask_file(ctx, dialog, false, |app, path| app.load_family_file(&path));
+        }
+        if library {
+            self.open_library(ctx, Some("title_block"), crate::asset_manager::Back::TitleBlock(d));
+            return;
         }
         if !ok {
             self.select_title_block = Some(d);

@@ -199,6 +199,7 @@ icon_names! {
     Paint,
     Unpaint,
     Favorite,
+    StarterLibrary,
     FamilyEditor,
     TempHide,
     Reveal,
@@ -1939,6 +1940,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 (3.0, 9.6),
                 (9.2, 8.7),
             ]);
+        }
+        Icon::StarterLibrary => {
+            // Two shelves: books on the upper one, the last leaning, and boxes on the lower.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(6.5, 12.0), (6.5, 6.0), (9.5, 6.0), (9.5, 12.0)]);
+            g.line(&[(9.5, 7.5), (12.0, 7.5), (12.0, 12.0)]);
+            g.line(&[(14.0, 6.5), (17.5, 12.0)]);
+            g.line(&[(6.5, 21.0), (6.5, 16.0), (12.0, 16.0), (12.0, 21.0)]);
+            g.line(&[(12.0, 18.0), (17.5, 18.0), (17.5, 21.0)]);
         }
         Icon::PointElement => {
             // A reference point: a dot on a work plane seen at an angle, its normal standing up.
