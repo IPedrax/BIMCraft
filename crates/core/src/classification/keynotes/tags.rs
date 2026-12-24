@@ -198,6 +198,9 @@ pub(crate) fn with_text() -> TagType {
     TagType { parts, shape: TagShape::None, align: Align::Left, width: Some(WIDTH), ..TagType::new(KIND) }
 }
 
+/// An element, the values it holds now and its note.
+type Change = (Id, Vec<(String, Value)>, Option<Note>);
+
 /// What follows in the rest of the project when the rows of table `name` change: what holds a number `was` renames holds the new one, and
 /// the words beside each number are the row's. A number the table has no more keeps its words.
 pub(in crate::classification) fn follow(m: &mut Model, name: &str, was: &BTreeMap<String, String>) {
@@ -254,7 +257,7 @@ pub(in crate::classification) fn follow(m: &mut Model, name: &str, was: &BTreeMa
         let new = Note { key, title: words.unwrap_or_else(|| n.title.clone()), at: n.at };
         (new != *n).then_some(new)
     };
-    let changed: Vec<(Id, Vec<(String, Value)>, Option<Note>)> = m
+    let changed: Vec<Change> = m
         .elements
         .iter()
         .map(|(id, e)| {
