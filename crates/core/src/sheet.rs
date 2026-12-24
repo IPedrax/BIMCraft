@@ -1027,7 +1027,8 @@ struct Table {
     total_alignments: Vec<schedule::Alignment>,
     total_orientations: Vec<schedule::HeadingOrientation>,
     total_verticals: Vec<schedule::VerticalAlignment>,
-    totals: bool,
+    /// Which rows are totals: its groups' and, last, its grand total.
+    totals: Vec<bool>,
     /// The project text type it is lettered in; none keeps the built-in single-stroke lettering.
     #[cfg_attr(not(test), allow(dead_code))]
     lettering: Option<crate::text::TextType>,
@@ -1093,7 +1094,7 @@ impl ColumnBorders {
 }
 
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
-    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None };
+    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, footers: Vec::new() };
     let kept = schedule::table_kept(m, view, sc).ok();
     let t = kept.as_deref().unwrap_or(&empty);
     let base = sc.text_type.as_ref().and_then(|n| m.text_types.get(n).cloned());
@@ -1155,23 +1156,28 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
         let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), show_raw(c, c.format.as_ref(), v));
         schedule::in_case(&text, c.cell_case)
     };
-    let mut rows: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().zip(&t.columns).map(|(v, c)| said(c, v)).collect()).collect();
-    if let Some(totals) = &t.totals {
-        let mut row: Vec<String> = totals
-            .iter()
-            .zip(&t.columns)
-            .map(|(v, c)| {
-                let raw = show_raw(c, c.total_format.as_ref().or(c.format.as_ref()), v);
-                let text = schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), raw);
-                schedule::in_case(&text, c.total_case)
-            })
-            .collect();
+    let said_total = |c: &schedule::Column, v: &serde_json::Value| {
+        let raw = show_raw(c, c.total_format.as_ref().or(c.format.as_ref()), v);
+        // A label isn't a sum: it takes no prefix.
+        let text = if v.is_string() { raw } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), raw) };
+        schedule::in_case(&text, c.total_case)
+    };
+    let mut totals: Vec<bool> = (0..t.rows.len()).map(|j| t.footers.binary_search(&j).is_ok()).collect();
+    let mut rows: Vec<Vec<String>> = t
+        .rows
+        .iter()
+        .zip(&totals)
+        .map(|(r, total)| r.iter().zip(&t.columns).map(|(v, c)| if *total { said_total(c, v) } else { said(c, v) }).collect())
+        .collect();
+    if let Some(sums) = &t.totals {
+        let mut row: Vec<String> = sums.iter().zip(&t.columns).map(|(v, c)| said_total(c, v)).collect();
         if let Some(first) = row.first_mut().filter(|f| f.is_empty()) {
             let label = sc.total_label.clone().unwrap_or_else(|| m.language.word(schedule::summary_word(sc)).to_string());
             let total_case = t.columns.first().map_or_else(|| app.zone_case(schedule::Zone::Total), |c| c.total_case);
             *first = schedule::in_case(&label, total_case);
         }
         rows.push(row);
+        totals.push(true);
     }
     let looks: Vec<Vec<schedule::CellLook>> = t
         .rows
@@ -1201,8 +1207,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     let pad_y = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD / 2.0);
     let wrap = app.wrap.unwrap_or(false);
     let vertical_align = app.vertical_alignment.unwrap_or_default();
-    let totals = t.totals.is_some();
-    let body_rows = rows.len().saturating_sub(usize::from(totals));
+    let total_row = |j: usize| totals.get(j).copied().unwrap_or(false);
     // A column's own width on paper, else fitted to its heading (horizontal) and its widest cell; a turned heading fits its
     // column's lettering height alone.
     let widths: Vec<f32> = (0..t.columns.len())
@@ -1214,13 +1219,10 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
             let vertical = orientations.get(i) == Some(&schedule::HeadingOrientation::Vertical);
             let heading = if vertical { 0.0 } else { headings.get(i).map_or(0.0, |h| heading_face.measure(h)) };
             let mut widest = heading;
-            for row in &rows[..body_rows] {
+            for (j, row) in rows.iter().enumerate() {
                 if let Some(text) = row.get(i) {
-                    widest = widest.max(cell_face.measure(text));
+                    widest = widest.max(if total_row(j) { total_face.measure(text) } else { cell_face.measure(text) });
                 }
-            }
-            if totals && let Some(text) = rows.last().and_then(|r| r.get(i)) {
-                widest = widest.max(total_face.measure(text));
             }
             let narrowest = if vertical { 2.0 * pad_x + cell_face.text_height() } else { 0.0 };
             widest.max(narrowest) + 2.0 * pad_x
@@ -1240,7 +1242,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
             }
             for (j, row) in rows.iter_mut().enumerate() {
                 if let Some(text) = row.get_mut(i) {
-                    let face = if totals && j == body_rows { &total_faces[i] } else { &cell_faces[i] };
+                    let face = if total_row(j) { &total_faces[i] } else { &cell_faces[i] };
                     *text = wrap_text(face, text, inner);
                 }
             }
@@ -1284,7 +1286,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     };
     let mut row_heights = Vec::with_capacity(rows.len());
     for (j, cells) in rows.iter().enumerate() {
-        let is_total = totals && j == body_rows;
+        let is_total = total_row(j);
         let content = cells
             .iter()
             .enumerate()
@@ -1536,7 +1538,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, (x, y): (f
     for (j, row) in t.rows.iter().enumerate() {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
-        let is_total = t.totals && j + 1 == t.rows.len();
+        let is_total = t.totals.get(j).copied().unwrap_or(false);
         let stripe_here = !is_total && j % 2 == 1 && t.stripe.is_some();
         let mut left = x;
         for i in 0..row.len() {
@@ -1631,11 +1633,10 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, (x, y): (f
         draw_hspans(d, &t.rules.header, Pen::MEDIUM, true, head_bottom, &boundary_over);
     }
     // Rows and their totals: each cell's text in its column's face with any conditional look.
-    let last = t.rows.len();
     for (j, cells) in t.rows.iter().enumerate() {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
-        let is_total = t.totals && j + 1 == last;
+        let is_total = t.totals.get(j).copied().unwrap_or(false);
         if j > 0 {
             let (rule, pen) = if is_total { (&t.rules.totals, Pen::MEDIUM) } else { (&t.rules.rows, Pen::FINE) };
             draw_hspans(d, rule, pen, true, row_top, &cell_over);
@@ -2208,7 +2209,7 @@ mod tests {
         let t = table_of(&s.model, Some(id), &sc);
         assert_eq!(t.headings, ["Name", "Area", "Big"]);
         assert_eq!(t.rows, [vec!["Living", "48.00 m²", "Yes"], vec!["Total", "48.00 m²", ""]]);
-        assert!(t.totals);
+        assert_eq!(t.totals.last(), Some(&true));
         // A row more than its rows and headings: its totals.
         let vp = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Viewport(_)).then_some(*id)).unwrap();
         let (frame, _) = frame(&s.model, vp).unwrap();

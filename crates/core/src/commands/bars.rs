@@ -159,6 +159,7 @@ pub(super) fn steel_list(s: &mut Session, p: &Value) -> R {
                 json!(r2(total_length)),
                 json!(r3(weight)),
             ]),
+            footers: Vec::new(),
         };
         write_table(c, &path, &table, "Steel List")?;
         if let Some(reply) = reply.as_object_mut() {
@@ -272,6 +273,7 @@ pub(super) fn cut_plan(s: &mut Session, p: &Value) -> R {
                     .collect(),
                 ids: table_rows.iter().map(|(.., held, _)| held.iter().flat_map(|(.., ids)| ids.iter().copied()).collect()).collect(),
                 totals: None,
+                footers: Vec::new(),
             };
         write_table(c, &path, &table, "Cut Plan")?;
         if let Some(reply) = reply.as_object_mut() {

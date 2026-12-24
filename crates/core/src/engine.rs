@@ -1029,6 +1029,8 @@ impl Session {
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
+                    // Area lines go where the walls they were taken from went.
+                    v = crate::commands::follow_area_lines(self, &before, v);
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
@@ -1100,6 +1102,8 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    // An area whose wall this moved keeps the number it had: said, never left to be found.
+                    .map(|v| if cmd.undoable { crate::areas::warn_of_left(v, &self.model, &before) } else { v })
             });
         match result {
             Err(e) => {

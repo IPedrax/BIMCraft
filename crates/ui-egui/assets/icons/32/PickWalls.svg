@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>PickWalls</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.8" y="9.6" width="18.4" height="5" fill="#dededc"/>
+<path d="M2.8 6.2h18.4" fill="none" stroke="#353535" stroke-width="2.6"/>
+<path d="M2.8 6.2h18.4" fill="none" stroke="#9fb6d0" stroke-width="1.2"/>
+<path d="M12.6 11.8l7.6 5.6-3.5.5-1.9 3Z" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

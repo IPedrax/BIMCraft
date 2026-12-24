@@ -316,7 +316,7 @@ impl Face {
 
     /// Which way, left of the location line, the line `off` mm away from this face lies: outward from the wall for a
     /// finish or a core face, and to the left for the centre line.
-    fn away(self, off: f64) -> f64 {
+    pub(crate) fn away(self, off: f64) -> f64 {
         match self {
             Face::InteriorFinish | Face::InteriorCore => -off,
             Face::Centre | Face::ExteriorFinish | Face::ExteriorCore => off,

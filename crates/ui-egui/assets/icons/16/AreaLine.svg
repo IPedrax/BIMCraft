@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>AreaLine</title>
+<g transform="translate(-0.93 -0.93) scale(0.7444)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 20V5h15" fill="none"/>
+<path d="M20 10v10H10" fill="none" stroke-dasharray="2.6 3.2" stroke-width="1.6"/>
+</g>
+</g>
+</svg>
