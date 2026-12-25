@@ -1,5 +1,5 @@
-//! Select Profile in the family document: a Sweep's (or a Void Sweep's) profile taken from a profile family in place of one
-//! drawn (`sweep.family`, `family::profile::ProfileUse`). The drop-down beside Edit Profile lists <By Sketch>, the profiles the
+//! Select Profile in the family document: a Sweep's (or a Void Sweep's) profile, and each of a Swept Blend's two, taken from a
+//! profile family in place of one drawn (`sweep.family`, `sweep.end_family`, `family::profile::ProfileUse`). The drop-down beside Edit Profile lists <By Sketch>, the profiles the
 //! family nests and the project's; one of the project's goes into the family at Finish, so Cancel leaves nothing behind. Load
 //! Profile reads one from a file; Edit Profile, with one picked, opens its document over the family's. Its outline is drawn on
 //! the profile's plane as soon as it is picked. Properties' Profile group places and sizes it, while the sweep is made and
@@ -9,8 +9,9 @@ use super::nested::{MAKING, Rows, SWEEP, parameter_rows, settable, width};
 use super::*;
 use crate::adaptive_editor::NestedSlot;
 use crate::icons::Icon;
+use bimcraft_core::family::forms::{FormKind, Swept};
 use bimcraft_core::family::profile::ProfileUse;
-use bimcraft_core::family::{Frame, Val, nested};
+use bimcraft_core::family::{Val, nested};
 use bimcraft_core::geom::P2;
 
 /// The profile family a sweep being made takes its profile from.
@@ -29,12 +30,14 @@ pub(crate) struct Outline {
     loops: Result<Placed, String>,
 }
 
-/// A type of a profile on its way into the family, and the finished sweep it is for; none, the one being made.
+/// A type of a profile on its way into the family, the finished sweep it is for (none, the one being made) and which of its
+/// ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Wanted {
     pub(crate) family: String,
     pub(crate) type_name: String,
     pub(crate) form: Option<usize>,
+    pub(crate) end: usize,
 }
 
 /// A profile's loops on its plane, and where its origin falls.
@@ -93,6 +96,11 @@ fn same(a: &Family, b: &Family) -> bool {
 /// every frame.
 pub(crate) type Compared = std::cell::RefCell<BTreeMap<String, (Family, Family, bool)>>;
 
+/// Finished sweep `w`'s use of a profile family at `end`: a swept blend's second at 1.
+pub(super) fn used_at(w: &mut Swept, end: usize) -> &mut Option<ProfileUse> {
+    if end == 0 { &mut w.family } else { &mut w.end_family }
+}
+
 /// `f`'s types, if it is a profile that has been drawn.
 fn types<'a>(name: &'a str, f: &'a Family) -> impl Iterator<Item = (String, String)> + 'a {
     let drawn = f.is_profile() && !f.profile.is_empty();
@@ -150,56 +158,70 @@ impl FamilyEditor {
         }
     }
 
-    /// `choice` made the profile of the sweep being made; the lines drawn for it wait, and come back with <By Sketch>. One that
+    /// `choice` made the profile at `end` of the sweep being made; the lines drawn for it wait, and come back with <By Sketch>. One that
     /// can't be swept is refused, saying why, and what was picked stays.
-    pub(super) fn pick_profile(&mut self, project: &BTreeMap<String, Family>, choice: Choice) -> Result<(), String> {
+    pub(super) fn pick_profile(&mut self, project: &BTreeMap<String, Family>, end: usize, choice: Choice) -> Result<(), String> {
         let found = match &choice {
             Choice::Sketch | Choice::Replace(..) => None,
             Choice::Family(family, _) => self.profile_definition(project, family),
         };
         if let Choice::Replace(family, type_name) = choice {
-            self.replace_profile(family, type_name, None);
+            self.replace_profile(Wanted { family, type_name, form: None, end });
             return Ok(());
         }
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
-        let was = s.profile.clone();
+        let blends = s.kind == FormKind::SweptBlend;
+        let Some(slot) = s.profiles.get_mut(end) else { return Ok(()) };
+        let was = slot.clone();
         match (choice, found) {
-            (Choice::Sketch, _) => s.profile = None,
+            (Choice::Sketch, _) => *slot = None,
             (Choice::Family(family, type_name), Some((f, new))) => {
-                let mut used = s.profile.take().map(|p| p.used).unwrap_or_default();
+                let mut used = slot.take().map(|p| p.used).unwrap_or_default();
                 change(&mut used, family, type_name, &f);
-                s.profile = Some(Picked { used, from_project: new.then(|| Arc::new(f)) });
+                *slot = Some(Picked { used, from_project: new.then(|| Arc::new(f)) });
             }
             (Choice::Family(..) | Choice::Replace(..), _) => {}
         }
         self.work_out_picked();
-        if let Some(why) = self.picked_problem() {
+        let loops = self.sketch.as_ref().and_then(|s| s.outlines[end].as_ref()?.loops.as_ref().ok()).map_or(0, |l| l.0.len());
+        let why = self.picked_problem(end).or_else(|| {
+            (blends && loops > 1)
+                .then(|| t("A swept blend runs between two single outlines: this profile has holes or several.").to_string())
+        });
+        if let Some(why) = why {
             if let Some(s) = self.sketch.as_mut() {
-                s.profile = was;
+                s.profiles[end] = was;
             }
             return Err(why);
         }
         Ok(())
     }
 
-    /// The project's profile `family` asked for in place of the family's own of that name, then type `type_name` of it picked:
-    /// for finished sweep `form`, or the one being made.
-    fn replace_profile(&mut self, family: String, type_name: String, form: Option<usize>) {
-        self.profile_wanted = Some(Wanted { family, type_name, form });
+    /// The project's profile asked for in place of the family's own of that name, then its type picked, for the sweep `wanted`
+    /// says.
+    fn replace_profile(&mut self, wanted: Wanted) {
+        self.profile_wanted = Some(wanted);
         self.ask.replace_profile = true;
     }
 
-    /// The picked profile's loops worked out for the type previewed, unless they are already.
+    /// The picked profiles' loops worked out for the type previewed, unless they are already.
     fn work_out_picked(&mut self) {
-        let Some(s) = self.sketch.as_ref() else { return };
-        let Some(of) = s.profile.clone() else {
-            if let Some(s) = self.sketch.as_mut() {
-                s.outline = None;
-            }
+        if self.sketch.as_ref().is_none_or(|s| s.profiles.iter().all(Option::is_none) && s.outlines.iter().all(Option::is_none)) {
+            return;
+        }
+        let values = self.values();
+        for end in [0, 1] {
+            self.work_out_end(end, &values);
+        }
+    }
+
+    fn work_out_end(&mut self, end: usize, values: &BTreeMap<String, Val>) {
+        let Some(s) = self.sketch.as_mut() else { return };
+        let Some(of) = s.profiles[end].clone() else {
+            s.outlines[end] = None;
             return;
         };
-        let values = self.values();
-        if s.outline.as_ref().is_some_and(|o| o.of == of && o.values == values) {
+        if s.outlines[end].as_ref().is_some_and(|o| o.of == of && o.values == *values) {
             return;
         }
         let loops = self.family().and_then(|mut f| {
@@ -211,22 +233,22 @@ impl FamilyEditor {
                 r.extend(r.first().copied());
                 r
             };
-            let regions = f.used_profile(&of.used, &values)?;
-            let at = |e: &Expr| crate::adaptive_editor::worth(e, &values).unwrap_or_default();
+            let regions = f.used_profile(&of.used, values)?;
+            let at = |e: &Expr| crate::adaptive_editor::worth(e, values).unwrap_or_default();
             let origin = P2(at(&of.used.offset[0]), at(&of.used.offset[1]));
             Ok((regions.into_iter().flat_map(|r| std::iter::once(r.outer).chain(r.holes)).map(round).collect(), origin))
         });
         if let Some(s) = self.sketch.as_mut() {
-            s.outline = Some(Outline { of, values, loops });
+            s.outlines[end] = Some(Outline { of, values: values.clone(), loops });
         }
     }
 
-    /// `choice` made the profile of finished sweep `i`, which takes one from a family already; the project's is copied in.
-    fn change_profile(&mut self, project: &BTreeMap<String, Family>, i: usize, choice: Choice) -> Result<(), String> {
+    /// `choice` made the profile at `end` of finished sweep `i`, which takes one from a family already; the project's is copied in.
+    fn change_profile(&mut self, project: &BTreeMap<String, Family>, i: usize, end: usize, choice: Choice) -> Result<(), String> {
         let (family, type_name) = match choice {
             Choice::Family(family, type_name) => (family, type_name),
             Choice::Replace(family, type_name) => {
-                self.replace_profile(family, type_name, Some(i));
+                self.replace_profile(Wanted { family, type_name, form: Some(i), end });
                 return Ok(());
             }
             Choice::Sketch => return Ok(()),
@@ -236,7 +258,7 @@ impl FamilyEditor {
         if new {
             self.nest(&family, f.clone(), None, &BTreeMap::new())?;
         }
-        if let Some(u) = self.forms.get_mut(i).and_then(|ft| ft.original.sweep.as_mut()).and_then(|s| s.family.as_mut()) {
+        if let Some(u) = self.forms.get_mut(i).and_then(|ft| ft.original.sweep.as_mut()).and_then(|s| used_at(s, end).as_mut()) {
             change(u, family, type_name, &f);
         }
         // Built as the type previewed: refused where the profile can't follow the path, the sweep as it was.
@@ -252,9 +274,13 @@ impl FamilyEditor {
         built
     }
 
-    /// The profile picked for the sweep being made, if it is the project's, copied into the family.
+    /// The profiles picked for the sweep being made, those that are the project's, copied into the family.
     pub(super) fn take_picked(&mut self) -> Result<(), String> {
-        let Some(p) = self.sketch.as_ref().and_then(|s| s.profile.as_ref()) else { return Ok(()) };
+        [0, 1].into_iter().try_for_each(|end| self.take_end(end))
+    }
+
+    fn take_end(&mut self, end: usize) -> Result<(), String> {
+        let Some(p) = self.sketch.as_ref().and_then(|s| s.profiles[end].as_ref()) else { return Ok(()) };
         let Some(f) = p.from_project.clone() else { return Ok(()) };
         let name = p.used.family.clone();
         if nested::find(&self.nested, &name).is_none() {
@@ -263,28 +289,28 @@ impl FamilyEditor {
                 s.taken.push(name);
             }
         }
-        if let Some(p) = self.sketch.as_mut().and_then(|s| s.profile.as_mut()) {
+        if let Some(p) = self.sketch.as_mut().and_then(|s| s.profiles[end].as_mut()) {
             p.from_project = None;
         }
         Ok(())
     }
 
-    /// Edit Profile with one picked: its document asked for over this one, whose sweep waits as it is.
-    pub(super) fn edit_picked(&mut self) -> Result<(), String> {
+    /// Edit Profile with one picked at `end`: its document asked for over this one, whose sweep waits as it is.
+    pub(super) fn edit_picked(&mut self, end: usize) -> Result<(), String> {
         self.take_picked()?;
-        self.open_nested = self.sketch.as_ref().and_then(|s| s.profile.as_ref()).map(|p| p.used.family.clone());
+        self.open_nested = self.sketch.as_ref().and_then(|s| s.profiles[end].as_ref()).map(|p| p.used.family.clone());
         Ok(())
     }
 
     /// Every sweep's use of nested profile `name`, the one being made's too.
     fn uses<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a ProfileUse> {
-        let made = self.sketch.as_ref().and_then(|s| s.profile.as_ref()).map(|p| &p.used);
+        let made = self.sketch.iter().flat_map(|s| s.profiles.iter().flatten()).map(|p| &p.used);
         let edited = self.sketch.as_ref().and_then(|s| s.index);
         let finished = self.forms.iter().enumerate().filter(move |(i, _)| Some(*i) != edited);
-        finished.filter_map(|(_, f)| f.original.sweep.as_ref()?.family.as_ref()).chain(made).filter(move |u| u.family == name)
+        finished.filter_map(|(_, f)| f.original.sweep.as_ref()).flat_map(|w| w.families()).chain(made).filter(move |u| u.family == name)
     }
 
-    /// How many sweeps, finished or being made, take their profile from nested family `name`.
+    /// How many profiles of its sweeps, finished or being made, are nested family `name`'s.
     pub(super) fn sweeps_of(&self, name: &str) -> usize {
         self.uses(name).count()
     }
@@ -303,14 +329,14 @@ impl FamilyEditor {
     pub(super) fn profiles_reloaded(&mut self) {
         let FamilyEditor { nested, forms, sketch, .. } = self;
         let edited = sketch.as_ref().and_then(|s| s.index);
-        let made = sketch.as_mut().and_then(|s| {
-            s.outline = None;
-            s.profile.as_mut()
+        let made = sketch.iter_mut().flat_map(|s| {
+            s.outlines = Default::default();
+            s.profiles.iter_mut().flatten()
         });
         let finished = forms.iter_mut().enumerate().filter(|(i, _)| Some(*i) != edited);
-        let finished = finished.filter_map(|(_, ft)| ft.original.sweep.as_mut()?.family.as_mut());
+        let finished = finished.filter_map(|(_, ft)| ft.original.sweep.as_mut()).flat_map(|w| w.families_mut());
         let mut lost: BTreeMap<String, (std::collections::BTreeSet<String>, usize)> = BTreeMap::new();
-        for u in made.map(|p| &mut p.used).into_iter().chain(finished) {
+        for u in made.map(|p| &mut p.used).chain(finished) {
             let Some(n) = nested::find(nested, &u.family) else { continue };
             let before: Vec<String> = u.params.keys().cloned().collect();
             keep_known(u, &n.family);
@@ -330,18 +356,17 @@ impl FamilyEditor {
         }
     }
 
-    /// The outline of the profile picked for the sweep being made, sized for the type previewed, and the plane it is on; none
-    /// with none picked, or while the path doesn't chain or the profile can't be made ([`FamilyEditor::picked_problem`]).
-    pub(crate) fn picked_outline(&mut self) -> Option<(Frame, Placed)> {
+    /// The outlines of the profiles picked for the sweep being made, by end, sized for the type previewed, each on its plane
+    /// ([`FamilyEditor::profile_planes`]); none where none is picked or it can't be made ([`FamilyEditor::picked_problem`]).
+    pub(crate) fn picked_outlines(&mut self) -> [Option<Placed>; 2] {
         self.work_out_picked();
-        self.sketch.as_ref()?.profile.as_ref()?;
-        let frame = self.profile_planes().into_iter().next()?;
-        Some((frame, self.sketch.as_ref()?.outline.as_ref()?.loops.clone().ok()?))
+        let made = |end: usize| self.sketch.as_ref()?.outlines[end].as_ref()?.loops.clone().ok();
+        [made(0), made(1)]
     }
 
-    /// Why the picked profile can't be made with what is set of it, as last worked out.
-    fn picked_problem(&self) -> Option<String> {
-        self.sketch.as_ref()?.outline.as_ref()?.loops.as_ref().err().cloned()
+    /// Why the profile picked at `end` can't be made with what is set of it, as last worked out.
+    fn picked_problem(&self, end: usize) -> Option<String> {
+        self.sketch.as_ref()?.outlines[end].as_ref()?.loops.as_ref().err().cloned()
     }
 }
 
@@ -349,7 +374,7 @@ impl FamilyEditor {
 /// where no label beside it does.
 pub(super) fn list(ui: &mut Ui, (salt, width): (&str, f32), now: Option<&ProfileUse>, choices: &Choices, name: Name) -> Option<Choice> {
     let mut picked = None;
-    let sketch = matches!(name, Name::Own(_));
+    let sketch = matches!(name, Name::Own(..));
     let shown = now.map_or_else(|| t("<By Sketch>").to_string(), |u| label(&u.family, &u.type_name));
     let many = choices.nested.len() + choices.project.len() > UNFILTERED;
     // Open while a filter is typed: a pick closes it.
@@ -405,10 +430,10 @@ pub(super) fn list(ui: &mut Ui, (salt, width): (&str, f32), now: Option<&Profile
             // Cut to the palette's width, its name in full.
             c.response.labelled_by(id).on_hover_text(&shown);
         }
-        Name::Own(tip) => {
+        Name::Own(own, tip) => {
             let enabled = ui.is_enabled();
             c.response.widget_info(|| {
-                let mut info = WidgetInfo::labeled(egui::Role::ComboBox, enabled, t("Select Profile"));
+                let mut info = WidgetInfo::labeled(egui::Role::ComboBox, enabled, own);
                 info.current_text_value = Some(shown.clone());
                 info
             });
@@ -419,17 +444,27 @@ pub(super) fn list(ui: &mut Ui, (salt, width): (&str, f32), now: Option<&Profile
     picked
 }
 
-/// What names the list to a screen reader: the label beside it, or itself, with this tip.
+/// What names the list to a screen reader: the label beside it, or itself, by this name with this tip.
 pub(super) enum Name<'a> {
     Label(egui::Id),
-    Own(&'a str),
+    Own(&'a str, &'a str),
+}
+
+/// What Properties calls the group of the profile at `end` of a sweep of `kind`.
+fn title(kind: FormKind, end: usize) -> &'static str {
+    match (kind, end) {
+        (FormKind::SweptBlend, 0) => msg!("Profile 1"),
+        (FormKind::SweptBlend, _) => msg!("Profile 2"),
+        _ => msg!("Profile"),
+    }
 }
 
 /// The Profile group's rows: the list, where its origin goes on the plane, then the profile's own sizes. `id` is what "="
 /// names the sweep by. What the list picked.
 fn rows(ui: &mut Ui, rows: &mut Rows, id: &str, u: &mut ProfileUse, definition: Option<&Family>, choices: &Choices) -> Option<Choice> {
     let l = ui.label(t("Profile"));
-    let picked = list(ui, ("properties-sweep-profile", width(ui) + 26.0), Some(u), choices, Name::Label(l.id));
+    let salt = format!("properties-sweep-profile {id}");
+    let picked = list(ui, (&salt, width(ui) + 26.0), Some(u), choices, Name::Label(l.id));
     ui.end_row();
     let [x, y] = &mut u.offset;
     rows.number(ui, t("Horizontal Offset"), x, Holds::Length, id.to_string(), NestedSlot::X);
@@ -447,69 +482,92 @@ fn rows(ui: &mut Ui, rows: &mut Rows, id: &str, u: &mut ProfileUse, definition: 
 }
 
 impl BimApp {
-    /// The Sweep panel's Select Profile and Load Profile, under Edit Profile. A swept blend's two profiles are drawn alone.
-    pub(super) fn select_profile(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, sweep: bool) {
+    /// The Sweep panel's Select Profile and Load Profile for the profile at `end`, under Edit Profile, or under Profile 1 and
+    /// Profile 2 of a swept blend (`blend`).
+    pub(super) fn select_profile(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, end: usize, blend: bool) {
         let model = Arc::clone(&self.session.model);
-        let choices = if sweep { ed.profile_choices(&model.families) } else { Choices::default() };
-        let now = ed.sketch.as_ref().and_then(|s| s.profile.as_ref()).map(|p| p.used.clone());
-        let tip = if sweep {
-            t("Select Profile: sweep a profile family, from this family or the project, or the profile drawn with Edit Profile")
-        } else {
-            t("A swept blend's two profiles are drawn, with Profile 1 and Profile 2")
+        let choices = ed.profile_choices(&model.families);
+        let now = ed.sketch.as_ref().and_then(|s| s.profiles[end].as_ref()).map(|p| p.used.clone());
+        let (name, tip) = match (blend, end) {
+            (false, _) => (
+                t("Select Profile"),
+                t("Select Profile: sweep a profile family, from this family or the project, or the profile drawn with Edit Profile"),
+            ),
+            (true, 0) => (
+                t("Select Profile 1"),
+                t("Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Profile 1"),
+            ),
+            (true, _) => (
+                t("Select Profile 2"),
+                t("Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Profile 2"),
+            ),
         };
         let mut picked = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            picked = ui.add_enabled_ui(sweep, |ui| list(ui, ("sweep-profile", 150.0), now.as_ref(), &choices, Name::Own(tip))).inner;
+            let salt = if end == 0 { "sweep-profile" } else { "sweep-profile-end" };
+            picked = list(ui, (salt, 150.0), now.as_ref(), &choices, Name::Own(name, tip));
             let tip = msg!("Flip: the profile turned over, to stand out the other side of the path");
             let flipped = now.as_ref().is_some_and(|u| u.flip);
             if ui.add_enabled_ui(now.is_some(), |ui| crate::small_button(ui, Icon::Flip, "Flip", flipped, tip)).inner.clicked()
-                && let Some(p) = ed.sketch.as_mut().and_then(|s| s.profile.as_mut())
+                && let Some(p) = ed.sketch.as_mut().and_then(|s| s.profiles[end].as_mut())
             {
                 p.used.flip = !p.used.flip;
             }
         });
         if let Some(c) = picked {
-            self.say_pick(ed.pick_profile(&model.families, c));
+            self.say_pick(ed.pick_profile(&model.families, end, c));
         }
-        if sweep {
-            let tip = msg!("Load Profile: a profile family's file, loaded into this family and swept");
-            if crate::stacked_button(ui, Icon::LoadFamily, msg!("Load Profile"), false, tip).clicked() {
-                ed.ask.load_profile = true;
+        let tip = msg!("Load Profile: a profile family's file, loaded into this family and swept");
+        if crate::stacked_button(ui, Icon::LoadFamily, msg!("Load Profile"), false, tip).clicked() {
+            ed.ask.load_profile = true;
+            if let Some(s) = ed.sketch.as_mut() {
+                s.loading = end;
             }
         }
     }
 
-    /// Properties' Profile group of the sweep being made, while a profile is picked for it.
+    /// Properties' Profile groups of the sweep being made, one for each profile picked for it.
     pub(super) fn picked_properties(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
-        let Some(mut p) = ed.sketch.as_mut().filter(|s| s.parent()).and_then(|s| s.profile.take()) else { return };
+        [0, 1].into_iter().for_each(|end| self.picked_end_properties(ui, ed, end));
+    }
+
+    fn picked_end_properties(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, end: usize) {
+        let Some(s) = ed.sketch.as_mut().filter(|s| s.parent()) else { return };
+        let title = title(s.kind, end);
+        let Some(mut p) = s.profiles[end].take() else { return };
         let model = Arc::clone(&self.session.model);
         let definition = p.from_project.clone().or_else(|| nested::find(&ed.nested, &p.used.family).map(|n| Arc::new(n.family.clone())));
-        let picked = self.profile_group(ui, ed, MAKING, &mut p.used, definition.as_deref());
+        let picked = self.profile_group(ui, ed, (title, MAKING[end]), &mut p.used, definition.as_deref());
         if let Some(s) = ed.sketch.as_mut() {
-            s.profile = Some(p);
+            s.profiles[end] = Some(p);
         }
         if let Some(c) = picked {
-            self.say_pick(ed.pick_profile(&model.families, c));
+            self.say_pick(ed.pick_profile(&model.families, end, c));
         }
-        if let Some(why) = ed.picked_problem() {
+        if let Some(why) = ed.picked_problem(end) {
             ui.add(egui::Label::new(RichText::new(why).color(pal().error)).wrap());
         }
     }
 
-    /// Properties' Profile group of finished sweep `i`, where it takes its profile from a family.
+    /// Properties' Profile groups of finished sweep `i`, one for each profile it takes from a family.
     pub(super) fn family_sweep_properties(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize) {
-        let used = |ed: &mut FamilyEditor| -> Option<ProfileUse> { ed.forms.get(i)?.original.sweep.as_ref()?.family.clone() };
-        let Some(mut u) = used(ed) else { return };
+        [0, 1].into_iter().for_each(|end| self.finished_end_properties(ui, ed, i, end));
+    }
+
+    fn finished_end_properties(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize, end: usize) {
+        let Some(f) = ed.forms.get_mut(i).map(|f| &mut f.original) else { return };
+        let title = title(f.kind(), end);
+        let Some(mut u) = f.sweep.as_mut().and_then(|w| used_at(w, end).clone()) else { return };
         let definition = nested::find(&ed.nested, &u.family).map(|n| n.family.clone());
-        let id = format!("{}{i}", SWEEP);
-        let picked = self.profile_group(ui, ed, &id, &mut u, definition.as_ref());
+        let id = format!("{}{i}", SWEEP[end]);
+        let picked = self.profile_group(ui, ed, (title, &id), &mut u, definition.as_ref());
         if let Some(s) = ed.forms.get_mut(i).and_then(|f| f.original.sweep.as_mut()) {
-            s.family = Some(u);
+            *used_at(s, end) = Some(u);
         }
         if let Some(c) = picked {
             let model = Arc::clone(&self.session.model);
-            self.say_pick(ed.change_profile(&model.families, i, c));
+            self.say_pick(ed.change_profile(&model.families, i, end, c));
         }
     }
 
@@ -521,12 +579,12 @@ impl BimApp {
         };
     }
 
-    /// The Profile group on `u`, "=" asked for given to `ed`: what the list picked.
+    /// The Profile group, called `title`, on `u`, "=" asked for given to `ed`: what the list picked.
     fn profile_group(
         &self,
         ui: &mut Ui,
         ed: &mut FamilyEditor,
-        id: &str,
+        (title, id): (&'static str, &str),
         u: &mut ProfileUse,
         definition: Option<&Family>,
     ) -> Option<Choice> {
@@ -535,7 +593,7 @@ impl BimApp {
         let (values, params, choices) = (ed.values(), ed.parameter_kinds(), ed.profile_choices(&model.families));
         let mut r = Rows { params: &params, values: &values, units: model.units, materials: &materials, asked: None };
         let mut picked = None;
-        group(ui, msg!("Profile"), |ui| picked = rows(ui, &mut r, id, u, definition, &choices));
+        group(ui, title, |ui| picked = rows(ui, &mut r, id, u, definition, &choices));
         if choices.project.iter().any(|(f, _, replaces)| *replaces && *f == u.family) {
             let note = tf("The project's {} differs from this family's copy: pick it in the list to take it.", &[&u.family]);
             ui.add(egui::Label::new(RichText::new(note).color(pal().muted)).wrap());
@@ -554,17 +612,18 @@ impl BimApp {
     }
 
     /// Profile `name`, just loaded into `ed`, picked: the type wanted of it, else its first, for the sweep it was wanted for,
-    /// else the one being made.
+    /// else the one being made, at the end Load Profile was asked for.
     pub(super) fn pick_loaded(&mut self, ed: &mut FamilyEditor, name: &str) {
         let Some(n) = nested::find(&ed.nested, name) else { return };
         let wanted = ed.profile_wanted.take().filter(|w| w.family == name && n.family.types.contains_key(&w.type_name));
         let first = n.family.types.keys().next().cloned().unwrap_or_default();
-        let (type_name, form) = wanted.map_or((first, None), |w| (w.type_name, w.form));
+        let loading = ed.sketch.as_ref().map_or(0, |s| s.loading);
+        let (type_name, form, end) = wanted.map_or((first, None, loading), |w| (w.type_name, w.form, w.end));
         let choice = Choice::Family(name.to_string(), type_name);
         let none = BTreeMap::new();
         self.say_pick(match form {
-            Some(i) => ed.change_profile(&none, i, choice),
-            None => ed.pick_profile(&none, choice),
+            Some(i) => ed.change_profile(&none, i, end, choice),
+            None => ed.pick_profile(&none, end, choice),
         });
     }
 

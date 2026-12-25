@@ -2339,8 +2339,8 @@ impl BimApp {
     /// does each, as its button does.
     pub(crate) fn family_find_actions(&self) -> Vec<&'static str> {
         let Some(ed) = self.active_family() else { return Vec::new() };
-        // A sweep's own mode draws nothing: the sketch's tools wait for Sketch Path or Edit Profile.
-        let waits = ed.sketch.as_ref().is_some_and(|s| s.parent());
+        // A sweep's own mode draws nothing, nor does Pick Edges: the sketch's tools wait for Sketch Path or Edit Profile.
+        let waits = ed.sketch.as_ref().is_some_and(|s| s.parent() || s.follow.picking);
         let mut out = vec!["Modify"];
         if !waits {
             out.push("Delete");

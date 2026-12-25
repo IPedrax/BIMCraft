@@ -577,6 +577,7 @@ fn refused_said(r: &TransformRefused, t: &Transform, names: &Names) -> String {
                     &[&said(n)],
                 ),
             },
+            Stays::Follows(n) => tf("{} follows other parts of the family: take those along, or edit its path.", &[&said(n)]),
             Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to change.", &[&said(n)]),
             Stays::Code(n) => tf("{} stands where its code puts it: change its code to change it.", &[&said(n)]),
         },

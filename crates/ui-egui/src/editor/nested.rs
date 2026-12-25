@@ -109,17 +109,17 @@ impl FamilyEditor {
     }
 }
 
-/// What starts the `id` of a row of a finished sweep's profile, its form's place after it (`sweep 3/Width`).
-pub(super) const SWEEP: &str = "sweep ";
-/// The `id` of the profile of the sweep being made.
-pub(super) const MAKING: &str = "making";
+/// What starts the `id` of a row of a finished sweep's profile, its form's place after it (`sweep 3/Width`), by end.
+pub(super) const SWEEP: [&str; 2] = ["sweep ", "swept to "];
+/// The `id` of the profile of the sweep being made, by end.
+pub(super) const MAKING: [&str; 2] = ["making", "ending"];
 
 /// Associate Family Parameter's rows of the family's nested instances, and of the profile families its sweeps take.
 pub(super) struct NestedRows<'a> {
     pub(super) instances: &'a mut [NestedInstance],
     pub(super) forms: &'a mut [FormText],
-    /// The profile picked for the sweep being made.
-    pub(super) making: Option<&'a mut ProfileUse>,
+    /// The profiles picked for the sweep being made, by end.
+    pub(super) making: [Option<&'a mut ProfileUse>; 2],
 }
 
 /// Which instance (and which of its family's parameters) a row's `id` names: `3` or `3/Width`.
@@ -134,15 +134,15 @@ impl NestedRows<'_> {
     fn expr(&mut self, a: &Associating) -> Option<&mut Expr> {
         let Field::Nested(slot) = a.field else { return None };
         // A sweep's profile: where it goes on its plane, or one of its sizes.
-        let used = match a.id.strip_prefix(MAKING) {
-            Some(rest) => Some((self.making.as_deref_mut()?, rest.strip_prefix('/'))),
-            None => match a.id.strip_prefix(SWEEP).map(row_of) {
-                Some(row) => {
-                    let (i, param) = row?;
-                    Some((self.forms.get_mut(i)?.original.sweep.as_mut()?.family.as_mut()?, param))
-                }
-                None => None,
-            },
+        let after = |of: [&str; 2]| of.iter().enumerate().find_map(|(end, start)| Some((end, a.id.strip_prefix(start)?)));
+        let used = match (after(MAKING), after(SWEEP)) {
+            (Some((end, rest)), _) => Some((self.making[end].as_deref_mut()?, rest.strip_prefix('/'))),
+            (None, Some((end, rest))) => {
+                let (i, param) = row_of(rest)?;
+                let sweep = self.forms.get_mut(i)?.original.sweep.as_mut()?;
+                Some((super::sweep_profile::used_at(sweep, end).as_mut()?, param))
+            }
+            (None, None) => None,
         };
         if let Some((u, param)) = used {
             return match slot {

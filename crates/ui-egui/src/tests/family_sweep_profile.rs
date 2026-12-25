@@ -111,7 +111,7 @@ fn a_sweep_takes_a_profile_of_the_project_which_finish_copies_into_the_family() 
     assert_eq!(title(&h), "Modify | Sweep");
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, RIBBON).value().as_deref(), Some("Casing : Wide"));
     // Its outline is there to be seen before Finish; nothing is in the family yet.
-    assert_eq!(h.state_mut().active_family_mut().unwrap().picked_outline().expect("drawn").1.0.len(), 1);
+    assert_eq!(h.state_mut().active_family_mut().unwrap().picked_outlines()[0].as_ref().expect("drawn").0.len(), 1);
     assert!(editor(&h).nested.is_empty());
     let steps = editor(&h).steps();
     button(&mut h, "Finish Edit Mode");
@@ -165,7 +165,7 @@ fn a_profile_drawn_waits_while_one_is_picked_and_ctrl_z_takes_the_pick_back() {
     click_plane(&mut h, P2(100.0, 200.0));
     button(&mut h, "Finish Edit Mode");
     let drawn = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().part_lines(Part::Profile).len();
-    let picked = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().profile.is_some();
+    let picked = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().profiles[0].is_some();
     pick(&mut h, RIBBON, "Casing : Narrow");
     assert_eq!((drawn(&h), picked(&h)), (4, true));
     h.state_mut().family_undo();
