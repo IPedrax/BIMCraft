@@ -2683,7 +2683,7 @@ impl FamilyEditor {
                 let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
                 // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
-                let body = scene.as_ref().and_then(|s| s.body_hit(q).or_else(|| s.upright_symbol(p)));
+                let body = scene.as_ref().and_then(|s| s.upright_symbol(p).or_else(|| s.body_hit(q)));
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -3251,9 +3251,9 @@ fn snap_targets(
 ) -> SnapTargets {
     let (traces, mut segments) = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
     if let Which::Elevation(_) = which {
-        // What an elevation draws of them: those on the upright planes it looks at.
-        let lines = f.facing_lines(values).unwrap_or_default();
-        segments.extend(lines.iter().filter(|l| l.faces(which.back())).map(|l| {
+        // What an elevation draws of them: those on the upright planes it looks at, but for one that is moving.
+        let lines = f.own_facing_lines(values, &|i| avoid.contains(&Picked::Symbol(i)));
+        segments.extend(lines.iter().filter(|(_, l)| l.faces(which.back())).map(|(_, l)| {
             let [a, b] = l.ends.map(|p| st.to_view(which, p));
             (a, b)
         }));
