@@ -427,7 +427,7 @@ msgstr "Cephe duvarının profili yalnızca düz çizgiler alır: ızgarası bun
 msgid "A datum is pinned: it can't be changed"
 msgstr "Referans sabitlenmiş: değiştirilemez"
 
-#: crates/ui-egui/src/editor/modify.rs:899
+#: crates/ui-egui/src/editor/modify.rs:902
 #: crates/ui-egui/src/editor/views.rs:2374
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
@@ -1664,7 +1664,7 @@ msgstr ""
 msgid "Align can't put it there: {}"
 msgstr "Hizala onu oraya koyamıyor: {}"
 
-#: crates/ui-egui/src/editor/modify.rs:1078
+#: crates/ui-egui/src/editor/modify.rs:1081
 msgid "Align can't take that: {}."
 msgstr "Hizala bunu alamıyor: {}."
 
@@ -4933,7 +4933,7 @@ msgstr "Bu kesit veya görünüşteki bir kat çizgisine tıklayın: yapıştır
 msgid "Click a level the pasted elements go onto. Esc cancels."
 msgstr "Yapıştırılan elemanların gideceği bir kata tıklayın. Esc iptal eder."
 
-#: crates/ui-egui/src/editor/modify.rs:1963
+#: crates/ui-egui/src/editor/modify.rs:1966
 msgid "Click a line of the sketch where it is split."
 msgstr "Bölüneceği yerden bir taslak çizgisine tıklayın."
 
@@ -5167,16 +5167,16 @@ msgstr ""
 msgid "Click at least one element that digs into the ground first."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1519
-#: crates/ui-egui/src/editor/modify.rs:1871
+#: crates/ui-egui/src/editor/modify.rs:1522
+#: crates/ui-egui/src/editor/modify.rs:1874
 #: crates/ui-egui/src/sketch/transform.rs:165
 #: crates/ui-egui/src/sketch/transform.rs:172
 #: crates/ui-rune/src/messages.rs:69
 msgid "Click away from the centre of rotation."
 msgstr "Dönme merkezinden uzağa tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:1541
-#: crates/ui-egui/src/editor/modify.rs:1904
+#: crates/ui-egui/src/editor/modify.rs:1544
+#: crates/ui-egui/src/editor/modify.rs:1907
 #: crates/ui-rune/src/messages.rs:70
 msgid "Click away from the origin."
 msgstr "Başlangıç noktasından uzağa tıklayın."
@@ -5350,8 +5350,8 @@ msgstr "Noktalara veya çalışma düzlemine tıklayın; profili kapatmak için 
 msgid "Click the arc's centre."
 msgstr "Yayın merkezine tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:1533
-#: crates/ui-egui/src/editor/modify.rs:1897
+#: crates/ui-egui/src/editor/modify.rs:1536
+#: crates/ui-egui/src/editor/modify.rs:1900
 #: crates/ui-egui/src/sketch/transform.rs:133
 #: crates/ui-rune/src/messages.rs:73
 msgid "Click the axis' second point away from its first."
@@ -6921,7 +6921,7 @@ msgstr "Kopyala: kopyalanacak noktaya tıklayın (Shift veya Kısıtla dik tutar
 msgid "Copy: click where each copy goes (Multiple is on: one more copy each click). Esc stops."
 msgstr "Kopyala: her kopyanın gideceği yere tıklayın (Birden çok açık: her tıklamada bir kopya daha). Esc durdurur."
 
-#: crates/ui-egui/src/editor/modify.rs:2162
+#: crates/ui-egui/src/editor/modify.rs:2165
 msgid "Copy: copies of what is selected, from a point clicked to another"
 msgstr "Kopyala: seçilenin kopyaları, tıklanan bir noktadan diğerine"
 
@@ -13904,7 +13904,7 @@ msgstr "Tekil Temel (FI): temelin geleceği yere tıklayın"
 msgid "Isometric"
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1930
+#: crates/ui-egui/src/editor/modify.rs:1933
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Bu kadar ötelenemez: bir yay veya çember kapanırdı."
 
@@ -16303,7 +16303,7 @@ msgid "Minutes"
 msgstr "Dakika"
 
 #: crates/core/src/commands.rs:3865
-#: crates/ui-egui/src/editor/modify.rs:1691
+#: crates/ui-egui/src/editor/modify.rs:1694
 #: crates/ui-rune/src/family/tools/edit.rs:519
 msgid "Mirror"
 msgstr "Aynala"
@@ -16325,7 +16325,7 @@ msgstr "Aynala - Eksen Çiz: eksenin ilk noktasına tıklayın."
 msgid "Mirror - Draw Axis: click the axis' second point."
 msgstr "Aynala - Eksen Çiz: eksenin ikinci noktasına tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:2170
+#: crates/ui-egui/src/editor/modify.rs:2173
 msgid "Mirror - Draw Axis: what is selected, mirrored across a line drawn by two clicks; Copy keeps the original"
 msgstr "Aynala - Eksen Çiz: seçilen, iki tıklamayla çizilen bir çizgiye göre aynalanır; Kopyala özgün olanı korur"
 
@@ -16345,7 +16345,7 @@ msgstr "Aynala - Eksen Seç: eksen olarak bir taslak çizgisine, bir referans d�
 msgid "Mirror - Pick Axis: click a reference plane, a reference line or a form's edge as the axis."
 msgstr "Aynala - Eksen Seç: eksen olarak bir referans düzlemine, bir referans çizgisine veya bir formun kenarına tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:2167
+#: crates/ui-egui/src/editor/modify.rs:2170
 msgid "Mirror - Pick Axis: what is selected, mirrored across a line or a plane clicked; Copy keeps the original"
 msgstr "Aynala - Eksen Seç: seçilen, tıklanan bir çizgiye veya düzleme göre aynalanır; Kopyala özgün olanı korur"
 
@@ -16435,16 +16435,16 @@ msgstr "Model Grubu"
 msgid "Model Line"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:894
-msgid "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
-msgstr ""
-
 #: crates/ui-egui/src/lineweights.rs:18
 msgid "Model Line Weights"
 msgstr "Model Çizgi Kalınlıkları"
 
 #: crates/ui-egui/src/editor/document.rs:1665
 msgid "Model Line {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:894
+msgid "Model Line: straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
 msgstr ""
 
 #: crates/core/src/family/select.rs:99
@@ -16961,7 +16961,7 @@ msgstr "Taşı: taşınacağı yeri seçin."
 msgid "Move: select the elements first, then pick the tool."
 msgstr "Taşı: önce elemanları, sonra aracı seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:2161
+#: crates/ui-egui/src/editor/modify.rs:2164
 msgid "Move: what is selected, from a point clicked to another"
 msgstr "Taşı: seçilen, tıklanan bir noktadan diğerine"
 
@@ -18136,8 +18136,8 @@ msgstr "Burada seçili hiçbir şey kopyalanamaz."
 msgid "Nothing selected is hidden in this view. Reveal Hidden Elements (RH) draws what is, to select it."
 msgstr "Seçilenlerden hiçbiri bu görünümde gizli değil. Gizli Elemanları Göster (RH), seçebilmeniz için gizli olanları çizer."
 
-#: crates/ui-egui/src/editor/modify.rs:1430
-#: crates/ui-egui/src/editor/modify.rs:1499
+#: crates/ui-egui/src/editor/modify.rs:1433
+#: crates/ui-egui/src/editor/modify.rs:1502
 #: crates/ui-rune/src/family/tools/click.rs:36
 #: crates/ui-rune/src/family/tools/click.rs:59
 msgid "Nothing selected is shown in this view."
@@ -18506,8 +18506,8 @@ msgstr "Ötele referans düzlemlerini ve referans çizgilerini alır: bir formun
 msgid "Offset:"
 msgstr "Öteleme:"
 
-#: crates/ui-egui/src/editor/modify.rs:1553
-#: crates/ui-egui/src/editor/modify.rs:1920
+#: crates/ui-egui/src/editor/modify.rs:1556
+#: crates/ui-egui/src/editor/modify.rs:1923
 #: crates/ui-rune/src/family/tools/modify.rs:455
 msgid "Offset: `{}` isn't a distance above 0."
 msgstr "Öteleme: `{}`, 0'dan büyük bir uzaklık değil."
@@ -18527,7 +18527,7 @@ msgstr "Ötele: bir taslak çizgisine tıklayın; çizgi, tıklanan tarafa doğr
 msgid "Offset: click a reference plane or a reference line; it goes the Options Bar's distance toward the side clicked."
 msgstr "Ötele: bir referans düzlemine veya referans çizgisine tıklayın; tıklanan tarafa doğru Seçenekler Çubuğu'ndaki uzaklık kadar gider."
 
-#: crates/ui-egui/src/editor/modify.rs:2173
+#: crates/ui-egui/src/editor/modify.rs:2176
 msgid "Offset: the line or plane clicked, moved or copied the Options Bar's distance toward the side clicked"
 msgstr "Ötele: tıklanan çizgi veya düzlem, tıklanan tarafa doğru Seçenekler Çubuğu'ndaki uzaklık kadar taşınır veya kopyalanır"
 
@@ -19845,11 +19845,11 @@ msgid "Pick a line and use the work plane it was sketched in"
 msgstr "Bir çizgi seçin ve çizildiği çalışma düzlemini kullanın"
 
 #: crates/ui-egui/src/editor/modify.rs:545
-#: crates/ui-egui/src/editor/modify.rs:1944
+#: crates/ui-egui/src/editor/modify.rs:1947
 msgid "Pick a line of the sketch as the trim/extend boundary."
 msgstr "Kırpma/uzatma sınırı olarak bir taslak çizgisi seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1917
+#: crates/ui-egui/src/editor/modify.rs:1920
 msgid "Pick a line of the sketch to offset."
 msgstr "Ötelenecek bir taslak çizgisi seçin."
 
@@ -19956,7 +19956,7 @@ msgstr "İlkine paralel bir referans seçin."
 msgid "Pick a reference plane or a reference line to offset."
 msgstr "Ötelenecek bir referans düzlemi veya referans çizgisi seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1527
+#: crates/ui-egui/src/editor/modify.rs:1530
 #: crates/ui-rune/src/messages.rs:280
 msgid "Pick a reference plane, a reference line or a form's edge as the axis."
 msgstr "Eksen olarak bir referans düzlemi, bir referans çizgisi veya bir formun kenarını seçin."
@@ -19967,7 +19967,7 @@ msgstr "Eksen olarak bir referans düzlemi, bir referans çizgisi veya bir formu
 msgid "Pick a reference plane, a reference line or a form's edge in the view."
 msgstr "Görünümde bir referans düzlemi, bir referans çizgisi veya bir formun kenarını seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1079
+#: crates/ui-egui/src/editor/modify.rs:1082
 msgid "Pick a reference plane, a reference line or a form's edge."
 msgstr "Bir referans düzlemi, bir referans çizgisi veya bir formun kenarını seçin."
 
@@ -19975,7 +19975,7 @@ msgstr "Bir referans düzlemi, bir referans çizgisi veya bir formun kenarını 
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Bir referans düzlemi, bir referans çizgisi veya bir çizgi, sonra bir taslak çizgisi seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1550
+#: crates/ui-egui/src/editor/modify.rs:1553
 msgid "Pick a reference plane, a reference line or a symbol's line to offset."
 msgstr ""
 
@@ -20026,8 +20026,8 @@ msgstr "Kırpılacak veya uzatılacak bir taslak çizgisini, kalacak parçasınd
 msgid "Pick a slot"
 msgstr "Bir yuva seçin"
 
-#: crates/ui-egui/src/editor/modify.rs:1886
 #: crates/ui-egui/src/editor/modify.rs:1889
+#: crates/ui-egui/src/editor/modify.rs:1892
 msgid "Pick a straight line of the sketch, a reference plane or a reference line as the axis."
 msgstr "Eksen olarak düz bir taslak çizgisi, bir referans düzlemi veya bir referans çizgisi seçin."
 
@@ -20043,11 +20043,11 @@ msgstr "Düz bir taslak çizgisi seçin: referansın üzerine taşınır."
 msgid "Pick a straight sketch line, a wall or a grid to mirror the picked lines across."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1605
+#: crates/ui-egui/src/editor/modify.rs:1608
 msgid "Pick a symbol's line to split, where to split it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1583
+#: crates/ui-egui/src/editor/modify.rs:1586
 msgid "Pick a symbol's line to trim or extend, on the part to keep."
 msgstr ""
 
@@ -20075,7 +20075,7 @@ msgstr "Haritada Bir Alan Seç"
 msgid "Pick an asset to see where it's used."
 msgstr "Nerede kullanıldığını görmek için bir varlık seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1948
+#: crates/ui-egui/src/editor/modify.rs:1951
 msgid "Pick another line of the sketch, on the part to keep."
 msgstr "Kalacak parçasından başka bir taslak çizgisi seçin."
 
@@ -20109,9 +20109,9 @@ msgid "Pick lines of the sketch first, then {}."
 msgstr "Önce taslak çizgilerini seçin, sonra {}."
 
 #: crates/ui-egui/src/editor/clipboard.rs:141
-#: crates/ui-egui/src/editor/modify.rs:1849
-#: crates/ui-egui/src/editor/modify.rs:1869
-#: crates/ui-egui/src/editor/modify.rs:2003
+#: crates/ui-egui/src/editor/modify.rs:1852
+#: crates/ui-egui/src/editor/modify.rs:1872
+#: crates/ui-egui/src/editor/modify.rs:2006
 #: crates/ui-egui/src/lib.rs:4608
 #: crates/ui-egui/src/sketch/transform.rs:146
 msgid "Pick lines of the sketch first."
@@ -20230,7 +20230,7 @@ msgstr "Referansın üzerine taşınıp döndürülecek vurgulu taslak çizgisin
 msgid "Pick the line to trim or extend to it, on the part to keep."
 msgstr "Ona kırpılacak veya uzatılacak çizgiyi, kalacak parçasından seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1595
+#: crates/ui-egui/src/editor/modify.rs:1598
 msgid "Pick the line to trim or extend to."
 msgstr ""
 
@@ -23548,7 +23548,7 @@ msgstr "Aileyle Döndür"
 msgid "Rotate with Path"
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1651
+#: crates/ui-egui/src/editor/modify.rs:1654
 #: crates/ui-rune/src/family/tools/click.rs:146
 msgid "Rotate: `{}` isn't an angle in degrees."
 msgstr "Döndür: `{}` derece cinsinden bir açı değil."
@@ -23573,8 +23573,8 @@ msgstr "Döndür: dönme merkezine tıklayın."
 msgid "Rotate: click where the angle starts, about the centre shown."
 msgstr "Döndür: gösterilen merkez etrafında açının başladığı yere tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:1524
-#: crates/ui-egui/src/editor/modify.rs:1648
+#: crates/ui-egui/src/editor/modify.rs:1527
+#: crates/ui-egui/src/editor/modify.rs:1651
 #: crates/ui-rune/src/family/tools/click.rs:147
 msgid "Rotate: nothing selected is shown in this view to turn."
 msgstr "Döndür: bu görünümde döndürülecek seçili bir şey gösterilmiyor."
@@ -23583,11 +23583,11 @@ msgstr "Döndür: bu görünümde döndürülecek seçili bir şey gösterilmiyo
 msgid "Rotate: pick the tool first."
 msgstr "Döndür: önce aracı seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:2006
+#: crates/ui-egui/src/editor/modify.rs:2009
 msgid "Rotate: that isn't an angle in degrees."
 msgstr "Döndür: bu derece cinsinden bir açı değil."
 
-#: crates/ui-egui/src/editor/modify.rs:2164
+#: crates/ui-egui/src/editor/modify.rs:2167
 msgid "Rotate: what is selected, about its centre or one placed, by the angle between two clicks or one typed"
 msgstr "Döndür: seçilen, merkezi veya yerleştirilen bir merkez etrafında, iki tıklama arasındaki ya da yazılan açı kadar"
 
@@ -23968,7 +23968,7 @@ msgstr "Kaydetme"
 #: crates/ui-egui/src/coordinates.rs:626
 #: crates/ui-egui/src/editor/modify.rs:71
 #: crates/ui-egui/src/editor/modify.rs:103
-#: crates/ui-egui/src/editor/modify.rs:1692
+#: crates/ui-egui/src/editor/modify.rs:1695
 #: crates/ui-egui/src/export/mod.rs:818
 #: crates/ui-egui/src/footer.rs:297
 #: crates/ui-egui/src/properties.rs:494
@@ -24018,7 +24018,7 @@ msgstr "Ölçekle, nesneleri boyutlarının {} ile {} katı arasına getirir."
 msgid "Scale takes model elements, detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, tags and groups keep their size"
 msgstr "Ölçekle; model elemanlarını, detay çizgilerini, dolgulu bölgeleri, ölçüleri, CAD çizimlerini, resimleri ve PDF'leri alır: metin, etiketler ve gruplar boyutlarını korur"
 
-#: crates/ui-egui/src/editor/modify.rs:703
+#: crates/ui-egui/src/editor/modify.rs:706
 #: crates/ui-rune/src/family/tools/modify.rs:341
 msgid "Scale takes reference planes and reference lines: a form is sized by its dimensions and parameters."
 msgstr "Ölçekle referans düzlemlerini ve referans çizgilerini alır: bir form ölçüleri ve parametreleriyle boyutlandırılır."
@@ -24036,8 +24036,8 @@ msgstr "Ölçekle planlarda, kesitlerde ve görünüşlerde çalışır: ölçek
 msgid "Scale:"
 msgstr "Ölçek:"
 
-#: crates/ui-egui/src/editor/modify.rs:1633
-#: crates/ui-egui/src/editor/modify.rs:1911
+#: crates/ui-egui/src/editor/modify.rs:1636
+#: crates/ui-egui/src/editor/modify.rs:1914
 #: crates/ui-rune/src/family/tools/modify.rs:403
 msgid "Scale: `{}` isn't a factor above 0."
 msgstr "Ölçek: `{}`, 0'dan büyük bir çarpan değil."
@@ -24070,7 +24070,7 @@ msgstr "Ölçekle: o noktanın gideceği yere tıklayın; ölçek, başlangıç 
 msgid "Scale: the paper this view stands for, 1 : n of the model: its annotation and its line weights are that paper's"
 msgstr "Ölçek: bu görünümün temsil ettiği kâğıt, modelin 1 : n'i: notları ve çizgi kalınlıkları o kâğıdınkidir"
 
-#: crates/ui-egui/src/editor/modify.rs:2172
+#: crates/ui-egui/src/editor/modify.rs:2175
 msgid "Scale: the reference planes and lines selected, or a sketch's lines, about an origin"
 msgstr "Ölçekle: seçili referans düzlemleri ve çizgileri ya da bir taslağın çizgileri, bir başlangıç noktası etrafında"
 
@@ -26077,7 +26077,7 @@ msgstr ""
 msgid "Split Element: click a line of the sketch where it is split in two."
 msgstr "Elemanı Böl: bir taslak çizgisine ikiye bölüneceği yerden tıklayın."
 
-#: crates/ui-egui/src/editor/modify.rs:2180
+#: crates/ui-egui/src/editor/modify.rs:2183
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Elemanı Böl: bir taslak çizgisine bölüneceği yerden tıklayın"
 
@@ -26088,7 +26088,7 @@ msgid "Split Toposolid"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1107
-#: crates/ui-egui/src/editor/modify.rs:1968
+#: crates/ui-egui/src/editor/modify.rs:1971
 msgid "Split between the line's ends."
 msgstr "Çizginin uçları arasında bölün."
 
@@ -27598,7 +27598,7 @@ msgstr "Bu artık seçili olan değil"
 msgid "That is the first form: pick another one."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1082
+#: crates/ui-egui/src/editor/modify.rs:1085
 #: crates/ui-egui/src/editor/views.rs:2943
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
@@ -27616,7 +27616,7 @@ msgstr ""
 msgid "That plan has no level"
 msgstr "O planın katı yok"
 
-#: crates/ui-egui/src/editor/modify.rs:1190
+#: crates/ui-egui/src/editor/modify.rs:1193
 msgid "That plane is parallel to the work plane and crosses it nowhere: pick another, or set another work plane."
 msgstr "O düzlem çalışma düzlemine paralel ve onu hiçbir yerde kesmiyor: başka birini seçin ya da başka bir çalışma düzlemi ayarlayın."
 
@@ -27624,7 +27624,7 @@ msgstr "O düzlem çalışma düzlemine paralel ve onu hiçbir yerde kesmiyor: b
 msgid "That point is outside what the model reaches"
 msgstr "O nokta modelin ulaştığı alanın dışında"
 
-#: crates/ui-egui/src/editor/modify.rs:816
+#: crates/ui-egui/src/editor/modify.rs:819
 msgid "That point of the work plane is too far off: click nearer the family, or turn the view."
 msgstr "Çalışma düzleminin o noktası çok uzakta: aileye daha yakın tıklayın ya da görünümü döndürün."
 
@@ -27641,7 +27641,7 @@ msgstr "O rampanın tipi yok: katına kadar dolu."
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr "O referans, ölçünün zaten sahip olduğu bir referansın üzerinde: hiçbir şey ölçmez."
 
-#: crates/ui-egui/src/editor/modify.rs:1186
+#: crates/ui-egui/src/editor/modify.rs:1189
 msgid "That runs square to the work plane, so it is no line on it: pick another, or set another work plane."
 msgstr "O, çalışma düzlemine dik uzanıyor, dolayısıyla onun üzerinde bir çizgi değil: başka birini seçin ya da başka bir çalışma düzlemi ayarlayın."
 
@@ -27680,16 +27680,16 @@ msgstr ""
 msgid "The 3D view is drawn on the processor: {}"
 msgstr "3B görünüm işlemcide çizilir: {}"
 
-#: crates/ui-egui/src/editor/modify.rs:1966
+#: crates/ui-egui/src/editor/modify.rs:1969
 msgid "The Axis Line is one line: it isn't split."
 msgstr "Eksen Çizgisi tek bir çizgidir: bölünmez."
 
 #: crates/ui-egui/src/editor/clipboard.rs:210
-#: crates/ui-egui/src/editor/modify.rs:1815
+#: crates/ui-egui/src/editor/modify.rs:1818
 msgid "The Axis Line isn't copied: pick lines of the profile."
 msgstr "Eksen Çizgisi kopyalanmaz: profilin çizgilerini seçin."
 
-#: crates/ui-egui/src/editor/modify.rs:1927
+#: crates/ui-egui/src/editor/modify.rs:1930
 msgid "The Axis Line isn't offset: draw it again where it goes."
 msgstr "Eksen Çizgisi ötelenmez: gideceği yere yeniden çizin."
 
@@ -28242,7 +28242,7 @@ msgid "The lines are shown in red."
 msgstr "Çizgiler kırmızıyla gösteriliyor."
 
 #: crates/ui-egui/src/draw.rs:1183
-#: crates/ui-egui/src/editor/modify.rs:1954
+#: crates/ui-egui/src/editor/modify.rs:1957
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Çizgiler buluşmuyor: paraleller ya da bir yayın çemberi diğerini ıskalıyor."
 
@@ -28947,7 +28947,7 @@ msgstr "Görünüm henüz oluşturulmadı: birazdan yeniden deneyin."
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Görünüm ölçü boyunca bakıyor: ölçü çizgisini yerleştirmek için görünümü döndürün."
 
-#: crates/ui-egui/src/editor/modify.rs:1566
+#: crates/ui-egui/src/editor/modify.rs:1569
 #: crates/ui-rune/src/messages.rs:366
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "Görünüm onu uçtan görüyor: izini gören bir görünümde öteleyin."
@@ -29012,7 +29012,7 @@ msgstr "Pencere henüz bir panel çizmedi"
 msgid "The window steps aside: click a linked model or a drawing"
 msgstr "Pencere kenara çekilir: bağlı bir modele veya bir çizime tıklayın"
 
-#: crates/ui-egui/src/editor/modify.rs:811
+#: crates/ui-egui/src/editor/modify.rs:814
 msgid "The work plane doesn't reach there: click where the plane shows."
 msgstr "Çalışma düzlemi oraya ulaşmıyor: düzlemin göründüğü yere tıklayın."
 
@@ -29020,8 +29020,8 @@ msgstr "Çalışma düzlemi oraya ulaşmıyor: düzlemin göründüğü yere tı
 msgid "The work plane is on the level already"
 msgstr "Çalışma düzlemi zaten katın üzerinde"
 
-#: crates/ui-egui/src/editor/modify.rs:805
-#: crates/ui-egui/src/editor/modify.rs:812
+#: crates/ui-egui/src/editor/modify.rs:808
+#: crates/ui-egui/src/editor/modify.rs:815
 msgid "The work plane is seen edge on from here: turn the view, or set another work plane."
 msgstr "Çalışma düzlemi buradan kenarından görülüyor: görünümü döndürün ya da başka bir çalışma düzlemi ayarlayın."
 
@@ -30073,7 +30073,7 @@ msgstr "Bu görünümde Kırp yalnızca detay çizgilerini destekler; model kena
 msgid "Trim/Extend Multiple Elements"
 msgstr "Birden Çok Elemanı Kırp/Uzat"
 
-#: crates/ui-egui/src/editor/modify.rs:2178
+#: crates/ui-egui/src/editor/modify.rs:2181
 msgid "Trim/Extend Multiple Elements: pick the boundary line, then each line to trim or extend, on the part to keep"
 msgstr "Birden Çok Elemanı Kırp/Uzat: sınır çizgisini, sonra kırpılacak veya uzatılacak her çizgiyi kalacak parçasından seçin"
 
@@ -30090,7 +30090,7 @@ msgstr "Birden Çok Elemanı Kırp/Uzat: kırpılacak veya uzatılacak çizgiyi,
 msgid "Trim/Extend Single Element"
 msgstr "Tek Elemanı Kırp/Uzat"
 
-#: crates/ui-egui/src/editor/modify.rs:2175
+#: crates/ui-egui/src/editor/modify.rs:2178
 msgid "Trim/Extend Single Element: pick the boundary line, then the line to trim or extend, on the part to keep"
 msgstr "Tek Elemanı Kırp/Uzat: sınır çizgisini, sonra kırpılacak veya uzatılacak çizgiyi kalacak parçasından seçin"
 
@@ -34168,9 +34168,9 @@ msgstr "{} başlangıcı belirler: olduğu yerde kalır."
 msgid "{} doesn't lend their AI key"
 msgstr "{} yapay zekâ anahtarını ödünç vermiyor"
 
-#: crates/ui-egui/src/editor/modify.rs:693
-#: crates/ui-egui/src/editor/modify.rs:1323
-msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
+#: crates/ui-egui/src/editor/modify.rs:694
+#: crates/ui-egui/src/editor/modify.rs:1326
+msgid "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them."
 msgstr ""
 
 #: crates/ui-egui/src/site/shell.rs:119
@@ -34510,7 +34510,7 @@ msgstr ""
 msgid "{} links placed by base points or shared coordinates are pinned by origin where they stand."
 msgstr "Taban noktalarıyla veya paylaşılan koordinatlarla yerleştirilen {} bağlantı, durdukları yerde başlangıç noktasıyla sabitlenir."
 
-#: crates/ui-egui/src/editor/modify.rs:2132
+#: crates/ui-egui/src/editor/modify.rs:2135
 msgid "{} lock(s) to what didn't move with the lines were released."
 msgstr "Çizgilerle birlikte taşınmayanlara bağlı {} kilit çözüldü."
 
@@ -34771,7 +34771,7 @@ msgstr ""
 msgid "{} takes forms, reference planes and reference lines, and none selected is shown in this view."
 msgstr "{} formları, referans düzlemlerini ve referans çizgilerini alır; seçilenlerin hiçbiri bu görünümde gösterilmiyor."
 
-#: crates/ui-egui/src/editor/modify.rs:697
+#: crates/ui-egui/src/editor/modify.rs:700
 #: crates/ui-rune/src/family/tools/modify.rs:338
 msgid "{} takes forms, reference planes and reference lines: a dimension goes with what it measures."
 msgstr "{} formları, referans düzlemlerini ve referans çizgilerini alır: bir ölçü ölçtüğü şeyle birlikte gider."
@@ -34781,16 +34781,16 @@ msgstr "{} formları, referans düzlemlerini ve referans çizgilerini alır: bir
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr "{} formları, referans düzlemlerini, referans çizgilerini ve ölçüleri alır: simgeleri, bağlayıcıları ve iç içe örnekleri seçimden çıkarın ya da onları taşıyın."
 
-#: crates/ui-egui/src/editor/modify.rs:1338
+#: crates/ui-egui/src/editor/modify.rs:1341
 msgid "{} takes forms, reference planes, reference lines and symbols, and none selected is shown in this view."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:688
-#: crates/ui-egui/src/editor/modify.rs:1329
+#: crates/ui-egui/src/editor/modify.rs:1332
 msgid "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1346
+#: crates/ui-egui/src/editor/modify.rs:1349
 msgid "{} takes symbols in a plan, where they are drawn."
 msgstr ""
 
@@ -38976,3 +38976,10 @@ msgstr "Üst"
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+#: crates/ui-egui/src/editor/document.rs:894
+#~ msgid "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/modify.rs:693
+#: crates/ui-egui/src/editor/modify.rs:1323
+#~ msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
+#~ msgstr ""

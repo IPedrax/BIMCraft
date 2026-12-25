@@ -690,7 +690,10 @@ impl FamilyEditor {
             ));
         }
         if turns && items.iter().any(|p| matches!(p, Picked::ModelLine(_))) {
-            return Some(tf("{} doesn't take model lines yet: move or copy them, or draw them again.", &[t(tool.label())]));
+            return Some(tf(
+                "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                &[t(tool.label())],
+            ));
         }
         if turns && !items.iter().any(|p| matches!(p, Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::Symbol(_))) {
             return Some(tf(
@@ -1320,7 +1323,7 @@ impl FamilyEditor {
                 Picked::Dimension(_) => {}
                 Picked::ModelLine(_) => {
                     return Err(Refused::Said(tf(
-                        "{} doesn't take model lines yet: move or copy them, or draw them again.",
+                        "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
                         &[t_label(&t)],
                     )));
                 }

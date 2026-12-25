@@ -143,6 +143,30 @@ fn a_component_familys_symbolic_line_draws_in_its_elevations() {
     }
 }
 
+/// Symbolic Line from the left and from the right, on the plane whose x is the family's y; and where the work plane is seen edge
+/// on, on the centre plane the view looks at.
+#[test]
+fn symbolic_line_draws_from_both_ends_and_where_the_work_plane_is_edge_on() {
+    use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef};
+    for (side, edge_on) in [(Side::Left, false), (Side::Right, false), (Side::Left, true)] {
+        let mut h = family(Category::Generic);
+        view(&mut h, Some(Which::Elevation(side)));
+        if edge_on {
+            let ed = h.state_mut().active_family_mut().unwrap();
+            ed.views.set_work_plane(PlaneRef::Plane(CENTER_FRONT_BACK));
+        }
+        line_tool(&mut h, "Symbolic Line");
+        click_family(&mut h, [0.0, -300.0, 200.0]);
+        click_family(&mut h, [0.0, 250.0, 900.0]);
+        let f = editor(&h).draft_family().unwrap();
+        assert_eq!(f.symbols.len(), 1, "{side:?}: {}", h.state().status.text);
+        assert_eq!(f.symbols[0].host, PlaneRef::Plane(CENTER_LEFT_RIGHT));
+        let ends = f.own_facing_lines(&editor(&h).values(), &|_| false)[0].1.ends;
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 15.0);
+        assert!(near(ends[0], [0.0, -300.0, 200.0]) && near(ends[1], [0.0, 250.0, 900.0]), "{side:?}: {ends:?}");
+    }
+}
+
 /// Model Line in an elevation: lines on its work plane, a rectangle's four, picked, dragged, copied and deleted there.
 #[test]
 fn model_line_draws_on_the_work_plane_and_its_lines_are_picked_dragged_copied_and_deleted() {
