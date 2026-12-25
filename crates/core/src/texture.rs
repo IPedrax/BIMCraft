@@ -1,7 +1,7 @@
 //! Textures: what a material's surfaces look like in the 3D view. A pattern drawn in code (bricks,
-//! boards, concrete…) or a picture the user adds (a PNG or a JPEG), laid on a face at its real size in
-//! millimetres, turned and moved as its material says. A picture is kept in the project as a PNG, so
-//! a project carries its own textures.
+//! boards, concrete…) or a picture the user adds (a PNG, a JPEG or a WebP), laid on a face at its real size in
+//! millimetres, turned and moved as its material says. A picture is kept in the project as a PNG or a JPEG, which every
+//! version reads, so a project carries its own textures; one a camera took on its side comes in upright.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -23,6 +23,10 @@ pub const MAX_PLACED_SIDE: usize = 4096;
 /// What a file may be before it's refused: bytes, and pixels.
 pub const MAX_BYTES: usize = 32 << 20;
 const MAX_PIXELS: u64 = 16_000_000;
+/// What a file brought in may have, a phone's or a camera's photo whole; it is halved down to [`MAX_PIXELS`] at most.
+const MAX_IMPORT_PIXELS: u64 = 64_000_000;
+/// The longest side a file brought in may have, px.
+const MAX_IMPORT_SIDE: usize = 16_384;
 /// A picture an image fill is made of, smaller than a texture's, since a plan draws it pixel by pixel: the longest side it is
 /// kept at, px, and the largest file taken.
 pub const FILL_MAX_SIDE: usize = 512;
@@ -282,15 +286,16 @@ impl Picture {
         Picture::import_at(name, bytes, MAX_SIDE)
     }
 
-    /// [`Picture::import`], kept at most `side` px a side. A file that fits is kept as it came, byte for byte: a JPEG stays
-    /// a JPEG, as small as it was. One halved to fit is written again as what it was, a JPEG (at quality 90) or a PNG.
+    /// [`Picture::import`], kept at most `side` px a side. A PNG or a JPEG that fits is kept as it came, byte for byte: a JPEG
+    /// stays a JPEG, as small as it was. One halved to fit or turned upright is written again as what it was, a JPEG (at
+    /// quality 90) or a PNG; a WebP always is, a lossy one as a JPEG.
     pub fn import_at(name: &str, bytes: &[u8], side: usize) -> Result<Picture, String> {
-        let full = decode(bytes)?;
-        let whole = full.w.max(full.h) <= side;
+        let Brought { level: full, as_it_came, lossy } = bring(bytes)?;
+        let whole = as_it_came && fits(&full, side);
         let base = shrunk_to(full, side);
         let file = if whole {
             bytes.to_vec()
-        } else if is_jpeg(bytes) {
+        } else if lossy {
             let (w, h) = (u16::try_from(base.w).map_err(|_| "it's too wide")?, u16::try_from(base.h).map_err(|_| "it's too tall")?);
             let mut out = Vec::new();
             jpeg_encoder::Encoder::new(&mut out, 90).encode(&base.rgb, w, h, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
@@ -413,12 +418,130 @@ fn shrunk(level: Level) -> Level {
     shrunk_to(level, MAX_PLACED_SIDE)
 }
 
-/// `level` halved down until neither side is longer than `side`.
+/// Whether `level` is no longer than `side` either way, and no more pixels than a project's picture has.
+fn fits(level: &Level, side: usize) -> bool {
+    level.w.max(level.h) <= side.max(1) && level.w as u64 * level.h as u64 <= MAX_PIXELS
+}
+
+/// `level` halved down until neither side is longer than `side`, nor its pixels more than a project's picture has.
 fn shrunk_to(mut level: Level, side: usize) -> Level {
-    while level.w.max(level.h) > side.max(1) {
+    while !fits(&level, side) {
         level = level.halved();
     }
     level
+}
+
+/// `level` as a camera's `orientation` says to look at it (Exif's, 1 to 8): turned by quarters, mirrored or both.
+fn upright(level: Level, orientation: u16) -> Level {
+    if !(2..=8).contains(&orientation) {
+        return level;
+    }
+    let Level { w, h, rgb } = level;
+    // From 5 on its rows are the picture's columns.
+    let (nw, nh) = if orientation >= 5 { (h, w) } else { (w, h) };
+    let mut out = Vec::with_capacity(rgb.len());
+    for y in 0..nh {
+        for x in 0..nw {
+            let (sx, sy) = match orientation {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (y, h - 1 - x),
+                7 => (w - 1 - y, h - 1 - x),
+                _ => (w - 1 - y, x),
+            };
+            let at = (sy * w + sx) * 3;
+            out.extend_from_slice(rgb.get(at..at + 3).unwrap_or(&[255; 3]));
+        }
+    }
+    Level { w: nw, h: nh, rgb: out }
+}
+
+/// The orientation Exif data gives (its first directory's tag 0x0112), from its TIFF header on; 1, as it is, where it gives none.
+fn orientation(exif: &[u8]) -> u16 {
+    let exif = exif.strip_prefix(b"Exif\0\0").unwrap_or(exif);
+    let read = || -> Option<u16> {
+        let big = match exif.get(..4)? {
+            b"MM\0*" => true,
+            b"II*\0" => false,
+            _ => return None,
+        };
+        let two = |at: usize| {
+            let b = <[u8; 2]>::try_from(exif.get(at..at.checked_add(2)?)?).ok()?;
+            Some(if big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+        };
+        let b = <[u8; 4]>::try_from(exif.get(4..8)?).ok()?;
+        let first = usize::try_from(if big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }).ok()?;
+        (0..usize::from(two(first)?)).find_map(|i| {
+            let entry = first.checked_add(2 + i * 12)?;
+            // One number of two bytes, held where a longer value's place would be.
+            (two(entry)? == 0x0112 && two(entry.checked_add(2)?)? == 3).then(|| two(entry.checked_add(8)?))?
+        })
+    };
+    read().filter(|o| (1..=8).contains(o)).unwrap_or(1)
+}
+
+/// A file brought in: its pixels, upright; whether its bytes are what a project keeps, as they came; and whether it lost
+/// detail to be small already, so a JPEG of it is fit to keep.
+struct Brought {
+    level: Level,
+    as_it_came: bool,
+    lossy: bool,
+}
+
+/// The pixels of a picture file the user brings in: a PNG, a JPEG or a WebP, larger than a project's own may be.
+fn bring(bytes: &[u8]) -> Result<Brought, String> {
+    if is_webp(bytes) {
+        let (level, lossy, turn) = webp(bytes)?;
+        return Ok(Brought { level: upright(level, turn), as_it_came: false, lossy });
+    }
+    let (level, turn) = decode_to(bytes, MAX_IMPORT_PIXELS)?;
+    Ok(Brought { level: upright(level, turn), as_it_came: turn == 1, lossy: is_jpeg(bytes) })
+}
+
+/// Whether `bytes` are a WebP's.
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+/// A WebP's pixels over white (a moving one's first picture), whether it is a lossy one, and its orientation.
+fn webp(bytes: &[u8]) -> Result<(Level, bool, u16), String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
+    }
+    let no = |e: image_webp::DecodingError| format!("it isn't a WebP BIMCraft can read: {e}");
+    let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(no)?;
+    let (w, h) = decoder.dimensions();
+    too_big(w.into(), h.into(), MAX_IMPORT_PIXELS)?;
+    decoder.set_memory_limit(MAX_BYTES);
+    let turn = decoder.exif_metadata().ok().flatten().map_or(1, |e| orientation(&e));
+    let (lossy, clear) = (decoder.is_lossy(), decoder.has_alpha());
+    let mut pixels = vec![0; decoder.output_buffer_size().ok_or("it's too large")?];
+    decoder.read_image(&mut pixels).map_err(no)?;
+    if clear {
+        let over = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
+        pixels = pixels.as_chunks::<4>().0.iter().flat_map(|[r, g, b, a]| [over(*r, *a), over(*g, *a), over(*b, *a)]).collect();
+    }
+    let (w, h) = (w as usize, h as usize);
+    if pixels.len() != w * h * 3 {
+        return Err("it isn't a WebP BIMCraft can read".into());
+    }
+    Ok((Level { w, h, rgb: pixels }, lossy, turn))
+}
+
+/// What a file of a kind BIMCraft doesn't read is, for the reason to say what to do about it.
+fn foreign(bytes: &[u8]) -> String {
+    let brand = bytes.get(4..8).filter(|b| *b == b"ftyp").and_then(|_| bytes.get(8..12));
+    let kind = match brand {
+        Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"mif1" | b"msf1") => "a HEIC photo",
+        Some(b"avif" | b"avis") => "an AVIF picture",
+        _ if bytes.starts_with(b"GIF8") => "a GIF picture",
+        _ if bytes.starts_with(b"BM") => "a BMP picture",
+        _ if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") => "a TIFF picture",
+        _ => return "it's neither a PNG, a JPEG nor a WebP".into(),
+    };
+    format!("it's {kind}, which BIMCraft can't read: save it as a JPEG or a PNG and bring that in")
 }
 
 /// Whether `bytes` are a JPEG's.
@@ -427,15 +550,25 @@ fn is_jpeg(bytes: &[u8]) -> bool {
 }
 
 /// Whether `w` by `h` px is a size to take.
-fn too_big(w: u64, h: u64) -> Result<(), String> {
-    if w == 0 || h == 0 || w * h > MAX_PIXELS {
-        return Err(format!("it's {w} by {h} px; a picture has up to {MAX_PIXELS} pixels"));
+fn too_big(w: u64, h: u64, most: u64) -> Result<(), String> {
+    if w == 0 || h == 0 || w.saturating_mul(h) > most {
+        return Err(format!("it's {w} by {h} px; a picture has up to {most} pixels"));
     }
-    Ok(())
+    // Its pixels twice over, as four bytes and as three, while it is read and halved.
+    let need = w * h * 7;
+    match crate::memory::free() {
+        Some(free) if need > free => Err(format!("it needs about {} of memory, more than is free", crate::memory::bytes(need))),
+        _ => Ok(()),
+    }
 }
 
-/// The pixels of a PNG or a JPEG, as RGB.
+/// The pixels of a PNG or a JPEG a project keeps, as RGB, as they lie in the file.
 fn decode(bytes: &[u8]) -> Result<Level, String> {
+    decode_to(bytes, MAX_PIXELS).map(|(level, _)| level)
+}
+
+/// The pixels of a PNG or a JPEG of up to `most` pixels, as RGB, and the orientation a camera gave it (1, as it is).
+fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
     if bytes.len() > MAX_BYTES {
         return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
     }
@@ -444,7 +577,7 @@ fn decode(bytes: &[u8]) -> Result<Level, String> {
         // the decoder makes room for it.
         let size = bytes.get(16..24).ok_or("it's cut short")?;
         let word = |i: usize| u64::from(u32::from_be_bytes([size[i], size[i + 1], size[i + 2], size[i + 3]]));
-        too_big(word(0), word(4))?;
+        too_big(word(0), word(4), most)?;
         let pixmap = tiny_skia::Pixmap::decode_png(bytes).map_err(|e| format!("it isn't a PNG BIMCraft can read: {e}"))?;
         // Over white where it lets it through: its pixels are premultiplied.
         let rgb = pixmap
@@ -457,20 +590,21 @@ fn decode(bytes: &[u8]) -> Result<Level, String> {
                 [p[0].saturating_add(clear), p[1].saturating_add(clear), p[2].saturating_add(clear)]
             })
             .collect();
-        Ok(Level { w: pixmap.width() as usize, h: pixmap.height() as usize, rgb })
+        Ok((Level { w: pixmap.width() as usize, h: pixmap.height() as usize, rgb }, 1))
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        let options = DecoderOptions::default().set_max_width(8192).set_max_height(8192);
+        let options = DecoderOptions::default().set_max_width(MAX_IMPORT_SIDE).set_max_height(MAX_IMPORT_SIDE);
         let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
         decoder.decode_headers().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
         let (w, h) = decoder.dimensions().ok_or("it has no size")?;
-        too_big(w as u64, h as u64)?;
+        too_big(w as u64, h as u64, most)?;
+        let turn = decoder.exif().map_or(1, |e| orientation(e));
         let rgb = decoder.decode().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
         if rgb.len() != w * h * 3 {
             return Err("it isn't a JPEG of colour BIMCraft can read".into());
         }
-        Ok(Level { w, h, rgb })
+        Ok((Level { w, h, rgb }, turn))
     } else {
-        Err("it's neither a PNG nor a JPEG".into())
+        Err(foreign(bytes))
     }
 }
 
@@ -861,6 +995,69 @@ mod tests {
         assert!(t.check(&images).unwrap_err().contains("only a texture of a picture"));
     }
 
+    /// The colours of a picture's four quarters, as red (1) or blue (0), from its top left; white is 9.
+    fn quarters(p: &Picture) -> [u8; 4] {
+        let (w, h, rgb) = p.pixels();
+        [(w / 4, h / 4), (w * 3 / 4, h / 4), (w / 4, h * 3 / 4), (w * 3 / 4, h * 3 / 4)].map(|(x, y)| {
+            let at = (y * w + x) * 3;
+            match rgb[at..at + 3] {
+                [r, g, b] if r > 240 && g > 240 && b > 240 => 9,
+                [r, _, b] => u8::from(r > b),
+                _ => 7,
+            }
+        })
+    }
+
+    #[test]
+    fn a_webp_comes_in_as_a_file_every_version_reads() {
+        for (bytes, jpeg, looks) in [
+            (&include_bytes!("../testdata/corner.webp")[..], true, [1, 0, 0, 0]),
+            (&include_bytes!("../testdata/corner-lossless.webp")[..], false, [1, 0, 0, 0]),
+            (&include_bytes!("../testdata/corner-clear.webp")[..], false, [1, 0, 0, 9]),
+        ] {
+            let p = Picture::import("corner", bytes).unwrap();
+            assert_eq!((p.size(), p.is_jpeg(), quarters(&p)), ((32, 16), jpeg, looks));
+            let again: Picture = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+            assert_eq!((again.size(), quarters(&again)), ((32, 16), looks));
+        }
+        // Cut short anywhere, it is refused or read, never a crash.
+        let whole = include_bytes!("../testdata/corner.webp");
+        for n in 0..whole.len() {
+            let _ = Picture::import("cut", &whole[..n]);
+        }
+    }
+
+    #[test]
+    fn a_photo_taken_on_its_side_comes_in_upright() {
+        for bytes in [&include_bytes!("../testdata/corner-turned.jpg")[..], &include_bytes!("../testdata/corner-turned.webp")[..]] {
+            let p = Picture::import("turned", bytes).unwrap();
+            assert_eq!((p.size(), quarters(&p)), ((32, 16), [1, 0, 0, 0]));
+            // What is kept lies upright itself, for a version that doesn't look which way up it is.
+            assert_eq!(decode(p.file()).map(|l| (l.w, l.h)), Ok((32, 16)));
+        }
+        // Each way a camera is held, against where its first pixel goes.
+        let level = || Level { w: 2, h: 1, rgb: vec![1, 1, 1, 2, 2, 2] };
+        for (o, w, first) in [(1, 2, 1), (2, 2, 2), (3, 2, 2), (4, 2, 1), (5, 1, 1), (6, 1, 1), (7, 1, 2), (8, 1, 2), (99, 2, 1)] {
+            let l = upright(level(), o);
+            assert_eq!((l.w, l.rgb[0]), (w, first), "{o}");
+        }
+        for exif in [&b""[..], b"II*\0", b"II*\0\xff\xff\xff\xff", b"MM\0*\0\0\0\x08\xff\xff", b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12"] {
+            assert_eq!(orientation(exif), 1);
+        }
+    }
+
+    #[test]
+    fn a_phones_large_photo_comes_in_halved() {
+        let (w, h) = (5712usize, 4284usize);
+        let mut file = Vec::new();
+        jpeg_encoder::Encoder::new(&mut file, 60).encode(&vec![90; w * h * 3], w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
+        let placed = Picture::import_at("photo", &file, MAX_PLACED_SIDE).unwrap();
+        assert_eq!((placed.size(), placed.is_jpeg()), ((2856, 2142), true));
+        // Square, it fits its side and still has more pixels than a project's file may.
+        let square = shrunk_to(Level { w: 4096, h: 4096, rgb: vec![0; 4096 * 4096 * 3] }, MAX_PLACED_SIDE);
+        assert_eq!((square.w, square.h), (2048, 2048));
+    }
+
     #[test]
     fn hostile_pictures_and_textures_are_refused_and_never_crash_it() {
         let ok = png(4, 4, [1, 2, 3, 255]);
@@ -871,7 +1068,9 @@ mod tests {
         let mut empty = ok.clone();
         empty[16..24].copy_from_slice(&[0; 8]);
         for (bytes, says) in [
-            (b"GIF89a....".to_vec(), "neither"),
+            (b"GIF89a....".to_vec(), "GIF"),
+            (b"\0\0\0\x18ftypheic\0\0\0\0".to_vec(), "HEIC"),
+            (b"RIFF\x10\0\0\0WEBPVP8 ".to_vec(), "WebP"),
             (Vec::new(), "neither"),
             (ok[..12].to_vec(), "cut short"),
             (ok[..30].to_vec(), "PNG"),
