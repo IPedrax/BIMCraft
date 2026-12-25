@@ -411,14 +411,13 @@ impl Kept for SectionWork {
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
         // A view's work makes its elements again as it made them: what it leaves out has no geometry and cuts none of the
         // others, and its shafts and floors are as its phase has them.
-        let Some(made_for) = &self.made_for else {
-            let made = view3d::element_solids(m, elements, index);
-            return made.into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect();
-        };
-        let omitting = (!made_for.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&made_for.omitted)));
+        let omitted = self.made_for.as_ref().map(|made_for| &made_for.omitted);
+        let omitting = omitted.filter(|o| !o.is_empty()).map(|o| crate::walls::Index::new_omitting(m, Some(o)));
         let index = omitting.as_ref().unwrap_or(index);
-        let (left_out, shown): (Vec<_>, Vec<_>) = elements.iter().copied().partition(|(id, _)| made_for.omitted.contains(id));
-        view3d::element_solids_omitting(m, &shown, index, Some(&made_for.shafts_not_cutting), made_for.phase.as_deref())
+        let (left_out, shown): (Vec<_>, Vec<_>) = elements.iter().copied().partition(|(id, _)| omitted.is_some_and(|o| o.contains(id)));
+        let shafts_not_cutting = self.made_for.as_ref().map(|made_for| &made_for.shafts_not_cutting);
+        let phase = self.made_for.as_ref().and_then(|made_for| made_for.phase.as_deref());
+        view3d::element_solids_omitting(m, &shown, index, shafts_not_cutting, phase)
             .into_iter()
             .chain(left_out.into_iter().map(|(id, _)| (id, (Vec::new(), None))))
             .map(|(id, (solids, points))| (id, Entry { solids, points }))
