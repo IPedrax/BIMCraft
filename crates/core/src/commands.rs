@@ -1120,7 +1120,7 @@ pub static ALL: &[Command] = &[
          types link, kept as they were then so the project reads the same on any build. With nothing, lists them and the \
          library (its version, its plants by habit, its sources' licences); with `name` alone, that database's plants. A \
          plant is {botanical, habit (tree_round|tree_oval|tree_conical|tree_columnar|tree_weeping|tree_spreading|palm|shrub|\
-         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height: \
+         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height?: \
          [from, to] (mm), synonyms?, family?, common?: {language: name}, leaf?: evergreen|semi_evergreen|deciduous, \
          mature_spread?, years_to_mature?, growth_rate?: slow|moderate|fast, water_need?: very_low|low|moderate|high|aquatic, \
          water_mm_week?, min_temp_c?, hardiness_zone?, light?: [full_sun|part_shade|shade], soil?, ph?: [from, to], \
@@ -1161,11 +1161,13 @@ pub static ALL: &[Command] = &[
         "planting_area",
         ui_msg!("Planting Area"),
         &[],
-        "{boundary | sketch, mix | plant, density | spacing, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
-         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?}, …], planting families' types (`plant` makes a \
+        "{boundary | sketch, mix | plant, density | spacing, age?, planted_height?, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
+         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?, age?, planted_height?}, …], planting families' types (`plant` makes a \
          plant's) with the share of the plants each has, %, 100 together (shares left out split what the others leave; \
          `plant`, a family's name or {family, type?}, is a mix of one), at `density` plants a m² (0.01 to 100) or \
-         `spacing` mm between them. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
+         `spacing` mm between them. `age` (years) or `planted_height` (mm, which wins) draws a plant as it stands then, not full \
+         grown: said in the mix, of that plant (one type may be there at several ages); said of the area, of every plant whose \
+         mix says neither, and with `id` and no mix of all of them, null for full grown. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
          each time, no two nearer than 0.7 of the spacing, as many of each plant as its share gives to within one; plans \
          draw each one's symbol (the simple one over 400 plants), 3D views each one's shape (one mass as tall as the plants \
          over 2000), and a planting schedule counts them by plant. On `host`, a toposolid, they stand on its top and the \
@@ -1365,10 +1367,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Hedge"),
         &[],
         "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
-         none|random|along, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
+         none|random|along, age?, planted_height?, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
          trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
          end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
-         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). Each \
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or `planted_height` (mm) \
+         draws plants as they stand then. Each \
          stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
          call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
         crate::site::scatter::hedge,
@@ -4822,7 +4825,9 @@ pub static ALL: &[Command] = &[
          the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
          drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
-         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), season?: 1..12 | null (the month \
+         the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
+         in a plan), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -9119,8 +9124,18 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own =
-        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis", "flow"];
+    let views_own = [
+        "hide_elements",
+        "show_elements",
+        "hide_groups",
+        "show_groups",
+        "elements",
+        "layers",
+        "orientation",
+        "surface_analysis",
+        "flow",
+        "season",
+    ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -9166,6 +9181,15 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             shown.check().map_err(|e| bad(c, e))?;
             g.flow = shown.any().then_some(shown);
         }
+    }
+    // The month its plants are drawn in, or null for none.
+    match p.get("season") {
+        None => {}
+        Some(Value::Null) => g.season = None,
+        Some(v) => match v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=12).contains(n)) {
+            Some(n) => g.season = Some(n),
+            None => return Err(bad(c, format!("`season` is a month, 1 to 12, or null for none, not {v}"))),
+        },
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
     match p.get("surface_analysis") {
@@ -9447,6 +9471,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["controlled"] = json!(controlled);
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
+    reply["season"] = json!(g.season);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view

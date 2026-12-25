@@ -50,6 +50,10 @@ pub const BARK_COLOR: [u8; 3] = [112, 92, 72];
 pub const EVERGREEN_COLOR: [u8; 3] = [56, 98, 62];
 pub const DECIDUOUS_COLOR: [u8; 3] = [108, 146, 76];
 
+/// The chords a turn a plant's canopy and trunk have in a 3D view at Coarse and at Medium detail, where Fine has them all
+/// ([`crate::family::SEGMENTS`]): a drawing's choice, so a view of thousands of trees may be light.
+pub const LIGHTER: [usize; 2] = [8, 16];
+
 /// One 3D model: the habit it draws, its name, the height and spread a type of it has (mm, a plant of no database),
 /// where its trunk stops and how thick it is (shares of its height; none, it has no trunk), its canopy's profile from
 /// its foot up its outside to its top (each point its share of half the spread out and of the height up), and the plan
@@ -290,6 +294,11 @@ pub fn line_style<'a>(f: &'a Family, ty: &str) -> Option<&'a str> {
     text(f, ty, PLAN_LINE_STYLE).map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// The material of the foliage of type `ty` of planting family `f`: what its canopy is made of.
+pub fn foliage<'a>(f: &'a Family, ty: &str) -> Option<&'a str> {
+    if f.category == Category::Planting { text(f, ty, FOLIAGE).map(str::trim).filter(|n| !n.is_empty()) } else { None }
+}
+
 /// Whether family `f`'s plants are sized by their plant and their age: a planting family whose `Height` and `Spread` are
 /// lengths no formula works out. The plant family's are; one of the user's own that names its parameters so is too.
 pub fn grows(f: &Family) -> bool {
@@ -339,7 +348,7 @@ pub fn mature<'a>(m: &'a Model, f: &'a Family, ty: &str) -> ((f64, f64), Option<
         Some((e, _)) => {
             let own = of.map(|t| &t.own);
             (
-                middle(e.mature_height),
+                e.mature_height.or(own.and_then(|o| o.mature_height)).and_then(middle),
                 e.mature_spread.or(own.and_then(|o| o.mature_spread)).and_then(middle),
                 e.years_to_mature.or(own.and_then(|o| o.years_to_mature)),
                 e.growth_rate.clone().or(own.and_then(|o| o.growth_rate.clone())),

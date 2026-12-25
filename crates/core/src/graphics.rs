@@ -789,6 +789,9 @@ pub struct Graphics {
     /// Where stormwater runs on the ground, drawn in this view: arrows down the slope, valleys, low points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<crate::site::flow::Shown>,
+    /// The month (1 to 12) its plants are drawn in: what blooms in it has its flowers' colour. None, all are in leaf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<u8>,
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active
@@ -929,6 +932,9 @@ impl Graphics {
         }
         if let Some(f) = &self.flow {
             f.check()?;
+        }
+        if self.season.is_some_and(|m| !(1..=12).contains(&m)) {
+            return Err("its season is a month, 1 to 12".into());
         }
         if self.categories.len() > MAX_ENTRIES || self.elements.len() > MAX_ENTRIES {
             return Err(format!("it has more than {MAX_ENTRIES} overrides"));
@@ -1373,6 +1379,8 @@ pub struct Look {
     hidden_subs: Arc<BTreeSet<&'static str>>,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
+    /// The canopies in bloom in the view's season, by element and part ([`crate::site::season`]), and their colour.
+    bloom: Arc<BTreeMap<(Id, u8), Rgb>>,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1519,7 +1527,9 @@ impl Look {
             _ => Seen::ThreeD,
         };
         let forms = crate::family::visibility::FormView { seen, ..look.forms };
-        Look { section: m.section_box(view), display, forms, fade: Fade::of(m), ..look }
+        let bloom =
+            graphics_of(m, view).and_then(|g| g.season).map(|month| Arc::new(crate::site::season::of(m, month))).unwrap_or_default();
+        Look { section: m.section_box(view), display, forms, fade: Fade::of(m), bloom, ..look }
     }
 
     /// How it looks at a family's forms, and at what detail (F8).
@@ -1734,7 +1744,10 @@ impl Look {
 
     /// Whether the view draws part `part` of element `id` (a stair's, by its tag; 0, the whole of it).
     pub fn shows_part(&self, id: Id, part: u8) -> bool {
-        self.shows(id) && (part == 0 || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
+        self.shows(id)
+            && (part == 0
+                || part >= crate::site::season::CANOPY
+                || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
     }
 
     /// The colour of element `id`'s fill where the view cuts it, which is `default` unless it says
@@ -1744,6 +1757,11 @@ impl Look {
         let base = if self.pattern_style(id, true).is_some() { crate::render::PAPER } else { default };
         let c = o.cut.fill.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
+    }
+
+    /// The colour of the flowers of the canopy that is part `part` of element `id`, in bloom in the view's season.
+    pub(crate) fn bloom_of(&self, id: Id, part: u8) -> Option<Rgb> {
+        if part < crate::site::season::CANOPY { None } else { self.bloom.get(&(id, part)).copied() }
     }
 
     /// The colour a 3D view shades element `id` in, `base` unless it says otherwise.
@@ -1805,6 +1823,7 @@ impl Look {
     pub fn is_plain(&self) -> bool {
         self.hidden.is_empty()
             && self.paint.is_empty()
+            && self.bloom.is_empty()
             && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
             && self.parts.iter().all(Override::is_empty)

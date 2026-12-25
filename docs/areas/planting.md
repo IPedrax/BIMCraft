@@ -7,13 +7,15 @@ planting areas and the plant schedule are the next step ([roadmap](../../ROADMAP
 ## The plant library
 
 `crates/core/data/plants/library.json.gz` is a library of the plants people grow, each with what a designer asks of
-one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, growth rate, water need,
+one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, a tree's mature spread
+and years to maturity where trees measured tell them, growth rate, water need,
 the coldest it bears and its hardiness zone, the light and soil it takes, soil pH, foliage and flower colour, the months
 it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 
 - It is **data, made by a tool**: `tools/plants/collect.py` builds it from open sources only (USDA PLANTS, Kew's World
-  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata), and `data/plants/SOURCES.md` says what each one's
-  licence says and what was taken. The app never reaches those sources; the collector's
+  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata, and for heights, spreads and ages AusTraits,
+  UkrTrait, BROT, PalmTraits, Tallo, the Urban Tree Database, Berlin's tree register and one more), and
+  `data/plants/SOURCES.md` says what each one's licence says and what was taken. The app never reaches those sources; the collector's
   [README](../../tools/plants/README.md) says how to run it again.
 - **Every value names its source** in the entry's `sources`, by the field's name. A value no source gives is none:
   nothing is guessed. `plants::check` holds a library to that, and `plants::check_entry` any plant to ranges in order
@@ -23,11 +25,25 @@ it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 - A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
   (`hardiness_zones`), not in Rust.
 
-What it holds today is in `tools/plants/REPORT.md`: 1,945 plants, the ones USDA gives a mature height for, since no
-other open source read gives heights. So Northern America has most (1,531 native there), and the other regions the
-plants of theirs that are also grown or naturalised in the United States (Temperate Asia 439, Southern America 307,
-Europe 287, Tropical Asia 211, Africa 190, Australasia 61, Pacific 56). Spread, years to maturity, water in mm a
-week and toxicity to pets come from no source read and are none for every plant.
+What it holds today is in `tools/plants/REPORT.md`: 4,739 plants. 1,945 came with USDA's list; the
+other 2,794 are plants gardens hold (by GBIF's living specimens) that another open source gives a height of. Each region
+has 200 or more native to it: Temperate Asia 2,016, Northern America 1,871, Europe 1,766, Africa 1,139, Tropical Asia 855,
+Australasia 765, Southern America 555, Pacific 200. What to know of it:
+
+- **Only USDA's plants** have a growth rate, water need, light, soil, pH, colours and hardiness; the others have a height,
+  a habit, where they are native and, many of them, months of bloom.
+- **Mature spread** is there for 218 trees, shrubs and palms, and **years to maturity** for 27 trees, both worked out of trees
+  measured one by one (the rules are in `SOURCES.md`). No open source read gives a spread for other plants.
+- **Heights** are what floras say where the plant grows wild, so a garden's may differ; where a source gives one number,
+  both ends of the range are it.
+- **A value is of the plant's own species.** USDA's older name of nine entries is another species by Kew's checklist (the
+  caper had the height of Hawaii's), so nothing of USDA's is in those; the report lists them. Six of them have **no mature
+  height**, as no other source gives one: `mature_height` may be none, a search by height passes such a plant by, and it is
+  drawn at its type's own Mature Height, or the family's Height where the type has none.
+- **A crown's shape** is known of USDA's trees only. The other 440 have a default BIMCraft chose, and their `sources` say
+  `default`: conical for a conifer, round for another, and by a short table in the collector for the stone pine, the
+  Italian cypress and the cedar of Lebanon.
+- Water in mm a week and toxicity to pets come from no source read and are none for every plant.
 
 ## A plant's GUID
 
@@ -176,13 +192,14 @@ A new type is a duplicate in Type Properties, its model and symbol then picked f
 A placed plant is drawn at a size worked out each time and stored nowhere (`generic::shown`, `plants/growth.rs`):
 
 - **Mature** is the middle of its plant's height range (the linked entry's, or the values typed for a type of no
-  database), and with no plant the type's own `Height` and `Spread`. The shipped library gives no spread, so a spread
-  keeps the proportion the family's own type has.
+  database), and with no plant the type's own `Height` and `Spread`. A spread its plant doesn't give (the shipped
+  library gives it for some trees only) keeps the proportion the family's own type has.
 - **`Age`** (years, an instance parameter; `component {…, age}`) puts it on the curve
   `size(age) = mature · s(age / years to maturity)`. `s` is a logistic curve from a sapling's 8 % at planting to 1 at
   maturity; its steepness is 4, 6 or 9 for a slow, a moderate or a fast grower. These four numbers are the drawing's
   choices, held in `growth.rs`, and no standard's.
-- **Years to maturity** are the entry's where it gives them. The shipped library gives none, so they are estimated:
+- **Years to maturity** are the entry's where it gives them. The shipped library gives them for a few trees; for the
+  rest they are estimated:
   mature height over the yearly growth of the plant's growth-rate class (`data/plants/growth.json`, with its source:
   the Arbor Day Foundation's classes). An element says so: `years_estimated`.
 - **`Planted Height`** (mm; `component {…, planted_height}`) wins over an age: that height, the spread in proportion.
@@ -229,20 +246,46 @@ with a mix of planting types (`site/planting.rs`, `Element::PlantingArea`, categ
   (`planting::places`): as many as its area times its density, placed at random with no two nearer than 0.7 of the
   mean spacing and none nearer the edge than half that (where the area has no room left for one, the roomiest
   place there is), each of a plant of the mix. The same project always gives the same places.
-- **The mix** is `[{family, type?, share?}]`, shares in percent, 100 together to within 0.01; shares left out split
+- **The mix** is `[{family, type?, share?, age?, planted_height?}]`, shares in percent, 100 together to within 0.01; shares left out split
   what the others leave. Each plant gets its share of the count to within one plant (largest remainders).
+- **How old they stand.** `age` (years) or `planted_height` (mm, which wins) in the mix sizes that plant as a placed one's
+  does, so one type may be there at several ages, each with its share; said of the area, it is every plant's whose mix says
+  neither, and `planting_area {id, age: null}` makes them full grown again. Plans, 3D views, the schedule and Bake follow
+  (`planting::one`, `planting::size`).
 - **On a toposolid** (`host`) the plants stand on its top; else at `offset` over the level.
 - **Drawn:** a plan draws the dashed edge and each plant's symbol (the simple one for every plant over 400 plants,
   and over 5,000 each plant's centre mark alone).
   A 3D view draws each plant as a shared copy of its type's shape, and over 2,000 plants one mass as tall as the
   plants.
-- **Checked:** density 0.01 to 100 a m²; shares; a mix of planting families' types, each once; and at most 50,000
+- **Checked:** density 0.01 to 100 a m²; shares; a mix of planting families' types, each once at an age; and at most 50,000
   plants ("would hold N plants: lower its density or split it").
 - **`planting_area {id, bake: true}`** makes the plants components in one model group and removes the area, for
   editing them one by one. Up to 10,000 at a time.
 - A renamed family or type is followed; one in a mix cannot be deleted.
 
-Hedges and scattered components are `hedge` and `scatter` ([site](site.md)): they make components at once.
+Hedges and scattered components are `hedge` and `scatter` ([site](site.md)): they make components at once; a hedge's plants
+take an `age` or a `planted_height`.
+
+**In IFC** an area is an `IfcGeographicElement` (`USERDEFINED`, object type `PlantingArea`) with its own GlobalId and the set
+`BIMCraft_PlantingArea` (PlantCount, PlantsPerSquareMetre, AreaInSquareMetres), and each of its plants another, aggregated
+under it, as a placed plant is written. A plant's GlobalId is made of the area's GUID and its place (`planting::seed_of`), so
+it is the same in every export. A type's shape at an age is written once (`IfcRepresentationMap`) and each plant's is that,
+placed (`IfcMappedItem`); its material and its `BIMCraft_Planting` set are said once of all of its share. IFC2x3 has them as
+proxies, as it has a placed plant.
+
+## Season
+
+`graphics {view, season: 1..12 | null}` is the month a view's plants are drawn in (`Graphics::season`, `site/season.rs`). A
+plant that blooms then, by its database entry or by what its type says where the entry gives nothing, has its canopy in its
+flowers' colour: in 3D the triangles of its `Foliage` material (two parts flowers to one of leaves), and in a plan a pale round under its symbol, in the Canopy
+subcategory. The rest stay as they are, and nothing of the model changes. A view's own colour override wins. Each canopy is a
+part of its element in the 3D scene (`season::CANOPY` and its place in the mix), so a season changes colours alone.
+
+## Shapes by detail level
+
+A plant of the plant family is three shapes in a 3D view, by its detail level: 32 sides a turn at Fine, 16 at Medium and 8 at
+Coarse (`generic::LIGHTER`, `Model::component_shown_pieces`). 3D views are Fine unless set, so they look as they did.
+What is exported, measured, cut or drawn in a section is always the whole shape.
 
 ## The planting schedule
 
@@ -264,21 +307,27 @@ and the plant picked on the right, each value with its source on hover. A row is
 it is pointed at. Under the plant's soil, **Show a picture** (off until ticked) shows a picture found by the botanical
 name, from Wikipedia or else DuckDuckGo, with a line saying it may not be of this plant
 ([geofetch](geofetch.md#a-plants-picture)). A library plant
-is read-only, with Copy to Project to Edit; a project's has its common name and mature height to change. Use for Type
+is read-only, with Copy to Project to Edit; a project's is shown in a form of every field, which **Change Plant** gives it
+(only what was typed over, whose source is dropped: it is from none now), and **Delete Plant** takes it out. **New Plant…**
+(under the sources) opens the same form blank and **Duplicate…** filled as the picked plant is, for a cultivar; Add Plant puts
+it in the database named. Its hardiness zone follows the coldest it bears, and a height left empty is one not known. Use for Type
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 
-**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis (`site/planting.rs` of the desktop;
+**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis, and Hedge and Season beside them (`site/planting.rs` of the desktop;
 the tab has no width left for a panel of its own):
 
 - **Place Plant** lists the project's plant types, each with its plant's botanical name, and **From Database…**,
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
+- **Hedge** sketches a line, planted as the Options Bar says: its plant, its **Spacing**, 1 to 3 **Rows**, **Stagger**, and
+  the age or height of a plant that grows. It runs `hedge`, so its plants are single ones in a group.
+- **Season** sets the month of the view on screen, or none.
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
   Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a
   toposolid selected, its plants stand on that ground. Properties shows its Density, Count and Seed, and a **Plants**
-  section: each plant of its mix with its type and its share (blank, an even split), **Add Plant**, **Apply Plants**,
+  section: each plant of its mix with its type, its share (blank, an even split) and its age or height, **Add Plant**, **Apply Plants**,
   and **Bake**.
 - **Type Properties** of a plant type picks its **3D Model** and **Plan Symbol** from lists, each entry with its
   picture (drawn from the same shapes and marks the views draw: `plant_pick.rs`), its **Plan Line Style** from the
@@ -291,10 +340,6 @@ the tab has no width left for a panel of its own):
 
 ## Not yet
 
-- A view's Season (a month) tinting canopies with the flower colour in bloom months.
-- A lighter 3D shape by detail level: a canopy is one shape of 32 sides at every level.
 - The type's own plan and 3D in the family editor show its first model: `Model Index` is given only to placed plants.
-- A planting area's plants in IFC (the area is not exported) and an age for an area's plants (they are mature).
-- The left of the dialog grouped by habit and then family; New Plant and Duplicate there (`plant_database {add}` makes
-  one); every field of a project's plant changed in the dialog (`plant_database {set}` changes any).
+- The left of the dialog grouped by habit and then family.
 - IFC 4.3's `VEGETATION`, and plants read back from IFC as planting.
