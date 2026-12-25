@@ -136,6 +136,36 @@ fn phase_loads_add_up_to_the_boards_and_the_current_is_the_phases_over_its_volta
 }
 
 #[test]
+fn a_north_american_homes_panel_alternates_its_two_lines_and_a_two_pole_breaker_takes_both() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"discipline": "electrical", "set": "nec"}));
+    let b = board_on(&mut s, "120/240 V");
+    let d = lamps(&mut s, 3);
+    // A 240 V appliance of 4800 VA on two poles.
+    let power =
+        json!([{"kind": "power", "system": "power-balanced", "poles": 2, "voltage": 240, "load_va": 4800, "classification": "receptacle"}]);
+    run(&mut s, "family", json!({"name": "Outlet", "connectors": power}));
+    let oven = place(&mut s, "Outlet", [5000, 2000]);
+    // Slots 1 and 2 share a row, on line A; slot 3 is the next row, on line B; the oven's breaker takes 5 (A) and 7 (B).
+    let one = make(&mut s, json!({"devices": [d[0]], "panel": b, "number": 1}));
+    make(&mut s, json!({"devices": [d[1]], "panel": b, "number": 2}));
+    make(&mut s, json!({"devices": [d[2]], "panel": b, "number": 3}));
+    let two = make(&mut s, json!({"devices": [oven], "panel": b, "number": 5}));
+    let (one, two) = (element_json(&s.model, one), element_json(&s.model, two));
+    assert_eq!((one["poles"].as_u64(), one["voltage_v"].as_f64()), (Some(1), Some(120.0)), "one pole is a line to the neutral");
+    assert_eq!((two["poles"].as_u64(), two["voltage_v"].as_f64()), (Some(2), Some(240.0)), "two poles are line to line");
+    assert_eq!(two["current_a"], json!(20.0), "4800 VA at 240 V");
+    let v = view(&mut s, b, json!({}));
+    let r = run(&mut s, "panel_schedule", json!({"id": v}));
+    let va: Vec<f64> = r["summary"]["phases"].as_array().unwrap().iter().map(|p| p["installed_va"].as_f64().unwrap()).collect();
+    assert_eq!(va, vec![2424.0, 2412.0], "lines A and B");
+    // Balanced over both lines, the board's current is its load over 240 V.
+    assert!((r["summary"]["current_a"].as_f64().unwrap() - 4836.0 / 240.0).abs() < 0.01, "{}", r["summary"]);
+    // Three poles are more than the system has.
+    assert!(fails(&mut s, "circuit", json!({"devices": [], "panel": b, "poles": 3})).contains("3 pole(s), but system `120/240 V`"));
+}
+
+#[test]
 fn an_unbalanced_circuit_puts_each_pole_on_the_phase_of_its_slot() {
     let mut s = Session::new();
     let b = board_on(&mut s, "127/220 V");

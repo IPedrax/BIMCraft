@@ -879,9 +879,9 @@ fn the_electrical_settings_are_rules_of_the_code_both_ways() {
     assert!(s.model.distribution_systems.contains_key("277/480 V") && s.model.voltages.contains_key("480 V"));
     assert!(s.model.wire_types.contains_key("Cu THHN 90 °C"));
     // One the project adds or changes is the project's change of its code; one it takes away, of the code's, is null there.
-    run(&mut s, "voltage", json!({"name": "240 V", "nominal": 240}));
+    run(&mut s, "voltage", json!({"name": "347 V", "nominal": 347}));
     let r = s.model.resolve_code(e, "voltages");
-    assert_eq!(r.from.get("240 V"), Some(&Layer::Project));
+    assert_eq!(r.from.get("347 V"), Some(&Layer::Project));
     run(&mut s, "voltage", json!({"name": "277 V", "max": 300}));
     assert_eq!(s.model.resolve_code(e, "voltages").value["277 V"]["max"], json!(300.0));
     run(&mut s, "wire_type", json!({"name": "Cu THW 75 °C", "delete": true}));
@@ -901,11 +901,39 @@ fn the_electrical_settings_are_rules_of_the_code_both_ways() {
     assert!(site.sections["voltages"].get("600 V").is_some());
     run(&mut s, "building_code", json!({"discipline": "electrical", "save": "Ours"}));
     let ours = s.model.codes.own.iter().find(|c| c.code == "Ours").unwrap();
-    assert!(["240 V", "277 V", "600 V"].iter().all(|v| ours.sections["voltages"].get(*v).is_some()), "{:?}", ours.sections["voltages"]);
+    assert!(["347 V", "277 V", "600 V"].iter().all(|v| ours.sections["voltages"].get(*v).is_some()), "{:?}", ours.sections["voltages"]);
     assert!(ours.sections["distribution_systems"].get("277/480 V").is_some());
     // A setting that isn't one is refused in a code as in the project.
     let bad = json!({"discipline": "electrical", "rules": {"voltages": {"1 V": {"nominal": -5, "min": 0, "max": 1}}}});
     assert!(s.execute("building_code", &bad).is_err());
+}
+
+#[test]
+fn the_nec_brings_the_systems_of_north_american_homes_and_small_buildings() {
+    let mut s = Session::new();
+    let systems = ["120/240 V", "120/208 V"];
+    assert!(systems.iter().all(|n| !s.model.distribution_systems.contains_key(*n)), "a new project has none of them");
+    run(&mut s, "building_code", json!({"discipline": "electrical", "set": "nec"}));
+    let m = &s.model;
+    // A home's split phase: two lines 240 V apart, each 120 V to the neutral.
+    let home = &m.distribution_systems["120/240 V"];
+    assert_eq!((home.phases, home.wires), (2, 3));
+    assert_eq!((home.l_l.as_deref(), home.l_n.as_deref(), home.l_g.as_deref()), (Some("240 V"), Some("120 V"), Some("120 V")));
+    let wye = &m.distribution_systems["120/208 V"];
+    assert_eq!((wye.phases, wye.wires), (3, 4));
+    assert_eq!((wye.l_l.as_deref(), wye.l_n.as_deref(), wye.l_g.as_deref()), (Some("208 V"), Some("120 V"), Some("120 V")));
+    // Each voltage in the band any other has: 10 per cent either way.
+    for (name, nominal) in [("120 V", 120.0), ("208 V", 208.0), ("240 V", 240.0)] {
+        assert_eq!(m.voltages[name], crate::electrical::Voltage::around(nominal), "{name}");
+    }
+    assert_eq!(m.check(), Ok(()));
+    // Another code takes away what only the NEC named, but not the system a board is on, nor its voltages.
+    let b = run(&mut s, "component", json!({"family": "Distribution Board", "at": [0, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "panel", json!({"id": b, "distribution": "120/240 V", "mains": 100, "slots": 24}));
+    run(&mut s, "building_code", json!({"discipline": "electrical", "set": "generic"}));
+    assert!(s.model.distribution_systems.contains_key("120/240 V") && !s.model.distribution_systems.contains_key("120/208 V"));
+    assert!(s.model.voltages.contains_key("240 V") && !s.model.voltages.contains_key("208 V"));
+    assert_eq!(s.model.check(), Ok(()));
 }
 
 #[test]
