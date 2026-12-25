@@ -524,6 +524,25 @@ impl Model {
         best.map(|(id, _)| (id, face))
     }
 
+    /// The ground at plan point `q`, of whichever level it is: the highest toposolid's top there, which a plant stands on in
+    /// a plan of another level too. None off every toposolid.
+    pub fn ground_in_plan(&self, q: P2) -> Option<(Id, FaceRole)> {
+        self.rare("toposolid")
+            .into_iter()
+            .filter(|id| matches!(self.elements.get(*id), Some(Element::Toposolid(t)) if t.host.is_none()))
+            .filter_map(|id| Some((id, self.face_at(self.guid(id), FaceRole::Top, [q.0, q.1]).filter(|a| a.on)?.point[2])))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| (id, FaceRole::Top))
+    }
+
+    /// The toposolid element `id` is the ground of: itself, or the one it is a sub-division of.
+    pub fn ground_of(&self, id: Id) -> Option<Id> {
+        match self.elements.get(id)? {
+            Element::Toposolid(t) => t.host.map_or(Some(id), |host| self.elements.id(host)),
+            _ => None,
+        }
+    }
+
     /// The face role of element `id` turned `normal` at point `at`, as a click in the 3D view finds it: a wall's side by
     /// which way it faces, a floor's, a ceiling's or a roof's top or bottom; none for any other element or an edge.
     pub fn face_role(&self, id: Id, at: P3, normal: P3) -> Option<FaceRole> {

@@ -8803,13 +8803,10 @@ impl BimApp {
             let m = &self.session.model;
             let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
             let found = self.plan_level().zip(at).and_then(|(l, q)| m.face_in_plan(l, q, false));
+            // A plant with nothing of the plan's level under it stands on the ground there, whichever level that is on.
+            let found = found.or_else(|| at.filter(|_| self.placing_planting()).and_then(|q| m.ground_in_plan(q)));
             if let Some((id, face)) = found.filter(|(id, _)| matches!(m.elements.get(*id), Some(Element::Toposolid(_)))) {
-                params["host"] = json!({"face": {"element": id, "face": face.name()}});
-                if let Some(o) = params.as_object_mut() {
-                    o.remove("offset");
-                    o.remove("level");
-                }
-                self.place_made(params);
+                self.place_hosted(params, id, face);
                 return;
             }
         }
@@ -8817,19 +8814,18 @@ impl BimApp {
             // On the face under the point: a ceiling plan's ceiling, a plan's floor or roof.
             let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
             let ceiling = matches!(self.sheet, Sheet::Ceiling(_));
-            let found = self.plan_level().zip(at).and_then(|(l, q)| self.session.model.face_in_plan(l, q, ceiling));
-            let Some((id, face)) = found else {
-                let text =
-                    if ceiling { t("There's no ceiling here to place it on.") } else { t("There's no floor or roof here to place it on.") };
+            let m = &self.session.model;
+            let found = self.plan_level().zip(at).and_then(|(l, q)| m.face_in_plan(l, q, ceiling));
+            let Some((id, face)) = found.or_else(|| at.filter(|_| !ceiling).and_then(|q| m.ground_in_plan(q))) else {
+                let text = if ceiling {
+                    t("There's no ceiling here to place it on.")
+                } else {
+                    t("There's no floor, roof or toposolid here to place it on.")
+                };
                 self.status = Status { text: text.into(), error: true, folders: Vec::new() };
                 return;
             };
-            params["host"] = json!({"face": {"element": id, "face": face.name()}});
-            if let Some(o) = params.as_object_mut() {
-                o.remove("offset");
-                o.remove("level");
-            }
-            self.place_made(params);
+            self.place_hosted(params, id, face);
             return;
         }
         if self.placing_on_work_plane()
@@ -8846,6 +8842,30 @@ impl BimApp {
             }
         }
         self.place_made(params);
+    }
+
+    /// Whether the Component tool places a family of the Planting category.
+    fn placing_planting(&self) -> bool {
+        let m = &self.session.model;
+        self.placing().is_some_and(|(f, _)| m.families.get(&f).is_some_and(|f| f.category == bimcraft_core::family::Category::Planting))
+    }
+
+    /// A component placed with `params` on face `face` of element `id`, which its height and its level then come from.
+    fn place_hosted(&mut self, mut params: Value, id: Id, face: bimcraft_core::model::FaceRole) {
+        params["host"] = json!({"face": {"element": id, "face": face.name()}});
+        if let Some(o) = params.as_object_mut() {
+            o.remove("offset");
+            o.remove("level");
+        }
+        self.place_made(params);
+    }
+
+    /// A component placed with `params` in the 3D view on `ground`, the toposolid clicked: standing on its top, and following
+    /// it, unless Place on Toposolid is off. Whether it was placed so.
+    pub(crate) fn place_on_the_ground(&mut self, params: &Value, ground: Option<Id>) -> bool {
+        let Some(id) = ground.filter(|_| self.place_on_ground) else { return false };
+        self.place_hosted(params.clone(), id, bimcraft_core::model::FaceRole::Top);
+        true
     }
 
     /// Place on Face in the 3D view: the component on face `face` of element `id`, at point `at` there.

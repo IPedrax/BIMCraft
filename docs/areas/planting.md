@@ -275,6 +275,9 @@ the tab has no width left for a panel of its own):
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
+  A plant clicked onto a toposolid stands on its top, hosted, and follows it: in the 3D view on whatever slope is under the
+  cursor, and in a plan of any level, where the plan's own level has no floor or roof there (Place on Toposolid on the
+  Options Bar off, it stands on the level).
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
   Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a
   toposolid selected, its plants stand on that ground. Properties shows its Density, Count and Seed, and a **Plants**
