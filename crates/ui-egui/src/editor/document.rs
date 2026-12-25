@@ -1613,7 +1613,7 @@ impl BimApp {
             && let Some(g) = ed.picked_group()
         {
             let format = crate::properties::Format::of(&self.session.model, self.show_units);
-            if let Some(e) = ed.group_properties(ui, g, &format) {
+            if let Some(e) = ui.push_id("family-group", |ui| ed.group_properties(ui, g, &format)).inner {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }
             // One 3D part arrayed alone: its own rows under the array's.

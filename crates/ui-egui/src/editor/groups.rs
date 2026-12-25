@@ -582,8 +582,8 @@ impl FamilyEditor {
         let by = now.as_ref().map(|(by, _)| *by);
         let name = |by: Option<Spaced>| match by {
             None => t(msg!("Number")),
-            Some(Spaced::Most) => t(msg!("Maximum Spacing")),
-            Some(Spaced::Least) => t(msg!("Spacing, at Least")),
+            Some(Spaced::Most) => t(msg!("Max Spacing")),
+            Some(Spaced::Least) => t(msg!("Min Spacing")),
         };
         ui.label(t(msg!("Count By")));
         let mut picked = by;
@@ -593,7 +593,9 @@ impl FamilyEditor {
             }
         });
         c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t(msg!("Count By"))));
-        let tip = msg!("A number you type or a parameter's; or a spacing, center to center, that sets how many the whole reach takes");
+        let tip = msg!(
+            "A number you type or a parameter's; or a spacing, center to center, that sets how many the reach takes: the fewest that stay within a maximum, or the most that keep a minimum"
+        );
         c.response.on_hover_text(t(tip));
         ui.end_row();
         let items = self.arrays[k].item_motions(&self.values()).map_or(0, |m| m.len());

@@ -195,6 +195,11 @@ impl GroupArray {
         Ok((0..rows).flat_map(|r| (0..count).map(move |c| (r, c))).map(|(r, c)| (r, c, motion(r, c))).collect())
     }
 
+    /// Whether, of `items`, none stands where the parts are drawn: between its ends, or with none at all.
+    fn leaves_drawn(&self, items: usize) -> bool {
+        self.fit == Fit::Between || items == 0
+    }
+
     /// Where each item of an array of 3D parts stands for `values`, `frame` its plane's.
     fn places(&self, values: &BTreeMap<String, Val>, frame: &super::Frame) -> Result<Vec<Item>, String> {
         let motions = self.item_motions(values)?;
@@ -353,7 +358,7 @@ impl Family {
             if copies > MAX_COPIES {
                 return Err(said(format!("the family's arrays make more than {MAX_COPIES} copies of its forms and nested families")));
             }
-            if self.show_drawn && (a.fit == Fit::Between || items.is_empty()) {
+            if self.show_drawn && a.leaves_drawn(items.len()) {
                 items.push(Item::DRAWN);
             }
             let items = Arc::new(items);
@@ -362,6 +367,20 @@ impl Family {
             }
         }
         Ok(out)
+    }
+
+    /// The forms and nested instances drawn where no item of their array stands for `values`, by their places: what the Family
+    /// Editor shows apart, to be edited, though the family placed has nothing there.
+    pub fn drawn_apart(&self, values: &BTreeMap<String, Val>) -> (Vec<usize>, Vec<usize>) {
+        let (mut forms, mut instances) = (Vec::new(), Vec::new());
+        for a in &self.arrays {
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group && g.solid()) else { continue };
+            if a.item_motions(values).is_ok_and(|m| a.leaves_drawn(m.len())) {
+                forms.extend(self.forms.iter().enumerate().filter(|(_, f)| g.forms.contains(&f.guid)).map(|(i, _)| i));
+                instances.extend(self.nested_instances.iter().enumerate().filter(|(_, n)| g.instances.contains(&n.guid)).map(|(i, _)| i));
+            }
+        }
+        (forms, instances)
     }
 
     /// The nested instance the GUID `g` names, by its place: its own, or an item's of an array of it ([`item_guid`]).
