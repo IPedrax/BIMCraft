@@ -6220,8 +6220,13 @@ fn visibility_graphics_override_buttons_stand_inside_their_row() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
     // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    // Its row may lie below the table's viewport, under the dialog's buttons: scrolled to, as a user would.
+    h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").scroll_to_me();
+    h.run();
     let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
     click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    assert!(painted_text(&h).contains(&"Override…".to_string()), "the click picked the row");
+    assert!(half.height() <= 22.5, "the halftone's box reaches into the rows beside its own: {half:?}");
     for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
         let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
         // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.

@@ -1452,7 +1452,8 @@ pub(crate) fn category_label(c: Category) -> String {
 /// A text field `width` points wide, named `label` for screen readers and tests. Sized, not asked for a width: a Grid's
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
 fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
-    let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
+    let r =
+        ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label).align(egui::Align2::LEFT_CENTER));
     r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
 }
 

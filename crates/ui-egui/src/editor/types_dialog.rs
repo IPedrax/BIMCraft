@@ -326,12 +326,10 @@ fn main_column(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials:
         // The field has the magnifier inside it, and the count of parameters is at the row's right end.
         let r = ui.add_sized(
             [256.0, 32.0],
-            TextEdit::singleline(&mut ed.types_dialog.search).hint_text(t("Search…")).margin(egui::Margin {
-                left: 28,
-                right: 8,
-                top: 0,
-                bottom: 0,
-            }),
+            TextEdit::singleline(&mut ed.types_dialog.search)
+                .hint_text(t("Search…"))
+                .align(egui::Align2::LEFT_CENTER)
+                .margin(egui::Margin { left: 28, right: 8, top: 0, bottom: 0 }),
         );
         r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search parameters")));
         let at = Rect::from_center_size(pos2(r.rect.left() + 15.0, r.rect.center().y), vec2(14.0, 14.0));
@@ -592,7 +590,9 @@ fn row(
             Some(Val::Number(mm2)) => crate::properties::family_shown(Holds::Area, &format!("{mm2}"), units, show_units, display),
             _ => String::new(),
         };
-        ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut text).id_salt(&name)));
+        ui.add_enabled_ui(false, |ui| {
+            ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut text).id_salt(&name).align(egui::Align2::LEFT_CENTER))
+        });
         ui.label("");
         ui.label("");
         return false;
@@ -633,7 +633,8 @@ fn row(
         _ if !p.formula.trim().is_empty() => computed(ui, value_label, p.kind, values.get(&name), VALUE_W, f),
         Holds::FamilyType => {
             let mut none = t("(none)").to_string();
-            let r = ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut none)));
+            let r =
+                ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut none).align(egui::Align2::LEFT_CENTER)));
             r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, value_label.as_str()));
         }
         kind => {
@@ -676,7 +677,9 @@ fn row(
     // Words take no formula, nor does a reporting parameter: its dimension says what it is.
     let formula_label = format!("{} {name}", t("Parameter Formula"));
     if p.kind.text() || p.original.reporting {
-        let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
+        let r = ui.add_enabled_ui(false, |ui| {
+            ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone()).align(egui::Align2::LEFT_CENTER))
+        });
         r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
         field(ui, formula_label, &mut p.formula, FORMULA_W);

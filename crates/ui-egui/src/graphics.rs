@@ -440,7 +440,8 @@ impl BimApp {
         let over = d.cell.is_some();
         let r = Modal::new(UiId::unique("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
             .icon(crate::icons::Icon::Visibility)
-            .width(800.0)
+            // The table with all its columns, and the scrollbars of its rows and of a short window beside it.
+            .width(826.0)
             .min_height(500.0)
             .closable(!over)
             .show(ctx, |ui| {
@@ -976,6 +977,8 @@ const ROW_H: f32 = 22.0;
 fn child(ui: &mut Ui, r: Rect, layout: Layout) -> Ui {
     let mut c = ui.new_child(UiBuilder::new().max_rect(r).layout(layout));
     c.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+    // No box taller than `r`, or a click near a row's edge would reach the next row's.
+    c.spacing_mut().interact_size.y = c.spacing().interact_size.y.min(r.height());
     c
 }
 
