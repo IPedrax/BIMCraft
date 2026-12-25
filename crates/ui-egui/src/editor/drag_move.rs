@@ -334,10 +334,12 @@ impl FamilyEditor {
     pub(super) fn copy_picked(&mut self, items: &[Picked]) -> Result<(Vec<Picked>, Vec<Picked>, Origin), String> {
         let f = self.family()?;
         let mut c = Copying::default();
+        let mut model_lines = Vec::new();
         for p in items {
             match *p {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
+                Picked::ModelLine(g) => model_lines.push(g),
                 Picked::Form(i) => c.forms.push(i),
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
@@ -346,7 +348,20 @@ impl FamilyEditor {
             }
         }
         let copies = f.copies(&c).map_err(|r| copy_said(&r, &f))?;
-        let (moved, selected, origin) = self.add_copies(copies, Some(&c));
+        let planes = copies.guids.clone();
+        let (mut moved, mut selected, origin) = self.add_copies(copies, Some(&c));
+        // A model line's copy: on the copy of its plane or its line where that is copied with it.
+        for g in model_lines {
+            let Some(l) = self.model_lines.iter().find(|l| l.guid == g) else { continue };
+            let host = match l.host {
+                PlaneRef::Plane(h) => PlaneRef::Plane(planes.get(&h).copied().unwrap_or(h)),
+                PlaneRef::Line(h, face) => PlaneRef::Line(planes.get(&h).copied().unwrap_or(h), face),
+            };
+            let copy = bimcraft_core::family::ModelLine { id: Default::default(), guid: Guid::new(), host, ..l.clone() };
+            moved.push(Picked::ModelLine(copy.guid));
+            selected.push(Picked::ModelLine(copy.guid));
+            self.model_lines.push(copy);
+        }
         if moved.is_empty() {
             return Err(t("Nothing selected here can be copied.").to_string());
         }
@@ -607,6 +622,18 @@ impl FamilyEditor {
                             m.at[k] += by;
                         }
                     }
+                }
+                Picked::ModelLine(g) => {
+                    // Along its plane, and with the plane where that moves.
+                    let Some(k) = self.model_lines.iter().position(|l| l.guid == g) else { continue };
+                    let line = f.model_lines.iter().find(|l| l.guid == g).cloned().unwrap_or_default();
+                    let z = f.frame(&line.host)?.z;
+                    let host = moving.host_shift(&f, &line.host, d);
+                    let off: f64 = (0..3).map(|i| (d[i] - host[i]) * z[i]).sum();
+                    let by: [f64; 3] = std::array::from_fn(|i| d[i] - off * z[i]);
+                    let l = &mut self.model_lines[k];
+                    l.start = std::array::from_fn(|i| line.start[i] + by[i]);
+                    l.end = std::array::from_fn(|i| line.end[i] + by[i]);
                 }
                 Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) => {}
             }

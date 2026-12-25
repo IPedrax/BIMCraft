@@ -132,11 +132,13 @@ pub(crate) struct SymbolDraw {
     pub(crate) last: Option<(P2, P2)>,
     /// What the view draws lines on, when it is an elevation: none, Ref. Level, the plan's.
     pub(super) on: Option<super::line_tool::OnPlane>,
+    /// Whether it makes model lines (Model Line).
+    pub(super) model: bool,
 }
 
 impl SymbolDraw {
     pub(crate) fn new(kind: SymbolKind) -> SymbolDraw {
-        SymbolDraw { kind, points: Vec::new(), last: None, on: None }
+        SymbolDraw { kind, points: Vec::new(), last: None, on: None, model: false }
     }
 }
 
@@ -1073,6 +1075,7 @@ impl FamilyEditor {
         which: Which,
         staged: &Staged,
     ) -> Option<String> {
+        // Snaps and points stay the view's; what is made of them goes on the plane.
         let on = self.lines_on(staged, which);
         if which != Which::Plan && (on.is_none() || !self.drawing_lines()) {
             self.views.symbol = None;
@@ -2982,7 +2985,7 @@ impl FamilyEditor {
                 let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
                 // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
-                let body = scene.as_ref().and_then(|s| s.upright_symbol(p).or_else(|| s.body_hit(q)));
+                let body = scene.as_ref().and_then(|s| s.drawn_line(p).or_else(|| s.body_hit(q)));
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -3617,6 +3620,8 @@ fn snap_targets(
             }
         }
     }
+    let drawn = f.model_lines.iter().filter(|l| !avoid.contains(&Picked::ModelLine(l.guid)) && st.sees_model_line(which, l));
+    segments.extend(drawn.map(|l| (st.to_view(which, l.start), st.to_view(which, l.end))));
     for i in 0..f.forms.len() {
         if avoid.contains(&Picked::Form(i)) {
             continue;
