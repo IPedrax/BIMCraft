@@ -1452,7 +1452,8 @@ fn a_sloped_excavation_reshapes_the_ground_to_the_cutter_and_out_to_where_the_sl
     let slab = floor(&mut s, square(4000.0, 6000.0), 600.0);
     let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 50}));
     assert_eq!((r["sloped"].clone(), r["slope"].clone()), (json!(true), json!(50.0)), "{r}");
-    assert!(r["points"].as_u64().unwrap_or(0) >= 16, "{r}");
+    // Its four corners, and where the hip from each comes up through the ground.
+    assert_eq!(r["points"], json!(8), "{r}");
     // It is an edit of the ground, not a cut kept: nothing excavates it, and its top is what changed.
     assert!(toposolid_of(&s, ground).excavated_by.is_empty());
     let at = |s: &mut Session, q: [f64; 2]| heights_at(s, &[q], Some(ground))[0];
@@ -1470,6 +1471,157 @@ fn a_sloped_excavation_reshapes_the_ground_to_the_cutter_and_out_to_where_the_sl
     // One step back and the ground is as it was.
     run(&mut s, "undo", json!({}));
     assert!((at(&mut s, [5000.0, 5000.0]) - 1000.0).abs() < 0.01);
+}
+
+/// How toposolid `ground`'s top stands at the places of a grid `step` mm apart over a 10 m plot.
+fn grid_of(s: &Session, ground: u64, step: usize) -> Vec<(P2, f64)> {
+    let read = crate::site::ground::Ground::read(&s.model, Some(ground as crate::model::Id));
+    let at = |i: usize| i as f64 * step as f64 + 7.0;
+    let n = 10_000 / step;
+    (0..n).flat_map(|i| (0..n).map(move |j| P2(at(i), at(j)))).filter_map(|q| Some((q, read.height(q)?))).collect()
+}
+
+/// Every plane of `ground`'s top is `flat` (level: the digging's or the ground's own), or a side: `k` steep, and square to
+/// an edge of `outline`.
+fn sides_are_planes(s: &Session, ground: u64, outline: &[P2], k: f64) {
+    for (ring, plane) in crate::site::topo::whole_top(&s.model, &toposolid_of(s, ground)) {
+        let steep = plane.g.length();
+        if steep < 1e-6 || crate::geom::area(&ring).abs() < 200.0 {
+            continue;
+        }
+        assert!((steep - k).abs() < 0.002, "{steep} steep, not {k}: {ring:?}");
+        let square = crate::geom::ring_edges(outline).any(|(a, b)| (b - a).unit().dot(plane.g.unit()).abs() < 0.002);
+        assert!(square, "a side square to no edge: {:?}", plane.g);
+    }
+}
+
+#[test]
+fn a_sloped_excavation_in_level_ground_has_straight_sides_that_meet_in_hips() {
+    // Level ground raised 500, and a floor under it in the middle, its underside at -700: 1200 deep, at 45 degrees.
+    let mut s = plain();
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "offset": 500})));
+    let slab = floor(&mut s, square(4000.0, 6000.0), -500.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 100}));
+    // The pit's square and the square the sides come up in, 1200 out all round, a hip from corner to corner.
+    let t = toposolid_of(&s, ground);
+    let mut points: Vec<(i64, i64, i64)> =
+        t.shape.points.iter().map(|p| (p.at.0.round() as i64, p.at.1.round() as i64, p.z.round() as i64)).collect();
+    points.sort_unstable();
+    let corners = |lo: i64, hi: i64, z: i64| [(lo, lo, z), (lo, hi, z), (hi, lo, z), (hi, hi, z)];
+    let mut want: Vec<_> = corners(4000, 6000, -1200).into_iter().chain(corners(2800, 7200, 0)).collect();
+    want.sort_unstable();
+    assert_eq!(points, want, "{r}");
+    assert_eq!((t.shape.lines.len(), r["faces"].clone()), (12, json!(6)), "{r}");
+    for (q, z) in grid_of(&s, ground, 250) {
+        let out = (q.0 - 5000.0).abs().max((q.1 - 5000.0).abs()) - 1000.0;
+        let want = (-700.0 + out.max(0.0)).min(500.0);
+        assert!((z - want).abs() < 0.01, "{q:?}: {z}, not {want}");
+    }
+}
+
+#[test]
+fn a_sloped_excavation_round_an_l_and_a_turned_one_meets_in_a_valley_at_the_inner_corner() {
+    for turn in [0.0f64, 0.4] {
+        let (sin, cos) = turn.sin_cos();
+        let l: Vec<P2> = [(3500.0, 3500.0), (6500.0, 3500.0), (6500.0, 5000.0), (5000.0, 5000.0), (5000.0, 6500.0), (3500.0, 6500.0)]
+            .into_iter()
+            .map(|(x, y): (f64, f64)| {
+                P2(5000.0 + (x - 5000.0) * cos - (y - 5000.0) * sin, 5000.0 + (x - 5000.0) * sin + (y - 5000.0) * cos)
+            })
+            .collect();
+        let mut s = plain();
+        let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+        let slab = floor(&mut s, json!(l), -600.0);
+        let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 100}));
+        assert_eq!((r["points"].clone(), r["faces"].clone()), (json!(12), json!(8)), "{r}");
+        sides_are_planes(&s, ground, &l, 1.0);
+        // In front of the inner corner, as far from both edges: as high as from either.
+        let q = P2(5000.0 + 400.0 * (cos - sin), 5000.0 + 400.0 * (sin + cos));
+        let z = heights_at(&mut s, &[[q.0, q.1]], Some(ground))[0];
+        assert!((z + 400.0).abs() < 0.01, "{z}");
+    }
+}
+
+/// Outlines of any shape, on level ground and on ground of many slopes: every side one plane at the slope asked for, the
+/// ground past where they come up as it lay.
+#[test]
+fn a_sloped_excavation_of_any_shape_has_flat_sides_and_leaves_the_ground_round_it() {
+    let mut seed = 77u64;
+    let mut rand = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    for round in 0..60 {
+        let n = 3 + (rand() * 9.0) as usize;
+        let ring: Vec<P2> = (0..n)
+            .map(|i| {
+                let a = (i as f64 + rand() * 0.7) / n as f64 * std::f64::consts::TAU;
+                let r = 700.0 + rand() * 1500.0;
+                P2((5000.0 + r * a.cos()).round(), (5000.0 + r * a.sin()).round())
+            })
+            .collect();
+        let mut s = plain();
+        let hilly = round % 2 == 1;
+        let points: Vec<Value> = (0..if hilly { 36 } else { 0 })
+            .map(|i| json!([(i % 6) as f64 * 2000.0, (i / 6) as f64 * 2000.0, (rand() * 600.0).round()]))
+            .collect();
+        let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "points": points})));
+        let before = grid_of(&s, ground, 250);
+        let slab = floor(&mut s, json!(ring), -500.0);
+        let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 100}));
+        if !hilly {
+            sides_are_planes(&s, ground, &ring, 1.0);
+        }
+        // Reading the ground takes a place within a millimetre of two planes as on the higher, whatever their slopes.
+        let near = if hilly { 2.0 } else { 1.0 };
+        for ((q, z), (_, lay)) in grid_of(&s, ground, 250).into_iter().zip(before) {
+            let out = if crate::geom::contains(&ring, q) { 0.0 } else { crate::site::sloped::off(&ring, q) };
+            // Never over the ground, nor over a side straight out from the nearest place of the outline; level under it.
+            assert!(z <= lay + near && z <= -700.0 + out + near, "round {round} {q:?}: {z}, {lay} before, {out} out: {ring:?} {r}");
+            // Down to the digging's level and no lower.
+            assert!(z >= -700.0 - near, "round {round} {q:?}: {z}");
+            // It is some side that shapes the ground, one `q` is in front of: where none of those is under it, nothing does.
+            let front = crate::geom::ring_edges(&ring).map(|(a, b)| -(b - a).unit().cross(q - a)).filter(|d| *d > 0.0);
+            if !crate::geom::contains(&ring, q) && -700.0 + front.fold(f64::INFINITY, f64::min) > lay + near {
+                assert!((z - lay).abs() < near, "round {round} {q:?}: {z}, not {lay} as before: {ring:?} {r}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sloped_excavation_under_a_floor_that_falls_keeps_its_sides_at_the_slope() {
+    // A floor falling 100 mm a metre to the east: across each of its edges the side is as steep as asked.
+    let mut s = plain();
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let slab = floor(&mut s, square(4000.0, 6000.0), -800.0);
+    run(&mut s, "modify", json!({"id": slab, "slope": 10, "arrow": [[6000, 5000], [4000, 5000]]}));
+    let under = s.model.floor_prisms(match s.model.elements.get(slab as crate::model::Id) {
+        Some(Element::Floor(f)) => f,
+        other => panic!("{other:?}"),
+    })[0]
+        .1;
+    assert!(under.g.length() > 0.01, "{under:?}");
+    run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 50}));
+    let mut at = |x: f64, y: f64| heights_at(&mut s, &[[x, y]], Some(ground))[0];
+    for (edge, out) in [(P2(5000.0, 4000.0), P2(0.0, -1.0)), (P2(6000.0, 5000.0), P2(1.0, 0.0)), (P2(4000.0, 5000.0), P2(-1.0, 0.0))] {
+        let z = at(edge.0 + out.0 * 400.0, edge.1 + out.1 * 400.0);
+        assert!((z - under.at(edge) - 200.0).abs() < 0.05, "{edge:?}: {z} over {}", under.at(edge));
+    }
+}
+
+#[test]
+fn two_sloped_excavations_side_by_side_meet_in_a_ridge() {
+    let mut s = plain();
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let one = floor(&mut s, json!([[2000, 4000], [4000, 4000], [4000, 6000], [2000, 6000]]), -800.0);
+    let two = floor(&mut s, json!([[5000, 4000], [7000, 4000], [7000, 6000], [5000, 6000]]), -600.0);
+    run(&mut s, "excavate", json!({"id": ground, "by": [one, two], "slope": 100}));
+    // Undersides at -1000 and -800, 1000 apart: the sides meet 400 up from the second's, 600 up from the first's.
+    for (x, z) in [(4000.0, -1000.0), (4600.0, -400.0), (4300.0, -700.0), (4800.0, -600.0), (5000.0, -800.0)] {
+        let got = heights_at(&mut s, &[[x, 5000.0]], Some(ground))[0];
+        assert!((got - z).abs() < 0.05, "at {x}: {got}, not {z}");
+    }
 }
 
 #[test]

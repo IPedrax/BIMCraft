@@ -9060,12 +9060,20 @@ pub(crate) fn on_level(levels: &[(Id, String, [P3; 4])], cam: &Camera, at: (f64,
 
 impl Scene {
     /// The surface pixel `at` of `image`, a picture of this scene through `cam`, shows: a triangle's, or a level's plane where it
-    /// shows the level's mark; none where it shows nothing, or a scan's point.
+    /// shows the level's mark, or the face a line on it lies on; none where it shows nothing, or a scan's point.
     pub fn surface_in(&self, image: &Image, cam: &Camera, at: (f64, f64)) -> Option<Surface> {
         let t = *image.hit.get(image.index(at.0, at.1)?)? as usize;
         match self.tris.get(t) {
             Some(tri) => surface_of(cam, at, tri.owner, &tri.p),
-            None => on_level(&self.levels, cam, at, *image.owners.get(t)?),
+            None => {
+                let owner = *image.owners.get(t)?;
+                // A line lying on a face (a toposolid's contour): the face of the same element under it.
+                on_level(&self.levels, cam, at, owner).or_else(|| {
+                    let (_, i) = self.hit(cam, at, &Look::default())?;
+                    let tri = self.tris.get(i).filter(|t| t.owner == owner)?;
+                    surface_of(cam, at, owner, &tri.p)
+                })
+            }
         }
     }
 }

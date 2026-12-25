@@ -24,6 +24,7 @@ pub mod retaining;
 pub mod runoff;
 pub mod scatter;
 pub mod simplify;
+pub mod sloped;
 pub mod split;
 pub mod stormwater;
 pub mod subdivide;

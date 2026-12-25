@@ -906,6 +906,16 @@ fn aim(
     Some((cam.on_plane(at, plane.z)?, plane))
 }
 
+/// The level plane through the point of the ground the line of sight meets at `under`: a toposolid's top, or a
+/// sub-division's, at whatever slope, on the toposolid's level. None for anything else, or for its side or its underside.
+fn ground_plane(m: &Model, under: Surface) -> Option<CursorPlane> {
+    let ground = m.ground_of(under.id).filter(|_| under.normal[2] > 0.05)?;
+    let level = m.elements.id(m.level_of(m.elements.get(ground)?)?)?;
+    let z = under.at[2];
+    let offset = ((z - m.elevation(level)) * 1e3).round() / 1e3 + 0.0;
+    z.is_finite().then(|| CursorPlane { on: under.id, level, offset, z: m.elevation(level) + offset })
+}
+
 /// Where a point aimed at `q` on `plane`, at pixel `at` (`ppp` pixels a point), lands: snapped as its level's plan snaps
 /// (`snap::snap`: ends, middles, crossings, guides from `from`, else the nearest 10 mm), within as many mm of it as the snap's
 /// points cover on the plane there.
@@ -2322,7 +2332,9 @@ impl BimApp {
                 } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
                                    "angle": self.component_angle});
-                    self.place_component(p, plane.z);
+                    if !self.place_on_the_ground(&p, m.ground_of(plane.on)) {
+                        self.place_component(p, plane.z);
+                    }
                 }
             }
             _ => {}
@@ -2388,7 +2400,10 @@ impl BimApp {
                 &[title],
             )
         } else {
-            tf("{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one", &[title])
+            tf(
+                "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one",
+                &[title],
+            )
         }
     }
 
@@ -3521,9 +3536,15 @@ impl BimApp {
         let last3 = o.plane.filter(|(q, _)| base_point(&self.tool) == Some(*q));
         let held = last3.filter(|_| matches!(self.tool, Tool::Wall(_))).map(|(_, p)| p);
         let fallback = last3.filter(|_| matches!(self.tool, Tool::Run(..))).map(|(_, p)| p);
+        let standing = matches!(self.tool, Tool::Component | Tool::Fixture(_));
         let aimed = |picker: &Option<Picker>, at: Pos2| -> Option<(P3, CursorPlane, Found)> {
             let under = picker.as_ref().and_then(|k| k.surface(Some(scene), &cam, px(at)));
-            let (q, plane) = aim(&model, &cam, px(at), held, fallback, under)?;
+            // A component stands on the ground however it slopes; the other tools take level faces.
+            let ground = under.filter(|_| standing).and_then(|u| Some((u.at, ground_plane(&model, u)?)));
+            let (q, plane) = match ground {
+                Some(found) => found,
+                None => aim(&model, &cam, px(at), held, fallback, under)?,
+            };
             let f = snap3d(&model, &cam, px(at), ppp, q, plane, &from, shift, &snaps);
             Some(([f.at.0, f.at.1, plane.z], plane, f))
         };

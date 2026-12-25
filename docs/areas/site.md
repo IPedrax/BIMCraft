@@ -190,11 +190,17 @@ Two flags change what a cutter takes, each a list of cutters kept beside `excava
 
 **`slope`** (percent, 1 to 1000) is another thing: no cutter is kept, the ground itself is reshaped
 (`excavate::sloped`). Under each element named the ground is set to its underside (cut, and filled too with `fill`), and
-from the element's outline it rises or falls at `slope` until it meets the ground as it lies (it daylights), found by
-marching out from each corner and along each edge and bisecting to within a micron; where it reaches the toposolid's
-edge first it ends there at the graded height. The points are the tool's: an inner ring at the outline, an outer ring
-where the slope runs out, fold lines round both and between them. Refused: `open` with `slope`, an element that stands
-off the toposolid, and a slope that does not meet the ground within 200 m. What it does is an edit of the top, undone
+from the element's outline it rises or falls at `slope` until it meets the ground as it lies (it daylights). Each edge of
+the outline has one side, a flat plane `slope` steep square to that edge (`site/sloped.rs`). The sides are a roof's slopes
+the other way up and come from the same straight skeleton (`skeleton.rs`), whatever the outline's shape: two meet in a hip at an outer
+corner and in a valley at an inner one, and an edge its neighbours close in front of ends there; under an element that
+falls, an edge's side is still `slope` steep across it. On level ground the slopes so come up in the outline grown by
+the depth over the slope, its sides straight and its corners mitred. An element whose underside is of several planes is
+one digging a piece, the lowest of their sides holding (with `fill`, the highest), and so are several elements dug at once.
+The points and split lines are the tool's, where the new top folds and nowhere else: round the outline, along each
+hip and valley, where the sides come up through each flat piece of the ground, and where two diggings meet. Where a side
+reaches the toposolid's edge first it ends there at the graded height. Refused: `open` with `slope`, an element that
+stands off the toposolid, one whose underside is steeper than the slope, and a slope that does not meet the ground within 200 m. What it does is an edit of the top, undone
 with Undo and not with Remove Excavation.
 
 On the desktop Site > Modify Site (and Modify | Toposolids) has **Excavate**, lit once one toposolid is selected
