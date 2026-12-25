@@ -232,7 +232,12 @@ fn a_click_inside_a_form_says_what_of_it_align_takes() {
     shortcut(&mut h, "AL");
     click_family(&mut h, [900.0, 0.0, 0.0]);
     click_family(&mut h, [250.0, 150.0, 0.0]);
-    assert!(status(&h).contains("Align takes a form's straight edge, a side the view sees edge on, or its end"), "{}", status(&h));
+    assert!(
+        status(&h)
+            .contains("Align takes a form's straight edge, a side the view sees edge on, its end, or a point of an ellipse or a spline"),
+        "{}",
+        status(&h)
+    );
     // The reference again: said so.
     click_family(&mut h, [900.0, 0.0, 0.0]);
     assert!(status(&h).contains("That is the reference"), "{}", status(&h));
