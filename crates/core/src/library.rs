@@ -1115,6 +1115,7 @@ impl Model {
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "sketch line", "family", n, f.sketch_lines().map(|l| (l.id, l.guid)));
+            add(&mut out, "path leg", "family", n, f.forms.iter().flat_map(|x| x.legs()).map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
@@ -1471,8 +1472,12 @@ impl Model {
             (l.id, l.guid) = (0, Guid::default());
         }
         for f in self.families.values_mut() {
-            f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.sketch_lines_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
+            // A path's legs name forms and their lines by GUID.
+            let named = f.forms.iter().any(crate::family::Form::routed);
+            let kept = |g: Guid| if named { g } else { Guid::default() };
+            f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, kept(x.guid)));
+            f.sketch_lines_mut().for_each(|l| (l.id, l.guid) = (0, kept(l.guid)));
+            f.path_legs_mut().for_each(|l| (l.id, l.guid) = (0, kept(l.guid)));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
@@ -2239,9 +2244,14 @@ impl crate::family::Family {
 
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
-    let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
+    // A path's legs name faces as its lines do.
+    let along = |f: &crate::family::Family| -> Vec<Guid> {
+        f.sketch_lines().map(|l| l.guid).chain(f.forms.iter().flat_map(|x| x.legs()).map(|l| l.guid)).collect()
+    };
+    let lines_were = along(f);
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.sketch_lines_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+    f.path_legs_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
     f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
@@ -2261,7 +2271,13 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     f.rehost(&planes, &lines);
     let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
     // A profile family's lines too (`Family::sketch_lines`).
-    let sketch_lines = moved(&lines_were, f.sketch_lines().map(|l| l.guid).collect());
+    let sketch_lines = moved(&lines_were, along(f));
+    // So do the forms and the lines a path follows; the planes it is drawn on were done with the hosts.
+    if f.forms.iter().any(crate::family::Form::routed) {
+        let renamed: BTreeMap<_, _> = forms.iter().chain(&sketch_lines).chain(&lines).copied().collect();
+        let to = |g: Guid| renamed.get(&g).copied().unwrap_or(g);
+        f.forms.iter_mut().filter_map(|x| x.sweep.as_mut()).for_each(|s| s.rename_followed(&to));
+    }
     if !forms.is_empty() || !sketch_lines.is_empty() {
         let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
         // These relationships name only forms of this definition.

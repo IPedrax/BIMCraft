@@ -39,6 +39,7 @@ mod planes;
 pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
+pub mod route;
 pub mod select;
 pub mod sketch;
 pub mod styles;
@@ -2571,7 +2572,7 @@ impl Family {
                 form.code = code::renamed(&form.code, old, new, &names);
             }
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
-            form.sweep.iter_mut().flat_map(|s| s.family.iter_mut()).flat_map(profile::ProfileUse::exprs_mut).for_each(&mut expr);
+            form.sweep.iter_mut().flat_map(forms::Swept::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
             form.visible.iter_mut().for_each(&mut expr);
             if form.material == old {
@@ -3024,8 +3025,9 @@ impl Family {
         self.check_choices()?;
         for (i, form) in self.forms.iter().enumerate() {
             let who = format!("form {}", i + 1);
-            let ways =
-                usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty()) + usize::from(!form.code.is_empty());
+            let ways = usize::from(form.boundary().next().is_some() || form.routed())
+                + usize::from(!form.mesh.is_empty())
+                + usize::from(!form.code.is_empty());
             if ways != 1 {
                 return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`), a `mesh` or `code`, one of them"));
             }
@@ -3046,7 +3048,7 @@ impl Family {
                 material_ok(&who, &form.material)?;
             }
             self.check_paint(form, &who, &material_ok)?;
-            let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(profile::ProfileUse::exprs);
+            let used = form.sweep.iter().flat_map(forms::Swept::exprs);
             let mut exprs =
                 form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible).chain(used);
             if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
@@ -3054,6 +3056,7 @@ impl Family {
             }
         }
         cutting::check_cutting(&self.forms)?;
+        self.check_routes()?;
         if let Some(definition) = &self.adaptive {
             for node in &definition.nodes {
                 if node.is_form()
@@ -3716,6 +3719,17 @@ impl Family {
         {
             return Ok(Vec::new());
         }
+        self.shape(form, values, read)
+    }
+
+    /// [`Family::mesh_form`]'s solids whether its `visible` shows it or not: what a sweep's path follows ([`route`]).
+    fn shape<'a>(
+        &'a self,
+        form: &'a Form,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let mut num = |e: &'a Expr| number(e, values, read);
         let material = match values.get(&form.material) {
             Some(Val::Text(m)) => m.clone(),
             _ => form.material.clone(),
@@ -3727,11 +3741,12 @@ impl Family {
             mesh(&form.mesh, material)?
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
-            let given = match form.sweep.as_ref().and_then(|s| s.family.as_ref()) {
-                Some(u) => Some(self.used_profile(u, values)?),
-                None => None,
-            };
-            let (made, plan) = forms::build(form, &frame, &mut num, given)?.unwrap_or_default();
+            let route = if form.routed() { Some(self.route(form, values, read)?) } else { None };
+            let given = |u: Option<&profile::ProfileUse>| u.map(|u| self.used_loops(u, values)).transpose();
+            let sweep = form.sweep.as_ref();
+            let given = [given(sweep.and_then(|s| s.family.as_ref()))?, given(sweep.and_then(|s| s.end_family.as_ref()))?];
+            let mut num = |e: &'a Expr| number(e, values, read);
+            let (made, plan) = forms::build(form, &frame, route.as_ref(), &mut num, given)?.unwrap_or_default();
             let kernel::Mesh { tris, faces, keys, .. } = made;
             let (bottom, top) = heights(&tris);
             // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
