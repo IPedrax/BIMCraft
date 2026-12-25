@@ -158,6 +158,14 @@ fn family_curve_shots() {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}.png"))).unwrap();
     };
+    // The Draw gallery's two rows in a narrow window.
+    let mut h = app(&BRACKET.replace('\n', ""));
+    h.set_size(vec2(1280.0, 800.0));
+    h.state_mut().edit_family("Scrolled Bracket");
+    h.run();
+    super::family_views::view(&mut h, Some(Which::Elevation(Side::Front)));
+    editor_mut(&mut h).edit_form_sketch(0).unwrap();
+    save(&mut h, "bracket-sketch-1280");
     // The bracket's sketch in the other looks: dark, and the Tools palette's layout light and dark.
     for (look, dark, profile) in [
         ("dark", true, crate::style::Profile::Rev),

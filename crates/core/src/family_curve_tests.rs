@@ -458,3 +458,62 @@ fn a_painted_side_of_a_curve_is_one_face_and_ifc_writes_its_solid() {
     let ifc = crate::ifc::export(&s.model);
     assert!(ifc.contains("'Held:Wide'") && ifc.contains("IFCTRIANGULATEDFACESET("), "the component and its solid are written");
 }
+
+#[test]
+fn curves_the_size_of_a_moulding_build_and_so_do_low_arches() {
+    let area = |sketch: Value| {
+        let f = made(json!({"name": "K", "types": {"T": {}}, "forms": [{"sketch": sketch, "from": 0, "to": 50}]}));
+        built(&f, "T").2 / 50.0
+    };
+    // Whole ovals, alone and as holes; a circle beside them, and a small arc, as main refused them.
+    let plate = area(json!([{"centre": [0, 0], "radii": [50, 40]}]));
+    for [a, b] in [[1.5, 1.5], [6.0, 3.0], [10.0, 2.5]] {
+        near(area(json!([{"centre": [0, 0], "radii": [a, b]}])) / (PI * a * b), 1.0, 0.02);
+        let holed = area(json!([{"centre": [0, 0], "radii": [50, 40]}, {"centre": [3, 2], "radii": [a, b]}]));
+        near((plate - holed) / (PI * a * b), 1.0, 0.15);
+    }
+    near(area(json!([{"centre": [0, 0], "radii": [50, 40]}, {"centre": [3, 2], "radius": 3}])) / (PI * 1991.0), 1.0, 0.01);
+    let eased = |x: f64, y: f64, curve: Value| json!([{"start": [0, 0], "end": [x, 0]}, curve, {"start": [0, y], "end": [0, 0]}]);
+    for [x, y] in [[19.0, 10.0], [19.0, 19.0], [6.0, 3.0]] {
+        let got = area(eased(x, y, json!({"centre": [0, 0], "radii": [x, y], "span": [0, 90]})));
+        near(got / (PI * x * y / 4.0), 1.0, 0.03);
+    }
+    near(area(eased(3.0, 3.0, json!({"start": [3, 0], "end": [0, 3], "turn": 90}))) / (PI * 9.0 / 4.0), 1.0, 0.03);
+    // An ogee 20 across, both ways of drawing it.
+    for ogee in [json!({"control": [[20, 0], [20, 10], [0, 10], [0, 20]]}), json!({"fit": [[20, 0], [15, 8], [5, 12], [0, 20]]})] {
+        let shelf =
+            json!([{"start": [-5, 0], "end": [20, 0]}, ogee, {"start": [0, 20], "end": [-5, 20]}, {"start": [-5, 20], "end": [-5, 0]}]);
+        near(area(shelf), 300.0, 5.0);
+    }
+    // Low arches.
+    for rise in [60.0, 20.0] {
+        let got = area(json!([{"start": [-500, 0], "end": [500, 0]}, {"centre": [0, 0], "radii": [500, rise], "span": [0, 180]}]));
+        near(got / (PI * 500.0 * rise / 2.0), 1.0, 0.01);
+    }
+    // As many points as a spline may have, round half an oval.
+    let round: Vec<[f64; 2]> = (0..256).map(|k| f64::from(k) * PI / 255.0).map(|t| [500.0 * t.cos(), 300.0 * t.sin()]).collect();
+    let got = area(json!([{"start": [-500, 0], "end": [500, 0]}, {"fit": round}]));
+    near(got / (PI * 500.0 * 300.0 / 2.0), 1.0, 0.01);
+}
+
+#[test]
+fn small_curves_keep_their_ends_and_their_painted_face_in_every_view() {
+    use crate::family::{Fineness, FormFace};
+    let f = made(json!({"name": "K", "types": {"T": {}}, "forms": [{"guid": FORM, "from": 0, "to": 5, "sketch": [
+        {"start": [0, 0], "end": [19, 0]}, {"guid": HEAD, "centre": [0, 0], "radii": [19, 10], "span": [0, 90]},
+        {"start": [0, 10], "end": [0, 0]}]}]}));
+    for scale in [0.01, 1.0, 50.0] {
+        let pieces = Fineness::for_view(scale).scoped(|| f.pieces(&values(&f, "T")).unwrap());
+        let on: Vec<[f64; 3]> = pieces
+            .iter()
+            .flat_map(|p| p.tris.iter().zip(&p.faces).filter(|(_, k)| p.keys[**k as usize] == FormFace::side(g(HEAD))))
+            .flat_map(|(t, _)| *t)
+            .collect();
+        assert!(on.len() > 30, "{scale}: {}", on.len());
+        for end in [[19.0, 0.0], [0.0, 10.0]] {
+            assert!(on.iter().any(|p| (p[0] - end[0]).hypot(p[1] - end[1]) < 1e-9), "{scale}: {end:?}");
+        }
+        // Each point near the ellipse.
+        assert!(on.iter().all(|p| ((p[0] / 19.0).hypot(p[1] / 10.0) - 1.0).abs() < 0.02), "{scale}");
+    }
+}

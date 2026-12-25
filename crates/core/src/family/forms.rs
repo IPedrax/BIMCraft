@@ -135,9 +135,9 @@ impl Form {
     }
 }
 
-/// Lines as straight pieces, an arc's [`super::sketch::SEGMENTS`] to a whole turn (`sketch::chorded`).
+/// Lines as straight pieces, an arc's [`super::sketch::SEGMENTS`] to a whole turn (`sketch::outline`).
 fn drawn<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<SketchLine>, String> {
-    lines.iter().map(|l| Ok(super::sketch::chorded(&l.curve(num)?))).collect()
+    lines.iter().map(|l| Ok(super::sketch::outline(&l.curve(num)?))).collect()
 }
 
 /// The loops a profile's `lines` make, read by `num`, as a sketch's are ([`Form::loops`]): each outline counter-clockwise
