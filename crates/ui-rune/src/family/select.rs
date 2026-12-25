@@ -200,15 +200,8 @@ impl Scene<'_> {
                     Ok(Some(Mark::Label { at, height, text, align })) => {
                         bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
-                    // A fill's rings, each closed: picked and boxed by its outline, as its lines would be.
-                    Ok(Some(Mark::Fill { rings, .. })) => rings
-                        .iter()
-                        .flat_map(|ring| {
-                            let mut closed = ring.clone();
-                            closed.extend(ring.first().copied());
-                            open(&closed)
-                        })
-                        .collect(),
+                    // A region by its sketch's lines: picked and boxed by its boundary, as a drafting region's.
+                    Ok(Some(Mark::Fill { shape, .. })) => shape.lines.iter().flat_map(|l| open(&l.points())).collect(),
                     _ => Vec::new(),
                 }
             }

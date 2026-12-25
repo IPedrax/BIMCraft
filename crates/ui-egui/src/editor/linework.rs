@@ -1,11 +1,13 @@
-//! A family's symbolic lines sketched: lines, arcs, circles, ellipses and splines its plans draw, drawn with the whole Draw
-//! panel in sketch mode on Ref. Level, and those selected drawn again with their handles and Trim/Extend (Edit Lines). What
-//! isn't changed keeps its formulas; what is keeps its line style, subcategory, colour and visibility.
+//! Edit Lines: a family's symbolic lines selected (lines, arcs, circles, ellipses and splines its plans draw, which the line
+//! tool makes: `line_tool.rs`) sketched again together on Ref. Level, with the whole Draw panel, their handles and
+//! Trim/Extend. What isn't changed keeps its formulas; what is keeps its line style, subcategory, colour and visibility. An
+//! ellipse's and a spline's grips and Properties are here too.
 
 use std::collections::BTreeMap;
 
 use bimcraft_core::curves::Curve;
 use bimcraft_core::family::linework::SymbolCurve;
+use bimcraft_core::family::sketch::FormCurve;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{Expr, Kind as Holds, MAX_SYMBOLS, PlaneRef, REF_LEVEL, Val};
 use bimcraft_core::geom::P2;
@@ -14,10 +16,10 @@ use bimcraft_core::sketch::SketchLine;
 use bimcraft_i18n::msg;
 use eframe::egui::{Align, Layout, Ui};
 
+use super::line_tool::symbols_of;
 use super::select_box::{How, Picked};
 use super::sketch::reader;
-use super::views::fit_arc;
-use super::{FamilyEditor, Part, SymbolText, expr_text, number_text, text_expr, text_profile};
+use super::{FamilyEditor, Part, SymbolText, expr_text, text_expr, text_profile};
 use crate::adaptive_editor::{Field, Slot};
 use crate::draw::Shape;
 use crate::lang::{t, tf};
@@ -39,6 +41,16 @@ impl SymbolText {
     /// Whether it is a spline, whose points Properties show as a line's.
     pub(super) fn spline(&self) -> bool {
         self.part == Part::Curve && self.curve.as_ref().is_some_and(|c| c.points().is_some())
+    }
+
+    /// The Draw panel's shape that draws another like it: an ellipse or part of one, a spline by its points or through them.
+    pub(super) fn curve_shape(&self) -> Shape {
+        match self.curve.as_ref().map(|c| c.shape()) {
+            Some(FormCurve::Ellipse { span: Some(_), .. }) => Shape::PartialEllipse,
+            Some(FormCurve::Spline { .. }) => Shape::Spline,
+            Some(FormCurve::Fit { .. }) => Shape::FitSpline,
+            _ => Shape::Ellipse,
+        }
     }
 
     /// Whether any number of its line, arc or curve is a formula.
@@ -100,53 +112,6 @@ impl SymbolText {
     }
 }
 
-/// Curve `c` as symbols, each like `look` (its line style, subcategory, colour and the rest): one, but for a polyline with
-/// arcs in it, one for each of its segments.
-fn symbols_of(c: &Curve, look: &SymbolText) -> Vec<SymbolText> {
-    let through = |points: &[P2]| {
-        let line = points.iter().map(|p| format!("{}, {}", number_text(p.0), number_text(p.1))).collect::<Vec<_>>().join("\n");
-        SymbolText { part: Part::Line, line, curve: None, ..look.clone() }
-    };
-    let arc = |centre: P2, radius: f64, from: f64, to: f64| SymbolText {
-        part: Part::Arc,
-        curve: None,
-        centre: [number_text(centre.0), number_text(centre.1)],
-        radius: number_text(radius),
-        from: number_text(from),
-        to: number_text(to),
-        ..look.clone()
-    };
-    match c {
-        Curve::Poly { points, arcs, closed } if arcs.iter().all(|a| *a == 0.0) => {
-            let mut points = points.clone();
-            if *closed {
-                points.extend(points.first().copied());
-            }
-            vec![through(&points)]
-        }
-        Curve::Poly { .. } => c
-            .segments()
-            .iter()
-            .map(|s| {
-                let (a, b) = (s.at(0.0, 0.0), s.at(s.length(), 0.0));
-                match s.arc().and_then(|_| fit_arc(a, s.at(s.length() / 2.0, 0.0), b)) {
-                    Some((centre, radius, from, to)) => arc(centre, radius, from, to),
-                    None => through(&[a, b]),
-                }
-            })
-            .collect(),
-        Curve::Circle { centre, radius } => vec![arc(*centre, *radius, 0.0, 360.0)],
-        _ => SymbolCurve::of(c)
-            .map(|c| {
-                let mut y = look.clone();
-                y.set_curve(c);
-                y
-            })
-            .into_iter()
-            .collect(),
-    }
-}
-
 impl FamilyEditor {
     /// The symbolic lines, arcs and curves selected, by their places; none where anything else is selected with them.
     pub(crate) fn selected_linework(&self) -> Vec<usize> {
@@ -160,15 +125,6 @@ impl FamilyEditor {
     /// The symbols a linework sketch has open: the view leaves them out, the sketch standing for them.
     pub(super) fn sketched_symbols(&self) -> Vec<usize> {
         self.sketch.as_ref().and_then(|s| s.linework.as_ref()).map(Linework::symbols).unwrap_or_default()
-    }
-
-    /// Symbolic lines sketched, starting with `shape`.
-    pub(crate) fn draw_linework(&mut self, shape: Shape) -> Result<(), String> {
-        self.linework_sketch(Vec::new())?;
-        if let Some(s) = self.sketch.as_mut() {
-            s.set_tool(Some(shape), false);
-        }
-        Ok(())
     }
 
     /// Edit Lines: the symbolic lines selected, sketched again.
@@ -246,7 +202,7 @@ impl FamilyEditor {
                 continue;
             }
             worked_out += usize::from(y.formulas());
-            let mut made = symbols_of(&l.curve, &SymbolText { ident: Default::default(), ..y.clone() }).into_iter();
+            let mut made = symbols_of(&l.curve, y).into_iter();
             kept[k] = made.next().map(|m| SymbolText { ident: y.ident, ..m });
             new.extend(made);
         }
@@ -298,20 +254,8 @@ impl FamilyEditor {
     }
 }
 
-/// The curves a drop-down of symbolic lines offers, each opening the sketch with that tool; why one can't is left in
-/// `problem`.
-pub(crate) fn choices(ui: &mut Ui, ed: &mut FamilyEditor, problem: &mut Option<String>) {
-    for shape in [Shape::Ellipse, Shape::PartialEllipse, Shape::Spline, Shape::FitSpline] {
-        if ui.button(t(shape.label())).clicked() {
-            *problem = ed.draw_linework(shape).err();
-            ui.close();
-        }
-    }
-}
-
 /// An ellipse's rows in Properties: its centre, its radii, its angle, and where part of one begins and ends, each with "=".
 pub(super) fn rows(ui: &mut Ui, y: &mut SymbolText, links: &mut super::association::Controls, i: usize, w: f32) {
-    use bimcraft_core::family::sketch::FormCurve;
     let Some(FormCurve::Ellipse { angle, span, .. }) = y.curve.as_ref().map(|c| c.shape()) else { return };
     let mut names = vec![
         (msg!("Centre X"), Holds::Length),

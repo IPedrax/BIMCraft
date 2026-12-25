@@ -130,7 +130,9 @@ fn annotates_detail_panel_makes_symbols_the_browser_lists_and_selects_and_delete
     press(&mut h, "Annotate");
     press(&mut h, "Dot");
     assert_eq!(editor(&h).selected_symbol(), Some(1));
-    // The browser lists both; a click selects one.
+    // The browser lists both, each under its kind, folded with how many; a click selects one.
+    browse(&mut h, "Text (1)");
+    browse(&mut h, "Dot (1)");
     browse(&mut h, "1. Text");
     assert_eq!(editor(&h).selected_symbol(), Some(0));
     assert_eq!(h.get_by_label("Symbol Text 1").value().as_deref(), Some("D1"));

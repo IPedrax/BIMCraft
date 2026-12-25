@@ -4,11 +4,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{Align, Expr, Family, MAX_FORMULA, MAX_PROFILE, P2, VAlign, Val, lettering, not_a_parameter, number};
+use super::{Align, Expr, Family, MAX_FORMULA, P2, VAlign, Val, lettering, not_a_parameter, number};
 use crate::model::MAX_TEXT;
 
-/// The most rings one fill may have, and the most points one of them.
-pub const MAX_RINGS: usize = 256;
 /// The most text types one family may hold of its own.
 pub const MAX_TEXT_TYPES: usize = 64;
 
@@ -41,11 +39,16 @@ pub enum PaperMark {
         text_type: Option<String>,
         valign: VAlign,
         wrap: Option<f64>,
+        /// Its box's height; none, as tall as its lettering. Nothing is drawn of it.
+        box_height: Option<f64>,
         angle: f64,
     },
+    /// A Filled or Masking Region: its sketch lines and what they close into, as a drafting filled region's ([`super::Fill::shape`]),
+    /// its type, and the line style its boundary is drawn in (none, invisible).
     Fill {
-        rings: Vec<Vec<P2>>,
+        shape: super::FillShape,
         type_name: Option<String>,
+        style: Option<String>,
     },
 }
 
@@ -69,21 +72,8 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
         }
         let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
         if let Some(f) = &sym.fill {
-            let mut rings = Vec::with_capacity(f.rings.len());
-            for ring in &f.rings {
-                let mut pts = Vec::with_capacity(ring.len());
-                for [x, y] in ring {
-                    pts.push(P2(n(x)?, n(y)?));
-                }
-                if pts.len() < 3 {
-                    return Err(said("a fill ring needs at least three points".into()));
-                }
-                rings.push(pts);
-            }
-            if rings.is_empty() {
-                return Err(said("a fill needs a ring".into()));
-            }
-            out.push((i, PaperMark::Fill { rings, type_name: f.type_name.clone() }));
+            let shape = f.shape(&mut n).map_err(said)?;
+            out.push((i, PaperMark::Fill { shape, type_name: f.type_name.clone(), style: sym.style.clone() }));
             continue;
         }
         if let Some(c) = &sym.dot {
@@ -104,11 +94,13 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             if wrap.is_some_and(|w| w <= 0.0) {
                 return Err(said("its text wrap needs a width above zero".into()));
             }
+            let box_height = l.box_height.as_ref().map(&mut n).transpose()?;
+            if box_height.is_some_and(|h| h <= 0.0) {
+                return Err(said("its text box needs a height above zero".into()));
+            }
             let angle = l.angle.as_ref().map(&mut n).transpose()?.unwrap_or(0.0);
-            out.push((
-                i,
-                PaperMark::Label { at, height, text, align: l.align, text_type: l.text_type.clone(), valign: l.valign, wrap, angle },
-            ));
+            let (align, text_type, valign) = (l.align, l.text_type.clone(), l.valign);
+            out.push((i, PaperMark::Label { at, height, text, align, text_type, valign, wrap, box_height, angle }));
             continue;
         }
         let mut pts = Vec::new();
@@ -131,7 +123,80 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
         pts.extend(sym.curve_points(&mut n).map_err(|e| if e.starts_with("symbol ") { e } else { said(e) })?);
         out.push((i, PaperMark::Line { pts, style: sym.style.clone() }));
     }
-    Ok(out)
+    // An array's items but the first: its group's symbols drawn again where each stands, each under its first's place in the
+    // list, which picks it.
+    if family.arrays.is_empty() {
+        return Ok(out);
+    }
+    let copies = family.arrayed(values)?;
+    let mut all = Vec::with_capacity(out.len());
+    for (i, mark) in out {
+        if let Some(motions) = family.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+            all.extend(motions.iter().map(|r| (i, mark.moved(r))));
+        }
+        all.push((i, mark));
+    }
+    Ok(all)
+}
+
+impl PaperMark {
+    /// The same mark where motion `r` takes it: its points moved and turned, a label's lettering turned with it.
+    pub fn moved(&self, r: &crate::array::Rigid) -> PaperMark {
+        let f = |p: P2| r.map(p);
+        match self {
+            PaperMark::Line { pts, style } => PaperMark::Line { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
+            PaperMark::Dot { centre, radius } => PaperMark::Dot { centre: f(*centre), radius: *radius },
+            PaperMark::Label { at, height, text, align, text_type, valign, wrap, box_height, angle } => PaperMark::Label {
+                at: f(*at),
+                height: *height,
+                text: text.clone(),
+                align: *align,
+                text_type: text_type.clone(),
+                valign: *valign,
+                wrap: *wrap,
+                box_height: *box_height,
+                angle: angle + r.turn,
+            },
+            PaperMark::Fill { shape, type_name, style } => {
+                PaperMark::Fill { shape: shape.map(f), type_name: type_name.clone(), style: style.clone() }
+            }
+        }
+    }
+}
+
+/// A text's box `width` by `height` standing on its point `at` as `align` and `valign` say (its left side, middle or right
+/// side on it; its top, middle or bottom), turned `angle` degrees counter-clockwise about it: its corners, bottom left, bottom
+/// right, top right and top left as it stands unturned.
+pub fn text_box(at: P2, align: Align, valign: VAlign, width: f64, height: f64, angle: f64) -> [P2; 4] {
+    let x0 = match align {
+        Align::Left => 0.0,
+        Align::Center => -width / 2.0,
+        Align::Right => -width,
+    };
+    let y0 = match valign {
+        VAlign::Top => -height,
+        VAlign::Middle => -height / 2.0,
+        VAlign::Bottom => 0.0,
+    };
+    let (sin, cos) = angle.to_radians().sin_cos();
+    [(x0, y0), (x0 + width, y0), (x0 + width, y0 + height), (x0, y0 + height)]
+        .map(|(x, y)| P2(at.0 + x * cos - y * sin, at.1 + x * sin + y * cos))
+}
+
+/// Where a text's point stands in its box of corners `[x0, y0]` to `[x1, y1]`, unturned, as `align` and `valign` say: what
+/// [`text_box`] stands the box on.
+pub fn text_box_point(align: Align, valign: VAlign, [x0, y0]: [f64; 2], [x1, y1]: [f64; 2]) -> P2 {
+    let x = match align {
+        Align::Left => x0,
+        Align::Center => (x0 + x1) / 2.0,
+        Align::Right => x1,
+    };
+    let y = match valign {
+        VAlign::Top => y1,
+        VAlign::Middle => (y0 + y1) / 2.0,
+        VAlign::Bottom => y0,
+    };
+    P2(x, y)
 }
 
 /// The box round what the family draws for `values`, in its own millimetres: `[lo, hi]`, none when it draws nothing.
@@ -151,13 +216,19 @@ pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<
                 at(P2(centre.0 - radius, centre.1 - radius));
                 at(P2(centre.0 + radius, centre.1 + radius));
             }
-            PaperMark::Label { at: p, height, text, wrap, .. } => {
+            PaperMark::Label { at: p, height, text, wrap, box_height, align, valign, angle, .. } => {
                 let wide = wrap
                     .unwrap_or_else(|| lettering(&text, P2(0.0, 0.0), height, Align::Left).iter().flatten().fold(0.0, |w, q| w.max(q.0)));
-                at(p);
-                at(P2(p.0 + wide, p.1 + height));
+                match box_height {
+                    // A box given its height: its corners.
+                    Some(tall) => text_box(p, align, valign, wide, tall, angle).into_iter().for_each(&mut at),
+                    None => {
+                        at(p);
+                        at(P2(p.0 + wide, p.1 + height));
+                    }
+                }
             }
-            PaperMark::Fill { rings, .. } => rings.into_iter().flatten().for_each(&mut at),
+            PaperMark::Fill { shape, .. } => shape.rings().flatten().copied().for_each(&mut at),
         }
     }
     Ok(any.then_some([lo, hi]))
@@ -190,16 +261,11 @@ pub fn check(family: &Family) -> Result<(), String> {
         let said = |e: String| format!("symbol {}: {e}", i + 1);
         sym.check_kind().map_err(said)?;
         if let Some(f) = &sym.fill {
-            if f.rings.is_empty() || f.rings.len() > MAX_RINGS {
-                return Err(said(format!("a fill takes 1 to {MAX_RINGS} rings")));
+            if f.sketch.is_empty() || f.sketch.len() > super::sketch::MAX_SKETCH {
+                return Err(said(format!("a fill's sketch takes 1 to {} lines", super::sketch::MAX_SKETCH)));
             }
-            for ring in &f.rings {
-                if ring.len() < 3 || ring.len() > MAX_PROFILE {
-                    return Err(said(format!("a fill ring takes 3 to {MAX_PROFILE} points")));
-                }
-                if ring.iter().flatten().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
-                    return Err(said(format!("a formula of it is longer than {MAX_FORMULA} characters")));
-                }
+            if f.exprs().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
+                return Err(said(format!("a formula of it is longer than {MAX_FORMULA} characters")));
             }
             if let Some(t) = &f.type_name
                 && (t.trim().is_empty() || t.chars().count() > MAX_TEXT || t.chars().any(char::is_control))
@@ -225,6 +291,13 @@ pub fn check(family: &Family) -> Result<(), String> {
             }
             if l.wrap.as_ref().is_some_and(|w| matches!(w, Expr::Formula(f) if long(f))) {
                 return Err(said(format!("its wrap formula is longer than {MAX_FORMULA} characters")));
+            }
+            // A box's width and height given as numbers are above zero; a formula's is checked where it is worked out.
+            if [&l.wrap, &l.box_height].into_iter().flatten().any(|e| matches!(e, Expr::Number(x) if !(*x > 0.0 && x.is_finite()))) {
+                return Err(said("its text box needs a width and a height above zero".into()));
+            }
+            if l.box_height.as_ref().is_some_and(|w| matches!(w, Expr::Formula(f) if long(f))) {
+                return Err(said(format!("its box height formula is longer than {MAX_FORMULA} characters")));
             }
             if l.angle.as_ref().is_some_and(|a| matches!(a, Expr::Formula(f) if long(f))) {
                 return Err(said(format!("its rotation formula is longer than {MAX_FORMULA} characters")));

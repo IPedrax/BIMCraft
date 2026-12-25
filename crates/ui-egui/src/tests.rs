@@ -27,6 +27,13 @@ mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
+/// A script line that loads the tests' title block family, `Test Title Block` (types A3, A1 and A4 Portrait, a border, a
+/// title box and labels of the sheet's and the project's built-in parameters), the core's tests' too.
+fn title_block_family() -> String {
+    let f: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/title_block.json")).unwrap();
+    format!("family {f}")
+}
+
 fn app(script: &str) -> Harness<'static, BimApp> {
     app_at(script, 0.25)
 }
@@ -7667,6 +7674,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 mod adaptive_modelling;
 mod align;
 mod annotation_views;
+mod arrays;
 mod asset_manager;
 mod assistant;
 mod autosave;
@@ -7690,6 +7698,7 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod detail_items;
 mod dialog;
 mod dimensions;
 mod dims3d;
@@ -8918,9 +8927,11 @@ mod family_document;
 mod family_drag_copy;
 mod family_drag_move;
 mod family_draw_snaps;
+mod family_draw_tools;
 mod family_edges_not_hull;
 mod family_exit;
 mod family_find_replace;
+mod family_groups;
 mod family_handle_params;
 mod family_handle_review;
 mod family_handle_snap;
@@ -8953,9 +8964,12 @@ mod family_sketch_locks;
 mod family_snaps;
 mod family_styles;
 mod family_sweep_modes;
+mod family_symbol_modify;
+mod family_symbol_snaps;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
+mod family_text_box;
 mod family_text_types;
 mod family_title_blocks;
 mod family_types_dialog;

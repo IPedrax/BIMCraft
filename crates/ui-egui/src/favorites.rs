@@ -151,20 +151,14 @@ impl BimApp {
                         }
                     }
                     (Ok(f), Tab::Families) => {
-                        if f.families.is_empty() && f.title_blocks.is_empty() {
+                        if f.families.is_empty() {
                             ui.label(RichText::new(t("No favorite families yet: save one from the Family Editor.")).color(pal().muted));
                         }
-                        // A title block an older version kept is a title block family as it comes in, its papers its types.
-                        let old = f
-                            .title_blocks
-                            .iter()
-                            .filter(|(n, _)| !f.families.contains_key(*n))
-                            .map(|(n, e)| (n, bimcraft_core::family::Category::TitleBlock, e.title_block.sizes.join(", ")));
                         let listed = f
                             .families
                             .iter()
                             .map(|(n, e)| (n, e.family.category, e.family.types.keys().cloned().collect::<Vec<_>>().join(", ")));
-                        for (name, category, types) in listed.chain(old) {
+                        for (name, category, types) in listed {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(name).strong());
