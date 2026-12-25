@@ -127,13 +127,15 @@ fn a_plant_of_ones_own_is_made_changed_and_deleted_in_the_dialog() {
     h.state_mut().open_plant_database();
     h.run();
     press(&mut h, "New Plant…");
-    // Nothing is a plant without a name and a height, said in the dialog, the form kept.
-    fill(&mut h, "Botanical name:", "Rosa hortensis");
+    // Nothing is a plant without a name, nor with half a height, said in the dialog, the form kept.
+    fill(&mut h, "Height from:", "1000");
     press(&mut h, "Add Plant");
     assert!(dialog(&h).error.contains("mature height"), "{}", dialog(&h).error);
-    fill(&mut h, "Common name:", "garden rose");
-    fill(&mut h, "Height from:", "1000");
     fill(&mut h, "Height to:", "1800");
+    press(&mut h, "Add Plant");
+    assert!(!dialog(&h).error.is_empty() && !dialog(&h).error.contains("mature height"), "{}", dialog(&h).error);
+    fill(&mut h, "Botanical name:", "Rosa hortensis");
+    fill(&mut h, "Common name:", "garden rose");
     fill(&mut h, "Spread from:", "900");
     fill(&mut h, "Spread to:", "1500");
     fill(&mut h, "Years to maturity:", "6");
@@ -151,7 +153,7 @@ fn a_plant_of_ones_own_is_made_changed_and_deleted_in_the_dialog() {
     let held = |h: &Harness<BimApp>| h.state().session.model.plant(guid).map(|(e, d)| (e.clone(), d.map(String::from)));
     let (e, database) = held(&h).expect("the plant");
     assert_eq!((database.as_deref(), e.habit.as_str(), e.common["en"].as_str()), (Some("Garden"), "shrub", "garden rose"));
-    assert_eq!((e.mature_height, e.mature_spread, e.years_to_mature), ([1000.0, 1800.0], Some([900.0, 1500.0]), Some(6.0)));
+    assert_eq!((e.mature_height, e.mature_spread, e.years_to_mature), (Some([1000.0, 1800.0]), Some([900.0, 1500.0]), Some(6.0)));
     assert_eq!((e.bloom, e.flower_color.as_deref(), e.min_temp_c), (Some(vec![6, 7]), Some("#e04060"), Some(-20.0)));
     assert_eq!(e.hardiness_zone, Some(6), "its zone by the coldest it bears: -4 °F");
     // It is picked where it is, and changed there: any field, a blank one emptied.
@@ -195,7 +197,7 @@ fn a_duplicate_begins_with_the_plants_values_and_is_a_plant_of_its_own() {
     assert!(guid != first.guid && e.ids.is_empty() && e.synonyms.is_empty());
     assert_eq!(
         (&e.family, &e.leaf, &e.flower_color, e.mature_height),
-        (&first.family, &first.leaf, &first.flower_color, [9000.0, 12000.0])
+        (&first.family, &first.leaf, &first.flower_color, Some([9000.0, 12000.0]))
     );
     // What was typed is from no source; the rest keeps its own.
     assert!(!e.sources.contains_key("mature_height") && e.sources.get("leaf") == first.sources.get("leaf"));

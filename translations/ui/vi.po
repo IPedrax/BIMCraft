@@ -404,7 +404,7 @@ msgstr ""
 msgid "A copy is drawn on a reference plane or a reference line the family no longer has: it can't be pasted."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:927
+#: crates/ui-egui/src/plants.rs:923
 msgid "A copy of this plant in a database of the project, where it can be changed"
 msgstr ""
 
@@ -724,11 +724,11 @@ msgstr ""
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Bộ lọc giai đoạn vẽ một trạng thái theo cách này ở nơi nó ghi “Ghi đè”."
 
-#: crates/ui-egui/src/plants.rs:939
+#: crates/ui-egui/src/plants.rs:935
 msgid "A plant of your own that begins with this one's values, as a cultivar does"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:712
+#: crates/ui-egui/src/plants.rs:708
 msgid "A plant of your own, in a database of the project"
 msgstr ""
 
@@ -1229,7 +1229,7 @@ msgstr "Thêm tham số"
 msgid "Add Parameter to Label"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:828
+#: crates/ui-egui/src/plants.rs:824
 #: crates/ui-egui/src/site/planting.rs:455
 msgid "Add Plant"
 msgstr ""
@@ -1779,7 +1779,7 @@ msgstr ""
 msgid "All elements in view"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:697
+#: crates/ui-egui/src/plants.rs:693
 msgid "All plants"
 msgstr ""
 
@@ -2195,11 +2195,11 @@ msgstr "Màu khác"
 msgid "Another template, which New lists from then on."
 msgstr "Một mẫu khác, mà Mới sẽ liệt kê từ đó."
 
-#: crates/ui-egui/src/plants.rs:735
+#: crates/ui-egui/src/plants.rs:731
 msgid "Any"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:729
+#: crates/ui-egui/src/plants.rs:725
 msgid "Any name, in any language"
 msgstr ""
 
@@ -2658,14 +2658,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:6259
-#: crates/core/src/model.rs:6296
+#: crates/core/src/model.rs:6261
+#: crates/core/src/model.rs:6298
 msgid "At wall centre line"
 msgstr "Tại đường tim tường"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:6260
-#: crates/core/src/model.rs:6297
+#: crates/core/src/model.rs:6262
+#: crates/core/src/model.rs:6299
 msgid "At wall finish"
 msgstr "Tại mặt hoàn thiện tường"
 
@@ -2903,7 +2903,7 @@ msgstr ""
 msgid "BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:671
+#: crates/ui-egui/src/plants.rs:667
 msgid "BIMCraft's plant library and this project's own plants. Give a plant to a planting type, and the type's parameters are the plant's."
 msgstr ""
 
@@ -3045,7 +3045,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:7260
+#: crates/core/src/model.rs:7262
 msgid "Bark"
 msgstr ""
 
@@ -3248,11 +3248,11 @@ msgid "Blocking Heights"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1369
-#: crates/ui-egui/src/plants.rs:865
+#: crates/ui-egui/src/plants.rs:861
 msgid "Bloom Months"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1141
+#: crates/ui-egui/src/plants.rs:1137
 msgid "Blooms in:"
 msgstr ""
 
@@ -3316,11 +3316,11 @@ msgid "Borders"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1341
-#: crates/ui-egui/src/plants.rs:770
+#: crates/ui-egui/src/plants.rs:766
 msgid "Botanical Name"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1126
+#: crates/ui-egui/src/plants.rs:1122
 msgid "Botanical name:"
 msgstr ""
 
@@ -3445,7 +3445,7 @@ msgstr ""
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:7241
+#: crates/core/src/model.rs:7243
 msgid "Brick"
 msgstr "Gạch"
 
@@ -3461,7 +3461,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:8264
+#: crates/core/src/model.rs:8266
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -3670,7 +3670,7 @@ msgstr ""
 msgid "By View"
 msgstr "Theo khung nhìn"
 
-#: crates/core/src/model.rs:6261
+#: crates/core/src/model.rs:6263
 #: crates/ui-egui/src/orbit/sweep_edit.rs:656
 msgid "By Wall"
 msgstr ""
@@ -3890,7 +3890,7 @@ msgstr "Camera: nhấp chỗ đặt mắt nhìn, rồi chỗ nó nhìn tới: m�
 #: crates/ui-egui/src/objectstyles.rs:122
 #: crates/ui-egui/src/opening.rs:207
 #: crates/ui-egui/src/parameters.rs:901
-#: crates/ui-egui/src/plants.rs:829
+#: crates/ui-egui/src/plants.rs:825
 #: crates/ui-egui/src/plugin_form.rs:278
 #: crates/ui-egui/src/plugins.rs:399
 #: crates/ui-egui/src/presets.rs:423
@@ -4319,7 +4319,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:7249
+#: crates/core/src/model.rs:7251
 msgid "Ceramic tile"
 msgstr "Gạch men"
 
@@ -4352,7 +4352,7 @@ msgstr ""
 msgid "Change Folder…"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:932
+#: crates/ui-egui/src/plants.rs:928
 msgid "Change Plant"
 msgstr ""
 
@@ -4368,7 +4368,7 @@ msgstr ""
 msgid "Changed"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:518
+#: crates/ui-egui/src/plants.rs:514
 msgid "Changed."
 msgstr ""
 
@@ -4593,7 +4593,7 @@ msgstr ""
 msgid "Choose a LandXML file to list its surfaces."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:717
+#: crates/ui-egui/src/plants.rs:713
 msgid "Choose a database of the project first"
 msgstr ""
 
@@ -4605,7 +4605,7 @@ msgstr ""
 msgid "Choose a map system"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:444
+#: crates/ui-egui/src/plants.rs:440
 msgid "Choose a planting family and name the type the plant is for."
 msgstr ""
 
@@ -5849,8 +5849,8 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:927
 #: crates/ui-egui/src/phasing.rs:419
 #: crates/ui-egui/src/phasing.rs:541
-#: crates/ui-egui/src/plants.rs:976
-#: crates/ui-egui/src/plants.rs:1046
+#: crates/ui-egui/src/plants.rs:972
+#: crates/ui-egui/src/plants.rs:1042
 #: crates/ui-egui/src/plugins.rs:566
 #: crates/ui-egui/src/plugins.rs:687
 #: crates/ui-egui/src/popup.rs:142
@@ -6040,11 +6040,11 @@ msgstr ""
 msgid "Cold Water"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:167
+#: crates/ui-egui/src/plants.rs:163
 msgid "Coldest (°C)"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1133
+#: crates/ui-egui/src/plants.rs:1129
 msgid "Coldest (°C):"
 msgstr ""
 
@@ -6197,11 +6197,11 @@ msgid "Common"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1342
-#: crates/ui-egui/src/plants.rs:770
+#: crates/ui-egui/src/plants.rs:766
 msgid "Common Name"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1127
+#: crates/ui-egui/src/plants.rs:1123
 msgid "Common name:"
 msgstr ""
 
@@ -6266,7 +6266,7 @@ msgstr "Khối ý tưởng"
 msgid "Concrete"
 msgstr "Bê tông"
 
-#: crates/core/src/model.rs:7243
+#: crates/core/src/model.rs:7245
 msgid "Concrete block"
 msgstr "Gạch block bê tông"
 
@@ -6593,7 +6593,7 @@ msgstr "Đã sao chép"
 msgid "Copied the names of {} {}."
 msgstr "Đã sao chép tên của {} {}."
 
-#: crates/ui-egui/src/plants.rs:429
+#: crates/ui-egui/src/plants.rs:425
 msgid "Copied to {}."
 msgstr ""
 
@@ -6636,7 +6636,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:7257
+#: crates/core/src/model.rs:7259
 msgid "Copper"
 msgstr "Đồng"
 
@@ -6736,7 +6736,7 @@ msgstr ""
 msgid "Copy to Clipboard (Ctrl+C): what is selected, or the lines picked in a sketch, for Paste"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:926
+#: crates/ui-egui/src/plants.rs:922
 msgid "Copy to Project to Edit"
 msgstr ""
 
@@ -6782,15 +6782,15 @@ msgstr ""
 msgid "Core"
 msgstr ""
 
-#: crates/core/src/model.rs:936
+#: crates/core/src/model.rs:938
 msgid "Core Centreline"
 msgstr "Đường tim lõi"
 
-#: crates/core/src/model.rs:939
+#: crates/core/src/model.rs:941
 msgid "Core Face: Exterior"
 msgstr "Mặt lõi: phía ngoài"
 
-#: crates/core/src/model.rs:940
+#: crates/core/src/model.rs:942
 msgid "Core Face: Interior"
 msgstr "Mặt lõi: phía trong"
 
@@ -7865,7 +7865,7 @@ msgstr ""
 msgid "Delete Checked"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:716
+#: crates/ui-egui/src/plants.rs:712
 msgid "Delete Database"
 msgstr ""
 
@@ -7902,7 +7902,7 @@ msgstr "Xóa phương án"
 msgid "Delete Parameter"
 msgstr "Xóa tham số"
 
-#: crates/ui-egui/src/plants.rs:933
+#: crates/ui-egui/src/plants.rs:929
 msgid "Delete Plant"
 msgstr ""
 
@@ -8015,7 +8015,7 @@ msgstr "Xóa điện áp {}"
 msgid "Delete {}"
 msgstr "Xóa {}"
 
-#: crates/ui-egui/src/plants.rs:1020
+#: crates/ui-egui/src/plants.rs:1016
 msgid "Deleted database {}."
 msgstr ""
 
@@ -8742,11 +8742,11 @@ msgstr "Nét chấm"
 msgid "Double Door"
 msgstr "Cửa đi hai cánh"
 
-#: crates/core/src/model.rs:5907
+#: crates/core/src/model.rs:5909
 msgid "Double Sliding"
 msgstr "Trượt hai cánh"
 
-#: crates/core/src/model.rs:5905
+#: crates/core/src/model.rs:5907
 msgid "Double Swing"
 msgstr "Mở quay hai chiều"
 
@@ -9029,7 +9029,7 @@ msgstr "Nhân bản"
 msgid "Duplicate Checked"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:817
+#: crates/ui-egui/src/plants.rs:813
 msgid "Duplicate Plant"
 msgstr ""
 
@@ -9072,7 +9072,7 @@ msgstr "Nhân bản kèm chi tiết"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/plants.rs:938
+#: crates/ui-egui/src/plants.rs:934
 #: crates/ui-egui/src/standards.rs:926
 #: crates/ui-egui/src/templates.rs:481
 #: crates/ui-egui/src/texttypes.rs:299
@@ -9204,7 +9204,7 @@ msgstr "Cọc nối đất (EG): một cọc đóng xuống từ tầng, tại c
 msgid "Earthing Electrodes"
 msgstr "Cọc nối đất"
 
-#: crates/core/src/model.rs:3563
+#: crates/core/src/model.rs:3565
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -10025,7 +10025,7 @@ msgstr ""
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:932
+#: crates/ui-egui/src/plants.rs:928
 msgid "Every type that is this plant follows"
 msgstr ""
 
@@ -10261,7 +10261,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1036
 #: crates/ui-egui/src/export/mod.rs:369
 #: crates/ui-egui/src/lib.rs:6566
-#: crates/ui-egui/src/plants.rs:714
+#: crates/ui-egui/src/plants.rs:710
 #: crates/ui-egui/src/shortcuts.rs:3322
 #: crates/ui-egui/src/standards.rs:921
 #: crates/ui-egui/src/steel.rs:462
@@ -10401,7 +10401,7 @@ msgstr "Các nhóm đường song song: loại bản vẽ tính bằng mm trên 
 #: crates/ui-egui/src/editor/document.rs:984
 #: crates/ui-egui/src/parameters.rs:1687
 #: crates/ui-egui/src/parameters.rs:1748
-#: crates/ui-egui/src/plants.rs:853
+#: crates/ui-egui/src/plants.rs:849
 #: crates/ui-egui/src/properties.rs:9016
 #: crates/ui-egui/src/site/landscape.rs:564
 #: crates/ui-rune/src/finder.rs:93
@@ -10961,11 +10961,11 @@ msgstr ""
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
-#: crates/core/src/model.rs:937
+#: crates/core/src/model.rs:939
 msgid "Finish Face: Exterior"
 msgstr "Mặt hoàn thiện: phía ngoài"
 
-#: crates/core/src/model.rs:938
+#: crates/core/src/model.rs:940
 msgid "Finish Face: Interior"
 msgstr "Mặt hoàn thiện: phía trong"
 
@@ -11067,7 +11067,7 @@ msgstr ""
 msgid "Fit to page"
 msgstr ""
 
-#: crates/core/src/model.rs:5909
+#: crates/core/src/model.rs:5911
 msgid "Fixed"
 msgstr "Cố định"
 
@@ -11356,7 +11356,7 @@ msgstr ""
 msgid "Flower Colour"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1140
+#: crates/ui-egui/src/plants.rs:1136
 msgid "Flower colour:"
 msgstr ""
 
@@ -11412,7 +11412,7 @@ msgstr ""
 msgid "Folder: open the scripts folder in your file manager"
 msgstr ""
 
-#: crates/core/src/model.rs:5908
+#: crates/core/src/model.rs:5910
 msgid "Folding"
 msgstr "Gấp"
 
@@ -11424,7 +11424,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr ""
 
-#: crates/core/src/model.rs:7259
+#: crates/core/src/model.rs:7261
 msgid "Foliage"
 msgstr ""
 
@@ -11432,7 +11432,7 @@ msgstr ""
 msgid "Foliage Colour"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1139
+#: crates/ui-egui/src/plants.rs:1135
 msgid "Foliage colour:"
 msgstr ""
 
@@ -11759,7 +11759,7 @@ msgstr "Tần số (chu kỳ mỗi đoạn)"
 #: crates/ui-egui/src/codes.rs:1165
 #: crates/ui-egui/src/coordinates.rs:1182
 #: crates/ui-egui/src/export/mod.rs:871
-#: crates/ui-egui/src/plants.rs:770
+#: crates/ui-egui/src/plants.rs:766
 #: crates/ui-egui/src/site/surface.rs:311
 msgid "From"
 msgstr "Từ"
@@ -11769,7 +11769,7 @@ msgstr "Từ"
 msgid "From (degrees)"
 msgstr "Từ (độ)"
 
-#: crates/ui-egui/src/plants.rs:844
+#: crates/ui-egui/src/plants.rs:840
 msgid "From BIMCraft's plant library: read-only"
 msgstr ""
 
@@ -11809,8 +11809,8 @@ msgstr ""
 msgid "From {}"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:876
-#: crates/ui-egui/src/plants.rs:894
+#: crates/ui-egui/src/plants.rs:872
+#: crates/ui-egui/src/plants.rs:890
 msgid "From: {}"
 msgstr ""
 
@@ -12092,13 +12092,13 @@ msgid "Graphics follow parent view {}"
 msgstr "Đồ họa theo khung nhìn cha {}"
 
 #: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7283
-#: crates/core/src/model.rs:7412
+#: crates/core/src/model.rs:7285
+#: crates/core/src/model.rs:7414
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:7285
-#: crates/core/src/model.rs:7413
+#: crates/core/src/model.rs:7287
+#: crates/core/src/model.rs:7415
 msgid "Gravel"
 msgstr ""
 
@@ -12272,11 +12272,11 @@ msgid "Groups"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1357
-#: crates/ui-egui/src/plants.rs:858
+#: crates/ui-egui/src/plants.rs:854
 msgid "Growth Rate"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1134
+#: crates/ui-egui/src/plants.rs:1130
 msgid "Growth rate:"
 msgstr ""
 
@@ -12308,21 +12308,21 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:7248
-#: crates/core/src/model.rs:7375
+#: crates/core/src/model.rs:7250
 #: crates/core/src/model.rs:7377
-#: crates/core/src/model.rs:7388
+#: crates/core/src/model.rs:7379
+#: crates/core/src/model.rs:7390
 msgid "Gypsum board"
 msgstr "Tấm thạch cao"
 
 #: crates/core/src/schedule.rs:1352
-#: crates/ui-egui/src/plants.rs:743
-#: crates/ui-egui/src/plants.rs:770
-#: crates/ui-egui/src/plants.rs:854
+#: crates/ui-egui/src/plants.rs:739
+#: crates/ui-egui/src/plants.rs:766
+#: crates/ui-egui/src/plants.rs:850
 msgid "Habit"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1129
+#: crates/ui-egui/src/plants.rs:1125
 msgid "Habit:"
 msgstr ""
 
@@ -12373,7 +12373,7 @@ msgid "Handing the session to {}…"
 msgstr "Đang chuyển phiên cho {}…"
 
 #: crates/core/src/schedule.rs:1362
-#: crates/ui-egui/src/plants.rs:861
+#: crates/ui-egui/src/plants.rs:857
 msgid "Hardiness Zones"
 msgstr ""
 
@@ -12481,7 +12481,7 @@ msgstr ""
 
 #: crates/core/src/family.rs:345
 #: crates/ui-egui/src/editor.rs:1707
-#: crates/ui-egui/src/plants.rs:770
+#: crates/ui-egui/src/plants.rs:766
 #: crates/ui-egui/src/properties.rs:840
 #: crates/ui-egui/src/properties.rs:846
 #: crates/ui-egui/src/properties.rs:851
@@ -12511,7 +12511,7 @@ msgstr ""
 msgid "Height breaks ({})"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1131
+#: crates/ui-egui/src/plants.rs:1127
 msgid "Height from:"
 msgstr ""
 
@@ -12531,7 +12531,7 @@ msgstr ""
 msgid "Height of the bar"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1131
+#: crates/ui-egui/src/plants.rs:1127
 msgid "Height to:"
 msgstr ""
 
@@ -13298,7 +13298,7 @@ msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:247
 #: crates/ui-egui/src/codes.rs:1034
-#: crates/ui-egui/src/plants.rs:713
+#: crates/ui-egui/src/plants.rs:709
 #: crates/ui-egui/src/shortcuts.rs:3319
 #: crates/ui-egui/src/standards.rs:922
 #: crates/ui-egui/src/standards.rs:927
@@ -13348,7 +13348,7 @@ msgstr ""
 msgid "In a sketch, lines are pasted with Paste from Clipboard or Aligned to Same Place."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:844
+#: crates/ui-egui/src/plants.rs:840
 msgid "In database {}"
 msgstr ""
 
@@ -13662,8 +13662,8 @@ msgstr ""
 msgid "Into this view where they were in theirs; model elements onto this plan's level"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:823
-#: crates/ui-egui/src/plants.rs:922
+#: crates/ui-egui/src/plants.rs:819
+#: crates/ui-egui/src/plants.rs:918
 msgid "Into:"
 msgstr ""
 
@@ -14372,7 +14372,7 @@ msgstr ""
 msgid "Leader Type:"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:745
+#: crates/ui-egui/src/plants.rs:741
 msgid "Leaf"
 msgstr ""
 
@@ -14381,7 +14381,7 @@ msgid "Leaf Material"
 msgstr "Vật liệu cánh"
 
 #: crates/core/src/schedule.rs:1353
-#: crates/ui-egui/src/plants.rs:855
+#: crates/ui-egui/src/plants.rs:851
 msgid "Leaf Retention"
 msgstr ""
 
@@ -14389,7 +14389,7 @@ msgstr ""
 msgid "Leaf Thickness"
 msgstr "Chiều dày cánh"
 
-#: crates/ui-egui/src/plants.rs:1130
+#: crates/ui-egui/src/plants.rs:1126
 msgid "Leaf retention:"
 msgstr ""
 
@@ -14660,24 +14660,24 @@ msgid "Levels"
 msgstr ""
 
 #: crates/core/src/commands.rs:5426
-#: crates/ui-egui/src/plants.rs:793
+#: crates/ui-egui/src/plants.rs:789
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:701
+#: crates/ui-egui/src/plants.rs:697
 msgid "Library ({})"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1364
-#: crates/ui-egui/src/plants.rs:744
-#: crates/ui-egui/src/plants.rs:862
+#: crates/ui-egui/src/plants.rs:740
+#: crates/ui-egui/src/plants.rs:858
 #: crates/ui-egui/src/settings.rs:723
 #: crates/ui-rune/src/messages.rs:196
 msgid "Light"
 msgstr "Sáng"
 
-#: crates/ui-egui/src/plants.rs:1136
+#: crates/ui-egui/src/plants.rs:1132
 msgid "Light:"
 msgstr ""
 
@@ -15049,7 +15049,7 @@ msgstr ""
 msgid "Load a dictionary on the Dictionaries tab first."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:957
+#: crates/ui-egui/src/plants.rs:953
 msgid "Load a family of the Planting category first"
 msgstr ""
 
@@ -15299,7 +15299,7 @@ msgstr ""
 msgid "Longitude"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:905
+#: crates/ui-egui/src/plants.rs:901
 msgid "Looking for a picture…"
 msgstr ""
 
@@ -15325,7 +15325,7 @@ msgstr ""
 msgid "Lowest"
 msgstr ""
 
-#: crates/core/src/model.rs:7305
+#: crates/core/src/model.rs:7307
 msgid "MDF"
 msgstr ""
 
@@ -15506,7 +15506,7 @@ msgstr ""
 msgid "Make this family adaptive"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:962
+#: crates/ui-egui/src/plants.rs:958
 msgid "Makes this plant's type in the generic plant family that draws how it grows, and starts placing it"
 msgstr ""
 
@@ -15574,7 +15574,7 @@ msgstr ""
 msgid "Map {}"
 msgstr ""
 
-#: crates/core/src/model.rs:7316
+#: crates/core/src/model.rs:7318
 msgid "Marble"
 msgstr ""
 
@@ -15587,7 +15587,7 @@ msgid "Margin"
 msgstr ""
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:2759
+#: crates/core/src/model.rs:2761
 #: crates/ui-egui/src/orbit/fascias.rs:327
 #: crates/ui-egui/src/orbit/sweep_edit.rs:618
 #: crates/ui-egui/src/steel.rs:188
@@ -15793,12 +15793,12 @@ msgid "Materials: the project's materials, which the family's forms and paramete
 msgstr "Vật liệu: thư viện vật liệu của dự án được hình khối và tham số họ sử dụng; thao tác này thay đổi dự án ngay"
 
 #: crates/core/src/schedule.rs:1354
-#: crates/ui-egui/src/plants.rs:856
+#: crates/ui-egui/src/plants.rs:852
 msgid "Mature Height"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1355
-#: crates/ui-egui/src/plants.rs:857
+#: crates/ui-egui/src/plants.rs:853
 msgid "Mature Spread"
 msgstr ""
 
@@ -16064,7 +16064,7 @@ msgid "Minimum Fixtures by Use"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1363
-#: crates/ui-egui/src/plants.rs:860
+#: crates/ui-egui/src/plants.rs:856
 msgid "Minimum Temperature"
 msgstr ""
 
@@ -16788,7 +16788,7 @@ msgstr ""
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
-#: crates/core/src/model.rs:2760
+#: crates/core/src/model.rs:2762
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:811
 #: crates/ui-egui/src/cad.rs:89
@@ -16890,15 +16890,15 @@ msgid "National grid"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1371
-#: crates/ui-egui/src/plants.rs:867
+#: crates/ui-egui/src/plants.rs:863
 msgid "Native Regions"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:747
+#: crates/ui-egui/src/plants.rs:743
 msgid "Native to"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1161
+#: crates/ui-egui/src/plants.rs:1157
 msgid "Native to:"
 msgstr ""
 
@@ -17037,11 +17037,11 @@ msgstr ""
 msgid "New Pattern"
 msgstr "Mẫu mới"
 
-#: crates/ui-egui/src/plants.rs:817
+#: crates/ui-egui/src/plants.rs:813
 msgid "New Plant"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:712
+#: crates/ui-egui/src/plants.rs:708
 msgid "New Plant…"
 msgstr ""
 
@@ -17320,7 +17320,7 @@ msgstr ""
 msgid "No parameters yet: pick one on the left and add it with →."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:897
+#: crates/ui-egui/src/plants.rs:893
 msgid "No picture was found for this name."
 msgstr ""
 
@@ -17333,7 +17333,7 @@ msgstr ""
 msgid "No plant type: use Place Plant > From Database first"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:944
+#: crates/ui-egui/src/plants.rs:940
 msgid "No planting family"
 msgstr ""
 
@@ -17589,7 +17589,7 @@ msgstr ""
 msgid "Normalized Segment Length"
 msgstr ""
 
-#: crates/core/src/model.rs:3561
+#: crates/core/src/model.rs:3563
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -17696,9 +17696,9 @@ msgstr ""
 msgid "Not in {}"
 msgstr "Không thuộc {}"
 
-#: crates/ui-egui/src/plants.rs:1075
-#: crates/ui-egui/src/plants.rs:1078
-#: crates/ui-egui/src/plants.rs:1090
+#: crates/ui-egui/src/plants.rs:1071
+#: crates/ui-egui/src/plants.rs:1074
+#: crates/ui-egui/src/plants.rs:1086
 msgid "Not known"
 msgstr ""
 
@@ -18063,8 +18063,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:7304
-#: crates/core/src/model.rs:7386
+#: crates/core/src/model.rs:7306
+#: crates/core/src/model.rs:7388
 msgid "OSB"
 msgstr ""
 
@@ -18138,7 +18138,7 @@ msgstr "Tắt"
 msgid "Off a coil"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:886
+#: crates/ui-egui/src/plants.rs:882
 msgid "Off unless ticked. The plant's Latin name is sent to Wikipedia, and to DuckDuckGo where Wikipedia has no picture."
 msgstr ""
 
@@ -19331,8 +19331,8 @@ msgstr "Mẫu tô xuất hiện trong mặt bằng, mặt bằng trần, mặt c
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Mẫu từ tệp PAT, của AutoCAD và Revit"
 
-#: crates/core/src/model.rs:7294
-#: crates/core/src/model.rs:7404
+#: crates/core/src/model.rs:7296
+#: crates/core/src/model.rs:7406
 msgid "Paving"
 msgstr ""
 
@@ -19550,7 +19550,7 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Chọn một đường tròn hoặc một cung, rồi nhấp vào vị trí đặt kích thước."
 
-#: crates/ui-egui/src/plants.rs:1119
+#: crates/ui-egui/src/plants.rs:1115
 msgid "Pick a colour"
 msgstr ""
 
@@ -19666,7 +19666,7 @@ msgstr ""
 msgid "Pick a plant in the Plant Database; its values fill these rows"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:835
+#: crates/ui-egui/src/plants.rs:831
 msgid "Pick a plant to see what is known of it."
 msgstr ""
 
@@ -20038,10 +20038,10 @@ msgstr ""
 msgid "Pin"
 msgstr ""
 
-#: crates/core/src/model.rs:7303
-#: crates/core/src/model.rs:7369
-#: crates/core/src/model.rs:7376
-#: crates/core/src/model.rs:7387
+#: crates/core/src/model.rs:7305
+#: crates/core/src/model.rs:7371
+#: crates/core/src/model.rs:7378
+#: crates/core/src/model.rs:7389
 msgid "Pine"
 msgstr ""
 
@@ -20349,7 +20349,7 @@ msgstr "Đặt văn bản"
 msgid "Place TextTable"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:961
+#: crates/ui-egui/src/plants.rs:957
 msgid "Place This Plant"
 msgstr ""
 
@@ -20510,7 +20510,7 @@ msgstr ""
 #: crates/core/src/commands.rs:1115
 #: crates/ui-egui/src/lib.rs:685
 #: crates/ui-egui/src/lib.rs:7558
-#: crates/ui-egui/src/plants.rs:664
+#: crates/ui-egui/src/plants.rs:660
 msgid "Plant Database"
 msgstr ""
 
@@ -20526,7 +20526,7 @@ msgstr ""
 msgid "Plant Labels"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1038
+#: crates/ui-egui/src/plants.rs:1034
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
@@ -20534,16 +20534,16 @@ msgstr ""
 msgid "Plant List"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:571
-#: crates/ui-egui/src/plants.rs:589
+#: crates/ui-egui/src/plants.rs:567
+#: crates/ui-egui/src/plants.rs:585
 msgid "Plant databases"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1128
+#: crates/ui-egui/src/plants.rs:1124
 msgid "Plant family:"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:971
+#: crates/ui-egui/src/plants.rs:967
 msgid "Plant library of {}: {} plants."
 msgstr ""
 
@@ -21237,7 +21237,7 @@ msgstr ""
 msgid "Project Phasing"
 msgstr "Phân giai đoạn dự án"
 
-#: crates/ui-egui/src/plants.rs:268
+#: crates/ui-egui/src/plants.rs:264
 msgid "Project Plants"
 msgstr ""
 
@@ -21684,7 +21684,7 @@ msgstr ""
 msgid "Read Convention"
 msgstr "Quy ước đọc"
 
-#: crates/ui-egui/src/plants.rs:713
+#: crates/ui-egui/src/plants.rs:709
 msgid "Read a file of plants (XML, CSV or JSON) into a database of the project"
 msgstr ""
 
@@ -21692,7 +21692,7 @@ msgstr ""
 msgid "Read from {} toposolid(s): the ones selected, or all of them when none is selected."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:576
+#: crates/ui-egui/src/plants.rs:572
 msgid "Read {} plants into {}."
 msgstr ""
 
@@ -21720,7 +21720,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:8232
+#: crates/core/src/model.rs:8234
 msgid "Reading elements"
 msgstr ""
 
@@ -21774,7 +21774,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:8276
+#: crates/core/src/model.rs:8278
 msgid "Reading the project"
 msgstr ""
 
@@ -23003,7 +23003,7 @@ msgstr ""
 msgid "Roll back"
 msgstr ""
 
-#: crates/core/src/model.rs:5911
+#: crates/core/src/model.rs:5913
 msgid "Roller"
 msgstr ""
 
@@ -23057,7 +23057,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:7250
+#: crates/core/src/model.rs:7252
 msgid "Roof tiles"
 msgstr "Ngói"
 
@@ -23818,7 +23818,7 @@ msgstr "Cạnh hộp phạm vi"
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr "Hộp phạm vi: chọn hai góc đối diện trên mặt bằng; gán lưới trục, cao trình và khung nhìn trong Thuộc tính để đồng bộ phạm vi cắt"
 
-#: crates/core/src/model.rs:7246
+#: crates/core/src/model.rs:7248
 msgid "Screed"
 msgstr "Lớp vữa láng"
 
@@ -23902,7 +23902,7 @@ msgstr "Tìm trong trình duyệt dự án"
 
 #: crates/ui-egui/src/parameters.rs:1033
 #: crates/ui-egui/src/parameters.rs:1614
-#: crates/ui-egui/src/plants.rs:726
+#: crates/ui-egui/src/plants.rs:722
 msgid "Search:"
 msgstr ""
 
@@ -23993,7 +23993,7 @@ msgstr "Tên kiểu mặt cắt"
 msgid "Section: {}"
 msgstr "Mặt cắt: {}"
 
-#: crates/core/src/model.rs:5910
+#: crates/core/src/model.rs:5912
 msgid "Sectional"
 msgstr ""
 
@@ -24834,7 +24834,7 @@ msgstr ""
 msgid "Show Underlay"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:884
+#: crates/ui-egui/src/plants.rs:880
 msgid "Show a picture from the internet"
 msgstr ""
 
@@ -24993,9 +24993,9 @@ msgstr "Mặt bên"
 msgid "Sides:"
 msgstr "Số cạnh:"
 
-#: crates/core/src/model.rs:7308
-#: crates/core/src/model.rs:7374
-#: crates/core/src/model.rs:7384
+#: crates/core/src/model.rs:7310
+#: crates/core/src/model.rs:7376
+#: crates/core/src/model.rs:7386
 msgid "Siding"
 msgstr ""
 
@@ -25247,7 +25247,7 @@ msgstr ""
 msgid "Slanted with Wall"
 msgstr ""
 
-#: crates/core/src/model.rs:5906
+#: crates/core/src/model.rs:5908
 msgid "Sliding"
 msgstr "Trượt"
 
@@ -25455,24 +25455,24 @@ msgid "Soft shadows where faces meet inside a corner"
 msgstr "Bóng mờ nhẹ nơi các mặt gặp nhau trong góc"
 
 #: crates/core/src/schedule.rs:1365
-#: crates/ui-egui/src/plants.rs:863
+#: crates/ui-egui/src/plants.rs:859
 msgid "Soil"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1366
-#: crates/ui-egui/src/plants.rs:864
+#: crates/ui-egui/src/plants.rs:860
 msgid "Soil pH"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1138
+#: crates/ui-egui/src/plants.rs:1134
 msgid "Soil pH from:"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1138
+#: crates/ui-egui/src/plants.rs:1134
 msgid "Soil pH to:"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1137
+#: crates/ui-egui/src/plants.rs:1133
 msgid "Soil:"
 msgstr ""
 
@@ -25581,15 +25581,15 @@ msgstr ""
 msgid "Source: {}"
 msgstr "Nguồn: {}"
 
-#: crates/ui-egui/src/plants.rs:691
+#: crates/ui-egui/src/plants.rs:687
 msgid "Sources"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:972
+#: crates/ui-egui/src/plants.rs:968
 msgid "Sources and licences…"
 msgstr ""
 
-#: crates/core/src/model.rs:3562
+#: crates/core/src/model.rs:3564
 msgid "South"
 msgstr "Nam"
 
@@ -25810,11 +25810,11 @@ msgstr "Cao độ điểm thuộc tiêu chuẩn này"
 msgid "Spread evenly"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1132
+#: crates/ui-egui/src/plants.rs:1128
 msgid "Spread from:"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1132
+#: crates/ui-egui/src/plants.rs:1128
 msgid "Spread to:"
 msgstr ""
 
@@ -26591,7 +26591,7 @@ msgstr "Khối quét chuyển tiếp: đường dẫn gồm một đường th�
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5904
+#: crates/core/src/model.rs:5906
 msgid "Swing"
 msgstr "Mở quay"
 
@@ -26903,7 +26903,7 @@ msgstr ""
 msgid "Take this plant out of the mix"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:933
+#: crates/ui-egui/src/plants.rs:929
 msgid "Takes it out of its database, where no type is it"
 msgstr ""
 
@@ -27896,11 +27896,11 @@ msgstr "Vòng bị hở: {} đầu đường không gặp đường khác."
 msgid "The low points water stays at, with the area that stands under water"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:148
+#: crates/ui-egui/src/plants.rs:149
 msgid "The mature height is two lengths: from, and to."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:157
+#: crates/ui-egui/src/plants.rs:153
 msgid "The mature spread is two lengths: from, and to."
 msgstr ""
 
@@ -28016,11 +28016,11 @@ msgstr "Bút mà mỗi danh mục dùng để vẽ đường nét, khi nhìn th�
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr "Nét bút cho đường thấy và nét cắt của từng danh mục. Danh mục không khai báo sẽ giữ theo thiết lập dự án."
 
-#: crates/ui-egui/src/plants.rs:633
+#: crates/ui-egui/src/plants.rs:629
 msgid "The picture could not be fetched."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:909
+#: crates/ui-egui/src/plants.rs:905
 msgid "The picture is found by the plant's Latin name alone, on Wikipedia and then DuckDuckGo. It may show another plant."
 msgstr ""
 
@@ -28454,7 +28454,7 @@ msgstr ""
 msgid "The slope of the flight being drawn: change it between clicks for each flight its own"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:161
+#: crates/ui-egui/src/plants.rs:157
 msgid "The soil pH is two numbers: from, and to."
 msgstr ""
 
@@ -28555,7 +28555,7 @@ msgstr ""
 msgid "The two lines aren't parallel; a dimension measures between parallel ones."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:958
+#: crates/ui-egui/src/plants.rs:954
 msgid "The type is made if the family has none of that name, and its parameters are this plant's"
 msgstr ""
 
@@ -28889,8 +28889,8 @@ msgstr ""
 msgid "Thinking"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:610
-#: crates/ui-egui/src/plants.rs:885
+#: crates/ui-egui/src/plants.rs:606
+#: crates/ui-egui/src/plants.rs:881
 msgid "This BIMCraft has no network access"
 msgstr ""
 
@@ -29567,11 +29567,11 @@ msgid "Totals formatting"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1372
-#: crates/ui-egui/src/plants.rs:868
+#: crates/ui-egui/src/plants.rs:864
 msgid "Toxic to Pets"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1162
+#: crates/ui-egui/src/plants.rs:1158
 msgid "Toxic to pets:"
 msgstr ""
 
@@ -29837,7 +29837,7 @@ msgstr "Có hai {} cùng tên {}."
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
-#: crates/core/src/model.rs:2761
+#: crates/core/src/model.rs:2763
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
 #: crates/ui-egui/src/editor/dimensions.rs:1145
@@ -30019,7 +30019,7 @@ msgid "Type {}"
 msgstr ""
 
 #: crates/ui-egui/src/notes.rs:458
-#: crates/ui-egui/src/plants.rs:951
+#: crates/ui-egui/src/plants.rs:947
 #: crates/ui-egui/src/typeprops.rs:85
 msgid "Type:"
 msgstr "Kiểu:"
@@ -30475,7 +30475,7 @@ msgstr ""
 msgid "Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:955
+#: crates/ui-egui/src/plants.rs:951
 msgid "Use for Type"
 msgstr ""
 
@@ -30550,11 +30550,11 @@ msgid "User Interface"
 msgstr "Giao diện người dùng"
 
 #: crates/core/src/schedule.rs:1370
-#: crates/ui-egui/src/plants.rs:866
+#: crates/ui-egui/src/plants.rs:862
 msgid "Uses"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1160
+#: crates/ui-egui/src/plants.rs:1156
 msgid "Uses:"
 msgstr ""
 
@@ -31133,7 +31133,7 @@ msgstr "Tường (WA): mỗi lần nhấp dựng một tường; Enter hoặc Es
 msgid "Wall Centre Line"
 msgstr ""
 
-#: crates/core/src/model.rs:935
+#: crates/core/src/model.rs:937
 msgid "Wall Centreline"
 msgstr "Đường tim tường"
 
@@ -31283,13 +31283,13 @@ msgstr "Hao hụt (%)"
 msgid "Waste:"
 msgstr "Hao hụt:"
 
-#: crates/core/src/model.rs:7301
-#: crates/ui-egui/src/plants.rs:746
+#: crates/core/src/model.rs:7303
+#: crates/ui-egui/src/plants.rs:742
 msgid "Water"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1358
-#: crates/ui-egui/src/plants.rs:859
+#: crates/ui-egui/src/plants.rs:855
 msgid "Water Need"
 msgstr ""
 
@@ -31301,7 +31301,7 @@ msgstr ""
 msgid "Water at a wall"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1135
+#: crates/ui-egui/src/plants.rs:1131
 msgid "Water need:"
 msgstr ""
 
@@ -31330,7 +31330,7 @@ msgstr ""
 msgid "Weight per Metre"
 msgstr ""
 
-#: crates/core/src/model.rs:3564
+#: crates/core/src/model.rs:3566
 msgid "West"
 msgstr "Tây"
 
@@ -31790,7 +31790,7 @@ msgstr "Khe hở đường gióng tới cấu kiện"
 msgid "Witness Line Length"
 msgstr "Chiều dài đường gióng"
 
-#: crates/core/src/model.rs:7292
+#: crates/core/src/model.rs:7294
 msgid "Wood"
 msgstr ""
 
@@ -31897,7 +31897,7 @@ msgstr ""
 msgid "Write the code that makes the form first."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:714
+#: crates/ui-egui/src/plants.rs:710
 msgid "Write the source shown to a file"
 msgstr ""
 
@@ -31911,7 +31911,7 @@ msgstr ""
 msgid "Wrote {} BCF topics."
 msgstr "Đã ghi {} chủ đề BCF."
 
-#: crates/ui-egui/src/plants.rs:593
+#: crates/ui-egui/src/plants.rs:589
 msgid "Wrote {} plants to {}"
 msgstr ""
 
@@ -31971,11 +31971,11 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:164
+#: crates/ui-egui/src/plants.rs:160
 msgid "Years to maturity"
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:1133
+#: crates/ui-egui/src/plants.rs:1129
 msgid "Years to maturity:"
 msgstr ""
 
@@ -33485,7 +33485,7 @@ msgstr ""
 msgid "{} (HR resets)"
 msgstr "{} (HR để đặt lại)"
 
-#: crates/ui-egui/src/plants.rs:476
+#: crates/ui-egui/src/plants.rs:472
 msgid "{} (copy)"
 msgstr ""
 
@@ -33915,7 +33915,7 @@ msgstr ""
 msgid "{} is editing this: it is theirs for the moment"
 msgstr "{} đang chỉnh sửa mục này: tạm thời thuộc quyền người đó"
 
-#: crates/ui-egui/src/plants.rs:540
+#: crates/ui-egui/src/plants.rs:536
 msgid "{} is in {} now."
 msgstr ""
 
@@ -33959,7 +33959,7 @@ msgstr "{} không phải là {}: `{}`"
 msgid "{} is on the PyAddins tab."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:564
+#: crates/ui-egui/src/plants.rs:560
 msgid "{} is out of {}."
 msgstr ""
 
@@ -34205,7 +34205,7 @@ msgstr "Đã nhập {} mẫu; bỏ qua: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:809
+#: crates/ui-egui/src/plants.rs:805
 msgid "{} plants"
 msgstr ""
 
@@ -34261,7 +34261,7 @@ msgstr ""
 msgid "{} rows left out."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:578
+#: crates/ui-egui/src/plants.rs:574
 msgid "{} rows were not plants and were left out."
 msgstr ""
 
@@ -34775,7 +34775,7 @@ msgstr ""
 msgid "{}: {} is not drawn with clicks here."
 msgstr ""
 
-#: crates/ui-egui/src/plants.rs:449
+#: crates/ui-egui/src/plants.rs:445
 msgid "{}: {} is this plant now."
 msgstr ""
 
