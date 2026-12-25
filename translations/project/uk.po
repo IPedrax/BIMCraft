@@ -19,7 +19,7 @@ msgstr "Повітряний термінал"
 #: crates/core/src/model.rs:3682
 #: crates/core/src/schedule.rs:1524
 msgid "Approved By"
-msgstr ""
+msgstr "Затвердив"
 
 #: crates/core/src/schedule.rs:882
 #: crates/core/src/schedule.rs:943
@@ -159,7 +159,7 @@ msgstr "Кількість"
 #: crates/core/src/model.rs:3681
 #: crates/core/src/schedule.rs:1523
 msgid "Created By"
-msgstr ""
+msgstr "Розробив"
 
 #: crates/core/src/fills.rs:417
 msgid "Crosshatch"
@@ -733,7 +733,7 @@ msgstr "Без відсікання"
 
 #: crates/core/src/model.rs:3729
 msgid "No Title Block"
-msgstr ""
+msgstr "Без блоку заголовка"
 
 #: crates/core/src/model.rs:3613
 msgid "North"
@@ -872,7 +872,7 @@ msgstr "Проєкт"
 
 #: crates/core/src/family/title_block.rs:189
 msgid "Project Name"
-msgstr ""
+msgstr "Назва проєкту"
 
 #: crates/core/src/commands.rs:14707
 msgid "Property Line"
@@ -910,7 +910,7 @@ msgstr "Видалити профіль стіни"
 #: crates/core/src/model.rs:3683
 #: crates/core/src/schedule.rs:1525
 msgid "Revision"
-msgstr ""
+msgstr "Версія"
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -967,7 +967,7 @@ msgstr "Масштаб"
 #: crates/core/src/model.rs:3685
 #: crates/core/src/schedule.rs:1527
 msgid "Scale Override"
-msgstr ""
+msgstr "Перевизначений масштаб"
 
 #: crates/core/src/scope_box.rs:664
 msgid "Scope Box"
@@ -1019,7 +1019,7 @@ msgstr "Спільна північ"
 #: crates/core/src/family/title_block.rs:179
 #: crates/core/src/family/title_block.rs:233
 msgid "Sheet Count"
-msgstr ""
+msgstr "Кількість листів"
 
 #: crates/core/src/family/title_block.rs:22
 msgid "Sheet Height"
@@ -1028,7 +1028,7 @@ msgstr "Висота аркуша"
 #: crates/core/src/family/title_block.rs:178
 #: crates/core/src/family/title_block.rs:232
 msgid "Sheet Index"
-msgstr ""
+msgstr "Індекс листа"
 
 #: crates/core/src/schedule.rs:793
 msgid "Sheet List"
@@ -1037,12 +1037,12 @@ msgstr "Експлікація аркушів"
 #: crates/core/src/family/title_block.rs:171
 #: crates/core/src/model.rs:3679
 msgid "Sheet Name"
-msgstr ""
+msgstr "Назва листа"
 
 #: crates/core/src/family/title_block.rs:170
 #: crates/core/src/model.rs:3678
 msgid "Sheet Number"
-msgstr ""
+msgstr "Номер листа"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1219,7 +1219,7 @@ msgstr "Деревина"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"
-msgstr ""
+msgstr "Блок заголовка"
 
 #: crates/core/src/commands.rs:14790
 #: crates/core/src/site/graded.rs:97
@@ -1403,63 +1403,35 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
-#: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
 #~ msgid "Approved by"
 #~ msgstr "Затвердив"
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
 #~ msgid "Checked by"
 #~ msgstr "Перевірив"
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
 #~ msgid "Client"
 #~ msgstr "Замовник"
-#: crates/core/src/title_starters.rs:44
 #~ msgid "Created by"
 #~ msgstr "Створив"
-#: crates/core/src/family/title_block.rs:276
 #~ msgid "Default Title Block"
 #~ msgstr "Основний напис за замовчуванням"
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
 #~ msgid "Drawn by"
 #~ msgstr "Розробив"
-#: crates/core/src/title_starters.rs:36
 #~ msgid "Organization"
 #~ msgstr "Організація"
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
 #~ msgid "Page"
 #~ msgstr "Сторінка"
-#: crates/core/src/family/title_block.rs:283
 #~ msgid "Portrait"
 #~ msgstr "Портретна"
-#: crates/core/src/title_starters.rs:56
 #~ msgid "Project no."
 #~ msgstr "Номер проєкту"
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
 #~ msgid "Rev."
 #~ msgstr "Ред."
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
 #~ msgid "Sheet"
 #~ msgstr "Аркуш"
-#: crates/core/src/title_starters.rs:68
 #~ msgid "Sheet no."
 #~ msgstr "Номер аркуша"
-#: crates/core/src/title_starters.rs:60
 #~ msgid "Sheet title"
 #~ msgstr "Назва аркуша"
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
 #~ msgstr "Заголовок"
