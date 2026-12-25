@@ -2968,10 +2968,9 @@ impl SectionWork {
     }
 
     /// Whether this is the work of `m` that view `view` is drawn from: views alike in what their geometry is made for share
-    /// one, as every view does in a project with no phases.
+    /// one, as every view does in a project with no phases. A view the model doesn't have is drawn from the whole model's.
     pub fn serves(&self, m: &Model, view: impl Key) -> bool {
-        let Some(view) = m.elements.id(view) else { return false };
-        self.is_of(m) && self.made_for.as_ref() == Some(&view3d::ViewGeometry::of(m, view))
+        self.is_of(m) && self.made_for == m.elements.id(view).map(|view| view3d::ViewGeometry::of(m, view))
     }
 
     /// Every solid of `m` this work is held to by its twins.

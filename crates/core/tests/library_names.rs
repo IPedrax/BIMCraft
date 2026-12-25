@@ -293,7 +293,8 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
         }),
         ("downspout", "downspout", json!({"width": 100, "depth": 75}), |s, t| {
             let roof = run(s, "roof", json!({"boundary": square(0.0), "slope": 30}))["id"].clone();
-            run(s, "gutter", json!({"roof": roof}));
+            run(s, "type", json!({"category": "gutter", "name": "Trough", "profile": "Band", "profile_type": "Small"}));
+            run(s, "gutter", json!({"roof": roof, "type": "Trough"}));
             run(s, "downspout", json!({"roof": roof, "at": [2000, 19500], "type": t}))
         }),
         ("sheet", "sheet", json!({"title_block": "none"}), |s, t| run(s, "sheet", json!({"type": t}))),
