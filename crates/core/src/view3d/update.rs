@@ -522,7 +522,7 @@ fn copies_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -551,7 +551,7 @@ fn copy_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
