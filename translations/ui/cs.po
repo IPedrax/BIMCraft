@@ -11511,7 +11511,7 @@ msgstr ""
 msgid "Form {} now cuts form {}."
 msgstr ""
 
-#: crates/ui-egui/src/editor/path_edges.rs:441
+#: crates/ui-egui/src/editor/path_edges.rs:445
 msgid "Form {}'s path follows what is picked: delete it too, or give it another path first. To hide the form it follows, turn its Visible off."
 msgstr ""
 
@@ -18669,15 +18669,15 @@ msgstr "Ortogonální vodítka"
 msgid "Other"
 msgstr "Ostatní"
 
-#: crates/ui-egui/src/editor/path_edges.rs:475
+#: crates/ui-egui/src/editor/path_edges.rs:479
 msgid "Other Face"
 msgstr ""
 
-#: crates/ui-egui/src/editor/path_edges.rs:476
+#: crates/ui-egui/src/editor/path_edges.rs:480
 msgid "Other Face: for a path that starts along a form's edge. Pick Edges first."
 msgstr ""
 
-#: crates/ui-egui/src/editor/path_edges.rs:473
+#: crates/ui-egui/src/editor/path_edges.rs:477
 msgid "Other Face: stand the profile on the other face that meets along the first edge picked"
 msgstr ""
 
@@ -19225,7 +19225,7 @@ msgstr "Propojovací panely"
 #: crates/core/src/commands.rs:1414
 #: crates/core/src/site/path.rs:664
 #: crates/ui-egui/src/editor/extrusion.rs:218
-#: crates/ui-egui/src/editor/path_edges.rs:472
+#: crates/ui-egui/src/editor/path_edges.rs:476
 #: crates/ui-egui/src/editor/types_dialog.rs:604
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/props/table.rs:104
