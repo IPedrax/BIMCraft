@@ -744,6 +744,31 @@ impl Family {
         Ok(nested.marks_metered(&own, detail, meter)?.into_iter().map(|(m, sub, color)| (m.map(to), sub, color)).collect())
     }
 
+    /// Its nested instances' symbols on upright planes ([`Family::facing_lines`]), each where its instance stands, however it is
+    /// turned, at the detail levels both leave it. The family is given flexed.
+    pub(super) fn nested_facing(
+        &self,
+        values: &BTreeMap<String, Val>,
+        meter: &mut Meter,
+    ) -> Result<Vec<super::elevation::FacingLine>, String> {
+        let mut out = Vec::new();
+        for (i, inst) in self.nested_instances.iter().enumerate() {
+            if !self.instance_families(inst).iter().any(|n| n.family.draws_in_elevation()) {
+                continue;
+            }
+            let Some((nested, own, placed)) = self.placed_instance(i, values).map_err(|e| self.instance_error(i, values, e))? else {
+                continue;
+            };
+            meter.spend()?;
+            for line in nested.facing_metered(&own, meter).map_err(|e| self.instance_error(i, values, e))? {
+                let mut line = line.placed(|p| placed.point(p), |v| placed.dir(v));
+                line.visibility = inst.visibility.map_or(line.visibility, |v| v.and(line.visibility));
+                out.push(line);
+            }
+        }
+        Ok(out)
+    }
+
     /// Whether it nests a family named `name`, at any depth.
     pub fn nests(&self, name: &str) -> bool {
         self.nested.iter().any(|n| n.name == name || n.family.nests(name))

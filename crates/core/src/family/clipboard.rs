@@ -292,7 +292,8 @@ fn copied_ref(r: &DimRef, copied: &BTreeSet<Guid>) -> bool {
         | DimRef::Line(g, _)
         | DimRef::LinePoint(g, _)
         | DimRef::ModelLine(g)
-        | DimRef::ModelLinePoint(g, _) => copied.contains(&g),
+        | DimRef::ModelLinePoint(g, _)
+        | DimRef::Symbol(g, ..) => copied.contains(&g),
         DimRef::Sketch(_, l) | DimRef::Point(_, l, _) => copied.contains(&l),
     }
 }

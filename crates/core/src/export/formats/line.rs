@@ -656,7 +656,10 @@ mod tests {
 
     #[test]
     fn a_sheet_is_written_on_its_paper() {
-        let f = write(&project(), "A101");
+        let mut s = project();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
+        s.execute("title_block", &serde_json::json!({"sheet": "A101", "type": "Test Title Block: A3"})).unwrap();
+        let f = write(&s, "A101");
         let [lo, hi] = f.bounds().unwrap();
         // A3 landscape, 420 by 297 mm, the border inside it.
         assert!(lo.0 >= -0.5 && lo.1 >= -0.5 && hi.0 <= 420.5 && hi.1 <= 297.5, "{lo:?} {hi:?}");

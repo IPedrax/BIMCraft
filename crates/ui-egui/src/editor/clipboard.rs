@@ -233,6 +233,9 @@ impl FamilyEditor {
             match p {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
+                Picked::ModelLine(_) => {
+                    return Err(t("A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here.").to_string());
+                }
                 Picked::Form(i) => c.forms.push(i),
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),

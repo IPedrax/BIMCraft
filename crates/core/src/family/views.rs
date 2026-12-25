@@ -38,6 +38,16 @@ impl Side {
         }
     }
 
+    /// The one looking back at it.
+    pub fn opposite(self) -> Side {
+        match self {
+            Side::Back => Side::Front,
+            Side::Front => Side::Back,
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    }
+
     /// The way it looks, in plan.
     pub fn looking(self) -> P2 {
         match self {
@@ -85,6 +95,14 @@ impl Which {
         }
     }
 
+    /// The way from what it looks at to its eye, in the family's axes: which side of a plane it sees.
+    pub fn back(self) -> P3 {
+        match self {
+            Which::Plan | Which::Ceiling => [0.0, 0.0, 1.0],
+            Which::Elevation(_) => self.eye().map(|x| -x),
+        }
+    }
+
     /// Whether it shows a plane of `normal` flat, looking straight at it (either side): what can be sketched on in it.
     pub fn faces(self, normal: P3) -> bool {
         let e = self.eye();
@@ -114,6 +132,9 @@ pub struct Staged {
     lines: Vec<(P3, P3)>,
     /// Its model lines, the same way: drawn over every view, as the family's lines.
     pub(super) model_lines: Vec<super::ModelLine>,
+    /// Its own symbols on upright planes, each line with its symbol's place ([`Family::own_facing_lines`]): worked out once for
+    /// all that asks for them while the family stays as it is.
+    pub facing_lines: Vec<(usize, super::elevation::FacingLine)>,
     /// The heights the floor plan sees, mm, lowest and highest: what its View Range sets. None, every form whatever
     /// its height, as a family's plan sees until its View Range is set.
     pub seen: Option<(f64, f64)>,
@@ -235,6 +256,12 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
         }
     }
+    // So are the symbols its elevations draw: a family of lines alone is as big as they are.
+    for p in family.facing_lines(values).unwrap_or_default().iter().flat_map(|l| l.ends) {
+        for i in 0..3 {
+            (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
+        }
+    }
     let room: (P3, P3) = if family.is_paper() {
         // Its paper, 20 mm around it: a click across the canvas makes a line of paper millimetres, not metres.
         ([lo[0] - 20.0, lo[1] - 20.0, lo[2] - 20.0], [hi[0] + 20.0, hi[1] + 20.0, hi[2] + 20.0])
@@ -291,7 +318,17 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let lines = family.lines.iter().map(|l| (l.start, l.end)).collect();
     let model_lines = family.model_lines.iter().filter(|l| shown(l.guid)).cloned().collect();
-    Staged { model: m, level, elevations, planes, room, lines, model_lines, seen: None }
+    Staged {
+        model: m,
+        level,
+        elevations,
+        planes,
+        room,
+        lines,
+        model_lines,
+        facing_lines: family.own_facing_lines(values, &|_| false),
+        seen: None,
+    }
 }
 
 /// What one of a family's views draws, for a front end that paints it as vectors: its frame, its drawing (what picks), and
@@ -508,14 +545,20 @@ impl Staged {
             }
         };
         render::reference_lines(&mut drawing, &lines);
-        // Its model lines; in plan, once its View Range is set, those it sees, as its forms are (one lying on a limit seen too).
-        let seen = |l: &&super::ModelLine| {
-            which != Which::Plan || self.seen.is_none_or(|(lo, hi)| l.start[2].max(l.end[2]) >= lo && l.start[2].min(l.end[2]) <= hi)
-        };
-        let model: Vec<(P2, P2)> =
-            self.model_lines.iter().filter(seen).map(|l| (self.to_view(which, l.start), self.to_view(which, l.end))).collect();
+        let model: Vec<(P2, P2)> = self
+            .model_lines
+            .iter()
+            .filter(|l| self.sees_model_line(which, l))
+            .map(|l| (self.to_view(which, l.start), self.to_view(which, l.end)))
+            .collect();
         render::family_model_lines(&mut drawing, &model);
         Ok(Lines { view, drawing, picture })
+    }
+
+    /// Whether `which` draws model line `l`: a plan, once its View Range is set, those it sees, as its forms are (one lying on a
+    /// limit seen too).
+    pub fn sees_model_line(&self, which: Which, l: &super::ModelLine) -> bool {
+        which != Which::Plan || self.seen.is_none_or(|(lo, hi)| l.start[2].max(l.end[2]) >= lo && l.start[2].min(l.end[2]) <= hi)
     }
 
     /// View `which` as [`draw_lines`](Self::draw_lines) draws it, rasterized: its drawing over its picture, on paper.

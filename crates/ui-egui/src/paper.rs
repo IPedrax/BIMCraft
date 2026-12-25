@@ -47,7 +47,7 @@ impl BimApp {
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
-        let Some(size) = model.sheet(id).and_then(|s| s.paper()) else { return };
+        let Some(size) = model.sheet_paper(id) else { return };
         // The whole paper, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;

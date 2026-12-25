@@ -26,7 +26,7 @@
 //! Shift takes that away, else it is the selection; a click on an element with Ctrl or Shift does the same with it. Each
 //! element is boxed by what it is drawn with on screen: a form's or a nested instance's edges as the view draws them (an L's
 //! inner corner, never the hull's chord across it, `views::outline_edges`), a plane's trace, a
-//! reference line, a dimension's line, a symbol's strokes (in the plans, where symbols are drawn), a connector's place.
+//! reference line, a dimension's line, a symbol's strokes (in the views that draw it), a connector's place.
 //! An annotation family's symbols are paper marks (`family::annotation::marks_indexed`), its fills included, so the scene
 //! boxes and hits those by the same paper geometry the plan draws.
 //! Select Elements by Face (FE-20, `selection.rs`) says what a face does: on, a click on a form's or a nested instance's
@@ -225,6 +225,7 @@ impl FamilyEditor {
             Picked::Form(i) => i < self.forms.len(),
             Picked::Plane(g) => self.planes.iter().any(|q| q.guid == g),
             Picked::Line(g) => self.lines.iter().any(|l| l.guid == g),
+            Picked::ModelLine(g) => self.model_lines.iter().any(|l| l.guid == g),
             Picked::Dimension(g) => self.dimensions.iter().any(|d| d.guid == g),
             Picked::Symbol(i) => i < self.symbols.len(),
             Picked::Connector(i) => i < self.connectors.len(),
@@ -264,7 +265,11 @@ impl FamilyEditor {
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
         self.views.chain_clear();
         match (hit, How::of(mods)) {
-            (Some(p), how) => self.selection.apply(&[p], how),
+            (Some(p), how) => {
+                // A symbol in a group takes the whole group.
+                let taken = self.whole_groups(&[p]);
+                self.selection.apply(&taken, how)
+            }
             (None, How::Replace) => self.let_everything_go(),
             (None, _) => {}
         }
@@ -297,7 +302,7 @@ impl FamilyEditor {
         let kept = (
             self.forms.clone(),
             self.planes.clone(),
-            self.lines.clone(),
+            (self.lines.clone(), self.model_lines.clone()),
             self.dimensions.clone(),
             self.symbols.clone(),
             self.connectors.clone(),
@@ -326,6 +331,9 @@ impl FamilyEditor {
             for i in places(|p| if let Picked::Connector(i) = p { Some(i) } else { None }) {
                 self.remove_connector(i);
             }
+            for g in guids(|p| if let Picked::ModelLine(g) = p { Some(g) } else { None }) {
+                self.delete_model_line(g)?;
+            }
             for g in guids(|p| if let Picked::Line(g) = p { Some(g) } else { None }) {
                 self.delete_line(g)?;
             }
@@ -337,8 +345,9 @@ impl FamilyEditor {
             Ok(())
         })();
         if let Err(e) = done {
-            (self.forms, self.planes, self.lines, self.dimensions, self.symbols, self.connectors, self.nested_instances, self.selection) =
-                kept;
+            let lines;
+            (self.forms, self.planes, lines, self.dimensions, self.symbols, self.connectors, self.nested_instances, self.selection) = kept;
+            (self.lines, self.model_lines) = lines;
             return Err(e);
         }
         self.prune_selection();
@@ -432,6 +441,10 @@ impl Scene<'_> {
                 let Some(l) = self.family.lines.iter().find(|l| l.guid == g) else { return Vec::new() };
                 vec![[self.at(l.start), self.at(l.end)]]
             }
+            Picked::ModelLine(g) => {
+                let Some(l) = self.family.model_lines.iter().find(|l| l.guid == g) else { return Vec::new() };
+                vec![[self.at(l.start), self.at(l.end)]]
+            }
             Picked::Dimension(g) => {
                 let Some(m) = self.dims.iter().find(|m| !m.alignment && self.dimensions.get(m.index).is_some_and(|d| d.guid == g)) else {
                     return Vec::new();
@@ -444,9 +457,9 @@ impl Scene<'_> {
                 }
             }
             Picked::Symbol(i) => {
-                // Symbols are annotation of the plans: the elevations draw none.
+                // An elevation draws those on an upright plane it looks at, the plans the rest.
                 if !matches!(self.which, Which::Plan | Which::Ceiling) {
-                    return Vec::new();
+                    return self.upright_lines(&|k| k != i).into_iter().map(|(_, ends)| ends).collect();
                 }
                 // An annotation family draws paper marks, its fills included; the plan marks serve the other families.
                 if self.family.is_paper()
@@ -456,16 +469,8 @@ impl Scene<'_> {
                     use bimcraft_core::family::annotation::PaperMark;
                     return match mark {
                         PaperMark::Line { pts, .. } => open(&pts),
-                        PaperMark::Fill { rings, .. } => rings
-                            .iter()
-                            .flat_map(|ring| {
-                                let mut pts = ring.clone();
-                                if let Some(first) = pts.first().copied() {
-                                    pts.push(first);
-                                }
-                                open(&pts)
-                            })
-                            .collect(),
+                        // A region by its sketch's lines, as drawn.
+                        PaperMark::Fill { shape, .. } => shape.lines.iter().flat_map(|l| open(&l.points())).collect(),
                         PaperMark::Dot { centre, radius } => {
                             let ring: Vec<P2> = (0..=12)
                                 .map(|k| {
@@ -476,8 +481,8 @@ impl Scene<'_> {
                             open(&ring)
                         }
                         PaperMark::Label { .. } => {
-                            // What its lettering takes, in its text type: its frame's four sides.
-                            match bimcraft_core::render::annotation_label_corners(&self.staged.model, self.family, &mark) {
+                            // Its box: as its lettering takes, in its text type, unless it is given a size.
+                            match bimcraft_core::render::annotation_label_box(&self.staged.model, self.family, &mark) {
                                 Some(c) => open(&[c[0], c[1], c[2], c[3], c[0]]),
                                 None => Vec::new(),
                             }
@@ -499,15 +504,8 @@ impl Scene<'_> {
                     Ok(Some(Mark::Label { at, height, text, align })) => {
                         bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
-                    // A fill's rings, each closed: picked and boxed by its outline, as its lines would be.
-                    Ok(Some(Mark::Fill { rings, .. })) => rings
-                        .iter()
-                        .flat_map(|ring| {
-                            let mut closed = ring.clone();
-                            closed.extend(ring.first().copied());
-                            open(&closed)
-                        })
-                        .collect(),
+                    // A region by its sketch's lines: picked and boxed by its boundary, as a drafting region's.
+                    Ok(Some(Mark::Fill { shape, .. })) => shape.lines.iter().flat_map(|l| open(&l.points())).collect(),
                     _ => Vec::new(),
                 }
             }
@@ -519,7 +517,45 @@ impl Scene<'_> {
         }
     }
 
-    /// Everything the view shows that a box may take: what a click there could select, and the symbols the plans draw.
+    /// The symbolic lines the elevation draws, on screen, each with its symbol's place, but for those of `without`.
+    fn upright_lines(&self, without: &dyn Fn(usize) -> bool) -> Vec<(usize, [Pos2; 2])> {
+        let back = self.which.back();
+        self.staged
+            .facing_lines
+            .iter()
+            .filter(|(i, l)| !without(*i) && l.faces(back) && l.visibility.at(self.detail))
+            .map(|(i, l)| (*i, l.ends.map(|p| self.at(p))))
+            .collect()
+    }
+
+    /// The symbolic line a click at `p`, on screen, takes in an elevation: before the form it lies on, as it is drawn over it,
+    /// and after a reference line or a plane there.
+    pub(super) fn upright_symbol(&self, p: Pos2) -> Option<Picked> {
+        if matches!(self.which, Which::Plan | Which::Ceiling) {
+            return None;
+        }
+        let lines = self.upright_lines(&|_| false);
+        lines.into_iter().find(|(_, s)| on_stroke(p, s)).map(|(i, _)| Picked::Symbol(i))
+    }
+
+    /// The model lines the view draws: in the plan, those its View Range sees.
+    fn model_lines(&self) -> impl Iterator<Item = &bimcraft_core::family::ModelLine> {
+        self.family.model_lines.iter().filter(|l| self.staged.sees_model_line(self.which, l))
+    }
+
+    /// The line drawn over the family's forms a click at `p`, on screen, takes: an elevation's symbolic line, else a model
+    /// line the view doesn't see end on.
+    pub(super) fn drawn_line(&self, p: Pos2) -> Option<Picked> {
+        self.upright_symbol(p).or_else(|| {
+            let on = |l: &&bimcraft_core::family::ModelLine| {
+                let ends = [self.at(l.start), self.at(l.end)];
+                ends[0].distance(ends[1]) > 1.0 && on_stroke(p, &ends)
+            };
+            self.model_lines().find(on).map(|l| Picked::ModelLine(l.guid))
+        })
+    }
+
+    /// Everything the view shows that a box may take: what a click there could select, and the symbols it draws.
     fn candidates(&self) -> Vec<Picked> {
         let mut out: Vec<Picked> = (0..self.family.forms.len())
             .filter(|i| !self.family.forms[*i].void && !self.hidden.get(*i).copied().unwrap_or(false))
@@ -534,6 +570,7 @@ impl Scene<'_> {
         }
         out.extend(planes.into_iter().map(Picked::Plane));
         out.extend(self.family.lines.iter().map(|l| Picked::Line(l.guid)));
+        out.extend(self.model_lines().map(|l| Picked::ModelLine(l.guid)));
         out.extend(
             self.dims.iter().filter(|m| !m.alignment).filter_map(|m| self.dimensions.get(m.index)).map(|d| Picked::Dimension(d.guid)),
         );
@@ -640,15 +677,17 @@ impl Scene<'_> {
             || self.staged.line_at(self.which, q, reach).is_some()
             || self.drawing.pick_all((p.x - self.min.x, p.y - self.min.y), 6.0).into_iter().any(|id| self.staged.plane_of(id).is_some())
             || self.form_edge(q, reach).is_some()
+            || self.drawn_line(p).is_some()
             || self.held_face(q, selected).is_some()
             || (self.drag_faces && self.by_face && (self.nested_face(q).is_some() || self.form_face(q).is_some()))
     }
 
     /// What a press at `p` is on, as a click there would select it (in FE-20's order): a connector, a nested instance
     /// by its face while a face selects, a reference line, a plane (`plane`, the one Tab has come to), then a form by its
-    /// face while a face selects, a nested instance or a form by an edge (`body_hit`); else, a face selecting or not, one of
-    /// `selected` by its face (`held_face`), or a symbol of `selected` by its strokes, which a click doesn't select in a view
-    /// but a drag moves. Whether a drag from there is the element's is [`under`](Self::under)'s to say.
+    /// face while a face selects, a nested instance or a form by an edge (`body_hit`), an elevation's symbolic line or a
+    /// model line before either (`drawn_line`); else, a face selecting or not, one of `selected` by its face (`held_face`), or a symbol of
+    /// `selected` by its strokes, which a drag moves though a click in a plan doesn't select it. Whether a drag from there is
+    /// the element's is [`under`](Self::under)'s to say.
     pub(super) fn hit(&self, p: Pos2, plane: Option<Guid>, selected: &[Picked]) -> Option<Picked> {
         let q = self.view.mm((p.x - self.min.x, p.y - self.min.y));
         let project = |x: [f64; 3]| Some(self.at(x));
@@ -659,16 +698,19 @@ impl Scene<'_> {
             return Some(Picked::Nested(i));
         }
         let line = self.staged.line_at(self.which, q, self.reach()).and_then(|i| self.family.lines.get(i)).map(|l| Picked::Line(l.guid));
-        let body = || self.body_hit(q);
-        let symbol = || {
-            selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(|s| {
-                self.pieces(*s).iter().any(|[a, b]| {
-                    let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
-                    bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
-                })
-            })
-        };
-        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected)).or_else(symbol)
+        let body = || self.drawn_line(p).or_else(|| self.body_hit(q));
+        let on = |s: &Picked| self.pieces(*s).iter().any(|s| on_stroke(p, s));
+        // A selected symbol under the pointer is what a drag from there takes, over a plane or a line under it too: an
+        // annotation's lines sit on the datums, which never move.
+        if let Some(s) = selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(on) {
+            return Some(s);
+        }
+        // A datum is no more than the family's axes: a symbol on it is what is under the pointer.
+        let datum = plane.is_some_and(|g| bimcraft_core::family::datums().iter().any(|d| d.guid == g));
+        if datum && let Some(s) = (0..self.family.symbols.len()).map(Picked::Symbol).find(on) {
+            return Some(s);
+        }
+        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected))
     }
 
     /// What is selected, over the picture, as one selected alone is drawn: a form's and a nested instance's edges as seen, a
@@ -685,7 +727,7 @@ impl Scene<'_> {
                         painter.line_segment(s, Stroke::new(2.0, picked));
                     }
                 }
-                Picked::Plane(_) | Picked::Line(_) => {
+                Picked::Plane(_) | Picked::Line(_) | Picked::ModelLine(_) => {
                     for s in self.pieces(*p) {
                         painter.line_segment(s, Stroke::new(2.5, picked));
                     }
@@ -712,6 +754,12 @@ impl Scene<'_> {
             }
         }
     }
+}
+
+/// Whether a click at `p` is on stroke `a`-`b`, on screen.
+fn on_stroke(p: Pos2, [a, b]: &[Pos2; 2]) -> bool {
+    let mm = |p: Pos2| P2(p.x.into(), p.y.into());
+    bimcraft_core::geom::dist_to_segment(mm(p), mm(*a), mm(*b)) <= 6.0
 }
 
 /// The owner a selected symbol of an annotation family is drawn again as, which the canvas lights: no element's id
