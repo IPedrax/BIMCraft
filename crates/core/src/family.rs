@@ -2083,7 +2083,7 @@ impl Reader {
             }
             Some(c) if c.is_ascii_digit() || c == '.' => {
                 let start = self.at;
-                if let Some(q) = imperial::quantity(&self.chars, start) {
+                if let Some(q) = imperial::quantity(&self.chars, start)? {
                     self.at = q.end;
                     return if q.length { Ok(self.number(q.x, 1)) } else { self.united(q.x) };
                 }

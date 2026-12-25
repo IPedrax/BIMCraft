@@ -79,6 +79,11 @@ fn what_is_no_length_is_refused_where_it_goes_wrong() {
     }
     let e = names("2 inches").expect_err("no such unit");
     assert!(e.contains("in, ft"), "{e}");
+    // `2-1/2"` after a sign that works on the 2 could be meant either way.
+    for f in ["Width/2-1/2\"", "Width * 2-1/2\"", "Width^2-1/2'"] {
+        let e = eval(f, &mut |_| Ok(1.0)).expect_err(f);
+        assert!(e.contains("2 1/2\"") && e.contains("2 - 1/2\""), "{f}: {e}");
+    }
     // A hostile one ends, soon.
     let long = "1 ".repeat(20_000) + "\"";
     assert!(names(&long).is_err());
@@ -131,6 +136,19 @@ fn a_bare_length_is_given_its_unit() {
         ("6-2*Count", "6'-2'*Count"),
         ("Count * 3 + 4", "Count * 3' + 4'"),
         ("3 / 4 / Count", "3' / 4 / Count"),
+        ("-3/4", "-3/4'"),
+        ("2 * 3/4", "2 * 3/4'"),
+        ("(Width * 2 - 1) * 3", "(Width * 2 - 1') * 3"),
+        ("round(Width / 16) * 16", "round(Width / 16') * 16'"),
+        ("round(Width / 2)", "round(Width / 2)"),
+        ("Face / 600", "Face / 600'"),
+        ("sqrt(Width ^ 2 + 3 ^ 2)", "sqrt(Width ^ 2 + 3' ^ 2)"),
+        // A mark that would join what it stands against is held off it.
+        ("Width/2-1/2", "Width/2 - 1/2'"),
+        ("Width*2-1/2", "Width*2 - 1/2'"),
+        ("(Width-1)/2-1/4", "(Width-1')/2 - 1/4'"),
+        ("Height-Width/4-1/8", "Height-Width/4 - 1/8'"),
+        ("Width/4*3-1/2", "Width/4*3 - 1/2'"),
         // What doesn't read, or names what isn't there, is left for the refusal to say.
         ("Width - ", "Width - "),
         ("Nothing - 3", "Nothing - 3'"),
@@ -140,9 +158,26 @@ fn a_bare_length_is_given_its_unit() {
         let mut get = |_: &str| Ok(7.0);
         let mm = say_lengths(typed, Kind::Length, &dim, " mm");
         assert_eq!(eval(&mm, &mut get).ok(), eval(typed, &mut get).ok(), "{mm}");
+        // Typed tight or with spaces round every sign, it is worth the same in any unit.
+        let spaced = ["-", "/", "*", "+"].iter().fold(typed.to_string(), |f, op| f.replace(op, &format!(" {op} ")));
+        for unit in ["'", "\"", " mm"] {
+            let [tight, spaced] = [typed, &spaced].map(|f| eval(&say_lengths(f, Kind::Length, &dim, unit), &mut get).ok());
+            if !typed.contains('"') && !typed.contains(" 1/2") {
+                let near = matches!((tight, spaced), (Some(a), Some(b)) if (a - b).abs() < 1e-9 * a.abs().max(1.0)) || tight == spaced;
+                assert!(near, "{typed} in {unit}: {tight:?}, {spaced:?}");
+            }
+        }
     }
+    assert_eq!(say("Width * 3 + 100", Kind::Area), "Width * 3' + 100");
     for (typed, said) in [
-        ("Width / 16", "Width / 16"),
+        // Wanted a number, a length divided by a bare one is divided by a length: how many go in.
+        ("Width / 16", "Width / 16'"),
+        ("rounddown(Width / 16) + 1", "rounddown(Width / 16') + 1"),
+        ("rounddown((Width - 3)/16) + 1", "rounddown((Width - 3')/16') + 1"),
+        ("Width / 3 + 1", "Width / 3' + 1"),
+        ("Width/3/4", "Width/3 / 4'"),
+        ("Count + Width / 3", "Count + Width / 3'"),
+        ("if(Width / 2 > 3, 1, 2)", "if(Width / 2 > 3', 1, 2)"),
         ("Count + 1", "Count + 1"),
         ("Count * 3 > 12", "Count * 3 > 12"),
         ("if(Width < 3, 1, 2)", "if(Width < 3', 1, 2)"),
