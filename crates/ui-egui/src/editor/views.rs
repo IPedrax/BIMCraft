@@ -398,6 +398,9 @@ pub(crate) struct Views {
     /// Each view's fitted frame, and the size it was fitted for: kept while the family changes, so a drag leaves the frame
     /// where it was, and each view keeps its own while another is shown. Zoom to Fit lets the shown view's go (`refit`).
     fitted: std::collections::HashMap<Which, ([u32; 2], View)>,
+    /// Where each view last drawn has the family's origin across it: an elevation measures from the edge of the room the
+    /// family takes up, which moves as the family grows.
+    across: std::collections::HashMap<Which, f64>,
     /// Each view fitted to the room the family takes up and to the marks round it, and what it was fitted for (the room, the
     /// size, the view's graphics): worked out again only when one of those changes, as the fit draws the view a few times.
     room_fit: std::collections::HashMap<Which, RoomFit>,
@@ -1000,9 +1003,18 @@ impl FamilyEditor {
             || self.views.param_drag.is_some()
             || self.views.drag.is_some()
             || self.views.grip.is_some();
+        // Lines drawn by clicks hold an elevation still as a drag does, however far past the family they go.
+        let drawing = matches!(which, Which::Elevation(_)) && self.drawing_lines();
+        let across = self.views.across.get(&which).copied();
+        let holding = dragging || drawing;
         let graphics = self.views.kept.key(Some(which));
         let room_fit = self.views.room_fit.get(&which).copied();
         let drawn = self.staged(base, which).and_then(|mut st| {
+            let now = st.to_view(which, [0.0; 3]).0;
+            let kept = kept.map(|v| match across {
+                Some(was) if drawing => View { cx: v.cx + now - was, ..v },
+                _ => v,
+            });
             // A view is fitted to the room the family takes up when it is first shown at this size and when Zoom to Fit asks
             // (`refit`), and keeps that frame while the family changes: a drag that takes a form past the room would
             // otherwise zoom the view out under the hand, frame after frame. Once nothing is dragged, a family grown past the
@@ -1015,14 +1027,14 @@ impl FamilyEditor {
                 h.finish()
             };
             let room = match (kept, room_fit) {
-                (Some(v), _) if dragging => RoomFit { key: fit_key, bounds: st.room, view: v },
+                (Some(v), _) if holding => RoomFit { key: fit_key, bounds: st.room, view: v },
                 (_, Some(fit)) if fit.key == fit_key => fit,
                 _ => RoomFit { key: fit_key, bounds: st.room, view: st.fitted(which, size[0], size[1]) },
             };
             // Hiding or revealing the host changes the fit of the visible elements, but the family hasn't grown.
             // Keep the frame until an explicit fit, a resize or an edit that takes the family past its bounds.
             let fitted = match kept {
-                Some(v) if dragging || room_fit.is_some_and(|last| last.bounds == st.room) || holds(&v, &room.view) => v,
+                Some(v) if holding || room_fit.is_some_and(|last| last.bounds == st.room) || holds(&v, &room.view) => v,
                 _ => room.view,
             };
             let shown = st.draw_lines_at(which, fitted, zoom, P2(pan.0, pan.1))?;
@@ -1031,8 +1043,9 @@ impl FamilyEditor {
         match drawn {
             Ok((staged, mut shown, fitted, room)) => {
                 self.views.fitted.insert(which, (size, fitted));
-                // A drag's frame is the kept one, no fit of the room: what was fitted before stays.
-                if !(dragging && kept.is_some()) {
+                self.views.across.insert(which, staged.to_view(which, [0.0; 3]).0);
+                // A drag's or a drawn line's frame is the kept one, no fit of the room: what was fitted before stays.
+                if !(holding && kept.is_some()) {
                     self.views.room_fit.insert(which, room);
                 }
                 // A plane the view hides, revealed: its trace in magenta, as a form is (the drawing draws every plane in
@@ -1094,6 +1107,10 @@ impl FamilyEditor {
             return Some(t("annotation symbols are drawn in the plan").to_string());
         }
         let mut draw = self.views.symbol.take()?;
+        // The points clicked stay where they are in the family, though the view now measures from elsewhere.
+        if let (Some(was), Some(on)) = (&draw.on, &on) {
+            on.keep(was, draw.points.iter_mut().chain(draw.last.iter_mut().map(|(end, _)| end)));
+        }
         draw.on = on;
         let screen = |q: P2| {
             let (x, y) = view.px(q);
@@ -1501,12 +1518,18 @@ impl FamilyEditor {
         self.views.dimensioning = None;
         self.views.aligning = None;
         self.views.witnessing = None;
+        self.views.modify = None;
+        self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
+        self.views.picking = None;
+        self.views.pivoting = None;
+        self.views.pasting = None;
     }
 
     /// Trim/Extend to Corner (TR) in the plan, on the symbols' lines: any other tool put down.
     pub(crate) fn corner_start(&mut self) {
         self.begin_plan_tool();
-        self.views.modify = None;
         self.views.corner = Some(None);
     }
 

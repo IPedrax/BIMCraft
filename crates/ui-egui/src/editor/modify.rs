@@ -734,6 +734,7 @@ impl FamilyEditor {
         self.placing = None;
         let selection = self.selection.items().to_vec();
         self.views.corner = None;
+        self.views.symbol = None;
         self.views.modify = Some(Modifying { tool, which: self.views.shown, typed: None, selection });
         // The tool Repeat Last Command picks up again, by its name in Find.
         self.last_tool = FIND.iter().find(|(_, t)| t.same_kind(&tool)).map(|(n, _)| *n);

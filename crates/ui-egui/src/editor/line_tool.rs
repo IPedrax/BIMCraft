@@ -90,6 +90,18 @@ impl OnPlane {
         self.origin + self.x * q.0 + self.y * q.1
     }
 
+    /// `points`, the view's while it was seen as `was`, where the view has them now.
+    pub(super) fn keep<'a>(&self, was: &OnPlane, points: impl Iterator<Item = &'a mut P2>) {
+        if self.host != was.host || self.origin.dist(was.origin) < 1e-9 {
+            return;
+        }
+        for q in points {
+            let p = was.point(*q) - self.origin;
+            // The view looks at the plane square on: its x and y are square to each other there, and as long.
+            *q = P2(p.dot(self.x), p.dot(self.y));
+        }
+    }
+
     /// Whether the view sees the plane from behind, right and left changed over.
     fn mirrored(&self) -> bool {
         self.x.cross(self.y) < 0.0
