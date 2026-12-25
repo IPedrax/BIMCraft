@@ -147,6 +147,11 @@ impl Family {
     /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
     /// into loops with area.
     pub fn profile_regions(&self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        self.profile_rings(type_name, seeds).map(|(regions, _)| regions)
+    }
+
+    /// [`Family::profile_regions`], with the line each edge of each ring is of ([`forms::profile_loops`]).
+    fn profile_rings(&self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<forms::Loops, String> {
         if !self.is_profile() {
             return Err("it isn't a profile family (`category: profile`)".into());
         }
@@ -158,21 +163,26 @@ impl Family {
         let mut read = HashMap::new();
         let lines: &[sketch::FormLine] = &flexed.profile;
         let mut num = |e| number(e, &values, &mut read);
-        let (regions, _) = forms::profile_loops(lines, "profile", &mut num)?;
+        let (regions, edges) = forms::profile_loops(lines, "profile", &mut num)?;
         let area: f64 = regions.iter().map(Region::area).sum();
         if !area.is_finite() || area.abs() <= TOL * TOL {
             return Err("its profile has no area".into());
         }
-        Ok(regions)
+        Ok((regions, edges))
     }
 
     /// The loops of the profile family a sweep of it names (`u`), sized for the host's `values` and placed on the sweep's
     /// profile plane by its offset, angle and flip.
-    pub(crate) fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+    pub fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        self.used_loops(u, values).map(|(regions, _)| regions)
+    }
+
+    /// [`Family::used_profile`], with the profile family's line each edge of each ring is of.
+    pub(super) fn used_loops(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<forms::Loops, String> {
         let nested =
             self.nested_family(&u.family).ok_or_else(|| format!("its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
         let seeds = self.seeds(&u.params, &u.family, &nested.family, values, false)?;
-        let regions = nested.family.profile_regions(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
+        let (regions, mut edges) = nested.family.profile_rings(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
         let mut read = HashMap::new();
         let x = number(&u.offset[0], values, &mut read)?;
         let y = number(&u.offset[1], values, &mut read)?;
@@ -182,7 +192,14 @@ impl Family {
                 return Err(format!("its profile's {what} is {v}: a number within the model's limits"));
             }
         }
-        Ok(placed(regions, P2(x, y), angle, u.flip))
+        if u.flip {
+            // Its rings run the other way: so do their edges, the one that closes each last again.
+            for ring in edges.iter_mut().filter(|r| !r.is_empty()) {
+                ring.reverse();
+                ring.rotate_left(1);
+            }
+        }
+        Ok((placed(regions, P2(x, y), angle, u.flip), edges))
     }
 
     /// Why its profile, or a sweep's use of a profile, can't be, if it can't: a profile family has its profile and nothing a
@@ -218,21 +235,22 @@ impl Family {
             return Err("only a profile family (`category: profile`) has `profile` lines; a form's profile is its own".into());
         }
         for (i, form) in self.forms.iter().enumerate() {
-            let Some(u) = form.sweep.as_ref().and_then(|s| s.family.as_ref()) else { continue };
             let who = format!("form {}", i + 1);
-            let nested = self
-                .nested_family(&u.family)
-                .ok_or_else(|| format!("{who}: its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
-            if !nested.family.is_profile() {
-                return Err(format!("{who}: `{}` isn't a profile family (`category: profile`), so it can't be swept", u.family));
-            }
-            if !nested.family.types.contains_key(&u.type_name) {
-                let names: Vec<&str> = nested.family.types.keys().map(String::as_str).collect();
-                return Err(format!("{who}: profile `{}` has no type `{}` (there are: {})", u.family, u.type_name, names.join(", ")));
-            }
-            for name in u.params.keys() {
-                if !nested.family.parameters.iter().any(|p| p.name == *name) {
-                    return Err(format!("{who}: `{name}` isn't a parameter of profile `{}`", u.family));
+            for u in form.sweep.iter().flat_map(forms::Swept::families) {
+                let nested = self
+                    .nested_family(&u.family)
+                    .ok_or_else(|| format!("{who}: its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
+                if !nested.family.is_profile() {
+                    return Err(format!("{who}: `{}` isn't a profile family (`category: profile`), so it can't be swept", u.family));
+                }
+                if !nested.family.types.contains_key(&u.type_name) {
+                    let names: Vec<&str> = nested.family.types.keys().map(String::as_str).collect();
+                    return Err(format!("{who}: profile `{}` has no type `{}` (there are: {})", u.family, u.type_name, names.join(", ")));
+                }
+                for name in u.params.keys() {
+                    if !nested.family.parameters.iter().any(|p| p.name == *name) {
+                        return Err(format!("{who}: `{name}` isn't a parameter of profile `{}`", u.family));
+                    }
                 }
             }
         }

@@ -28,7 +28,7 @@ pub enum FormFace {
     Side { line: Guid, along: Option<Guid> },
     /// A blend's side that comes from a line of its top alone (the base's corner held while the top's line passes). A top
     /// line without a GUID has no key of its own here (there is no top edge by place): its sides are [`FormFace::All`]. A
-    /// Swept Blend's are keyed so too, with no path line: the path is one line, and the shape has no `along`.
+    /// Swept Blend's are keyed so too, with no path line: one key for that side along the whole path.
     TopSide(Guid),
     /// The side swept from the profile line at this place in the profile, where the lines have no GUID.
     Edge(usize),

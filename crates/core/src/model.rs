@@ -286,6 +286,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a family may be a profile family (`category: profile`, its `profile` lines), a family's Sweep may take its profile
 /// from one it nests (`sweep.family`), and a wall may carry sweeps of one (`Wall::sweeps`); a build that reads up to 21 would
 /// refuse the category and leave the others out as fields it doesn't know. A file of 21 needs no step: it holds none.
+/// 22 also: a family's sweep may follow a path of legs (`sweep.path`: other forms' edges, reference lines, lines on planes of
+/// their own; `sweep.on_face`), and a swept blend may take its second profile from a family (`sweep.end_family`). Readers
+/// through 21 refuse a file of 22 as newer. An earlier reader of 22 lists the fields as left out, and has then a sweep with no
+/// path, or a plain sweep of the first profile. A swept blend's path may also be several lines, which an earlier reader of 22
+/// refuses ("a swept blend's path is one line or one arc"). A file of 21 needs no step: it holds none.
 /// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
 /// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
@@ -2234,7 +2239,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.

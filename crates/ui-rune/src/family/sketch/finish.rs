@@ -116,10 +116,13 @@ impl FormSketch {
         for &p in parts {
             let lines: Vec<SketchLine> = self.part_lines(p).to_vec();
             if p == Part::Main && kind.swept() {
-                let mut problem = self.path().err();
-                if problem.is_none() && kind == FormKind::SweptBlend && fs::lines_of(&lines).len() != 1 {
-                    problem = Some(t("A swept blend's path is one line or one arc.").to_string());
-                }
+                let problem = match self.path() {
+                    Ok(p) if p.closed && kind == FormKind::SweptBlend => Some(
+                        t("it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out.").to_string(),
+                    ),
+                    Ok(_) => None,
+                    Err(e) => Some(e),
+                };
                 if let Some(e) = problem {
                     self.set_part(Part::Main);
                     return Err(tf("The path can't be swept along: {}", &[&e]));
@@ -176,13 +179,16 @@ impl FormSketch {
             let none = Swept::default();
             let was = before.sweep.as_ref().unwrap_or(&none);
             let mut keep = |old: &[FormLine], k: usize| fs::kept(old, &self.shown[k], drawn[k].clone(), &mut num);
-            let sketch = keep(&before.sketch, 0);
+            // A path of legs and the profile families aren't drawn here: they are kept as they were.
+            let sketch = if was.path.is_empty() { keep(&before.sketch, 0) } else { Vec::new() };
             let top = if kind == FormKind::Blend { keep(&before.top, 1) } else { Vec::new() };
             let sweep = kind.swept().then(|| Swept {
-                profile: keep(&was.profile, 2),
-                end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
-                // A profile family's sweep keeps it: its profile isn't drawn here.
-                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
+                profile: if was.family.is_some() { Vec::new() } else { keep(&was.profile, 2) },
+                end: if kind == FormKind::SweptBlend && was.end_family.is_none() { keep(&was.end, 3) } else { Vec::new() },
+                family: was.family.clone(),
+                end_family: if kind == FormKind::SweptBlend { was.end_family.clone() } else { None },
+                path: was.path.clone(),
+                on_face: was.on_face.clone(),
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&self.from), text_expr(&self.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };

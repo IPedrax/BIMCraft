@@ -244,6 +244,7 @@ icon_names! {
     PartialEllipse,
     Polyline,
     PickLines,
+    OtherFace,
     JoinPolyline,
     ExplodePolyline,
     CurtainGridVertical,
@@ -2430,6 +2431,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // A line, and the pointer that picks it.
             g.line(&[(3.0, 7.0), (21.0, 7.0)]);
             g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
+        }
+        Icon::OtherFace => {
+            // Two faces meeting at an edge, the profile on the upper one, and the arrow that takes it over to the other.
+            g.line(&[(3.0, 13.0), (13.0, 13.0), (13.0, 21.0)]);
+            g.line(&[(5.0, 13.0), (5.0, 8.0), (10.0, 8.0), (10.0, 13.0)]);
+            g.line(&[(13.0, 4.0), (18.0, 6.0), (20.0, 12.0)]);
+            g.line(&[(17.0, 10.0), (20.0, 12.5), (21.5, 9.0)]);
         }
         Icon::JoinPolyline => {
             // Two lines meeting at one grip: one line now.

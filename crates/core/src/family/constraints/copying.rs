@@ -236,13 +236,23 @@ impl Family {
             c.id = 0;
             c.guid = out.renew(f.guid);
             c.pinned = false;
-            c.host = out.host(f.host);
+            c.hosts_mut(&mut |h| *h = out.host(*h));
+            for l in c.sweep.iter_mut().flat_map(|s| &mut s.path) {
+                l.id = 0;
+                l.guid = out.renew(l.guid);
+            }
             for l in c.all_lines_mut() {
                 l.id = 0;
                 l.guid = out.renew(l.guid);
             }
             out.forms.push(c);
         }
+        // A path follows the copies of what it follows, those listed after it too; the originals where they aren't copied.
+        let guids = std::mem::take(&mut out.guids);
+        for s in out.forms.iter_mut().filter_map(|f| f.sweep.as_mut()) {
+            s.rename_followed(&|g| guids.get(&g).copied().unwrap_or(g));
+        }
+        out.guids = guids;
         out.carry_cuts(&self.forms, &copying.forms);
         out.carry_paint(self, &copying.forms, None);
         for &i in &copying.symbols {

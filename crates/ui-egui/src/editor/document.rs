@@ -810,7 +810,7 @@ impl BimApp {
                 if big_button(ui, Icon::Sweep, msg!("Sweep"), false, tip).clicked() {
                     ed.create_form(FormKind::Sweep, false);
                 }
-                let tip = msg!("Swept Blend: a path of one line or arc, and a profile at each end, blended along it");
+                let tip = msg!("Swept Blend: a path with two ends, and a profile at each, one turning into the other along it");
                 if big_button(ui, Icon::SweptBlend, msg!("Swept Blend"), false, tip).clicked() {
                     ed.create_form(FormKind::SweptBlend, false);
                 }
@@ -849,7 +849,7 @@ impl BimApp {
                     // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
                     let tip =
                         msg!("Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation");
-                    let can = !adaptive && !ed.nested.is_empty();
+                    let can = !adaptive && ed.placeable().next().is_some();
                     if ui.add_enabled_ui(can, |ui| big_button(ui, Icon::Component, "Component", ed.placing.is_some(), tip)).inner.clicked()
                     {
                         ed.component_tool();
@@ -2339,8 +2339,8 @@ impl BimApp {
     /// does each, as its button does.
     pub(crate) fn family_find_actions(&self) -> Vec<&'static str> {
         let Some(ed) = self.active_family() else { return Vec::new() };
-        // A sweep's own mode draws nothing: the sketch's tools wait for Sketch Path or Edit Profile.
-        let waits = ed.sketch.as_ref().is_some_and(|s| s.parent());
+        // A sweep's own mode draws nothing, nor does Pick Edges: the sketch's tools wait for Sketch Path or Edit Profile.
+        let waits = ed.sketch.as_ref().is_some_and(|s| s.parent() || s.follow.picking);
         let mut out = vec!["Modify"];
         if !waits {
             out.push("Delete");

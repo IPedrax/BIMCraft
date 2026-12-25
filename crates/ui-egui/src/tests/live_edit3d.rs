@@ -221,3 +221,20 @@ fn a_small_patch_is_kept_however_long_editing_pauses_and_a_big_one_made_whole() 
     let (model, _) = held(&h);
     assert!(Arc::ptr_eq(&model, &h.state().session.model));
 }
+
+#[test]
+fn the_3d_view_opened_again_over_a_scene_already_made_comes_up() {
+    let mut h = view3d();
+    let (_, first) = held(&h);
+    // As the app runs: on the worker, not where it is asked for.
+    h.state_mut().orbit.in_background = true;
+    h.state_mut().open_3d(None);
+    let since = std::time::Instant::now();
+    h.run_steps(2);
+    while h.state().orbit.camera.is_none() && since.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    assert!(h.state().orbit.camera.is_some(), "stood over the model, not left at Building 3D view");
+    assert!(Arc::ptr_eq(&held(&h).1, &first), "over the scene it had");
+}

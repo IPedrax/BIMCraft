@@ -3272,12 +3272,17 @@ pub static ALL: &[Command] = &[
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
          host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
-         formula}, offset?: [x, y], angle?, flip?}} (a Sweep: `sketch` is its path, a chain of \
+         formula}, offset?: [x, y], angle?, flip?}, end_family?: {as `family`}, path?: [{edge: {form: guid, between: [face, face], after?: face}} | \
+         {line: a reference line's guid} | {on: {plane: guid} | {line, face}, start, end, turn?} | {on, centre, radius}, …], on_face?: face} (a Sweep: `sketch` is its path, a chain of \
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; or `family`, a profile family it nests (`nest`) in place of `profile`: \
          its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
-         across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
-         and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
+         across its y axis first; with `end`, a Swept Blend: an open path, `profile` at its start \
+         and `end` (or `end_family`, a profile family again) at its end, one loop each, changing evenly along it; `path`, in place of `sketch`, a path that \
+         may leave its plane, its legs end to end: the edge of another form where two of its faces meet (faces as `paint` names \
+         them: `start`, `end`, {side: a sketch line's guid}, …; `after`, the face before it round the first, where they meet twice), \
+         followed as that form is resized, shown or not, a reference line, or lines drawn on planes of their own; on an edge the \
+         profile's y points out of `on_face`, else the first of `between`, and its x out past the edge), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
@@ -25507,7 +25512,7 @@ fn family(s: &mut Session, p: &Value) -> R {
                 let mut out = json!({"guid": x.guid, "id": x.id, "from": x.from, "to": x.to, "sketch": sketch});
                 if let Some(sw) = &x.sweep {
                     let mut profiles = vec![listed(&sw.profile)];
-                    if !sw.end.is_empty() {
+                    if sw.blends() {
                         profiles.push(listed(&sw.end));
                     }
                     out["profiles"] = json!(profiles);
@@ -25692,6 +25697,7 @@ fn family(s: &mut Session, p: &Value) -> R {
     patches.dimensions_dropped += f.forget_lines_gone(&forms_were);
     patches.dimensions_dropped += f.forget_profile_lines_gone(&profile_were);
     if let Some(list) = p.get("delete_form").and_then(Value::as_array) {
+        let were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
         for v in list {
             let at = part_at(c, &mut f.forms, v, "form", &name)?;
             let gone = f.forms.remove(at);
@@ -25702,6 +25708,16 @@ fn family(s: &mut Session, p: &Value) -> R {
                 f.forget_cuts(gone.guid);
             }
             patches.forms_deleted.push(gone.id);
+        }
+        // One a sweep that stays follows can't go from under it, by the places the forms had.
+        let place = |g: Guid| were.iter().position(|w| *w == g).map_or(0, |i| i + 1);
+        let gone = |g: &Guid| !f.forms.iter().any(|x| x.guid == *g) && were.contains(g);
+        if let Some((sweep, form)) = f.forms.iter().find_map(|x| Some((x.guid, x.followed().into_iter().find(gone)?))) {
+            return Err(format!(
+                "family `{name}`: form {} can't be deleted: form {}'s path follows its edges. Delete that sweep too, or give it another path",
+                place(form),
+                place(sweep)
+            ));
         }
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.

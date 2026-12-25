@@ -51,6 +51,9 @@ impl FamilyEditor {
         if gone.is_empty() {
             return None;
         }
+        if let Some(why) = self.followed_refusal(&gone) {
+            return Some(why);
+        }
         let pinned = self.dimensions.iter().find(|d| d.pinned && d.would_be_dropped_without(&gone))?;
         self.pinned_refusal(&[Picked::Dimension(pinned.guid)])
     }

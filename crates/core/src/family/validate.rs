@@ -174,7 +174,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
         add(&mut out, &|| "its profile".to_string(), e);
     }
     for (i, form) in f.forms.iter().enumerate() {
-        let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(super::profile::ProfileUse::exprs);
+        let used = form.sweep.iter().flat_map(super::forms::Swept::exprs);
         let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible).chain(used);
         for e in exprs {
             add(&mut out, &|| format!("form {}", i + 1), e);
@@ -265,6 +265,30 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
                     .or_default()
                     .insert(ty.clone());
             }
+        }
+        // One profile mitred along a path that leaves its plane is rolled on the way: said, since it no longer lies on the faces.
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].routed()) {
+            let Ok(route) = f.followed_path(i, &values) else { continue };
+            let leans = route.leans();
+            let Some((last, before)) = leans.split_last() else { continue };
+            let most = leans.iter().map(|l| l.1).fold(0.0, f64::max);
+            let legs = match before {
+                [] => format!("leg {}", last.0 + 1),
+                some => {
+                    let some: Vec<String> = some.iter().map(|l| (l.0 + 1).to_string()).collect();
+                    format!("legs {} and {}", some.join(", "), last.0 + 1)
+                }
+            };
+            let cure = if route.other_face_lies_flat() {
+                "; standing on the other face of its first edge (`sweep.on_face`), it lies flat all the way"
+            } else {
+                ""
+            };
+            let said = format!(
+                "form {}: along its path's {legs} the profile is turned up to {most:.0}\u{b0} off the faces that meet there, carried on from its first leg{cure}",
+                i + 1
+            );
+            faults.entry(said).or_default().insert(ty.clone());
         }
         if !f.category.hosted() {
             continue;
