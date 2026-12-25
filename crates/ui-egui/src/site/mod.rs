@@ -10,6 +10,7 @@ mod excavate;
 mod hardscape;
 mod in3d;
 mod landscape;
+pub(crate) mod limits;
 mod map;
 pub(crate) mod planting;
 mod scanned;
@@ -130,6 +131,8 @@ pub(crate) struct Site {
     pub(crate) hardscape: hardscape::HardscapeOptions,
     /// What a new plant or planting area takes from the Options Bar.
     pub(crate) planting: planting::PlantingOptions,
+    /// The Site Check box.
+    pub(crate) limits: Option<limits::LimitsBox>,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
@@ -749,6 +752,7 @@ impl BimApp {
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);
         self.stormwater_windows(ctx);
+        self.limits_window(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
     }

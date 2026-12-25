@@ -6454,7 +6454,21 @@ pub(crate) fn plan_raw(
                     }
                 }
             }
-            Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
+            Element::PropertyLine(pl) if pl.level == level => {
+                property_outline(&mut d, pl);
+                if !resolved.hides(crate::site::limits::BUILDABLE) {
+                    d.sub(Some(crate::site::limits::BUILDABLE));
+                    let l = crate::site::limits::of(m, pl);
+                    for r in crate::site::limits::buildable(&pl.points, &l.setbacks) {
+                        for ring in std::iter::once(&r.outer).chain(&r.holes) {
+                            let px = ring.iter().map(|p| d.view.px(*p)).collect();
+                            let dash = d.dash(&DASHED);
+                            d.stroke(px, BY_CATEGORY, INK, dash, true);
+                        }
+                    }
+                    d.sub(None);
+                }
+            }
             Element::PlantingArea(a) if a.level == level => planting_area(&mut d, m, id, a, &|sub| resolved.hides(sub), resolved.season),
             // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
             // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
@@ -6576,7 +6590,11 @@ pub(crate) fn plan_raw(
             whole = true;
             d.drawing(Some(id));
             d.owner = Some(id);
-            property_label(&mut d, m, pl, &room_labels);
+            if pl.label && !resolved.hides(crate::site::limits::LABEL) {
+                d.sub(Some(crate::site::limits::LABEL));
+                property_label(&mut d, m, pl, &room_labels);
+                d.sub(None);
+            }
         }
     }
     // The images drawn in front of the model.

@@ -383,6 +383,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "Name", Text),
             ("Dimensions", "points", msg!("Boundary"), Outline),
             ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Graphics", "label", msg!("Show Name and Area"), Flag),
         ],
         "grid" => &[
             ("Identity Data", "name", "Name", Text),
@@ -3110,6 +3111,7 @@ impl BimApp {
                 self.component_parameters(ui, &model, &ids);
                 self.panel_parameters(ui, &model, &ids);
                 self.planting_mix(ui, &model, &ids);
+                self.property_limits(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
             }
         });

@@ -379,7 +379,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   aerial imagery as its texture.
 - ~~**Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.~~ (S-10:
   `flow`, `catchments`, `drainage_check`, a view's `flow`; left: the arrows in 3D, and walls and kerbs turning the water.)
-- **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
+- ~~**Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.~~ (S-13:
+  `site_check`, a property line's limits, its buildable area in plans and volume in 3D; left: height planes that slope from
+  a boundary, and towns' zoning as amendments.)
 - ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
   `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)
 - **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,

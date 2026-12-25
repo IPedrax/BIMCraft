@@ -101,6 +101,13 @@ Reading a section is cheap: `Model::rules::<S>()` resolves it once and keeps it 
 model's `code_cache`, keyed by the identity of `Model::codes`, a copy-on-write `Shared`). `codes::library_rules::<S>()` is
 the library's, for a module's functions that have no project.
 
+## Zoning
+
+An architectural code's `zoning` section (`site::limits::ZoningRules`) holds what a property line is held to when it says
+nothing itself: `max_coverage_pct`, `max_far`, `min_setback_front`, `min_setback_side`, `min_setback_rear` and `max_height`
+(mm). 0 is no limit, and the generic code's are all 0: zoning is a town's, so a project gives its own, in the dialog or as
+`building_code {rules: {zoning: {…}}}`, with its source. [Site Check](site.md#what-may-be-built-on-a-property) reads them.
+
 ## Commands
 
 - `building_code`: `{discipline?, set?, amendments?, keep_rules?, rules?: {section: {rule: value}}, stairs?, reset?, save?,

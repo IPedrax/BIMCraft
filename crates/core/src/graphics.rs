@@ -193,6 +193,10 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
     Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
     Sub { key: "toposurfacefolding", parent: "toposurface", name: ui_msg!("Triangle Edges"), off: true },
+    // A property line's name and area, and what its setbacks and its height limit leave to build on: dashed in plans, a
+    // see-through volume in 3D, hidden unless a view shows it.
+    Sub { key: "propertylabel", parent: "propertyline", name: ui_msg!("Name and Area"), off: false },
+    Sub { key: "propertybuildable", parent: "propertyline", name: ui_msg!("Buildable Area"), off: true },
     // A plant's parts: its canopy's outline in plan, its trunk, and its name beside it.
     Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
@@ -1385,7 +1389,10 @@ pub struct Look {
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
 fn parts_mask(g: Option<&Graphics>) -> u16 {
-    STAIR_SUBS.iter().chain(RAILING_SUBS.iter()).enumerate().fold(0u16, |mask, (i, key)| {
+    // A property line's buildable volume has the last bit.
+    let volume = g.is_none_or(|g| g.hides(crate::site::limits::BUILDABLE));
+    let first = if volume { 1u16 << crate::site::limits::VOLUME_PART } else { 0 };
+    STAIR_SUBS.iter().chain(RAILING_SUBS.iter()).enumerate().fold(first, |mask, (i, key)| {
         let hidden = g.map_or_else(|| off_unless_shown(key), |g| g.hides(key));
         if hidden { mask | (1 << (i + 1)) } else { mask }
     })

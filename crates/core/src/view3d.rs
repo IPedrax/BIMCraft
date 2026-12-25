@@ -123,6 +123,9 @@ const STRUCTURE: Rgb = Rgb(182, 184, 190);
 const REBAR: Rgb = Rgb(92, 96, 104);
 /// A component's form made of nothing the library has.
 const COMPONENT: Rgb = Rgb(214, 204, 188);
+/// What may be built on a property, seen through.
+const BUILDABLE: Rgb = Rgb(96, 170, 120);
+
 /// Room around a fitted model, px.
 const MARGIN: f64 = 30.0;
 
@@ -606,7 +609,7 @@ pub use patch::{Patch, Patched};
 pub use picking::PickCandidate;
 mod screen;
 mod tris;
-mod update;
+pub(crate) mod update;
 pub use caps::{CapSource, CapTri, Caps};
 pub use fragments::{FragmentStats, SectionCache};
 pub(crate) use update::{Kept, Made as MadeAgain, Reach, draws, made_again};
@@ -3012,6 +3015,22 @@ fn solids_in_with(
                 });
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
+            // What its setbacks leave to build on, up to its height limit: hidden unless a view shows it.
+            Element::PropertyLine(pl) => {
+                if let (regions, Some((base, top))) = crate::site::limits::volume(m, pl) {
+                    out.extend(regions.into_iter().map(|r| Solid::Prism {
+                        owner: id,
+                        color: BUILDABLE,
+                        tex: 60 << 24,
+                        ring: r.outer,
+                        bottom: Plane::flat(base),
+                        top: Plane::flat(top),
+                        curve: None,
+                        part: crate::site::limits::VOLUME_PART,
+                        vis: 0,
+                    }));
+                }
+            }
             // A planting area's plants, each as the component it would be; a bed of more than a 3D view shows one by one
             // is one mass, as tall as its plants and in the first one's foliage.
             Element::PlantingArea(a) => {
@@ -5353,7 +5372,11 @@ fn skins_of(m: &Model, skins: &mut [Option<Sampler>], used: &BTreeSet<u32>) {
 fn whole_model(m: &Model, spans: &[Span]) -> (BTreeSet<Id>, Vec<(Id, String, [P3; 4])>, Vec<Scan>) {
     let masses = m.elements.iter().filter(|(_, e)| matches!(e, Element::Mass(_))).map(|(id, _)| *id).collect();
     let default = std::cell::OnceCell::new();
-    let extent = || m.model_extent_of(spans.iter().flat_map(|s| [P2(s.bounds[0][0], s.bounds[0][1]), P2(s.bounds[1][0], s.bounds[1][1])]));
+    // What may be built on a property is no building: it stretches no level.
+    let built = |s: &&Span| !matches!(m.elements.get(s.id), Some(Element::PropertyLine(_)));
+    let extent = || {
+        m.model_extent_of(spans.iter().filter(built).flat_map(|s| [P2(s.bounds[0][0], s.bounds[0][1]), P2(s.bounds[1][0], s.bounds[1][1])]))
+    };
     let levels = m
         .levels()
         .into_iter()
@@ -11093,3 +11116,36 @@ mod tests {
 // Not wired up yet: the sheet export uses it next (#731).
 #[cfg(test)]
 mod projected_edges;
+
+#[cfg(test)]
+mod buildable_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn what_may_be_built_is_a_see_through_volume_only_where_a_view_shows_it() {
+        let mut s = crate::engine::Session::new();
+        s.execute("wall", &json!({"points": [[4000, 6000], [9000, 6000]]})).unwrap();
+        let bare = Scene::new(&s.model).fit_in(30.0, 30.0, 400, 300, &Look::of_3d(&s.model));
+        let plot = json!({"points": [[0, 0], [20000, 0], [20000, 30000], [0, 30000]], "setbacks": {"side": 3000}, "max_height": 9000});
+        let id = s.execute("property_line", &plot).unwrap()["id"].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        assert_eq!(scene.fit_in(30.0, 30.0, 400, 300, &look), bare, "hidden, it moves no camera");
+        let picture = |s: &crate::engine::Session| {
+            let look = Look::of_3d(&s.model);
+            let scene = Scene::new(&s.model);
+            scene.render_in(&scene.fit_in(30.0, 30.0, 400, 300, &look), &[], &look).shows()
+        };
+        assert!(!picture(&s).contains(&id));
+        s.execute("graphics", &json!({"view": "{3D}", "buildable": true})).unwrap();
+        assert!(picture(&s).contains(&id));
+        let own: Vec<Tri> = scene.tris_list().into_iter().filter(|t| t.owner == id).collect();
+        let top = own.iter().flat_map(|t| t.p).fold(f64::MIN, |z, p| z.max(p[2]));
+        assert!(own.len() >= 12 && top == 9000.0 && own.iter().all(|t| t.part == crate::site::limits::VOLUME_PART));
+        // No height limit, no volume.
+        s.execute("modify", &json!({"id": id, "max_height": null})).unwrap();
+        assert!(!picture(&s).contains(&id));
+    }
+}

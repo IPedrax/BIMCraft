@@ -346,6 +346,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a property line may have limits to what is built on it (`setbacks`, `edge_roles`, `max_height`, `height_base`,
+/// `max_coverage_pct`, `max_far`) and may leave out its name and area (`label`). An earlier build of 22 leaves these out.
 /// 22 also: a scan keeps what its points were classified as (`classes`); an earlier build of 22 leaves them out, listed as such.
 /// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
 /// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
@@ -472,7 +474,8 @@ pub struct RoomSeparator {
     pub end: P2,
 }
 
-/// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner.
+/// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner. What may be built on
+/// it is its own, or the project's code's where it says nothing ([`crate::site::limits`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyLine {
@@ -480,6 +483,44 @@ pub struct PropertyLine {
     pub name: String,
     pub level: Guid,
     pub points: Vec<P2>,
+    /// Whether plans write its name and area in its middle.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub label: bool,
+    /// How far a building stands back from its edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setbacks: Option<crate::site::limits::Setbacks>,
+    /// What each edge faces, in the order of the corners it starts from; none, every edge is a side.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edge_roles: Vec<crate::site::limits::EdgeRole>,
+    /// The highest a building may stand over `height_base`, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<f64>,
+    /// The elevation its height is measured from, mm; none, its level's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_base: Option<f64>,
+    /// The most of it a building may cover, percent, and the most floor area for each square metre of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_coverage_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_far: Option<f64>,
+}
+
+impl PropertyLine {
+    /// One with no limits of its own.
+    pub fn new(name: String, level: Guid, points: Vec<P2>) -> PropertyLine {
+        PropertyLine {
+            name,
+            level,
+            points,
+            label: true,
+            setbacks: None,
+            edge_roles: Vec::new(),
+            max_height: None,
+            height_base: None,
+            max_coverage_pct: None,
+            max_far: None,
+        }
+    }
 }
 
 /// One plant of a planting area's mix: a planting family's type, and the share of the area's plants that are of it, %.
@@ -9024,10 +9065,13 @@ impl Model {
         })
     }
 
-    /// What a level stretches over without an extent of its own: every solid, grid and CAD drawing in plan,
+    /// What a level stretches over without an extent of its own: every solid (but what may be built on a property), grid and
+    /// CAD drawing in plan,
     /// [`LEVEL_PAST`] past them. Scans count only when those are absent (10 m each way of the origin in an empty project).
     pub fn model_extent(&self) -> [P2; 2] {
-        self.model_extent_of(crate::view3d::solids(self).iter().flat_map(|s| s.corners()).map(|p| P2(p[0], p[1])))
+        let solids = crate::view3d::solids(self);
+        let built = solids.iter().filter(|s| s.part() != crate::site::limits::VOLUME_PART);
+        self.model_extent_of(built.flat_map(|s| s.corners()).map(|p| P2(p[0], p[1])))
     }
 
     /// [`Model::model_extent`], of `corners`, in plan: those of [`crate::view3d::solids`] of this model, or the points
@@ -14654,6 +14698,7 @@ impl Model {
                     return Err(format!("{who}: a property line needs a name"));
                 }
                 crate::site::check(&who, &pl.points)?;
+                crate::site::limits::check(&who, pl)?;
             }
             Element::PlantingArea(a) => {
                 level_ok(a.level)?;

@@ -17,6 +17,7 @@ pub mod hardscape;
 pub mod heights;
 pub mod import;
 pub mod landxml;
+pub mod limits;
 pub mod numbering;
 pub mod path;
 pub mod planting;

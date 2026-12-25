@@ -298,6 +298,7 @@ icon_names! {
     Hedge,
     Season,
     GroundFromCloud,
+    SiteCheck,
     TerrainData,
     NumberElements,
     StepWalls,
@@ -1542,6 +1543,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                     g.line(&[(x - 1.0, y + 0.8), (x, y), (x + 1.0, y + 0.8)]);
                 }
             }
+        }
+        Icon::SiteCheck => {
+            // A house within its plot's line, and the tick that says so.
+            g.closed(&[(2.5, 4.0), (21.0, 4.0), (21.0, 20.5), (2.5, 20.5)]);
+            g.closed(&[(6.0, 16.5), (6.0, 11.0), (9.5, 8.0), (13.0, 11.0), (13.0, 16.5)]);
+            g.line(&[(14.5, 15.0), (16.4, 17.2), (19.6, 11.8)]);
         }
         Icon::GroundFromCloud => {
             // Scanned points falling on the ground they make: triangles under them.

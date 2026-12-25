@@ -151,6 +151,7 @@ impl BimApp {
                 {
                     self.set_tool(Tool::LabelContours(id, None));
                 }
+                self.site_check_button(ui);
             });
             // Graded Region, Excavate and Remove Excavation stacked three high, so the tab keeps every panel in sight.
             crate::stacked(ui, |ui| {

@@ -17,7 +17,7 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
   hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
   Import Toposurface > From LandXML…, From Point Cloud… or From Elevation Data… ([toposurfaces](#toposurfaces),
   [LandXML](landxml.md), [a point cloud's ground](#ground-from-a-point-cloud), [elevation data](#terrain-from-elevation-data)).
-- **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
+- **Modify Site**: Property Line, [Site Check](#what-may-be-built-on-a-property), Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete), [Graded Region](#graded-region), [Excavate](#excavate) and Remove Excavation. Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line and Reset Shape, as a
@@ -508,6 +508,52 @@ The Site tab's tools work in the 3D view as in a plan (`ui-egui/src/site/in3d.rs
 - Excavate picks what digs there, and Shape Editing's tools were there already.
 
 Not in the 3D view: Analysis Legend (a legend belongs to a plan) and the stormwater display, which are a plan's.
+
+## What may be built on a property
+
+A property line can say what may be built inside it, and `site_check` (`site/limits.rs`) holds what is built to it.
+
+**The limits** are fields of the [property line](property-boundaries.md), set by `property_line` and `modify`:
+
+- `setbacks {front, side, rear, per_edge}`, mm, and `edge_roles`, what each edge faces: `front`, `side` (the default) or
+  `rear`. `per_edge` gives an edge a setback of its own. When the number of corners changes, both lists go.
+- `max_height` over `height_base` (project z; the property's level unless given).
+- `max_coverage_pct`, the building's footprint of the site's area, and `max_far`, the floor area ratio.
+
+What a property doesn't say comes from its architectural code's `zoning` section
+([building codes](building-codes.md#zoning)); the generic code has none, so nothing is limited until someone says so.
+
+**The buildable area** is the property less a strip along each edge as wide as its setback (`overlay.rs` cuts them out), so a
+concave plot, and one the setbacks cut in two, come out right. With a height limit it is a **volume**. A view draws both, the
+area dashed in a plan and the volume see-through in 3D, once `graphics {view, buildable: true}` or Visibility/Graphics >
+Property Lines > Buildable Area turns it on. It is no building: it stretches no level, moves no camera while hidden and is not in
+IFC.
+
+**The name and area** in the middle of a property are optional: `label: false` leaves them out of one property (Show Name and
+Area in Properties), and Visibility/Graphics > Property Lines > Name and Area out of one view.
+
+**`site_check {property_line?, ignore?}`** answers for each property: `site_area_m2`, `buildable` (rings), `buildable_m2`,
+`buildable_m3`, `footprint_m2`, `coverage_pct`, `gross_floor_area_m2`, `storeys`, `far`, `height`, `ground` (the ground's average
+height along the boundary) and `issues`, each with the elements' ids, how far (`by`), where (`at`) and which `edge`:
+
+| Kind | What it says |
+|---|---|
+| `outside_property`, `over_setback` | a part of an element is past the line, or in a setback |
+| `underground_outside_property`, `underground_over_setback` | the same, of an element that lies wholly under the base: often allowed |
+| `over_height`, `over_coverage`, `over_far` | more than the limit |
+| `setback_under_code` | the property's own setback is less than its code's |
+
+It checks the 3D shape of each element, not its axis: a roof's eaves over the line are found. What it leaves out: the
+ground, plants, linked models, the city's masses from OpenStreetMap, what is demolished, and what `ignore` names (ids or
+categories: walls that are fences).
+
+How the figures are made: the footprint is the walls, floors, columns and masses that rise over the base, and the floors of
+the storeys whose walls do, as one shape; eaves are not in it. A storey's floor area goes to its walls' outer faces. A level
+with floors and no walls (a roof deck) and a storey most of which lies under the base (a basement) are not counted. Local
+rules differ on all of these: the figures are for design, not for a permit.
+
+In the window: **Site > Modify Site > Site Check** (`ui-egui/src/site/limits.rs`) picks a property, draws it with its edges by
+what they face, takes the limits, and lists the issues, each with Show. The selected property's Properties have the limits too.
 
 ## Paths and curbs on sub-divisions
 
