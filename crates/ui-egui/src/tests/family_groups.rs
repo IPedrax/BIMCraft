@@ -197,3 +197,166 @@ fn the_browser_lists_symbols_by_line_style_with_how_many_folded() {
     press(&mut h, "Select All Instances");
     assert_eq!(picked(&h).len(), 2);
 }
+
+/// A family `Sash` with a bar drawn upright at its left end and a parameter `Width`, open in its Front elevation.
+fn sash() -> Harness<'static, BimApp> {
+    use bimcraft_core::family::views::{Side, Which};
+    let mut h = app(
+        r#"family {"name": "Sash", "category": "generic", "parameters": [{"name": "Width", "value": 900}], "types": {"Narrow": {}, "Wide": {"Width": 1800}}, "forms": [{"profile": [[-10, -10], [10, -10], [10, 10], [-10, 10]], "from": 0, "to": 600}]}"#,
+    );
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().edit_family("Sash");
+    h.run();
+    super::family_views::view(&mut h, Some(Which::Elevation(Side::Front)));
+    h
+}
+
+/// Where the family's solids stand along x for type `t`, the middle of each.
+fn along(h: &Harness<BimApp>, t: &str) -> Vec<i64> {
+    let f = editor(h).draft_family().unwrap();
+    let pieces = f.pieces(&f.values(t, &Default::default()).unwrap()).unwrap();
+    let mut xs: Vec<i64> = pieces
+        .iter()
+        .map(|p| {
+            let xs = p.tris.iter().flatten().map(|q| q[0]);
+            let (lo, hi) = xs.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            ((lo + hi) / 2.0).round() as i64
+        })
+        .collect();
+    xs.sort();
+    xs
+}
+
+fn choose(h: &mut Harness<BimApp>, list: &str, item: &str) {
+    h.get_by_role_and_label(Role::ComboBox, list).click();
+    h.run();
+    h.get_all_by_label(item).last().unwrap().click();
+    h.run();
+}
+
+fn enter(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    type_into(h, label, text);
+    key(h, egui::Key::Enter);
+    h.run();
+}
+
+/// The bar arrayed `n` times between x = 0 and x = 900.
+fn between(h: &mut Harness<BimApp>, n: &str) {
+    h.state_mut().active_family_mut().unwrap().selection.apply(&[Picked::Form(0)], How::Replace);
+    h.run();
+    shortcut(h, "AR");
+    assert!(editor(h).array_asking, "{}", h.state().status.text);
+    h.get_by_role_and_label(Role::RadioButton, "Between").click();
+    h.run();
+    type_into(h, "Number:", n);
+    press(h, "OK");
+    click_family(h, [0.0, 0.0, 0.0]);
+    click_family(h, [900.0, 0.0, 0.0]);
+    assert!(!editor(h).arraying(), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_form_is_arrayed_between_two_clicks_in_an_elevation_and_follows_a_parameter() {
+    use bimcraft_core::array::Fit;
+    let mut h = sash();
+    between(&mut h, "2");
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.groups[0].forms.len(), f.arrays[0].fit), (1, Fit::Between));
+    assert_eq!(along(&h, "Narrow"), [300, 600], "three equal lights, none where the bar is drawn");
+    // Its reach a parameter's: each type its own.
+    enter(&mut h, "Reach Across", "Width");
+    assert_eq!(along(&h, "Narrow"), [300, 600]);
+    assert_eq!(along(&h, "Wide"), [600, 1200]);
+    // Counted by a spacing: as many as keep it.
+    choose(&mut h, "Count By", "Maximum Spacing");
+    assert_eq!(along(&h, "Narrow"), [300, 600], "the spacing they stood at");
+    assert_eq!(along(&h, "Wide"), [300, 600, 900, 1200, 1500]);
+    enter(&mut h, "Spacing", "400");
+    assert_eq!(along(&h, "Narrow"), [300, 600]);
+    assert_eq!(along(&h, "Wide"), [360, 720, 1080, 1440], "360 apart, no more than 400");
+    choose(&mut h, "Count By", "Spacing, at Least");
+    assert_eq!(along(&h, "Wide"), [450, 900, 1350], "450 apart, no less than 400");
+    // Between or to the last item: the same reach, the spacing kept.
+    choose(&mut h, "Move To", "Last");
+    assert_eq!(along(&h, "Narrow"), [0, 450, 900]);
+    choose(&mut h, "Count By", "Number");
+    enter(&mut h, "Number", "4");
+    assert_eq!(along(&h, "Narrow"), [0, 300, 600, 900]);
+}
+
+#[test]
+fn a_click_on_any_item_selects_the_array_and_its_part_is_edited_in_place() {
+    let mut h = sash();
+    between(&mut h, "2");
+    h.state_mut().active_family_mut().unwrap().selection.apply(&[], How::Replace);
+    h.run();
+    // The edge of the second bar.
+    click_family(&mut h, [610.0, 0.0, 300.0]);
+    assert_eq!(picked(&h), [Picked::Form(0)]);
+    assert!(painted_text(&h).contains(&"Array Group: Group 1".to_string()));
+    assert!(h.query_all_by_label("Modify | Groups").count() > 0);
+    // Ungrouped, the bar alone where it is drawn.
+    shortcut(&mut h, "UG");
+    assert!(editor(&h).arrays.is_empty() && editor(&h).groups.is_empty());
+    assert_eq!(along(&h, "Narrow"), [0]);
+}
+
+#[test]
+fn a_part_drawn_while_the_group_is_edited_repeats_with_it_and_3d_shows_every_item() {
+    let mut h = sash();
+    between(&mut h, "2");
+    h.state_mut().active_family_mut().unwrap().edit_group();
+    let ed = h.state_mut().active_family_mut().unwrap();
+    let form =
+        serde_json::from_value(serde_json::json!({"profile": [[40, -10], [60, -10], [60, 10], [40, 10]], "from": 0, "to": 600})).unwrap();
+    ed.add_form(&form);
+    assert_eq!(ed.finish_group_edit(), None);
+    h.run();
+    assert_eq!(editor(&h).draft_family().unwrap().groups[0].forms.len(), 2);
+    assert_eq!(along(&h, "Narrow"), [300, 350, 600, 650]);
+    super::family_views::view(&mut h, None);
+    assert_eq!(editor(&h).problem(), None);
+    // Clicked in {3D}, one of its forms takes the group.
+    h.state_mut().active_family_mut().unwrap().click_3d(Some(bimcraft_core::family::views::Part::Form(1)));
+    assert_eq!(picked(&h), [Picked::Form(0), Picked::Form(1)]);
+}
+
+#[test]
+fn symbols_and_3d_parts_are_not_arrayed_together_and_3d_asks_for_a_view() {
+    let mut h = sash();
+    super::family_views::view(&mut h, None);
+    h.state_mut().active_family_mut().unwrap().selection.apply(&[Picked::Form(0)], How::Replace);
+    h.run();
+    shortcut(&mut h, "AR");
+    assert!(!editor(&h).array_asking);
+    assert!(h.state().status.text.contains("plan or an elevation"), "{}", h.state().status.text);
+}
+
+/// Pictures of the tool, light and dark: `BIMCRAFT_SHOTS=dir cargo test -p bimcraft-ui-egui repeat_shots -- --ignored`.
+#[test]
+#[ignore = "draws pictures"]
+fn repeat_shots() {
+    let Ok(dir) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    for dark in [false, true] {
+        let name = |what: &str| format!("{dir}/{what}-{}.png", if dark { "dark" } else { "light" });
+        let mut h = sash();
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.run();
+        h.state_mut().active_family_mut().unwrap().selection.apply(&[Picked::Form(0)], How::Replace);
+        h.run();
+        shortcut(&mut h, "AR");
+        h.get_by_role_and_label(Role::RadioButton, "Between").click();
+        h.run();
+        h.render().unwrap().save(name("dialog")).unwrap();
+        press(&mut h, "Cancel");
+        between(&mut h, "3");
+        enter(&mut h, "Reach Across", "Width");
+        choose(&mut h, "Count By", "Maximum Spacing");
+        h.render().unwrap().save(name("front")).unwrap();
+        super::family_views::view(&mut h, None);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.render().unwrap().save(name("3d")).unwrap();
+    }
+}

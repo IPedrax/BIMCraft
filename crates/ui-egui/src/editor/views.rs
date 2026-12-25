@@ -829,7 +829,7 @@ impl FamilyEditor {
     /// while Preview Visibility is off, the solid forms the type hides a second component of their own, halftone, so they
     /// can still be seen and picked (not for a door or a window, whose wall holds one opening).
     fn staged(&self, base: &Model, which: Which) -> Result<Staged, String> {
-        let f = self.family()?;
+        let f = self.shown_family()?;
         let values = self.values();
         // The form being sketched again is left out: its sketch stands for it.
         let editing = self.sketch.as_ref().and_then(|s| s.index);
@@ -1071,7 +1071,8 @@ impl FamilyEditor {
         which: Which,
         staged: &Staged,
     ) -> Option<String> {
-        if which != Which::Plan {
+        let solid = self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Array) && self.picked_solid();
+        if which != Which::Plan && !solid {
             self.views.symbol = None;
             return Some(t("annotation symbols are drawn in the plan").to_string());
         }
@@ -1148,6 +1149,11 @@ impl FamilyEditor {
             let picked = self.picked_symbols();
             let marks: Vec<PaperMark> = self.symbol_marks().into_iter().filter(|(i, _)| picked.contains(i)).map(|(_, m)| m).collect();
             let stroke = Stroke::new(1.0, PICKED);
+            // 3D parts by the edges the view sees them with.
+            let edges = family.as_ref().map(|f| self.picked_edges(f, &values, staged, which)).unwrap_or_default();
+            for r in motions.iter().take(crate::canvas::ARRAY_GHOSTS) {
+                painter.extend(edges.iter().map(|(a, b)| egui::Shape::line_segment([screen(r.map(*a)), screen(r.map(*b))], stroke)));
+            }
             for r in motions.iter().take(crate::canvas::ARRAY_GHOSTS) {
                 for m in &marks {
                     match m.moved(r) {
@@ -1168,7 +1174,9 @@ impl FamilyEditor {
                     }
                 }
             }
-            if let Some(n) = (!motions.is_empty()).then(|| motions.len() + 1) {
+            // Between the ends, the part itself stands at none of them.
+            let first = usize::from(self.arraying.method != crate::array::Method::Between);
+            if let Some(n) = (!motions.is_empty()).then(|| motions.len() + first) {
                 painter.text(
                     screen(h) + vec2(12.0, 12.0),
                     egui::Align2::LEFT_TOP,
@@ -1228,7 +1236,7 @@ impl FamilyEditor {
                     self.views.status = self.line_click(&mut draw, at, &lines, reach.line);
                 }
                 SymbolKind::Array => {
-                    let (made, said) = self.array_click(&mut draw.points, p);
+                    let (made, said) = self.array_click(&mut draw.points, p, Some((staged, which)));
                     self.views.status = said;
                     if made {
                         // Made: the tool is put down, the selection kept.
@@ -1305,7 +1313,7 @@ impl FamilyEditor {
     /// the scratch project's drawing does (`FamilyEditor::scratch`), so what picks and lights a label is what is lettered.
     pub(super) fn shown_family(&self) -> Result<Family, String> {
         let mut f = self.family()?;
-        f.samples = true;
+        (f.samples, f.show_drawn) = (true, !self.document.preview_visibility);
         Ok(f)
     }
 
@@ -2278,6 +2286,9 @@ impl FamilyEditor {
         // A group selected: its frame, and its array's controls (`groups.rs`).
         if which == Which::Plan {
             self.paint_group_controls(&painter, &on_screen);
+        }
+        if let Some(f) = drawn.as_ref() {
+            self.paint_solid_controls(&painter, &on_screen, f, &values, &c.staged, which);
         }
         // A grip in hand: what it has snapped to, as the project marks it.
         if let Some((found, guides)) = self.views.grip_snap.as_ref().filter(|_| self.views.symbol_drag.is_some()) {
@@ -3722,6 +3733,7 @@ fn apart_family(
     // Its symbols and nested instances are the family's, drawn as it draws them.
     g.symbols.clear();
     g.nested_instances.clear();
+    g.prune_groups();
     // Rekey before applying the scratch flags, which are excluded from serialization.
     super::lit3d::rekey(&mut g, salt);
     for (i, form) in g.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
