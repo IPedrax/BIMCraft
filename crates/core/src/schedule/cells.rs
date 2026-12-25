@@ -543,6 +543,10 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
             last = Some((v, taken));
         }
     }
+    // Each picture an entry of the library's before the first cell that holds it is checked.
+    if !pictures.is_empty() {
+        s.model_mut().sync_library();
+    }
     let were = if pictures.is_empty() { BTreeSet::new() } else { s.model.images.keys().cloned().collect() };
     let started = Arc::clone(&s.model);
     let m = &*started;

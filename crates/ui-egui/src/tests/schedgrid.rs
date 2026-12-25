@@ -776,3 +776,33 @@ fn a_photo_column_is_added_from_a_heading_and_takes_a_pasted_photo_its_files_and
     h.run();
     assert_eq!(photos_of(&h)[0], "");
 }
+
+/// A schedule with photos in the grid, light and dark, in both layouts, and its sheet, to look at: run with
+/// `BIMCRAFT_PHOTOS_DUMP` a folder and `BIMCRAFT_PHOTOS_PROJECT` a script that makes a schedule `FURNITURE SCHEDULE` on a sheet.
+#[test]
+fn photos_in_the_grid_in_every_look() {
+    let (Ok(folder), Ok(script)) = (std::env::var("BIMCRAFT_PHOTOS_DUMP"), std::env::var("BIMCRAFT_PHOTOS_PROJECT")) else { return };
+    let script = std::fs::read_to_string(script).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |h: &mut Harness<BimApp>, name: &str| {
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}.png"))).unwrap();
+    };
+    for (layout, profile) in [("tools", crate::style::Profile::default()), ("ribbon", crate::style::Profile::Rev)] {
+        let mut h = harness(&script, 0.25, profile);
+        h.set_size(vec2(1500., 950.));
+        h.run();
+        let sc = h.state().session.model.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(s) if s.name == "FURNITURE SCHEDULE"));
+        let id = *sc.unwrap().0;
+        h.state_mut().open_sheet(Sheet::Table(id));
+        h.run();
+        for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+            h.ctx.set_theme(theme);
+            save(&mut h, &format!("grid-{layout}-{look}"));
+        }
+        let at = h.state().schedule_rows[1].1.left_center() + vec2(60.0, 0.0);
+        click_at(&mut h, at);
+        h.key_press(Key::Delete);
+        save(&mut h, &format!("grid-{layout}-empty"));
+    }
+}

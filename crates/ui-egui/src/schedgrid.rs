@@ -210,6 +210,8 @@ struct Lay {
     frozen: usize,
     rows: usize,
     row: f32,
+    /// The totals' height, under the last row: a line of text's, however tall its photos make the rows.
+    foot: f32,
     head: f32,
     gutter: f32,
 }
@@ -237,7 +239,7 @@ impl Lay {
 
     fn down(&self, r: usize) -> (f32, f32) {
         let top = self.origin.y + self.head + r as f32 * self.row;
-        (top, top + self.row)
+        (top, top + if r < self.rows { self.row } else { self.foot })
     }
 
     fn cell(&self, r: usize, c: usize) -> Rect {
@@ -844,7 +846,7 @@ impl BimApp {
         // Columns that stay leave at least half the window to the rest.
         let room = ui.available_width() / 2.0;
         let frozen = (0..=view.frozen).rev().find(|n| edges.get(*n).is_some_and(|w| *w <= room)).unwrap_or(0);
-        let (row, head, gutter) = (photos::row(table) * k, HEAD * k, GUTTER * k);
+        let (row, foot, head, gutter) = (photos::row(table) * k, ROW * k, HEAD * k, GUTTER * k);
         let last = shown.rows.len().saturating_sub(1);
         if view.at.is_some_and(|(r, c)| r > last || c >= table.columns.len()) {
             view.at = None;
@@ -862,7 +864,8 @@ impl BimApp {
             view.seen = self.selection.clone();
         }
         let totals = usize::from(table.totals.is_some());
-        let content = vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + (shown.rows.len() + totals) as f32 * row + 24.0);
+        let content =
+            vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + shown.rows.len() as f32 * row + totals as f32 * foot + 24.0);
         let source = ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() };
         let grid = ui.scope_id().with("schedule grid");
         view.keys = Some(grid);
@@ -870,7 +873,7 @@ impl BimApp {
         ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source).show_viewport(ui, |ui, _| {
             ui.set_min_size(content);
             let origin = ui.min_rect().min;
-            let lay = Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, head, gutter };
+            let lay = Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, foot, head, gutter };
             rect = Rect::from_min_size(lay.clip.min, vec2(gutter + lay.width(), content.y - 24.0)).intersect(lay.clip);
             if view.reveal {
                 view.reveal = false;
