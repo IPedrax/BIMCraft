@@ -6448,19 +6448,19 @@ fn a_texture_that_isnt_sound_is_refused_and_says_why_and_the_project_is_as_it_wa
         (json!({"kind": "image"}), "needs its file"),
         (json!({"kind": "image", "image": "img-nothere"}), "doesn't hold"),
         (json!({"kind": "image", "path": "/nonexistent/wood.jpg"}), "wood.jpg"),
-        (json!({"kind": "image", "path": notes}), "neither a PNG nor a JPEG"),
+        (json!({"kind": "image", "path": notes}), "neither a PNG, a JPEG nor a WebP"),
     ] {
         let e = s.execute("material", &json!({"name": "Bad", "texture": texture})).unwrap_err();
         assert!(e.contains(says), "{texture}: {e}");
         assert_eq!(*s.model, *before);
     }
-    // At most 32 pictures, the starter library's among them; the next isn't taken in.
+    // At most 256 pictures, the starter library's among them; the next isn't taken in.
     for k in 0..(crate::texture::MAX_IMAGES - s.model.images.len()) as u8 {
         let file = picture_file(&format!("many{k}"), 2, 2, [k, 7, 9, 255]);
         run(&mut s, "material", json!({"name": format!("M{k}"), "texture": {"kind": "image", "path": file.clone()}}));
         std::fs::remove_file(file).unwrap();
     }
-    let extra = picture_file("extra", 2, 2, [250, 7, 9, 255]);
+    let extra = picture_file("extra", 2, 2, [250, 8, 9, 255]);
     let e = s.execute("material", &json!({"name": "M25", "texture": {"kind": "image", "path": extra}})).unwrap_err();
     assert!(e.contains("pictures already"), "{e}");
     for f in [wide, notes, extra] {

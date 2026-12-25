@@ -373,6 +373,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 25 also: a project may hold graphical column schedules (the `columnschedule` category), which an earlier build of 25 refuses in
 /// the same way; a file without them needs no step.
+///
+/// 25 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. An earlier build of
+/// 25 refuses the kind; a file without one needs no step.
 pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -6120,6 +6123,8 @@ pub enum ParameterKind {
     Angle,
     /// A pick: a row of a key table (`ProjectParameter::table`), by its key.
     Key,
+    /// A picture of the project's (`photos`): `{"picture": id}`.
+    Image,
 }
 
 /// Whose value a project parameter is: each element's, or its type's, which every element of the type reads.
@@ -6248,6 +6253,7 @@ impl ParameterKind {
             }
             ParameterKind::Integer => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD && x.fract() == 0.0),
             ParameterKind::YesNo => v.is_boolean(),
+            ParameterKind::Image => crate::photos::id_of(v).is_some(),
         }
     }
 }
@@ -14085,6 +14091,14 @@ impl Model {
             if let Some(v) = p.type_values.values().find(|v| !p.holds(v)) {
                 return Err(format!("{who}: a type's value {v} isn't what it holds"));
             }
+            if let Some(v) = p.type_values.values().find(|v| !crate::photos::there(self, p, v)) {
+                return Err(format!("{who}: a type's value is a picture the project doesn't hold: {v}"));
+            }
+            if p.kind == ParameterKind::Image
+                && let Some(c) = p.categories.iter().find(|c| crate::photos::NONE_OF.contains(&c.as_str()))
+            {
+                return Err(format!("{who}: a {c} holds no picture; take {c} off its categories"));
+            }
         }
         crate::materials::check(self)?;
         graphics::check_project(self)?;
@@ -14694,11 +14708,15 @@ impl Model {
                     ParameterKind::Volume => "a volume",
                     ParameterKind::Angle => "an angle",
                     ParameterKind::Key => "a key of its table",
+                    ParameterKind::Image => "a picture",
                 };
                 return Err(format!("{who}: `{k}` holds {what}, not {v}"));
             }
             if !crate::key_tables::picks(self, p, v) {
                 return Err(format!("{who}: {}", crate::key_tables::no_row(self, k, p, v)));
+            }
+            if !crate::photos::there(self, p, v) {
+                return Err(format!("{who}: `{k}` is a picture the project doesn't hold: {v}"));
             }
         }
         phasing::check_order(self, &who, e)?;

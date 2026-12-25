@@ -701,3 +701,78 @@ fn schedcheck_shots() {
         shot(&mut h, "changes");
     }
 }
+
+/// The names of the photos the schedule's column `Photo` shows, by row.
+fn photos_of(h: &Harness<BimApp>) -> Vec<String> {
+    let at = names(h).iter().position(|n| n == "Photo").expect("a column of photos");
+    column_of(h, at).into_iter().map(|n| if n == "null" { String::new() } else { n }).collect()
+}
+
+/// The middle of the cell of row `r` under the heading `label`.
+fn cell_at(h: &Harness<BimApp>, r: usize, label: &str) -> Pos2 {
+    let y = h.state().schedule_rows[r].1.center().y;
+    pos2(heading(h, label).center().x, y)
+}
+
+/// The dialog begun last, answered with the test pictures `files`.
+fn answer(h: &mut Harness<BimApp>, files: &[&str]) {
+    let of = |n: &&str| std::path::PathBuf::from(format!("{}/../core/testdata/{n}", env!("CARGO_MANIFEST_DIR")));
+    let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
+    tx.send(Some(files.iter().map(of).collect())).unwrap();
+    h.run();
+}
+
+#[test]
+fn a_photo_column_is_added_from_a_heading_and_takes_a_pasted_photo_its_files_and_copies() {
+    let mut h = doors();
+    // A photo pasted with no column for one says what to do.
+    let red = std::sync::Arc::new(egui::ColorImage::filled([80, 40], egui::Color32::RED));
+    let at = h.get_by_label("D-1").rect().center();
+    click_at(&mut h, at);
+    h.event(Event::PasteImage(red.clone()));
+    h.run();
+    assert!(h.state().status.text.contains("Insert Photo Column"), "{}", h.state().status.text);
+    // The column comes after the one its menu is of, in one undo step, each door type's photo; its rows are taller.
+    let low = h.state().schedule_rows[0].1.height();
+    column(&mut h, "Mark", "Insert Photo Column");
+    assert_eq!(names(&h), ["Mark", "Photo", "Type", "Width", "Height"]);
+    assert_eq!(h.state().session.model.parameters["Photo"].scope, bimcraft_core::model::Scope::Type);
+    h.state_mut().run("undo", json!({}));
+    assert!(!h.state().session.model.parameters.contains_key("Photo"));
+    // One of each door's own, so every row shows another.
+    h.state_mut().run("parameter", json!({"name": "Photo", "kind": "image", "categories": ["door"]}));
+    h.run();
+    column(&mut h, "Mark", "Insert Photo Column");
+    assert_eq!(names(&h)[1], "Photo", "the one the doors have already");
+    assert!(h.state().schedule_rows[0].1.height() > 2.0 * low);
+    // Pasted into a cell: the photo is drawn there, and called after the door's type or Photo.
+    let at = cell_at(&h, 0, "Photo");
+    click_at(&mut h, at);
+    h.event(Event::PasteImage(red));
+    h.run();
+    let first = photos_of(&h)[0].clone();
+    assert!(!first.is_empty(), "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.images.values().filter(|p| p.name() == first).map(|p| p.size()).next(), Some((80, 40)));
+    // Copied to the next one, and gone from the first with Delete.
+    h.event(Event::Copy);
+    h.run_steps(1);
+    let at = cell_at(&h, 1, "Photo");
+    click_at(&mut h, at);
+    h.event(Event::Paste(first.clone()));
+    h.run();
+    assert_eq!(photos_of(&h)[..2], [first.clone(), first.clone()]);
+    let at = cell_at(&h, 0, "Photo");
+    click_at(&mut h, at);
+    h.key_press(Key::Delete);
+    h.run();
+    assert_eq!(photos_of(&h)[..2], [String::new(), first]);
+    // Enter loads files: the first here, the rest down the column, as one undo step.
+    click_at(&mut h, at);
+    h.key_press(Key::Enter);
+    h.run();
+    answer(&mut h, &["corner.webp", "corner-turned.jpg"]);
+    assert_eq!(photos_of(&h)[..2], ["corner", "corner-turned"]);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(photos_of(&h)[0], "");
+}

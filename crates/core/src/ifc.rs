@@ -3643,6 +3643,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             }
             let value = match (p.kind, v, v.as_f64()) {
                 (ParameterKind::Text | ParameterKind::Key, Value::String(t), _) => format!("IFCTEXT({})", s(t)),
+                (ParameterKind::Image, v, _) => match crate::photos::name(m, v) {
+                    Some(name) => format!("IFCTEXT({})", s(name)),
+                    None => continue,
+                },
                 (ParameterKind::Number, _, Some(x)) => format!("IFCREAL({})", real(x)),
                 (ParameterKind::Length, _, Some(x)) => format!("IFCLENGTHMEASURE({})", real(x)),
                 (ParameterKind::Integer, _, Some(x)) => format!("IFCINTEGER({})", x as i64),

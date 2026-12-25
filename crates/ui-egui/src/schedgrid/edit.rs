@@ -35,9 +35,9 @@ pub(super) struct Edit {
 
 /// One cell's new text, with the elements its row lists.
 pub(super) struct Set {
-    ids: Vec<Id>,
-    field: String,
-    value: Value,
+    pub(super) ids: Vec<Id>,
+    pub(super) field: String,
+    pub(super) value: Value,
 }
 
 impl Shown<'_> {
@@ -59,7 +59,7 @@ impl Shown<'_> {
         }
     }
 
-    fn set(&self, r: usize, c: usize, value: Value) -> Option<Set> {
+    pub(super) fn set(&self, r: usize, c: usize, value: Value) -> Option<Set> {
         self.can(r, c).ok()?;
         Some(Set { ids: self.ids(r).to_vec(), field: self.table.columns.get(c)?.field.clone(), value })
     }
@@ -79,6 +79,11 @@ pub(super) fn begin(shown: &Shown, reads: &Reads, view: &mut View, typed: Option
     if shown.column(c).is_some_and(|x| x.kind == Kind::YesNo) {
         let on = shown.value(r, c).and_then(Value::as_bool).unwrap_or(false);
         asked.set.extend(shown.set(r, c, json!(!on)));
+        return;
+    }
+    // A photo is chosen from files; typing gives the name of one the project has.
+    if shown.is_photo(c) && typed.is_none() {
+        asked.photos = Some((r, c));
         return;
     }
     let was = shown.text(reads, r, c);
@@ -195,7 +200,7 @@ pub(super) fn keys(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &mut View, a
         (open, clear, i.consume_key(Modifiers::COMMAND, Key::D))
     });
     let mut typed = String::new();
-    let (mut copied, mut pasted) = (false, None);
+    let (mut copied, mut pasted, mut picture) = (false, None, None);
     ui.input_mut(|i| {
         i.events.retain(|e| match e {
             Event::Text(s) => {
@@ -210,13 +215,19 @@ pub(super) fn keys(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &mut View, a
                 pasted = Some(s.clone());
                 false
             }
+            Event::PasteImage(image) => {
+                picture = Some(std::sync::Arc::clone(image));
+                false
+            }
             _ => true,
         });
     });
     if copied {
         ui.ctx().copy_text(copy(shown, reads, [(r0, r1), (c0, c1)]));
     }
-    if let Some(text) = pasted {
+    if let Some(image) = picture {
+        super::photos::paste(shown, view, &image, asked);
+    } else if let Some(text) = pasted {
         paste(shown, view, &text, asked);
     } else if open {
         begin(shown, reads, view, None, asked);
@@ -228,7 +239,7 @@ pub(super) fn keys(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &mut View, a
         }
     } else if fill && r1 > r0 {
         for c in c0..=c1 {
-            let first = json!(shown.text(reads, r0, c));
+            let first = shown.photo(r0, c).unwrap_or_else(|| json!(shown.text(reads, r0, c)));
             asked.set.extend((r0 + 1..=r1).take(MOST).filter_map(|r| shown.set(r, c, first.clone())));
         }
     }
@@ -331,6 +342,12 @@ pub(super) fn handle(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, re
         && let Some(to) = to.filter(|to| *to > r1)
     {
         for c in c0..=c1 {
+            // A photo goes on as it is, whatever number its name ends in.
+            if shown.is_photo(c) {
+                let from: Vec<Value> = (r0..=r1).take(MOST).map(|r| shown.photo(r, c).unwrap_or(Value::Null)).collect();
+                asked.set.extend((r1 + 1..=to).take(MOST).zip(from.iter().cycle()).filter_map(|(r, v)| shown.set(r, c, v.clone())));
+                continue;
+            }
             let from: Vec<String> = (r0..=r1).take(MOST).map(|r| shown.text(reads, r, c)).collect();
             let on = cells::series(&from, (to - r1).min(MOST));
             asked.set.extend((r1 + 1..=to).zip(on).filter_map(|(r, v)| shown.set(r, c, json!(v))));
@@ -349,6 +366,9 @@ pub(super) fn replace(shown: &Shown, reads: &Reads, what: &str, with: &str) -> V
     let mut out = Vec::new();
     for r in 0..shown.rows.len() {
         for c in 0..shown.table.columns.len() {
+            if shown.is_photo(c) {
+                continue;
+            }
             let was = shown.text(reads, r, c);
             if let Some(now) = replaced(&was, what, with)
                 && let Some(set) = shown.set(r, c, json!(now))
@@ -392,8 +412,13 @@ impl BimApp {
     /// Writes cells through `schedule_edit`, and says what else changed with them and what was left out.
     pub(super) fn write_cells(&mut self, set: &[Set]) {
         let Some((_, sc)) = self.shown_schedule() else { return };
+        self.write_cells_of(&sc.name, set);
+    }
+
+    /// [`BimApp::write_cells`] in the schedule `name`.
+    pub(super) fn write_cells_of(&mut self, name: &str, set: &[Set]) {
         let list: Vec<Value> = set.iter().map(|s| json!({"ids": s.ids, "field": s.field, "value": s.value})).collect();
-        let Some(out) = self.run("schedule_edit", json!({"schedule": sc.name, "set": list})) else { return };
+        let Some(out) = self.run("schedule_edit", json!({"schedule": name, "set": list})) else { return };
         let mut said = Vec::new();
         for x in out["types"].as_array().into_iter().flatten().filter(|x| x["elements"].as_u64().is_some_and(|n| n > 1)) {
             let (n, name) = (x["elements"].as_u64().unwrap_or(0).to_string(), x["type"].as_str().unwrap_or_default());

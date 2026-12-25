@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::texture::Picture;
+
 use super::{Cell, Part, attribute, column, column_index, entries, escape, sheet_name, tag_bodies, unescape, zip};
 
 /// The most rows a sheet holds, in the format itself.
@@ -32,6 +34,8 @@ pub struct Style {
     /// A number format, as a spreadsheet writes one: `0.00`, `@` for text; empty, the general one.
     pub format: String,
     pub open: bool,
+    /// At the foot of its cell, under a picture; else in the middle.
+    pub low: bool,
     /// A thin rule under it.
     pub ruled: bool,
 }
@@ -53,6 +57,23 @@ pub struct Choices {
     pub only: bool,
 }
 
+/// A picture over the cell at row `row` and column `col`, drawn `size` points wide and high: the workbook's `of`th.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub row: usize,
+    pub col: usize,
+    pub of: usize,
+    pub size: (f64, f64),
+}
+
+/// How high, in points, a row with pictures is; how many characters wide their column; and how wide and high a picture is at most,
+/// which leaves the line under it for its name.
+pub const PICTURE_ROW: f64 = 96.0;
+pub const PICTURE_COLUMN: f64 = 22.0;
+const PICTURE_ROOM: (f64, f64) = (112.0, 76.0);
+/// English Metric Units a point: what a drawing is measured in.
+const EMU: f64 = 12_700.0;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
     pub name: String,
@@ -61,6 +82,9 @@ pub struct Sheet {
     /// Each column's width in characters; none, a hidden one.
     pub widths: Vec<Option<f64>>,
     pub rows: Vec<Vec<Put>>,
+    /// The rows higher than a line of text, and how high, in points.
+    pub heights: BTreeMap<usize, f64>,
+    pub pictures: Vec<Placed>,
     /// The rows and columns that stay in sight.
     pub frozen: (usize, usize),
     /// The cells with filter buttons in their first row, `A1:D20`.
@@ -75,6 +99,8 @@ pub struct Book {
     pub sheets: Vec<Sheet>,
     styles: Vec<Style>,
     known: BTreeMap<Style, usize>,
+    /// The picture files its sheets place, each once.
+    pictures: Vec<Picture>,
 }
 
 impl Book {
@@ -88,6 +114,18 @@ impl Book {
             self.styles.push(s.clone());
             self.styles.len() - 1
         })
+    }
+
+    /// `picture` over the cell at `row` and `col`, as large as fits there with its name under it.
+    pub fn place(&mut self, picture: &Picture, row: usize, col: usize) -> Placed {
+        let of = self.pictures.iter().position(|p| p.file() == picture.file()).unwrap_or_else(|| {
+            self.pictures.push(picture.clone());
+            self.pictures.len() - 1
+        });
+        let (w, h) = picture.size();
+        let (w, h) = (w.max(1) as f64, h.max(1) as f64);
+        let by = (PICTURE_ROOM.0 / w).min(PICTURE_ROOM.1 / h);
+        Placed { row, col, of, size: (w * by, h * by) }
     }
 
     /// `name` as a sheet of this workbook may be called: its characters, its length, and no other's.
@@ -121,6 +159,11 @@ impl Book {
         );
         let mut names = String::new();
         let mut parts: Vec<(String, String)> = Vec::new();
+        for (extension, kind) in [("png", "image/png"), ("jpg", "image/jpeg")] {
+            if self.pictures.iter().any(|p| p.extension() == extension) {
+                types.push_str(&format!(r#"<Default Extension="{extension}" ContentType="{kind}"/>"#));
+            }
+        }
         for (i, s) in self.sheets.iter().enumerate() {
             let n = i + 1;
             types.push_str(&format!(
@@ -145,6 +188,16 @@ impl Book {
                 ));
             }
             parts.push((format!("xl/worksheets/sheet{n}.xml"), sheet_xml(s, i == 0)));
+            if !s.pictures.is_empty() {
+                types.push_str(&format!(
+                    r#"<Override PartName="/xl/drawings/drawing{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#
+                ));
+                let to_drawing = related([("drawing", format!("../drawings/drawing{n}.xml"))].into_iter());
+                parts.push((format!("xl/worksheets/_rels/sheet{n}.xml.rels"), to_drawing));
+                parts.push((format!("xl/drawings/drawing{n}.xml"), drawing_xml(s, &self.pictures)));
+                let files = self.pictures.iter().enumerate().map(|(i, p)| ("image", format!("../media/image{}.{}", i + 1, p.extension())));
+                parts.push((format!("xl/drawings/_rels/drawing{n}.xml.rels"), related(files)));
+            }
         }
         types.push_str("</Types>");
         rels.push_str(&format!(
@@ -165,7 +218,10 @@ impl Book {
             ("xl/styles.xml".to_string(), self.styles_xml()),
         ];
         all.append(&mut parts);
-        let parts: Vec<Part> = all.iter().map(|(name, body)| Part { name, data: body.as_bytes(), store: false }).collect();
+        let media: Vec<String> =
+            self.pictures.iter().enumerate().map(|(i, p)| format!("xl/media/image{}.{}", i + 1, p.extension())).collect();
+        let files = media.iter().zip(&self.pictures).map(|(name, p)| Part { name, data: p.file(), store: true });
+        let parts: Vec<Part> = all.iter().map(|(name, body)| Part { name, data: body.as_bytes(), store: false }).chain(files).collect();
         zip(&parts)
     }
 
@@ -205,9 +261,10 @@ impl Book {
                 f => 164 + place(&mut formats, f.to_string()),
             };
             let across = s.across.map(|a| format!(r#" horizontal="{a}""#)).unwrap_or_default();
+            let down = if s.low { "bottom" } else { "center" };
             let wrap = if s.wrap { r#" wrapText="1""# } else { "" };
             xfs.push_str(&format!(
-                r#"<xf numFmtId="{format}" fontId="{font}" fillId="{fill}" borderId="{}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyProtection="1"><alignment vertical="center"{across}{wrap}/><protection locked="{}"/></xf>"#,
+                r#"<xf numFmtId="{format}" fontId="{font}" fillId="{fill}" borderId="{}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyProtection="1"><alignment vertical="{down}"{across}{wrap}/><protection locked="{}"/></xf>"#,
                 usize::from(s.ruled),
                 u8::from(!s.open)
             ));
@@ -226,6 +283,44 @@ impl Book {
             styles.len(),
         )
     }
+}
+
+/// What a part refers to, `rId1` on: each one's kind and where it is.
+fn related(to: impl Iterator<Item = (&'static str, String)>) -> String {
+    let each = to.enumerate().map(|(i, (kind, target))| {
+        format!(
+            r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#,
+            i + 1
+        )
+    });
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#,
+        each.collect::<String>()
+    )
+}
+
+/// The pictures over a sheet's cells, each held by the corner of its own, so it moves with it and keeps its shape.
+fn drawing_xml(s: &Sheet, pictures: &[Picture]) -> String {
+    let mut out = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#,
+    );
+    for (i, p) in s.pictures.iter().enumerate() {
+        let emu = |points: f64| (points * EMU).round() as i64;
+        let name = escape(pictures.get(p.of).map_or("", |p| p.name()));
+        let (cx, cy) = (emu(p.size.0), emu(p.size.1));
+        out.push_str(&format!(
+            r#"<xdr:oneCellAnchor><xdr:from><xdr:col>{}</xdr:col><xdr:colOff>{gap}</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>{gap}</xdr:rowOff></xdr:from><xdr:ext cx="{cx}" cy="{cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="{}" name="{name}" descr="{name}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId{}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>"#,
+            p.col,
+            p.row,
+            i + 2,
+            p.of + 1,
+            gap = emu(3.0),
+        ));
+    }
+    out.push_str("</xdr:wsDr>");
+    out
 }
 
 fn rgb([r, g, b]: [u8; 3]) -> String {
@@ -296,7 +391,7 @@ fn untext(xml: &str) -> String {
 fn sheet_xml(s: &Sheet, first: bool) -> String {
     let mut out = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#,
     );
     let (down, along) = s.frozen;
     let chosen = if first { r#" tabSelected="1""# } else { "" };
@@ -329,7 +424,8 @@ fn sheet_xml(s: &Sheet, first: bool) -> String {
     }
     out.push_str("<sheetData>");
     for (r, row) in s.rows.iter().enumerate() {
-        out.push_str(&format!(r#"<row r="{}">"#, r + 1));
+        let high = s.heights.get(&r).map(|h| format!(r#" ht="{h}" customHeight="1""#)).unwrap_or_default();
+        out.push_str(&format!(r#"<row r="{}"{high}>"#, r + 1));
         for (c, put) in row.iter().enumerate() {
             let head = format!(r#"<c r="{}" s="{}""#, place(r, c), put.style);
             let formula = put.formula.as_deref().map(|f| format!("<f>{}</f>", escape(f))).unwrap_or_default();
@@ -364,6 +460,9 @@ fn sheet_xml(s: &Sheet, first: bool) -> String {
             ));
         }
         out.push_str("</dataValidations>");
+    }
+    if !s.pictures.is_empty() {
+        out.push_str(r#"<drawing r:id="rId1"/>"#);
     }
     out.push_str("</worksheet>");
     out

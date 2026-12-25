@@ -1884,6 +1884,9 @@ impl crate::model::Element {
                     }
                 }
             }
+            for id in params.values_mut().filter_map(crate::photos::id_mut) {
+                f(&Kind::Picture, id);
+            }
         }
     }
 }
@@ -1921,6 +1924,9 @@ impl Model {
         }
         for t in self.parameters.values_mut().filter_map(|p| p.table.as_mut()) {
             f(&Kind::KeyTable, t);
+        }
+        for id in self.parameters.values_mut().flat_map(|p| p.type_values.values_mut()).filter_map(crate::photos::id_mut) {
+            f(&Kind::Picture, id);
         }
         self.classification.lib_refs_mut(f);
         let t = &mut *self.types;

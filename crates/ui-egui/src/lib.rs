@@ -895,6 +895,8 @@ pub struct BimApp {
     pending_pick: Option<(Vec<Id>, Modifiers)>,
     /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
     schedule_views: HashMap<Sheet, schedgrid::View>,
+    /// The photos schedules' cells show, on the graphics card.
+    schedule_photos: schedgrid::photos::Shown,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -2405,6 +2407,7 @@ impl BimApp {
             passive: false,
             pending_pick: None,
             schedule_views: HashMap::new(),
+            schedule_photos: Default::default(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             dragging: None,

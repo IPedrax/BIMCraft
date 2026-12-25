@@ -24,7 +24,7 @@ use crate::popup::{self, Modal};
 use crate::style::pal;
 
 /// What a project parameter holds, as the window names it.
-const KINDS: [(ParameterKind, &str); 8] = [
+const KINDS: [(ParameterKind, &str); 9] = [
     (ParameterKind::Text, msg!("Text")),
     (ParameterKind::Number, msg!("Number")),
     (ParameterKind::Integer, msg!("Integer")),
@@ -33,6 +33,7 @@ const KINDS: [(ParameterKind, &str); 8] = [
     (ParameterKind::Volume, msg!("Volume")),
     (ParameterKind::Angle, msg!("Angle")),
     (ParameterKind::YesNo, msg!("Yes/No")),
+    (ParameterKind::Image, msg!("Image")),
 ];
 
 fn kind_name(k: ParameterKind) -> &'static str {

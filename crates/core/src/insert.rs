@@ -626,7 +626,13 @@ fn bring_type_values(to: &mut Model, from: &Model, renames: &Renames, why: &mut 
             if q.scope != crate::model::Scope::Type {
                 why.push(format!("`{here}` is an instance parameter here, so type `{there}`'s value {v} was left off"));
             } else if q.holds(v) && crate::key_tables::picks_row(&to.key_tables, q, v) {
-                q.type_values.entry(type_here).or_insert_with(|| v.clone());
+                let mut v = v.clone();
+                if let Some(id) = crate::photos::id_mut(&mut v)
+                    && let Some(n) = renames.get(&(Kind::Picture, id.clone()))
+                {
+                    id.clone_from(n);
+                }
+                q.type_values.entry(type_here).or_insert(v);
             }
         }
     }
