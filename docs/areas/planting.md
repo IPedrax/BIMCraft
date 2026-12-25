@@ -246,8 +246,8 @@ with a mix of planting types (`site/planting.rs`, `Element::PlantingArea`, categ
   editing them one by one. Up to 10,000 at a time.
 - A renamed family or type is followed; one in a mix cannot be deleted.
 
-Hedges and scattered components are `hedge` and `scatter` ([site](site.md)): they make components at once; a hedge's plants
-take an `age` or a `planted_height`.
+A hedge (`hedge`, [site](site.md#hedge)) is an element of the same kind, along a line: its plants worked out, drawn, counted
+and exported as an area's are (`planting::Bed` is what both give the rest of the program). `scatter` makes single components.
 
 **In IFC** an area is an `IfcGeographicElement` (`USERDEFINED`, object type `PlantingArea`) with its own GlobalId and the set
 `BIMCraft_PlantingArea` (PlantCount, PlantsPerSquareMetre, AreaInSquareMetres), and each of its plants another, aggregated
@@ -273,7 +273,7 @@ What is exported, measured, cut or drawn in a section is always the whole shape.
 ## The planting schedule
 
 A schedule of category `planting` (`plants/schedule.rs`) has a row for each placed plant and, for each planting area,
-a row for each plant of its mix that counts as many as the area holds of it. Its fields are the plant's database
+a row for each plant of its mix that counts as many as the area holds of it, and for each hedge a row that counts its plants. Its fields are the plant's database
 values (Botanical Name, Common Name, Plant Family, Habit, Growth Rate, Light, Soil pH…), each plant's own (Count, Age,
 Planted Height, Shown Height, Shown Spread, Mature Height, Family, Type, Level), an area's (Area, Share, Density) and
 **Water Need Total**, litres a week: the plant's millimetres a week over its canopy, or over its share of an area.
@@ -305,7 +305,8 @@ the tab has no width left for a panel of its own):
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
 - **Hedge** sketches a line, planted as the Options Bar says: its plant, its **Spacing**, 1 to 3 **Rows**, **Stagger**, and
-  the age or height of a plant that grows. It runs `hedge`, so its plants are single ones in a group.
+  the age or height of a plant that grows. It makes one hedge: selected, all of these are in Properties, and Modify > Hedge
+  has **Edit Line** and **Bake**.
 - **Season** sets the month of the view on screen, or none.
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
   Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a

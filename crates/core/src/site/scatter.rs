@@ -1,5 +1,5 @@
-//! Scatter and Hedge: components placed over an area, at random or on a grid, or in rows along a line, each standing on
-//! the ground under it — a rockery, a car park's lamps, a road's trees ([the site](../../../../docs/areas/site.md#scatter)).
+//! Scatter: components placed over an area, at random or on a grid, or what is no plant in rows along a line (`hedge`; one
+//! of plants is an element, [`crate::site::hedge`]), each standing on the ground under it — a rockery, a car park's lamps ([the site](../../../../docs/areas/site.md#scatter)).
 //!
 //! The places are worked out first, then each is one `component` and the lot one model group, so a scatter is one Undo
 //! step and what it places are ordinary components. A seed makes the random ones the same each time: a script, a test and
@@ -397,8 +397,8 @@ pub fn scatter(s: &mut Session, p: &Value) -> Result<Value, String> {
     place(s, c, &places, &kinds, &on, &mut rng, "Scatter")
 }
 
-/// The `hedge` command.
-pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
+/// The `hedge` command for what is no plant (a road's lamps): single components in one group, rather than a hedge.
+pub fn row(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "hedge";
     only(
         c,
@@ -457,19 +457,7 @@ pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
     };
     let stagger = flag(c, p, "stagger")?;
     let mut rng = Rng::new(seed(c, p)?);
-    let mut places: Vec<(P2, f64)> = Vec::new();
-    for row in 0..rows {
-        // Rows a spacing apart, the middle of them on the line; every other one half a place on when staggered.
-        let aside = (row as f64 - (rows - 1) as f64 / 2.0) * step;
-        let start = if stagger && row % 2 == 1 { step / 2.0 } else { 0.0 };
-        for (q, way) in line(&path, step, start) {
-            let (sin, cos) = way.to_radians().sin_cos();
-            places.push((P2(q.0 - sin * aside, q.1 + cos * aside), way));
-            if places.len() > MAX_SCATTER {
-                break;
-            }
-        }
-    }
+    let places = crate::site::hedge::rows(&path, step, rows, stagger);
     let label = match &plant.type_name {
         Some(t) => format!("Hedge – {} {t}", plant.family),
         None => format!("Hedge – {}", plant.family),

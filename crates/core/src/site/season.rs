@@ -70,6 +70,11 @@ pub fn of(m: &Model, month: u8) -> BTreeMap<(Id, u8), Rgb> {
                     out.insert((id, CANOPY), *rgb);
                 }
             }
+            Element::Hedge(h) => {
+                if let Some(rgb) = kinds.get(&(h.family.as_str(), h.type_name.as_str())) {
+                    out.insert((id, CANOPY), *rgb);
+                }
+            }
             Element::PlantingArea(a) => {
                 for (i, s) in a.mix.iter().enumerate() {
                     if let (Some(rgb), Ok(i)) = (kinds.get(&(s.family.as_str(), s.type_name.as_str())), u8::try_from(i)) {

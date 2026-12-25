@@ -386,7 +386,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   level top); left: walls that follow the ground when it changes, and an unfolded elevation of a wall chain for its
   drawings.
 - **Scatter**: ~~components scattered over an area by a density or on a grid, a mix by weight, on the ground, in a model
-  group; rows along a line~~ (#916: `scatter`, `hedge`); and Site > Hedge in the desktop; left: a
+  group; rows along a line~~ (#916: `scatter`, `hedge`); and Site > Hedge in the desktop, a hedge an element of its own whose
+  line and values change afterwards; left: a
   component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
 - **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval

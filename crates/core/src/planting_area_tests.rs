@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::model::{Element, Id};
-use crate::site::planting::{counts, places};
+use crate::site::planting::{Bed, counts, places, plants};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -40,6 +40,11 @@ fn area(s: &Session, id: Id) -> &crate::model::PlantingArea {
         Some(Element::PlantingArea(a)) => a,
         _ => panic!("{id} is no planting area"),
     }
+}
+
+/// The plants of a planting area or a hedge, each as the component it would be.
+fn planted(s: &Session, id: Id) -> Vec<crate::model::Component> {
+    plants(&s.model, &s.model.elements.get(id).and_then(Bed::of).unwrap())
 }
 
 /// A bed 10 m by 6 m of perennials and grasses, three to one, four a m².
@@ -288,7 +293,7 @@ fn a_planting_area_is_drawn_in_plan_and_in_3d_and_hidden_with_planting() {
         "planting_area",
         json!({"boundary": [[2000, 2000], [18000, 2000], [18000, 18000], [2000, 18000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "density": 0.1, "host": ground}),
     ));
-    let plants = crate::site::planting::plants(&s.model, area(&s, id));
+    let plants = planted(&s, id);
     assert_eq!(plants.len(), 26);
     for c in &plants {
         assert!((c.offset - c.at.0 / 10.0).abs() < 1.0, "a shrub at x {} stands {} high", c.at.0, c.offset);
@@ -318,7 +323,7 @@ fn an_areas_plants_have_the_ages_its_mix_says() {
         [(Some(10.0), None), (Some(3.0), None), (None, Some(2500.0))]
     );
     let heights = |s: &Session, id: Id| -> Vec<f64> {
-        let mut all: Vec<f64> = crate::site::planting::plants(&s.model, area(s, id))
+        let mut all: Vec<f64> = planted(s, id)
             .iter()
             .map(|c| crate::plants::generic::shown(&s.model, &s.model.families[&c.family], c).unwrap().height)
             .collect();
@@ -333,7 +338,7 @@ fn an_areas_plants_have_the_ages_its_mix_says() {
     let all = run(&mut s, "schedule", json!({"name": "P", "category": "planting", "fields": ["Age", "Shown Height", "Count"]}));
     assert_eq!(all["rows"].as_array().unwrap().len(), 3, "{all}");
     // Baked, each plant keeps its own.
-    let was = crate::site::planting::plants(&s.model, area(&s, id)).len();
+    let was = planted(&s, id).len();
     run(&mut s, "planting_area", json!({"id": id, "bake": true}));
     let aged: Vec<f64> = s
         .model
@@ -488,4 +493,137 @@ fn a_coarse_view_draws_plants_lighter_and_a_fine_one_as_they_were() {
         _ => panic!(),
     };
     assert_eq!(s.model.component_family_pieces(&c).iter().map(|p| p.tris.len()).sum::<usize>(), fine);
+}
+
+// ---- Hedges: a line planted in rows, one element (`site::hedge`) ----
+
+fn hedge_of(s: &Session, id: Id) -> &crate::model::Hedge {
+    match s.model.elements.get(id) {
+        Some(Element::Hedge(h)) => h,
+        other => panic!("no hedge {id}: {other:?}"),
+    }
+}
+
+/// A hedge of the plant family's shrub along x from 0 to 6 m, a plant a metre.
+fn shrubs(s: &mut Session, more: Value) -> Value {
+    let mut p = json!({"line": [[0, 0], [6000, 0]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1000});
+    for (k, v) in more.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    run(s, "hedge", p)
+}
+
+#[test]
+fn a_hedge_is_one_element_whose_plants_follow_its_line_and_its_values() {
+    let mut s = Session::new();
+    let r = shrubs(&mut s, json!({}));
+    let id = r["id"].as_u64().unwrap() as Id;
+    assert_eq!((r["count"].clone(), r["length"].clone(), r["category"].clone()), (json!(7), json!(6000.0), json!("hedge")), "{r}");
+    assert_eq!(s.model.elements.get(id).map(|e| e.category()), Some("planting"));
+    // One element: no component and no group.
+    let kinds: Vec<&str> = s.model.elements.values().map(|e| e.category()).collect();
+    assert!(!kinds.contains(&"component") && !kinds.contains(&"modelgroup"), "{kinds:?}");
+    let count = |s: &Session| planted(s, id).len();
+    // Its values are its own, changed as any element's.
+    run(&mut s, "modify", json!({"id": id, "spacing": 500}));
+    assert_eq!(count(&s), 13);
+    run(&mut s, "modify", json!({"id": id, "rows": 2, "stagger": true}));
+    assert_eq!(count(&s), 25);
+    run(&mut s, "modify", json!({"id": id, "type": "Generic Tree", "age": 4}));
+    assert_eq!((hedge_of(&s, id).type_name.as_str(), hedge_of(&s, id).age), ("Generic Tree", Some(4.0)));
+    // Its line redrawn, the same hedge: the corner's plant is on the leg that reaches it.
+    run(&mut s, "modify", json!({"id": id, "line": [[0, 0], [2000, 0], [2000, 2000]], "rows": 1, "spacing": 1000, "rotate": "along"}));
+    let all = run(&mut s, "hedge", json!({"id": id, "places": true}));
+    let at = |x: i64, y: i64, angle: f64| json!({"at": [x as f64, y as f64], "of": 0, "angle": angle});
+    assert_eq!(
+        all["places"],
+        json!([at(0, 0, 0.0), at(1000, 0, 0.0), at(2000, 0, 0.0), at(2000, 1000, 90.0), at(2000, 2000, 90.0)]),
+        "{all}"
+    );
+    // Through `hedge` too, what is left out staying; and undone, each its own step.
+    run(&mut s, "hedge", json!({"id": id, "spacing": 2000, "age": null}));
+    let h = hedge_of(&s, id);
+    assert_eq!((h.spacing, h.age, h.type_name.as_str(), h.line.len()), (2000.0, None, "Generic Tree", 3));
+    run(&mut s, "undo", json!({}));
+    assert_eq!((hedge_of(&s, id).spacing, hedge_of(&s, id).age), (1000.0, Some(4.0)));
+}
+
+#[test]
+fn a_hedge_that_comes_back_to_its_start_has_one_plant_there() {
+    let mut s = Session::new();
+    let r = shrubs(&mut s, json!({"line": [[0, 0], [4000, 0], [4000, 3000], [0, 3000], [0, 0]]}));
+    assert_eq!(r["count"], json!(14), "{r}");
+}
+
+#[test]
+fn a_hedge_stands_on_the_ground_its_line_is_over_and_follows_it() {
+    let mut s = Session::new();
+    let points = json!([[0, -5000, 0], [0, 5000, 0], [10000, -5000, 2000], [10000, 5000, 2000]]);
+    let plot = json!([[0, -5000], [10000, -5000], [10000, 5000], [0, 5000]]);
+    let ground = run(&mut s, "toposolid", json!({"boundary": plot, "points": points}))["id"].as_u64().unwrap();
+    let id = shrubs(&mut s, json!({}))["id"].as_u64().unwrap() as Id;
+    let heights = |s: &Session| -> Vec<f64> { planted(s, id).iter().map(|c| c.offset.round()).collect() };
+    assert_eq!(hedge_of(&s, id).host, Some(s.model.guid(ground as Id)));
+    assert_eq!(heights(&s), [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0, 1200.0]);
+    // The ground raised, the scene brought up to date is the scene made anew, plants and all.
+    let (before, scene) = (s.model.clone(), crate::view3d::Scene::new(&s.model));
+    run(&mut s, "modify", json!({"id": ground, "offset": 1000}));
+    assert_eq!(heights(&s)[0], 1000.0);
+    let top = |scene: &crate::view3d::Scene| scene.bounds().map(|(_, hi)| hi[2]);
+    assert_eq!(top(&scene.update(&before, &s.model)), top(&crate::view3d::Scene::new(&s.model)));
+    // Taken off it, on its level; and the ground gone, the same rule as a planting area's.
+    run(&mut s, "hedge", json!({"id": id, "host": null, "offset": 50}));
+    assert_eq!(heights(&s), [50.0; 7]);
+    run(&mut s, "hedge", json!({"id": id, "ground": true, "offset": 0}));
+    assert_eq!(heights(&s)[6], 2200.0);
+}
+
+#[test]
+fn a_hedge_is_drawn_counted_exported_and_baked() {
+    let mut s = Session::new();
+    let id = shrubs(&mut s, json!({"name": "Beech Hedge", "age": 3}))["id"].as_u64().unwrap() as Id;
+    // In plan at each of its places, picked by its own id; in 3D, its own shape.
+    let view = crate::render::View { scale: 0.05, cx: 3000.0, cy: 0.0, width: 900, height: 600, angle: 0.0 };
+    let d = crate::render::draw(&s.model, s.model.levels()[0].0, view);
+    let own = d.prims.iter().enumerate().filter(|(i, _)| d.owners.get(*i) == Some(&Some(id))).count();
+    assert!(own > 7, "{own} primitives");
+    assert!(crate::view3d::Scene::new(&s.model).ids().any(|o| o == id));
+    // A planting schedule counts its plants, by plant.
+    let rows = crate::plants::schedule::rows(&s.model);
+    let row = &rows.iter().find(|r| r.0 == id).unwrap().2;
+    assert_eq!((row["count"].clone(), row["type"].clone()), (json!(7), json!("Generic Shrub")), "{row}");
+    // IFC: the hedge, made of its seven plants.
+    let path = std::env::temp_dir().join(format!("bimcraft-hedge-{}.ifc", std::process::id()));
+    run(&mut s, "export", json!({"format": "ifc", "path": path}));
+    let ifc = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(ifc.contains("'Beech Hedge',$,'Hedge'") && ifc.contains("BIMCraft_Hedge") && ifc.contains(&format!("'{id}.7'")));
+    // Saved and read back, whole.
+    let text = serde_json::to_string(&s.model).unwrap();
+    let back = crate::model::Model::read(&text).unwrap().0;
+    assert_eq!(serde_json::to_string(&back).unwrap(), text);
+    let baked = run(&mut s, "hedge", json!({"id": id, "bake": true}));
+    assert_eq!((baked["count"].clone(), baked["group_name"].clone()), (json!(7), json!("Beech Hedge")), "{baked}");
+    assert!(s.model.elements.get(id).is_none());
+}
+
+#[test]
+fn a_hedge_is_checked_and_says_what_to_fix() {
+    let mut s = Session::new();
+    let id = shrubs(&mut s, json!({}))["id"].as_u64().unwrap();
+    for (change, says) in [
+        (json!({"spacing": 1}), "`spacing`"),
+        (json!({"rows": 4}), "`rows`"),
+        (json!({"line": [[0, 0]]}), "`line`"),
+        (json!({"line": [[0, 0], [5e6, 0]]}), "2000 plants"),
+        (json!({"type": "Oak"}), "no type `Oak`"),
+        (json!({"age": -1}), "age"),
+    ] {
+        let mut p = change;
+        p["id"] = json!(id);
+        let e = refused(&mut s, "modify", p.clone());
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    assert!(refused(&mut s, "hedge", json!({"id": id, "rotate": "wild"})).contains("along"));
+    assert!(refused(&mut s, "hedge", json!({"line": [[0, 0], [1, 1]], "plant": "Oak", "spacing": 100})).contains("no family `Oak`"));
 }

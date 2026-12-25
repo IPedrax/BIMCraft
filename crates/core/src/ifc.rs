@@ -215,6 +215,8 @@ pub const PANEL: &str = "BIMCraft_Panel";
 pub const PLANTING: &str = "BIMCraft_Planting";
 /// A planting area's own: how many plants it has, how close they stand and its area.
 pub const PLANTING_AREA: &str = "BIMCraft_PlantingArea";
+/// A hedge's own: how many plants it has, in how many rows, how far apart, and how long it is.
+pub const HEDGE: &str = "BIMCraft_Hedge";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
@@ -1372,10 +1374,10 @@ impl Step {
         self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
     }
 
-    /// The shape of the plants of `share` of planting area `a`, written once to be placed for each ([`Writer::mapped`]), and
+    /// The shape of the plants of `share` of a planting area's or a hedge's mix, on `level`, written once to be placed for each ([`Writer::mapped`]), and
     /// what they are made of. None for a family that has no solid.
-    fn mapped_plant(&mut self, m: &Model, a: &crate::model::PlantingArea, share: &crate::model::PlantShare) -> Option<MappedPlant> {
-        let pieces = m.component_family_pieces(&crate::site::planting::one(m, a, share));
+    fn mapped_plant(&mut self, m: &Model, level: Guid, share: &crate::model::PlantShare) -> Option<MappedPlant> {
+        let pieces = m.component_family_pieces(&crate::site::planting::one(m, level, share));
         let (mut items, mut made_of) = (Vec::new(), Vec::new());
         for piece in &pieces {
             let set = self.faceset(&piece.tris);
@@ -2919,22 +2921,25 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
             }
-            // A planting area: a geographic element that is made of its plants, each one too, with a GlobalId of its own that is
+            // A planting area or a hedge: a geographic element that is made of its plants, each one too, with a GlobalId of its own that is
             // the same in every export. The shape of a type at an age is written once and each plant's is that, placed.
-            Element::PlantingArea(a) => {
+            Element::PlantingArea(_) | Element::Hedge(_) => {
+                let Some(a) = crate::site::planting::Bed::of(e) else { continue };
+                let kind = if matches!(e, Element::Hedge(_)) { ("Hedge", "Hedge") } else { ("PlantingArea", "Planting Area") };
                 let Some(&(_, storey)) = storeys.get(&a.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
                 let own = m.guid(id);
                 let whole = w.add(format!(
-                    "IFCGEOGRAPHICELEMENT({},$,{},$,'PlantingArea',#{at},$,'{id}',.USERDEFINED.)",
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,'{}',#{at},$,'{id}',.USERDEFINED.)",
                     w.guid(ELEMENT, id),
-                    s(if a.name.is_empty() { "Planting Area" } else { &a.name })
+                    s(if a.name.is_empty() { kind.1 } else { &a.name }),
+                    kind.0
                 ));
                 contained.entry(a.level).or_default().push(whole);
                 products.insert(id, whole);
-                let kinds: Vec<Option<MappedPlant>> = a.mix.iter().map(|share| w.mapped_plant(m, a, share)).collect();
+                let kinds: Vec<Option<MappedPlant>> = a.mix.iter().map(|share| w.mapped_plant(m, a.level, share)).collect();
                 let mut standing: Vec<Vec<u64>> = vec![Vec::new(); a.mix.len()];
-                for (i, (c, place)) in crate::site::planting::plants(m, a).iter().zip(crate::site::planting::places(a).iter()).enumerate() {
+                for (i, (c, place)) in crate::site::planting::plants(m, &a).iter().zip(a.places.iter()).enumerate() {
                     let (Some(Some(kind)), Some(f)) = (kinds.get(place.of), m.families.get(&c.family)) else { continue };
                     let p = m.component_placement(c);
                     let zero: [f64; 3] = std::array::from_fn(|k| p.origin[k] - p.insertion[k]);
@@ -2975,12 +2980,22 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCRELDEFINESBYPROPERTIES({guid},$,$,$,({}),#{set})", refs(of)));
                     }
                 }
-                let props = [
-                    w.typed_property("PlantCount", "IFCINTEGER", &parts.len().to_string()),
-                    w.typed_property("PlantsPerSquareMetre", "IFCREAL", &real(a.density)),
-                    w.typed_property("AreaInSquareMetres", "IFCREAL", &real(crate::geom::area(&a.boundary).abs() / 1e6)),
-                ];
-                w.define(whole, PLANTING_AREA, &props, (AREA_PROPERTIES, AREA_DEFINES), id);
+                let mut props = vec![w.typed_property("PlantCount", "IFCINTEGER", &parts.len().to_string())];
+                let set = match e {
+                    Element::Hedge(h) => {
+                        props.push(w.typed_property("Rows", "IFCINTEGER", &h.rows.to_string()));
+                        props.push(w.typed_property("SpacingInMetres", "IFCREAL", &real(h.spacing / 1000.0)));
+                        props.push(w.typed_property("LengthInMetres", "IFCREAL", &real(crate::site::hedge::length(h) / 1000.0)));
+                        HEDGE
+                    }
+                    Element::PlantingArea(a) => {
+                        props.push(w.typed_property("PlantsPerSquareMetre", "IFCREAL", &real(a.density)));
+                        props.push(w.typed_property("AreaInSquareMetres", "IFCREAL", &real(crate::geom::area(&a.boundary).abs() / 1e6)));
+                        PLANTING_AREA
+                    }
+                    _ => continue,
+                };
+                w.define(whole, set, &props, (AREA_PROPERTIES, AREA_DEFINES), id);
             }
             Element::Stair(st) => {
                 let Some(&(_, storey)) = storeys.get(&st.level) else { continue };

@@ -1367,14 +1367,19 @@ pub static ALL: &[Command] = &[
         ui_msg!("Hedge"),
         &[],
         "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
-         none|random|along, age?, planted_height?, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
-         trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
+         none|random|along, age?, planted_height?, seed?, host?, ground?, level?, offset?, name?, bake?, places?} or {id, …} a hedge: a line \
+         planted in rows, one element. A plant every `spacing` mm, or `density` of them a metre, from the line's start to its \
          end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
-         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or `planted_height` (mm) \
-         draws plants as they stand then. Each \
-         stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
-         call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
-        crate::site::scatter::hedge,
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or \
+         `planted_height` (mm) draws them as they stand then; 0 or null, full grown. Its plants are not elements: they are worked \
+         out from these, drawn in plans and 3D views, counted by a planting schedule, and up to 2000. They stand on `host`, a \
+         toposolid, by default the one its line is over (`ground: false`, none), else on `level`; `offset` mm over either. With `id` \
+         it changes that hedge, any of the above (`modify` does too, `line`, `family`, `type`, `spacing`, `rows` and the rest its \
+         fields): `host: null` takes it off its ground, `ground: true` puts it on the one under it. `bake: true` makes its plants \
+         components, each to be edited by itself, in one model group, and removes the hedge. Returns the hedge: {id, length, \
+         count, …}, with `places` where each stands. What is no plant (`plant` a family of another category: a road's lamps) is \
+         placed as single components in one model group named Hedge – <family>: ids, count, by, group and group_name",
+        crate::site::hedge::hedge,
     ),
     edit(
         "number",
@@ -6477,6 +6482,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
+        Element::Hedge(h) => crate::site::hedge::told(m, h, &mut extra),
         Element::PropertyLine(pl) => {
             extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
             extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
@@ -28498,6 +28504,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
         Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
+        Element::Hedge(h) => h.line.iter_mut().for_each(|q| *q = f(*q)),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));

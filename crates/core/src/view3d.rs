@@ -3012,13 +3012,14 @@ fn solids_in_with(
                 });
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
-            // A planting area's plants, each as the component it would be; a bed of more than a 3D view shows one by one
+            // A hedge's plants and a planting area's, each as the component it would be; a bed of more than a 3D view shows one by one
             // is one mass, as tall as its plants and in the first one's foliage.
-            Element::PlantingArea(a) => {
-                let plants = crate::site::planting::plants(m, a);
-                if plants.len() > crate::site::planting::MAX_SHAPES {
+            Element::PlantingArea(_) | Element::Hedge(_) => {
+                let Some(bed) = crate::site::planting::Bed::of(e) else { continue };
+                let plants = crate::site::planting::plants(m, &bed);
+                if let (true, Element::PlantingArea(a)) = (plants.len() > crate::site::planting::MAX_SHAPES, e) {
                     let first = a.mix.first().and_then(|s| Some((m.families.get(&s.family)?, s)));
-                    let height = first.and_then(|(_, s)| crate::site::planting::size(m, a, s)).map_or(300.0, |s| s.0);
+                    let height = first.and_then(|(_, s)| crate::site::planting::size(m, a.level, s)).map_or(300.0, |s| s.0);
                     let foliage = first
                         .and_then(|(f, s)| f.types.get(&s.type_name)?.get(crate::plants::generic::FOLIAGE)?.as_str().map(str::to_string));
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -3026,7 +3027,7 @@ fn solids_in_with(
                     let base = m.elevation(a.level);
                     out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
-                    for (c, place) in plants.iter().zip(crate::site::planting::places(a).iter()) {
+                    for (c, place) in plants.iter().zip(bed.places.iter()) {
                         let x = m.component_placement(c).axes[0];
                         let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                         for piece in components.solids(c) {

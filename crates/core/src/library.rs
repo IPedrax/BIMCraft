@@ -1764,6 +1764,7 @@ impl crate::model::Element {
                 }
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
+            Element::Hedge(h) => family_and_type(&mut h.family, &mut h.type_name, f),
             Element::PlantingArea(a) => {
                 for s in &mut a.mix {
                     family_and_type(&mut s.family, &mut s.type_name, f);

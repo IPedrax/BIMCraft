@@ -56,7 +56,8 @@ fn water(row: &mut Value, area_m2: f64) {
     }
 }
 
-/// The rows of a planting schedule: each placed component of a planting family, then each planting area's plants by type.
+/// The rows of a planting schedule: each placed component of a planting family, then each planting area's plants by type and
+/// each hedge's.
 pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
     let rooms = Rooms::new(m);
     let mut out = Vec::new();
@@ -88,7 +89,7 @@ pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
                             if crate::plants::generic::grows(f) {
                                 o.insert("mature_height".into(), json!(height));
                                 o.insert("mature_spread".into(), json!(spread));
-                                let (tall, wide) = crate::site::planting::size(m, a, share).unwrap_or((height, spread));
+                                let (tall, wide) = crate::site::planting::size(m, a.level, share).unwrap_or((height, spread));
                                 o.insert("shown_height".into(), json!(tall));
                                 o.insert("shown_spread".into(), json!(wide));
                                 o.insert("age".into(), json!(share.age));
@@ -101,6 +102,32 @@ pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
                     water(&mut row, area_m2 * share.share / 100.0);
                     out.push((id, e, row));
                 }
+            }
+            // A hedge's plants are of one type; each takes the water of its own canopy, as a single plant does.
+            Element::Hedge(h) => {
+                let mut row = element_json_with(m, id, &rooms);
+                let share = crate::site::hedge::share(h);
+                let count = row.get("count").and_then(Value::as_u64).unwrap_or(0);
+                let f = m.families.get(&h.family);
+                let plant = f.and_then(|f| crate::plants::params::told(m, f, &h.type_name)).unwrap_or_default();
+                let mut wide = 0.0;
+                if let (Some(o), Some(f)) = (row.as_object_mut(), f) {
+                    let ((height, spread), years, _) = crate::plants::generic::mature(m, f, &h.type_name);
+                    o.insert(ROW_COUNT.into(), json!(count));
+                    if crate::plants::generic::grows(f) {
+                        let shown = crate::site::planting::size(m, h.level, &share).unwrap_or((height, spread));
+                        for (key, v) in
+                            [("mature_height", height), ("mature_spread", spread), ("shown_height", shown.0), ("shown_spread", shown.1)]
+                        {
+                            o.insert(key.into(), json!(v));
+                        }
+                        o.insert("years_to_mature".into(), json!(years));
+                        wide = shown.1;
+                    }
+                }
+                beside(&mut row, &plant);
+                water(&mut row, count as f64 * std::f64::consts::PI * (wide / 2000.0).powi(2));
+                out.push((id, e, row));
             }
             _ => {}
         }

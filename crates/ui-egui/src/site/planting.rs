@@ -144,7 +144,7 @@ impl BimApp {
     /// Site > Hedge: a line drawn and planted in rows with the plant picked on the Options Bar.
     pub(crate) fn hedge_button(&mut self, ui: &mut Ui) {
         let tip = msg!(
-            "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
+            "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says, on the ground under it. It is one element: select it to change its plant, its spacing and its rows in Properties, or to draw its line again"
         );
         let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Hedge(_)));
         let level = self.site_level();
@@ -154,6 +154,40 @@ impl BimApp {
         {
             self.start_site_sketch(Of::Hedge(level));
         }
+    }
+
+    /// The one hedge selected.
+    fn hedge_selected(&self) -> Option<Id> {
+        match self.selection.as_slice() {
+            [id] if matches!(self.session.model.elements.get(*id), Some(Element::Hedge(_))) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// The Modify tab's Hedge panel, for the one hedge selected: Edit Line, and Bake.
+    pub(crate) fn hedge_panel(&mut self, ui: &mut Ui) {
+        let Some(id) = self.hedge_selected() else { return };
+        ribbon::panel(ui, msg!("Hedge"), |ui| {
+            let tip = msg!("Edit Line: draw the line the hedge runs along again; its plants follow");
+            if crate::big_button(ui, Icon::Hedge, msg!("Edit Line"), false, tip).clicked() {
+                self.edit_hedge_line(id);
+            }
+            let tip = msg!("Bake: its plants made single plants in one group, each to be moved or changed by itself; the hedge goes");
+            if crate::big_button(ui, Icon::Tree, "Bake", false, tip).clicked()
+                && let Some(made) = self.run("hedge", json!({"id": id, "bake": true}))
+            {
+                self.selection = made["group"].as_u64().into_iter().collect();
+            }
+        });
+    }
+
+    /// The level plane Edit Line draws a hedge's line on in the 3D view: as high as its first plant stands.
+    pub(crate) fn hedge_plane(&self, id: Id) -> Option<bimcraft_core::walls::Plane> {
+        let m = &self.session.model;
+        let e = m.elements.get(id)?;
+        let bed = bimcraft_core::site::planting::Bed::of(e)?;
+        let first = bimcraft_core::site::planting::plants(m, &bed).first().map_or(bed.offset, |c| c.offset);
+        Some(bimcraft_core::walls::Plane::flat(m.elevation(bed.level) + first))
     }
 
     /// Site > Season: the month the open view's plants are drawn in, or none.

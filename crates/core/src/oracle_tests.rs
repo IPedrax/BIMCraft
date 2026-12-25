@@ -415,6 +415,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "framingsystem",
     "grid",
     "groundconductor",
+    "hedge",
     "image",
     "link",
     "mass",
