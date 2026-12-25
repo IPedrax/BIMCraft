@@ -891,7 +891,7 @@ impl BimApp {
                     }
                     if !adaptive && !ed.category.is_paper() && ed.category != Category::Profile {
                         let tip = msg!(
-                            "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
+                            "Model Line: straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
                         );
                         if big_button(ui, Icon::Line, msg!("Model Line"), ed.drawing_model_lines(), tip).clicked() {
                             ed.start_model_line_tool();

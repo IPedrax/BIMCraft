@@ -221,7 +221,7 @@ impl FamilyEditor {
         }
         let work = self.views.work_plane();
         let flat = |host: PlaneRef| self.plane_set().frame(&host).ok().filter(|f| which.faces(f.z)).map(|f| (host, f));
-        let (host, frame) = flat(work).or_else(|| flat(super::views::default_work_plane(Some(which))).filter(|_| model))?;
+        let (host, frame) = flat(work).or_else(|| flat(super::views::default_work_plane(Some(which))))?;
         let at = |q: P2| {
             let p = st.from_view(which, q);
             let along = |a: [f64; 3]| (0..3).map(|i| (p[i] - frame.origin[i]) * a[i]).sum::<f64>();

@@ -427,7 +427,7 @@ msgstr "Profil ściany osłonowej składa się wyłącznie z linii prostych: sia
 msgid "A datum is pinned: it can't be changed"
 msgstr "Element odniesienia jest przypięty: nie można go zmienić"
 
-#: crates/ui-egui/src/editor/modify.rs:899
+#: crates/ui-egui/src/editor/modify.rs:902
 #: crates/ui-egui/src/editor/views.rs:2374
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
@@ -1664,7 +1664,7 @@ msgstr ""
 msgid "Align can't put it there: {}"
 msgstr "Nie można go tam wyrównać: {}"
 
-#: crates/ui-egui/src/editor/modify.rs:1078
+#: crates/ui-egui/src/editor/modify.rs:1081
 msgid "Align can't take that: {}."
 msgstr "Nie można wyrównać do tego odniesienia: {}."
 
@@ -4933,7 +4933,7 @@ msgstr "Kliknij linię poziomu w tym przekroju lub elewacji: wklejone elementy z
 msgid "Click a level the pasted elements go onto. Esc cancels."
 msgstr "Kliknij poziom, na którym mają zostać umieszczone wklejone elementy. Esc anuluje."
 
-#: crates/ui-egui/src/editor/modify.rs:1963
+#: crates/ui-egui/src/editor/modify.rs:1966
 msgid "Click a line of the sketch where it is split."
 msgstr "Kliknij linię szkicu w miejscu jej podziału."
 
@@ -5167,16 +5167,16 @@ msgstr ""
 msgid "Click at least one element that digs into the ground first."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1519
-#: crates/ui-egui/src/editor/modify.rs:1871
+#: crates/ui-egui/src/editor/modify.rs:1522
+#: crates/ui-egui/src/editor/modify.rs:1874
 #: crates/ui-egui/src/sketch/transform.rs:165
 #: crates/ui-egui/src/sketch/transform.rs:172
 #: crates/ui-rune/src/messages.rs:69
 msgid "Click away from the centre of rotation."
 msgstr "Kliknij z dala od środka obrotu."
 
-#: crates/ui-egui/src/editor/modify.rs:1541
-#: crates/ui-egui/src/editor/modify.rs:1904
+#: crates/ui-egui/src/editor/modify.rs:1544
+#: crates/ui-egui/src/editor/modify.rs:1907
 #: crates/ui-rune/src/messages.rs:70
 msgid "Click away from the origin."
 msgstr "Kliknij z dala od początku układu."
@@ -5350,8 +5350,8 @@ msgstr "Klikaj punkty lub płaszczyznę roboczą; kliknij ponownie pierwszy punk
 msgid "Click the arc's centre."
 msgstr "Kliknij środek łuku."
 
-#: crates/ui-egui/src/editor/modify.rs:1533
-#: crates/ui-egui/src/editor/modify.rs:1897
+#: crates/ui-egui/src/editor/modify.rs:1536
+#: crates/ui-egui/src/editor/modify.rs:1900
 #: crates/ui-egui/src/sketch/transform.rs:133
 #: crates/ui-rune/src/messages.rs:73
 msgid "Click the axis' second point away from its first."
@@ -6921,7 +6921,7 @@ msgstr "Kopiuj: kliknij punkt, do którego chcesz skopiować (Shift lub Ogranicz
 msgid "Copy: click where each copy goes (Multiple is on: one more copy each click). Esc stops."
 msgstr "Kopiuj: klikaj miejsca kolejnych kopii (opcja Wiele jest włączona: każde kliknięcie tworzy kolejną kopię). Esc kończy."
 
-#: crates/ui-egui/src/editor/modify.rs:2162
+#: crates/ui-egui/src/editor/modify.rs:2165
 msgid "Copy: copies of what is selected, from a point clicked to another"
 msgstr "Kopiuj: tworzy kopie zaznaczonych elementów, od wskazanego punktu do drugiego"
 
@@ -13904,7 +13904,7 @@ msgstr "Stopa fundamentowa (FI): kliknij miejsce jej umieszczenia"
 msgid "Isometric"
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1930
+#: crates/ui-egui/src/editor/modify.rs:1933
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Nie można jej tak bardzo odsunąć: łuk lub okrąg zamknąłby się."
 
@@ -16303,7 +16303,7 @@ msgid "Minutes"
 msgstr "Minuty"
 
 #: crates/core/src/commands.rs:3865
-#: crates/ui-egui/src/editor/modify.rs:1691
+#: crates/ui-egui/src/editor/modify.rs:1694
 #: crates/ui-rune/src/family/tools/edit.rs:519
 msgid "Mirror"
 msgstr "Odbij lustrzanie"
@@ -16325,7 +16325,7 @@ msgstr "Odbij lustrzanie — rysuj oś: kliknij pierwszy punkt osi."
 msgid "Mirror - Draw Axis: click the axis' second point."
 msgstr "Odbij lustrzanie — rysuj oś: kliknij drugi punkt osi."
 
-#: crates/ui-egui/src/editor/modify.rs:2170
+#: crates/ui-egui/src/editor/modify.rs:2173
 msgid "Mirror - Draw Axis: what is selected, mirrored across a line drawn by two clicks; Copy keeps the original"
 msgstr "Odbij lustrzanie — rysuj oś: zaznaczone elementy zostaną odbite względem linii narysowanej dwoma kliknięciami; polecenie Kopiuj zachowuje oryginał"
 
@@ -16345,7 +16345,7 @@ msgstr "Odbij lustrzanie — wskaż oś: kliknij linię szkicu, płaszczyznę od
 msgid "Mirror - Pick Axis: click a reference plane, a reference line or a form's edge as the axis."
 msgstr "Odbij lustrzanie — wskaż oś: kliknij płaszczyznę odniesienia, linię odniesienia lub krawędź bryły, która ma być osią."
 
-#: crates/ui-egui/src/editor/modify.rs:2167
+#: crates/ui-egui/src/editor/modify.rs:2170
 msgid "Mirror - Pick Axis: what is selected, mirrored across a line or a plane clicked; Copy keeps the original"
 msgstr "Odbij lustrzanie — wskaż oś: zaznaczone elementy zostaną odbite względem wskazanej linii lub płaszczyzny; polecenie Kopiuj zachowuje oryginał"
 
@@ -16435,16 +16435,16 @@ msgstr "Grupa modelu"
 msgid "Model Line"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:894
-msgid "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
-msgstr ""
-
 #: crates/ui-egui/src/lineweights.rs:18
 msgid "Model Line Weights"
 msgstr "Grubości linii modelu"
 
 #: crates/ui-egui/src/editor/document.rs:1665
 msgid "Model Line {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:894
+msgid "Model Line: straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
 msgstr ""
 
 #: crates/core/src/family/select.rs:99
@@ -16961,7 +16961,7 @@ msgstr "Przesuń: wskaż miejsce docelowe."
 msgid "Move: select the elements first, then pick the tool."
 msgstr "Przesuń: najpierw zaznacz elementy, a następnie wybierz narzędzie."
 
-#: crates/ui-egui/src/editor/modify.rs:2161
+#: crates/ui-egui/src/editor/modify.rs:2164
 msgid "Move: what is selected, from a point clicked to another"
 msgstr "Przesuń: zaznaczone elementy zostaną przeniesione z klikniętego punktu do drugiego"
 
@@ -18136,8 +18136,8 @@ msgstr "Nie można skopiować żadnego z zaznaczonych tutaj elementów."
 msgid "Nothing selected is hidden in this view. Reveal Hidden Elements (RH) draws what is, to select it."
 msgstr "Żaden zaznaczony element nie jest ukryty w tym widoku. Kliknij Pokaż ukryte elementy (RH), aby wyświetlić i zaznaczyć ukryte elementy."
 
-#: crates/ui-egui/src/editor/modify.rs:1430
-#: crates/ui-egui/src/editor/modify.rs:1499
+#: crates/ui-egui/src/editor/modify.rs:1433
+#: crates/ui-egui/src/editor/modify.rs:1502
 #: crates/ui-rune/src/family/tools/click.rs:36
 #: crates/ui-rune/src/family/tools/click.rs:59
 msgid "Nothing selected is shown in this view."
@@ -18506,8 +18506,8 @@ msgstr "Polecenie Odsuń działa na płaszczyznach i liniach odniesienia: aby od
 msgid "Offset:"
 msgstr "Odsunięcie:"
 
-#: crates/ui-egui/src/editor/modify.rs:1553
-#: crates/ui-egui/src/editor/modify.rs:1920
+#: crates/ui-egui/src/editor/modify.rs:1556
+#: crates/ui-egui/src/editor/modify.rs:1923
 #: crates/ui-rune/src/family/tools/modify.rs:455
 msgid "Offset: `{}` isn't a distance above 0."
 msgstr "Odsunięcie: `{}` nie jest odległością większą od 0."
@@ -18527,7 +18527,7 @@ msgstr "Odsunięcie: kliknij linię szkicu; zostanie przesunięta o odległość
 msgid "Offset: click a reference plane or a reference line; it goes the Options Bar's distance toward the side clicked."
 msgstr "Odsunięcie: kliknij płaszczyznę lub linię odniesienia; zostanie przesunięta o odległość z paska opcji w stronę kliknięcia."
 
-#: crates/ui-egui/src/editor/modify.rs:2173
+#: crates/ui-egui/src/editor/modify.rs:2176
 msgid "Offset: the line or plane clicked, moved or copied the Options Bar's distance toward the side clicked"
 msgstr "Odsunięcie: kliknięta linia lub płaszczyzna zostanie przesunięta albo skopiowana o odległość z paska opcji w stronę kliknięcia"
 
@@ -19845,11 +19845,11 @@ msgid "Pick a line and use the work plane it was sketched in"
 msgstr "Wskaż linię i użyj płaszczyzny roboczej, na której została naszkicowana"
 
 #: crates/ui-egui/src/editor/modify.rs:545
-#: crates/ui-egui/src/editor/modify.rs:1944
+#: crates/ui-egui/src/editor/modify.rs:1947
 msgid "Pick a line of the sketch as the trim/extend boundary."
 msgstr "Wskaż linię szkicu jako granicę przycinania/wydłużania."
 
-#: crates/ui-egui/src/editor/modify.rs:1917
+#: crates/ui-egui/src/editor/modify.rs:1920
 msgid "Pick a line of the sketch to offset."
 msgstr "Wskaż linię szkicu, aby ją odsunąć."
 
@@ -19956,7 +19956,7 @@ msgstr "Wskaż odniesienie równoległe do pierwszego."
 msgid "Pick a reference plane or a reference line to offset."
 msgstr "Wskaż płaszczyznę lub linię odniesienia do odsunięcia."
 
-#: crates/ui-egui/src/editor/modify.rs:1527
+#: crates/ui-egui/src/editor/modify.rs:1530
 #: crates/ui-rune/src/messages.rs:280
 msgid "Pick a reference plane, a reference line or a form's edge as the axis."
 msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy jako oś."
@@ -19967,7 +19967,7 @@ msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy
 msgid "Pick a reference plane, a reference line or a form's edge in the view."
 msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy w widoku."
 
-#: crates/ui-egui/src/editor/modify.rs:1079
+#: crates/ui-egui/src/editor/modify.rs:1082
 msgid "Pick a reference plane, a reference line or a form's edge."
 msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy."
 
@@ -19975,7 +19975,7 @@ msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub linię, a następnie linię szkicu."
 
-#: crates/ui-egui/src/editor/modify.rs:1550
+#: crates/ui-egui/src/editor/modify.rs:1553
 msgid "Pick a reference plane, a reference line or a symbol's line to offset."
 msgstr ""
 
@@ -20026,8 +20026,8 @@ msgstr "Wskaż linię szkicu do przycięcia lub wydłużenia po stronie, która 
 msgid "Pick a slot"
 msgstr "Wskaż szczelinę"
 
-#: crates/ui-egui/src/editor/modify.rs:1886
 #: crates/ui-egui/src/editor/modify.rs:1889
+#: crates/ui-egui/src/editor/modify.rs:1892
 msgid "Pick a straight line of the sketch, a reference plane or a reference line as the axis."
 msgstr "Wskaż prostą linię szkicu, płaszczyznę odniesienia lub linię odniesienia jako oś."
 
@@ -20043,11 +20043,11 @@ msgstr "Wskaż prostą linię szkicu: zostanie przesunięta na odniesienie."
 msgid "Pick a straight sketch line, a wall or a grid to mirror the picked lines across."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1605
+#: crates/ui-egui/src/editor/modify.rs:1608
 msgid "Pick a symbol's line to split, where to split it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1583
+#: crates/ui-egui/src/editor/modify.rs:1586
 msgid "Pick a symbol's line to trim or extend, on the part to keep."
 msgstr ""
 
@@ -20075,7 +20075,7 @@ msgstr "Wskaż obszar na mapie"
 msgid "Pick an asset to see where it's used."
 msgstr "Wskaż zasób, aby zobaczyć, gdzie jest używany."
 
-#: crates/ui-egui/src/editor/modify.rs:1948
+#: crates/ui-egui/src/editor/modify.rs:1951
 msgid "Pick another line of the sketch, on the part to keep."
 msgstr "Wskaż kolejną linię szkicu po stronie, która ma pozostać."
 
@@ -20109,9 +20109,9 @@ msgid "Pick lines of the sketch first, then {}."
 msgstr "Najpierw wskaż linie szkicu, a następnie {}."
 
 #: crates/ui-egui/src/editor/clipboard.rs:141
-#: crates/ui-egui/src/editor/modify.rs:1849
-#: crates/ui-egui/src/editor/modify.rs:1869
-#: crates/ui-egui/src/editor/modify.rs:2003
+#: crates/ui-egui/src/editor/modify.rs:1852
+#: crates/ui-egui/src/editor/modify.rs:1872
+#: crates/ui-egui/src/editor/modify.rs:2006
 #: crates/ui-egui/src/lib.rs:4608
 #: crates/ui-egui/src/sketch/transform.rs:146
 msgid "Pick lines of the sketch first."
@@ -20230,7 +20230,7 @@ msgstr "Wskaż podświetloną linię szkicu, aby przesunąć ją i obrócić do 
 msgid "Pick the line to trim or extend to it, on the part to keep."
 msgstr "Wskaż linię, do której chcesz przyciąć lub wydłużyć."
 
-#: crates/ui-egui/src/editor/modify.rs:1595
+#: crates/ui-egui/src/editor/modify.rs:1598
 msgid "Pick the line to trim or extend to."
 msgstr ""
 
@@ -23548,7 +23548,7 @@ msgstr "Obróć wraz z rodziną"
 msgid "Rotate with Path"
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1651
+#: crates/ui-egui/src/editor/modify.rs:1654
 #: crates/ui-rune/src/family/tools/click.rs:146
 msgid "Rotate: `{}` isn't an angle in degrees."
 msgstr "Obróć: „{}” nie jest kątem w stopniach."
@@ -23573,8 +23573,8 @@ msgstr "Obróć: kliknij środek obrotu."
 msgid "Rotate: click where the angle starts, about the centre shown."
 msgstr "Obróć: kliknij miejsce początku kąta względem wskazanego środka."
 
-#: crates/ui-egui/src/editor/modify.rs:1524
-#: crates/ui-egui/src/editor/modify.rs:1648
+#: crates/ui-egui/src/editor/modify.rs:1527
+#: crates/ui-egui/src/editor/modify.rs:1651
 #: crates/ui-rune/src/family/tools/click.rs:147
 msgid "Rotate: nothing selected is shown in this view to turn."
 msgstr "Obróć: w tym widoku nie ma widocznych zaznaczonych elementów do obrócenia."
@@ -23583,11 +23583,11 @@ msgstr "Obróć: w tym widoku nie ma widocznych zaznaczonych elementów do obró
 msgid "Rotate: pick the tool first."
 msgstr "Obróć: najpierw wybierz narzędzie."
 
-#: crates/ui-egui/src/editor/modify.rs:2006
+#: crates/ui-egui/src/editor/modify.rs:2009
 msgid "Rotate: that isn't an angle in degrees."
 msgstr "Obróć: podana wartość nie jest kątem w stopniach."
 
-#: crates/ui-egui/src/editor/modify.rs:2164
+#: crates/ui-egui/src/editor/modify.rs:2167
 msgid "Rotate: what is selected, about its centre or one placed, by the angle between two clicks or one typed"
 msgstr "Obróć: obróć zaznaczone elementy wokół ich środka lub wskazanego punktu o kąt wyznaczony dwoma kliknięciami albo wpisany ręcznie"
 
@@ -23968,7 +23968,7 @@ msgstr "Zapisywanie"
 #: crates/ui-egui/src/coordinates.rs:626
 #: crates/ui-egui/src/editor/modify.rs:71
 #: crates/ui-egui/src/editor/modify.rs:103
-#: crates/ui-egui/src/editor/modify.rs:1692
+#: crates/ui-egui/src/editor/modify.rs:1695
 #: crates/ui-egui/src/export/mod.rs:818
 #: crates/ui-egui/src/footer.rs:297
 #: crates/ui-egui/src/properties.rs:494
@@ -24018,7 +24018,7 @@ msgstr "Skala zmienia rozmiar elementów od {} do {} razy."
 msgid "Scale takes model elements, detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, tags and groups keep their size"
 msgstr "Skala obejmuje elementy modelu, linie detali, wypełnione obszary, wymiary, rysunki CAD, obrazy i pliki PDF; tekst, znaczniki i grupy zachowują rozmiar"
 
-#: crates/ui-egui/src/editor/modify.rs:703
+#: crates/ui-egui/src/editor/modify.rs:706
 #: crates/ui-rune/src/family/tools/modify.rs:341
 msgid "Scale takes reference planes and reference lines: a form is sized by its dimensions and parameters."
 msgstr "Skala obejmuje płaszczyzny i linie odniesienia; forma jest skalowana na podstawie jej wymiarów i parametrów."
@@ -24036,8 +24036,8 @@ msgstr "Skala działa na rzutach, przekrojach i elewacjach: skalowane elementy �
 msgid "Scale:"
 msgstr "Skala:"
 
-#: crates/ui-egui/src/editor/modify.rs:1633
-#: crates/ui-egui/src/editor/modify.rs:1911
+#: crates/ui-egui/src/editor/modify.rs:1636
+#: crates/ui-egui/src/editor/modify.rs:1914
 #: crates/ui-rune/src/family/tools/modify.rs:403
 msgid "Scale: `{}` isn't a factor above 0."
 msgstr "Skala: „{}” nie jest współczynnikiem większym od 0."
@@ -24070,7 +24070,7 @@ msgstr "Skala: kliknij miejsce docelowe tego punktu; współczynnik skali to odl
 msgid "Scale: the paper this view stands for, 1 : n of the model: its annotation and its line weights are that paper's"
 msgstr "Skala: papier, który reprezentuje ten widok, w proporcji 1 : n do modelu; adnotacje i grubości linii odpowiadają temu papierowi"
 
-#: crates/ui-egui/src/editor/modify.rs:2172
+#: crates/ui-egui/src/editor/modify.rs:2175
 msgid "Scale: the reference planes and lines selected, or a sketch's lines, about an origin"
 msgstr "Skala: zaznaczone płaszczyzny i linie odniesienia albo linie szkicu względem początku"
 
@@ -26077,7 +26077,7 @@ msgstr ""
 msgid "Split Element: click a line of the sketch where it is split in two."
 msgstr "Podziel element: kliknij linię szkicu, aby podzielić ją na dwie części."
 
-#: crates/ui-egui/src/editor/modify.rs:2180
+#: crates/ui-egui/src/editor/modify.rs:2183
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Podziel element: kliknij linię szkicu w miejscu podziału"
 
@@ -26088,7 +26088,7 @@ msgid "Split Toposolid"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1107
-#: crates/ui-egui/src/editor/modify.rs:1968
+#: crates/ui-egui/src/editor/modify.rs:1971
 msgid "Split between the line's ends."
 msgstr "Podziel między końcami linii."
 
@@ -27598,7 +27598,7 @@ msgstr "To nie jest już zaznaczone"
 msgid "That is the first form: pick another one."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1082
+#: crates/ui-egui/src/editor/modify.rs:1085
 #: crates/ui-egui/src/editor/views.rs:2943
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
@@ -27616,7 +27616,7 @@ msgstr ""
 msgid "That plan has no level"
 msgstr "Ten rzut nie ma poziomu"
 
-#: crates/ui-egui/src/editor/modify.rs:1190
+#: crates/ui-egui/src/editor/modify.rs:1193
 msgid "That plane is parallel to the work plane and crosses it nowhere: pick another, or set another work plane."
 msgstr "Ta płaszczyzna jest równoległa do płaszczyzny roboczej i jej nie przecina: wybierz inną lub ustaw inną płaszczyznę roboczą."
 
@@ -27624,7 +27624,7 @@ msgstr "Ta płaszczyzna jest równoległa do płaszczyzny roboczej i jej nie prz
 msgid "That point is outside what the model reaches"
 msgstr "Ten punkt leży poza zakresem modelu"
 
-#: crates/ui-egui/src/editor/modify.rs:816
+#: crates/ui-egui/src/editor/modify.rs:819
 msgid "That point of the work plane is too far off: click nearer the family, or turn the view."
 msgstr "Ten punkt płaszczyzny roboczej jest zbyt daleko: kliknij bliżej rodziny lub obróć widok."
 
@@ -27641,7 +27641,7 @@ msgstr "Ta rampa nie ma typu: jest bryłą pełną aż do swojego poziomu."
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr "To odniesienie pokrywa się z jednym z uwzględnionych w wymiarze: wymiar miałby długość zero."
 
-#: crates/ui-egui/src/editor/modify.rs:1186
+#: crates/ui-egui/src/editor/modify.rs:1189
 msgid "That runs square to the work plane, so it is no line on it: pick another, or set another work plane."
 msgstr "Ta linia jest prostopadła do płaszczyzny roboczej, więc nie leży na niej: wybierz inną linię lub ustaw inną płaszczyznę roboczą."
 
@@ -27680,16 +27680,16 @@ msgstr ""
 msgid "The 3D view is drawn on the processor: {}"
 msgstr "Widok 3D jest renderowany przez procesor: {}"
 
-#: crates/ui-egui/src/editor/modify.rs:1966
+#: crates/ui-egui/src/editor/modify.rs:1969
 msgid "The Axis Line is one line: it isn't split."
 msgstr "Linia osi składa się z jednej linii: nie jest podzielona."
 
 #: crates/ui-egui/src/editor/clipboard.rs:210
-#: crates/ui-egui/src/editor/modify.rs:1815
+#: crates/ui-egui/src/editor/modify.rs:1818
 msgid "The Axis Line isn't copied: pick lines of the profile."
 msgstr "Nie można skopiować linii osi: wybierz linie profilu."
 
-#: crates/ui-egui/src/editor/modify.rs:1927
+#: crates/ui-egui/src/editor/modify.rs:1930
 msgid "The Axis Line isn't offset: draw it again where it goes."
 msgstr "Nie można odsunąć linii osi: narysuj ją ponownie w miejscu docelowym."
 
@@ -28242,7 +28242,7 @@ msgid "The lines are shown in red."
 msgstr "Linie są wyświetlane na czerwono."
 
 #: crates/ui-egui/src/draw.rs:1183
-#: crates/ui-egui/src/editor/modify.rs:1954
+#: crates/ui-egui/src/editor/modify.rs:1957
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Linie się nie stykają: są równoległe albo okrąg łuku nie przecina drugiej linii."
 
@@ -28947,7 +28947,7 @@ msgstr "Widok nie został jeszcze utworzony: spróbuj ponownie za chwilę."
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Widok jest równoległy do wymiaru: obróć go, aby umieścić linię wymiarową."
 
-#: crates/ui-egui/src/editor/modify.rs:1566
+#: crates/ui-egui/src/editor/modify.rs:1569
 #: crates/ui-rune/src/messages.rs:366
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "Widok jest skierowany na element od strony jego końca: przesuń go w widoku, który pokazuje jego ślad."
@@ -29012,7 +29012,7 @@ msgstr "Okno nie narysowało jeszcze panelu"
 msgid "The window steps aside: click a linked model or a drawing"
 msgstr "Okno odsunie się: kliknij połączony model lub rysunek"
 
-#: crates/ui-egui/src/editor/modify.rs:811
+#: crates/ui-egui/src/editor/modify.rs:814
 msgid "The work plane doesn't reach there: click where the plane shows."
 msgstr "Płaszczyzna robocza nie sięga tego miejsca: kliknij tam, gdzie jest widoczna."
 
@@ -29020,8 +29020,8 @@ msgstr "Płaszczyzna robocza nie sięga tego miejsca: kliknij tam, gdzie jest wi
 msgid "The work plane is on the level already"
 msgstr "Płaszczyzna robocza znajduje się już na poziomie"
 
-#: crates/ui-egui/src/editor/modify.rs:805
-#: crates/ui-egui/src/editor/modify.rs:812
+#: crates/ui-egui/src/editor/modify.rs:808
+#: crates/ui-egui/src/editor/modify.rs:815
 msgid "The work plane is seen edge on from here: turn the view, or set another work plane."
 msgstr "Z tego miejsca płaszczyzna robocza jest widziana krawędzią: obróć widok lub ustaw inną płaszczyznę roboczą."
 
@@ -30073,7 +30073,7 @@ msgstr "Przycinanie w tym widoku obsługuje linie detali; krawędzie modelu nie 
 msgid "Trim/Extend Multiple Elements"
 msgstr "Przytnij/wydłuż wiele elementów"
 
-#: crates/ui-egui/src/editor/modify.rs:2178
+#: crates/ui-egui/src/editor/modify.rs:2181
 msgid "Trim/Extend Multiple Elements: pick the boundary line, then each line to trim or extend, on the part to keep"
 msgstr "Przytnij/wydłuż wiele elementów: wskaż linię graniczną, a następnie każdą linię do przycięcia lub wydłużenia, po stronie pozostającej"
 
@@ -30090,7 +30090,7 @@ msgstr "Przytnij/wydłuż wiele elementów: wskaż linię, do której przyciąć
 msgid "Trim/Extend Single Element"
 msgstr "Przytnij/wydłuż jeden element"
 
-#: crates/ui-egui/src/editor/modify.rs:2175
+#: crates/ui-egui/src/editor/modify.rs:2178
 msgid "Trim/Extend Single Element: pick the boundary line, then the line to trim or extend, on the part to keep"
 msgstr "Przytnij/wydłuż jeden element: wskaż linię graniczną, a następnie linię do przycięcia lub wydłużenia, po stronie pozostającej"
 
@@ -34168,9 +34168,9 @@ msgstr "{} wyznacza początek układu: pozostaje na miejscu."
 msgid "{} doesn't lend their AI key"
 msgstr "{} nie pożycza swojego klucza AI"
 
-#: crates/ui-egui/src/editor/modify.rs:693
-#: crates/ui-egui/src/editor/modify.rs:1323
-msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
+#: crates/ui-egui/src/editor/modify.rs:694
+#: crates/ui-egui/src/editor/modify.rs:1326
+msgid "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them."
 msgstr ""
 
 #: crates/ui-egui/src/site/shell.rs:119
@@ -34510,7 +34510,7 @@ msgstr ""
 msgid "{} links placed by base points or shared coordinates are pinned by origin where they stand."
 msgstr "{} łączy umieszczone według punktów bazowych lub współrzędnych współdzielonych są przypięte za pomocą początku układu w miejscu umieszczenia."
 
-#: crates/ui-egui/src/editor/modify.rs:2132
+#: crates/ui-egui/src/editor/modify.rs:2135
 msgid "{} lock(s) to what didn't move with the lines were released."
 msgstr "Zwolniono {} więzów z elementami, które nie przesunęły się wraz z liniami."
 
@@ -34771,7 +34771,7 @@ msgstr ""
 msgid "{} takes forms, reference planes and reference lines, and none selected is shown in this view."
 msgstr "{} obejmuje formy, płaszczyzny odniesienia i linie odniesienia; jeśli nic nie zaznaczono, wyświetlany jest ten widok."
 
-#: crates/ui-egui/src/editor/modify.rs:697
+#: crates/ui-egui/src/editor/modify.rs:700
 #: crates/ui-rune/src/family/tools/modify.rs:338
 msgid "{} takes forms, reference planes and reference lines: a dimension goes with what it measures."
 msgstr "{} obejmuje formy, płaszczyzny odniesienia i linie odniesienia: wymiar jest kopiowany razem z mierzonym elementem."
@@ -34781,16 +34781,16 @@ msgstr "{} obejmuje formy, płaszczyzny odniesienia i linie odniesienia: wymiar 
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr "{} obejmuje formy, płaszczyzny odniesienia, linie odniesienia i wymiary: usuń symbole, łączniki i instancje zagnieżdżone z zaznaczenia albo je przesuń."
 
-#: crates/ui-egui/src/editor/modify.rs:1338
+#: crates/ui-egui/src/editor/modify.rs:1341
 msgid "{} takes forms, reference planes, reference lines and symbols, and none selected is shown in this view."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:688
-#: crates/ui-egui/src/editor/modify.rs:1329
+#: crates/ui-egui/src/editor/modify.rs:1332
 msgid "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them."
 msgstr ""
 
-#: crates/ui-egui/src/editor/modify.rs:1346
+#: crates/ui-egui/src/editor/modify.rs:1349
 msgid "{} takes symbols in a plan, where they are drawn."
 msgstr ""
 
@@ -42976,3 +42976,10 @@ msgstr "Góra"
 #~ msgstr "Szerokość zawijania"
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} działa na liniach szkicu: najpierw edytuj szkic formy (kliknij dwukrotnie formę)."
+#: crates/ui-egui/src/editor/document.rs:894
+#~ msgid "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/modify.rs:693
+#: crates/ui-egui/src/editor/modify.rs:1323
+#~ msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
+#~ msgstr ""

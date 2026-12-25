@@ -3602,8 +3602,8 @@ fn snap_targets(
     let (mut curves, mut anchors) = (Vec::new(), Vec::new());
     if let Which::Elevation(_) = which {
         // What an elevation draws of them: those on the upright planes it looks at, but for one that is moving.
-        let lines = f.own_facing_lines(values, &|i| avoid.contains(&Picked::Symbol(i)));
-        segments.extend(lines.iter().filter(|(_, l)| l.faces(which.back())).map(|(_, l)| {
+        let lines = st.facing_lines.iter().filter(|(i, l)| !avoid.contains(&Picked::Symbol(*i)) && l.faces(which.back()));
+        segments.extend(lines.map(|(_, l)| {
             let [a, b] = l.ends.map(|p| st.to_view(which, p));
             (a, b)
         }));
