@@ -11,7 +11,12 @@
 //!
 //! In a file and a command a line is one flat object: `{id?, guid?, start: [a, b], end: [a, b], turn?}` (an arc turning
 //! `turn` degrees counter-clockwise from its start to its end), `{id?, guid?, centre: [a, b], radius}` (a whole circle), or
-//! a straight one with `axis: true`. A form's `profile`, `circle` and `axis`, the shorthands from before sketches, are read
+//! a straight one with `axis: true`; `{centre, radii: [a, b], angle?, span?: [from, to]}`, an ellipse, whole or the part of it
+//! from one angle round counter-clockwise to the other; `{control: [[a, b], …], knots?}`, a spline by its control points; or
+//! `{fit: [[a, b], …], start_tangent?, end_tangent?}`, one through points: the fields a project's sketch lines have
+//! ([`crate::curves`]), their numbers formulas here. An ellipse and a spline are cut into chords as an arc is, each turning no
+//! more than an arc's do ([`crate::curves::Curve::chorded`]). Where the constraints, or a side dragged, move an end of one, it follows its
+//! ends ([`stretched`]): half an ellipse over an opening widens with it and keeps its rise. A form's `profile`, `circle` and `axis`, the shorthands from before sketches, are read
 //! as such lines ([`profile_lines`]).
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::{Circle, Expr, Form};
 use crate::geom::{P2, Region};
 use crate::ids::{Guid, Id};
-use crate::model::TOL;
+use crate::model::{MAX_COORD, TOL};
 use crate::sketch::{Problem, SketchLine};
 use crate::walls::Axis;
 
@@ -51,7 +56,28 @@ pub enum FormCurve {
         centre: [Expr; 2],
         radius: Expr,
     },
+    /// An ellipse about `centre`, `radii` along its axes, the first `angle` degrees counter-clockwise from the plane's x;
+    /// with `span`, the part from one angle round to the other. A radius below zero runs its axis the other way (a mirror's).
+    Ellipse {
+        centre: [Expr; 2],
+        radii: [Expr; 2],
+        angle: Option<Expr>,
+        span: Option<[Expr; 2]>,
+    },
+    /// A spline by its control points, its knots uniform unless given.
+    Spline {
+        control: Vec<[Expr; 2]>,
+        knots: Option<Vec<f64>>,
+    },
+    /// A spline through `points`, each end leaving along its tangent or free.
+    Fit {
+        points: Vec<[Expr; 2]>,
+        tangents: [Option<P2>; 2],
+    },
 }
+
+/// Points one spline of a form's sketch may have.
+pub const MAX_SPLINE: usize = 256;
 
 /// A sketch line as a file and a command give it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -71,18 +97,66 @@ struct RawFormLine {
     centre: Option<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     radius: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    radii: Option<[Expr; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    angle: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    span: Option<[Expr; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    control: Option<Vec<[Expr; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    knots: Option<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fit: Option<Vec<[Expr; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_tangent: Option<P2>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    end_tangent: Option<P2>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     axis: bool,
 }
 
+/// What a sketch line may be given as, said when it is none of them.
+const FORMS: &str = "a sketch line takes `start` and `end` (and a `turn` for an arc), a circle's `centre` and `radius`, an ellipse's `centre` and `radii` (and `angle`, and a `span` for part of one), a spline's `control` points (and `knots`), or the points it passes through, `fit` (and `start_tangent`, `end_tangent`)";
+
 impl TryFrom<RawFormLine> for FormLine {
     type Error = String;
     fn try_from(r: RawFormLine) -> Result<FormLine, String> {
-        let curve = match (r.start, r.end, r.centre, r.radius) {
-            (Some(start), Some(end), None, None) => FormCurve::Line { start, end, turn: r.turn },
-            (None, None, Some(centre), Some(radius)) if r.turn.is_none() => FormCurve::Circle { centre, radius },
-            _ => return Err("a sketch line takes `start` and `end` (and a `turn` for an arc), or a circle's `centre` and `radius`".into()),
+        let r2 = RawFormLine { id: 0, guid: Guid::default(), axis: false, ..r.clone() };
+        let curve = match r2 {
+            RawFormLine { start: Some(start), end: Some(end), turn, .. } => FormCurve::Line { start, end, turn },
+            RawFormLine { centre: Some(centre), radius: Some(radius), .. } => FormCurve::Circle { centre, radius },
+            RawFormLine { centre: Some(centre), radii: Some(radii), angle, span, .. } => FormCurve::Ellipse { centre, radii, angle, span },
+            RawFormLine { control: Some(control), knots, .. } => FormCurve::Spline { control, knots },
+            RawFormLine { fit: Some(points), start_tangent, end_tangent, .. } => {
+                FormCurve::Fit { points, tangents: [start_tangent, end_tangent] }
+            }
+            _ => return Err(FORMS.into()),
         };
+        // Nothing given that the shape doesn't take: what it is written back as has as many fields.
+        let given = |r: &RawFormLine| {
+            [
+                r.start.is_some(),
+                r.end.is_some(),
+                r.turn.is_some(),
+                r.centre.is_some(),
+                r.radius.is_some(),
+                r.radii.is_some(),
+                r.angle.is_some(),
+                r.span.is_some(),
+                r.control.is_some(),
+                r.knots.is_some(),
+                r.fit.is_some(),
+                r.start_tangent.is_some(),
+                r.end_tangent.is_some(),
+            ]
+        };
+        let line = FormLine { id: 0, guid: Guid::default(), curve, axis: false };
+        if given(&RawFormLine::from(line.clone())) != given(&r) {
+            return Err(FORMS.into());
+        }
+        let curve = line.curve;
         if r.axis && !matches!(curve, FormCurve::Line { turn: None, .. }) {
             return Err("a revolve's `axis` is a straight line: `start` and `end`".into());
         }
@@ -96,6 +170,11 @@ impl From<FormLine> for RawFormLine {
         match l.curve {
             FormCurve::Line { start, end, turn } => (r.start, r.end, r.turn) = (Some(start), Some(end), turn),
             FormCurve::Circle { centre, radius } => (r.centre, r.radius) = (Some(centre), Some(radius)),
+            FormCurve::Ellipse { centre, radii, angle, span } => {
+                (r.centre, r.radii, r.angle, r.span) = (Some(centre), Some(radii), angle, span);
+            }
+            FormCurve::Spline { control, knots } => (r.control, r.knots) = (Some(control), knots),
+            FormCurve::Fit { points, tangents: [a, b] } => (r.fit, r.start_tangent, r.end_tangent) = (Some(points), a, b),
         }
         r
     }
@@ -130,6 +209,10 @@ impl FormLine {
         match &self.curve {
             FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
             FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
+            FormCurve::Ellipse { centre, radii, angle, span } => {
+                centre.iter().chain(radii).chain(angle).chain(span.iter().flatten()).collect()
+            }
+            FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter().flatten().collect(),
         }
     }
 
@@ -138,11 +221,24 @@ impl FormLine {
         match &mut self.curve {
             FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
             FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
+            FormCurve::Ellipse { centre, radii, angle, span } => {
+                centre.iter_mut().chain(radii).chain(angle).chain(span.iter_mut().flatten()).collect()
+            }
+            FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter_mut().flatten().collect(),
         }
     }
 
-    /// Its points (its ends, a circle's centre) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
+    /// Its points (its ends, a circle's or an ellipse's centre, a spline's points) mapped by `f`, a move or a turn; a
+    /// mirroring `f` (`flip`) turns an arc the other way. An ellipse's axes and the ways a spline leaves its ends turn with it.
     pub fn map_points(&mut self, f: impl Fn(&[Expr; 2]) -> [Expr; 2], flip: bool) {
+        // The way (x, y) goes.
+        let way = |v: P2| -> P2 {
+            let at = |p: P2| match f(&[Expr::Number(p.0), Expr::Number(p.1)]) {
+                [Expr::Number(x), Expr::Number(y)] => Some(P2(x, y)),
+                _ => None,
+            };
+            at(v).zip(at(P2(0.0, 0.0))).map_or(v, |(a, b)| a - b)
+        };
         match &mut self.curve {
             FormCurve::Line { start, end, turn } => {
                 (*start, *end) = (f(start), f(end));
@@ -151,6 +247,16 @@ impl FormLine {
                 }
             }
             FormCurve::Circle { centre, .. } => *centre = f(centre),
+            FormCurve::Ellipse { centre, radii, angle, .. } => {
+                *centre = f(centre);
+                let x = way(P2(1.0, 0.0));
+                turn_axes(radii, angle, x.1.atan2(x.0).to_degrees(), flip);
+            }
+            FormCurve::Spline { control: points, .. } => points.iter_mut().for_each(|p| *p = f(p)),
+            FormCurve::Fit { points, tangents } => {
+                points.iter_mut().for_each(|p| *p = f(p));
+                tangents.iter_mut().flatten().for_each(|t| *t = way(*t));
+            }
         }
     }
 
@@ -181,14 +287,200 @@ impl FormLine {
                 }
                 crate::curves::Curve::Circle { centre: c, radius: r }
             }
+            FormCurve::Ellipse { centre, radii, angle, span } => {
+                let c = pt(centre, num)?;
+                let radii = [num(&radii[0])?, num(&radii[1])?];
+                if radii.iter().any(|r| !r.is_finite() || *r == 0.0 || r.abs() > MAX_COORD) {
+                    return Err(format!("an ellipse's radii are {} and {}; each is a length", radii[0], radii[1]));
+                }
+                let angle = match angle {
+                    Some(a) => num(a)?,
+                    None => 0.0,
+                };
+                let span = match span {
+                    Some([a, b]) => Some([num(a)?, num(b)?]),
+                    None => None,
+                };
+                if ![angle].iter().chain(span.iter().flatten()).all(|a| a.is_finite() && a.abs() <= 1e6) {
+                    return Err("an ellipse's `angle` and `span` are degrees".into());
+                }
+                if span.is_some_and(|[a, b]| (b - a).rem_euclid(360.0) < 1e-6) {
+                    return Err("an ellipse's `span` is two angles apart; leave it out for a whole ellipse".into());
+                }
+                crate::curves::Curve::Ellipse { centre: c, radii, angle, span }
+            }
+            FormCurve::Spline { control, knots } => {
+                let control = spline_points(control, &mut |p| pt(p, num))?;
+                crate::curves::Curve::Spline { control, knots: knots.clone() }
+            }
+            FormCurve::Fit { points, tangents } => {
+                crate::curves::Curve::Fit { points: spline_points(points, &mut |p| pt(p, num))?, tangents: *tangents }
+            }
         };
+        if matches!(curve, crate::curves::Curve::Spline { .. } | crate::curves::Curve::Fit { .. }) {
+            curve.sound("it").map_err(|e| e.trim_start_matches("it: ").to_string())?;
+        }
         Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(curve) })
     }
 }
 
-/// The ends and turn of a straight line or an arc, or a circle's centre and radius: what [`FormLine::curve`] gives, read
-/// back as sketch lines are drawn. None for what a form's sketch doesn't hold (an ellipse, a spline, a polyline of more
-/// than one piece).
+/// A spline's points read by `pt`, no more than it may have.
+fn spline_points<'a>(points: &'a [[Expr; 2]], pt: &mut dyn FnMut(&'a [Expr; 2]) -> Result<P2, String>) -> Result<Vec<P2>, String> {
+    if points.len() > MAX_SPLINE {
+        return Err(format!("a spline of a form's sketch has at most {MAX_SPLINE} points, not {}", points.len()));
+    }
+    points.iter().map(pt).collect()
+}
+
+/// An ellipse's axes turned `by` degrees, after a mirror across x when `flip`: its first radius' way turns, its second runs
+/// the other way when mirrored, so each point of it keeps its angle ([`crate::curves::Curve::map`]).
+fn turn_axes(radii: &mut [Expr; 2], angle: &mut Option<Expr>, by: f64, flip: bool) {
+    let was = angle.take().unwrap_or(Expr::Number(0.0));
+    let was = if flip { was.negated() } else { was };
+    let now = match was {
+        Expr::Number(x) => Expr::Number(x + by),
+        Expr::Formula(f) if by.abs() <= 1e-9 => Expr::Formula(f),
+        Expr::Formula(f) => super::handles::shifted(&f, by),
+    };
+    *angle = Some(now).filter(|a| !matches!(a, Expr::Number(x) if x.abs() <= 1e-9));
+    if flip {
+        radii[1] = radii[1].negated();
+    }
+}
+
+/// `line`, worth curve `was`, made worth `now`, the same kind of curve: each number of its points, its radii and its angle
+/// written by `put` (the number, what it was, what it is now), the ways a spline leaves its ends set.
+pub(super) fn rewrite<E>(
+    line: &mut FormCurve,
+    was: &crate::curves::Curve,
+    now: &crate::curves::Curve,
+    put: &mut dyn FnMut(&mut Expr, f64, f64) -> Result<(), E>,
+) -> Result<(), E> {
+    use crate::curves::Curve;
+    let mut points = |ps: &mut [[Expr; 2]], a: &[P2], b: &[P2]| -> Result<(), E> {
+        for (p, (a, b)) in ps.iter_mut().zip(a.iter().zip(b)) {
+            put(&mut p[0], a.0, b.0)?;
+            put(&mut p[1], a.1, b.1)?;
+        }
+        Ok(())
+    };
+    match (line, was, now) {
+        (
+            FormCurve::Ellipse { centre, radii, angle, .. },
+            Curve::Ellipse { centre: c0, radii: r0, angle: a0, .. },
+            Curve::Ellipse { centre: c1, radii: r1, angle: a1, .. },
+        ) => {
+            points(std::slice::from_mut(centre), &[*c0], &[*c1])?;
+            put(&mut radii[0], r0[0], r1[0])?;
+            put(&mut radii[1], r0[1], r1[1])?;
+            if a0 != a1 {
+                put(angle.get_or_insert(Expr::Number(0.0)), *a0, *a1)?;
+            }
+            Ok(())
+        }
+        (FormCurve::Spline { control, .. }, Curve::Spline { control: a, .. }, Curve::Spline { control: b, .. }) => points(control, a, b),
+        (FormCurve::Fit { points: ps, tangents }, Curve::Fit { points: a, .. }, Curve::Fit { points: b, tangents: t }) => {
+            *tangents = *t;
+            points(ps, a, b)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Curve `c` (part of an ellipse, or a spline) with its ends put at `to`, following them. Part of an ellipse stays one on the
+/// same axes: its centre and radii go where its ends put them, a radius they say nothing of kept (half an ellipse over an
+/// opening widens, its rise the same). A spline stretches along each axis of the plane as its ends move apart there, what ran
+/// level or plumb still running so; where its ends are too near in line on an axis they part along for that, it stretches along
+/// the line between them and keeps how far it strays from it. None where it can't: ends of half an ellipse no longer level with
+/// each other, a curve turned back on itself or of no width.
+pub fn stretched(c: &crate::curves::Curve, to: [P2; 2]) -> Option<crate::curves::Curve> {
+    use crate::curves::Curve;
+    /// How far, mm, ends must move to be moved.
+    const STILL: f64 = 1e-9;
+    /// How much of a spline's extent along an axis its ends must span to stretch it along that axis.
+    const SPAN: f64 = 0.25;
+    let from = [c.start(), c.end()];
+    let by = [to[0] - from[0], to[1] - from[1]];
+    let now = match c {
+        Curve::Ellipse { centre, radii, angle, span: Some([a, b]) } => {
+            let t = angle.to_radians();
+            let (u, w) = (P2(t.cos(), t.sin()), P2(-t.sin(), t.cos()));
+            let (a, b) = (a.to_radians(), b.to_radians());
+            // Along one axis: the centre's move and the radius' change that put both ends there.
+            let axis = |r: f64, (ka, kb): (f64, f64), (da, db): (f64, f64)| -> Option<(f64, f64)> {
+                let grow = if (ka - kb).abs() > 1e-6 {
+                    (da - db) / (ka - kb)
+                } else if (da - db).abs() <= 1e-6 {
+                    0.0
+                } else {
+                    return None;
+                };
+                ((r + grow) * r > 0.0).then_some((da - grow * ka, r + grow))
+            };
+            let (x, rx) = axis(radii[0], (a.cos(), b.cos()), (by[0].dot(u), by[1].dot(u)))?;
+            let (y, ry) = axis(radii[1], (a.sin(), b.sin()), (by[0].dot(w), by[1].dot(w)))?;
+            Curve::Ellipse { centre: *centre + u * x + w * y, radii: [rx, ry], angle: *angle, span: Some([a.to_degrees(), b.to_degrees()]) }
+        }
+        Curve::Spline { control: points, .. } | Curve::Fit { points, .. } => {
+            let map: Box<dyn Fn(P2) -> P2> = {
+                let extent = |k: fn(&P2) -> f64| {
+                    let (lo, hi) = points.iter().map(k).fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
+                    hi - lo
+                };
+                let along = |a: f64, b: f64, d: f64, extent: f64| -> Option<f64> {
+                    if d.abs() <= STILL {
+                        Some(1.0)
+                    } else {
+                        ((b - a).abs() > TOL && (b - a).abs() >= SPAN * extent).then(|| (b - a + d) / (b - a))
+                    }
+                };
+                let apart = by[1] - by[0];
+                match (
+                    along(from[0].0, from[1].0, apart.0, extent(|p| p.0)),
+                    along(from[0].1, from[1].1, apart.1, extent(|p| p.1)),
+                ) {
+                    (Some(sx), Some(sy)) => {
+                        if sx <= 0.0 || sy <= 0.0 {
+                            return None;
+                        }
+                        let (a, b) = (from[0], to[0]);
+                        Box::new(move |p| P2(b.0 + (p.0 - a.0) * sx, b.1 + (p.1 - a.1) * sy))
+                    }
+                    _ => {
+                        let (old, new) = (from[1] - from[0], to[1] - to[0]);
+                        if old.length() <= TOL || new.length() <= TOL {
+                            return None;
+                        }
+                        let k = new.length() / old.length();
+                        let (o, n, a, b) = (old.unit(), new.unit(), from[0], to[0]);
+                        Box::new(move |p| {
+                            let d = p - a;
+                            b + n * (d.dot(o) * k) + n.perp() * d.dot(o.perp())
+                        })
+                    }
+                }
+            };
+            let last = points.len().saturating_sub(1);
+            let put = |points: &[P2]| -> Vec<P2> {
+                // The ends themselves exactly where they were put.
+                points.iter().enumerate().map(|(i, p)| if i == 0 { to[0] } else if i == last { to[1] } else { map(*p) }).collect()
+            };
+            let zero = map(P2(0.0, 0.0));
+            match c {
+                Curve::Spline { control, knots } => Curve::Spline { control: put(control), knots: knots.clone() },
+                Curve::Fit { points, tangents } => {
+                    Curve::Fit { points: put(points), tangents: tangents.map(|t| t.map(|t| map(t) - zero)) }
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    now.vertices().iter().chain(&[now.start(), now.end()]).all(|p| p.is_finite()).then_some(now)
+}
+
+/// A line of a sketch as [`FormLine`]s hold it: what [`FormLine::curve`] gives, read back as sketch lines are drawn. None for
+/// what a form's sketch doesn't hold (a polyline of more than one piece).
 pub fn line_of(l: &SketchLine) -> Option<FormLine> {
     use crate::curves::Curve;
     let n = |x: f64| Expr::Number(x);
@@ -199,13 +491,20 @@ pub fn line_of(l: &SketchLine) -> Option<FormLine> {
             FormCurve::Line { start: pt(points[0]), end: pt(points[1]), turn: turn.map(n) }
         }
         Curve::Circle { centre, radius } => FormCurve::Circle { centre: pt(*centre), radius: n(*radius) },
-        _ => return None,
+        Curve::Ellipse { centre, radii, angle, span } => FormCurve::Ellipse {
+            centre: pt(*centre),
+            radii: radii.map(n),
+            angle: Some(*angle).filter(|a| *a != 0.0).map(n),
+            span: span.map(|s| s.map(n)),
+        },
+        Curve::Spline { control, knots } => FormCurve::Spline { control: control.iter().map(|p| pt(*p)).collect(), knots: knots.clone() },
+        Curve::Fit { points, tangents } => FormCurve::Fit { points: points.iter().map(|p| pt(*p)).collect(), tangents: *tangents },
+        Curve::Poly { .. } => return None,
     };
     Some(FormLine { id: l.id, guid: l.guid, curve, axis: false })
 }
 
-/// Sketch lines as a form's sketch holds them: each polyline cut into its pieces (the first keeping the line's id and GUID),
-/// an ellipse or a spline left out (a form's sketch has none).
+/// Sketch lines as a form's sketch holds them: each polyline cut into its pieces (the first keeping the line's id and GUID).
 pub fn lines_of(lines: &[SketchLine]) -> Vec<FormLine> {
     let mut out = Vec::new();
     for l in lines {
@@ -250,7 +549,7 @@ pub fn kept(old: &[FormLine], shown: &[FormLine], new: Vec<FormLine>, num: &mut 
     let mut same = |a: &FormLine, b: &FormLine| -> bool {
         let (Ok(x), Ok(y)) = (a.curve(num), b.curve(num)) else { return false };
         let (px, py) = (x.curve.handles(), y.curve.handles());
-        matches!(&x.curve, crate::curves::Curve::Circle { .. }) == matches!(&y.curve, crate::curves::Curve::Circle { .. })
+        std::mem::discriminant(&x.curve) == std::mem::discriminant(&y.curve)
             && px.len() == py.len()
             && px.iter().zip(&py).all(|(p, q)| p.dist(*q) <= TOL)
             && (x.curve.length() - y.curve.length()).abs() <= TOL
@@ -530,7 +829,7 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), or as many as the build's
+/// A line, an arc, an ellipse or a spline as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), or as many as the build's
 /// [`super::Fineness`] needs, a circle's all round: what a
 /// form is built of, and what its loops are found from. It keeps its id and GUID.
 pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
@@ -552,6 +851,15 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
                 .collect();
             Curve::Poly { points: ring, arcs: Vec::new(), closed: true }
+        }
+        round @ (Curve::Ellipse { .. } | Curve::Spline { .. } | Curve::Fit { .. }) => {
+            let mut points = super::fineness::chorded(round);
+            // One that ends where it starts is a ring.
+            let closed = points.len() > 3 && points[0].dist(points[points.len() - 1]) <= TOL;
+            if closed {
+                points.pop();
+            }
+            Curve::Poly { points, arcs: Vec::new(), closed }
         }
         other => other.clone(),
     };

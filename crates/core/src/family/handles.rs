@@ -58,6 +58,9 @@ pub enum Held {
 enum Seg {
     Line { a: P2, b: P2, turn: f64 },
     Circle { c: P2, r: f64 },
+    /// Part of an ellipse or a spline from `a` to `b`, or a whole ellipse (`whole`): it follows its ends
+    /// ([`super::sketch::stretched`]) and has no handle of its own.
+    Bent { a: P2, b: P2, whole: bool },
 }
 
 fn read(l: &FormLine, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Option<Seg> {
@@ -75,10 +78,15 @@ fn read(l: &FormLine, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Opti
             let c = pt(centre)?;
             Seg::Circle { c, r: num(radius).ok()? }
         }
+        FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. } => {
+            let c = l.curve(&mut |e| num(e)).ok()?.curve;
+            Seg::Bent { a: c.start(), b: c.end(), whole: c.is_closed() }
+        }
     };
     let ok = match seg {
         Seg::Line { a, b, turn } => a.is_finite() && b.is_finite() && turn.is_finite(),
         Seg::Circle { c, r } => c.is_finite() && r.is_finite() && r > 0.0,
+        Seg::Bent { a, b, .. } => a.is_finite() && b.is_finite(),
     };
     ok.then_some(seg)
 }
@@ -136,7 +144,7 @@ pub fn edge_handles(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64
     let Some((chords, rings)) = rings(lines, num) else { return Vec::new() };
     let mut out = Vec::new();
     for (i, seg) in segs.iter().enumerate() {
-        let Some(seg) = seg else { continue };
+        let Some(seg) = seg.as_ref().filter(|s| !matches!(s, Seg::Bent { .. })) else { continue };
         let Some((_, pts)) = chords.iter().find(|(k, _)| *k == i) else { continue };
         // The chord nearest the handle (as the profile is built), and the way across it to test which side the solid is.
         let m = (pts.len().saturating_sub(1)) / 2;
@@ -154,6 +162,7 @@ pub fn edge_handles(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64
                 None => ((a + b) * 0.5, (b - a).unit().perp(), false),
             },
             Seg::Circle { c, r } => (P2(c.0 + r, c.1), P2(1.0, 0.0), true),
+            Seg::Bent { .. } => continue,
         };
         let chord_mid = (p + q) * 0.5;
         let way = match *seg {
@@ -162,6 +171,7 @@ pub fn edge_handles(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64
                 None => across,
             },
             Seg::Circle { c, .. } => (chord_mid - c).unit(),
+            Seg::Bent { .. } => continue,
         };
         let eps = (p.dist(q) * 1e-4).clamp(1e-6, 1e-2);
         let sign = if inside(&rings, chord_mid + way * eps) { -1.0 } else { 1.0 };
@@ -195,7 +205,7 @@ fn neighbour(segs: &[Option<Seg>], k: usize, p: P2) -> Option<(usize, bool)> {
         if j == k {
             continue;
         }
-        if let Some(Seg::Line { a, b, .. }) = s {
+        if let Some(Seg::Line { a, b, .. } | Seg::Bent { a, b, whole: false }) = s {
             for (end, q) in [(false, *a), (true, *b)] {
                 if q.dist(p) <= TOL {
                     near.push((q.dist(p), j, end));
@@ -317,6 +327,7 @@ fn moves(segs: &[Option<Seg>], k: usize, out: P2, d: f64) -> Result<Moves, Refus
             return Ok((Vec::new(), Some((r, r + sign * d)), Vec::new()));
         }
         Seg::Line { a, b, turn } => (a, b, turn),
+        Seg::Bent { .. } => return Err(Refused::Invalid),
     };
     let at_a = neighbour(segs, k, a).ok_or(Refused::Invalid)?;
     let at_b = neighbour(segs, k, b).ok_or(Refused::Invalid)?;
@@ -360,7 +371,7 @@ fn moves(segs: &[Option<Seg>], k: usize, out: P2, d: f64) -> Result<Moves, Refus
     out_moves.push((k, false, a, na));
     out_moves.push((k, true, b, nb));
     let ends = |(j, end): (usize, bool)| match segs.get(j).copied().flatten() {
-        Some(Seg::Line { a, b, .. }) => Some(if end { b } else { a }),
+        Some(Seg::Line { a, b, .. } | Seg::Bent { a, b, .. }) => Some(if end { b } else { a }),
         _ => None,
     };
     let (pa, pb) = (ends(at_a).ok_or(Refused::Invalid)?, ends(at_b).ok_or(Refused::Invalid)?);
@@ -403,8 +414,19 @@ pub fn offset_lines(
     let segs = read_all(lines, num).ok_or(Refused::Invalid)?;
     let (moved, radius, turns) = moves(&segs, k, out, d)?;
     let mut new = lines.to_vec();
+    let mut bent: BTreeMap<usize, [P2; 2]> = BTreeMap::new();
     for (j, end, from, to) in moved {
-        put_point(&mut new[j], end, from, to)?;
+        if let Some(Seg::Bent { a, b, .. }) = segs[j] {
+            bent.entry(j).or_insert([a, b])[usize::from(end)] = to;
+        } else {
+            put_point(&mut new[j], end, from, to)?;
+        }
+    }
+    // An ellipse or a spline at an end of it follows.
+    for (j, to) in bent {
+        let was = lines[j].curve(&mut |e| num(e)).map_err(|_| Refused::Invalid)?.curve;
+        let now = super::sketch::stretched(&was, to).ok_or(Refused::Invalid)?;
+        super::sketch::rewrite(&mut new[j].curve, &was, &now, &mut put)?;
     }
     for (j, was, now) in turns {
         match &mut new[j].curve {
@@ -506,9 +528,35 @@ pub fn same_place(a: &[FormLine], b: &[FormLine], tol: f64, num: &mut dyn FnMut(
                 a.dist(a2) <= tol && b.dist(b2) <= tol && (turn - t2).abs() <= 1e-3
             }
             (Some(Seg::Circle { c, r }), Some(Seg::Circle { c: c2, r: r2 })) => c.dist(c2) <= tol && (r - r2).abs() <= tol,
+            (Some(Seg::Bent { .. }), Some(Seg::Bent { .. })) => match (x.curve(&mut |e| num(e)), y.curve(&mut |e| num(e))) {
+                (Ok(x), Ok(y)) => same_curve(&x.curve, &y.curve, tol),
+                _ => false,
+            },
             (None, None) => x.axis && y.axis,
             _ => false,
         })
+}
+
+/// Whether ellipses or splines `a` and `b` are the same within `tol` mm.
+fn same_curve(a: &crate::curves::Curve, b: &crate::curves::Curve, tol: f64) -> bool {
+    let (p, q) = (a.vertices(), b.vertices());
+    let quarters = |c| constraints::spots(c).into_iter().map(|(_, p)| p).collect::<Vec<_>>();
+    let near = |p: &[P2], q: &[P2]| p.len() == q.len() && p.iter().zip(q).all(|(a, b)| a.dist(*b) <= tol);
+    std::mem::discriminant(a) == std::mem::discriminant(b) && near(&p, &q) && near(&quarters(a), &quarters(b))
+}
+
+impl FormLine {
+    /// Whether it is an ellipse or a spline.
+    pub fn bent(&self) -> bool {
+        matches!(self.curve, FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. })
+    }
+
+    /// It made the ellipse or spline `now`, of its own kind: a number that moves written, a formula kept with the move added
+    /// ([`shifted`]).
+    pub fn follow(&mut self, now: &crate::curves::Curve, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Result<(), String> {
+        let was = self.curve(&mut |e| num(e))?.curve;
+        super::sketch::rewrite(&mut self.curve, &was, now, &mut put).map_err(|_| "the curve can't go there".to_string())
+    }
 }
 
 impl FamilyDimension {
@@ -590,7 +638,7 @@ mod tests {
                 };
                 (P2(v(&start[0]), v(&start[1])), P2(v(&end[0]), v(&end[1])))
             }
-            FormCurve::Circle { .. } => panic!("a line"),
+            _ => panic!("a line"),
         }
     }
 

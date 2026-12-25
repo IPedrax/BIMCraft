@@ -347,6 +347,16 @@ impl Family {
                         }
                     }
                     (FormCurve::Circle { centre, .. }, FormCurve::Circle { centre: c0, .. }) => ok &= pt(centre, c0)?,
+                    (drawn_now, FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. }) => {
+                        let from = before
+                            .curve(&mut |e| worth(e, values))
+                            .map_err(|e| TransformRefused::Unsat(e.into()))?
+                            .curve;
+                        // Each point it holds on the host first, then moved as one.
+                        from.vertices().into_iter().chain([from.start(), from.end()]).try_for_each(|p| onto(p).map(|_| ()))?;
+                        let turned = from.map(|p| now.local(t.point(was.point(p, 0.0))).0);
+                        ok &= sketch::rewrite(drawn_now, &from, &turned, &mut |e, a, b| if put(e, a, b) { Ok(()) } else { Err(()) }).is_ok();
+                    }
                     _ => {}
                 }
             }
