@@ -350,3 +350,44 @@ fn a_level_plane_has_no_sides() {
         .unwrap_err();
     assert!(e.to_string().contains("symbol 1") && e.to_string().contains("no sides"), "{e}");
 }
+
+/// A line style's dashes, as long on paper at any zoom, in its colour, running on round a panel's corners.
+#[test]
+fn a_symbol_draws_in_its_line_styles_dashes_and_colour() {
+    let mut s = Session::new();
+    run(&mut s, "line_pattern", json!({"name": "Swing", "segments": [{"dash": 6}, {"space": 4}]}));
+    run(&mut s, "line_style", json!({"name": "Swing", "pen": 1, "color": [200, 0, 0], "pattern": "Swing"}));
+    panel(&mut s, json!([{"line": [[-450, 500], [450, 500]], "host": on(CENTER_FRONT_BACK), "style": "Swing"}]));
+    run(&mut s, "component", json!({"family": "Panel", "at": [0, 0]}));
+    let (id, _) = look_from(&mut s, "south");
+    // At 1 : 50 its dashes are 300 of the model and its gaps 200: on for 6 parts of 10. At 1 : 1 they are
+    // too small to see in this picture, so it is one long run.
+    for (scale, px, parts) in [(50, 600, 2), (50, 1200, 2), (1, 600, 1)] {
+        run(&mut s, "scale", json!({"view": id, "scale": scale}));
+        let v = render::section_fit(&s.model, id, px, px);
+        let img = render::section_picture(&s.model, id, v, &[]).unwrap();
+        let at = |x: f64| render::section_px(&s.model, id, v, [x, 0.0, 500.0]).unwrap();
+        let ((x0, y), (x1, _)) = (at(-450.0), at(450.0));
+        let red = |x: i64| (-1..=1).any(|dy| img.color(x as f64 + 0.5, f64::from(y) + f64::from(dy)) == Rgb(200, 0, 0));
+        let row: Vec<bool> = (x0 as i64 + 1..x1 as i64).map(red).collect();
+        let runs = row.iter().zip([false].iter().chain(&row)).filter(|(now, before)| **now && !**before).count();
+        let on = row.iter().filter(|r| **r).count() as f64 / row.len() as f64;
+        assert_eq!(runs, parts, "1 : {scale}, {px} px: {row:?}");
+        assert!(if parts == 1 { on > 0.99 } else { (on - 0.667).abs() < 0.05 }, "1 : {scale}, {px} px: {on}");
+    }
+}
+
+#[test]
+fn dashes_run_on_from_one_line_to_the_next_that_starts_where_it_ends() {
+    let mut d = crate::family::elevation::Dashes::default();
+    let back = [0.0, -1.0, 0.0];
+    let pattern = Some(&[60.0, 40.0][..]);
+    let close = |a: Vec<[f64; 2]>, b: &[[f64; 2]]| {
+        assert!(a.len() == b.len() && a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-9), "{a:?} {b:?}");
+    };
+    close(d.along([[0.0; 3], [130.0, 0.0, 0.0]], back, pattern), &[[0.0, 60.0 / 130.0], [100.0 / 130.0, 1.0]]);
+    // 30 of a dash left, round the corner; then a line somewhere else begins again.
+    close(d.along([[130.0, 0.0, 0.0], [130.0, 0.0, 100.0]], back, pattern), &[[0.0, 0.3], [0.7, 1.0]]);
+    close(d.along([[500.0, 0.0, 0.0], [500.0, 0.0, 100.0]], back, pattern), &[[0.0, 0.6]]);
+    close(d.along([[0.0; 3], [1e9, 0.0, 0.0]], back, pattern), &[[0.0, 1.0]]);
+}
