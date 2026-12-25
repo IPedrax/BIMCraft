@@ -104,6 +104,9 @@ impl KeyTable {
             if !names.insert(c.name.as_str()) {
                 return Err(format!("it has two columns `{}`", c.name));
             }
+            if c.kind == ParameterKind::Image {
+                return Err(format!("column `{}`: a key table holds no pictures; give the elements a parameter of kind `image`", c.name));
+            }
             if c.kind == ParameterKind::Key {
                 return Err(format!("column `{}`: a column holds a value, not a pick from another table", c.name));
             }
@@ -1114,6 +1117,7 @@ fn cell(m: &Model, kind: ParameterKind, per: Option<f64>, text: &str, decimal: b
     let scaled = |per: f64| number(t, decimal).map(|x| json!(settled(x * per)));
     match kind {
         ParameterKind::Text | ParameterKind::Key => Some(json!(t)),
+        ParameterKind::Image => None,
         ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => scaled(1.0),
         ParameterKind::Length => match per {
             Some(per) if number(t, decimal).is_some() => scaled(per),

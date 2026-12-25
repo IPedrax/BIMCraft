@@ -208,7 +208,7 @@ pub(super) fn sound(m: &Model, sc: &Schedule) -> Result<(), String> {
         }
         match c.rule {
             Rule::Range => {
-                if matches!(kind, Kind::Text | Kind::YesNo) {
+                if kind.worded() || kind == Kind::YesNo {
                     return Err(format!("{who}: it holds {}, and only numbers have a range", super::holding(kind)));
                 }
                 if c.min.is_none() && c.max.is_none() {

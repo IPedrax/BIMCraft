@@ -47,7 +47,7 @@ type Measure = (f64, i32);
 /// The dimension and the size in mm of one of what a field holding `kind` is kept in; none for text.
 pub(super) fn held(kind: Kind) -> Option<(i32, f64)> {
     match kind {
-        Kind::Text => None,
+        Kind::Text | Kind::Image => None,
         Kind::Number | Kind::YesNo => Some((0, 1.0)),
         Kind::Length => Some((1, 1.0)),
         Kind::Area => Some((2, 1e6)),

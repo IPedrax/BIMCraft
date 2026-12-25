@@ -260,7 +260,8 @@ pub(crate) fn switch_scope(m: &mut Model, name: &str, p: &mut ProjectParameter, 
 /// A parameter's kind, as a family's parameter holds it: an integer, an area and a volume go in a family as numbers.
 pub fn family_kind(k: ParameterKind) -> family::Kind {
     match k {
-        ParameterKind::Text | ParameterKind::Key => family::Kind::Text,
+        // A family has no pictures of its own: it would hold the name.
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => family::Kind::Text,
         ParameterKind::Length => family::Kind::Length,
         ParameterKind::Angle => family::Kind::Angle,
         ParameterKind::YesNo => family::Kind::YesNo,
@@ -294,6 +295,7 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
         ParameterKind::Angle => "angle",
         ParameterKind::YesNo => "yes/no",
         ParameterKind::Key => "key",
+        ParameterKind::Image => "image",
     }
 }
 
@@ -1473,6 +1475,12 @@ pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
             if let Some(why) = crate::type_mark::in_the_way(&synced, &cat, n) {
                 return Err(bad(c, why));
             }
+            let value = match synced.parameters.get(n) {
+                Some(q) if q.kind == ParameterKind::Image => {
+                    &crate::photos::taken(&mut synced, value).map_err(|e| bad(c, format!("`{n}`: {e}")))?
+                }
+                _ => value,
+            };
             let q = synced.parameters.get(n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))?;
             if q.scope != Scope::Type {
                 return Err(bad(c, format!("`{n}` is an instance parameter: its value is each element's, set with `modify`")));

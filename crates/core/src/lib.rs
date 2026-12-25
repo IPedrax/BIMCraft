@@ -328,6 +328,7 @@ pub mod pdf;
 pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
+pub mod photos;
 pub mod places;
 #[cfg(test)]
 mod plant_family_tests;

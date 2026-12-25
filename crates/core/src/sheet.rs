@@ -284,6 +284,7 @@ fn title_parameter_value(m: &Model, kind: crate::model::ParameterKind, v: &serde
     use crate::model::ParameterKind;
     match kind {
         ParameterKind::Text | ParameterKind::Key => v.as_str().unwrap_or("").to_string(),
+        ParameterKind::Image => crate::photos::name(m, v).unwrap_or("").to_string(),
         ParameterKind::YesNo => {
             let on = v.as_bool().unwrap_or(false);
             m.language.word(if on { "Yes" } else { "No" }).to_string()
@@ -1035,6 +1036,8 @@ struct Table {
     title: String,
     headings: Vec<String>,
     rows: Vec<Vec<String>>,
+    /// The pictures its cells show, each by its row and its column; the cell's text is empty.
+    photos: BTreeMap<(usize, usize), crate::texture::Picture>,
     widths: Vec<f32>,
     alignments: Vec<schedule::Alignment>,
     cell_orientations: Vec<schedule::HeadingOrientation>,
@@ -1175,6 +1178,15 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         schedule::in_case(&text, c.cell_case)
     };
     let mut rows: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().zip(&t.columns).map(|(v, c)| said(c, v)).collect()).collect();
+    let mut photos: BTreeMap<(usize, usize), crate::texture::Picture> = BTreeMap::new();
+    for (i, c) in t.columns.iter().enumerate().filter(|(_, c)| c.kind == schedule::Kind::Image) {
+        for (j, (row, ids)) in rows.iter_mut().zip(&t.ids).enumerate() {
+            if let (Some(text), Some((_, picture))) = (row.get_mut(i), crate::photos::of_row(m, ids, &c.field)) {
+                text.clear();
+                photos.insert((j, i), picture.clone());
+            }
+        }
+    }
     if let Some(totals) = &t.totals {
         let mut row: Vec<String> = totals
             .iter()
@@ -1243,6 +1255,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                 widest = widest.max(total_face.measure(text));
             }
             let narrowest = if vertical { 2.0 * pad_x + cell_face.text_height() } else { 0.0 };
+            let narrowest = if photos.keys().any(|(_, k)| *k == i) { PHOTO.0.max(narrowest) } else { narrowest };
             widest.max(narrowest) + 2.0 * pad_x
         })
         .collect();
@@ -1317,7 +1330,8 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         let base = if is_total {
             app.total_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(total_auto)
         } else {
-            app.row_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(row)
+            let shows_one = photos.range((j, 0)..=(j, usize::MAX)).next().is_some();
+            app.row_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(if shows_one { row.max(PHOTO.1 + 2.0 * pad_y) } else { row })
         };
         row_heights.push(base.max(content).max(1.0));
     }
@@ -1325,6 +1339,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         title,
         headings,
         rows,
+        photos,
         widths,
         alignments,
         cell_orientations,
@@ -1368,6 +1383,45 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         border_line_style: sc.border_line_style.clone(),
         border_weight_mm: sc.border_weight_mm,
     }
+}
+
+/// The room a photo has in a column and a row of no size of their own, px: 30 by 25 mm.
+const PHOTO: (f32, f32) = (30.0 * DENSITY as f32, 25.0 * DENSITY as f32);
+
+/// Picture `p` in the cell of `[left, top, width, height]`, whole and in proportion, as large as fits inside `pad`, standing in
+/// what is left over as its column's alignments say.
+fn photo(
+    d: &mut Drawing,
+    p: &crate::texture::Picture,
+    [left, top, width, height]: [f32; 4],
+    (pad, across, down): (f32, schedule::Alignment, schedule::VerticalAlignment),
+) {
+    let (w, h) = p.size();
+    let (w, h) = (w as f32, h as f32);
+    let fit = ((width - 2.0 * pad) / w).min((height - 2.0 * pad) / h);
+    let (w, h) = ((w * fit).round(), (h * fit).round());
+    if !(w >= 1.0 && h >= 1.0 && w <= 8192.0 && h <= 8192.0) {
+        return;
+    }
+    let x = match across {
+        schedule::Alignment::Left => left + pad,
+        schedule::Alignment::Center => left + (width - w) / 2.0,
+        schedule::Alignment::Right => left + width - pad - w,
+    };
+    let y = match down {
+        schedule::VerticalAlignment::Top => top + pad,
+        schedule::VerticalAlignment::Middle => top + (height - h) / 2.0,
+        schedule::VerticalAlignment::Bottom => top + height - pad - h,
+    };
+    d.push(Prim::Image {
+        at: (x.round(), y.round()),
+        width: w as u32,
+        height: h as u32,
+        rgba: p.rgba(w as u32, h as u32),
+        ink: false,
+        angle: 0.0,
+        full: Some(p.clone()),
+    });
 }
 
 fn table_size(t: &Table) -> (u32, u32) {
@@ -1686,7 +1740,10 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
             let look = t.looks.get(j).and_then(|l| l.get(i)).copied().unwrap_or_default();
             let base = if is_total { t.total_faces.get(i) } else { t.cell_faces.get(i) };
             let face = base.unwrap_or(&t.title_face).with_look(look);
-            draw_lines(d, &face, text, left, width, row_top, row_h, alignment, orientation, t.pad_x, vertical, t.pad_y);
+            match t.photos.get(&(j, i)) {
+                Some(p) => photo(d, p, [left, row_top, width, row_h], (t.pad_x.min(t.pad_y), alignment, vertical)),
+                None => draw_lines(d, &face, text, left, width, row_top, row_h, alignment, orientation, t.pad_x, vertical, t.pad_y),
+            }
             left += width;
         }
     }
@@ -1852,7 +1909,15 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
+                d.push(Prim::Image {
+                    at: (ox, oy),
+                    width: img.width,
+                    height: img.height,
+                    rgba: img.rgba,
+                    ink: false,
+                    angle: 0.0,
+                    full: None,
+                });
             }
             drawing
         }
@@ -1867,7 +1932,15 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
+                d.push(Prim::Image {
+                    at: (ox, oy),
+                    width: img.width,
+                    height: img.height,
+                    rgba: img.rgba,
+                    ink: false,
+                    angle: 0.0,
+                    full: None,
+                });
             }
             drawing
         }
@@ -1897,7 +1970,7 @@ fn view_into(
             if look.section_box().is_some() {
                 img.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look), &[], &look);
             }
-            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
+            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0, full: None });
             // Its dimensions, over the picture: lines of the sheet's, at paper size.
             let mut inner = Drawing::new(view);
             for mk in crate::dims3d::marks(m, id, &cam, &look, DENSITY) {

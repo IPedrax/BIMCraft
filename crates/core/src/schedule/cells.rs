@@ -235,6 +235,9 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
     if let Some(table) = param.filter(|p| p.kind == crate::model::ParameterKind::Key).and_then(|p| m.key_tables.get(p.table.as_ref()?)) {
         return table.in_order().into_iter().map(|(key, _)| key.clone()).collect();
     }
+    if let Some(p) = param.filter(|p| p.kind == crate::model::ParameterKind::Image) {
+        return crate::photos::names(m, held(m, e, name), p);
+    }
     let owned = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
     match (&at, name) {
         (Kept::Own("type"), _) => match e.family() {
@@ -296,10 +299,11 @@ pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
     let text = match v {
         Value::Null => return Ok(Value::Null),
+        _ if kind == Kind::Image && crate::photos::id_of(v).is_some() => return Ok(v.clone()),
         Value::String(s) if s.trim().is_empty() => return Ok(Value::Null),
         Value::String(s) => s.trim(),
         Value::Bool(_) if kind == Kind::YesNo => return Ok(v.clone()),
-        Value::Number(n) if !matches!(kind, Kind::Text | Kind::YesNo) => {
+        Value::Number(n) if !matches!(kind, Kind::Text | Kind::YesNo | Kind::Image) => {
             return n.as_f64().filter(|x| x.is_finite()).map(|x| json!(x)).ok_or_else(|| format!("{v} is no number"));
         }
         Value::Number(n) if kind == Kind::Text => return Ok(json!(n.to_string())),
@@ -315,6 +319,8 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
     let bare = |s: &str| s.trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string();
     match kind {
         Kind::Text => Ok(json!(text)),
+        // `write_cells` makes a picture of what is given for one before it gets here.
+        Kind::Image => Err(format!("`{text}` is no picture")),
         Kind::Length => {
             let text = if m.units.decimals().is_some() && !text.contains('.') { text.replace(',', ".") } else { text.to_string() };
             m.units.parse(&text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no length"))
@@ -459,6 +465,13 @@ fn put(s: &mut Session, cell: &Cell, checked: bool) -> Result<(), String> {
     let result = write(s, cell.id, &cell.field, &cell.at, &cell.value).and_then(|()| {
         // Only what may be worked out some other way is read again: an own text is what was written.
         if !matches!((&cell.at, &cell.value), (Kept::Own(_) | Kept::Name | Kept::Params, Value::String(_) | Value::Null)) {
+            if cell.kind == Kind::Image {
+                let now = crate::photos::of_row(&s.model, &[cell.id], &cell.field).map(|(id, _)| id);
+                if now != crate::photos::id_of(&cell.value) {
+                    return Err("something else sets it, and it would not stay as given".into());
+                }
+                return if checked { s.model.check() } else { Ok(()) };
+            }
             let now = field_value_with(&s.model, cell.id, &cell.field, &Rooms::new(&s.model)).map(|(_, v)| v);
             if !says(cell.kind, &cell.value, now.as_ref()) {
                 return Err("something else sets it, and it would not stay as typed".into());
@@ -511,9 +524,28 @@ pub(super) struct Written {
 
 /// Writes `set`, a list of `{ids, field, value}`, in the cells of schedule `sc`, for command `c`.
 pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]) -> Result<Written, String> {
+    let mut refused: Vec<Value> = Vec::new();
+    // The pictures given, taken into the project first; what is none is refused at its cell.
+    let is_picture = |m: &Model, entry: &Value| {
+        let field = entry.get("field").and_then(Value::as_str);
+        field.and_then(|f| m.parameters.get(f)).is_some_and(|p| p.kind == crate::model::ParameterKind::Image)
+    };
+    let mut pictures: BTreeMap<usize, Result<Value, String>> = BTreeMap::new();
+    let mut last: Option<(&Value, Result<Value, String>)> = None;
+    for (i, entry) in set.iter().enumerate().take(MAX_CELLS) {
+        if let Some(v) = entry.get("value").filter(|_| is_picture(&s.model, entry)) {
+            // One photo pasted down a column is read once.
+            let taken = match last.take().filter(|(was, _)| *was == v) {
+                Some((_, taken)) => taken,
+                None => crate::photos::taken(s.model_mut(), v),
+            };
+            pictures.insert(i, taken.clone());
+            last = Some((v, taken));
+        }
+    }
+    let were = if pictures.is_empty() { BTreeSet::new() } else { s.model.images.keys().cloned().collect() };
     let started = Arc::clone(&s.model);
     let m = &*started;
-    let mut refused: Vec<Value> = Vec::new();
     let mut cells: Vec<Cell> = Vec::new();
     // What is to be written where a type keeps it, so two cells of one type don't undo each other.
     let mut types: BTreeMap<(Kept, String), Value> = BTreeMap::new();
@@ -535,6 +567,10 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                 editable(m, sc, id, field).map_err(String::from)?;
                 let at = kept(m, e, field)?;
                 let kind = known.ok_or_else(|| String::from(NONE_HERE))?;
+                let value = match pictures.get(&of) {
+                    Some(given) if kind == Kind::Image => given.as_ref().map_err(String::clone)?,
+                    _ => value,
+                };
                 let mut value = typed(m, kind, value)?;
                 // A phase is one of the project's, a level one of its levels: said here, for the reason to be plain.
                 if at == Kept::Own("type") && value.is_null() {
@@ -613,6 +649,9 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
             json!({"id": cell.id, "field": cell.field, "value": now})
         })
         .collect();
+    if !were.is_empty() {
+        crate::photos::tidy(s.model_mut(), &were);
+    }
     let types = reached.into_iter().map(|(t, n)| json!({"type": t, "elements": n})).collect();
     Ok(Written { changed, types, refused })
 }

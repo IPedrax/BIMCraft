@@ -82,6 +82,12 @@ impl BimApp {
                 .prims
                 .iter()
                 .filter_map(|p| match p {
+                    // A schedule's photo from its whole picture, so it is sharp zoomed in too.
+                    Prim::Image { full: Some(photo), .. } => {
+                        let (w, h, rgb) = photo.pixels();
+                        let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
+                        Some(ui.ctx().load_texture("sheet photo", ColorImage::from_rgb([w, h], rgb), options))
+                    }
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))

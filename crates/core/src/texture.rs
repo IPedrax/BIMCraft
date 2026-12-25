@@ -15,7 +15,7 @@ use crate::model::{MAX_COORD, MAX_TEXT, mix};
 use crate::render::Rgb;
 
 /// Pictures one project may hold: the five of the starter library's Grass, Gravel, Wood, Paving and Water among them.
-pub const MAX_IMAGES: usize = 32;
+pub const MAX_IMAGES: usize = 256;
 /// The longest side a material's picture is kept at, px: a larger one is halved down to it.
 pub const MAX_SIDE: usize = 1024;
 /// The longest side a picture placed in a view is kept at, px: a drawing needs more than a texture does.
@@ -296,10 +296,7 @@ impl Picture {
         let file = if whole {
             bytes.to_vec()
         } else if lossy {
-            let (w, h) = (u16::try_from(base.w).map_err(|_| "it's too wide")?, u16::try_from(base.h).map_err(|_| "it's too tall")?);
-            let mut out = Vec::new();
-            jpeg_encoder::Encoder::new(&mut out, 90).encode(&base.rgb, w, h, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
-            out
+            jpeg(&base)?
         } else {
             let rgba: Vec<u8> = base.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
             let size = tiny_skia::IntSize::from_wh(base.w as u32, base.h as u32).ok_or("it has no size")?;
@@ -606,6 +603,27 @@ fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
     } else {
         Err(foreign(bytes))
     }
+}
+
+/// The JPEG of `w` by `h` px of straight RGBA over white, halved until it is at most `side` px a side.
+pub(crate) fn jpeg_of(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Vec<u8>, String> {
+    if w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(rgba.len()) {
+        return Err(format!("{} bytes aren't a picture of {w} x {h}", rgba.len()));
+    }
+    let over = |p: &[u8; 4]| {
+        let a = u32::from(p[3]);
+        [p[0], p[1], p[2]].map(|c| ((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8)
+    };
+    let base = shrunk_to(Level { w, h, rgb: rgba.as_chunks::<4>().0.iter().flat_map(over).collect() }, side);
+    jpeg(&base)
+}
+
+/// `of` as a JPEG file at quality 90.
+fn jpeg(of: &Level) -> Result<Vec<u8>, String> {
+    let (w, h) = (u16::try_from(of.w).map_err(|_| "it's too wide")?, u16::try_from(of.h).map_err(|_| "it's too tall")?);
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 90).encode(&of.rgb, w, h, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// Bytes from standard base64, or none if it isn't.
