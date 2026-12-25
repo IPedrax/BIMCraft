@@ -186,8 +186,7 @@ pub const PRESETS: [f64; 4] = [0.0, 1.0, 2.0, 5.0];
 pub fn flippable(m: &Model, ids: &[Id]) -> Vec<Id> {
     ids.iter()
         .copied()
-        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(_))))
-        .filter(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|f| f.any()))
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(o)) if m.single_swing_door(o.family.as_deref(), &o.type_name)))
         .collect()
 }
 

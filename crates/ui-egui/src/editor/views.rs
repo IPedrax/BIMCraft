@@ -60,6 +60,8 @@ pub(crate) enum SymbolKind {
     Label,
     Text,
     Dot,
+    /// A flip arrow, turning an instance over that way.
+    Flip(FlipWay),
 }
 
 #[derive(Clone, Debug)]
@@ -1069,7 +1071,14 @@ impl FamilyEditor {
                 found
             }
         };
-        let hover = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at);
+        // A flip arrow keeps to the line it turns the family about when it is near it: there, it stays where it is clicked.
+        let origin = family.as_ref().map_or([0.0; 3], Family::origin);
+        let place_at = |q: P2| match draw.kind {
+            SymbolKind::Flip(FlipWay::Hand) if (q.0 - origin[0]).abs() <= reach.point => P2(origin[0], snap_at(q, &[]).at.1),
+            SymbolKind::Flip(FlipWay::Facing) if (q.1 - origin[1]).abs() <= reach.point => P2(snap_at(q, &[]).at.0, origin[1]),
+            _ => snap_at(q, &draw.points).at,
+        };
+        let hover = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view).map(place_at);
         let close_reach = 8.0 / view.scale.max(1e-9);
         if let Some(f) = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view) {
             let found = snap_at(f, &draw.points);
@@ -1116,6 +1125,18 @@ impl FamilyEditor {
             painter.line_segment([at + vec2(-6.0, 0.0), at + vec2(6.0, 0.0)], Stroke::new(1.0, PICKED));
             painter.line_segment([at + vec2(0.0, -6.0), at + vec2(0.0, 6.0)], Stroke::new(1.0, PICKED));
         }
+        if let SymbolKind::Flip(way) = draw.kind {
+            // The line it turns the family about, and the arrow where a click would place it.
+            let mirror = match way {
+                FlipWay::Hand => [pos2(screen(P2(origin[0], 0.0)).x, pane.min.y), pos2(screen(P2(origin[0], 0.0)).x, pane.max.y)],
+                FlipWay::Facing => [pos2(pane.min.x, screen(P2(0.0, origin[1])).y), pos2(pane.max.x, screen(P2(0.0, origin[1])).y)],
+            };
+            painter.add(egui::Shape::dashed_line(&mirror, Stroke::new(1.0, PICKED), 8.0, 5.0));
+            if let Some(p) = hover {
+                let along = way.along();
+                crate::flips::double_arrow(painter, screen(p), vec2(along.0 as f32, -along.1 as f32), PICKED);
+            }
+        }
         if draw.kind == SymbolKind::Dot
             && let Some(p) = hover
         {
@@ -1135,9 +1156,13 @@ impl FamilyEditor {
                 self.snap_once = None;
                 close = true;
             }
-        } else if clicked && let Some(p) = pointer.filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at) {
+        } else if clicked && let Some(p) = pointer.filter(|p| pane.contains(*p)).map(at_view).map(place_at) {
             self.snap_once = None;
             match draw.kind {
+                SymbolKind::Flip(way) => {
+                    self.place_flip(way, p);
+                    return None;
+                }
                 SymbolKind::Label => {
                     self.place_label(p);
                     return None;
@@ -1184,7 +1209,7 @@ impl FamilyEditor {
             match draw.kind {
                 SymbolKind::Line if draw.points.len() >= 2 => self.place_line(&draw.points),
                 SymbolKind::Fill if draw.points.len() >= 3 => self.place_fill(&draw.points, &draw.fill_type),
-                SymbolKind::Label | SymbolKind::Text | SymbolKind::Dot | SymbolKind::Arc => {}
+                SymbolKind::Label | SymbolKind::Text | SymbolKind::Dot | SymbolKind::Arc | SymbolKind::Flip(_) => {}
                 _ => self.views.symbol = Some(draw),
             }
             self.views.symbol = None;
@@ -1447,6 +1472,19 @@ impl FamilyEditor {
         self.select_symbol(i);
     }
 
+    /// The flip arrow for `way` at `at`, selected. The family has arrows from here on, whatever it said before.
+    pub(crate) fn place_flip(&mut self, way: FlipWay, at: P2) {
+        use super::Part;
+        if self.flip_arrow(way).is_some() {
+            return;
+        }
+        let mut t = super::SymbolText::blank(Part::Flip(way));
+        t.centre = [format!("{}", at.0), format!("{}", at.1)];
+        self.symbols.push(t);
+        self.options.flip_arrows = true;
+        self.select_symbol(self.symbols.len() - 1);
+    }
+
     /// Draw an inactive view as a picture. Its rendering cache and fit belong to this tile, and
     /// no input handler or view selection is called. The active view keeps its own cached frame.
     pub(crate) fn tile_view_2d(&mut self, ui: &Ui, base: &Model, which: Which, pane: Rect, thin: bool, freeze: bool) {
@@ -1579,6 +1617,21 @@ impl FamilyEditor {
                         pts.push(pts[0]);
                         painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, pal().muted), 5.0, 3.0));
                     }
+                }
+            }
+        }
+        // Its flip arrows over the picture, which leaves them out where the plan's cut passes over or under the family.
+        if editable
+            && which == Which::Plan
+            && self.symbols.iter().any(|y| matches!(y.part, super::Part::Flip(_)))
+            && let Ok(f) = self.shown_family()
+        {
+            let values = self.values();
+            let [r, g, b] = bimcraft_core::flips::INK;
+            for i in (0..f.symbols.len()).filter(|i| f.symbols[*i].flip.is_some()) {
+                if let Ok(Some(bimcraft_core::family::Mark::Line(pts))) = f.symbol_mark(i, &values, None) {
+                    let line: Vec<egui::Pos2> = pts.iter().map(|p| screen(*p)).collect();
+                    painter.add(egui::Shape::line(line, Stroke::new(1.0, Color32::from_rgb(r, g, b))));
                 }
             }
         }

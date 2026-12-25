@@ -17,8 +17,8 @@ use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
-    Scope, WallArea, named_paper, paper as paper_mm,
+    Element, Flips, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter,
+    RoomArea, Scope, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
@@ -254,6 +254,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "host", "Host Wall", Link),
             ("Other", "offset", "Offset", Length),
             ("Other", "flip_facing", "Flip Facing", Flag),
+            ("Other", "flip_hand", "Flip Hand", Flag),
             ("Other", "slanted", "Slanted with Wall", Flag),
         ],
         "room" => &[
@@ -3289,10 +3290,13 @@ impl BimApp {
     /// flipped, both. The one they share is lit; a click sets their `flip_hand` and `flip_facing` to another.
     fn opening_picker(&mut self, ui: &mut Ui, model: &Model) {
         let Some(("door", _, ids)) = self.type_subject() else { return };
-        // A door whose leaves slide, fold or stay put has no Opens positions to pick from.
+        // A door whose leaves slide, fold or stay put has no swing to show; its arrows on the plan turn it.
         let ids: Vec<Id> = ids
             .into_iter()
-            .filter(|id| model.elements.get(*id).and_then(|e| model.opening_flips(e)).is_some_and(|flips| flips.any()))
+            .filter(|id| {
+                matches!(model.elements.get(*id), Some(Element::Door(o)) if model.single_swing_door(o.family.as_deref(), &o.type_name)
+                    && model.door_flips(o.family.as_deref(), &o.type_name) == Flips { hand: true, facing: true })
+            })
             .collect();
         if ids.is_empty() {
             return;

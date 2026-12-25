@@ -26,6 +26,7 @@ pub(crate) const OMNICLASS_TITLE: &str = msg!("OmniClass Title");
 pub(crate) const DEFAULT_ELEVATION: &str = msg!("Default Elevation");
 pub(crate) const FOLDING_MARKS: &str = msg!("Folding Marks");
 pub(crate) const DRAWING_AREA: &str = msg!("Drawing Area");
+pub(crate) const FLIP_ARROWS: &str = msg!("Flip Arrows");
 
 /// The options as the document holds them: a flag each, the room calculation point (its coordinates numbers, mm, or formulas a
 /// file brought), the override of the category's rule for sections, the OmniClass number and title as typed, and the
@@ -52,6 +53,8 @@ pub(crate) struct OptionsText {
     pub(crate) drawing_area: Option<[String; 4]>,
     /// A title block's sheet prints the standard's folding marks.
     pub(crate) folding_marks: bool,
+    /// A door's or a window's family with no flip arrow placed turns over both ways; off, neither.
+    pub(crate) flip_arrows: bool,
 }
 
 impl OptionsText {
@@ -73,6 +76,7 @@ impl OptionsText {
             default_elevation: f.default_elevation,
             drawing_area: f.drawing_area.as_ref().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1].map(super::expr_text)),
             folding_marks: f.folding_marks,
+            flip_arrows: f.flip_arrows,
         }
     }
 
@@ -96,6 +100,7 @@ impl OptionsText {
             .as_ref()
             .map(|[x0, y0, x1, y1]| [[super::text_expr(x0), super::text_expr(y0)], [super::text_expr(x1), super::text_expr(y1)]]);
         f.folding_marks = self.folding_marks;
+        f.flip_arrows = self.flip_arrows || !f.category.hosted();
     }
 }
 
@@ -164,6 +169,10 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
     // sloped host to stay upright on, so it is shown greyed.
     tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_paper())
         .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
+    if hosted {
+        tick(ui, FLIP_ARROWS, &mut o.flip_arrows, true)
+            .on_hover_text(t("On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."));
+    }
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);
     let mut on = o.room_calculation_point.is_some();

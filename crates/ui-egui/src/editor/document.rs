@@ -1365,6 +1365,10 @@ impl BimApp {
         if tab == DocTab::Create && ed.adaptive.is_none() {
             connectors_panel(ui, ed);
         }
+        // What turns its instances over in a project: a 2D family has no arrows, nor one its points place.
+        if tab == DocTab::Create && ed.adaptive.is_none() && !ed.category.is_paper() && ed.category != Category::Profile {
+            control_panel(ui, ed);
+        }
         let into_host = ed.into_host;
         // Kept whole while the tab makes room, as Revit's: the family's way back into the project stays in sight.
         ribbon::kept(ui, msg!("Family Editor"), |ui| {
@@ -3052,6 +3056,29 @@ fn connectors_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
             for (kind, label, tip) in super::connectors::KINDS {
                 if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
                     ed.add_connector(kind);
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+/// The Control panel: a flip arrow for each way, placed by a click in the plan, one of a kind.
+fn control_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
+    use super::views::SymbolKind;
+    use bimcraft_core::flips::FlipWay;
+    ribbon::panel(ui, msg!("Control"), |ui| {
+        let on = ed.views.symbol.as_ref().is_some_and(|d| matches!(d.kind, SymbolKind::Flip(_)));
+        let tip = msg!(
+            "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
+        );
+        let r = big_button(ui, Icon::FlipArrow, msg!("Flip Arrow"), on, tip);
+        ribbon::choices(ui, &r, on, |ui| {
+            for way in [FlipWay::Hand, FlipWay::Facing] {
+                let has = ed.flip_arrow(way).is_some();
+                let button = ui.add_enabled(!has, egui::Button::new(t(super::flip_label(way))));
+                if button.on_disabled_hover_text(t("The family has this arrow already.")).clicked() {
+                    ed.start_symbol_draw(SymbolKind::Flip(way), "");
                     ui.close();
                 }
             }

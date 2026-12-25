@@ -26,7 +26,7 @@ names, whatever the project's language) size the wall's opening, `Sill Height` i
 the opening's axes (x along the wall from the middle of the opening, y across it from the wall's middle plane and + toward its
 exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
 `Opening` holds a `family`, or none (one of the project's own types): `Model::opening_dims` gives its size either way
-(`opening_type` returns it by value), its flips are mirrors (`opening_local`), and `Element::family()` is the one way to ask what
+(`opening_type` returns it by value), its flips are mirrors (`opening_local`; which it has, [flip arrows](#flip-arrows)), and `Element::family()` is the one way to ask what
 family a component or an opening is of. A section cuts a family opening's forms where its line passes through them.
 A hosted family's voids cut its wall as Revit's do (`Family::host_voids`): a void that reaches into the wall (its `Wall
 Thickness` about the opening's middle plane), wherever it is listed, is the opening's shape in the wall in place of the
@@ -1961,6 +1961,28 @@ A symbol may name the subcategory of its family's category it is drawn in (`subc
 restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
 windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's subcategories.
 
+### Flip arrows
+
+A symbol may be a flip arrow (`flip: {way, at}`, `crates/core/src/flips.rs`): it says that the family's instances turn over that
+way, `hand` left to right or `facing` front to back, and where the arrow a person clicks stands. `Family::symbol_read` gives a
+mark for it only in the Family Editor's own drawing (`Family::samples`), so no plan, sheet or export meets one. It takes `at` and
+`visible` alone, one a way; a 2D or an adaptive family has none, and `Family::check_flip_arrows` refuses the rest.
+
+What an instance turns (`Family::flips`) is the ways of its family's arrows. A door's or a window's family with none turns both
+ways, as families made before arrows did or should have, with arrows of its own off the wall (`own_arrows`); its option
+`flip_arrows: false` says it turns neither, which the Family Editor sets when the last arrow is taken out, and which a family
+with an arrow is refused. A door of a project type turns both ways (a sectional or a roller one, its face), a window its face.
+An opening turned a way its family has since lost can still be turned back (`Model::opening_flips`), and is no error.
+
+An opening's flips are its `flip_hand` and `flip_facing`. A component's are its `mirrored`, which turns its front to its back,
+and half a turn: left to right is both (`flips::turn_component`), always about its insertion point, which stays where it is, so a
+family drawn from a corner jumps its width. One placed by adaptive points or lying tilted turns nothing over.
+
+An arrow on the line it turns the family about (x 0 for `hand`, y 0 for `facing`) stays under the pointer when it is clicked: the
+starter doors and windows and the New Family templates place theirs so, clear of the wall by a formula over `Wall Thickness`, and
+the Family Editor's Create > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
+right (a double door, a fixed window) has the `facing` arrow alone.
+
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
 and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
 as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
@@ -1969,7 +1991,7 @@ stands (the simplest rule; no flipping by quadrant). Symbols are annotation of t
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
 on no other level's; the forms are outlined by the old rule (whole while any of them is between the view's depth and cut plane,
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
-all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
+the lines, arcs, texts, dots and fills. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
 out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
 refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
@@ -2438,6 +2460,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
+- `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).

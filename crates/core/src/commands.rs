@@ -658,7 +658,7 @@ pub static ALL: &[Command] = &[
         "window",
         ui_msg!("Window"),
         &["WN"],
-        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, slanted?} like door; `sill` defaults to the \
+        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} like door; `sill` defaults to the \
          type's (a family's `Sill Height`) and must be under the wall's top, while its head may rise past the top, as Revit \
          lets it (the wall is notched up to its top). In a curtain wall, `wall` with `column` and `row` fills that panel with \
          the window family, as a door does (ТЗ-082)",
@@ -3280,7 +3280,7 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?} | flip?: {way: hand|facing, at: [x, y]}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
@@ -3309,7 +3309,7 @@ pub static ALL: &[Command] = &[
          connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
          domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
          voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
-         shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
+         shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, flip_arrows?, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
          `room_calculation_point` is a point in its own axes, mm, numbers or formulas over its length parameters, whose room a \
          component is in (else its insertion point's: `elements` says `room`, IFC references it in that space beside its storey); `cut_in_views` \
@@ -3441,8 +3441,8 @@ pub static ALL: &[Command] = &[
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
-         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot` or \
-         `fill`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
+         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot`, \
+         `fill` or `flip`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
          element's (a view's override of the element, its category or subcategory that sets a colour still wins). A `text` is lettered in BIMCraft's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
          middle or its end); its anchor moves with the component but its letters always read upright, left to right, never \
@@ -3453,7 +3453,10 @@ pub static ALL: &[Command] = &[
          ring inside another a hole), filled solid, or with the project's fill pattern `pattern` names. In category `annotation` \
          (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
          project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
-         names the line style of a `line` or an `arc`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
+         names the line style of a `line` or an `arc`. A `flip` is a flip arrow, one a way: `way` `hand` turns an instance over left to \
+         right, `facing` front to back, by the `flip` command or a click on the arrow, which shows at `at` while the instance is \
+         selected and never prints; it takes `visible` alone besides. A door's or a window's family with none has both, unless its \
+         `options` `flip_arrows` is false. Symbols draw in the plan and ceiling plan of the component's level whatever height \
          it has, and on no other level's. IFC leaves symbols out",
         family,
         Files::Conditional,
@@ -3507,13 +3510,16 @@ pub static ALL: &[Command] = &[
         "flip",
         ui_msg!("Flip"),
         &[],
-        "{ids: [wall | stair | door | window, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
-         flip arrows do: their exterior sides go to the other side, their doors and windows stay where they are. A stair climbs the \
+        "{ids: [wall | stair | door | window | component, …], hand?, facing?, cycle?} turns walls round about their location \
+         lines: their exterior sides go to the other side, their doors and windows stay where they are. A stair climbs the \
          other way: from where its top was, down the same runs, landings and winders, to where its foot was. A door or a window in \
-         `ids` turns over as `hand` (the hinge) or `facing` (the side it opens to or faces) says, or by `cycle`: `hand` steps a \
-         door's four Opens positions, `facing` turns its face, `auto` turns each opening by what it can flip (a swing door's hand, a \
-         window's face); a sliding or fixed door flips nothing. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
-         {hand, facing}}}",
+         `ids` turns over as `hand` (left to right: a door's hinge) or `facing` (front to back: the side it opens to) says, or by \
+         `cycle`: `hand` steps a door's four Opens positions and turns a window left to right, `facing` turns the face, `auto` steps \
+         through all it can turn, a door's hand first and a window's face first. A component turns over about its insertion point: \
+         `hand` or `facing` true (or `cycle`; `auto`, its hand if it can) turns it that way from how it stands, false leaves it. What \
+         each can turn, its family's flip arrows say (`family` `symbols` `flip`); a door's or a window's family with none turns both \
+         ways, and a flip once made can always be taken off. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         {hand, facing}}}, a component's {mirrored, angle}",
         flip,
     ),
     edit(
@@ -16281,13 +16287,16 @@ fn unsupported(name: &str, id: Id, flag: &str, flips: Flips) -> String {
     format!("{name} {id} can't flip `{flag}`: it can flip {can}")
 }
 
-/// The flags of an explicitly selected opening after its requested turn.
-fn turned_opening(o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<bool>, facing: Option<bool>) -> (bool, bool) {
+/// The flags of an explicitly selected door or window after its requested turn.
+fn turned_opening(e: &Element, o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<bool>, facing: Option<bool>) -> (bool, bool) {
+    let is_door = matches!(e, Element::Door(_));
     let (h, f) = (o.flip_hand, o.flip_facing);
     match cycle {
+        // A window is turned to its other side oftener than left to right, so its face goes first.
+        Some(Cycle::Auto) if flips.facing && !is_door => (h ^ (f && flips.hand), !f),
         Some(Cycle::Auto) if flips.hand => (!h, f ^ (h && flips.facing)),
         Some(Cycle::Auto) => (h, f ^ flips.facing),
-        Some(Cycle::Hand) => (!h, f ^ h),
+        Some(Cycle::Hand) => (!h, f ^ (h && flips.facing && is_door)),
         Some(Cycle::Facing) => (h, !f),
         None => (hand.unwrap_or(h), facing.unwrap_or(f)),
     }
@@ -16295,7 +16304,7 @@ fn turned_opening(o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<
 
 /// Walls turned round about their location lines: they run the other way, so their exterior sides
 /// go to the other side; their doors and windows stay where they are, swinging and hinged as they were.
-/// Doors and windows in `ids` are turned over as `hand`, `facing` or `cycle` say.
+/// Doors, windows and components in `ids` are turned over as `hand`, `facing` or `cycle` say.
 fn flip(s: &mut Session, p: &Value) -> R {
     let c = "flip";
     only(c, p, &["ids", "hand", "facing", "cycle"])?;
@@ -16310,28 +16319,32 @@ fn flip(s: &mut Session, p: &Value) -> R {
     let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_)));
     let walls: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
     let openings: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_none() && !stair(id)).collect();
-    if let Some(id) = openings.iter().find(|id| m.elements.get(**id).is_none_or(|e| m.opening_flips(e).is_none())) {
+    let turns = |id: &Id| matches!(m.elements.get(id), Some(Element::Door(_) | Element::Window(_) | Element::Component(_)));
+    if let Some(id) = openings.iter().find(|id| !turns(id)) {
         let what = m.elements.get(*id).map_or("nothing", Element::category);
-        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a door or a window")));
+        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a door, a window or a component")));
     }
     // What each opening can turn: a flag it doesn't have is refused, and one given without `cycle` needs its own.
     let mut capable: BTreeMap<Id, Flips> = BTreeMap::new();
     for &id in &openings {
         let Some(e) = m.elements.get(id) else { continue };
-        let flips = m.opening_flips(e).unwrap_or_default();
+        let flips = m.flips(e);
         let name = e.category();
         if cycle.is_none() && hand.is_none() && facing.is_none() {
             return Err(bad(c, format!("{name} {id}: give `hand`, `facing` or `cycle` to flip it")));
         }
-        if hand.is_some() && !flips.hand {
+        if hand == Some(true) && !flips.hand {
             return Err(bad(c, unsupported(name, id, "hand", flips)));
         }
-        if facing.is_some() && !flips.facing {
+        if facing == Some(true) && !flips.facing {
             return Err(bad(c, unsupported(name, id, "facing", flips)));
         }
         match cycle {
             Some(Cycle::Hand) if !flips.hand => return Err(bad(c, unsupported(name, id, "hand", flips))),
             Some(Cycle::Facing) if !flips.facing => return Err(bad(c, unsupported(name, id, "facing", flips))),
+            Some(Cycle::Auto) if !flips.any() && matches!(e, Element::Component(_)) => {
+                return Err(bad(c, format!("{name} {id} turns nothing over: its family has no flip arrow, or it doesn't stand upright")));
+            }
             _ => {}
         }
         capable.insert(id, flips);
@@ -16381,13 +16394,27 @@ fn flip(s: &mut Session, p: &Value) -> R {
         }
     }
     let mut states = Map::new();
+    let mut components = Vec::new();
+    for &id in &openings {
+        let (Some(Element::Component(cp)), Some(flips)) = (m.elements.get(id), capable.get(&id)) else { continue };
+        let (h, f) = match cycle {
+            Some(Cycle::Auto) => (flips.hand, !flips.hand),
+            Some(Cycle::Hand) => (true, false),
+            Some(Cycle::Facing) => (false, true),
+            None => (hand.unwrap_or(false), facing.unwrap_or(false)),
+        };
+        let mut cp = cp.clone();
+        crate::flips::turn_component(&mut cp, h, f);
+        states.insert(id.to_string(), json!({"mirrored": cp.mirrored, "angle": cp.angle}));
+        components.push((id, cp));
+    }
     let mut turned = Vec::new();
     for &id in openings.iter().chain(carried.iter().filter(|id| !capable.contains_key(id))) {
-        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { continue };
+        let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(id) else { continue };
         let offset = lengths.get(&o.host).map_or(o.offset, |length| length - o.offset);
         // Explicitly selected openings take their own turn even when their host also flips.
         let (h, f) = if let Some(&flips) = capable.get(&id) {
-            let (h, f) = turned_opening(o, flips, cycle, hand, facing);
+            let (h, f) = turned_opening(e, o, flips, cycle, hand, facing);
             states.insert(id.to_string(), json!({"hand": h, "facing": f}));
             (h, f)
         } else {
@@ -16418,6 +16445,11 @@ fn flip(s: &mut Session, p: &Value) -> R {
             // Its sweeps stay where they were: on the same face, as far from the same end.
             let length = Axis::of(w).length();
             w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
+        }
+    }
+    for (id, cp) in components {
+        if let Some(Element::Component(old)) = m.elements.get_mut(id) {
+            *old = cp;
         }
     }
     for (id, offset, h, f) in turned {
