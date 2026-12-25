@@ -781,6 +781,8 @@ struct KeptShapes {
     pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
+    /// Each shape's symbols on upright planes in its own axes ([`Derived::facing_lines`]).
+    facing_lines: HashMap<crate::component_geometry::Key, Arc<crate::family::elevation::FacingLines>>,
     bytes: usize,
 }
 
@@ -1268,6 +1270,7 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.facing_lines.clear();
                 kept.bytes = 0;
             }
             if bytes <= SHAPES_BYTES {
@@ -1352,10 +1355,42 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.facing_lines.clear();
                 kept.bytes = 0;
             }
             kept.bytes += bytes;
             kept.model_lines.insert(key.clone(), Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The symbols shape `key` draws in elevations, in its own axes, as [`Derived::model_lines`] keeps its model lines.
+    pub(crate) fn facing_lines(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::family::elevation::FacingLines,
+    ) -> Arc<crate::family::elevation::FacingLines> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(lines) = kept.facing_lines.get(key)
+        {
+            return Arc::clone(lines);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let bytes = made.bytes();
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.model_lines.clear();
+                kept.facing_lines.clear();
+                kept.bytes = 0;
+            }
+            kept.bytes += bytes;
+            kept.facing_lines.insert(key.clone(), Arc::clone(&made));
         }
         made
     }

@@ -3310,7 +3310,7 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, seen_from?: both|front|back}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols: [guid, …], \
@@ -3489,7 +3489,10 @@ pub static ALL: &[Command] = &[
          (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
          project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
          names the line style of a `line` or an `arc`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
-         it has, and on no other level's. IFC leaves symbols out",
+         it has, and on no other level's. A `line` or an `arc` with an upright `host` (a plane of the family, or a face of one of its \
+         reference lines, by GUID or id; Center (Front/Back) is `9e3c0a10-1f0b-4d8c-8a5e-0000000000a2`) is drawn on that plane instead, its points in the plane's own axes (along it, then up), \
+         in the elevations and sections that see the plane other than edge on and never in plan or 3D: a window's opening lines, a \
+         door's panels; `seen_from` one side of the plane alone (`front`, the way it faces), or `both`, the default. Its own element never hides it; what stands in front does. IFC leaves symbols out",
         family,
         Files::Conditional,
     )

@@ -1,5 +1,5 @@
 //! Line (an annotation family's Annotate > Detail) and Symbolic Line (any other family's): the project's Detail Line tool in
-//! the family's plan. The Draw panel's shapes (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and
+//! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`). The Draw panel's shapes (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and
 //! Pick Lines) are clicked as a detail line's are, each shape made the moment it has its points, in the Line Style the
 //! ribbon has; the Options Bar's Chain starts the next where the last ended, Sides, Radius and Offset size it. What a shape
 //! makes is the family's symbols: a straight run a line, an arc or a circle an arc (`symbols_of`). Enter, a double-click
@@ -67,6 +67,50 @@ impl LineTool {
     }
 }
 
+/// The plane an elevation draws lines on, seen flat: where a point of the view is in the plane's own axes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OnPlane {
+    pub(super) host: PlaneRef,
+    /// The view's origin in the plane, and its x and its y as ways of the plane.
+    origin: P2,
+    x: P2,
+    y: P2,
+}
+
+impl OnPlane {
+    fn point(&self, q: P2) -> P2 {
+        self.origin + self.x * q.0 + self.y * q.1
+    }
+
+    /// Whether the view sees the plane from behind, right and left changed over.
+    fn mirrored(&self) -> bool {
+        self.x.cross(self.y) < 0.0
+    }
+
+    /// `symbol`, drawn in the view, on the plane.
+    fn placed(&self, mut symbol: SymbolText) -> SymbolText {
+        let number = |s: &str| s.trim().parse::<f64>().unwrap_or(0.0);
+        let point = |a: &str, b: &str| {
+            let p = self.point(P2(number(a), number(b)));
+            [n(p.0), n(p.1)]
+        };
+        symbol.host = self.host;
+        symbol.line =
+            symbol.line.lines().filter_map(|l| l.split_once(',')).map(|(a, b)| point(a, b).join(", ")).collect::<Vec<_>>().join("\n");
+        if symbol.part == Part::Arc {
+            symbol.centre = point(&symbol.centre[0], &symbol.centre[1]);
+            let (from, to) = (number(&symbol.from), number(&symbol.to));
+            let (s, c) = from.to_radians().sin_cos();
+            let way = self.x * c + self.y * s;
+            let start = way.1.atan2(way.0).to_degrees();
+            // Seen from behind it runs the other way round: from its end to its start.
+            let (from, to) = if self.mirrored() { (start - (to - from), start) } else { (start, start + (to - from)) };
+            (symbol.from, symbol.to) = (n(from), n(to));
+        }
+        symbol
+    }
+}
+
 /// A number as a symbol's point holds it: to a thousandth of a millimetre, never `-0`.
 fn n(x: f64) -> String {
     number_text((x * 1000.0).round() / 1000.0 + 0.0)
@@ -126,13 +170,37 @@ pub(super) fn symbols_of(c: &Curve, style: &str) -> Vec<SymbolText> {
 }
 
 impl FamilyEditor {
-    /// Line, or Symbolic Line: the tool on in the plan (shown first, when another view is), the shape and style it last had.
+    /// Line, or Symbolic Line: the tool on in the view shown, the shape and style it last had. A component family's elevation
+    /// draws on its work plane, or, where it sees that edge on, on the centre plane it looks at; {3D}, a ceiling plan and a
+    /// paper family's elevations show the plan first.
     pub(crate) fn start_line_tool(&mut self) {
         self.last_tool = None;
-        if self.views.shown != Some(Which::Plan) {
-            self.views.show(Some(Which::Plan));
+        match self.views.shown {
+            Some(which @ Which::Elevation(_)) if !self.category.is_paper() && self.category != Category::Profile => {
+                if !self.plane_set().frame(&self.views.work_plane()).is_ok_and(|f| which.faces(f.z)) {
+                    self.views.set_work_plane(super::views::default_work_plane(Some(which)));
+                }
+            }
+            Some(Which::Plan) => {}
+            _ => self.views.show(Some(Which::Plan)),
         }
         self.start_symbol_draw(SymbolKind::Lines);
+    }
+
+    /// The plane elevation `which`, staged as `st`, draws lines on: its work plane, where it sees it flat; none in a plan.
+    pub(super) fn lines_on(&self, st: &bimcraft_core::family::views::Staged, which: Which) -> Option<OnPlane> {
+        if !matches!(which, Which::Elevation(_)) {
+            return None;
+        }
+        let host = self.views.work_plane();
+        let frame = self.plane_set().frame(&host).ok().filter(|f| which.faces(f.z))?;
+        let at = |q: P2| {
+            let p = st.from_view(which, q);
+            let along = |a: [f64; 3]| (0..3).map(|i| (p[i] - frame.origin[i]) * a[i]).sum::<f64>();
+            P2(along(frame.x), along(frame.y))
+        };
+        let origin = at(P2(0.0, 0.0));
+        Some(OnPlane { host, origin, x: at(P2(1.0, 0.0)) - origin, y: at(P2(0.0, 1.0)) - origin })
     }
 
     /// Whether the line tool is on.
@@ -140,10 +208,17 @@ impl FamilyEditor {
         self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Lines)
     }
 
-    /// The shapes `curves` made in the tool's style: the family's symbols, the last of them selected.
-    pub(super) fn place_curves(&mut self, curves: &[Curve]) {
+    /// The shapes `curves` made in the tool's style, on the plane `on` an elevation draws on: the family's symbols, the last of them selected.
+    pub(super) fn place_curves(&mut self, curves: &[Curve], on: Option<&OnPlane>) {
         let style = self.views.lines.style.clone();
-        let made: Vec<SymbolText> = curves.iter().flat_map(|c| symbols_of(c, &style)).collect();
+        let made: Vec<SymbolText> = curves
+            .iter()
+            .flat_map(|c| symbols_of(c, &style))
+            .map(|y| match on {
+                Some(on) => on.placed(y),
+                None => y,
+            })
+            .collect();
         if made.is_empty() {
             return;
         }
@@ -167,7 +242,7 @@ impl FamilyEditor {
             };
             let c = Curve::line(a, b);
             match shapes::pick(&c, p, o.offset) {
-                Some(c) => self.place_curves(&[c]),
+                Some(c) => self.place_curves(&[c], draw.on.as_ref()),
                 None => return Some(t("That line can't be offset so far.").to_string()),
             }
             return None;
@@ -176,7 +251,7 @@ impl FamilyEditor {
         let tangent = self.tangent_at(draw, lines);
         match shapes::make(tool.shape, &draw.points, &o, tangent) {
             Some(made) => {
-                self.place_curves(&made);
+                self.place_curves(&made, draw.on.as_ref());
                 let last = made.last().map(|c| (c.end(), c.tangent(c.domain().1)));
                 draw.points.clear();
                 draw.last = last;

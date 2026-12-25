@@ -929,9 +929,15 @@ impl BimApp {
                     use super::Part;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
                         // The project's Detail Line in the family's plan: the Draw panel's shapes, in the Line Style chosen.
-                        let tip = msg!(
-                            "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
-                        );
+                        let tip = if matches!(ed.views.shown, Some(bimcraft_core::family::views::Which::Elevation(_))) {
+                            msg!(
+                                "Symbolic Line: lines and arcs on the work plane that the family's elevations draw, not part of its forms (a window's opening lines, a door's panels), drawn with the Draw panel's shapes"
+                            )
+                        } else {
+                            msg!(
+                                "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
+                            )
+                        };
                         if big_button(ui, Icon::Line, msg!("Symbolic Line"), ed.drawing_lines(), tip).clicked() {
                             ed.start_line_tool();
                         }

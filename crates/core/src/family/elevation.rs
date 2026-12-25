@@ -1,0 +1,326 @@
+//! Symbols drawn on an upright plane of their family ([`super::Symbol::host`]): what its elevations and sections draw besides its
+//! forms (a window's opening lines, a door's panels, a cabinet's drawers), as its plan draws the symbols on Ref. Level. They are
+//! notation: 3D, IFC and quantities never have them. A view draws those whose plane it looks at ([`FacingLine::faces`]),
+//! where nothing in front of their own element hides them ([`toward_eye`]).
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+
+use super::{Family, Frame, Mark, Symbol, Val, Visibility, nested, visibility};
+use crate::view3d::{P3, add, cross, dot, mul, sub};
+
+/// A triangle of a solid.
+type Tri3 = [P3; 3];
+
+/// The cosine of how far off its plane's normal a view may look and still draw a symbol: 85 degrees. A line on a face is seen as
+/// the face is, foreshortened (a bay's side lights keep their opening lines), until it closes up edge on.
+const FACING: f64 = 0.087_155_742_747_658_17;
+
+/// How far in front of its element's solids a symbol is drawn, mm, so the face it lies on doesn't hide it.
+const CLEAR: f64 = 1.0;
+
+/// How many ways of looking a shape's lifts are kept for ([`FacingLines::lifts`]).
+const MAX_LIFTS: usize = 64;
+
+/// Which side of its upright plane a symbol is seen from: a window's opening lines from both, a cabinet's door panels from
+/// their front alone, so its back shows none. The front is where the plane faces ([`Frame::z`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeenFrom {
+    #[default]
+    Both,
+    Front,
+    Back,
+}
+
+impl SeenFrom {
+    pub const ALL: [SeenFrom; 3] = [SeenFrom::Both, SeenFrom::Front, SeenFrom::Back];
+
+    pub(super) fn is_both(&self) -> bool {
+        *self == SeenFrom::Both
+    }
+}
+
+/// A straight piece of a symbol on an upright plane, or a chord of its arc.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FacingLine {
+    pub ends: [P3; 2],
+    /// Its plane's normal, out of its front.
+    pub normal: P3,
+    pub seen_from: SeenFrom,
+    /// Its Visibility Settings, a symbol's default where it has none, and those of the nested instances it comes through.
+    pub visibility: Visibility,
+    /// The subcategory key it is drawn in; none, its family's category.
+    pub subcategory: Option<&'static str>,
+    pub color: Option<[u8; 3]>,
+}
+
+impl FacingLine {
+    /// The same line with its points taken through `point` and its normal through `way`.
+    pub(crate) fn placed(&self, point: impl Fn(P3) -> P3, way: impl Fn(P3) -> P3) -> FacingLine {
+        FacingLine { ends: self.ends.map(point), normal: way(self.normal), ..self.clone() }
+    }
+
+    /// Whether a view whose eye lies along `back` (a unit vector) from what it looks at draws it.
+    pub fn faces(&self, back: P3) -> bool {
+        let toward = dot(self.normal, back);
+        match self.seen_from {
+            SeenFrom::Both => toward.abs() >= FACING,
+            SeenFrom::Front => toward >= FACING,
+            SeenFrom::Back => toward <= -FACING,
+        }
+    }
+}
+
+/// A family's symbols on upright planes for its values, in its own axes, and its solids, which they are drawn in front of.
+#[derive(Debug, Default)]
+pub struct FacingLines {
+    pub lines: Vec<FacingLine>,
+    solids: Vec<Tri3>,
+    /// How far each line goes toward the eye for the ways views have looked at it, each way to a millionth.
+    lifts: Mutex<HashMap<[i64; 3], Arc<Vec<f64>>>>,
+}
+
+impl FacingLines {
+    /// What it takes of memory, about.
+    pub(crate) fn bytes(&self) -> usize {
+        208 + size_of::<FacingLine>() * self.lines.len() + size_of::<Tri3>() * self.solids.len()
+    }
+
+    /// How far toward the eye, along `back`, each line goes to stand clear of the solids over it ([`toward_eye`]): worked out
+    /// once for a way of looking, however many of the shape a view draws and however often.
+    pub(crate) fn lifts(&self, back: P3) -> Arc<Vec<f64>> {
+        let way = back.map(|x| (x * 1e6).round() as i64);
+        if let Ok(kept) = self.lifts.lock()
+            && let Some(lifts) = kept.get(&way)
+        {
+            return Arc::clone(lifts);
+        }
+        let lift = |l: &FacingLine| if l.faces(back) { toward_eye(l.ends, back, &self.solids) } else { 0.0 };
+        let made = Arc::new(self.lines.iter().map(lift).collect::<Vec<f64>>());
+        if let Ok(mut kept) = self.lifts.lock() {
+            if kept.len() >= MAX_LIFTS {
+                kept.clear();
+            }
+            kept.insert(way, Arc::clone(&made));
+        }
+        made
+    }
+}
+
+/// How far toward the eye, along `back`, a line goes to stand clear in front of `solids`: past the farthest of them over it as
+/// the view sees it, and no farther, so what stands in a notch of its element beside it still hides it. The view being
+/// parallel, it is drawn where it was.
+fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> f64 {
+    // The strip the line sweeps going toward the eye: `a + s (b - a) + t back`, s from 0 to 1 and t from 0.
+    let along = sub(b, a);
+    let across = cross(along, back);
+    let wide = dot(across, across);
+    if wide < 1e-12 {
+        return CLEAR;
+    }
+    // Where a point of the strip's plane is on it.
+    let on = |p: P3| {
+        let d = sub(p, a);
+        (dot(cross(d, back), across) / wide, dot(cross(along, d), across) / wide)
+    };
+    let near = 1e-6 * wide.sqrt();
+    let mut far = 0.0_f64;
+    for tri in solids {
+        let off = tri.map(|p| dot(sub(p, a), across));
+        if off.iter().all(|d| *d > near) || off.iter().all(|d| *d < -near) {
+            continue;
+        }
+        // The triangle's edges cut by the strip's plane: points of a stretch of it, taken two by two.
+        let mut met: [(f64, f64); 6] = [(0.0, 0.0); 6];
+        let mut n = 0;
+        for i in 0..3 {
+            let j = (i + 1) % 3;
+            let mut meet = |p: P3| {
+                if let Some(m) = met.get_mut(n) {
+                    *m = on(p);
+                    n += 1;
+                }
+            };
+            if off[i].abs() <= near {
+                meet(tri[i]);
+            }
+            if (off[i] > near && off[j] < -near) || (off[i] < -near && off[j] > near) {
+                meet(add(tri[i], mul(sub(tri[j], tri[i]), off[i] / (off[i] - off[j]))));
+            }
+        }
+        let met = &met[..n];
+        for (i, p) in met.iter().enumerate() {
+            for q in &met[i..] {
+                // The stretch from `p` to `q` where it is over the line.
+                let (p, q) = if p.0 <= q.0 { (p, q) } else { (q, p) };
+                if q.0 < 0.0 || p.0 > 1.0 {
+                    continue;
+                }
+                let at = |s: f64| if q.0 - p.0 < 1e-12 { p.1.max(q.1) } else { p.1 + (q.1 - p.1) * (s - p.0) / (q.0 - p.0) };
+                far = far.max(at(p.0.max(0.0))).max(at(q.0.min(1.0)));
+            }
+        }
+    }
+    far + CLEAR
+}
+
+/// Whether what is drawn on `frame` is a plan's: it lies level.
+fn level(frame: &Frame) -> bool {
+    frame.z[2].abs() > 1.0 - 1e-9
+}
+
+impl Symbol {
+    /// Whether it is drawn on a plane of its own rather than Ref. Level, the plan's.
+    pub fn hosted(&self) -> bool {
+        self.host != super::PlaneRef::default()
+    }
+}
+
+impl Family {
+    /// Whether views may find any symbol on an upright plane in it, or in a family it nests: cheap, before any is worked out.
+    pub fn draws_in_elevation(&self) -> bool {
+        self.symbols.iter().any(Symbol::hosted) || self.nested.iter().any(|n| n.family.draws_in_elevation())
+    }
+
+    /// Whether its plan draws any symbol of its own.
+    pub fn draws_in_plan(&self) -> bool {
+        self.symbols.iter().any(|s| !s.hosted() || self.frame(&s.host).is_ok_and(|f| level(&f)))
+    }
+
+    /// `mark`, drawn on symbol `sym`'s host, in the family's x and y as its plan has it; none where that plane isn't level.
+    pub(super) fn in_plan(&self, sym: &Symbol, mark: Mark) -> Result<Option<Mark>, String> {
+        if !sym.hosted() {
+            return Ok(Some(mark));
+        }
+        let on = self.frame(&sym.host)?;
+        Ok(level(&on).then(|| {
+            mark.map(|p| {
+                let q = on.point(p, 0.0);
+                crate::geom::P2(q[0], q[1])
+            })
+        }))
+    }
+
+    /// Symbol `i` on its upright plane, sized by `values`, as lines in the family's axes: none for a plan's, or where its
+    /// Visible leaves it out. The family is given flexed.
+    fn symbol_facing<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<super::Node, String>>,
+    ) -> Result<Vec<FacingLine>, String> {
+        let Some(sym) = self.symbols.get(i).filter(|s| s.hosted()) else { return Ok(Vec::new()) };
+        let on = self.frame(&sym.host)?;
+        if level(&on) {
+            return Ok(Vec::new());
+        }
+        let Some((Mark::Line(pts), subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
+        let visibility = sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT);
+        let line = |w: &[crate::geom::P2]| {
+            let [a, b] = w else { return None };
+            let ends = [on.point(*a, 0.0), on.point(*b, 0.0)];
+            Some(FacingLine { ends, normal: on.z, seen_from: sym.seen_from, visibility, subcategory, color })
+        };
+        Ok(pts.windows(2).filter_map(line).collect())
+    }
+
+    /// Its symbols on upright planes, its own and those of the families it nests, sized by `values`, in its own axes: where its
+    /// constraints put the planes they are drawn on.
+    pub fn facing_lines(&self, values: &BTreeMap<String, Val>) -> Result<Vec<FacingLine>, String> {
+        self.facing_metered(values, &mut nested::Meter::default())
+    }
+
+    pub(super) fn facing_metered(&self, values: &BTreeMap<String, Val>, meter: &mut nested::Meter) -> Result<Vec<FacingLine>, String> {
+        if !self.draws_in_elevation() {
+            return Ok(Vec::new());
+        }
+        let flexed = self.flexed(values).map_err(|e| e.to_string())?;
+        let (mut read, mut out) = (HashMap::new(), Vec::new());
+        for i in 0..flexed.symbols.len() {
+            out.extend(flexed.symbol_facing(i, values, &mut read)?);
+        }
+        out.extend(flexed.nested_facing(values, meter)?);
+        Ok(out)
+    }
+
+    /// Its own symbols on upright planes, each line with the place of its symbol in the list, but for those of `without`: what a
+    /// front end outlines, picks and snaps to them by in an elevation. None of a family that doesn't stand for `values`.
+    pub fn own_facing_lines(&self, values: &BTreeMap<String, Val>, without: &dyn Fn(usize) -> bool) -> Vec<(usize, FacingLine)> {
+        if !self.symbols.iter().any(Symbol::hosted) {
+            return Vec::new();
+        }
+        let Ok(flexed) = self.flexed(values) else { return Vec::new() };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        for i in (0..flexed.symbols.len()).filter(|i| !without(*i)) {
+            out.extend(flexed.symbol_facing(i, values, &mut read).unwrap_or_default().into_iter().map(|l| (i, l)));
+        }
+        out
+    }
+
+    /// Its symbols on upright planes for `values`, with `pieces`, its solids for them.
+    pub(crate) fn facing(&self, values: &BTreeMap<String, Val>, pieces: &[super::Piece]) -> FacingLines {
+        let lines = self.facing_lines(values).unwrap_or_default();
+        let solids = if lines.is_empty() { Vec::new() } else { pieces.iter().flat_map(|p| p.tris.iter().copied()).collect() };
+        FacingLines { lines, solids, lifts: Mutex::default() }
+    }
+
+    /// Whether symbol `sym` may be drawn on what it names: a line or an arc, on a plane or a reference line's plane the family
+    /// has, in a family of the model rather than of paper.
+    pub(super) fn check_symbol_host(&self, sym: &Symbol) -> Result<(), String> {
+        if !sym.hosted() {
+            return if sym.seen_from.is_both() {
+                Ok(())
+            } else {
+                Err("`seen_from` is for a line or an arc on an upright `host`: give it one, or leave `seen_from` out".into())
+            };
+        }
+        if self.is_paper() || self.is_profile() {
+            return Err("this family is drawn flat, in its plan alone: leave its `host` out".into());
+        }
+        if sym.text.is_some() || sym.dot.is_some() || sym.fill.is_some() {
+            return Err(
+                "a `line` or an `arc` may be drawn on a `host`; a text, a dot and a fill are the plan's: leave its `host` out".into()
+            );
+        }
+        self.frame(&sym.host).map(|_| ()).map_err(|e| format!("what it is drawn on, {e}"))
+    }
+}
+
+/// The part of `ends` a section's view may show, `depth` giving how near the eye a point lies and `near` and `far` its clips:
+/// moved `by` toward the eye along `back`, but never past the near clip, which would cut it away. None where all of it lies
+/// outside the clips where it really stands.
+pub(crate) fn clipped_toward(
+    ends: [P3; 2],
+    (back, by): (P3, f64),
+    depth: impl Fn(P3) -> f64,
+    (near, far): (f64, Option<f64>),
+) -> Option<[P3; 2]> {
+    let [a, b] = ends;
+    let (da, db) = (depth(a), depth(b));
+    if !(da.is_finite() && db.is_finite()) {
+        return None;
+    }
+    // The run of it between the clips, 0 at its start and 1 at its end.
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    let low = far.map_or(f64::NEG_INFINITY, |f| near - f);
+    for (d0, d1) in [(da - low, db - low), (near - da, near - db)] {
+        if d0 < 0.0 && d1 < 0.0 {
+            return None;
+        }
+        if d0 < 0.0 {
+            from = from.max(d0 / (d0 - d1));
+        } else if d1 < 0.0 {
+            to = to.min(d0 / (d0 - d1));
+        }
+    }
+    if from > to {
+        return None;
+    }
+    let along = |t: f64| add(a, mul(sub(b, a), t));
+    let forward = |p: P3| add(p, mul(back, by.min((near - depth(p) - 1e-3).max(0.0))));
+    Some([forward(along(from)), forward(along(to))])
+}
