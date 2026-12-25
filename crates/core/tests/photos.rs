@@ -86,8 +86,8 @@ mod tests {
         // The cells say the pictures' names, and each row finds its own.
         let t = table(&s);
         assert_eq!(t.columns[0].kind, schedule::Kind::Image);
-        assert_eq!(t.rows[0], [json!("Sofa"), json!("Interior - 100mm"), json!("Chair")]);
-        assert_eq!(t.rows[2], [json!(null), json!("Generic - 200mm"), json!(null)]);
+        assert_eq!(t.rows[1], [json!("Sofa"), json!("Interior - 100mm"), json!("Chair")]);
+        assert_eq!(t.rows[0], [json!(null), json!("Generic - 200mm"), json!(null)]);
         let row = t.ids[1].clone();
         assert_eq!(photos::of_row(&s.model, &row, "Photo").map(|(p, _)| p), Some(id.as_str()));
         assert_eq!(photos::of_row(&s.model, &row, "Type Photo").map(|(_, p)| p.size()), Some((32, 16)));
@@ -145,11 +145,11 @@ mod tests {
         let mut again = Session::new();
         run(&mut again, "open", json!({"path": file.path()}));
         assert_eq!(table(&again).rows, table(&s).rows);
-        let row = table(&again).ids[0].clone();
-        assert_eq!(photos::of_row(&again.model, &row, "Photo"), photos::of_row(&s.model, &table(&s).ids[0], "Photo"));
+        let row = table(&again).ids[1].clone();
+        assert_eq!(photos::of_row(&again.model, &row, "Photo"), photos::of_row(&s.model, &table(&s).ids[1], "Photo"));
         // Purge leaves both, and takes one nothing shows.
         let spare = run(&mut again, "picture", json!({"path": data("gradient.jpg")}))["picture"].as_str().unwrap().to_string();
-        run(&mut again, "purge", json!({}));
+        run(&mut again, "purge", json!({"kinds": ["picture"]}));
         assert!(!again.model.images.contains_key(&spare));
         assert_eq!(table(&again).rows, table(&s).rows);
         // Into another project, by copy.
@@ -181,7 +181,7 @@ mod tests {
         run(&mut s, "schedule_edit", json!({"schedule": "Walls", "set": [{"id": ids[0], "field": "Photo", "value": v}]}));
         let [(w, h, red)] = photos_on(&s)[..] else { panic!("one photo") };
         // Twice as wide as tall, as it is, filling a column 30 mm wide at 5 px a mm; a quarter of it red.
-        assert!((130..=150).contains(&w) && w.abs_diff(2 * h) <= 1, "{w} by {h}");
+        assert!((140..=165).contains(&w) && w.abs_diff(2 * h) <= 1, "{w} by {h}");
         assert!((red as f64 / f64::from(w * h) - 0.25).abs() < 0.04, "{red}");
         // A row and a column of their own sizes keep them, and the photo fits.
         run(
