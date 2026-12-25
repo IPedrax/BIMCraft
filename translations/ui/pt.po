@@ -39,12 +39,12 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/connectors.rs:272
 #: crates/ui-egui/src/editor/connectors.rs:275
-#: crates/ui-egui/src/editor/document.rs:3145
-#: crates/ui-egui/src/editor/document.rs:3147
+#: crates/ui-egui/src/editor/document.rs:3152
+#: crates/ui-egui/src/editor/document.rs:3154
 #: crates/ui-egui/src/editor/extrusion.rs:254
 #: crates/ui-egui/src/editor/extrusion.rs:257
-#: crates/ui-egui/src/editor/sketch.rs:2474
 #: crates/ui-egui/src/editor/sketch.rs:2477
+#: crates/ui-egui/src/editor/sketch.rs:2480
 #: crates/ui-egui/src/editor/types_dialog.rs:344
 #: crates/ui-egui/src/editor/types_dialog.rs:592
 #: crates/ui-egui/src/editor/types_dialog.rs:667
@@ -248,7 +248,7 @@ msgstr "; e mais {}"
 msgid "<By Category>"
 msgstr "<Por categoria>"
 
-#: crates/ui-egui/src/editor/sketch.rs:2223
+#: crates/ui-egui/src/editor/sketch.rs:2226
 msgid "<By Sketch>"
 msgstr "<Por esboço>"
 
@@ -423,7 +423,7 @@ msgstr ""
 msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
 msgstr "A linha de localização de uma parede cortina é a sua face externa ou interna. Mover a linha de localização para:"
 
-#: crates/ui-egui/src/draw.rs:263
+#: crates/ui-egui/src/draw.rs:300
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
@@ -884,7 +884,7 @@ msgstr "Uma posição"
 msgid "A structural grid near the cursor lends its own line and direction; off, grids cast nothing"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2110
+#: crates/ui-egui/src/editor/sketch.rs:2113
 #: crates/ui-rune/src/family/sketch/finish.rs:121
 msgid "A swept blend's path is one line or one arc."
 msgstr "O caminho de uma mesclagem de varredura é uma linha ou um arco."
@@ -1305,12 +1305,12 @@ msgstr "Adicionar linha de divisão: clique em dois pontos; o topo dobra ao long
 msgid "Add Template"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1213
+#: crates/ui-egui/src/draw.rs:1218
 #: crates/ui-egui/src/sketch.rs:2167
 msgid "Add Vertex"
 msgstr "Adicionar vértice"
 
-#: crates/ui-egui/src/draw.rs:1214
+#: crates/ui-egui/src/draw.rs:1219
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "Adicionar vértice: clique numa polilinha ou spline onde vai o vértice; a spline mantém a forma"
 
@@ -1630,7 +1630,7 @@ msgstr "Captores"
 #: crates/core/src/commands.rs:3612
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1132
-#: crates/ui-egui/src/editor/sketch.rs:2328
+#: crates/ui-egui/src/editor/sketch.rs:2331
 #: crates/ui-egui/src/editor.rs:1905
 #: crates/ui-egui/src/lib.rs:631
 #: crates/ui-egui/src/sketch.rs:1547
@@ -1642,7 +1642,7 @@ msgstr "Alinhar"
 msgid "Align (AL): pick a reference line, then what to line up with it"
 msgstr "Alinhar (AL): selecione uma linha de referência e depois o que alinhar com ela"
 
-#: crates/ui-egui/src/editor/sketch.rs:2327
+#: crates/ui-egui/src/editor/sketch.rs:2330
 msgid "Align (AL): pick a reference, then a line of the sketch that moves onto it; its padlock locks them"
 msgstr "Alinhar (AL): selecione uma referência e depois uma linha do esboço que se move até ela; o seu cadeado as bloqueia"
 
@@ -1993,7 +1993,7 @@ msgstr ""
 msgid "An adaptive family's clipboard isn't there yet."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2434
+#: crates/ui-egui/src/editor/document.rs:2441
 msgid "An adaptive family's plans and elevations show its test placement; model it in {3D}."
 msgstr "As plantas e as elevações de uma família adaptativa mostram o seu posicionamento de teste; modele-a em {3D}."
 
@@ -2051,7 +2051,7 @@ msgstr ""
 msgid "An export is being written"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:255
+#: crates/ui-egui/src/draw.rs:292
 #: crates/ui-egui/src/sketch.rs:1264
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
@@ -2292,7 +2292,7 @@ msgstr "Vale para todas as vistas; faz snap na grade principal ou na subgrade at
 #: crates/ui-egui/src/codes.rs:1752
 #: crates/ui-egui/src/coordinates.rs:1273
 #: crates/ui-egui/src/display.rs:98
-#: crates/ui-egui/src/editor/document.rs:3057
+#: crates/ui-egui/src/editor/document.rs:3064
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
 #: crates/ui-egui/src/linestyles.rs:398
@@ -2424,7 +2424,7 @@ msgstr "Comprimento do arco"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "Cota de comprimento de arco: escolha uma parede curva ou um arco e clique onde fica o arco da cota"
 
-#: crates/ui-egui/src/draw.rs:829
+#: crates/ui-egui/src/draw.rs:834
 msgid "Arc Length:"
 msgstr "Comprimento do arco:"
 
@@ -2867,12 +2867,12 @@ msgstr "Salvar automaticamente em segundo plano"
 msgid "Available fields:"
 msgstr "Campos disponíveis:"
 
-#: crates/ui-egui/src/editor/sketch.rs:2282
+#: crates/ui-egui/src/editor/sketch.rs:2285
 #: crates/ui-rune/src/ui/family/sketch.rs:154
 msgid "Axis Line"
 msgstr "Linha de eixo"
 
-#: crates/ui-egui/src/editor/sketch.rs:2281
+#: crates/ui-egui/src/editor/sketch.rs:2284
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "Linha de eixo: a linha em torno da qual o perfil gira, desenhada com dois cliques ou selecionada"
 
@@ -3297,8 +3297,8 @@ msgid "Blank: from each building's levels, else 3 m."
 msgstr "Em branco: dos pavimentos de cada edifício, senão 3 m."
 
 #: crates/ui-egui/src/editor/document.rs:828
-#: crates/ui-egui/src/editor/sketch.rs:2175
-#: crates/ui-egui/src/editor/sketch.rs:2445
+#: crates/ui-egui/src/editor/sketch.rs:2178
+#: crates/ui-egui/src/editor/sketch.rs:2448
 #: crates/ui-egui/src/editor.rs:250
 #: crates/ui-rune/src/family/props/form.rs:20
 msgid "Blend"
@@ -3482,7 +3482,7 @@ msgstr "Comprado"
 msgid "Boundary"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2274
+#: crates/ui-egui/src/editor/sketch.rs:2277
 #: crates/ui-egui/src/sketch.rs:1892
 #: crates/ui-rune/src/ui/family/sketch.rs:149
 msgid "Boundary Line"
@@ -3500,7 +3500,7 @@ msgstr "Linha de limite: desenhar a projeção do telhado, no nível acima, e os
 msgid "Boundary Line: sketch the shaft opening's outline"
 msgstr "Linha de limite: desenhar o contorno do shaft"
 
-#: crates/ui-egui/src/editor/sketch.rs:2274
+#: crates/ui-egui/src/editor/sketch.rs:2277
 msgid "Boundary Line: the lines of the profile"
 msgstr "Linha de limite: as linhas do perfil"
 
@@ -3599,7 +3599,7 @@ msgstr ""
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr "Construir Envoltória: as paredes externas, um piso em cada pavimento, a cobertura e as portas dos edifícios selecionados, como suas etiquetas do OpenStreetMap os descrevem"
 
-#: crates/ui-egui/src/editor/document.rs:3428
+#: crates/ui-egui/src/editor/document.rs:3435
 #: crates/ui-egui/src/orbit.rs:2619
 msgid "Building 3D view…"
 msgstr ""
@@ -3942,7 +3942,7 @@ msgstr "Câmera: clique onde fica o olho e depois no ponto para onde ela olha: u
 #: crates/ui-egui/src/editor/clipboard.rs:446
 #: crates/ui-egui/src/editor/dimensions.rs:1173
 #: crates/ui-egui/src/editor/dimensions.rs:1237
-#: crates/ui-egui/src/editor/document.rs:3056
+#: crates/ui-egui/src/editor/document.rs:3063
 #: crates/ui-egui/src/editor/edit_label.rs:252
 #: crates/ui-egui/src/editor/edit_label.rs:464
 #: crates/ui-egui/src/editor/exists.rs:405
@@ -4077,17 +4077,17 @@ msgstr "Cancelar edição do grupo"
 msgid "Cancel Edit Mode"
 msgstr "Cancelar modo de edição"
 
-#: crates/ui-egui/src/editor/sketch.rs:2155
-#: crates/ui-egui/src/editor/sketch.rs:2159
-#: crates/ui-egui/src/editor/sketch.rs:2163
+#: crates/ui-egui/src/editor/sketch.rs:2158
+#: crates/ui-egui/src/editor/sketch.rs:2162
+#: crates/ui-egui/src/editor/sketch.rs:2166
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "Cancelar modo de edição: descartar as linhas, manter como estava"
 
-#: crates/ui-egui/src/editor/sketch.rs:2147
+#: crates/ui-egui/src/editor/sketch.rs:2150
 msgid "Cancel Edit Mode: the path as it was, back to the sweep"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2151
+#: crates/ui-egui/src/editor/sketch.rs:2154
 msgid "Cancel Edit Mode: the profile as it was, back to the sweep"
 msgstr ""
 
@@ -4227,7 +4227,7 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:934
 #: crates/core/src/takeoff.rs:317
-#: crates/ui-egui/src/editor/document.rs:3333
+#: crates/ui-egui/src/editor/document.rs:3340
 #: crates/ui-egui/src/editor/selection.rs:203
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:5469
@@ -4351,11 +4351,11 @@ msgid "Center Marks"
 msgstr "Marcas de centro"
 
 #: crates/core/src/draw.rs:112
-#: crates/ui-egui/src/editor/document.rs:3274
+#: crates/ui-egui/src/editor/document.rs:3281
 msgid "Center-ends Arc"
 msgstr "Arco centro-extremidades"
 
-#: crates/ui-egui/src/draw.rs:217
+#: crates/ui-egui/src/draw.rs:254
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "Arco centro-extremidades: clique no centro, no início e depois onde termina"
 
@@ -4422,7 +4422,7 @@ msgid "Ceramic tile"
 msgstr "Cerâmica"
 
 #: crates/ui-egui/src/editor/line_tool.rs:303
-#: crates/ui-egui/src/editor/sketch.rs:2050
+#: crates/ui-egui/src/editor/sketch.rs:2053
 #: crates/ui-egui/src/lib.rs:8986
 #: crates/ui-egui/src/linestyles.rs:491
 #: crates/ui-egui/src/structure.rs:294
@@ -4757,7 +4757,7 @@ msgstr ""
 msgid "Circle Flag"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:215
+#: crates/ui-egui/src/draw.rs:252
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "Círculo: clique no centro e depois num ponto dele (ou só no centro, com Raio)"
 
@@ -4786,7 +4786,7 @@ msgstr "Circulação"
 msgid "Circumscribed Polygon"
 msgstr "Polígono circunscrito"
 
-#: crates/ui-egui/src/draw.rs:214
+#: crates/ui-egui/src/draw.rs:251
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Polígono circunscrito: clique no centro e depois no meio de um lado; Lados na Barra de Opções"
 
@@ -4877,7 +4877,7 @@ msgstr "Clique num ponto base de referência."
 msgid "Click a circle or an arc, then click where the dimension goes."
 msgstr "Clique num círculo ou num arco e depois onde fica a cota."
 
-#: crates/ui-egui/src/draw.rs:679
+#: crates/ui-egui/src/draw.rs:191
 msgid "Click a corner of the rectangle."
 msgstr "Clique num canto do retângulo."
 
@@ -4889,7 +4889,7 @@ msgstr ""
 msgid "Click a corner of the shaft opening."
 msgstr "Clique em um canto da abertura de shaft."
 
-#: crates/ui-egui/src/draw.rs:712
+#: crates/ui-egui/src/draw.rs:219
 msgid "Click a face of a mass: a wall stands on it."
 msgstr "Clique uma face de um volume: uma parede fica sobre ela."
 
@@ -4914,11 +4914,11 @@ msgstr "Clique num piso ou num telhado: a inclinação de ponto lê o quanto o t
 msgid "Click a floor, a roof, a stair or a wall: the spot elevation reads the height of its top there."
 msgstr "Clique num piso, num telhado, numa escada ou numa parede: a elevação de ponto lê a altura do topo ali."
 
-#: crates/ui-egui/src/editor/document.rs:2483
+#: crates/ui-egui/src/editor/document.rs:2490
 msgid "Click a form or a nested instance to select it. A drag or Shift and the middle button orbit, the middle button pans, the wheel zooms."
 msgstr "Clique numa forma ou numa instância aninhada para selecioná-la. Arrastar ou Shift e o botão do meio orbitam a vista, o botão do meio move a vista, a roda aproxima."
 
-#: crates/ui-egui/src/editor/document.rs:2479
+#: crates/ui-egui/src/editor/document.rs:2486
 msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing); drag a selected plane to move it, a grip to turn or stretch."
 msgstr ""
 
@@ -4938,12 +4938,12 @@ msgstr "Clique no nível para onde vão os elementos colados. Esc cancela."
 msgid "Click a line of the sketch where it is split."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2001
+#: crates/ui-egui/src/editor/sketch.rs:2004
 #: crates/ui-rune/src/messages.rs:66
 msgid "Click a line to pick it, Shift to add; drag a picked line's end; Delete takes the lines picked away."
 msgstr "Clique numa linha para selecioná-la, Shift para adicionar; arraste a ponta de uma linha selecionada; Delete remove as linhas selecionadas."
 
-#: crates/ui-egui/src/draw.rs:711
+#: crates/ui-egui/src/draw.rs:218
 msgid "Click a line, a wall or a grid to draw along it."
 msgstr "Clique numa linha, parede ou eixo para desenhar ao longo dela."
 
@@ -4980,11 +4980,11 @@ msgstr ""
 msgid "Click a part in the picture to change it."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:684
+#: crates/ui-egui/src/draw.rs:196
 msgid "Click a point on the circle. Esc cancels."
 msgstr "Clique num ponto do círculo. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:688
+#: crates/ui-egui/src/draw.rs:200
 msgid "Click a point the arc passes through. Esc cancels."
 msgstr "Clique num ponto por onde o arco passa. Esc cancela."
 
@@ -5008,24 +5008,24 @@ msgstr "Clique numa polilinha ou spline onde vai o vértice."
 msgid "Click a polyline's corner or a spline's point to take it out."
 msgstr "Clique num vértice de polilinha ou ponto de spline para tirá-lo."
 
-#: crates/ui-egui/src/editor/document.rs:2436
+#: crates/ui-egui/src/editor/document.rs:2443
 msgid "Click a reference line: the work plane it was sketched in. Esc goes back to the dialog."
 msgstr "Clique numa linha de referência: o plano de trabalho em que foi esboçada. Esc volta à caixa de diálogo."
 
-#: crates/ui-egui/src/editor/document.rs:2439
+#: crates/ui-egui/src/editor/document.rs:2446
 msgid "Click a reference plane or a datum for the work plane. Esc goes back to the dialog."
 msgstr "Clique num plano de referência ou numa referência para o plano de trabalho. Esc volta à caixa de diálogo."
 
-#: crates/ui-egui/src/editor/sketch.rs:2004
+#: crates/ui-egui/src/editor/sketch.rs:2007
 msgid "Click a reference plane, a reference line or a form's edge: a line along it, locked to it."
 msgstr "Clique num plano de referência, numa linha de referência ou numa aresta de uma forma: uma linha ao longo dele, bloqueada a ele."
 
-#: crates/ui-egui/src/editor/sketch.rs:2006
+#: crates/ui-egui/src/editor/sketch.rs:2009
 #: crates/ui-rune/src/messages.rs:67
 msgid "Click a reference plane, a reference line or a form's edge: a line along it."
 msgstr "Clique num plano de referência, numa linha de referência ou numa aresta de uma forma: uma linha ao longo dele."
 
-#: crates/ui-egui/src/editor/sketch.rs:1996
+#: crates/ui-egui/src/editor/sketch.rs:1999
 #: crates/ui-rune/src/messages.rs:68
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Clique num plano de referência, numa linha de referência ou numa aresta de uma forma: uma linha do caminho ao longo dele."
@@ -5202,11 +5202,11 @@ msgstr "Clique em cada linha a aparar ou estender até ela, na parte a manter; E
 msgid "Click how far across the roof is swept, to either side of the line. Esc cancels."
 msgstr "Clique até onde o telhado se estende, de qualquer lado da linha. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:708
+#: crates/ui-egui/src/draw.rs:215
 msgid "Click how far it bulges, on the side it goes. Esc cancels."
 msgstr "Clique até onde ela se curva, no lado para onde vai. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:705
+#: crates/ui-egui/src/draw.rs:212
 msgid "Click how far its other axis reaches. Esc cancels."
 msgstr "Clique até onde vai o outro eixo. Esc cancela."
 
@@ -5250,11 +5250,11 @@ msgstr "Clique no fim: o comprimento e o ângulo aparecem ao lado. Esc cancela."
 msgid "Click its head: the floor rises toward it at the Options Bar's slope. Esc cancels."
 msgstr "Clique na ponta: o piso sobe em direção a ela com a inclinação da barra de opções. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:700
+#: crates/ui-egui/src/draw.rs:207
 msgid "Click its next control point; Enter finishes it. Esc cancels."
 msgstr "Clique no próximo ponto de controle; Enter conclui. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:710
+#: crates/ui-egui/src/draw.rs:217
 msgid "Click its next point; Enter finishes it, the first point again closes it. Esc cancels."
 msgstr "Clique o próximo ponto; Enter a conclui, o primeiro ponto de novo a fecha. Esc cancela."
 
@@ -5330,7 +5330,7 @@ msgstr ""
 msgid "Click one corner of the scope box."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:706
+#: crates/ui-egui/src/draw.rs:213
 msgid "Click one end of its axis."
 msgstr "Clique numa extremidade do eixo."
 
@@ -5347,7 +5347,7 @@ msgstr ""
 msgid "Click points or the work plane; click the first point again to close the profile."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:689
+#: crates/ui-egui/src/draw.rs:201
 msgid "Click the arc's centre."
 msgstr "Clique no centro do arco."
 
@@ -5383,19 +5383,19 @@ msgstr ""
 msgid "Click the centre the spiral stair winds about."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:681
+#: crates/ui-egui/src/draw.rs:193
 msgid "Click the centre."
 msgstr "Clique no centro."
 
-#: crates/ui-egui/src/draw.rs:703
+#: crates/ui-egui/src/draw.rs:210
 msgid "Click the ellipse's centre."
 msgstr "Clique no centro da elipse."
 
-#: crates/ui-egui/src/draw.rs:692
+#: crates/ui-egui/src/draw.rs:204
 msgid "Click the end of a line: the arc leaves it the way the line ran."
 msgstr "Clique na extremidade de uma linha: o arco sai na direção da linha."
 
-#: crates/ui-egui/src/draw.rs:704
+#: crates/ui-egui/src/draw.rs:211
 msgid "Click the end of its first axis."
 msgstr "Clique na extremidade do primeiro eixo."
 
@@ -5433,7 +5433,7 @@ msgstr "Clique no primeiro canto da projeção da massa."
 msgid "Click the first point of the toposolid at the Options Bar's elevation; a second click, then Esc, cancels."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:701
+#: crates/ui-egui/src/draw.rs:208
 msgid "Click the first point the spline passes through."
 msgstr "Clique no primeiro ponto por onde passa a spline."
 
@@ -5497,7 +5497,7 @@ msgstr ""
 msgid "Click the next corner; Enter, or the first corner again, finishes the mass. Esc cancels."
 msgstr "Clique no próximo canto; Enter, ou o primeiro canto de novo, termina a massa. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:702
+#: crates/ui-egui/src/draw.rs:209
 msgid "Click the next point it passes through; Enter finishes it. Esc cancels."
 msgstr "Clique no próximo ponto por onde passa; Enter conclui. Esc cancela."
 
@@ -5522,7 +5522,7 @@ msgstr ""
 msgid "Click the next profile point. Keep the profile open; Esc stops drawing."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:680
+#: crates/ui-egui/src/draw.rs:192
 msgid "Click the opposite corner. Esc cancels."
 msgstr "Clique no canto oposto. Esc cancela."
 
@@ -5530,7 +5530,7 @@ msgstr "Clique no canto oposto. Esc cancela."
 msgid "Click the opposite corner: the shaft cuts the floors, ceilings and roofs up to its top. Esc cancels."
 msgstr "Clique no canto oposto: o shaft corta os pisos, forros e telhados até o topo dele. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:707
+#: crates/ui-egui/src/draw.rs:214
 msgid "Click the other end."
 msgstr "Clique na outra extremidade."
 
@@ -5538,7 +5538,7 @@ msgstr "Clique na outra extremidade."
 msgid "Click the path's next point. Enter finishes, Esc cancels."
 msgstr "Clique no próximo ponto do caminho. Enter termina, Esc cancela."
 
-#: crates/ui-egui/src/editor/document.rs:2456
+#: crates/ui-egui/src/editor/document.rs:2463
 msgid "Click the point it turns about: where two planes cross, a line's end, a point of a sketch, or anywhere."
 msgstr "Clique no ponto em torno do qual gira: onde dois planos se cruzam, a extremidade de uma linha, um ponto de um esboço, ou em qualquer lugar."
 
@@ -5558,16 +5558,16 @@ msgstr "Clique no ponto em que estão as coordenadas compartilhadas digitadas: e
 msgid "Click the point the spot coordinate reads; it snaps."
 msgstr "Clique no ponto que a coordenada de ponto lê; ele se ajusta."
 
-#: crates/ui-egui/src/editor/sketch.rs:2008
+#: crates/ui-egui/src/editor/sketch.rs:2011
 msgid "Click the points of the shape; Finish Edit Mode keeps what is drawn."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2009
+#: crates/ui-egui/src/editor/sketch.rs:2012
 #: crates/ui-rune/src/messages.rs:75
 msgid "Click the points of the shape; Finish Edit Mode when the lines close into loops."
 msgstr "Clique nos pontos da forma; Concluir modo de edição quando as linhas se fecharem em contornos."
 
-#: crates/ui-egui/src/editor/document.rs:2448
+#: crates/ui-egui/src/editor/document.rs:2455
 msgid "Click the reference to align to."
 msgstr "Clique na referência à qual alinhar."
 
@@ -5607,7 +5607,7 @@ msgstr "Clique no início da linha de separação."
 msgid "Click the slope arrow's tail: where the floor's top stays at its height offset."
 msgstr "Clique na cauda da seta de inclinação: onde o topo do piso fica no deslocamento de altura."
 
-#: crates/ui-egui/src/draw.rs:699
+#: crates/ui-egui/src/draw.rs:206
 msgid "Click the spline's first control point."
 msgstr "Clique no primeiro ponto de controle da spline."
 
@@ -5717,24 +5717,24 @@ msgstr ""
 msgid "Click to select, drag a box to select several. Shift and the middle button orbit, the middle button pans, the wheel zooms. Alt (Option on a Mac) and the left button stand in for the middle one."
 msgstr "Clique para selecionar, arraste uma caixa para selecionar vários. Shift e o botão do meio orbitam, o botão do meio desloca, a roda faz zoom. Alt (Option no Mac) e o botão esquerdo fazem as vezes do botão do meio."
 
-#: crates/ui-egui/src/draw.rs:697
+#: crates/ui-egui/src/draw.rs:715
 msgid "Click to size the arc. Esc cancels."
 msgstr "Clique para definir o tamanho do arco. Esc cancela."
 
-#: crates/ui-egui/src/editor/sketch.rs:2007
+#: crates/ui-egui/src/editor/sketch.rs:2010
 #: crates/ui-rune/src/messages.rs:79
 msgid "Click two lines that meet: they are rounded by an arc of the Options Bar's radius."
 msgstr "Clique em duas linhas que se encontrem: são concordadas por um arco com o raio da barra de opções."
 
-#: crates/ui-egui/src/editor/document.rs:2442
+#: crates/ui-egui/src/editor/document.rs:2449
 msgid "Click two points: a reference line between them, on the view's work plane."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2444
+#: crates/ui-egui/src/editor/document.rs:2451
 msgid "Click two points: a reference plane through them."
 msgstr "Clique em dois pontos: um plano de referência que passa por eles."
 
-#: crates/ui-egui/src/editor/sketch.rs:2002
+#: crates/ui-egui/src/editor/sketch.rs:2005
 #: crates/ui-rune/src/messages.rs:80
 msgid "Click two points: the axis the profile turns about."
 msgstr "Clique em dois pontos: o eixo em torno do qual o perfil gira."
@@ -5747,7 +5747,7 @@ msgstr ""
 msgid "Click walls in the view to pick them: DRAW follows just those, or every wall when none is picked"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2449
+#: crates/ui-egui/src/editor/document.rs:2456
 msgid "Click what moves onto it."
 msgstr "Clique no que se move até ela."
 
@@ -5755,7 +5755,7 @@ msgstr "Clique no que se move até ela."
 msgid "Click what the camera looks at; its eye and target heights are the Options Bar's."
 msgstr "Clique no que a câmera olha; as alturas do olho e do alvo são as da Barra de opções."
 
-#: crates/ui-egui/src/draw.rs:682
+#: crates/ui-egui/src/draw.rs:194
 msgid "Click where a corner goes. Esc cancels."
 msgstr "Clique onde fica um vértice. Esc cancela."
 
@@ -5793,15 +5793,15 @@ msgstr ""
 msgid "Click where the annotation symbol goes."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:691
+#: crates/ui-egui/src/draw.rs:203
 msgid "Click where the arc ends, the shorter way round. Esc cancels."
 msgstr "Clique onde o arco termina, pelo caminho mais curto. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:687
+#: crates/ui-egui/src/draw.rs:199
 msgid "Click where the arc ends."
 msgstr "Clique onde o arco termina."
 
-#: crates/ui-egui/src/draw.rs:693
+#: crates/ui-egui/src/draw.rs:205
 msgid "Click where the arc ends. Esc cancels."
 msgstr "Clique onde o arco termina. Esc cancela."
 
@@ -5809,7 +5809,7 @@ msgstr "Clique onde o arco termina. Esc cancela."
 msgid "Click where the arc goes: the angle on that side. Esc cancels."
 msgstr "Clique onde vai o arco: o ângulo desse lado. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:686
+#: crates/ui-egui/src/draw.rs:198
 msgid "Click where the arc starts."
 msgstr "Clique onde o arco começa."
 
@@ -5826,7 +5826,7 @@ msgstr ""
 msgid "Click where the camera's eye stands: it looks at the point you click next."
 msgstr "Clique onde fica o olho da câmera: ela olha para o ponto que você clicar em seguida."
 
-#: crates/ui-egui/src/editor/document.rs:2450
+#: crates/ui-egui/src/editor/document.rs:2457
 msgid "Click where the component goes, on the view's work plane."
 msgstr "Clique onde fica o componente, no plano de trabalho da vista."
 
@@ -5893,7 +5893,7 @@ msgstr "Clique onde a linha começa."
 msgid "Click where the location line should run"
 msgstr "Clique onde a linha de localização deve passar"
 
-#: crates/ui-egui/src/draw.rs:683
+#: crates/ui-egui/src/draw.rs:195
 msgid "Click where the middle of a side goes. Esc cancels."
 msgstr "Clique onde fica o meio de um lado. Esc cancela."
 
@@ -5919,7 +5919,7 @@ msgstr ""
 msgid "Click where the pasted elements go. Esc cancels."
 msgstr "Clique onde vão os elementos colados. Esc cancela."
 
-#: crates/ui-egui/src/draw.rs:709
+#: crates/ui-egui/src/draw.rs:216
 msgid "Click where the polyline starts."
 msgstr "Clique onde a polilinha começa."
 
@@ -6487,7 +6487,7 @@ msgid "Connections"
 msgstr ""
 
 #: crates/ui-egui/src/editor/connectors.rs:176
-#: crates/ui-egui/src/editor/document.rs:3234
+#: crates/ui-egui/src/editor/document.rs:3241
 #: crates/ui-rune/src/messages.rs:88
 msgid "Connector"
 msgstr "Conector"
@@ -6540,13 +6540,13 @@ msgstr "Sistema do conector"
 msgid "Connector Voltage"
 msgstr "Tensão do conector"
 
-#: crates/ui-egui/src/editor/document.rs:3233
+#: crates/ui-egui/src/editor/document.rs:3240
 msgid "Connector: a pipe, power, switch, data or earthing connector, where the family joins a system"
 msgstr "Conector: um conector de tubulação, alimentação, interruptor, dados ou aterramento, onde a família se liga a um sistema"
 
 #: crates/core/src/family/select.rs:97
 #: crates/ui-egui/src/editor/document.rs:1967
-#: crates/ui-egui/src/editor/document.rs:3232
+#: crates/ui-egui/src/editor/document.rs:3239
 msgid "Connectors"
 msgstr ""
 
@@ -6569,7 +6569,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/nested.rs:279
 #: crates/ui-egui/src/editor/pivot.rs:306
 #: crates/ui-egui/src/editor/pivot.rs:326
-#: crates/ui-egui/src/editor/sketch.rs:2459
+#: crates/ui-egui/src/editor/sketch.rs:2462
 #: crates/ui-egui/src/editor.rs:1756
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
 #: crates/ui-egui/src/properties.rs:208
@@ -6677,11 +6677,11 @@ msgid "Convert Lines: make the selected folding lines split lines, so the top ke
 msgstr "Converter linhas: transforma as linhas de dobra selecionadas em linhas de divisão, para que o topo continue dobrando ao longo delas"
 
 #: crates/core/src/commands.rs:3960
-#: crates/ui-egui/src/draw.rs:1240
+#: crates/ui-egui/src/draw.rs:1245
 msgid "Convert Spline"
 msgstr "Converter spline"
 
-#: crates/ui-egui/src/draw.rs:1238
+#: crates/ui-egui/src/draw.rs:1243
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Converter spline: uma spline por pontos vira a mesma curva por pontos de controle, ou uma por pontos de controle vira spline por pontos"
 
@@ -6945,7 +6945,7 @@ msgstr ""
 msgid "Copying the index of {} was cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2459
+#: crates/ui-egui/src/editor/document.rs:2466
 msgid "Copying the selection: let go to put the copies there, Ctrl let go first to move it instead; Esc gives it up."
 msgstr ""
 
@@ -6986,7 +6986,7 @@ msgstr ""
 msgid "Cost"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3432
+#: crates/ui-egui/src/editor/document.rs:3439
 #: crates/ui-egui/src/orbit.rs:2623
 msgid "Could not fit the 3D view: {}"
 msgstr ""
@@ -7221,7 +7221,7 @@ msgstr "Criar grupo"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr "Criar grupo (GP): selecione elementos de modelo, ou as linhas de detalhe, regiões, notas e cotas de uma vista; com uma seleção mista, pergunta que tipo agrupar"
 
-#: crates/ui-egui/src/draw.rs:790
+#: crates/ui-egui/src/draw.rs:795
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr "Criar grupo (GP): as linhas de detalhe, regiões preenchidas, notas e cotas selecionadas viram um grupo de detalhes"
 
@@ -7975,7 +7975,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1951
 #: crates/ui-egui/src/editor/document.rs:1977
 #: crates/ui-egui/src/editor/nested.rs:401
-#: crates/ui-egui/src/editor/sketch.rs:2331
+#: crates/ui-egui/src/editor/sketch.rs:2334
 #: crates/ui-egui/src/electrical.rs:277
 #: crates/ui-egui/src/fillpatterns.rs:444
 #: crates/ui-egui/src/fillpatterns.rs:629
@@ -8013,7 +8013,7 @@ msgstr "Excluir"
 msgid "Delete (DE) the selection"
 msgstr "Excluir (DE) a seleção"
 
-#: crates/ui-egui/src/editor/sketch.rs:2329
+#: crates/ui-egui/src/editor/sketch.rs:2332
 msgid "Delete (DE): the lines picked"
 msgstr "Excluir (DE): as linhas selecionadas"
 
@@ -8105,11 +8105,11 @@ msgstr ""
 msgid "Delete Type"
 msgstr "Excluir tipo"
 
-#: crates/ui-egui/src/draw.rs:1219
+#: crates/ui-egui/src/draw.rs:1224
 msgid "Delete Vertex"
 msgstr "Excluir vértice"
 
-#: crates/ui-egui/src/draw.rs:1220
+#: crates/ui-egui/src/draw.rs:1225
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "Excluir vértice: clique num vértice de polilinha ou ponto de spline para tirá-lo"
 
@@ -8259,7 +8259,7 @@ msgstr ""
 
 #: crates/core/src/family.rs:4665
 #: crates/ui-egui/src/editor/extrusion.rs:346
-#: crates/ui-egui/src/editor/sketch.rs:2027
+#: crates/ui-egui/src/editor/sketch.rs:2030
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_members.rs:115
 #: crates/ui-egui/src/framing_ui.rs:818
@@ -8356,7 +8356,7 @@ msgid "Detach Top/Base: the tops and bases of the walls and columns their own ag
 msgstr ""
 
 #: crates/core/src/commands.rs:23226
-#: crates/ui-egui/src/draw.rs:749
+#: crates/ui-egui/src/draw.rs:754
 #: crates/ui-egui/src/editor/document.rs:930
 #: crates/ui-egui/src/editor/document.rs:1573
 #: crates/ui-egui/src/structure.rs:117
@@ -8368,20 +8368,20 @@ msgid "Detail (DD): the detail drawing of the selected reinforced beams, columns
 msgstr "Detalhe (DD): o desenho de detalhe das vigas, pilares, sapatas ou pisos armados selecionados: elevação ou planta, barras com etiqueta, cortes e lista de aço"
 
 #: crates/core/src/commands.rs:2369
-#: crates/ui-egui/src/draw.rs:760
+#: crates/ui-egui/src/draw.rs:765
 msgid "Detail Component"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:758
+#: crates/ui-egui/src/draw.rs:763
 msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:782
+#: crates/ui-egui/src/draw.rs:787
 #: crates/ui-rune/src/messages.rs:110
 msgid "Detail Group"
 msgstr "Grupo de detalhes"
 
-#: crates/ui-egui/src/draw.rs:781
+#: crates/ui-egui/src/draw.rs:786
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Grupo de detalhes: clique para inserir o grupo da Barra de opções"
 
@@ -8423,11 +8423,11 @@ msgstr "Níveis de detalhe"
 
 #: crates/core/src/commands.rs:4255
 #: crates/core/src/shortcuts.rs:110
-#: crates/ui-egui/src/draw.rs:754
+#: crates/ui-egui/src/draw.rs:759
 msgid "Detail Line"
 msgstr "Linha de detalhe"
 
-#: crates/ui-egui/src/draw.rs:751
+#: crates/ui-egui/src/draw.rs:756
 msgid "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
 msgstr "Linha de detalhe (DL): cada clique faz uma linha a partir da anterior, no estilo de linha da Barra de Opções; o painel Desenhar tem as outras formas"
 
@@ -8994,7 +8994,7 @@ msgstr "Baixa e confere a atualização; depois o BIMCraft fecha, atualiza e abr
 msgid "Drafting"
 msgstr "Desenho"
 
-#: crates/ui-egui/src/editor/document.rs:2538
+#: crates/ui-egui/src/editor/document.rs:2545
 msgid "Drag Elements on Selection"
 msgstr ""
 
@@ -9010,15 +9010,15 @@ msgstr ""
 msgid "Drag a box over the area to fetch."
 msgstr "Arraste uma caixa sobre a área a buscar."
 
-#: crates/ui-egui/src/editor/document.rs:2470
+#: crates/ui-egui/src/editor/document.rs:2477
 msgid "Drag a face to move what it is of, a selected form's arrows to move its sides and ends, from nothing to box; click to select, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2473
+#: crates/ui-egui/src/editor/document.rs:2480
 msgid "Drag a face to move what it is of, from nothing to box; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2476
+#: crates/ui-egui/src/editor/document.rs:2483
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr ""
 
@@ -9026,7 +9026,7 @@ msgstr ""
 msgid "Drag to change the order"
 msgstr "Arraste para mudar a ordem"
 
-#: crates/ui-egui/src/editor/document.rs:2466
+#: crates/ui-egui/src/editor/document.rs:2473
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr ""
 
@@ -9038,7 +9038,7 @@ msgstr "Arraste para mover, roda para zoom, clique duplo para aproximar"
 msgid "Drag to turn it; double-click to set it straight"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2463
+#: crates/ui-egui/src/editor/document.rs:2470
 msgid "Drag with Ctrl to copy what is selected, the copies selected after (a lock to what isn't copied is dropped); let Ctrl go to move it instead."
 msgstr ""
 
@@ -9059,10 +9059,10 @@ msgstr ""
 msgid "Drains To"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:395
-#: crates/ui-egui/src/editor/document.rs:3253
+#: crates/ui-egui/src/draw.rs:432
+#: crates/ui-egui/src/editor/document.rs:3260
 #: crates/ui-egui/src/editor/line_tool.rs:287
-#: crates/ui-egui/src/editor/sketch.rs:2269
+#: crates/ui-egui/src/editor/sketch.rs:2272
 #: crates/ui-egui/src/lib.rs:7948
 #: crates/ui-egui/src/lib.rs:8009
 #: crates/ui-egui/src/site/hardscape.rs:151
@@ -9153,7 +9153,7 @@ msgstr ""
 msgid "Draw the path: lines and arcs end to end, open or closed; then Edit Profile."
 msgstr "Desenhe o caminho: linhas e arcos em sequência, aberto ou fechado; depois Editar perfil."
 
-#: crates/ui-egui/src/editor/sketch.rs:1999
+#: crates/ui-egui/src/editor/sketch.rs:2002
 msgid "Draw the path: lines, arcs and curves end to end, open or closed; then Finish Edit Mode."
 msgstr ""
 
@@ -9477,22 +9477,22 @@ msgstr ""
 msgid "Edit Bands…"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2177
+#: crates/ui-egui/src/editor/sketch.rs:2180
 #: crates/ui-rune/src/messages.rs:121
 msgid "Edit Base"
 msgstr "Editar base"
 
-#: crates/ui-egui/src/editor/sketch.rs:2177
+#: crates/ui-egui/src/editor/sketch.rs:2180
 msgid "Edit Base: sketch the blend's base, at its First End"
 msgstr "Editar base: desenhar a base da mesclagem, na sua primeira extremidade"
 
 #: crates/ui-egui/src/editor/extrusion.rs:375
-#: crates/ui-egui/src/editor/sketch.rs:2413
+#: crates/ui-egui/src/editor/sketch.rs:2416
 #: crates/ui-rune/src/messages.rs:122
 msgid "Edit Blend"
 msgstr "Editar mesclagem"
 
-#: crates/ui-egui/src/editor/sketch.rs:2413
+#: crates/ui-egui/src/editor/sketch.rs:2416
 msgid "Edit Blend: sketch its base and its top again"
 msgstr "Editar mesclagem: desenhar de novo a base e o topo"
 
@@ -9504,11 +9504,11 @@ msgid "Edit Boundary"
 msgstr "Editar limite"
 
 #: crates/ui-egui/src/editor/extrusion.rs:379
-#: crates/ui-egui/src/editor/sketch.rs:2417
+#: crates/ui-egui/src/editor/sketch.rs:2420
 msgid "Edit Code"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2417
+#: crates/ui-egui/src/editor/sketch.rs:2420
 msgid "Edit Code: open its code, change it and save it"
 msgstr ""
 
@@ -9527,12 +9527,12 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1855
 #: crates/ui-egui/src/editor/extrusion.rs:378
-#: crates/ui-egui/src/editor/sketch.rs:2416
+#: crates/ui-egui/src/editor/sketch.rs:2419
 #: crates/ui-rune/src/messages.rs:123
 msgid "Edit Extrusion"
 msgstr "Editar extrusão"
 
-#: crates/ui-egui/src/editor/sketch.rs:2416
+#: crates/ui-egui/src/editor/sketch.rs:2419
 msgid "Edit Extrusion: sketch its profile again"
 msgstr "Editar extrusão: desenhar de novo o perfil"
 
@@ -9632,7 +9632,7 @@ msgstr ""
 msgid "Edit Pattern"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2202
+#: crates/ui-egui/src/editor/sketch.rs:2205
 #: crates/ui-egui/src/lib.rs:8189
 #: crates/ui-egui/src/sketch.rs:205
 #: crates/ui-egui/src/sketch.rs:1662
@@ -9644,7 +9644,7 @@ msgstr "Editar perfil"
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2203
+#: crates/ui-egui/src/editor/sketch.rs:2206
 msgid "Edit Profile: sketch the profile on its plane, square to the path at its first line's middle"
 msgstr "Editar perfil: desenhar o perfil no seu plano, perpendicular ao caminho no meio da sua primeira linha"
 
@@ -9669,12 +9669,12 @@ msgid "Edit Ramp Sketch"
 msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:374
-#: crates/ui-egui/src/editor/sketch.rs:2412
+#: crates/ui-egui/src/editor/sketch.rs:2415
 #: crates/ui-rune/src/messages.rs:126
 msgid "Edit Revolve"
 msgstr "Editar revolução"
 
-#: crates/ui-egui/src/editor/sketch.rs:2412
+#: crates/ui-egui/src/editor/sketch.rs:2415
 msgid "Edit Revolve: sketch its profile and its axis again"
 msgstr "Editar revolução: desenhar de novo o perfil e o eixo"
 
@@ -9691,22 +9691,22 @@ msgid "Edit Sketch: change the ramp's sides, its start and end lines and its lan
 msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:376
-#: crates/ui-egui/src/editor/sketch.rs:2414
+#: crates/ui-egui/src/editor/sketch.rs:2417
 #: crates/ui-rune/src/messages.rs:127
 msgid "Edit Sweep"
 msgstr "Editar varredura"
 
-#: crates/ui-egui/src/editor/sketch.rs:2414
+#: crates/ui-egui/src/editor/sketch.rs:2417
 msgid "Edit Sweep: sketch its path and its profile again"
 msgstr "Editar varredura: desenhar de novo o caminho e o perfil"
 
 #: crates/ui-egui/src/editor/extrusion.rs:377
-#: crates/ui-egui/src/editor/sketch.rs:2415
+#: crates/ui-egui/src/editor/sketch.rs:2418
 #: crates/ui-rune/src/messages.rs:128
 msgid "Edit Swept Blend"
 msgstr "Editar mesclagem de varredura"
 
-#: crates/ui-egui/src/editor/sketch.rs:2415
+#: crates/ui-egui/src/editor/sketch.rs:2418
 msgid "Edit Swept Blend: sketch its path and its profiles again"
 msgstr "Editar mesclagem de varredura: desenhar de novo o caminho e os perfis"
 
@@ -9715,12 +9715,12 @@ msgstr "Editar mesclagem de varredura: desenhar de novo o caminho e os perfis"
 msgid "Edit Tools"
 msgstr "Editar ferramentas"
 
-#: crates/ui-egui/src/editor/sketch.rs:2179
+#: crates/ui-egui/src/editor/sketch.rs:2182
 #: crates/ui-rune/src/messages.rs:129
 msgid "Edit Top"
 msgstr "Editar topo"
 
-#: crates/ui-egui/src/editor/sketch.rs:2179
+#: crates/ui-egui/src/editor/sketch.rs:2182
 msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Editar topo: desenhar o topo da mesclagem, na sua segunda extremidade"
 
@@ -9744,7 +9744,7 @@ msgstr ""
 msgid "Edit Underlay Settings"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2234
+#: crates/ui-egui/src/editor/sketch.rs:2237
 msgid "Edit Vertices"
 msgstr "Editar vértices"
 
@@ -10002,7 +10002,7 @@ msgstr "Elevações (elevação da construção)"
 msgid "Ellipse"
 msgstr "Elipse"
 
-#: crates/ui-egui/src/draw.rs:222
+#: crates/ui-egui/src/draw.rs:259
 msgid "Ellipse: click its centre, the end of one axis, then how far the other reaches"
 msgstr "Elipse: clique no centro, na extremidade de um eixo e depois até onde vai o outro"
 
@@ -10046,7 +10046,7 @@ msgid "End Along"
 msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:205
-#: crates/ui-egui/src/editor/sketch.rs:2461
+#: crates/ui-egui/src/editor/sketch.rs:2464
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Ângulo final"
@@ -10522,7 +10522,7 @@ msgid "Exterior Face"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:824
-#: crates/ui-egui/src/editor/sketch.rs:2443
+#: crates/ui-egui/src/editor/sketch.rs:2446
 #: crates/ui-egui/src/editor.rs:256
 #: crates/ui-rune/src/family/props/form.rs:26
 msgid "Extrusion"
@@ -10530,7 +10530,7 @@ msgstr "Extrusão"
 
 #: crates/ui-egui/src/editor/extrusion.rs:207
 #: crates/ui-egui/src/editor/handles3d.rs:261
-#: crates/ui-egui/src/editor/sketch.rs:2463
+#: crates/ui-egui/src/editor/sketch.rs:2466
 #: crates/ui-egui/src/properties.rs:630
 #: crates/ui-rune/src/props/table.rs:379
 msgid "Extrusion End"
@@ -10538,7 +10538,7 @@ msgstr "Fim da extrusão"
 
 #: crates/ui-egui/src/editor/extrusion.rs:207
 #: crates/ui-egui/src/editor/handles3d.rs:262
-#: crates/ui-egui/src/editor/sketch.rs:2463
+#: crates/ui-egui/src/editor/sketch.rs:2466
 #: crates/ui-egui/src/properties.rs:629
 #: crates/ui-rune/src/props/table.rs:378
 msgid "Extrusion Start"
@@ -10628,7 +10628,7 @@ msgstr "Família"
 msgid "Family Already Exists"
 msgstr "A família já existe"
 
-#: crates/ui-egui/src/editor/document.rs:3119
+#: crates/ui-egui/src/editor/document.rs:3126
 #: crates/ui-rune/src/family/dialogs/category.rs:261
 #: crates/ui-rune/src/family/dialogs/category.rs:303
 #: crates/ui-rune/src/family/dialogs/category.rs:319
@@ -10636,7 +10636,7 @@ msgid "Family Category"
 msgstr "Categoria de família"
 
 #: crates/ui-egui/src/editor/document.rs:1498
-#: crates/ui-egui/src/editor/document.rs:3042
+#: crates/ui-egui/src/editor/document.rs:3049
 #: crates/ui-rune/src/family/dialogs/category.rs:248
 msgid "Family Category and Parameters"
 msgstr ""
@@ -10676,7 +10676,7 @@ msgstr ""
 msgid "Family Parameter"
 msgstr "Parâmetro de Família"
 
-#: crates/ui-egui/src/editor/document.rs:3134
+#: crates/ui-egui/src/editor/document.rs:3141
 #: crates/ui-egui/src/editor/edit_label.rs:399
 #: crates/ui-egui/src/editor/edit_label.rs:405
 #: crates/ui-rune/src/family/dialogs/category.rs:303
@@ -10690,7 +10690,7 @@ msgid "Family Type"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1504
-#: crates/ui-egui/src/editor/document.rs:3041
+#: crates/ui-egui/src/editor/document.rs:3048
 #: crates/ui-rune/src/family/dialogs/types.rs:575
 msgid "Family Types"
 msgstr "Tipos de família"
@@ -10707,8 +10707,8 @@ msgstr "Documento de família: {}"
 msgid "Family lettering"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3114
-#: crates/ui-egui/src/editor/document.rs:3330
+#: crates/ui-egui/src/editor/document.rs:3121
+#: crates/ui-egui/src/editor/document.rs:3337
 #: crates/ui-rune/src/family/dialogs/category.rs:258
 msgid "Family name"
 msgstr "Nome da família"
@@ -10955,7 +10955,7 @@ msgstr "Região preenchida"
 msgid "Fillet Arc"
 msgstr "Arco de concordância"
 
-#: crates/ui-egui/src/draw.rs:219
+#: crates/ui-egui/src/draw.rs:256
 msgid "Fillet Arc: pick two lines, then click to size the arc (or set its Radius); the lines are cut back to it"
 msgstr "Arco de concordância: escolha duas linhas e clique para definir o arco (ou defina o Raio); as linhas são cortadas até ele"
 
@@ -10965,7 +10965,7 @@ msgstr "Preenchimentos"
 
 #: crates/core/src/commands.rs:5535
 #: crates/ui-egui/src/assistant.rs:590
-#: crates/ui-egui/src/editor/document.rs:3121
+#: crates/ui-egui/src/editor/document.rs:3128
 #: crates/ui-egui/src/editor/selection.rs:200
 #: crates/ui-egui/src/editor/selection.rs:349
 #: crates/ui-egui/src/filter.rs:99
@@ -10982,7 +10982,7 @@ msgstr "Filtro"
 msgid "Filter Rules"
 msgstr "Regras do filtro"
 
-#: crates/ui-egui/src/editor/document.rs:2532
+#: crates/ui-egui/src/editor/document.rs:2539
 #: crates/ui-egui/src/lib.rs:9570
 #: crates/ui-egui/src/lib.rs:9571
 msgid "Filter Selection"
@@ -11156,24 +11156,24 @@ msgstr ""
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2154
+#: crates/ui-egui/src/editor/sketch.rs:2157
 msgid "Finish Edit Mode: the lines and curves become symbolic lines the family's plans draw"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2162
+#: crates/ui-egui/src/editor/sketch.rs:2165
 msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "Concluir modo de edição: as linhas, fechadas em contornos, tornam-se a forma"
 
-#: crates/ui-egui/src/editor/sketch.rs:2158
+#: crates/ui-egui/src/editor/sketch.rs:2161
 #: crates/ui-egui/src/sketch.rs:1651
 msgid "Finish Edit Mode: the lines, closed into loops, become the outline and its holes"
 msgstr "Concluir modo de edição: as linhas, fechadas em contornos, tornam-se o limite e os furos"
 
-#: crates/ui-egui/src/editor/sketch.rs:2146
+#: crates/ui-egui/src/editor/sketch.rs:2149
 msgid "Finish Edit Mode: the path, lines, arcs and curves end to end, back to the sweep"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2150
+#: crates/ui-egui/src/editor/sketch.rs:2153
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
@@ -11262,7 +11262,7 @@ msgid "Fire resistance by element, compartments and separation."
 msgstr "Resistência ao fogo por elemento, compartimentação e afastamentos."
 
 #: crates/ui-egui/src/editor/extrusion.rs:206
-#: crates/ui-egui/src/editor/sketch.rs:2462
+#: crates/ui-egui/src/editor/sketch.rs:2465
 #: crates/ui-rune/src/messages.rs:149
 msgid "First End"
 msgstr "Primeira extremidade"
@@ -13263,10 +13263,10 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:673
 #: crates/ui-egui/src/editor/connectors.rs:236
 #: crates/ui-egui/src/editor/document.rs:1655
-#: crates/ui-egui/src/editor/document.rs:3329
+#: crates/ui-egui/src/editor/document.rs:3336
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/groups.rs:369
-#: crates/ui-egui/src/editor/sketch.rs:2485
+#: crates/ui-egui/src/editor/sketch.rs:2488
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/projectinfo.rs:114
@@ -13648,11 +13648,11 @@ msgid "Inquiry"
 msgstr "Consulta"
 
 #: crates/core/src/draw.rs:108
-#: crates/ui-egui/src/editor/document.rs:3270
+#: crates/ui-egui/src/editor/document.rs:3277
 msgid "Inscribed Polygon"
 msgstr "Polígono inscrito"
 
-#: crates/ui-egui/src/draw.rs:213
+#: crates/ui-egui/src/draw.rs:250
 msgid "Inscribed Polygon: click its centre, then a corner; Sides on the Options Bar"
 msgstr "Polígono inscrito: clique no centro e depois num vértice; Lados na Barra de Opções"
 
@@ -13782,7 +13782,7 @@ msgid "Instances of {} are placed in the family: delete them first."
 msgstr "Há instâncias de {} inseridas na família: exclua-as primeiro."
 
 #: crates/core/src/import.rs:2269
-#: crates/ui-egui/src/draw.rs:764
+#: crates/ui-egui/src/draw.rs:769
 msgid "Insulation"
 msgstr "Isolamento"
 
@@ -13796,7 +13796,7 @@ msgstr "Largura do isolamento"
 msgid "Insulation:"
 msgstr "Isolamento:"
 
-#: crates/ui-egui/src/draw.rs:763
+#: crates/ui-egui/src/draw.rs:768
 msgid "Insulation: batt insulation drawn along each line, its width on the Options Bar"
 msgstr "Isolamento: isolamento em manta desenhado ao longo de cada linha, com a largura na Barra de Opções"
 
@@ -13925,7 +13925,7 @@ msgstr ""
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1161
+#: crates/ui-egui/src/draw.rs:1166
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Não dá para deslocar: dê uma distância e escolha uma linha, arco, polilinha ou círculo."
 
@@ -14924,13 +14924,13 @@ msgid "Limit Offset"
 msgstr "Deslocamento limite"
 
 #: crates/ui-egui/src/editor/document.rs:1577
-#: crates/ui-egui/src/editor/document.rs:3265
+#: crates/ui-egui/src/editor/document.rs:3272
 #: crates/ui-egui/src/properties.rs:646
 #: crates/ui-rune/src/messages.rs:199
 msgid "Line"
 msgstr "Linha"
 
-#: crates/ui-egui/src/editor/document.rs:3264
+#: crates/ui-egui/src/editor/document.rs:3271
 msgid "Line (LI): click points, or the work plane, in turn; the first again closes a profile"
 msgstr ""
 
@@ -15052,7 +15052,7 @@ msgstr "Espessura da linha"
 msgid "Line {}"
 msgstr "Linha {}"
 
-#: crates/ui-egui/src/draw.rs:211
+#: crates/ui-egui/src/draw.rs:248
 msgid "Line: a line between each two points clicked"
 msgstr "Linha: uma linha entre cada dois pontos clicados"
 
@@ -15352,7 +15352,7 @@ msgstr ""
 msgid "Loaded. Nothing imported yet."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3668
+#: crates/ui-egui/src/editor/document.rs:3675
 #: crates/ui-egui/src/orbit.rs:2948
 msgid "Loading 3D view onto the card…"
 msgstr ""
@@ -15459,7 +15459,7 @@ msgstr "Local {} escala"
 msgid "Locations"
 msgstr "Locais"
 
-#: crates/ui-egui/src/editor/sketch.rs:2078
+#: crates/ui-egui/src/editor/sketch.rs:2081
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/editor/types_dialog.rs:393
 #: crates/ui-rune/src/family/dialogs/types.rs:258
@@ -15480,7 +15480,7 @@ msgstr ""
 msgid "Lock alignment"
 msgstr "Bloquear alinhamento"
 
-#: crates/ui-egui/src/editor/sketch.rs:2076
+#: crates/ui-egui/src/editor/sketch.rs:2079
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Bloquear bloqueia uma linha selecionada sem Deslocamento, numa planta ou numa elevação"
 
@@ -15492,7 +15492,7 @@ msgstr "Bloquear segmento {}"
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2074
+#: crates/ui-egui/src/editor/sketch.rs:2077
 msgid "Lock: each line picked is locked to what it was picked from, as Align's padlock locks it"
 msgstr "Bloquear: cada linha selecionada fica bloqueada àquilo de onde foi selecionada, como o cadeado de Alinhar a bloqueia"
 
@@ -15926,7 +15926,7 @@ msgstr "Propriedades igualadas: tipo '{}' aplicado a {} elemento(s)"
 #: crates/ui-egui/src/adaptive_editor.rs:503
 #: crates/ui-egui/src/adaptive_editor.rs:564
 #: crates/ui-egui/src/editor/extrusion.rs:243
-#: crates/ui-egui/src/editor/sketch.rs:2473
+#: crates/ui-egui/src/editor/sketch.rs:2476
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:822
@@ -16002,7 +16002,7 @@ msgstr "Resumo de materiais"
 #: crates/core/src/family.rs:473
 #: crates/ui-egui/src/adaptive_editor.rs:561
 #: crates/ui-egui/src/editor/extrusion.rs:242
-#: crates/ui-egui/src/editor/sketch.rs:2472
+#: crates/ui-egui/src/editor/sketch.rs:2475
 #: crates/ui-egui/src/properties.rs:5541
 #: crates/ui-rune/src/props/table.rs:126
 msgid "Materials and Finishes"
@@ -16084,11 +16084,11 @@ msgstr ""
 msgid "Measure works in a plan or an elevation, not while a form is sketched."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2454
+#: crates/ui-egui/src/editor/document.rs:2461
 msgid "Measure: click the first point (Shift keeps the second square)."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2452
+#: crates/ui-egui/src/editor/document.rs:2459
 msgid "Measure: click the second point; Esc lets the first go."
 msgstr ""
 
@@ -16407,8 +16407,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1410
 #: crates/ui-egui/src/editor/document.rs:1422
 #: crates/ui-egui/src/editor/nested.rs:371
-#: crates/ui-egui/src/editor/sketch.rs:2143
-#: crates/ui-egui/src/editor/sketch.rs:2410
+#: crates/ui-egui/src/editor/sketch.rs:2146
+#: crates/ui-egui/src/editor/sketch.rs:2413
 #: crates/ui-egui/src/lib.rs:8185
 #: crates/ui-egui/src/sectiontypes.rs:56
 #: crates/ui-rune/src/messages.rs:219
@@ -16418,7 +16418,7 @@ msgstr "Modo"
 #: crates/core/src/materials.rs:27
 #: crates/ui-egui/src/assistant.rs:544
 #: crates/ui-egui/src/editor/document.rs:874
-#: crates/ui-egui/src/editor/document.rs:3255
+#: crates/ui-egui/src/editor/document.rs:3262
 #: crates/ui-egui/src/export/mod.rs:156
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:8757
@@ -16459,7 +16459,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/code_window.rs:157
 #: crates/ui-egui/src/editor/document.rs:846
 #: crates/ui-egui/src/editor/extrusion.rs:189
-#: crates/ui-egui/src/editor/sketch.rs:2453
+#: crates/ui-egui/src/editor/sketch.rs:2456
 #: crates/ui-egui/src/editor.rs:249
 #: crates/ui-rune/src/family/props/form.rs:19
 #: crates/ui-rune/src/family/sketch/finish.rs:247
@@ -16482,7 +16482,7 @@ msgstr "Só elementos de modelo ({})"
 msgid "Model elements onto each level picked from a list, at the same place in plan"
 msgstr "Elementos do modelo em cada nível escolhido de uma lista, no mesmo lugar em planta"
 
-#: crates/ui-egui/src/editor/document.rs:3255
+#: crates/ui-egui/src/editor/document.rs:3262
 msgid "Model: lines drawn are model lines"
 msgstr ""
 
@@ -16499,8 +16499,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1271
 #: crates/ui-egui/src/editor/document.rs:1273
 #: crates/ui-egui/src/editor/document.rs:1486
-#: crates/ui-egui/src/editor/sketch.rs:2309
-#: crates/ui-egui/src/editor/sketch.rs:2316
+#: crates/ui-egui/src/editor/sketch.rs:2312
+#: crates/ui-egui/src/editor/sketch.rs:2319
 #: crates/ui-egui/src/lib.rs:3002
 #: crates/ui-egui/src/lib.rs:3103
 #: crates/ui-egui/src/lib.rs:3106
@@ -16512,7 +16512,7 @@ msgstr ""
 msgid "Modify"
 msgstr "Modificar"
 
-#: crates/ui-egui/src/editor/sketch.rs:2312
+#: crates/ui-egui/src/editor/sketch.rs:2315
 msgid "Modify (MD): pick lines of the sketch, and drag their ends"
 msgstr "Modificar (MD): selecionar linhas do esboço e arrastar as suas pontas"
 
@@ -16977,7 +16977,7 @@ msgstr ""
 msgid "Moving the index of {} was cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2461
+#: crates/ui-egui/src/editor/document.rs:2468
 msgid "Moving the selection: let go to put it there; Esc gives the move up."
 msgstr ""
 
@@ -17495,7 +17495,7 @@ msgstr ""
 msgid "No design option sets yet: New Set makes one."
 msgstr "Ainda não há conjuntos de opções: Novo conjunto cria um."
 
-#: crates/ui-egui/src/draw.rs:813
+#: crates/ui-egui/src/draw.rs:818
 msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
 msgstr ""
 
@@ -17934,11 +17934,11 @@ msgstr "Não delimitado: as paredes em volta não se fecham."
 msgid "Not found"
 msgstr "Não encontrado"
 
-#: crates/ui-egui/src/editor/document.rs:3217
-#: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/editor/document.rs:3257
-#: crates/ui-egui/src/editor/document.rs:3259
-#: crates/ui-egui/src/editor/document.rs:3304
+#: crates/ui-egui/src/editor/document.rs:3224
+#: crates/ui-egui/src/editor/document.rs:3255
+#: crates/ui-egui/src/editor/document.rs:3264
+#: crates/ui-egui/src/editor/document.rs:3266
+#: crates/ui-egui/src/editor/document.rs:3311
 msgid "Not in BIMCraft yet"
 msgstr ""
 
@@ -18083,7 +18083,7 @@ msgid "Nothing is unused."
 msgstr "Nada está sem uso."
 
 #: crates/ui-egui/src/browser.rs:607
-#: crates/ui-egui/src/editor/document.rs:3191
+#: crates/ui-egui/src/editor/document.rs:3198
 #: crates/ui-egui/src/editor/types_dialog.rs:303
 #: crates/ui-rune/src/family/dialogs/category.rs:264
 #: crates/ui-rune/src/family/dialogs/types.rs:284
@@ -18238,7 +18238,7 @@ msgstr ""
 #: crates/ui-egui/src/display.rs:100
 #: crates/ui-egui/src/editor/clipboard.rs:448
 #: crates/ui-egui/src/editor/dimensions.rs:1238
-#: crates/ui-egui/src/editor/document.rs:3055
+#: crates/ui-egui/src/editor/document.rs:3062
 #: crates/ui-egui/src/editor/edit_label.rs:253
 #: crates/ui-egui/src/editor/groups.rs:617
 #: crates/ui-egui/src/editor/purge.rs:76
@@ -18424,7 +18424,7 @@ msgstr "Desativado: nenhum agente alcança esta janela"
 #: crates/ui-egui/src/curtain.rs:390
 #: crates/ui-egui/src/editor/line_tool.rs:316
 #: crates/ui-egui/src/editor/nested.rs:303
-#: crates/ui-egui/src/editor/sketch.rs:2065
+#: crates/ui-egui/src/editor/sketch.rs:2068
 #: crates/ui-egui/src/framing_ui.rs:820
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:89
@@ -18488,7 +18488,7 @@ msgstr ""
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:438
+#: crates/ui-egui/src/draw.rs:475
 #: crates/ui-egui/src/editor/modify.rs:583
 #: crates/ui-egui/src/lib.rs:8639
 #: crates/ui-egui/src/lib.rs:8966
@@ -18611,7 +18611,7 @@ msgstr ""
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Só se pode bloquear um parâmetro que rotule uma cota e que nenhuma fórmula calcule."
 
-#: crates/ui-egui/src/draw.rs:1276
+#: crates/ui-egui/src/draw.rs:1281
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Só polilinhas e splines aceitam vértices, e uma linha mantém suas duas extremidades."
 
@@ -18873,7 +18873,7 @@ msgid "Open…"
 msgstr "Abrir…"
 
 #: crates/core/src/schedule.rs:894
-#: crates/ui-egui/src/editor/document.rs:3144
+#: crates/ui-egui/src/editor/document.rs:3151
 #: crates/ui-rune/src/family/dialogs/category.rs:301
 #: crates/ui-rune/src/family/dialogs/category.rs:329
 msgid "Operation"
@@ -18966,7 +18966,7 @@ msgstr "Guias ortogonais"
 
 #: crates/core/src/family.rs:481
 #: crates/ui-egui/src/editor/document.rs:1676
-#: crates/ui-egui/src/editor/document.rs:3344
+#: crates/ui-egui/src/editor/document.rs:3351
 #: crates/ui-egui/src/orbit/sweep_edit.rs:637
 #: crates/ui-egui/src/properties.rs:224
 #: crates/ui-rune/src/props/table.rs:32
@@ -19289,7 +19289,7 @@ msgstr "Linhas paralelas com um ângulo e um espaçamento, cruzadas ou não"
 msgid "Parallel to Ground"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3139
+#: crates/ui-egui/src/editor/document.rs:3146
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:966
 #: crates/ui-egui/src/parameters.rs:1531
@@ -19361,7 +19361,7 @@ msgstr ""
 msgid "Parameter:"
 msgstr "Parâmetro:"
 
-#: crates/ui-egui/src/editor/document.rs:3015
+#: crates/ui-egui/src/editor/document.rs:3022
 #: crates/ui-egui/src/editor/purge.rs:54
 #: crates/ui-egui/src/materials.rs:1080
 #: crates/ui-egui/src/parameters.rs:849
@@ -19421,7 +19421,7 @@ msgstr ""
 msgid "Partial Ellipse"
 msgstr "Elipse parcial"
 
-#: crates/ui-egui/src/draw.rs:223
+#: crates/ui-egui/src/draw.rs:260
 msgid "Partial Ellipse: click the ends of its axis, then how far it bulges"
 msgstr "Elipse parcial: clique nas extremidades do eixo e depois até onde ela se curva"
 
@@ -19729,7 +19729,7 @@ msgid "Pick Again"
 msgstr "Escolher novamente"
 
 #: crates/core/src/draw.rs:121
-#: crates/ui-egui/src/editor/document.rs:3286
+#: crates/ui-egui/src/editor/document.rs:3293
 msgid "Pick Faces"
 msgstr "Selecionar faces"
 
@@ -19737,16 +19737,16 @@ msgstr "Selecionar faces"
 msgid "Pick Faces: click a face of a mass"
 msgstr "Selecionar faces: clique uma face de um volume"
 
-#: crates/ui-egui/src/draw.rs:226
+#: crates/ui-egui/src/draw.rs:263
 msgid "Pick Faces: click a face of a mass for a wall on it, as tall as the mass"
 msgstr "Selecionar faces: clique uma face de um volume para uma parede sobre ela, da altura do volume"
 
 #: crates/core/src/draw.rs:120
-#: crates/ui-egui/src/editor/document.rs:3285
+#: crates/ui-egui/src/editor/document.rs:3292
 msgid "Pick Lines"
 msgstr "Selecionar linhas"
 
-#: crates/ui-egui/src/draw.rs:225
+#: crates/ui-egui/src/draw.rs:262
 msgid "Pick Lines: click a line, a wall or a grid to draw along it (beside it, with Offset)"
 msgstr "Selecionar linhas: clique numa linha, parede ou eixo para desenhar ao longo dela (ao lado, com Deslocamento)"
 
@@ -19774,12 +19774,12 @@ msgstr ""
 msgid "Pick New Host: select one unpinned, ungrouped door or window in an ordinary straight wall, in a plan."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2194
+#: crates/ui-egui/src/editor/sketch.rs:2197
 #: crates/ui-rune/src/ui/family/sketch.rs:119
 msgid "Pick Path"
 msgstr "Selecionar caminho"
 
-#: crates/ui-egui/src/editor/sketch.rs:2193
+#: crates/ui-egui/src/editor/sketch.rs:2196
 msgid "Pick Path: pick reference planes, reference lines or forms' edges: lines of the path along them"
 msgstr "Selecionar caminho: selecionar planos de referência, linhas de referência ou arestas de formas: linhas do caminho ao longo deles"
 
@@ -19787,11 +19787,11 @@ msgstr "Selecionar caminho: selecionar planos de referência, linhas de referên
 msgid "Pick Point and Specify"
 msgstr "Escolher Ponto e Especificar"
 
-#: crates/ui-egui/src/draw.rs:403
+#: crates/ui-egui/src/draw.rs:440
 msgid "Pick Walls"
 msgstr "Selecionar paredes"
 
-#: crates/ui-egui/src/draw.rs:402
+#: crates/ui-egui/src/draw.rs:439
 msgid "Pick Walls: a boundary line along each wall clicked"
 msgstr "Selecionar paredes: uma linha de limite ao longo de cada parede clicada"
 
@@ -20191,7 +20191,7 @@ msgstr "Escolha a aresta destacada do elemento a mover e girar até a referênci
 msgid "Pick the fascia's Profile"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:695
+#: crates/ui-egui/src/draw.rs:713
 msgid "Pick the first line to round."
 msgstr "Escolha a primeira linha a arredondar."
 
@@ -20255,7 +20255,7 @@ msgstr ""
 msgid "Pick the second line, on the part to keep."
 msgstr "Selecione a segunda linha, na parte a manter."
 
-#: crates/ui-egui/src/draw.rs:696
+#: crates/ui-egui/src/draw.rs:714
 msgid "Pick the second line."
 msgstr "Escolha a segunda linha."
 
@@ -20297,7 +20297,7 @@ msgstr "Selecionar funciona numa planta ou numa elevação, onde os planos e as 
 msgid "Picked: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3199
+#: crates/ui-egui/src/editor/document.rs:3206
 msgid "Pick…"
 msgstr ""
 
@@ -20789,7 +20789,7 @@ msgstr "Área em planta"
 msgid "Plan/RCP"
 msgstr "Planta/Planta de forro"
 
-#: crates/ui-egui/src/editor/document.rs:3259
+#: crates/ui-egui/src/editor/document.rs:3266
 msgid "Plane"
 msgstr "Plano"
 
@@ -20994,12 +20994,12 @@ msgstr ""
 msgid "Point Clouds"
 msgstr "Nuvens de pontos"
 
-#: crates/ui-egui/src/editor/document.rs:3281
+#: crates/ui-egui/src/editor/document.rs:3288
 #: crates/ui-rune/src/messages.rs:290
 msgid "Point Element"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3280
+#: crates/ui-egui/src/editor/document.rs:3287
 msgid "Point Element: click the work plane for a reference point, or a line for one hosted on it"
 msgstr ""
 
@@ -21114,7 +21114,7 @@ msgstr "Polos"
 msgid "Polyline"
 msgstr "Polilinha"
 
-#: crates/ui-egui/src/draw.rs:224
+#: crates/ui-egui/src/draw.rs:261
 msgid "Polyline: one line through every point clicked; Enter finishes it, the first point again closes it"
 msgstr "Polilinha: uma linha por todos os pontos clicados; Enter conclui, o primeiro ponto de novo a fecha"
 
@@ -21308,7 +21308,7 @@ msgstr ""
 msgid "Preview"
 msgstr "Pré-visualização"
 
-#: crates/ui-egui/src/editor/document.rs:3196
+#: crates/ui-egui/src/editor/document.rs:3203
 #: crates/ui-rune/src/ui/family/controls.rs:39
 msgid "Preview Visibility"
 msgstr "Pré-visualização da visibilidade"
@@ -21400,24 +21400,24 @@ msgid "Profile"
 msgstr "Perfil"
 
 #: crates/ui-egui/src/editor/extrusion.rs:216
-#: crates/ui-egui/src/editor/sketch.rs:2124
-#: crates/ui-egui/src/editor/sketch.rs:2209
+#: crates/ui-egui/src/editor/sketch.rs:2127
+#: crates/ui-egui/src/editor/sketch.rs:2212
 #: crates/ui-rune/src/family/sketch/finish.rs:135
 msgid "Profile 1"
 msgstr "Perfil 1"
 
-#: crates/ui-egui/src/editor/sketch.rs:2210
+#: crates/ui-egui/src/editor/sketch.rs:2213
 msgid "Profile 1: sketch the profile at the path's start, square to it"
 msgstr "Perfil 1: desenhar o perfil no início do caminho, perpendicular a ele"
 
 #: crates/ui-egui/src/editor/extrusion.rs:217
-#: crates/ui-egui/src/editor/sketch.rs:2126
-#: crates/ui-egui/src/editor/sketch.rs:2212
+#: crates/ui-egui/src/editor/sketch.rs:2129
+#: crates/ui-egui/src/editor/sketch.rs:2215
 #: crates/ui-rune/src/family/sketch/finish.rs:137
 msgid "Profile 2"
 msgstr "Perfil 2"
 
-#: crates/ui-egui/src/editor/sketch.rs:2212
+#: crates/ui-egui/src/editor/sketch.rs:2215
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Perfil 2: desenhar o perfil no fim do caminho, perpendicular a ele"
 
@@ -21820,10 +21820,10 @@ msgstr "Cota radial: escolha um círculo ou um arco do esboço de uma forma e cl
 msgid "Radial Dimension: pick a round column, a curved wall, a circle or an arc, then click where the radius goes"
 msgstr "Cota radial: escolha um pilar redondo, uma parede curva, um círculo ou um arco e clique onde fica o raio"
 
-#: crates/ui-egui/src/draw.rs:430
+#: crates/ui-egui/src/draw.rs:467
 #: crates/ui-egui/src/editor/line_tool.rs:311
 #: crates/ui-egui/src/editor/line_tool.rs:313
-#: crates/ui-egui/src/editor/sketch.rs:2061
+#: crates/ui-egui/src/editor/sketch.rs:2064
 #: crates/ui-egui/src/editor.rs:1827
 #: crates/ui-rune/src/ui/family/sketch.rs:221
 msgid "Radius"
@@ -21833,7 +21833,7 @@ msgstr "Raio"
 msgid "Radius Symbol"
 msgstr "Símbolo de raio"
 
-#: crates/ui-egui/src/draw.rs:428
+#: crates/ui-egui/src/draw.rs:465
 msgid "Radius:"
 msgstr "Raio:"
 
@@ -22199,7 +22199,7 @@ msgstr "Cópia de recuperação: {}"
 msgid "Rectangle"
 msgstr "Retângulo"
 
-#: crates/ui-egui/src/draw.rs:212
+#: crates/ui-egui/src/draw.rs:249
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Retângulo: quatro linhas entre dois cantos opostos"
 
@@ -22256,7 +22256,7 @@ msgid "Ref. Level"
 msgstr ""
 
 #: crates/core/src/graphics.rs:161
-#: crates/ui-egui/src/editor/document.rs:3257
+#: crates/ui-egui/src/editor/document.rs:3264
 msgid "Reference"
 msgstr "Referência"
 
@@ -22271,7 +22271,7 @@ msgstr "Nível de referência"
 
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:1754
-#: crates/ui-egui/src/editor/document.rs:2521
+#: crates/ui-egui/src/editor/document.rs:2528
 #: crates/ui-egui/src/editor/selection.rs:169
 #: crates/ui-rune/src/family/dialogs/selection.rs:230
 msgid "Reference Line"
@@ -22778,11 +22778,11 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr ""
 
 #: crates/core/src/commands.rs:4162
-#: crates/ui-egui/src/draw.rs:787
+#: crates/ui-egui/src/draw.rs:792
 msgid "Repeating Detail"
 msgstr "Detalhe repetido"
 
-#: crates/ui-egui/src/draw.rs:785
+#: crates/ui-egui/src/draw.rs:790
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "Detalhe repetido: clique o início e o fim; o grupo da Barra de opções se repete ao longo dele a cada espaçamento"
 
@@ -23131,11 +23131,11 @@ msgstr ""
 msgid "Revision"
 msgstr "Revisão"
 
-#: crates/ui-egui/src/draw.rs:771
+#: crates/ui-egui/src/draw.rs:776
 msgid "Revision Cloud"
 msgstr "Nuvem de revisão"
 
-#: crates/ui-egui/src/draw.rs:769
+#: crates/ui-egui/src/draw.rs:774
 msgid "Revision Cloud: a cloud round what changed, of the revision on the Options Bar; a rectangle by default, any shape from the Draw panel"
 msgstr "Nuvem de revisão: uma nuvem em volta do que mudou, da revisão na barra de opções; um retângulo por padrão, qualquer forma do painel Desenhar"
 
@@ -23151,7 +23151,7 @@ msgstr ""
 msgid "Revision {}. The file can't be read."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:831
+#: crates/ui-egui/src/draw.rs:836
 msgid "Revision:"
 msgstr "Revisão:"
 
@@ -23176,7 +23176,7 @@ msgid "Revoke file access"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:832
-#: crates/ui-egui/src/editor/sketch.rs:2444
+#: crates/ui-egui/src/editor/sketch.rs:2447
 #: crates/ui-egui/src/editor.rs:255
 #: crates/ui-rune/src/family/props/form.rs:24
 msgid "Revolve"
@@ -24227,7 +24227,7 @@ msgid "Search:"
 msgstr "Pesquisar:"
 
 #: crates/ui-egui/src/browser.rs:572
-#: crates/ui-egui/src/editor/document.rs:3122
+#: crates/ui-egui/src/editor/document.rs:3129
 #: crates/ui-egui/src/editor/types_dialog.rs:213
 #: crates/ui-egui/src/printsets.rs:169
 #: crates/ui-egui/src/publisher.rs:888
@@ -24243,7 +24243,7 @@ msgid "Seat Height"
 msgstr "Altura do assento"
 
 #: crates/ui-egui/src/editor/extrusion.rs:206
-#: crates/ui-egui/src/editor/sketch.rs:2462
+#: crates/ui-egui/src/editor/sketch.rs:2465
 #: crates/ui-rune/src/messages.rs:327
 msgid "Second End"
 msgstr "Segunda extremidade"
@@ -24441,7 +24441,7 @@ msgstr ""
 msgid "Select Along Grid"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2538
+#: crates/ui-egui/src/editor/document.rs:2545
 msgid "Select Elements by Face"
 msgstr ""
 
@@ -24453,12 +24453,12 @@ msgstr ""
 msgid "Select Elements by Face: on, a click on a face selects what it is of and a crossing box inside one takes it; off, only its edges do"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2535
+#: crates/ui-egui/src/editor/document.rs:2542
 #: crates/ui-egui/src/shortcuts.rs:533
 msgid "Select Pinned Elements"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2532
+#: crates/ui-egui/src/editor/document.rs:2539
 msgid "Select Previous"
 msgstr ""
 
@@ -24526,7 +24526,7 @@ msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
 #: crates/core/src/commands.rs:5508
-#: crates/ui-egui/src/editor/document.rs:2532
+#: crates/ui-egui/src/editor/document.rs:2539
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
 #: crates/ui-egui/src/inquiry.rs:127
@@ -24703,7 +24703,7 @@ msgstr "{} selecionados."
 msgid "Selected {}; nothing has these: {}"
 msgstr "{} selecionados; nada tem estes: {}"
 
-#: crates/ui-egui/src/editor/document.rs:2611
+#: crates/ui-egui/src/editor/document.rs:2618
 msgid "Selection Box"
 msgstr ""
 
@@ -24783,9 +24783,9 @@ msgid "Service Categories"
 msgstr "Categorias de Atendimento"
 
 #: crates/ui-egui/src/adaptive_editor.rs:122
-#: crates/ui-egui/src/editor/document.rs:3296
-#: crates/ui-egui/src/editor/document.rs:3315
-#: crates/ui-egui/src/editor/sketch.rs:2353
+#: crates/ui-egui/src/editor/document.rs:3303
+#: crates/ui-egui/src/editor/document.rs:3322
+#: crates/ui-egui/src/editor/sketch.rs:2356
 #: crates/ui-egui/src/workplane.rs:196
 #: crates/ui-rune/src/messages.rs:329
 msgid "Set"
@@ -24835,15 +24835,15 @@ msgstr "Definido para este projeto"
 msgid "Set it too"
 msgstr "Definir também"
 
-#: crates/ui-egui/src/editor/sketch.rs:2351
+#: crates/ui-egui/src/editor/sketch.rs:2354
 msgid "Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it"
 msgstr "Definir: o plano em que o esboço é desenhado, pelo nome ou selecionado na vista (caixa de diálogo Plano de trabalho); as suas linhas vão com ele"
 
-#: crates/ui-egui/src/editor/document.rs:3313
+#: crates/ui-egui/src/editor/document.rs:3320
 msgid "Set: the view's work plane, by name or picked in the view (the Work Plane dialog)"
 msgstr "Definir: o plano de trabalho da vista, pelo nome ou selecionado na vista (caixa de diálogo Plano de trabalho)"
 
-#: crates/ui-egui/src/editor/document.rs:3295
+#: crates/ui-egui/src/editor/document.rs:3302
 msgid "Set: the work plane, a plane picked in the view (a point's, the level or a reference plane)"
 msgstr ""
 
@@ -25064,9 +25064,9 @@ msgid "Shortcuts"
 msgstr "Teclas de Atalho"
 
 #: crates/ui-egui/src/assistant.rs:286
-#: crates/ui-egui/src/editor/document.rs:3301
-#: crates/ui-egui/src/editor/document.rs:3320
-#: crates/ui-egui/src/editor/sketch.rs:2358
+#: crates/ui-egui/src/editor/document.rs:3308
+#: crates/ui-egui/src/editor/document.rs:3327
+#: crates/ui-egui/src/editor/sketch.rs:2361
 #: crates/ui-egui/src/editor/work_plane.rs:219
 #: crates/ui-egui/src/printsets.rs:196
 #: crates/ui-egui/src/site/stormwater.rs:320
@@ -25089,7 +25089,7 @@ msgstr "Mostrar tudo"
 msgid "Show Ambient Shadows"
 msgstr "Mostrar sombras ambientes"
 
-#: crates/ui-egui/src/draw.rs:435
+#: crates/ui-egui/src/draw.rs:472
 msgid "Show Centre"
 msgstr "Mostrar centro"
 
@@ -25271,8 +25271,8 @@ msgstr ""
 msgid "Show: open the plan they are in, zoomed to them"
 msgstr "Mostrar: abrir a planta em que estão, com zoom neles"
 
-#: crates/ui-egui/src/editor/document.rs:3319
-#: crates/ui-egui/src/editor/sketch.rs:2357
+#: crates/ui-egui/src/editor/document.rs:3326
+#: crates/ui-egui/src/editor/sketch.rs:2360
 msgid "Show: the view's work plane, tinted"
 msgstr "Mostrar: o plano de trabalho da vista, colorido"
 
@@ -25280,7 +25280,7 @@ msgstr "Mostrar: o plano de trabalho da vista, colorido"
 msgid "Show: the work plane drawn as a grid in the 3D view, on or off"
 msgstr "Mostrar: o plano de trabalho desenhado como grade na vista 3D, ligado ou desligado"
 
-#: crates/ui-egui/src/editor/document.rs:3300
+#: crates/ui-egui/src/editor/document.rs:3307
 msgid "Show: the work plane drawn, tinted, with a grid on it"
 msgstr ""
 
@@ -25324,14 +25324,14 @@ msgid "Side view"
 msgstr ""
 
 #: crates/ui-egui/src/editor/line_tool.rs:307
-#: crates/ui-egui/src/editor/sketch.rs:2057
+#: crates/ui-egui/src/editor/sketch.rs:2060
 #: crates/ui-egui/src/railingtype.rs:462
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-rune/src/messages.rs:334
 msgid "Sides"
 msgstr "Laterais"
 
-#: crates/ui-egui/src/draw.rs:424
+#: crates/ui-egui/src/draw.rs:461
 msgid "Sides:"
 msgstr "Lados:"
 
@@ -25497,7 +25497,7 @@ msgstr "Desenhar forro"
 msgid "Sketch Ceiling: sketch the ceiling's outline, and any openings in it"
 msgstr "Desenhar forro: desenhar o contorno do forro e as aberturas nele"
 
-#: crates/ui-egui/src/editor/sketch.rs:2190
+#: crates/ui-egui/src/editor/sketch.rs:2193
 #: crates/ui-rune/src/messages.rs:335
 msgid "Sketch Path"
 msgstr "Esboçar caminho"
@@ -25510,7 +25510,7 @@ msgstr ""
 msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2189
+#: crates/ui-egui/src/editor/sketch.rs:2192
 msgid "Sketch Path: draw the path on the work plane, lines, arcs and curves end to end"
 msgstr ""
 
@@ -25844,7 +25844,7 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:578
 #: crates/ui-egui/src/editor/extrusion.rs:269
-#: crates/ui-egui/src/editor/sketch.rs:2486
+#: crates/ui-egui/src/editor/sketch.rs:2489
 #: crates/ui-rune/src/messages.rs:341
 msgid "Solid/Void"
 msgstr ""
@@ -26024,15 +26024,15 @@ msgid "Spline"
 msgstr "Spline"
 
 #: crates/core/src/draw.rs:116
-#: crates/ui-egui/src/editor/document.rs:3277
+#: crates/ui-egui/src/editor/document.rs:3284
 msgid "Spline Through Points"
 msgstr "Spline por pontos"
 
-#: crates/ui-egui/src/draw.rs:221
+#: crates/ui-egui/src/draw.rs:258
 msgid "Spline Through Points: click the points it passes through; Enter finishes it"
 msgstr "Spline por pontos: clique nos pontos por onde ela passa; Enter conclui"
 
-#: crates/ui-egui/src/draw.rs:220
+#: crates/ui-egui/src/draw.rs:257
 msgid "Spline: click its control points; Enter finishes it"
 msgstr "Spline: clique nos pontos de controle; Enter conclui"
 
@@ -26076,7 +26076,7 @@ msgstr ""
 msgid "Split Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1111
+#: crates/ui-egui/src/draw.rs:1116
 #: crates/ui-egui/src/editor/modify.rs:1961
 msgid "Split between the line's ends."
 msgstr "Divida entre as extremidades da linha."
@@ -26276,7 +26276,7 @@ msgid "Start Along"
 msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:205
-#: crates/ui-egui/src/editor/sketch.rs:2461
+#: crates/ui-egui/src/editor/sketch.rs:2464
 #: crates/ui-rune/src/messages.rs:344
 msgid "Start Angle"
 msgstr "Ângulo inicial"
@@ -26352,7 +26352,7 @@ msgstr ""
 msgid "Start-End-Radius Arc"
 msgstr "Arco início-fim-raio"
 
-#: crates/ui-egui/src/draw.rs:216
+#: crates/ui-egui/src/draw.rs:253
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Arco início-fim-raio: clique no início, no fim e depois num ponto por onde ele passa"
 
@@ -26888,8 +26888,8 @@ msgid "Swap"
 msgstr "Inverter"
 
 #: crates/ui-egui/src/editor/document.rs:836
-#: crates/ui-egui/src/editor/sketch.rs:2188
-#: crates/ui-egui/src/editor/sketch.rs:2446
+#: crates/ui-egui/src/editor/sketch.rs:2191
+#: crates/ui-egui/src/editor/sketch.rs:2449
 #: crates/ui-egui/src/editor.rs:251
 #: crates/ui-rune/src/family/props/form.rs:21
 msgid "Sweep"
@@ -26904,8 +26904,8 @@ msgid "Sweeps"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:840
-#: crates/ui-egui/src/editor/sketch.rs:2188
-#: crates/ui-egui/src/editor/sketch.rs:2447
+#: crates/ui-egui/src/editor/sketch.rs:2191
+#: crates/ui-egui/src/editor/sketch.rs:2450
 #: crates/ui-egui/src/editor.rs:252
 #: crates/ui-rune/src/family/props/form.rs:22
 msgid "Swept Blend"
@@ -27047,7 +27047,7 @@ msgid "Symbolic Ellipse"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:935
-#: crates/ui-egui/src/editor/sketch.rs:2272
+#: crates/ui-egui/src/editor/sketch.rs:2275
 #: crates/ui-egui/src/editor.rs:2050
 #: crates/ui-rune/src/family/props/symbol.rs:44
 msgid "Symbolic Line"
@@ -27057,11 +27057,11 @@ msgstr "Linha simbólica"
 msgid "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2272
+#: crates/ui-egui/src/editor/sketch.rs:2275
 msgid "Symbolic Line: lines and curves the family's plans draw, not part of its forms"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2434
+#: crates/ui-egui/src/editor/sketch.rs:2437
 msgid "Symbolic Lines"
 msgstr ""
 
@@ -27264,7 +27264,7 @@ msgstr "Tangente"
 msgid "Tangent End Arc"
 msgstr "Arco tangente"
 
-#: crates/ui-egui/src/draw.rs:485
+#: crates/ui-egui/src/draw.rs:522
 msgid "Tangent End Arc starts at the end of a line: click one."
 msgstr "O arco tangente começa na extremidade de uma linha: clique numa."
 
@@ -27276,7 +27276,7 @@ msgstr ""
 msgid "Tangent End Arc: click the end of a line or an arc first."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:218
+#: crates/ui-egui/src/draw.rs:255
 msgid "Tangent End Arc: click the end of a line, then where the arc ends; it leaves the way the line ran"
 msgstr "Arco tangente: clique na extremidade de uma linha e depois onde o arco termina; ele sai na direção da linha"
 
@@ -27562,7 +27562,7 @@ msgstr "Deslocamento horizontal da textura"
 msgid "Texture Offset Up"
 msgstr "Deslocamento vertical da textura"
 
-#: crates/ui-egui/src/draw.rs:636
+#: crates/ui-egui/src/draw.rs:673
 #: crates/ui-rune/src/app/reading.rs:177
 msgid "That can't be drawn: an arc's radius is at least half the distance between its ends, and a centre-ends arc turns less than 180°."
 msgstr "Isso não pode ser desenhado: o raio de um arco é pelo menos metade da distância entre suas extremidades, e um arco centro-extremidades gira menos de 180°."
@@ -27662,7 +27662,7 @@ msgstr "Isso é perpendicular ao plano de trabalho: não tem nenhuma linha nele 
 msgid "That shape makes no wall."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2981
+#: crates/ui-egui/src/editor/document.rs:2988
 #: crates/ui-egui/src/lib.rs:4272
 msgid "That shortcut has nothing to do here"
 msgstr ""
@@ -27745,7 +27745,7 @@ msgstr "O local ativo é tirado da nuvem, então ela cai na origem do projeto"
 msgid "The agent gave no answer."
 msgstr "O agente não deu resposta."
 
-#: crates/ui-egui/src/draw.rs:1003
+#: crates/ui-egui/src/draw.rs:1008
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "O arco não cabe: escolha duas linhas retas que se encontram num ângulo, longas o bastante."
 
@@ -27801,7 +27801,7 @@ msgstr ""
 msgid "The axis line is not measured: pick a line of the profile."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2122
+#: crates/ui-egui/src/editor/sketch.rs:2125
 #: crates/ui-rune/src/family/sketch/finish.rs:133
 msgid "The base"
 msgstr "A base"
@@ -28253,7 +28253,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "As linhas aparecem em vermelho."
 
-#: crates/ui-egui/src/draw.rs:1189
+#: crates/ui-egui/src/draw.rs:1194
 #: crates/ui-egui/src/editor/modify.rs:1947
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "As linhas não se encontram: são paralelas, ou o círculo de um arco não alcança a outra."
@@ -28367,7 +28367,7 @@ msgstr ""
 msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2113
+#: crates/ui-egui/src/editor/sketch.rs:2116
 #: crates/ui-rune/src/family/sketch/finish.rs:125
 msgid "The path can't be swept along: {}"
 msgstr "Não é possível varrer ao longo do caminho: {}"
@@ -28458,7 +28458,7 @@ msgstr ""
 msgid "The print set holds nothing this format writes"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2125
+#: crates/ui-egui/src/editor/sketch.rs:2128
 #: crates/ui-rune/src/family/sketch/finish.rs:136
 msgid "The profile"
 msgstr "O perfil"
@@ -28898,7 +28898,7 @@ msgstr ""
 msgid "The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2123
+#: crates/ui-egui/src/editor/sketch.rs:2126
 #: crates/ui-rune/src/family/sketch/finish.rs:134
 msgid "The top"
 msgstr "O topo"
@@ -30118,14 +30118,14 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3895
 #: crates/ui-egui/src/editor/document.rs:1174
-#: crates/ui-egui/src/editor/sketch.rs:2322
+#: crates/ui-egui/src/editor/sketch.rs:2325
 #: crates/ui-egui/src/sketch.rs:1571
 #: crates/ui-egui/src/sketch.rs:2170
 msgid "Trim/Extend to Corner"
 msgstr "Aparar/estender para canto"
 
 #: crates/ui-egui/src/editor/document.rs:1170
-#: crates/ui-egui/src/editor/sketch.rs:2321
+#: crates/ui-egui/src/editor/sketch.rs:2324
 msgid "Trim/Extend to Corner (TR): pick two lines, on the parts to keep"
 msgstr "Aparar/Estender para canto (TR): escolha duas linhas, nas partes a manter"
 
@@ -30138,11 +30138,11 @@ msgstr "Aparar/Estender para canto (TR): escolha duas paredes ou duas linhas, na
 msgid "Trim/Extend to Corner works on a sketch's lines or a plan's symbols: open the plan, or edit a form's sketch."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2446
+#: crates/ui-egui/src/editor/document.rs:2453
 msgid "Trim/Extend to Corner: click a line, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2447
+#: crates/ui-egui/src/editor/document.rs:2454
 msgid "Trim/Extend to Corner: click the other line, on the part to keep."
 msgstr ""
 
@@ -30218,25 +30218,25 @@ msgstr "Gire o modelo inteiro na planta, por exemplo para alinhar o edifício co
 msgid "Turn {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2237
+#: crates/ui-egui/src/editor/sketch.rs:2240
 #: crates/ui-rune/src/ui/family/sketch.rs:139
 msgid "Twist Left"
 msgstr "Torcer à esquerda"
 
-#: crates/ui-egui/src/editor/sketch.rs:2236
+#: crates/ui-egui/src/editor/sketch.rs:2239
 msgid "Twist Left: pair the top's vertices with the base's one place on, counter-clockwise"
 msgstr "Torcer à esquerda: emparelhar os vértices do topo com os da base uma posição adiante, no sentido anti-horário"
 
-#: crates/ui-egui/src/editor/sketch.rs:2241
+#: crates/ui-egui/src/editor/sketch.rs:2244
 #: crates/ui-rune/src/ui/family/sketch.rs:142
 msgid "Twist Right"
 msgstr "Torcer à direita"
 
-#: crates/ui-egui/src/editor/sketch.rs:2240
+#: crates/ui-egui/src/editor/sketch.rs:2243
 msgid "Twist Right: pair the top's vertices with the base's one place back, clockwise"
 msgstr "Torcer à direita: emparelhar os vértices do topo com os da base uma posição atrás, no sentido horário"
 
-#: crates/ui-egui/src/editor/sketch.rs:2244
+#: crates/ui-egui/src/editor/sketch.rs:2247
 #: crates/ui-rune/src/ui/family/sketch.rs:145
 msgid "Twist: {}"
 msgstr "Torção: {}"
@@ -31039,7 +31039,7 @@ msgid "Valleys"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1164
-#: crates/ui-egui/src/editor/document.rs:3140
+#: crates/ui-egui/src/editor/document.rs:3147
 #: crates/ui-egui/src/editor/sketch_dims.rs:471
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:1665
@@ -31277,7 +31277,7 @@ msgstr "Elementos específicos de vista em cada vista escolhida de uma lista"
 msgid "View/Sheet Set"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3304
+#: crates/ui-egui/src/editor/document.rs:3311
 msgid "Viewer"
 msgstr ""
 
@@ -31297,7 +31297,7 @@ msgid "Views following it: {}"
 msgstr "Vistas que o seguem: {}"
 
 #: crates/core/src/family.rs:475
-#: crates/ui-egui/src/editor/document.rs:3377
+#: crates/ui-egui/src/editor/document.rs:3384
 #: crates/ui-egui/src/graphics.rs:1004
 msgid "Visibility"
 msgstr "Visibilidade"
@@ -31311,12 +31311,12 @@ msgstr "Conjunto de visibilidade"
 msgid "Visibility Set: the view template this view follows, to switch what it shows at a click; <None> for its own"
 msgstr "Conjunto de visibilidade: o modelo de vista que esta vista segue, para trocar o que ela mostra com um clique; <Nenhum> para o seu próprio"
 
-#: crates/ui-egui/src/editor/document.rs:3381
+#: crates/ui-egui/src/editor/document.rs:3388
 #: crates/ui-rune/src/messages.rs:383
 msgid "Visibility Settings"
 msgstr "Configurações de visibilidade"
 
-#: crates/ui-egui/src/editor/document.rs:3379
+#: crates/ui-egui/src/editor/document.rs:3386
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Configurações de visibilidade: as vistas em que é desenhado (planta/planta de forro, frontal/posterior, esquerda/direita, apenas quando cortado) e em quais níveis de detalhe"
 
@@ -31412,13 +31412,13 @@ msgstr "Pontos de voz"
 
 #: crates/ui-egui/src/adaptive_editor.rs:909
 #: crates/ui-egui/src/editor/extrusion.rs:270
-#: crates/ui-egui/src/editor/sketch.rs:2487
+#: crates/ui-egui/src/editor/sketch.rs:2490
 #: crates/ui-rune/src/family/props/form.rs:137
 msgid "Void"
 msgstr "Vazio"
 
 #: crates/ui-egui/src/editor/document.rs:856
-#: crates/ui-egui/src/editor/sketch.rs:2450
+#: crates/ui-egui/src/editor/sketch.rs:2453
 #: crates/ui-rune/src/messages.rs:388
 msgid "Void Blend"
 msgstr "Mesclagem vazia"
@@ -31428,7 +31428,7 @@ msgid "Void Blends"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:855
-#: crates/ui-egui/src/editor/sketch.rs:2448
+#: crates/ui-egui/src/editor/sketch.rs:2451
 #: crates/ui-rune/src/messages.rs:389
 msgid "Void Extrusion"
 msgstr "Extrusão vazia"
@@ -31452,7 +31452,7 @@ msgid "Void Forms: a void extrusion, blend, revolve, sweep, swept blend or model
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:860
-#: crates/ui-egui/src/editor/sketch.rs:2454
+#: crates/ui-egui/src/editor/sketch.rs:2457
 msgid "Void Model by Code"
 msgstr ""
 
@@ -31461,7 +31461,7 @@ msgid "Void Models by Code"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:857
-#: crates/ui-egui/src/editor/sketch.rs:2449
+#: crates/ui-egui/src/editor/sketch.rs:2452
 #: crates/ui-rune/src/messages.rs:392
 msgid "Void Revolve"
 msgstr "Revolução vazia"
@@ -31471,7 +31471,7 @@ msgid "Void Revolves"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:858
-#: crates/ui-egui/src/editor/sketch.rs:2451
+#: crates/ui-egui/src/editor/sketch.rs:2454
 #: crates/ui-rune/src/messages.rs:393
 msgid "Void Sweep"
 msgstr "Varredura vazia"
@@ -31481,7 +31481,7 @@ msgid "Void Sweeps"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:859
-#: crates/ui-egui/src/editor/sketch.rs:2452
+#: crates/ui-egui/src/editor/sketch.rs:2455
 #: crates/ui-rune/src/messages.rs:394
 msgid "Void Swept Blend"
 msgstr "Mesclagem de varredura vazia"
@@ -32097,7 +32097,7 @@ msgstr ""
 msgid "Width Factor"
 msgstr "Fator de largura"
 
-#: crates/ui-egui/src/draw.rs:825
+#: crates/ui-egui/src/draw.rs:830
 #: crates/ui-egui/src/framing_ui.rs:403
 #: crates/ui-egui/src/lib.rs:8642
 #: crates/ui-egui/src/lib.rs:8678
@@ -32257,12 +32257,12 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5054
 #: crates/ui-egui/src/adaptive_editor.rs:596
-#: crates/ui-egui/src/editor/document.rs:3294
-#: crates/ui-egui/src/editor/document.rs:3312
+#: crates/ui-egui/src/editor/document.rs:3301
+#: crates/ui-egui/src/editor/document.rs:3319
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor/extrusion.rs:333
 #: crates/ui-egui/src/editor/nested.rs:297
-#: crates/ui-egui/src/editor/sketch.rs:2349
+#: crates/ui-egui/src/editor/sketch.rs:2352
 #: crates/ui-egui/src/editor/work_plane.rs:206
 #: crates/ui-egui/src/lib.rs:8202
 #: crates/ui-egui/src/workplane.rs:267
@@ -32611,11 +32611,11 @@ msgstr "`{}` não é uma altura"
 #: crates/ui-egui/src/canvas.rs:7092
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
-#: crates/ui-egui/src/draw.rs:346
-#: crates/ui-egui/src/draw.rs:347
-#: crates/ui-egui/src/draw.rs:348
-#: crates/ui-egui/src/draw.rs:349
-#: crates/ui-egui/src/draw.rs:934
+#: crates/ui-egui/src/draw.rs:383
+#: crates/ui-egui/src/draw.rs:384
+#: crates/ui-egui/src/draw.rs:385
+#: crates/ui-egui/src/draw.rs:386
+#: crates/ui-egui/src/draw.rs:939
 #: crates/ui-egui/src/framing_ui.rs:727
 #: crates/ui-egui/src/framing_ui.rs:742
 #: crates/ui-egui/src/framing_ui.rs:743
@@ -32670,7 +32670,7 @@ msgstr ""
 msgid "`{}` is not a number from {} to {}"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:345
+#: crates/ui-egui/src/draw.rs:382
 msgid "`{}` is not a number of sides"
 msgstr "`{}` não é um número de lados"
 
@@ -33996,7 +33996,7 @@ msgstr ""
 msgid "{} / {}"
 msgstr "{} / {}"
 
-#: crates/ui-egui/src/editor/document.rs:3208
+#: crates/ui-egui/src/editor/document.rs:3215
 #: crates/ui-rune/src/family/adaptive/edits.rs:66
 msgid "{} : {} plane"
 msgstr ""

@@ -247,6 +247,7 @@ fn the_line_tool_draws_ellipses_and_splines_among_its_shapes() {
         click_family(&mut h, [p.0, p.1, 0.0]);
     }
     assert_eq!(shapes_of(&h).len(), 4, "still taking points");
+    assert!(h.state().prompt().contains("Enter finishes it"), "{}", h.state().prompt());
     key(&mut h, egui::Key::Enter);
     assert_eq!(shapes_of(&h)[4..], ["fit"]);
     button(&mut h, "Spline");
@@ -449,6 +450,16 @@ fn family_curve_shots() {
         save(&mut h, &format!("arch-handles-{look}"));
         let mut h = opened(SINK, "Oval Basin");
         save(&mut h, &format!("linework-{look}"));
+        // The line tool, a spline half drawn.
+        editor_mut(&mut h).start_line_tool();
+        editor_mut(&mut h).views.lines.shape = bimcraft_core::draw::Shape::FitSpline;
+        h.run();
+        for p in [[-300.0, 450.0, 0.0], [-100.0, 560.0, 0.0], [100.0, 450.0, 0.0]] {
+            click_family(&mut h, p);
+        }
+        save(&mut h, &format!("line-tool-{look}"));
+        key(&mut h, egui::Key::Escape);
+        key(&mut h, egui::Key::Escape);
         editor_mut(&mut h).select_symbol(0);
         save(&mut h, &format!("linework-properties-{look}"));
         editor_mut(&mut h)

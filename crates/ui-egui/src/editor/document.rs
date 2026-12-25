@@ -2426,6 +2426,13 @@ impl BimApp {
                 msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever.")
             });
         }
+        // The line tool's shape, its next point as the project asks for it.
+        if let (None, Some(d), true) = (ed.adaptive.as_ref(), ed.views.symbol.as_ref(), ed.drawing_lines())
+            && ed.views.lines.shape != crate::draw::Shape::PickLines
+            && let Some(text) = crate::draw::points_prompt(ed.views.lines.shape, d.points.len(), ed.views.lines.options().radius.is_some())
+        {
+            return Some(text);
+        }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.
         if let (None, Some(m)) = (ed.adaptive.as_ref(), ed.views.modify.as_ref()) {
             return Some(super::modify::prompt(&m.tool, &ed.views.modify_options, false));

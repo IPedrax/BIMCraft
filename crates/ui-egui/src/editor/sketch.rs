@@ -1992,6 +1992,9 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
         Some(shape) if shape.open_ended() => {
             msg!("Click the spline's points; Enter or a double click ends it, and its first point again closes it.")
         }
+        Some(shape @ (Shape::Ellipse | Shape::PartialEllipse)) if !s.points.is_empty() => {
+            crate::draw::points_prompt(shape, s.points.len(), false).unwrap_or_default()
+        }
         Some(Shape::PickLines) if s.kind.swept() && s.part == Part::Main => {
             msg!("Click a reference plane, a reference line or a form's edge: a line of the path along it.")
         }
