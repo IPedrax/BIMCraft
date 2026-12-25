@@ -149,6 +149,19 @@ impl FamilyEditor {
         self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Lines)
     }
 
+    /// What the status bar asks for next while the tool is on: a shape's next point as the project asks for it.
+    pub(super) fn line_prompt(&self) -> Option<&'static str> {
+        let draw = self.views.symbol.as_ref().filter(|_| self.drawing_lines())?;
+        let tool = &self.views.lines;
+        match tool.shape {
+            Shape::PickLines => Some(msg!("Pick Lines: click a reference plane, a reference line or a line drawn, to draw along it.")),
+            Shape::Line if draw.points.is_empty() => Some(msg!("Click where the line starts.")),
+            Shape::Line if tool.chain => Some(msg!("Click where the line ends; the next starts there. Esc ends the chain.")),
+            Shape::Line => Some(msg!("Click where the line ends. Esc cancels.")),
+            shape => crate::draw::points_prompt(shape, draw.points.len(), tool.options().radius.is_some()),
+        }
+    }
+
     /// The shapes `curves` made in the tool's style: the family's symbols, the last of them selected.
     pub(super) fn place_curves(&mut self, curves: &[Curve]) {
         let look = SymbolText { style: self.views.lines.style.clone(), ..SymbolText::blank(Part::Line) };
