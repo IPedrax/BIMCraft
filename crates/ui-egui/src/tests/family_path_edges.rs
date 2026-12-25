@@ -411,6 +411,20 @@ fn path_edges_screenshots() {
         save(&mut h, "10-blend-corners");
         button(&mut h, "Finish Edit Mode");
         save(&mut h, "11-blend-corners-made");
+        // Seen from above it is the strip it covers.
+        h.get_all_by_label("Ref. Level").next().unwrap().click();
+        h.run();
+        save(&mut h, "12-blend-corners-plan");
+        // Reference lines there are to pick.
+        let mut h = open("Sweep");
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        let line =
+            |a: [f64; 3], b: [f64; 3]| serde_json::from_value(serde_json::json!({"guid": Guid::new(), "start": a, "end": b})).unwrap();
+        editor_mut(&mut h)
+            .lines
+            .extend([line([0.0, -300.0, 0.0], [800.0, -300.0, 0.0]), line([800.0, -300.0, 0.0], [800.0, -300.0, 300.0])]);
+        h.run();
+        save(&mut h, "13-reference-lines");
         // The other layout, a swept blend's own mode.
         let mut h = open_in(bimcraft(&format!("{BOARD}\n{BOX}")), "Swept Blend");
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });

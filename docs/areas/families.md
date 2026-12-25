@@ -1467,9 +1467,10 @@ of no length or a crossing are refused, naming where. Arcs are chorded 32 to a t
 is mitred along the bisector (`stations`); where a bend's set-backs either side of a segment (the profile's reach on the
 inside times tan of half the turn) are longer than it, or the path turns back, it is refused ("would fold over itself").
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
-(no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
-(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes the triangles as every form's (a closed face set).
+(no volume refused), capped where the path is open. A sweep's plan outline is what it covers (`forms::plan`):
+along a level path the band between the profile's farthest corners to each side, whichever way it stands, else its segments
+taken together (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws). Any other form
+not flat on a level plane has the hull of its triangles. IFC writes the triangles as every form's (a closed face set).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -1529,7 +1530,7 @@ reference line (`line`), or a line, an arc or a circle drawn on a plane of its o
 - Moving or copying a sweep alone leaves it on the edges it follows; copied with them, its copy follows theirs.
 - **In the window** (`editor/path_edges.rs`), Pick Edges on Modify | Sweep and Modify | Swept Blend opens a mode of its own in
   {3D}: the edge under the pointer lit, a click adds it or lets it go, Tab takes the whole edge of one of its faces, then of
-  the other. Reference lines are picked the same way, so one drawn on each of several work
+  the other. Reference lines are picked the same way, drawn while there are any, so one drawn on each of several work
   planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
   changes to the other. A first edge let go leaves the profile standing as it did (`keep_standing`). Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
   path then runs the other way. Lines drawn for the

@@ -1888,6 +1888,11 @@ pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64
 /// The outlines round `rings` taken together: steps side by side made one outline, its corners only. Their hull,
 /// should they not triangulate.
 pub fn united(rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    joined(rings).into_iter().filter_map(|loops| loops.into_iter().next()).collect()
+}
+
+/// [`united`], each outline with the holes left inside it after it.
+pub(crate) fn joined(rings: &[Vec<P2>]) -> Vec<Vec<Vec<P2>>> {
     let all: Vec<P2> = rings.iter().flatten().copied().collect();
     let Some(first) = all.first() else { return Vec::new() };
     let (lo, hi) = all.iter().fold((*first, *first), |(lo, hi), q| (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1))));
@@ -1898,7 +1903,7 @@ pub fn united(rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
         P2(lo.0 - 100.0, hi.1 + 100.0),
     ];
     let lines: Vec<(P2, P2)> = rings.iter().flat_map(|r| geom::ring_edges(r)).filter(|(a, b)| a.dist(*b) > 1e-6).collect();
-    let Ok(t) = crate::triangulation::constrained(&frame, &[], &[], &lines) else { return vec![geom::hull(all)] };
+    let Ok(t) = crate::triangulation::constrained(&frame, &[], &[], &lines) else { return vec![vec![geom::hull(all)]] };
     let inside: Vec<bool> = (t.triangles.iter())
         .map(|k| {
             let c = k.iter().filter_map(|i| t.points.get(*i)).fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / 3.0);
@@ -1906,26 +1911,25 @@ pub fn united(rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
         })
         .collect();
     let pieces = crate::triangulation::merge(&t, &inside, &|within: &bool, _| *within);
-    let mut out: Vec<Vec<P2>> = (pieces.into_iter())
+    // A ring's corners only: a point on a straight edge is none.
+    let corners = |ring: Vec<P2>| {
+        let n = ring.len();
+        let kept: Vec<P2> = (0..n)
+            .filter(|i| {
+                let (a, b, c) = (ring[(i + n - 1) % n], ring[*i], ring[(i + 1) % n]);
+                ((b - a).0 * (c - b).1 - (b - a).1 * (c - b).0).abs() > 1e-3 * (b - a).length().max(1.0) * (c - b).length().max(1.0) / 1e3
+            })
+            .map(|i| ring[i])
+            .collect();
+        if kept.len() >= 3 { kept } else { ring }
+    };
+    let mut out: Vec<Vec<Vec<P2>>> = (pieces.into_iter())
         .filter(|(_, within)| *within)
-        .filter_map(|(loops, _)| loops.into_iter().next())
-        .map(|ring| {
-            // Its corners only: a point on a straight edge is none.
-            let n = ring.len();
-            let kept: Vec<P2> = (0..n)
-                .filter(|i| {
-                    let (a, b, c) = (ring[(i + n - 1) % n], ring[*i], ring[(i + 1) % n]);
-                    ((b - a).0 * (c - b).1 - (b - a).1 * (c - b).0).abs()
-                        > 1e-3 * (b - a).length().max(1.0) * (c - b).length().max(1.0) / 1e3
-                })
-                .map(|i| ring[i])
-                .collect();
-            if kept.len() >= 3 { kept } else { ring }
-        })
-        .filter(|ring| geom::area(ring).abs() > 1.0)
+        .map(|(loops, _)| loops.into_iter().map(corners).collect::<Vec<_>>())
+        .filter(|loops| loops.first().is_some_and(|ring| geom::area(ring).abs() > 1.0))
         .collect();
     if out.is_empty() {
-        out.push(geom::hull(all));
+        out.push(vec![geom::hull(all)]);
     }
     out
 }
