@@ -235,6 +235,20 @@ fn size_grows_with_age_and_reaches_mature_size() {
 }
 
 #[test]
+fn a_tree_of_the_library_measured_grows_by_its_own_spread_and_years() {
+    let mut s = Session::new();
+    // A silver birch: its spread and the years it takes are its entry's, neither a proportion nor an estimate.
+    let e = library().unwrap().find("Betula pendula").expect("Betula pendula");
+    let (spread, years) = (e.mature_spread.expect("its spread"), e.years_to_mature.expect("its years"));
+    let made = run(&mut s, "plant", json!({"plant": e.botanical}));
+    let id = id_of(&run(&mut s, "component", json!({"family": made["family"], "type": made["type"], "at": [0, 0], "age": 20})));
+    let told = info(&mut s, id);
+    assert_eq!((told["years_to_mature"].as_f64(), told["years_estimated"].as_bool()), (Some(years), Some(false)), "{told}");
+    assert!((told["mature_spread"].as_f64().unwrap() - (spread[0] + spread[1]) / 2.0).abs() < 0.01, "{told}");
+    assert!(told["shown_height"].as_f64().unwrap() < (e.mature_height[0] + e.mature_height[1]) / 2.0, "{told}");
+}
+
+#[test]
 fn a_type_of_no_database_grows_by_the_values_typed_for_it() {
     let mut s = Session::new();
     // The family's own type: its own height and spread, and the years a moderate grower of its height is taken to need.

@@ -68,7 +68,8 @@ fn searching_filters_the_table() {
     h.state_mut().plants_dialog.as_mut().unwrap().habit = "palm".into();
     h.run();
     let rows = &dialog(&h).rows;
-    assert!(!rows.is_empty() && rows.len() < 30 && rows.iter().all(|r| r.habit == "palm"), "{}", rows.len());
+    let palms = bimcraft_core::plants::library().unwrap().entries.iter().filter(|e| e.habit == "palm").count();
+    assert!(palms > 0 && rows.len() == palms && rows.iter().all(|r| r.habit == "palm"), "{} of {palms}", rows.len());
 }
 
 #[test]

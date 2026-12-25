@@ -1,70 +1,94 @@
 # The plant library: what the collector made
 
-Fetched 2026-12-19. Made by `tools/plants/collect.py --build`; do not edit by hand.
+Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by hand.
 
 ## Totals
 
-- USDA plants with characteristics read: 2186
-- Entries in the library: 1945
-- Left out: 241
-- `library.json.gz`: 535,862 bytes (3,535,839 as JSON)
+- Entries in the library: 4740
+- Of USDA PLANTS, collected 2026-12-19: 1945, of 2186 with characteristics read
+- Of the world's plants, by the other sources of heights: 2795, each with 20 living specimens or more in gardens by GBIF, but for 83 with 5 or more, taken for the regions short of 200 plants
+- `library.json.gz`: 1,526,269 bytes (8,872,035 as JSON)
 
 ## Entries per habit
 
 | | Entries | Share |
 |---|---:|---:|
-| grass | 493 | 25.3 % |
-| tree_oval | 330 | 17.0 % |
-| perennial | 306 | 15.7 % |
-| shrub | 272 | 14.0 % |
-| shrub_dwarf | 112 | 5.8 % |
-| annual | 110 | 5.7 % |
-| tree_round | 70 | 3.6 % |
-| climber | 53 | 2.7 % |
-| tree_spreading | 41 | 2.1 % |
-| groundcover | 32 | 1.6 % |
-| aquatic | 31 | 1.6 % |
-| tree_conical | 31 | 1.6 % |
-| bulb | 26 | 1.3 % |
-| fern | 20 | 1.0 % |
-| palm | 9 | 0.5 % |
-| succulent | 6 | 0.3 % |
-| tree_columnar | 3 | 0.2 % |
+| perennial | 974 | 20.5 % |
+| grass | 723 | 15.3 % |
+| shrub | 676 | 14.3 % |
+| tree_round | 510 | 10.8 % |
+| annual | 503 | 10.6 % |
+| shrub_dwarf | 390 | 8.2 % |
+| tree_oval | 330 | 7.0 % |
+| bulb | 174 | 3.7 % |
+| climber | 122 | 2.6 % |
+| fern | 80 | 1.7 % |
+| aquatic | 57 | 1.2 % |
+| palm | 50 | 1.1 % |
+| succulent | 44 | 0.9 % |
+| tree_spreading | 41 | 0.9 % |
+| groundcover | 32 | 0.7 % |
+| tree_conical | 31 | 0.7 % |
+| tree_columnar | 3 | 0.1 % |
 
 ## Entries per region they are native to (TDWG level 1; a plant counts in each of its own)
 
 | | Entries | Share |
 |---|---:|---:|
-| Northern America | 1531 | 78.7 % |
-| Temperate Asia | 439 | 22.6 % |
-| Southern America | 307 | 15.8 % |
-| Europe | 287 | 14.8 % |
-| Tropical Asia | 211 | 10.8 % |
-| Africa | 190 | 9.8 % |
-| (not known) | 61 | 3.1 % |
-| Australasia | 61 | 3.1 % |
-| Pacific | 56 | 2.9 % |
+| Temperate Asia | 2013 | 42.5 % |
+| Northern America | 1872 | 39.5 % |
+| Europe | 1764 | 37.2 % |
+| Africa | 1137 | 24.0 % |
+| Tropical Asia | 852 | 18.0 % |
+| Australasia | 765 | 16.1 % |
+| Southern America | 555 | 11.7 % |
+| Pacific | 200 | 4.2 % |
+| (not known) | 66 | 1.4 % |
 
 ## Coverage per field
 
-| Field | Entries with a value | Share |
-|---|---:|---:|
-| `mature_height` | 1945 | 100.0 % |
-| `mature_spread` | 0 | 0.0 % |
-| `leaf` | 1945 | 100.0 % |
-| `growth_rate` | 1871 | 96.2 % |
-| `water_need` | 1797 | 92.4 % |
-| `water_mm_week` | 0 | 0.0 % |
-| `min_temp_c` | 1939 | 99.7 % |
-| `light` | 1898 | 97.6 % |
-| `soil` | 1906 | 98.0 % |
-| `ph` | 1911 | 98.3 % |
-| `foliage_color` | 1930 | 99.2 % |
-| `flower_color` | 885 | 45.5 % |
-| `bloom` | 1819 | 93.5 % |
-| `uses` | 270 | 13.9 % |
-| `native` | 1884 | 96.9 % |
-| `years_to_mature` | 0 | 0.0 % |
+| Field | Entries with a value | Share | Of USDA's plants | Of the others |
+|---|---:|---:|---:|---:|
+| `mature_height` | 4740 | 100.0 % | 1945 | 2795 |
+| `mature_spread` | 218 | 4.6 % | 117 | 101 |
+| `leaf` | 2668 | 56.3 % | 1945 | 723 |
+| `growth_rate` | 1871 | 39.5 % | 1871 | 0 |
+| `water_need` | 1797 | 37.9 % | 1797 | 0 |
+| `water_mm_week` | 0 | 0.0 % | 0 | 0 |
+| `min_temp_c` | 1939 | 40.9 % | 1939 | 0 |
+| `light` | 1898 | 40.0 % | 1898 | 0 |
+| `soil` | 1906 | 40.2 % | 1906 | 0 |
+| `ph` | 1911 | 40.3 % | 1911 | 0 |
+| `foliage_color` | 1930 | 40.7 % | 1930 | 0 |
+| `flower_color` | 885 | 18.7 % | 885 | 0 |
+| `bloom` | 3341 | 70.5 % | 1819 | 1522 |
+| `uses` | 884 | 18.6 % | 270 | 614 |
+| `native` | 4674 | 98.6 % | 1884 | 2790 |
+| `years_to_mature` | 27 | 0.6 % | 12 | 15 |
+
+## Where each measure is from
+
+| Source | `mature_height` | `mature_spread` | `years_to_mature` |
+|---|---:|---:|---:|
+| `usda` | 1945 | 0 | 0 |
+| `austraits` | 1084 | 0 | 0 |
+| `ukrtrait` | 1503 | 0 | 0 |
+| `brot` | 54 | 0 | 0 |
+| `dantas` | 61 | 0 | 0 |
+| `palmtraits` | 33 | 0 | 0 |
+| `tallo` | 53 | 97 | 0 |
+| `berlin` | 7 | 74 | 23 |
+| `utd` | 0 | 47 | 4 |
+
+## How measured trees stand to a mature height
+
+Each species' percentile of all its trees measured, of every age, over the mature height USDA gives it: the middle species of those with 50 trees or more. The span taken as mature is the 90th to the 98th.
+
+| Trees of | Species | 50th | 75th | 90th | 95th | 98th | 99th |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `tallo` | 155 | 0.52 | 0.71 | 0.90 | 0.98 | 1.10 | 1.17 |
+| `berlin` | 69 | 0.54 | 0.66 | 0.81 | 0.85 | 0.93 | 1.03 |
+| `utd` | 56 | 0.56 | 0.73 | 0.89 | 0.96 | 1.03 | 1.08 |
 
 ## Common names per language
 
@@ -72,45 +96,47 @@ The languages the app is translated to first, then the twenty with most names.
 
 | Language | Entries with a name | Share |
 |---|---:|---:|
-| en | 1945 | 100.0 % |
-| cs | 585 | 30.1 % |
-| de | 647 | 33.3 % |
-| es | 230 | 11.8 % |
-| fr | 526 | 27.0 % |
-| it | 153 | 7.9 % |
-| nl | 466 | 24.0 % |
-| pl | 555 | 28.5 % |
-| pt | 208 | 10.7 % |
-| tr | 232 | 11.9 % |
-| vi | 210 | 10.8 % |
-| zh | 977 | 50.2 % |
-| zh-tw | 538 | 27.7 % |
-| ar | 686 | 35.3 % |
-| ru | 675 | 34.7 % |
-| fi | 651 | 33.5 % |
-| arz | 645 | 33.2 % |
-| zh-cn | 633 | 32.5 % |
-| zh-hans | 606 | 31.2 % |
-| fa | 594 | 30.5 % |
-| sv | 552 | 28.4 % |
-| ja | 535 | 27.5 % |
-| nb | 513 | 26.4 % |
-| nn | 418 | 21.5 % |
-| bg | 417 | 21.4 % |
-| et | 406 | 20.9 % |
-| uk | 361 | 18.6 % |
-| hu | 349 | 17.9 % |
-| cy | 332 | 17.1 % |
-| da | 318 | 16.3 % |
-| sl | 317 | 16.3 % |
-| lt | 312 | 16.0 % |
-| hsb | 309 | 15.9 % |
+| en | 3775 | 79.6 % |
+| cs | 2056 | 43.4 % |
+| de | 2180 | 46.0 % |
+| es | 671 | 14.2 % |
+| fr | 1635 | 34.5 % |
+| it | 423 | 8.9 % |
+| nl | 1631 | 34.4 % |
+| pl | 1872 | 39.5 % |
+| pt | 589 | 12.4 % |
+| tr | 700 | 14.8 % |
+| vi | 505 | 10.7 % |
+| zh | 2805 | 59.2 % |
+| zh-tw | 1633 | 34.5 % |
+| fi | 2068 | 43.6 % |
+| ru | 1989 | 42.0 % |
+| ar | 1969 | 41.5 % |
+| zh-cn | 1961 | 41.4 % |
+| arz | 1952 | 41.2 % |
+| sv | 1939 | 40.9 % |
+| zh-hans | 1881 | 39.7 % |
+| nb | 1796 | 37.9 % |
+| fa | 1693 | 35.7 % |
+| nn | 1575 | 33.2 % |
+| ja | 1462 | 30.8 % |
+| bg | 1458 | 30.8 % |
+| et | 1441 | 30.4 % |
+| cy | 1388 | 29.3 % |
+| sl | 1320 | 27.8 % |
+| hsb | 1224 | 25.8 % |
+| hu | 1221 | 25.8 % |
+| uk | 1205 | 25.4 % |
+| be | 1192 | 25.1 % |
+| da | 1090 | 23.0 % |
 
-405 languages in all.
+476 languages in all.
 
 ## Conflicts between sources
 
-221 logged; the first source in the order USDA, WCVP, GBIF, Wikidata that gives a field is kept (a family: GBIF, then WCVP, then USDA).
+### Families, of USDA's plants
+
+221 logged, 200 of them listed; a family is GBIF's, then WCVP's, then USDA's.
 
 - Acer circinatum: `family` kept Sapindaceae; usda: Aceraceae
 - Acer floridanum: `family` kept Sapindaceae; usda: Aceraceae
@@ -312,9 +338,462 @@ The languages the app is translated to first, then the twenty with most names.
 - Veratrum californicum: `family` kept Melanthiaceae; usda: Liliaceae
 - Veronica wormskjoldii: `family` kept Plantaginaceae; usda: Scrophulariaceae
 - Viburnum acerifolium: `family` kept Viburnaceae; usda: Caprifoliaceae
-- … and 21 more
+
+### Heights
+
+597 plants' heights where another source's middle is more than 1.5 times the one kept, or less than 1/1.5 of it. The first source in the order usda, austraits, ukrtrait, brot, dantas, palmtraits, tallo, berlin is kept; of a plant not native to Australasia, `austraits` after the other floras.
+
+- Abies amabilis: kept 50.292 m (usda); tallo: 25.5 to 33.2 m
+- Abies concolor: kept 36.576 m (usda); berlin: 20 to 24 m
+- Abies magnifica: kept 45.72 m (usda); tallo: 13 to 32 m
+- Acacia melanoxylon: kept 12.192 m (usda); tallo: 32 to 39.1 m
+- Acer negundo: kept 18.288 m (usda); austraits: 8 to 15 m
+- Acer platanoides: kept 15.24 m (usda); ukrtrait: 27.5 to 27.5 m
+- Acer platanoides: kept 15.24 m (usda); tallo: 31.2 to 35.8 m
+- Acer platanoides: kept 15.24 m (usda); berlin: 22 to 25 m
+- Acer pseudoplatanus: kept 21.336 m (usda); tallo: 31.4 to 35 m
+- Acer rubrum: kept 20.726 m (usda); ukrtrait: 32.5 to 32.5 m
+- Acer rubrum: kept 20.726 m (usda); berlin: 12 to 15 m
+- Acer saccharinum: kept 27.432 m (usda); austraits: 8 to 20 m
+- Acer tataricum: kept 6.096 m (usda); berlin: 12 to 14 m
+- Achillea millefolium: kept 0.914 m (usda); austraits: 0.1 to 0.8 m
+- Achillea millefolium: kept 0.914 m (usda); ukrtrait: 0.425 to 0.425 m
+- Adiantum capillus-veneris: kept 0.518 m (usda); austraits: 0.1 to 0.2 m
+- Adiantum capillus-veneris: kept 0.518 m (usda); ukrtrait: 0.25 to 0.25 m
+- Aesculus glabra: kept 20.726 m (usda); ukrtrait: 12.5 to 12.5 m
+- Agave americana: kept 1.829 m (usda); austraits: 2 to 4 m
+- Agrostis capillaris: kept 0.61 m (usda); austraits: 0.2 to 0.5 m
+- Agrostis gigantea: kept 0.61 m (usda); austraits: 1 to 1 m
+- Agrostis stolonifera: kept 0.61 m (usda); austraits: 0.08 to 0.4 m
+- Ailanthus altissima: kept 16.764 m (usda); austraits: 8 to 10 m
+- Ajuga reptans: kept 0.091 m (usda); austraits: 0.3 to 0.3 m
+- Ajuga reptans: kept 0.091 m (usda); ukrtrait: 0.225 to 0.225 m
+- Alisma plantago-aquatica: kept 0.914 m (usda); austraits: 1.5 to 1.5 m
+- Alisma plantago-aquatica: kept 0.914 m (usda); ukrtrait: 0.55 to 0.55 m
+- Alnus alnobetula: kept 3.048 m (usda); ukrtrait: 1.25 to 1.25 m
+- Alnus alnobetula: kept 3.048 m (usda); tallo: 4.7 to 6.8 m
+- Alnus glutinosa: kept 13.716 m (usda); tallo: 30 to 33.2 m
+- Alnus glutinosa: kept 13.716 m (usda); berlin: 26 to 29 m
+- Alnus incana: kept 7.62 m (usda); tallo: 15.5 to 17.8 m
+- Alnus incana: kept 7.62 m (usda); berlin: 23 to 28 m
+- Alopecurus aequalis: kept 0.762 m (usda); ukrtrait: 0.325 to 0.325 m
+- Alopecurus geniculatus: kept 0.61 m (usda); austraits: 0.15 to 0.5 m
+- Alopecurus geniculatus: kept 0.61 m (usda); ukrtrait: 0.4 to 0.4 m
+- Alopecurus myosuroides: kept 0.701 m (usda); austraits: 0.175 to 0.7 m
+- Alopecurus myosuroides: kept 0.701 m (usda); ukrtrait: 0.35 to 0.35 m
+- Alopecurus pratensis: kept 0.914 m (usda); austraits: 0.3 to 0.9 m
+- Alternanthera philoxeroides: kept 0.061 m (usda); austraits: 0.5 to 0.5 m
+- Amelanchier canadensis: kept 7.01 m (usda); ukrtrait: 4 to 4 m
+- Amelanchier laevis: kept 10.668 m (usda); tallo: 17.3 to 18.7 m
+- Amorpha fruticosa: kept 4.572 m (usda); ukrtrait: 2 to 2 m
+- Amsinckia lycopsoides: kept 0.914 m (usda); austraits: 0.2 to 0.5 m
+- Amyris elemifera: kept 4.877 m (usda); tallo: 5.9 to 11.3 m
+- Annona glabra: kept 3.048 m (usda); austraits: 6 to 8 m
+- Araucaria heterophylla: kept 15.24 m (usda); austraits: 70 to 70 m
+- Arctostaphylos uva-ursi: kept 0.152 m (usda); ukrtrait: 0.65 to 0.65 m
+- Arctostaphylos uva-ursi: kept 0.152 m (usda); brot: 0.5 to 1.15 m
+- Argentina anserina: kept 0.152 m (usda); austraits: 0.3 to 0.3 m
+- Argentina anserina: kept 0.152 m (usda); ukrtrait: 0.275 to 0.275 m
+- Astragalus cicer: kept 0.914 m (usda); ukrtrait: 0.5 to 0.5 m
+- Atriplex canescens: kept 1.219 m (usda); austraits: 0.8 to 0.8 m
+- Atriplex lentiformis: kept 3.048 m (usda); austraits: 1.5 to 1.5 m
+- Avena fatua: kept 1.219 m (usda); ukrtrait: 0.6 to 0.6 m
+- Avena strigosa: kept 0.61 m (usda); austraits: 1.2 to 1.2 m
+- Avenella flexuosa: kept 0.792 m (usda); ukrtrait: 0.5 to 0.5 m
+- Avicennia germinans: kept 9.144 m (usda); tallo: 20.2 to 25.3 m
+- Axonopus compressus: kept 0.305 m (usda); austraits: 0.6 to 0.6 m
+- Bassia hyssopifolia: kept 0.244 m (usda); austraits: 1 to 1 m
+- Bassia hyssopifolia: kept 0.244 m (usda); ukrtrait: 0.6 to 0.6 m
+- Bassia scoparia: kept 1.494 m (usda); ukrtrait: 0.4 to 0.4 m
+- Berula erecta: kept 0.853 m (usda); ukrtrait: 0.55 to 0.55 m
+- Betula pendula: kept 18.288 m (usda); tallo: 29.1 to 35 m
+- Bidens cernua: kept 0.975 m (usda); ukrtrait: 0.3 to 0.3 m
+- Bidens frondosa: kept 1.219 m (usda); ukrtrait: 0.6 to 0.6 m
+- Bidens tripartita: kept 1.067 m (usda); austraits: 0.2 to 1 m
+- Bidens tripartita: kept 1.067 m (usda); ukrtrait: 0.375 to 0.375 m
+- Blechnum spicant: kept 1.067 m (usda); ukrtrait: 0.35 to 0.35 m
+- Bothriochloa pertusa: kept 0.914 m (usda); austraits: 0.1 to 0.65 m
+- Botrychium lunaria: kept 0.305 m (usda); austraits: 0.07 to 0.15 m
+- Botrychium lunaria: kept 0.305 m (usda); ukrtrait: 0.175 to 0.175 m
+- Botrychium virginianum: kept 0.427 m (usda); ukrtrait: 0.275 to 0.275 m
+- Brassica napus: kept 1.219 m (usda); ukrtrait: 0.75 to 0.75 m
+- Briza maxima: kept 0.61 m (usda); austraits: 0.2 to 0.6 m
+- Bromus inermis: kept 0.762 m (usda); ukrtrait: 1.15 to 1.15 m
+- Bromus rubens: kept 0.396 m (usda); austraits: 0.125 to 0.4 m
+- Caesalpinia gilliesii: kept 10.668 m (usda); austraits: 1.75 to 3 m
+- Caesalpinia gilliesii: kept 10.668 m (usda); ukrtrait: 3.5 to 3.5 m
+- Cajanus cajan: kept 3.048 m (usda); austraits: 0.5 to 3 m
+- Callitriche palustris: kept 0.244 m (usda); ukrtrait: 1 to 1 m
+- Calophyllum inophyllum: kept 12.192 m (usda); austraits: 20 to 22.5 m
+- Caltha palustris: kept 0.61 m (usda); ukrtrait: 0.325 to 0.325 m
+- Campsis radicans: kept 0.61 m (usda); austraits: 3 to 3 m
+- Campsis radicans: kept 0.61 m (usda); ukrtrait: 10 to 10 m
+- Capparis spinosa: kept 6.096 m (usda); austraits: 0.3 to 2.5 m
+- Carex atherodes: kept 1.524 m (usda); ukrtrait: 0.7 to 0.7 m
+- Carex bigelowii: kept 0.122 m (usda); ukrtrait: 0.2 to 0.2 m
+- Carex capillaris: kept 0.518 m (usda); ukrtrait: 0.19 to 0.19 m
+- Carex diandra: kept 0.914 m (usda); ukrtrait: 0.6 to 0.6 m
+- Carex echinata: kept 0.457 m (usda); ukrtrait: 0.275 to 0.275 m
+- Carex limosa: kept 0.549 m (usda); ukrtrait: 0.35 to 0.35 m
+- Carex rostrata: kept 1.067 m (usda); ukrtrait: 0.65 to 0.65 m
+- Carya illinoinensis: kept 36.576 m (usda); ukrtrait: 17.5 to 17.5 m
+- Carya ovata: kept 22.86 m (usda); ukrtrait: 15 to 15 m
+- Casuarina cunninghamiana: kept 30.48 m (usda); austraits: 15 to 25 m
+- Casuarina equisetifolia: kept 30.48 m (usda); austraits: 6 to 20 m
+- Cedrus deodara: kept 18.288 m (usda); austraits: 40 to 40 m
+- Cedrus deodara: kept 18.288 m (usda); tallo: 30.1 to 41.9 m
+- Celtis iguanaea: kept 3.048 m (usda); dantas: 7 to 7 m
+- Celtis occidentalis: kept 18.288 m (usda); ukrtrait: 1.5 to 1.5 m
+- Cenchrus ciliaris: kept 0.914 m (usda); austraits: 0.2 to 0.75 m
+- Chamaecyparis lawsoniana: kept 60.96 m (usda); ukrtrait: 16 to 16 m
+- Chamaecyparis lawsoniana: kept 60.96 m (usda); berlin: 17 to 20 m
+- Chamaedaphne calyculata: kept 1.219 m (usda); ukrtrait: 0.325 to 0.325 m
+- Chenopodium rubrum: kept 0.914 m (usda); ukrtrait: 0.55 to 0.55 m
+- Chimaphila umbellata: kept 0.457 m (usda); ukrtrait: 0.15 to 0.15 m
+- Chrysophyllum argenteum: kept 4.572 m (usda); tallo: 21.2 to 27.7 m
+- Cichorium intybus: kept 0.61 m (usda); austraits: 1 to 1.35 m
+- Circaea alpina: kept 0.274 m (usda); ukrtrait: 0.15 to 0.15 m
+- Cocos nucifera: kept 18.288 m (usda); austraits: 30 to 32.5 m
+- Cocos nucifera: kept 18.288 m (usda); palmtraits: 35 to 35 m
+- Cornus drummondii: kept 6.096 m (usda); tallo: 3 to 4.1 m
+- Cornus mas: kept 7.925 m (usda); ukrtrait: 4.5 to 4.5 m
+- Cotoneaster horizontalis: kept 1.219 m (usda); austraits: 0.5 to 0.5 m
+- Crataegus crus-galli: kept 9.144 m (usda); ukrtrait: 4 to 4 m
+- Crataegus monogyna: kept 6.096 m (usda); austraits: 10 to 10 m
+- Crataegus monogyna: kept 6.096 m (usda); berlin: 10 to 12 m
+- Cryptomeria japonica: kept 16.764 m (usda); tallo: 25.2 to 32.8 m
+- Cynodon dactylon: kept 0.427 m (usda); austraits: 0.05 to 0.3 m
+- Cyperus compressus: kept 0.305 m (usda); austraits: 0.1 to 0.25 m
+- Cyperus esculentus: kept 0.213 m (usda); ukrtrait: 0.4 to 0.4 m
+- Cyperus flavescens: kept 0.61 m (usda); ukrtrait: 0.225 to 0.225 m
+- Cyperus haspan: kept 0.975 m (usda); austraits: 0.2 to 0.6 m
+- Cytisus scoparius: kept 2.134 m (usda); ukrtrait: 1.25 to 1.25 m
+- Dactylis glomerata: kept 0.914 m (usda); austraits: 1.4 to 1.4 m
+- Desmanthus virgatus: kept 0.61 m (usda); austraits: 2 to 2 m
+- Digitalis purpurea: kept 1.524 m (usda); ukrtrait: 0.8 to 0.8 m
+- Digitaria eriantha: kept 0.61 m (usda); austraits: 1 to 1 m
+- Dodonaea viscosa: kept 4.572 m (usda); austraits: 0.75 to 4.5 m
+- Echinacea purpurea: kept 0.366 m (usda); ukrtrait: 1 to 1 m
+- Echinochloa colonum: kept 0.61 m (usda); austraits: 0.2 to 0.6 m
+- Eclipta prostrata: kept 0.975 m (usda); austraits: 0.3 to 0.7 m
+- Ehrharta calycina: kept 1.219 m (usda); austraits: 0.3 to 0.7 m
+- Elaeagnus angustifolia: kept 10.668 m (usda); ukrtrait: 7 to 7 m
+- Eleocharis acicularis: kept 0.213 m (usda); ukrtrait: 0.075 to 0.075 m
+- Eleocharis ovata: kept 0.457 m (usda); ukrtrait: 0.125 to 0.125 m
+- Eleocharis palustris: kept 0.396 m (usda); ukrtrait: 0.625 to 0.625 m
+- Eleocharis parvula: kept 0.366 m (usda); ukrtrait: 0.05 to 0.05 m
+- Eragrostis superba: kept 1.067 m (usda); austraits: 0.3 to 0.9 m
+- Erigeron canadensis: kept 1.524 m (usda); ukrtrait: 0.55 to 0.55 m
+- Erigeron strigosus: kept 0.914 m (usda); ukrtrait: 0.55 to 0.55 m
+- Eucalyptus camaldulensis: kept 36.576 m (usda); austraits: 5 to 30 m
+- Eucalyptus camaldulensis: kept 36.576 m (usda); tallo: 18.5 to 28.6 m
+- Eucalyptus robusta: kept 48.768 m (usda); austraits: 25 to 30 m
+- Fagopyrum esculentum: kept 0.61 m (usda); austraits: 0.15 to 0.6 m
+- Festuca brevipila: kept 0.152 m (usda); ukrtrait: 0.35 to 0.35 m
+- Festuca ovina: kept 0.152 m (usda); ukrtrait: 0.4 to 0.4 m
+- Festuca rubra: kept 0.61 m (usda); austraits: 0.3 to 0.5 m
+- Ficus citrifolia: kept 18.288 m (usda); dantas: 35 to 35 m
+- Frangula purshiana: kept 10.668 m (usda); tallo: 3.6 to 4.6 m
+- Fraxinus americana: kept 27.432 m (usda); berlin: 17 to 18.4 m
+- Gaillardia pulchella: kept 0.61 m (usda); austraits: 0.1 to 0.6 m
+- Galium aparine: kept 0.274 m (usda); ukrtrait: 1.25 to 1.25 m
+- Galium tinctorium: kept 0.244 m (usda); ukrtrait: 0.475 to 0.475 m
+- Galium trifidum: kept 0.244 m (usda); ukrtrait: 0.125 to 0.125 m
+- Geum rivale: kept 0.914 m (usda); ukrtrait: 0.475 to 0.475 m
+- Gleditsia triacanthos: kept 21.336 m (usda); austraits: 10 to 17.5 m
+- Gliricidia sepium: kept 19.812 m (usda); austraits: 3 to 10 m
+- Gliricidia sepium: kept 19.812 m (usda); tallo: 10.9 to 13.9 m
+- Glyceria striata: kept 1.737 m (usda); ukrtrait: 0.625 to 0.625 m
+- Glycine max: kept 0.914 m (usda); ukrtrait: 0.45 to 0.45 m
+- Guarea guidonia: kept 3.048 m (usda); dantas: 25 to 25 m
+- Guarea guidonia: kept 3.048 m (usda); tallo: 25.2 to 34.5 m
+- Hamamelis virginiana: kept 6.096 m (usda); ukrtrait: 3.5 to 3.5 m
+- Hedera helix: kept 1.524 m (usda); austraits: 10 to 15 m
+- Hedera helix: kept 1.524 m (usda); ukrtrait: 15 to 15 m
+- Helianthus annuus: kept 2.743 m (usda); austraits: 0.6 to 2 m
+- Helianthus annuus: kept 2.743 m (usda); ukrtrait: 1.75 to 1.75 m
+- Helianthus debilis: kept 0.152 m (usda); austraits: 0.3 to 2 m
+- Heliotropium curassavicum: kept 0.366 m (usda); austraits: 0.1 to 0.125 m
+- Hesperis matronalis: kept 1.372 m (usda); austraits: 0.4 to 1.2 m
+- Hesperis matronalis: kept 1.372 m (usda); ukrtrait: 0.85 to 0.85 m
+- Heteropogon contortus: kept 0.213 m (usda); austraits: 0.4 to 1 m
+- Hippuris vulgaris: kept 0.853 m (usda); ukrtrait: 0.275 to 0.275 m
+- Holcus lanatus: kept 1.006 m (usda); austraits: 0.3 to 1 m
+- Holcus lanatus: kept 1.006 m (usda); ukrtrait: 0.55 to 0.55 m
+- Hydrangea macrophylla: kept 1.219 m (usda); austraits: 1 to 3 m
+- Hydrangea macrophylla: kept 1.219 m (usda); ukrtrait: 2.5 to 2.5 m
+- Hymenaea courbaril: kept 19.812 m (usda); dantas: 35 to 35 m
+- Hypericum calycinum: kept 0.244 m (usda); austraits: 0.8 to 0.8 m
+- Hypericum calycinum: kept 0.244 m (usda); ukrtrait: 0.4 to 0.4 m
+- Indigofera hirsuta: kept 1.524 m (usda); austraits: 0.2 to 1 m
+- Inga laurina: kept 6.096 m (usda); dantas: 20 to 20 m
+- Inga vera: kept 14.326 m (usda); dantas: 30 to 30 m
+- Juglans regia: kept 18.288 m (usda); austraits: 30 to 30 m
+- Juncus articulatus: kept 0.61 m (usda); austraits: 0.2 to 0.6 m
+- Juncus articulatus: kept 0.61 m (usda); ukrtrait: 0.35 to 0.35 m
+- Juncus bufonius: kept 0.305 m (usda); austraits: 0.03 to 0.3 m
+- Juncus bufonius: kept 0.305 m (usda); ukrtrait: 0.165 to 0.165 m
+- Juncus castaneus: kept 0.457 m (usda); ukrtrait: 0.2 to 0.2 m
+- Juncus effusus: kept 2.012 m (usda); ukrtrait: 0.85 to 0.85 m
+- Juncus tenuis: kept 0.457 m (usda); ukrtrait: 0.25 to 0.25 m
+- Juncus triglumis: kept 0.244 m (usda); ukrtrait: 0.1 to 0.1 m
+- Juniperus chinensis: kept 18.288 m (usda); ukrtrait: 6.5 to 6.5 m
+- Juniperus communis: kept 3.048 m (usda); ukrtrait: 5 to 5 m
+- Juniperus communis: kept 3.048 m (usda); brot: 6 to 10.5 m
+- Kalmia latifolia: kept 1.829 m (usda); tallo: 3.8 to 4.9 m
+- Koeleria spicata: kept 0.579 m (usda); austraits: 0.08 to 0.525 m
+- Koelreuteria paniculata: kept 13.716 m (usda); ukrtrait: 7.5 to 7.5 m
+- Lablab purpureus: kept 1.219 m (usda); austraits: 2 to 2 m
+- Lathyrus hirsutus: kept 0.914 m (usda); ukrtrait: 0.35 to 0.35 m
+- Ledum palustre: kept 0.152 m (usda); ukrtrait: 0.85 to 0.85 m
+- Lemna trisulca: kept 0.091 m (usda); ukrtrait: 0.0075 to 0.0075 m
+- Leucaena leucocephala: kept 6.096 m (usda); austraits: 2 to 6 m
+- Leucanthemum vulgare: kept 0.396 m (usda); austraits: 0.3 to 0.9 m
+- Liquidambar styraciflua: kept 30.48 m (usda); ukrtrait: 17.5 to 17.5 m
+- Liquidambar styraciflua: kept 30.48 m (usda); berlin: 12 to 17 m
+- Liriodendron tulipifera: kept 36.576 m (usda); ukrtrait: 17.5 to 17.5 m
+- Lolium multiflorum: kept 0.762 m (usda); ukrtrait: 0.425 to 0.425 m
+- Lolium perenne: kept 1.067 m (usda); austraits: 0.08 to 0.9 m
+- Lolium perenne: kept 1.067 m (usda); ukrtrait: 0.4 to 0.4 m
+- Lolium rigidum: kept 1.067 m (usda); austraits: 0.3 to 1 m
+- Lolium rigidum: kept 1.067 m (usda); ukrtrait: 0.4 to 0.4 m
+- Lonicera japonica: kept 0.305 m (usda); austraits: 7 to 10 m
+- Lotus corniculatus: kept 0.732 m (usda); austraits: 0.4 to 0.4 m
+- Lotus tenuis: kept 0.305 m (usda); austraits: 0.6 to 0.6 m
+- Ludwigia palustris: kept 0.061 m (usda); ukrtrait: 0.3 to 0.3 m
+- Lupinus albus: kept 1.219 m (usda); austraits: 0.3 to 0.8 m
+- Lupinus albus: kept 1.219 m (usda); ukrtrait: 0.5 to 0.5 m
+- Lupinus angustifolius: kept 1.219 m (usda); ukrtrait: 0.6 to 0.6 m
+- Luzula spicata: kept 0.396 m (usda); ukrtrait: 0.2 to 0.2 m
+- Lysimachia maritima: kept 0.274 m (usda); ukrtrait: 0.125 to 0.125 m
+- Maclura pomifera: kept 10.668 m (usda); ukrtrait: 4 to 4 m
+- Macroptilium atropurpureum: kept 1.219 m (usda); austraits: 5 to 5 m
+- Magnolia acuminata: kept 30.48 m (usda); ukrtrait: 17.5 to 17.5 m
+- Mahonia aquifolium: kept 2.438 m (usda); ukrtrait: 0.75 to 0.75 m
+- Manilkara bidentata: kept 30.48 m (usda); tallo: 42 to 49.7 m
+- Medicago lupulina: kept 0.61 m (usda); ukrtrait: 0.375 to 0.375 m
+- Medicago polymorpha: kept 0.396 m (usda); austraits: 0.04 to 0.35 m
+- Medicago scutellata: kept 0.61 m (usda); ukrtrait: 0.275 to 0.275 m
+- Megathyrsus maximus: kept 1.524 m (usda); austraits: 2 to 3 m
+- Melilotus indicus: kept 0.762 m (usda); austraits: 0.075 to 0.55 m
+- Melilotus officinalis: kept 1.829 m (usda); ukrtrait: 0.65 to 0.65 m
+- Mentha arvensis: kept 0.792 m (usda); ukrtrait: 0.375 to 0.375 m
+- Mimulus guttatus: kept 0.762 m (usda); ukrtrait: 0.25 to 0.25 m
+- Miscanthus sinensis: kept 1.524 m (usda); austraits: 2 to 3 m
+- Morus alba: kept 15.24 m (usda); ukrtrait: 7.5 to 7.5 m
+- Morus rubra: kept 21.336 m (usda); tallo: 10.9 to 14.5 m
+- Myosurus minimus: kept 0.122 m (usda); ukrtrait: 0.06 to 0.06 m
+- Najas minor: kept 0.61 m (usda); ukrtrait: 0.15 to 0.15 m
+- Oxydendrum arboreum: kept 10.668 m (usda); tallo: 15.5 to 19.6 m
+- Oxyria digyna: kept 0.305 m (usda); ukrtrait: 0.175 to 0.175 m
+- Pandanus tectorius: kept 3.048 m (usda); austraits: 5 to 8 m
+- Panicum miliaceum: kept 0.914 m (usda); ukrtrait: 0.6 to 0.6 m
+- Parnassia palustris: kept 0.671 m (usda); ukrtrait: 0.225 to 0.225 m
+- Parthenocissus quinquefolia: kept 0.305 m (usda); ukrtrait: 10 to 10 m
+- Parthenocissus tricuspidata: kept 0.61 m (usda); ukrtrait: 12 to 12 m
+- Paspalum conjugatum: kept 0.914 m (usda); austraits: 0.2 to 1 m
+- Paspalum vaginatum: kept 0.03 m (usda); austraits: 0.1 to 0.6 m
+- Paulownia tomentosa: kept 21.336 m (usda); ukrtrait: 12.5 to 12.5 m
+- Persicaria amphibia: kept 0.03 m (usda); ukrtrait: 0.325 to 0.325 m
+- Phacelia tanacetifolia: kept 1.219 m (usda); austraits: 0.2 to 1 m
+- Phacelia tanacetifolia: kept 1.219 m (usda); ukrtrait: 0.45 to 0.45 m
+- Phalaris aquatica: kept 1.219 m (usda); austraits: 0.3 to 1 m
+- Philadelphus microphyllus: kept 4.572 m (usda); ukrtrait: 1 to 1 m
+- Phleum pratense: kept 0.914 m (usda); ukrtrait: 0.5 to 0.5 m
+- Phragmites australis: kept 3.962 m (usda); austraits: 1 to 3 m
+- Phragmites australis: kept 3.962 m (usda); ukrtrait: 2.4 to 2.4 m
+- Phyla nodiflora: kept 0.061 m (usda); austraits: 0.3 to 0.3 m
+- Picea abies: kept 39.624 m (usda); berlin: 22 to 25 m
+- Picea pungens: kept 30.48 m (usda); austraits: 50 to 50 m
+- Picea pungens: kept 30.48 m (usda); berlin: 17 to 21 m
+- Pictetia aculeata: kept 3.048 m (usda); tallo: 6.1 to 7.6 m
+- Pinus banksiana: kept 24.384 m (usda); ukrtrait: 12.5 to 12.5 m
+- Pinus contorta: kept 30.175 m (usda); austraits: 20 to 20 m
+- Pinus flexilis: kept 20.117 m (usda); tallo: 8.9 to 12.5 m
+- Pinus mugo: kept 3.048 m (usda); brot: 15 to 15 m
+- Pinus nigra: kept 36.576 m (usda); tallo: 14 to 18.8 m
+- Pinus nigra: kept 36.576 m (usda); berlin: 20 to 25 m
+- Pinus palustris: kept 36.576 m (usda); tallo: 21.1 to 24.6 m
+- Pinus ponderosa: kept 67.97 m (usda); austraits: 20 to 40 m
+- Pinus ponderosa: kept 67.97 m (usda); tallo: 28.4 to 35.8 m
+- Pinus radiata: kept 36.576 m (usda); ukrtrait: 16 to 16 m
+- Pinus strobus: kept 45.72 m (usda); berlin: 22 to 26.8 m
+- Pinus thunbergii: kept 7.62 m (usda); tallo: 14.3 to 18.3 m
+- Plantago major: kept 0.091 m (usda); austraits: 0.1 to 0.8 m
+- Plantago major: kept 0.091 m (usda); ukrtrait: 0.3 to 0.3 m
+- Platycladus orientalis: kept 12.192 m (usda); ukrtrait: 7.5 to 7.5 m
+- Poa annua: kept 0.091 m (usda); austraits: 0.02 to 0.4 m
+- Poa annua: kept 0.091 m (usda); ukrtrait: 0.2 to 0.2 m
+- Poa bulbosa: kept 0.457 m (usda); austraits: 0.05 to 0.4 m
+- Poa bulbosa: kept 0.457 m (usda); ukrtrait: 0.3 to 0.3 m
+- Poa palustris: kept 1.219 m (usda); ukrtrait: 0.65 to 0.65 m
+- Polygonum bistorta: kept 0.305 m (usda); ukrtrait: 0.65 to 0.65 m
+- Polygonum hydropiper: kept 0.488 m (usda); austraits: 0.6 to 1.1 m
+- Polygonum persicaria: kept 0.975 m (usda); austraits: 0.4 to 0.6 m
+- Polygonum viviparum: kept 0.305 m (usda); ukrtrait: 0.65 to 0.65 m
+- Populus alba: kept 30.48 m (usda); austraits: 3 to 20 m
+- Populus deltoides: kept 57.912 m (usda); ukrtrait: 30 to 30 m
+- Populus nigra: kept 57.912 m (usda); austraits: 10 to 30 m
+- Populus nigra: kept 57.912 m (usda); ukrtrait: 25 to 25 m
+- Populus nigra: kept 57.912 m (usda); tallo: 26.5 to 32.6 m
+- Populus nigra: kept 57.912 m (usda); berlin: 30 to 35 m
+- Prunella vulgaris: kept 0.457 m (usda); ukrtrait: 0.29 to 0.29 m
+- Prunus padus: kept 9.144 m (usda); ukrtrait: 6 to 6 m
+- Prunus padus: kept 9.144 m (usda); berlin: 15 to 18 m
+- Prunus serotina: kept 24.384 m (usda); ukrtrait: 6.5 to 6.5 m
+- Prunus virginiana: kept 7.62 m (usda); ukrtrait: 4 to 4 m
+- Psathyrostachys juncea: kept 0.914 m (usda); ukrtrait: 0.475 to 0.475 m
+- Pseudotsuga menziesii: kept 60.96 m (usda); ukrtrait: 35 to 35 m
+- Pseudotsuga menziesii: kept 60.96 m (usda); tallo: 26.3 to 42.6 m
+- Pseudotsuga menziesii: kept 60.96 m (usda); berlin: 25 to 30 m
+- Ptelea trifoliata: kept 7.62 m (usda); ukrtrait: 2.25 to 2.25 m
+- Pteridium aquilinum: kept 2.012 m (usda); ukrtrait: 0.75 to 0.75 m
+- Punica granatum: kept 6.096 m (usda); ukrtrait: 4 to 4 m
+- Pyrus communis: kept 15.24 m (usda); austraits: 5 to 10 m
+- Pyrus communis: kept 15.24 m (usda); ukrtrait: 25 to 25 m
+- Pyrus communis: kept 15.24 m (usda); tallo: 7 to 9.4 m
+- Quercus douglasii: kept 18.288 m (usda); tallo: 10.2 to 11.3 m
+- Quercus marilandica: kept 7.62 m (usda); tallo: 9.3 to 14.3 m
+- Quercus palustris: kept 30.48 m (usda); austraits: 20 to 20 m
+- Quercus palustris: kept 30.48 m (usda); ukrtrait: 17.5 to 17.5 m
+- Ranunculus repens: kept 0.61 m (usda); austraits: 0.15 to 0.55 m
+- Ranunculus repens: kept 0.61 m (usda); ukrtrait: 0.35 to 0.35 m
+- Ranunculus sceleratus: kept 0.61 m (usda); ukrtrait: 0.4 to 0.4 m
+- Ribes aureum: kept 3.048 m (usda); ukrtrait: 1.75 to 1.75 m
+- Ribes sanguineum: kept 3.658 m (usda); ukrtrait: 2 to 2 m
+- Robinia neomexicana: kept 7.62 m (usda); ukrtrait: 2 to 2 m
+- Rorippa sylvestris: kept 0.213 m (usda); austraits: 0.8 to 0.8 m
+- Rorippa sylvestris: kept 0.213 m (usda); ukrtrait: 0.35 to 0.35 m
+- Rosa rubiginosa: kept 3.048 m (usda); ukrtrait: 1.5 to 1.5 m
+- Rosa rugosa: kept 1.524 m (usda); ukrtrait: 1 to 1 m
+- Rudbeckia laciniata: kept 2.499 m (usda); ukrtrait: 1.25 to 1.25 m
+- Rumex maritimus: kept 0.61 m (usda); ukrtrait: 0.3 to 0.3 m
+- Ruppia maritima: kept 0.061 m (usda); ukrtrait: 0.15 to 0.15 m
+- Saccharum officinarum: kept 3.658 m (usda); austraits: 6 to 6 m
+- Sagittaria platyphylla: kept 0.914 m (usda); ukrtrait: 0.4 to 0.4 m
+- Salix nigra: kept 30.48 m (usda); austraits: 20 to 20 m
+- Salix pentandra: kept 18.288 m (usda); ukrtrait: 9 to 9 m
+- Salix reticulata: kept 0.061 m (usda); ukrtrait: 3.5 to 3.5 m
+- Salvia rosmarinus: kept 1.524 m (usda); austraits: 1 to 1 m
+- Salvia rosmarinus: kept 1.524 m (usda); ukrtrait: 0.85 to 0.85 m
+- Schinus terebinthifolia: kept 9.144 m (usda); austraits: 1 to 7 m
+- Schoenoplectus tabernaemontani: kept 2.743 m (usda); austraits: 0.8 to 2 m
+- Senecio vulgaris: kept 0.457 m (usda); austraits: 0.1 to 0.5 m
+- Senecio vulgaris: kept 0.457 m (usda); ukrtrait: 0.225 to 0.225 m
+- Sequoia sempervirens: kept 76.2 m (usda); ukrtrait: 22.5 to 22.5 m
+- Sequoiadendron giganteum: kept 60.96 m (usda); ukrtrait: 22.5 to 22.5 m
+- Serenoa repens: kept 2.134 m (usda); palmtraits: 7.5 to 7.5 m
+- Sesbania cannabina: kept 0.914 m (usda); austraits: 1 to 3 m
+- Setaria italica: kept 1.524 m (usda); austraits: 0.45 to 1.5 m
+- Setaria italica: kept 1.524 m (usda); ukrtrait: 0.75 to 0.75 m
+- Setaria pumila: kept 0.914 m (usda); ukrtrait: 0.325 to 0.325 m
+- Solanum melongena: kept 1.219 m (usda); ukrtrait: 0.45 to 0.45 m
+- Solidago gigantea: kept 2.499 m (usda); ukrtrait: 0.85 to 0.85 m
+- Sorbus aucuparia: kept 12.192 m (usda); tallo: 19 to 24 m
+- Sorghastrum nutans: kept 1.829 m (usda); austraits: 0.1 to 1.3 m
+- Sorghum bicolor: kept 1.219 m (usda); ukrtrait: 2.5 to 2.5 m
+- Spiraea alba: kept 0.914 m (usda); ukrtrait: 1.5 to 1.5 m
+- Spondias mombin: kept 13.716 m (usda); tallo: 32.3 to 35 m
+- Sporobolus virginicus: kept 0.61 m (usda); austraits: 0.1 to 0.5 m
+- Stellaria longifolia: kept 0.457 m (usda); ukrtrait: 0.15 to 0.15 m
+- Swietenia mahagoni: kept 18.288 m (usda); tallo: 8.4 to 9.2 m
+- Symphoricarpos orbiculatus: kept 0.61 m (usda); austraits: 2 to 2 m
+- Taxodium distichum: kept 30.48 m (usda); ukrtrait: 15 to 15 m
+- Taxus baccata: kept 12.192 m (usda); ukrtrait: 22.5 to 22.5 m
+- Terminalia catappa: kept 13.716 m (usda); austraits: 15 to 40 m
+- Terminalia catappa: kept 13.716 m (usda); dantas: 35 to 35 m
+- Thespesia populnea: kept 9.144 m (usda); dantas: 5 to 5 m
+- Thuja plicata: kept 45.72 m (usda); ukrtrait: 15 to 15 m
+- Tragopogon porrifolius: kept 1.372 m (usda); austraits: 0.3 to 1.225 m
+- Tragopogon pratensis: kept 1.219 m (usda); ukrtrait: 0.75 to 0.75 m
+- Trichilia hirta: kept 7.62 m (usda); dantas: 12 to 12 m
+- Trifolium ambiguum: kept 0.457 m (usda); ukrtrait: 0.25 to 0.25 m
+- Trifolium fragiferum: kept 0.152 m (usda); ukrtrait: 0.25 to 0.25 m
+- Trifolium hirtum: kept 0.305 m (usda); ukrtrait: 0.15 to 0.15 m
+- Trifolium hybridum: kept 0.61 m (usda); austraits: 0.4 to 0.4 m
+- Trifolium hybridum: kept 0.61 m (usda); ukrtrait: 0.375 to 0.375 m
+- Trifolium pratense: kept 0.61 m (usda); ukrtrait: 0.35 to 0.35 m
+- Trifolium subterraneum: kept 0.152 m (usda); austraits: 0.35 to 0.35 m
+- Typha latifolia: kept 1.524 m (usda); austraits: 3 to 3 m
+- Ulmus alata: kept 19.812 m (usda); tallo: 10.4 to 15.7 m
+- Ulmus americana: kept 36.576 m (usda); tallo: 15.8 to 20.2 m
+- Ulmus crassifolia: kept 27.432 m (usda); tallo: 9.4 to 11.6 m
+- Ulmus pumila: kept 21.336 m (usda); ukrtrait: 14 to 14 m
+- Urochloa brizantha: kept 0.61 m (usda); austraits: 2 to 2 m
+- Urochloa ramosa: kept 0.914 m (usda); austraits: 0.1 to 0.6 m
+- Utricularia minor: kept 0.061 m (usda); ukrtrait: 0.15 to 0.15 m
+- Vaccinium arboreum: kept 8.534 m (usda); tallo: 3.5 to 4.9 m
+- Vicia benghalensis: kept 0.305 m (usda); austraits: 0.4 to 3 m
+- Vicia cracca: kept 0.457 m (usda); ukrtrait: 0.75 to 0.75 m
+- Vicia sativa: kept 1.219 m (usda); ukrtrait: 0.55 to 0.55 m
+- Vicia sativa: kept 1.219 m (usda); brot: 0.6 to 0.6 m
+- Vicia villosa: kept 0.457 m (usda); austraits: 0.3 to 2 m
+- Vinca minor: kept 0.091 m (usda); ukrtrait: 0.45 to 0.45 m
+- Vitis vulpina: kept 25.298 m (usda); ukrtrait: 10 to 10 m
+- Xanthocyparis nootkatensis: kept 22.86 m (usda); ukrtrait: 13 to 13 m
+- Yucca aloifolia: kept 4.572 m (usda); austraits: 1.5 to 1.6 m
+- Zizania aquatica: kept 2.987 m (usda); ukrtrait: 1.75 to 1.75 m
+- Carpinus betulus: kept 11 m (ukrtrait); tallo: 25 to 29.6 m
+- Carpinus betulus: kept 11 m (ukrtrait); berlin: 19 to 25 m
+- Acer campestre: kept 15 m (ukrtrait); tallo: 21.9 to 25.1 m
+- Fraxinus excelsior: kept 22.5 m (ukrtrait); tallo: 33.3 to 38.3 m
+- Capsicum annuum: kept 0.525 m (ukrtrait); austraits: 2 to 2 m
+- Prunus avium: kept 17.5 m (ukrtrait); tallo: 24.9 to 30 m
+- Linum usitatissimum: kept 0.9 m (ukrtrait); austraits: 0.3 to 0.8 m
+- Crataegus laevigata: kept 3 m (ukrtrait); berlin: 8.9 to 12 m
+- Ulmus laevis: kept 17.5 m (ukrtrait); berlin: 25 to 30 m
+- Styphnolobium japonicum: kept 10 m (ukrtrait); berlin: 19 to 24 m
+- … and 197 more
+
+### Heights of floras against vouchers
+
+Of the plants whose height is AusTraits' floras', 525 have ten heights or more noted by collectors of herbarium specimens too, which are not used but as a check: 516 agree within three times (the floras' tallest against the vouchers' 95th percentile). To look at:
+
+- Gossypium barbadense: to 1.5 m; vouchers 4.5 m (30)
+- Proboscidea louisianica: to 0.4 m; vouchers 1.3 m (10)
+- Acacia lasiocalyx: to 3.5 m; vouchers 12 m (12)
+- Acaena novae-zelandiae: to 0.1 m; vouchers 0.3 m (22)
+- Eustrephus latifolius: to 5 m; vouchers 1.5 m (10)
+- Gahnia aspera: to 0.4 m; vouchers 1.5 m (111)
+- Grona varians: to 0.1 m; vouchers 0.47 m (14)
+- Maekawaea rhytidophylla: to 0.125 m; vouchers 1 m (17)
+- Nephrolepis biserrata: to 1 m; vouchers 3.3 m (18)
+
+### Spreads to look at
+
+Plants whose spread is under a fifth of their height, or over one and a half times it.
+
+- Abies balsamea: 18.288 to 18.288 m tall (usda), 2.3 to 3.6 m wide (tallo)
+- Abies lasiocarpa: 27.432 to 27.432 m tall (usda), 3 to 4 m wide (tallo)
+- Abies sibirica: 17.5 to 17.5 m tall (ukrtrait), 2 to 2.8 m wide (tallo)
+- Eucalyptus globulus: 48.768 to 48.768 m tall (usda), 5 to 8.5 m wide (tallo)
+- Picea engelmannii: 36.576 to 36.576 m tall (usda), 4.3 to 5.2 m wide (tallo)
+- Picea mariana: 19.812 to 19.812 m tall (usda), 2.1 to 3.8 m wide (tallo)
+- Pinus contorta: 30.175 to 30.175 m tall (usda), 3 to 5.5 m wide (tallo)
+- Pinus radiata: 36.576 to 36.576 m tall (usda), 5 to 7.5 m wide (tallo)
+- Pinus strobus: 45.72 to 45.72 m tall (usda), 6.6 to 10.6 m wide (tallo)
+- Pseudotsuga menziesii: 60.96 to 60.96 m tall (usda), 7.2 to 12.1 m wide (tallo)
+- Quercus macranthera: 15 to 15 m tall (ukrtrait), 2 to 3.1 m wide (tallo)
 
 ## Left out, and why
+
+### Of the world's plants a source gives a height of
+
+| Why | Plants |
+|---|---:|
+| fewer than 5 living specimens in gardens, by GBIF | 17203 |
+| fewer than 20 living specimens in gardens, by GBIF, and native to no region short of 200 plants | 3749 |
+| GBIF and WCVP mean two plants by its name | 188 |
+| no habit: neither WCVP nor AusTraits nor UkrTrait says how it grows | 30 |
+| no height that can be so: under 10 mm or over 150 m, a tree lower than 3 m, trees measured of what is no tree, or how long a stem that is no climber's grows | 25 |
+
+### Most held by gardens, with no height in any source read
+
+Species, with their living specimens by GBIF: what an open source of heights would add first.
+
+Triticum turgidum (53770), Lathyrus oleraceus (32716), Eleusine coracana (14320), Oryza glaberrima (6842), Cucumis sativus (6242), Ipomoea batatas (5798), Ferocactus viridescens (5297), Cucumis melo (4744), Phaseolus lunatus (4655), Agave shawii (4256), Pyrus calleryana (3857), Vigna angularis (3748), Vigna subterranea (3244), Dudleya brittonii (3125), Cochemiea dioica (3013), Cucurbita moschata (2897), Cucurbita pepo (2814), Bergerocactus emoryi (2357), Dudleya attenuata (2041), Citrullus lanatus (2017), Triticum monococcum (1995), Cucurbita maxima (1962), Aegilops tauschii (1502), Tilia europaea (1485), Chenopodium quinoa (1438), Rubus fruticosus (1426), Solanum aethiopicum (1340), Cucurbita ficifolia (1329), Medicago doliata (1305), Capsicum chinense (1259), Quercus conferta (1212), Centrosema molle (1182), Solanum pimpinellifolium (1111), Digitaria exilis (1084), Lolium arundinaceum (1081), Psophocarpus tetragonolobus (1063), Commiphora africana (1048), Lagenaria siceraria (971), Rosa mollis (949), Solanum brevicaule (938), Capsicum baccatum (915), Dioscorea alata (904), Convolvulus arvensis (797), Dioscorea cayenensis (796), Oxalis tuberosa (779), Ullucus tuberosus (731), Brassica carinata (725), Jacobaea vulgaris (721), Cortaderia jubata (715), Rumex acetosa (711), Panicum sumatrense (693), Solanum acaule (683), Vigna vexillata (633), Prunus sargentii (623), Vigna umbellata (601), Pithecellobium dulce (593), Crataegus persimilis (593), Asarum europaeum (578), Amelanchier lamarckii (571), Triticum urartu (566), Oryza barthii (564), Solanum macrocarpon (549), Phaseolus acutifolius (534), Malus tschonoskii (518), Desmodium gangeticum (517), Lotus pedunculatus (511), Phaseolus dumosus (500), Durio zibethinus (496), Medicago sphaerocarpos (486), Eugenia biflora (485), Araucaria araucana (482), Capsicum pubescens (482), Streptocarpus ionanthus (480), Centrosema virginianum (479), Solanum ajanhuiri (475), Medicago rotata (473), Medicago laciniata (470), Sesbania sesban (470), Vigna minima (470), Pyrus salicifolia (460), Calopogonium mucunoides (459), Elymus dahuricus (459), Grona barbata (457), Galactia striata (452), Brachystegia tamarindoides (448), Passiflora tripartita (444), Neustanthus phaseoloides (443), Lannea schimperi (442), Medicago murex (437), Medicago rugosa (436), Paeonia lactiflora (434), Abelmoschus caillei (431), Triticum timopheevii (430), Medicago turbinata (430), Trifolium purpureum (420), Prunus serrula (411), Aegilops speltoides (410), Oryza longistaminata (402), Eragrostis tef (401), Solanum peruvianum (400), Centrosema macrocarpum (396), Centrosema pubescens (390), Stylosanthes capitata (389), Sarracenia oreophila (383), Trifolium argutum (381), Medicago constricta (373), Trifolium tembense (367), Luffa acutangula (365), Solanum habrochaites (357), Selaginella kraussiana (353), Dasiphora fruticosa (351), Arum maculatum (347), Medicago radiata (340), Teramnus uncinatus (336), Centrosema brasilianum (333), Tetradium daniellii (329), Solanum demissum (328), Swinglea glutinosa (328), Arracacia xanthorrhiza (327), Symphyotrichum lateriflorum (327), Prumnopitys andina (326), Lactuca virosa (326), Solanum candolleanum (326), Cercidiphyllum japonicum (325), Sphenostylis stenocarpa (322), Hosta sieboldiana (322), Vicia articulata (319), Oryza officinalis (319), Cytisus proliferus (316), Fitzroya cupressoides (315), Solanum bukasovii (315), Berberis glaucocarpa (314), Nephelium lappaceum (314), Stylosanthes fruticosa (313), Lafoensia acuminata (309), Lupinus mutabilis (304), Teramnus labialis (303), Tropaeolum tuberosum (299), Lathyrus ochrus (297), Astragalus hamosus (289), Albizia antunesiana (287), Solanum chacoense (284), Trifolium pilulare (284), Lathyrus inconspicuus (283), Citrus reticulata (282), Crambe hispanica (282), Myrcianthes leucoxyla (280), Maianthemum canadense (279), Momordica charantia (278), Vasconcellea quercifolia (278).
+
+### Of USDA's plants
 
 | Why | Plants |
 |---|---:|
