@@ -302,7 +302,7 @@ impl Say<'_> {
             }
             Node::Op('^', a, b) => {
                 let root = match **b {
-                    Node::Number(x, 0) if x >= 1.0 && x <= 3.0 && x.fract() == 0.0 && want % x as i32 == 0 => want / x as i32,
+                    Node::Number(x, 0) if (1.0..=3.0).contains(&x) && x.fract() == 0.0 && want % x as i32 == 0 => want / x as i32,
                     _ => 0,
                 };
                 let base = self.power(a).unwrap_or(root);
