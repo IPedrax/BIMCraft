@@ -390,7 +390,7 @@ fn plant_search_matches_common_names_in_any_language_without_accents() {
     for row in rows {
         let e = library().unwrap().find(row["botanical"].as_str().unwrap()).unwrap();
         assert!(e.habit.starts_with("tree_") && e.leaf.as_deref() == Some("evergreen") && e.min_temp_c.unwrap() <= -40.0, "{row}");
-        assert!(e.mature_height[1] >= 20000.0 && e.mature_height[0] <= 40000.0 && row["source"] == "library");
+        assert!(e.mature_height.is_some_and(|h| h[1] >= 20000.0 && h[0] <= 40000.0) && row["source"] == "library");
     }
     // Pages, and the language names come in.
     let all = run(&mut s, "plant_search", json!({"limit": 5}));
@@ -412,7 +412,7 @@ fn plant_search_matches_common_names_in_any_language_without_accents() {
 #[test]
 fn plant_database_import_reads_xml_csv_and_json_and_reports_bad_rows_by_line() {
     let mut s = Session::new();
-    // XML: two plants, one with no height, and an attribute this version doesn't know.
+    // XML: two plants, one with no habit, and an attribute this version doesn't know.
     let xml = temp("garden.xml");
     std::fs::write(
         &xml,
@@ -424,7 +424,7 @@ fn plant_database_import_reads_xml_csv_and_json_and_reports_bad_rows_by_line() {
     <synonym>Rosa domestica</synonym>
     <source field="mature_height">our nursery</source>
   </plant>
-  <plant botanical="Rosa sine" habit="shrub"/>
+  <plant botanical="Rosa sine" height_min="1000"/>
 </plant-database>"#,
     )
     .unwrap();
@@ -433,12 +433,12 @@ fn plant_database_import_reads_xml_csv_and_json_and_reports_bad_rows_by_line() {
     assert_eq!((r["name"].as_str(), r["read"].as_u64(), r["plants"].as_u64()), (Some("Garden"), Some(1), Some(1)), "{r}");
     assert_eq!(r["refused"].as_array().unwrap().len(), 1);
     assert_eq!(r["refused"][0]["line"], 9);
-    assert!(r["refused"][0]["why"].as_str().unwrap().contains("no height"), "{r}");
+    assert!(r["refused"][0]["why"].as_str().unwrap().contains("no `habit`"), "{r}");
     assert_eq!(r["left_out"], json!(["attribute `scent` at line 3"]));
     let rose = &s.model.plant_database("Garden").unwrap().entries[0];
     assert_eq!(
         (rose.mature_height, rose.light.clone(), rose.bloom.clone()),
-        ([1000.0, 1800.0], Some(vec!["full_sun".into(), "part_shade".into()]), Some(vec![6, 7]))
+        (Some([1000.0, 1800.0]), Some(vec!["full_sun".into(), "part_shade".into()]), Some(vec![6, 7]))
     );
     assert_eq!(
         (rose.common["fr"].as_str(), rose.synonyms.clone(), rose.sources["mature_height"].as_str()),
@@ -462,7 +462,7 @@ fn plant_database_import_reads_xml_csv_and_json_and_reports_bad_rows_by_line() {
     assert_eq!((r["refused"][0]["line"].as_u64(), r["refused"].as_array().unwrap().len()), (Some(3), 1));
     assert!(r["refused"][0]["why"].as_str().unwrap().contains("`height_min` is `tall`"), "{r}");
     let beds = s.model.plant_database(r["name"].as_str().unwrap()).unwrap();
-    assert_eq!((beds.entries[0].common["en"].as_str(), beds.entries[1].mature_height), ("sage, first", [300.5, 500.0]));
+    assert_eq!((beds.entries[0].common["en"].as_str(), beds.entries[1].mature_height), ("sage, first", Some([300.5, 500.0])));
     // JSON: the library's own form, with a key it doesn't know and a row that is no plant.
     let json_path = temp("more.json");
     std::fs::write(

@@ -42,7 +42,7 @@ fn a_tree() -> &'static crate::plants::Entry {
 
 /// The years the tree takes to mature and its mature height and spread, as the project works them out.
 fn grown(e: &crate::plants::Entry) -> (f64, f64, f64) {
-    let mature = (e.mature_height[0] + e.mature_height[1]) / 2.0;
+    let mature = e.mature_height.map(|h| (h[0] + h[1]) / 2.0).unwrap();
     let years = e.years_to_mature.or_else(|| crate::plants::growth::years(mature, e.growth_rate.as_deref())).unwrap();
     let spread = e.mature_spread.map_or(mature * 0.8, |r| (r[0] + r[1]) / 2.0);
     (years, mature, spread)
@@ -245,7 +245,26 @@ fn a_tree_of_the_library_measured_grows_by_its_own_spread_and_years() {
     let told = info(&mut s, id);
     assert_eq!((told["years_to_mature"].as_f64(), told["years_estimated"].as_bool()), (Some(years), Some(false)), "{told}");
     assert!((told["mature_spread"].as_f64().unwrap() - (spread[0] + spread[1]) / 2.0).abs() < 0.01, "{told}");
-    assert!(told["shown_height"].as_f64().unwrap() < (e.mature_height[0] + e.mature_height[1]) / 2.0, "{told}");
+    assert!(told["shown_height"].as_f64().unwrap() < e.mature_height.map(|h| (h[0] + h[1]) / 2.0).unwrap(), "{told}");
+}
+
+#[test]
+fn a_plant_with_no_height_known_takes_its_types_and_lets_one_be_typed() {
+    let mut s = Session::new();
+    let made = run(&mut s, "plant", json!({"plant": "Eriogonum crosbyae"}));
+    let place = json!({"family": made["family"], "type": made["type"], "at": [0, 0]});
+    let id = id_of(&run(&mut s, "component", place));
+    let told = info(&mut s, id);
+    assert!(told["plant"]["mature_height"].is_null(), "none is made up: {told}");
+    assert!(told["shown_height"].as_f64().unwrap() > 0.0, "it is drawn at its type's own: {told}");
+    // The height its database doesn't give is typed, as any such value.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "planting", "family": made["family"], "name": made["type"], "values": {"mature_height": [200, 400]}}),
+    );
+    let told = info(&mut s, id);
+    assert!((told["shown_height"].as_f64().unwrap() - 300.0).abs() < 0.01, "{told}");
 }
 
 #[test]
@@ -446,7 +465,7 @@ fn a_users_own_planting_family_can_link_an_entry() {
     let id = id_of(&run(&mut s, "component", json!({"family": "My Growing Tree", "type": "T", "at": [9000, 0], "age": grown(e).0 / 2.0})));
     let told = info(&mut s, id);
     let h = told["shown_height"].as_f64().unwrap();
-    let mature = (e.mature_height[0] + e.mature_height[1]) / 2.0;
+    let mature = e.mature_height.map(|h| (h[0] + h[1]) / 2.0).unwrap();
     assert!(h < mature && h > mature * 0.3, "{told}");
     let top = s.model.component_pieces(component(&s, id)).iter().map(|p| p.top).fold(f64::MIN, f64::max);
     assert!((top - generic::bucket(h)).abs() < 1.0);
@@ -466,5 +485,5 @@ fn a_generic_plant_goes_to_ifc_and_draws_in_3d_and_in_elevation() {
     // Its box reaches its shown height.
     let told = info(&mut s, id);
     let h = told["shown_height"].as_f64().unwrap();
-    assert!(h > 0.0 && h < (e.mature_height[0] + e.mature_height[1]) / 2.0);
+    assert!(h > 0.0 && h < e.mature_height.map(|h| (h[0] + h[1]) / 2.0).unwrap());
 }

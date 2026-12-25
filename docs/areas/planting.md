@@ -25,9 +25,9 @@ it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 - A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
   (`hardiness_zones`), not in Rust.
 
-What it holds today is in `tools/plants/REPORT.md`: 4,739 plants. 1,945 are the ones USDA gives a mature height for; the
+What it holds today is in `tools/plants/REPORT.md`: 4,739 plants. 1,945 came with USDA's list; the
 other 2,794 are plants gardens hold (by GBIF's living specimens) that another open source gives a height of. Each region
-has 200 or more native to it: Temperate Asia 2,014, Northern America 1,870, Europe 1,765, Africa 1,138, Tropical Asia 854,
+has 200 or more native to it: Temperate Asia 2,016, Northern America 1,871, Europe 1,766, Africa 1,139, Tropical Asia 855,
 Australasia 765, Southern America 555, Pacific 200. What to know of it:
 
 - **Only USDA's plants** have a growth rate, water need, light, soil, pH, colours and hardiness; the others have a height,
@@ -36,6 +36,10 @@ Australasia 765, Southern America 555, Pacific 200. What to know of it:
   measured one by one (the rules are in `SOURCES.md`). No open source read gives a spread for other plants.
 - **Heights** are what floras say where the plant grows wild, so a garden's may differ; where a source gives one number,
   both ends of the range are it.
+- **A value is of the plant's own species.** USDA's older name of nine entries is another species by Kew's checklist (the
+  caper had the height of Hawaii's), so nothing of USDA's is in those; the report lists them. Six of them have **no mature
+  height**, as no other source gives one: `mature_height` may be none, a search by height passes such a plant by, and it is
+  drawn at its type's own Mature Height, or the family's Height where the type has none.
 - **A crown's shape** is known of USDA's trees only. The other 440 have a default BIMCraft chose, and their `sources` say
   `default`: conical for a conifer, round for another, and by a short table in the collector for the stone pine, the
   Italian cypress and the cedar of Lebanon.
@@ -306,7 +310,7 @@ name, from Wikipedia or else DuckDuckGo, with a line saying it may not be of thi
 is read-only, with Copy to Project to Edit; a project's is shown in a form of every field, which **Change Plant** gives it
 (only what was typed over, whose source is dropped: it is from none now), and **Delete Plant** takes it out. **New Plant…**
 (under the sources) opens the same form blank and **Duplicate…** filled as the picked plant is, for a cultivar; Add Plant puts
-it in the database named. Its hardiness zone follows the coldest it bears. Use for Type
+it in the database named. Its hardiness zone follows the coldest it bears, and a height left empty is one not known. Use for Type
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 

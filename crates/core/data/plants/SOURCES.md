@@ -12,20 +12,20 @@
 
   | Field | Entries |
   |---|---:|
-  | leaf | 1945 |
-  | mature_height | 1945 |
-  | common names | 1943 |
-  | habit | 1941 |
-  | hardiness_zone | 1939 |
-  | min_temp_c | 1939 |
-  | foliage_color | 1930 |
-  | ph | 1911 |
-  | soil | 1906 |
-  | light | 1898 |
-  | growth_rate | 1871 |
-  | bloom | 1819 |
-  | water_need | 1797 |
-  | flower_color | 885 |
+  | leaf | 1936 |
+  | mature_height | 1936 |
+  | habit | 1935 |
+  | common names | 1934 |
+  | hardiness_zone | 1930 |
+  | min_temp_c | 1930 |
+  | foliage_color | 1922 |
+  | ph | 1902 |
+  | soil | 1898 |
+  | light | 1889 |
+  | growth_rate | 1862 |
+  | bloom | 1811 |
+  | water_need | 1790 |
+  | flower_color | 881 |
 
 ## The World Checklist of Vascular Plants (Royal Botanic Gardens, Kew) (`wcvp`)
 
@@ -37,9 +37,9 @@
 
   | Field | Entries |
   |---|---:|
-  | native | 4673 |
-  | native_regions | 4673 |
-  | habit | 4565 |
+  | native | 4676 |
+  | native_regions | 4676 |
+  | habit | 4568 |
   | botanical | 25 |
   | family | 25 |
 
@@ -68,9 +68,9 @@
 
   | Field | Entries |
   |---|---:|
-  | common names | 87132 |
+  | common names | 87300 |
   | popularity | 4739 |
-  | uses | 884 |
+  | uses | 886 |
 
 ## AusTraits, the traits of Australia's plants, native and naturalised (`austraits`)
 
@@ -82,7 +82,7 @@
 
   | Field | Entries |
   |---|---:|
-  | mature_height | 1084 |
+  | mature_height | 1085 |
   | leaf | 322 |
   | habit | 85 |
 
@@ -96,8 +96,8 @@
 
   | Field | Entries |
   |---|---:|
-  | bloom | 1521 |
-  | mature_height | 1502 |
+  | bloom | 1522 |
+  | mature_height | 1504 |
   | leaf | 401 |
   | habit | 6 |
 
@@ -186,6 +186,7 @@ A zone is worked out from the coldest a plant bears, by the zones' definition: U
 - **Mature height, from floras** (`austraits`, `brot`, `dantas`): the middle flora's tallest, and its least where floras give one; where none does, the least of their tallest. Nothing where their tallest are more than 5 times apart. `ukrtrait` and `palmtraits` give one number, kept as both ends (`ukrtrait`'s is an average height, not the tallest).
 - **A tree's crown** is USDA's shape of it. No other source read says one, so for every tree with no shape from USDA it is **a default BIMCraft chose, no source's value**, and the entry's `sources` say `default` beside the source that says it is a tree: `tree_conical` for the conifers' families (Araucariaceae, Cupressaceae, Pinaceae, Podocarpaceae, Sciadopityaceae, Taxaceae), `tree_round` for the rest, and `tree_spreading` for Cedrus libani, `tree_columnar` for Cupressus sempervirens, `tree_spreading` for Pinus pinea.
 - **Kew IDs of USDA's plants** are of the entry's accepted name wherever WCVP accepts it; where a name is two plants', of the one a table in the collector says, with why. Those put right are in tools/plants/REPORT.md.
+- **USDA's values are of the entry's own species.** GBIF puts some of USDA's names under an accepted name that WCVP keeps for another species; such an entry has nothing of USDA's, and what the other sources say of its own species, or none, its height too. A name that is a synonym or a variety of the same species keeps USDA's values. Each is in tools/plants/REPORT.md.
 - **Which plant a source means**: names come without their authors, so a name WCVP has for two plants (a synonym, unplaced, illegitimate, invalid or misapplied one of each) stands for neither, and nothing is taken by it unless one of them is its accepted name.
 - **Mature height, from measured trees** (`tallo`, `berlin`): the 90th to 98th percentile of a species' trees, 50 at least (in Berlin, 50 of them 40 years old or more). Trees of every age are measured, so the middle tree is about half grown; against the mature heights USDA gives the same species, it is the percentiles about the 95th that agree (the table in tools/plants/REPORT.md).
 - **Mature spread** (`utd`, `berlin`, `tallo`, the first that can tell): the crown diameters of the species' trees as tall as it is grown (within 25 % of the middle of its mature height), 20 trees at least: from the lower quartile to the upper. A plant whose measured trees are all smaller or taller than its mature height has none. Trees, palms and shrubs only: no open source read gives the spread of other plants.

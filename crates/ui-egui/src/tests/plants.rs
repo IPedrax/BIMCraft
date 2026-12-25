@@ -99,8 +99,15 @@ fn copy_to_project_makes_an_editable_entry() {
     assert_eq!(dialog(&h).error, "");
     let m = &h.state().session.model;
     let (plant, _) = m.plant(guid).unwrap();
-    assert_eq!((plant.common["en"].as_str(), plant.mature_height), ("our maple", [30480.0, 35000.0]));
+    assert_eq!((plant.common["en"].as_str(), plant.mature_height), ("our maple", Some([30480.0, 35000.0])));
     assert_eq!(plant.common["de"], "Zucker-Ahorn", "its other names stay");
+    // Both ends cleared: a plant with no height known, as the library has a few; and typed again.
+    type_into(&mut h, "Height from:", " ");
+    type_into(&mut h, "Height to:", " ");
+    press(&mut h, "Change Plant");
+    assert_eq!(dialog(&h).error, "");
+    assert_eq!(h.state().session.model.plant(guid).unwrap().0.mature_height, None);
+    type_into(&mut h, "Height to:", "35000");
     // What is no height stays in the dialog, said.
     fill(&mut h, "Height from:", "tall");
     press(&mut h, "Change Plant");

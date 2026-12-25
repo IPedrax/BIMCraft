@@ -5,9 +5,9 @@ Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by ha
 ## Totals
 
 - Entries in the library: 4739
-- Of USDA PLANTS, collected 2026-12-19: 1945, of 2186 with characteristics read
+- Of USDA PLANTS, collected 2026-12-19: 1945, of 2186 with characteristics read; 9 of them made anew from the other sources, as USDA's values were another species' (6 with no height, none giving one)
 - Of the world's plants, by the other sources of heights: 2794, each with 20 living specimens or more in gardens by GBIF, but for 83 with 5 or more, taken for the regions short of 200 plants
-- `library.json.gz`: 1,527,859 bytes (8,875,334 as JSON)
+- `library.json.gz`: 1,529,526 bytes (8,879,890 as JSON)
 
 ## Entries per habit
 
@@ -18,7 +18,7 @@ Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by ha
 | shrub | 678 | 14.3 % |
 | annual | 502 | 10.6 % |
 | tree_round | 455 | 9.6 % |
-| shrub_dwarf | 389 | 8.2 % |
+| shrub_dwarf | 390 | 8.2 % |
 | tree_oval | 329 | 6.9 % |
 | bulb | 174 | 3.7 % |
 | climber | 122 | 2.6 % |
@@ -28,22 +28,22 @@ Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by ha
 | palm | 50 | 1.1 % |
 | succulent | 44 | 0.9 % |
 | tree_spreading | 43 | 0.9 % |
-| groundcover | 32 | 0.7 % |
+| groundcover | 31 | 0.7 % |
 | tree_columnar | 4 | 0.1 % |
 
 ## Entries per region they are native to (TDWG level 1; a plant counts in each of its own)
 
 | | Entries | Share |
 |---|---:|---:|
-| Temperate Asia | 2014 | 42.5 % |
-| Northern America | 1870 | 39.5 % |
-| Europe | 1765 | 37.2 % |
-| Africa | 1138 | 24.0 % |
-| Tropical Asia | 854 | 18.0 % |
+| Temperate Asia | 2016 | 42.5 % |
+| Northern America | 1871 | 39.5 % |
+| Europe | 1766 | 37.3 % |
+| Africa | 1139 | 24.0 % |
+| Tropical Asia | 855 | 18.0 % |
 | Australasia | 765 | 16.1 % |
 | Southern America | 555 | 11.7 % |
 | Pacific | 200 | 4.2 % |
-| (not known) | 66 | 1.4 % |
+| (not known) | 63 | 1.3 % |
 
 ## Crowns by default
 
@@ -53,30 +53,30 @@ No source says the crown of 440 trees, so theirs is BIMCraft's own default (385 
 
 | Field | Entries with a value | Share | Of USDA's plants | Of the others |
 |---|---:|---:|---:|---:|
-| `mature_height` | 4739 | 100.0 % | 1945 | 2794 |
+| `mature_height` | 4733 | 99.9 % | 1936 | 2797 |
 | `mature_spread` | 218 | 4.6 % | 117 | 101 |
-| `leaf` | 2668 | 56.3 % | 1945 | 723 |
-| `growth_rate` | 1871 | 39.5 % | 1871 | 0 |
-| `water_need` | 1797 | 37.9 % | 1797 | 0 |
+| `leaf` | 2659 | 56.1 % | 1936 | 723 |
+| `growth_rate` | 1862 | 39.3 % | 1862 | 0 |
+| `water_need` | 1790 | 37.8 % | 1790 | 0 |
 | `water_mm_week` | 0 | 0.0 % | 0 | 0 |
-| `min_temp_c` | 1939 | 40.9 % | 1939 | 0 |
-| `light` | 1898 | 40.1 % | 1898 | 0 |
-| `soil` | 1906 | 40.2 % | 1906 | 0 |
-| `ph` | 1911 | 40.3 % | 1911 | 0 |
-| `foliage_color` | 1930 | 40.7 % | 1930 | 0 |
-| `flower_color` | 885 | 18.7 % | 885 | 0 |
-| `bloom` | 3340 | 70.5 % | 1819 | 1521 |
-| `uses` | 884 | 18.7 % | 270 | 614 |
-| `native` | 4673 | 98.6 % | 1884 | 2789 |
+| `min_temp_c` | 1930 | 40.7 % | 1930 | 0 |
+| `light` | 1889 | 39.9 % | 1889 | 0 |
+| `soil` | 1898 | 40.1 % | 1898 | 0 |
+| `ph` | 1902 | 40.1 % | 1902 | 0 |
+| `foliage_color` | 1922 | 40.6 % | 1922 | 0 |
+| `flower_color` | 881 | 18.6 % | 881 | 0 |
+| `bloom` | 3333 | 70.3 % | 1811 | 1522 |
+| `uses` | 886 | 18.7 % | 269 | 617 |
+| `native` | 4676 | 98.7 % | 1878 | 2798 |
 | `years_to_mature` | 27 | 0.6 % | 12 | 15 |
 
 ## Where each measure is from
 
 | Source | `mature_height` | `mature_spread` | `years_to_mature` |
 |---|---:|---:|---:|
-| `usda` | 1945 | 0 | 0 |
-| `austraits` | 1084 | 0 | 0 |
-| `ukrtrait` | 1502 | 0 | 0 |
+| `usda` | 1936 | 0 | 0 |
+| `austraits` | 1085 | 0 | 0 |
+| `ukrtrait` | 1504 | 0 | 0 |
 | `brot` | 54 | 0 | 0 |
 | `dantas` | 61 | 0 | 0 |
 | `palmtraits` | 33 | 0 | 0 |
@@ -100,41 +100,41 @@ The languages the app is translated to first, then the twenty with most names.
 
 | Language | Entries with a name | Share |
 |---|---:|---:|
-| en | 3774 | 79.6 % |
-| cs | 2056 | 43.4 % |
-| de | 2179 | 46.0 % |
-| es | 671 | 14.2 % |
-| fr | 1635 | 34.5 % |
-| it | 423 | 8.9 % |
-| nl | 1631 | 34.4 % |
-| pl | 1872 | 39.5 % |
-| pt | 589 | 12.4 % |
-| tr | 700 | 14.8 % |
-| vi | 505 | 10.7 % |
-| zh | 2805 | 59.2 % |
-| zh-tw | 1633 | 34.5 % |
-| fi | 2068 | 43.6 % |
-| ru | 1989 | 42.0 % |
-| ar | 1969 | 41.5 % |
-| zh-cn | 1961 | 41.4 % |
-| arz | 1952 | 41.2 % |
-| sv | 1939 | 40.9 % |
-| zh-hans | 1881 | 39.7 % |
-| nb | 1796 | 37.9 % |
-| fa | 1693 | 35.7 % |
-| nn | 1575 | 33.2 % |
-| ja | 1462 | 30.9 % |
-| bg | 1458 | 30.8 % |
-| et | 1441 | 30.4 % |
-| cy | 1388 | 29.3 % |
-| sl | 1320 | 27.9 % |
-| hsb | 1224 | 25.8 % |
-| hu | 1221 | 25.8 % |
-| uk | 1205 | 25.4 % |
-| be | 1192 | 25.2 % |
-| da | 1090 | 23.0 % |
+| en | 3769 | 79.5 % |
+| cs | 2059 | 43.4 % |
+| de | 2181 | 46.0 % |
+| es | 672 | 14.2 % |
+| fr | 1636 | 34.5 % |
+| it | 424 | 8.9 % |
+| nl | 1632 | 34.4 % |
+| pl | 1873 | 39.5 % |
+| pt | 590 | 12.4 % |
+| tr | 702 | 14.8 % |
+| vi | 506 | 10.7 % |
+| zh | 2807 | 59.2 % |
+| zh-tw | 1635 | 34.5 % |
+| fi | 2069 | 43.7 % |
+| ru | 1990 | 42.0 % |
+| ar | 1971 | 41.6 % |
+| zh-cn | 1963 | 41.4 % |
+| arz | 1954 | 41.2 % |
+| sv | 1942 | 41.0 % |
+| zh-hans | 1883 | 39.7 % |
+| nb | 1798 | 37.9 % |
+| fa | 1695 | 35.8 % |
+| nn | 1577 | 33.3 % |
+| ja | 1464 | 30.9 % |
+| bg | 1460 | 30.8 % |
+| et | 1443 | 30.4 % |
+| cy | 1389 | 29.3 % |
+| sl | 1323 | 27.9 % |
+| hsb | 1226 | 25.9 % |
+| hu | 1223 | 25.8 % |
+| uk | 1206 | 25.4 % |
+| be | 1194 | 25.2 % |
+| da | 1092 | 23.0 % |
 
-476 languages in all.
+477 languages in all.
 
 ## Conflicts between sources
 
@@ -345,7 +345,7 @@ The languages the app is translated to first, then the twenty with most names.
 
 ### Heights
 
-597 plants' heights where another source's middle is more than 1.5 times the one kept, or less than 1/1.5 of it. The first source in the order usda, austraits, ukrtrait, brot, dantas, palmtraits, tallo, berlin is kept; of a plant not native to Australasia, `austraits` after the other floras.
+594 plants' heights where another source's middle is more than 1.5 times the one kept, or less than 1/1.5 of it. The first source in the order usda, austraits, ukrtrait, brot, dantas, palmtraits, tallo, berlin is kept; of a plant not native to Australasia, `austraits` after the other floras.
 
 - Abies amabilis: kept 50.292 m (usda); tallo: 25.5 to 33.2 m
 - Abies concolor: kept 36.576 m (usda); berlin: 20 to 24 m
@@ -394,8 +394,6 @@ The languages the app is translated to first, then the twenty with most names.
 - Amyris elemifera: kept 4.877 m (usda); tallo: 5.9 to 11.3 m
 - Annona glabra: kept 3.048 m (usda); austraits: 6 to 8 m
 - Araucaria heterophylla: kept 15.24 m (usda); austraits: 70 to 70 m
-- Arctostaphylos uva-ursi: kept 0.152 m (usda); ukrtrait: 0.65 to 0.65 m
-- Arctostaphylos uva-ursi: kept 0.152 m (usda); brot: 0.5 to 1.15 m
 - Argentina anserina: kept 0.152 m (usda); austraits: 0.3 to 0.3 m
 - Argentina anserina: kept 0.152 m (usda); ukrtrait: 0.275 to 0.275 m
 - Astragalus cicer: kept 0.914 m (usda); ukrtrait: 0.5 to 0.5 m
@@ -432,7 +430,6 @@ The languages the app is translated to first, then the twenty with most names.
 - Caltha palustris: kept 0.61 m (usda); ukrtrait: 0.325 to 0.325 m
 - Campsis radicans: kept 0.61 m (usda); austraits: 3 to 3 m
 - Campsis radicans: kept 0.61 m (usda); ukrtrait: 10 to 10 m
-- Capparis spinosa: kept 6.096 m (usda); austraits: 0.3 to 2.5 m
 - Carex atherodes: kept 1.524 m (usda); ukrtrait: 0.7 to 0.7 m
 - Carex bigelowii: kept 0.122 m (usda); ukrtrait: 0.2 to 0.2 m
 - Carex capillaris: kept 0.518 m (usda); ukrtrait: 0.19 to 0.19 m
@@ -747,45 +744,48 @@ The languages the app is translated to first, then the twenty with most names.
 - Crataegus laevigata: kept 3 m (ukrtrait); berlin: 8.9 to 12 m
 - Ulmus laevis: kept 17.5 m (ukrtrait); berlin: 25 to 30 m
 - Styphnolobium japonicum: kept 10 m (ukrtrait); berlin: 19 to 24 m
-- … and 197 more
+- Populus simonii: kept 11 m (ukrtrait); berlin: 25 to 27 m
+- Populus tremula: kept 20 m (ukrtrait); austraits: 10 to 10 m
+- Sesamum indicum: kept 0.95 m (ukrtrait); austraits: 1.7 to 1.7 m
+- … and 194 more
 
 ### Kew IDs put right
 
-18 of USDA's plants had the Kew ID of another plant, and where it is native from it. Each has its own now, by WCVP; its name, GUID and USDA's values are as they were.
+18 of USDA's plants had the Kew ID of another plant, and where it is native from it. Each has its own now, by WCVP; its name and GUID are as they were. Whether USDA's values are its own is the next section's.
 
 - **Acer floridanum**: 1892-2 (Acer saccharinum) to 1772-2 (Acer floridanum). (Chapm.) Pax, USDA's southern sugar maple; Rössig's Acer floridanum is the silver maple, another entry.
   - `native_regions`: Eastern Canada, North-Central U.S.A., Northeastern U.S.A., South-Central U.S.A., Southeastern U.S.A.; now Mexico, North-Central U.S.A., South-Central U.S.A., Southeastern U.S.A.
-- **Acer tataricum**: 77249729-1 (Acer tataricum subsp. ginnala) to 781526-1 (Acer tataricum). WCVP accepts Acer tataricum; USDA's name, Acer ginnala, is another plant there, and the values from USDA are that one's.
+- **Acer tataricum**: 77249729-1 (Acer tataricum subsp. ginnala) to 781526-1 (Acer tataricum). WCVP accepts Acer tataricum; the ID was of USDA's name for it, Acer ginnala.
   - `native`: Temperate Asia; now Europe, Temperate Asia
   - `native_regions`: China, Eastern Asia, Russian Far East; now Caucasus, Central Asia, China, Eastern Asia, Eastern Europe, Middle Europe, Russian Far East, Siberia, Southeastern Europe, Western Asia
-- **Acorus calamus**: 84002-1 (Acorus americanus) to 84009-1 (Acorus calamus). WCVP accepts Acorus calamus; USDA's name, Acorus americanus, is another plant there, and the values from USDA are that one's.
+- **Acorus calamus**: 84002-1 (Acorus americanus) to 84009-1 (Acorus calamus). WCVP accepts Acorus calamus; the ID was of USDA's name for it, Acorus americanus.
   - `native`: Northern America, Temperate Asia; now Temperate Asia
   - `native_regions`: China, Eastern Canada, Mongolia, North-Central U.S.A., Northeastern U.S.A., Northwestern U.S.A., Russian Far East, Siberia, Subarctic America, Western Canada; now Central Asia
   - `habit`: aquatic; now perennial
-- **Arctostaphylos uva-ursi**: 17976-2 (Arctous alpina) to 1024084-2 (Arctostaphylos uva-ursi). WCVP accepts Arctostaphylos uva-ursi; USDA's name, Arctostaphylos alpina, is another plant there, and the values from USDA are that one's.
+- **Arctostaphylos uva-ursi**: 17976-2 (Arctous alpina) to 1024084-2 (Arctostaphylos uva-ursi). WCVP accepts Arctostaphylos uva-ursi; the ID was of USDA's name for it, Arctostaphylos alpina.
   - `native_regions`: Central Asia, China, Eastern Asia, Eastern Canada, Eastern Europe, Middle Europe, Mongolia, Northeastern U.S.A., Northern Europe, Russian Far East, Siberia, Southeastern Europe, Southwestern Europe, Subarctic America, Western Canada; now Eastern Canada, Eastern Europe, Middle Europe, Mongolia, North-Central U.S.A., Northeastern U.S.A., Northern Europe, Northwestern U.S.A., Russian Far East, Siberia, South-Central U.S.A., Southeastern Europe, Southeastern U.S.A., Southwestern Europe, Southwestern U.S.A., Subarctic America, Western Canada
-- **Arnica griscomii**: 955198-1 (Arnica griscomii subsp. frigida) to 272677-2 (Arnica griscomii). WCVP accepts Arnica griscomii; USDA's name, Arnica frigida, is another plant there, and the values from USDA are that one's.
+- **Arnica griscomii**: 955198-1 (Arnica griscomii subsp. frigida) to 272677-2 (Arnica griscomii). WCVP accepts Arnica griscomii; the ID was of USDA's name for it, Arnica frigida.
   - `native_regions`: Russian Far East, Siberia, Subarctic America, Western Canada; now Eastern Canada, Russian Far East, Siberia, Subarctic America, Western Canada
-- **Atriplex gardneri**: 272930-2 (Atriplex gardneri var. falcata) to 163814-1 (Atriplex gardneri). WCVP accepts Atriplex gardneri; USDA's name, Atriplex falcata, is another plant there, and the values from USDA are that one's.
+- **Atriplex gardneri**: 272930-2 (Atriplex gardneri var. falcata) to 163814-1 (Atriplex gardneri). WCVP accepts Atriplex gardneri; the ID was of USDA's name for it, Atriplex falcata.
   - `native_regions`: Northwestern U.S.A., Southwestern U.S.A.; now North-Central U.S.A., Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Western Canada
 - **Bidens coronata**: 184711-1 (Bidens alba) to 32645-2 (Bidens trichosperma). Britton's, as GBIF has it; Colla's is Bidens alba.
   - `native`: Northern America, Southern America; now Northern America
   - `native_regions`: Caribbean, Central America, Eastern Canada, Mexico, North-Central U.S.A., Northeastern U.S.A., Northern South America, South-Central U.S.A., Southeastern U.S.A., Southern South America, Southwestern U.S.A., Western South America; now Eastern Canada, North-Central U.S.A., Northeastern U.S.A., Southeastern U.S.A.
-- **Capparis spinosa**: 146755-1 (Capparis sandwichiana) to 146789-1 (Capparis spinosa). WCVP accepts Capparis spinosa; USDA's name, Capparis sandwichiana, is another plant there, and the values from USDA are that one's.
+- **Capparis spinosa**: 146755-1 (Capparis sandwichiana) to 146789-1 (Capparis spinosa). WCVP accepts Capparis spinosa; the ID was of USDA's name for it, Capparis sandwichiana.
   - `native`: Pacific; now Africa, Europe, Pacific, Temperate Asia, Tropical Asia
   - `native_regions`: North-Central Pacific; now Arabian Peninsula, Caucasus, Central Asia, China, Eastern Europe, Indian Subcontinent, Malesia, Mongolia, Northeast Tropical Africa, Northern Africa, Northwestern Pacific, Papuasia, South-Central Pacific, Southeastern Europe, Southwestern Europe, Southwestern Pacific, Western Asia
   - `habit`: tree_oval; now shrub_dwarf
-- **Carex filifolia**: 46179-2 (Carex filifolia var. erostrata) to 30335435-2 (Carex filifolia). WCVP accepts Carex filifolia; USDA's name, Carex exserta, is another plant there, and the values from USDA are that one's.
+- **Carex filifolia**: 46179-2 (Carex filifolia var. erostrata) to 30335435-2 (Carex filifolia). WCVP accepts Carex filifolia; the ID was of USDA's name for it, Carex exserta.
   - `native_regions`: Northwestern U.S.A., Southwestern U.S.A.; now North-Central U.S.A., Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Subarctic America, Western Canada
-- **Carex kelloggii**: 77173382-1 (Carex kelloggii var. kelloggii) to 274075-2 (Carex kelloggii). WCVP accepts Carex kelloggii; USDA's name, Carex lenticularis var. lipocarpa, is another plant there, and the values from USDA are that one's.
-- **Eriogonum crosbyae**: 276750-2 (Eriogonum capistratum) to 94842-2 (Eriogonum crosbyae). WCVP accepts Eriogonum crosbyae; USDA's name, Eriogonum capistratum, is another plant there, and the values from USDA are that one's.
+- **Carex kelloggii**: 77173382-1 (Carex kelloggii var. kelloggii) to 274075-2 (Carex kelloggii). WCVP accepts Carex kelloggii; the ID was of USDA's name for it, Carex lenticularis var. lipocarpa.
+- **Eriogonum crosbyae**: 276750-2 (Eriogonum capistratum) to 94842-2 (Eriogonum crosbyae). WCVP accepts Eriogonum crosbyae; the ID was of USDA's name for it, Eriogonum capistratum.
   - `native_regions`: Northwestern U.S.A.; now Northwestern U.S.A., Southwestern U.S.A.
-- **Holodiscus australis**: 1027403-2 (Holodiscus discolor) to 725644-1 (Holodiscus australis). WCVP accepts Holodiscus australis; USDA's name, Holodiscus dumosus, is another plant there, and the values from USDA are that one's.
+- **Holodiscus australis**: 1027403-2 (Holodiscus discolor) to 725644-1 (Holodiscus australis). WCVP accepts Holodiscus australis; the ID was of USDA's name for it, Holodiscus dumosus.
   - `native_regions`: Mexico, Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Western Canada; now Mexico, Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A.
-- **Juniperus rigida**: 77078637-1 (Juniperus rigida var. conferta) to 262335-1 (Juniperus rigida). WCVP accepts Juniperus rigida; USDA's name, Juniperus conferta, is another plant there, and the values from USDA are that one's.
+- **Juniperus rigida**: 77078637-1 (Juniperus rigida var. conferta) to 262335-1 (Juniperus rigida). WCVP accepts Juniperus rigida; the ID was of USDA's name for it, Juniperus conferta.
   - `native_regions`: Eastern Asia, Russian Far East; now China, Eastern Asia, Russian Far East
   - `habit`: shrub_dwarf; now shrub
-- **Rhododendron columbianum**: 941273-1 (Rhododendron neoglandulosum) to 947975-1 (Rhododendron columbianum). WCVP accepts Rhododendron columbianum; USDA's name, Ledum glandulosum, is another plant there, and the values from USDA are that one's.
+- **Rhododendron columbianum**: 941273-1 (Rhododendron neoglandulosum) to 947975-1 (Rhododendron columbianum). WCVP accepts Rhododendron columbianum; the ID was of USDA's name for it, Ledum glandulosum.
   - `habit`: shrub_dwarf; now shrub
 - **Rubus laciniatus**: 740982-1 (Rubus ulmifolius) to 738594-1 (Rubus nemoralis). Willdenow's, as GBIF has it; Tollard's is Rubus ulmifolius.
   - `native`: Africa, Europe; now Europe
@@ -793,10 +793,71 @@ The languages the app is translated to first, then the twenty with most names.
 - **Schedonorus arundinaceus**: 421150-1 (Scolochloa festucacea) to 973267-1 (Lolium arundinaceum). (Schreb.) Dumort., USDA's tall fescue; Roemer and Schultes's is Scolochloa festucacea, another entry.
   - `native`: Europe, Northern America, Temperate Asia; now Africa, Europe, Temperate Asia, Tropical Asia
   - `native_regions`: Caucasus, Central Asia, China, Eastern Europe, Mongolia, North-Central U.S.A., Northern Europe, Northwestern U.S.A., Siberia, Subarctic America, Western Asia, Western Canada; now Caucasus, Central Asia, China, Eastern Europe, Indian Subcontinent, Macaronesia, Middle Europe, Northern Africa, Northern Europe, Siberia, Southeastern Europe, Southwestern Europe, Western Asia
-- **Taxodium distichum**: 77189703-1 (Taxodium distichum var. imbricarium) to 30052311-2 (Taxodium distichum). WCVP accepts Taxodium distichum; USDA's name, Taxodium ascendens, is another plant there, and the values from USDA are that one's.
+- **Taxodium distichum**: 77189703-1 (Taxodium distichum var. imbricarium) to 30052311-2 (Taxodium distichum). WCVP accepts Taxodium distichum; the ID was of USDA's name for it, Taxodium ascendens.
   - `native`: Northern America; now Northern America, Southern America
   - `native_regions`: Southeastern U.S.A.; now Central America, Mexico, North-Central U.S.A., Northeastern U.S.A., South-Central U.S.A., Southeastern U.S.A.
-- **Vitex trifolia**: 162839-3 (Vitex trifolia var. trifolia) to 866039-1 (Vitex trifolia). WCVP accepts Vitex trifolia; USDA's name, Vitex trifolia var. variegata, is another plant there, and the values from USDA are that one's.
+- **Vitex trifolia**: 162839-3 (Vitex trifolia var. trifolia) to 866039-1 (Vitex trifolia). WCVP accepts Vitex trifolia; the ID was of USDA's name for it, Vitex trifolia var. variegata.
+
+### Whose values USDA's are
+
+GBIF puts 212 of USDA's older names under the name an entry has. By WCVP, 202 are the entry's own species or a variety of it, and USDA's values are kept; 9 are another species, and nothing of USDA's is kept: those entries are made anew from the other sources; and of 1 WCVP says nothing.
+
+Another species' values, dropped:
+
+- **Abelia chinensis**: USDA's values were of Abelia ×grandiflora [chinensis × uniflora], by WCVP Abelia × grandiflora. Its Kew ID was not among those put right: it had none, and has none still.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `flower_color`, `bloom`
+  - now by another source: `habit` shrub (wcvp; was shrub)
+  - English name: glossy abelia; now none
+- **Achnatherum calamagrostis**: USDA's values were of Calamagrostis stricta ssp. stricta, by WCVP Calamagrostis stricta. Its Kew ID was not among those put right: it had none, and has none still.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `bloom`
+  - now by another source: `habit` grass (wcvp; was grass)
+  - English name: slimstem reedgrass; now none
+- **Acorus calamus**: USDA's values were of Acorus americanus, by WCVP Acorus americanus.
+  - now none: `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`
+  - now by another source: `mature_height` 1000, 1000 (ukrtrait; was 1189, 1189); `bloom` 6, 7 (ukrtrait; was 5)
+  - English name: sweetflag; now calamus
+- **Arctostaphylos uva-ursi**: USDA's values were of Arctostaphylos alpina, by WCVP Arctous alpina. Not certain: WCVP also has an illegitimate name of that spelling, which is this species'; the good name is gone by, and an empty value is better than a wrong one.
+  - now none: `leaf`, `growth_rate`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `bloom`
+  - now by another source: `mature_height` 650, 650 (ukrtrait; was 152, 152); `habit` shrub_dwarf (wcvp; was shrub_dwarf)
+  - English name: alpine bearberry; now kinnikinnick
+- **Capparis spinosa**: USDA's values were of Capparis sandwichiana, by WCVP Capparis sandwichiana.
+  - now none: `leaf`, `growth_rate`, `min_temp_c`, `light`, `ph`
+  - now by another source: `mature_height` 300, 2500 (austraits; was 6096, 6096)
+  - English name: native caper; now caper
+- **Elymus violaceus**: USDA's values were of Elymus trachycaulus ssp. trachycaulus, by WCVP Elymus trachycaulus subsp. trachycaulus. Its Kew ID was not among those put right: it had none, and has none still.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `bloom`
+  - now by another source: `habit` grass (wcvp; was grass)
+  - English name: slender wheatgrass; now none
+- **Eriogonum crosbyae**: USDA's values were of Eriogonum capistratum, by WCVP Eriogonum capistratum.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `flower_color`, `bloom`
+  - now by another source: `habit` shrub_dwarf (wcvp; was groundcover)
+  - English name: hidden buckwheat; now Crosby's buckwheat
+- **Holodiscus australis**: USDA's values were of Holodiscus dumosus, by WCVP Holodiscus discolor. Not certain: WCVP also has an illegitimate name of that spelling, which is this species'; the good name is gone by, and an empty value is better than a wrong one.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `flower_color`, `bloom`
+  - now by another source: `habit` shrub (wcvp; was shrub)
+  - English name: rockspirea; now none
+- **Rhododendron columbianum**: USDA's values were of Ledum glandulosum, by WCVP Rhododendron neoglandulosum.
+  - now none: `mature_height`, `leaf`, `growth_rate`, `water_need`, `min_temp_c`, `light`, `soil`, `ph`, `foliage_color`, `flower_color`, `bloom`
+  - now by another source: nothing
+  - English name: western Labrador tea; now none
+
+Kept, of the entries whose Kew ID was put right for USDA's older name:
+
+- Acer tataricum: USDA's values are of Acer ginnala, by WCVP Acer tataricum subsp. ginnala: the same species
+- Arnica griscomii: USDA's values are of Arnica frigida, by WCVP Arnica griscomii subsp. frigida: the same species
+- Atriplex gardneri: USDA's values are of Atriplex falcata, by WCVP Atriplex gardneri var. falcata: the same species
+- Carex filifolia: USDA's values are of Carex exserta, by WCVP Carex filifolia var. erostrata: the same species
+- Carex kelloggii: USDA's values are of Carex lenticularis var. lipocarpa, by WCVP Carex kelloggii var. kelloggii: the same species
+- Juniperus rigida: USDA's values are of Juniperus conferta, by WCVP Juniperus rigida var. conferta: the same species
+- Taxodium distichum: USDA's values are of Taxodium ascendens, by WCVP Taxodium distichum var. imbricarium: the same species
+- Vitex trifolia: USDA's values are of Vitex trifolia var. variegata, by WCVP Vitex trifolia var. trifolia: the same species
+
+USDA has a row of its own for Acorus calamus, Arctostaphylos uva-ursi, Atriplex gardneri, Carex filifolia, Taxodium distichum, left out when it was read as the second of one accepted name. `usda.json.gz` kept those rows' names and not their values, so they are not here; a new reading of USDA's service would bring them.
+
+
+Not known, and kept as GBIF has them:
+
+- Magnolia soulangeana: USDA's Magnolia ×soulangiana [denudata × liliifolia]
 
 ### Heights of floras against vouchers
 

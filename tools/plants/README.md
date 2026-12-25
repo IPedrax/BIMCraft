@@ -30,7 +30,9 @@ ask for it, and is written by hand: a new source adds its lines there.
 ## Which plants
 
 1. Every plant of USDA PLANTS with a mature height, a habit and an accepted name. They came first, and none is renamed or
-   dropped: a plant's GUID is made of its name.
+   dropped: a plant's GUID is made of its name. Where USDA's name is another species by Kew's checklist (`whose_values`),
+   the entry stays and everything of USDA's in it goes: it is made anew from the other sources, with no height where none
+   gives one.
 2. Of the plants another source gives a height of, those gardens grow: 20 living specimens or more by GBIF, a species with
    an accepted name and a habit. Where a region has fewer than 200 plants by that, its most held, down to 5 specimens.
 

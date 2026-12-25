@@ -1120,7 +1120,7 @@ pub static ALL: &[Command] = &[
          types link, kept as they were then so the project reads the same on any build. With nothing, lists them and the \
          library (its version, its plants by habit, its sources' licences); with `name` alone, that database's plants. A \
          plant is {botanical, habit (tree_round|tree_oval|tree_conical|tree_columnar|tree_weeping|tree_spreading|palm|shrub|\
-         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height: \
+         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height?: \
          [from, to] (mm), synonyms?, family?, common?: {language: name}, leaf?: evergreen|semi_evergreen|deciduous, \
          mature_spread?, years_to_mature?, growth_rate?: slow|moderate|fast, water_need?: very_low|low|moderate|high|aquatic, \
          water_mm_week?, min_temp_c?, hardiness_zone?, light?: [full_sun|part_shade|shade], soil?, ph?: [from, to], \

@@ -344,6 +344,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`). A build that reads up to 21 refuses
 /// a file of 22 as newer, and an earlier build of 22 would leave each of them out (or refuse the field), draw the ground whole,
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
+/// 22 also: a plant of a database may have no mature height (`Entry::mature_height`, null). An earlier build of 22 refuses such
+/// a plant; a file of 21 holds no plants, and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a

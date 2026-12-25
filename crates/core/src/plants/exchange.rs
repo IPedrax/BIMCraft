@@ -95,8 +95,8 @@ pub fn record(e: &Entry) -> (BTreeMap<&'static str, String>, &BTreeMap<String, S
     put("family", e.family.clone());
     put("habit", Some(e.habit.clone()));
     put("leaf", e.leaf.clone());
-    put("height_min", Some(num(e.mature_height[0])));
-    put("height_max", Some(num(e.mature_height[1])));
+    put("height_min", e.mature_height.map(|h| num(h[0])));
+    put("height_max", e.mature_height.map(|h| num(h[1])));
     put("spread_min", e.mature_spread.map(|s| num(s[0])));
     put("spread_max", e.mature_spread.map(|s| num(s[1])));
     put("years_to_mature", e.years_to_mature.map(num));
@@ -176,7 +176,7 @@ pub fn from_record(
         common,
         habit: text("habit").ok_or("it has no `habit`")?.to_string(),
         leaf: text("leaf").map(str::to_string),
-        mature_height: range("height_min", "height_max")?.ok_or("it has no height: `height_min` and `height_max`, mm")?,
+        mature_height: range("height_min", "height_max")?,
         mature_spread: range("spread_min", "spread_max")?,
         years_to_mature: num("years_to_mature")?,
         growth_rate: text("growth_rate").map(str::to_string),
@@ -416,7 +416,7 @@ fn blank() -> Entry {
         common: BTreeMap::new(),
         habit: String::new(),
         leaf: None,
-        mature_height: [0.0, 0.0],
+        mature_height: None,
         mature_spread: None,
         years_to_mature: None,
         growth_rate: None,

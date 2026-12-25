@@ -261,8 +261,10 @@ def fetch_world():
             facets = json.loads(get(ask + q, f"gbif/living/{order['name']}-{start}.json", 1.0))["facets"]
             if not facets or len(facets[0]["counts"]) < 1000:
                 break
-    chosen = choose(read_world(), base_entries()[0])[0]
-    ids = sorted({str(c["gbif"]) for c in chosen if c["gbif"]})
+    base = base_entries()[0]
+    w, _, _, _, anew = put_right(base)
+    chosen = choose(w, base)[0]
+    ids = sorted({str(c["gbif"]) for c in chosen if c["gbif"]} | {str(made["ids"]["gbif"]) for _, made in anew.values() if made["ids"].get("gbif")})
     print(f"  Wikidata: {len(ids)} plants chosen", flush=True)
     items = {}
     for part in chunks(ids, 250):
@@ -926,7 +928,7 @@ def correct_kew(base):
         if name in MEANT:
             right, why = by_powo[MEANT[name][0]], MEANT[name][1]
         elif name in accepted and now not in accepted[name]:
-            right, why = accepted[name][0], f"WCVP accepts {name}; USDA's name, {', '.join(e['synonyms'])}, is another plant there, and the values from USDA are that one's"
+            right, why = accepted[name][0], f"WCVP accepts {name}; the ID was of USDA's name for it, {', '.join(e['synonyms'])}"
         else:
             continue
         plants[name] = right
@@ -973,6 +975,101 @@ def plant_of(w, e):
     return of.pop() if len(of) == 1 else None
 
 
+def height_told(w, by_source, plant, form, family, botanical):
+    """What a source says of how tall WCVP's `plant` grows, m, and what habit it has at that: (source, low, high, habit), of
+    the first of HEIGHTS whose word can be so; else none."""
+    order = HEIGHTS if "AUSTRALASIA" in w.wcvp[plant]["native"] else sorted(HEIGHTS, key=lambda s: (s in w.trees, s == "austraits"))
+    for source in order:
+        if plant not in by_source[source]:
+            continue
+        name = by_source[source][plant][0]
+        low, high = w.heights[source][name]
+        habit = habit_of(None, None, form, (low + high) / 2.0 / 0.3048, family, botanical)
+        tree = bool(habit) and habit.startswith("tree_")
+        fits = 0.01 <= low and high <= 150.0 and not (tree and high < LEAST_TREE) and not (source in w.trees and habit and not tree)
+        if fits and not (source == "ukrtrait" and name in w.climbers and habit != "climber"):
+            return source, low, high, habit
+    return None
+
+
+def spelt(name):
+    """A name to look WCVP's up by: no words for a rank, no hybrid's sign or formula, no ending that only agrees with the
+    genus's gender or is a spelling of the same (-us, -a, -um; -i, -ii)."""
+    words = [x for x in unranked(name.split(" [")[0].replace("ssp.", "subsp.").replace("×", " ")).split()]
+    return " ".join(words[:1] + [re.sub(r"(us|a|um|is|e|ii|i)$", "", x) for x in words[1:]])
+
+
+def whose_values(base):
+    """Whether what USDA said of each of `base` is of the plant the entry is named for: {botanical: (verdict, USDA's name, the
+    accepted name WCVP has for that, whether an illegitimate use of the name is the entry's)}, of the entries GBIF put USDA's older name under. The verdicts: `same`, a synonym of the
+    entry's species or a variety of it; `other`, another species by WCVP; `unknown`, a name WCVP doesn't say."""
+    older = {e["botanical"]: e["synonyms"][0] for e in base if e["synonyms"]}
+    asked = {x for pair in older.items() for x in pair}
+    keys = {spelt(n) for n in asked} | {" ".join(spelt(n).split()[:2]) for n in asked}
+    records, names = {}, {}
+    with zipfile.ZipFile(os.path.join(CACHE, "wcvp", "wcvp.zip")) as z:
+        member = next(n for n in z.namelist() if os.path.basename(n) == "wcvp_names.csv")
+        with z.open(member) as f:
+            for r in rows_of(io.TextIOWrapper(f, encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE):
+                names[r["plant_name_id"]] = r["taxon_name"]
+                key = spelt(r["taxon_name"])
+                if key in keys:
+                    records.setdefault(key, []).append((r["taxon_status"], r["accepted_plant_name_id"]))
+    # An accepted name before a synonym, and either before a name that was never good (illegitimate, invalid, misapplied).
+    ranks = (("Accepted", "Artificial Hybrid"), ("Synonym",), ("Illegitimate", "Invalid", "Misapplied", "Orthographic"))
+
+    def accepted(name):
+        # A variety WCVP has no record of is of its species.
+        for key in (spelt(name), " ".join(spelt(name).split()[:2])):
+            for rank in ranks:
+                of = {names[i] for status, i in records.get(key, ()) if status in rank and i in names}
+                if of:
+                    return sorted(of)
+        return []
+    species = lambda of: {" ".join(unranked(n.replace("×", " ")).split()[:2]) for n in of}
+    out = {}
+    for name, old in older.items():
+        its, theirs = accepted(name), accepted(old)
+        verdict = "unknown" if not its or not theirs else "same" if species(its) & species(theirs) else "other"
+        # The same spelling, published again for the entry's own species but never a good name, is what GBIF may have gone by.
+        again = {names[i] for status, i in records.get(spelt(old), ()) if status in ranks[2] and i in names}
+        out[name] = (verdict, old, " or ".join(theirs), verdict == "other" and bool(species(its) & species(again)))
+    return out
+
+
+def put_right(base, wikidata=({}, {}, {})):
+    """USDA's plants with their own Kew IDs ([`correct_kew`]), and those whose values USDA gave for another species made
+    anew from the other sources, as the world's plants are, with nothing of USDA's: where no source gives a height, with
+    none. Gives the world read, what of the IDs changed, WCVP's plant of each, and the verdicts with what became of them."""
+    kew, meant = correct_kew(base)
+    w = read_world()
+    verdicts = whose_values(base)
+    by_source = {s: plants_of(w, w.heights[s]) for s in HEIGHTS}
+    anew = {}
+    for i, e in enumerate(base):
+        name = e["botanical"]
+        if verdicts.get(name, ("",))[0] != "other":
+            continue
+        plant = meant.get(name) or plant_of(w, e) if w.wcvp_names.get(binomial(name)) else None
+        if not plant:
+            sys.exit(f"{name} has another species' values, and WCVP accepts no plant of its name to make it anew by")
+        key = w.gbif_names.get(name)
+        about, family = w.wcvp[plant], w.families.get(w.gbif[key][1]) if key else None
+        found = height_told(w, by_source, plant, about["lifeform"], family or about["family"], name)
+        source, low, high, habit = found or (None, None, None, habit_of(None, None, about["lifeform"], None, family or about["family"], name))
+        made = world_entry(w, {
+            "plant": plant, "gbif": int(key) if key else None, "botanical": name, "family": family, "habit": habit, "habit_source": "wcvp",
+            "names": sorted({n for s in by_source.values() for n in s.get(plant, ())}), "height": (low, high) if found else None,
+            "height_source": source, "living": w.living.get(key, 0),
+        }, wikidata)
+        # One that had no Kew ID is left without.
+        if not e["ids"].get("powo"):
+            made["ids"].pop("powo", None)
+        anew[name] = (e, made)
+        base[i] = made
+    return w, kew, meant, verdicts, anew
+
+
 def choose(w, base):
     """The world's plants the library takes beside `base`, the ones it has: each with a height, a habit and a place in
     gardens. And how many were left out, by why; and, of all, how the sources' heights of a plant differ."""
@@ -1007,19 +1104,7 @@ def choose(w, base):
         if not form:
             form, form_source = next((w.forms[n] for n in [about["name"]] + names if n in w.forms), ("", ""))
         family = w.families.get(w.gbif[key][1]) if key else None
-        order = HEIGHTS if "AUSTRALASIA" in about["native"] else sorted(HEIGHTS, key=lambda s: (s in w.trees, s == "austraits"))
-        found = None
-        for source in order:
-            if plant not in by_source[source]:
-                continue
-            name = by_source[source][plant][0]
-            low, high = w.heights[source][name]
-            habit = habit_of(None, None, form, (low + high) / 2.0 / 0.3048, family or about["family"], botanical)
-            tree = bool(habit) and habit.startswith("tree_")
-            fits = 0.01 <= low and high <= 150.0 and not (tree and high < LEAST_TREE) and not (source in w.trees and habit and not tree)
-            if fits and not (source == "ukrtrait" and name in w.climbers and habit != "climber"):
-                found = (source, low, high, habit)
-                break
+        found = height_told(w, by_source, plant, form, family or about["family"], botanical)
         if not found:
             out("no height that can be so: under 10 mm or over 150 m, a tree lower than 3 m, trees measured of what is no tree, or how long a stem that is no climber's grows")
             continue
@@ -1070,6 +1155,8 @@ def add_measured(w, entries, plants):
     for e, plant in zip(entries, plants):
         if not plant or not (e["habit"].startswith("tree_") or e["habit"] in ("palm", "shrub")):
             continue
+        if not e["mature_height"]:
+            continue
         mature = sum(e["mature_height"]) / 2000.0
         samples = {s: [t for n in by_source[s].get(plant, ()) for t in w.trees[s][n]] for s in w.trees}
         for source in ("utd", "berlin", "tallo"):
@@ -1106,13 +1193,15 @@ def world_entry(w, c, wikidata):
     items, entities, use_names = wikidata
     about = w.wcvp[c["plant"]]
     names = [about["name"]] + c["names"]
-    sources = {"botanical": "gbif" if c["gbif"] else "wcvp", "habit": c["habit_source"] + ("+default" if c["habit"].startswith("tree_") else ""), "mature_height": c["height_source"], "popularity": "wikidata+gbif"}
+    sources = {"botanical": "gbif" if c["gbif"] else "wcvp", "habit": c["habit_source"] + ("+default" if c["habit"].startswith("tree_") else ""), "popularity": "wikidata+gbif"}
+    if c["height"]:
+        sources["mature_height"] = c["height_source"]
     step = 100 if c["height_source"] in ("tallo", "berlin") else 1
     e = {k: None for k in ("leaf", "mature_spread", "years_to_mature", "growth_rate", "water_need", "water_mm_week", "min_temp_c", "hardiness_zone",
                            "light", "soil", "ph", "foliage_color", "flower_color", "bloom", "invasive")}
     e.update({
         "botanical": c["botanical"], "synonyms": sorted({n for n in names if n != c["botanical"]}), "family": c["family"] or about["family"] or None,
-        "habit": c["habit"], "mature_height": [mm(m, step) for m in c["height"]], "toxic_pets": "unknown", "sources": sources,
+        "habit": c["habit"], "mature_height": [mm(m, step) for m in c["height"]] if c["height"] else None, "toxic_pets": "unknown", "sources": sources,
     })
     if e["family"]:
         sources["family"] = "gbif" if c["family"] else "wcvp"
@@ -1164,6 +1253,8 @@ def height_conflicts(w, entries, plants, said_of):
     """Where another source's height of a plant is far from the one kept."""
     out = []
     for e, plant in zip(entries, plants):
+        if not e["mature_height"]:
+            continue
         kept = sum(e["mature_height"]) / 2000.0
         for source, (low, high) in said_of(plant):
             other = (low + high) / 2.0
@@ -1180,7 +1271,7 @@ def calibration(w, base, plants):
         ratios = []
         for e, plant in zip(base, plants):
             heights = [t[0] for n in of.get(plant, ()) for t in w.trees[source][n]]
-            if len(heights) >= SAMPLE:
+            if len(heights) >= SAMPLE and e["sources"].get("mature_height") == "usda":
                 ratios.append([percentile(heights, p) * 1000.0 / e["mature_height"][0] for p in PERCENTILES])
         out[source] = (len(ratios), [statistics.median(r[i] for r in ratios) for i in range(len(PERCENTILES))])
     return out
@@ -1191,7 +1282,7 @@ def vouched(w, entries, plants):
     vouchers or more, and those whose tallest is over three times their 95th percentile, or under a third of it."""
     of, held, off = plants_of(w, w.vouchers), 0, []
     for e, plant in zip(entries, plants):
-        seen = [h for n in of.get(plant, ()) for h in w.vouchers[n] if h > 0] if e["sources"]["mature_height"] == "austraits" else []
+        seen = [h for n in of.get(plant, ()) for h in w.vouchers[n] if h > 0] if e["sources"].get("mature_height") == "austraits" else []
         if len(seen) >= 10:
             held += 1
             most = percentile(seen, 0.95)
@@ -1206,11 +1297,10 @@ PERCENTILES = (0.5, 0.75, 0.9, 0.95, 0.98, 0.99)
 def build():
     fetched = open(os.path.join(CACHE, "fetched.txt")).read().strip()
     base, left_out, conflicts, read, collected, families = base_entries()
-    kew, meant = correct_kew(base)
-    w = read_world()
+    wikidata = read_wikidata("world")
+    w, kew, meant, verdicts, anew = put_right(base, wikidata)
     chosen, why = choose(w, base)
     base_plants = [meant.get(e["botanical"]) or plant_of(w, e) for e in base]
-    wikidata = read_wikidata("world")
     new = [world_entry(w, c, wikidata) for c in chosen]
     entries, plants = base + new, base_plants + [c["plant"] for c in chosen]
     check_kew(entries)
@@ -1246,7 +1336,8 @@ def build():
     os.makedirs(DATA, exist_ok=True)
     raw = write_gz(os.path.join(DATA, "library.json.gz"), library)
     made = {
-        "read": read, "collected": collected, "families": max(len(conflicts), families), "new": len(new), "why": why, "apart": apart, "vouched": checked, "lacking": lacking, "kew": kew,
+        "read": read, "collected": collected, "families": max(len(conflicts), families), "new": len(new), "why": why, "apart": apart, "vouched": checked, "lacking": lacking, "kew": kew, "verdicts": verdicts, "anew": anew,
+        "second": {name for name, reason in left_out if reason.startswith("a second USDA row")},
         "calibration": calibration(w, base, base_plants), "topped_up": sum(1 for c in chosen if c["living"] < LIVING),
     }
     report(library, left_out, conflicts, made, raw)
@@ -1332,11 +1423,12 @@ def report(library, left_out, conflicts, made, raw_size):
     n = len(entries) or 1
     lines = ["# The plant library: what the collector made", "", f"Fetched {library['version']}. Made by `tools/plants/collect.py --build`; do not edit by hand.", ""]
     lines += ["## Totals", "", f"- Entries in the library: {len(entries)}",
-              f"- Of USDA PLANTS, collected {made['collected']}: {len(entries) - made['new']}, of {made['read']} with characteristics read",
+              f"- Of USDA PLANTS, collected {made['collected']}: {len(entries) - made['new']}, of {made['read']} with characteristics read; {len(made['anew'])} of them made anew from "
+              f"the other sources, as USDA's values were another species' ({sum(1 for e in entries if not e['mature_height'])} with no height, none giving one)",
               f"- Of the world's plants, by the other sources of heights: {made['new']}, each with {LIVING} living specimens or more in gardens "
               f"by GBIF, but for {made['topped_up']} with {FLOOR_LIVING} or more, taken for the regions short of {FLOOR} plants",
               f"- `library.json.gz`: {os.path.getsize(os.path.join(DATA, 'library.json.gz')):,} bytes ({raw_size:,} as JSON)", ""]
-    before = [e for e in entries if e["sources"]["mature_height"] == "usda"]
+    before = [e for e in entries if "usda" in e["ids"]]
     default = [e for e in entries if e["sources"]["habit"].endswith("+default")]
     crowns = ", ".join(f"{v} `{k}`" for k, v in sorted(((h, sum(1 for e in default if e["habit"] == h)) for h in {e["habit"] for e in default}), key=lambda kv: -kv[1]))
 
@@ -1392,11 +1484,12 @@ def report(library, left_out, conflicts, made, raw_size):
     wide = [
         e for e in entries if e["mature_spread"] and not 0.2 <= sum(e["mature_spread"]) / sum(e["mature_height"]) <= 1.5]
     lines += ["", "### Kew IDs put right", "", f"{len(made['kew'])} of USDA's plants had the Kew ID of another plant, and where it is native from it. Each has its own now, "
-              "by WCVP; its name, GUID and USDA's values are as they were.", ""]
+              "by WCVP; its name and GUID are as they were. Whether USDA's values are its own is the next section's.", ""]
     listed = lambda v: ", ".join(v) if isinstance(v, list) else str(v) if v else "none"
     for name, was, new, reason, fields in made["kew"]:
         lines.append(f"- **{name}**: {was['powo']} ({was['name']}) to {new['powo']} ({new['name']}). {reason[0].upper() + reason[1:]}.")
         lines += [f"  - `{field}`: {listed(a)}; now {listed(b)}" for field, (a, b) in fields.items()]
+    lines += whose_lines(made)
     held, off = made["vouched"]
     lines += ["", "### Heights of floras against vouchers", "", f"Of the plants whose height is AusTraits' floras', {held} have ten heights or more noted by collectors of herbarium "
               f"specimens too, which are not used but as a check: {held - len(off)} agree within three times (the floras' tallest against the vouchers' 95th percentile). To look at:", ""]
@@ -1420,6 +1513,35 @@ def report(library, left_out, conflicts, made, raw_size):
     with open(os.path.join(HERE, "REPORT.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     sources(library, made)
+
+
+def whose_lines(made):
+    """The report's section on whose the values from USDA are: each entry looked at, and what was decided."""
+    verdicts, anew, listed = made["verdicts"], made["anew"], {n for n, *_ in made["kew"]}
+    count = lambda v: sum(1 for x in verdicts.values() if x[0] == v)
+    lines = ["", "### Whose values USDA's are", "", f"GBIF puts {len(verdicts)} of USDA's older names under the name an entry has. By WCVP, {count('same')} are the entry's own species or a "
+             f"variety of it, and USDA's values are kept; {count('other')} are another species, and nothing of USDA's is kept: those entries are made anew from the other sources; and of "
+             f"{count('unknown')} WCVP says nothing.", "", "Another species' values, dropped:", ""]
+    told = lambda v: "none" if v is None else ", ".join(map(str, v)) if isinstance(v, list) else str(v)
+    fields = ("mature_height", "habit", "leaf", "growth_rate", "water_need", "min_temp_c", "light", "soil", "ph", "foliage_color", "flower_color", "bloom")
+    for name, (old, new) in sorted(anew.items()):
+        lines.append(f"- **{name}**: USDA's values were of {verdicts[name][1]}, by WCVP {verdicts[name][2]}."
+                     + (" Not certain: WCVP also has an illegitimate name of that spelling, which is this species'; the good name is gone by, and an empty value is better than a wrong one." if verdicts[name][3] else "")
+                     + ("" if name in listed else " Its Kew ID was not among those put right: it had none, and has none still."))
+        gone = [k for k in fields if "usda" in old["sources"].get(k, "") and new[k] is None]
+        put = [f"`{k}` {told(new[k])} ({new['sources'][k]}; was {told(old[k])})" for k in fields if new[k] is not None and (new[k] != old[k] or new["sources"].get(k) != old["sources"].get(k))]
+        lines.append(f"  - now none: {', '.join(f'`{k}`' for k in gone) or 'nothing'}")
+        lines.append(f"  - now by another source: {'; '.join(put) or 'nothing'}")
+        lines.append(f"  - English name: {told(old['common'].get('en'))}; now {told(new['common'].get('en'))}")
+    lines += ["", "Kept, of the entries whose Kew ID was put right for USDA's older name:", ""]
+    lines += [f"- {name}: USDA's values are of {verdicts[name][1]}, by WCVP {verdicts[name][2]}: the same species" for name in sorted(listed) if verdicts.get(name, ("",))[0] == "same"]
+    # Those whose own USDA row was read and left out as the second of its name: only its name was kept.
+    second = [n for n in sorted(listed) if n in made["second"]]
+    lines += ["", f"USDA has a row of its own for {', '.join(second)}, left out when it was read as the second of one accepted name. `usda.json.gz` kept those rows' names and not their "
+              "values, so they are not here; a new reading of USDA's service would bring them.", ""]
+    lines += ["", "Not known, and kept as GBIF has them:", ""]
+    lines += [f"- {name}: USDA's {old}" for name, (v, old, *_) in sorted(verdicts.items()) if v == "unknown"]
+    return lines
 
 
 WORLD_SOURCES = {
@@ -1473,6 +1595,8 @@ DERIVED = [
     "`tree_round` for the rest, and " + ", ".join(f"`{v}` for {k}" for k, v in sorted(CROWN_SHAPES.items())) + ".",
     "- **Kew IDs of USDA's plants** are of the entry's accepted name wherever WCVP accepts it; where a name is two plants', of the one a table in the collector says, with why. "
     "Those put right are in tools/plants/REPORT.md.",
+    "- **USDA's values are of the entry's own species.** GBIF puts some of USDA's names under an accepted name that WCVP keeps for another species; such an entry has nothing of USDA's, "
+    "and what the other sources say of its own species, or none, its height too. A name that is a synonym or a variety of the same species keeps USDA's values. Each is in tools/plants/REPORT.md.",
     "- **Which plant a source means**: names come without their authors, so a name WCVP has for two plants (a synonym, unplaced, illegitimate, "
     "invalid or misapplied one of each) stands for neither, and nothing is taken by it unless one of them is its accepted name.",
     f"- **Mature height, from measured trees** (`tallo`, `berlin`): the {100 * MATURE[0]:.0f}th to {100 * MATURE[1]:.0f}th percentile of a species' trees, {SAMPLE} at least (in Berlin, "
