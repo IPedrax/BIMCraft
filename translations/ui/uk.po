@@ -209,7 +209,7 @@ msgstr "3D перегляд"
 msgid "3D View: {3D}"
 msgstr "3D-вид: {3D}"
 
-#: crates/ui-egui/src/editor/views.rs:583
+#: crates/ui-egui/src/editor/views.rs:595
 #: crates/ui-egui/src/lib.rs:5620
 msgid "3D View: {}"
 msgstr "3D-вид: {}"
@@ -350,7 +350,7 @@ msgstr "Зображення JPG або PNG, взяте в проєкт"
 msgid "A JSON object, like {\"key\": 1}"
 msgstr "Обʼєкт JSON, наприклад {\"key\": 1}"
 
-#: crates/ui-egui/src/editor/views.rs:2952
+#: crates/ui-egui/src/editor/views.rs:2953
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
 msgstr ""
@@ -402,7 +402,7 @@ msgstr "Місто, країна, код EPSG або слова назви: São
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Матеріал провідника, температура ізоляції та робоча температура, а також напруга кожної секції в мм²."
 
-#: crates/ui-egui/src/editor/views.rs:3141
+#: crates/ui-egui/src/editor/views.rs:3142
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr "Зʼєднувач без власного місця залишається там, де він є: дайте йому його у властивостях, щоб перемістити його."
 
@@ -428,7 +428,7 @@ msgid "A datum is pinned: it can't be changed"
 msgstr "Дані закріплені: їх не можна змінити"
 
 #: crates/ui-egui/src/editor/modify.rs:899
-#: crates/ui-egui/src/editor/views.rs:2373
+#: crates/ui-egui/src/editor/views.rs:2374
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr "База даних залишається там, де вона є: зсув базової площини власної родини."
@@ -539,7 +539,7 @@ msgstr "Папка. Один, який не є абсолютним, знахо�
 msgid "A foreground and a background pattern"
 msgstr "Передній і фоновий візерунок"
 
-#: crates/ui-egui/src/editor/views.rs:2949
+#: crates/ui-egui/src/editor/views.rs:2950
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Форма, виготовлена з сітки, не має граней, які може прийняти Align: виберіть базову площину, кінець екструзії або лінію форми."
@@ -1659,7 +1659,7 @@ msgid "Align can't find that text's box."
 msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1046
-#: crates/ui-egui/src/editor/views.rs:1419
+#: crates/ui-egui/src/editor/views.rs:1431
 #: crates/ui-rune/src/family/dims/edit.rs:355
 msgid "Align can't put it there: {}"
 msgstr "Align не може розмістити це там: {}"
@@ -1676,11 +1676,11 @@ msgstr "Вирівняйте лінії з тим, що показано на п
 msgid "Align stretches a side of a text's box onto a line parallel to it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3386
+#: crates/ui-egui/src/editor/views.rs:3387
 msgid "Align stretches a side of a text's box onto a straight line."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2954
+#: crates/ui-egui/src/editor/views.rs:2955
 #: crates/ui-rune/src/app/family/dims.rs:135
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Вирівнювання займає прямий край форми, сторону, на якій бачить край, або її кінець: клацніть на її контурі."
@@ -1764,7 +1764,7 @@ msgstr "Вирівняно за вибраними видами"
 msgid "Aligned."
 msgstr "Вирівняні."
 
-#: crates/ui-egui/src/editor/views.rs:3317
+#: crates/ui-egui/src/editor/views.rs:3318
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Вирівняно: відпустіть, потім натисніть на замок, щоб зафіксувати його там."
 
@@ -4303,7 +4303,7 @@ msgstr "План стелі"
 msgid "Ceiling Plan:"
 msgstr "План стелі:"
 
-#: crates/ui-egui/src/editor/views.rs:585
+#: crates/ui-egui/src/editor/views.rs:597
 #: crates/ui-egui/src/projects.rs:318
 msgid "Ceiling Plan: {}"
 msgstr "План стелі: {}"
@@ -5037,7 +5037,7 @@ msgstr ""
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Клацніть схил даху там, де проходить передня стіна слухового вікна, упоперек схилу."
 
-#: crates/ui-egui/src/editor/views.rs:2865
+#: crates/ui-egui/src/editor/views.rs:2866
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr "Клацніть другу точку подалі від першої"
@@ -9968,7 +9968,7 @@ msgstr ""
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
 msgstr "Висота: клацніть стіну, лінію або край плити, щоб переглянути, проєкт або посилання"
 
-#: crates/ui-egui/src/editor/views.rs:586
+#: crates/ui-egui/src/editor/views.rs:598
 #: crates/ui-egui/src/lib.rs:5609
 msgid "Elevation: {}"
 msgstr "Висота: {}"
@@ -11457,7 +11457,7 @@ msgstr "Відображення плану поверху та символи"
 msgid "Floor Plan:"
 msgstr "План поверху:"
 
-#: crates/ui-egui/src/editor/views.rs:584
+#: crates/ui-egui/src/editor/views.rs:596
 #: crates/ui-egui/src/lib.rs:5604
 #: crates/ui-egui/src/lib.rs:5605
 #: crates/ui-rune/src/props/panel.rs:205
@@ -18490,7 +18490,7 @@ msgstr "Зміщення від поверхні:"
 msgid "Offset takes a symbol's lines and arcs."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2378
+#: crates/ui-egui/src/editor/views.rs:2379
 #: crates/ui-rune/src/family/tools/reading.rs:117
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr "Зміщення використовує опорні площини та опорні лінії: відредагуйте ескіз форми, щоб змістити його лінії."
@@ -19979,7 +19979,7 @@ msgstr "Виберіть опорну площину, опорну лінію а
 msgid "Pick a reference plane, a reference line or a symbol's line to offset."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2955
+#: crates/ui-egui/src/editor/views.rs:2956
 #: crates/ui-rune/src/app/family/dims.rs:136
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Виберіть опорну площину, кінець видавлювання або лінію форми."
@@ -20001,7 +20001,7 @@ msgid "Pick a round column, a curved wall, a circle or an arc."
 msgstr "Виберіть круглу колону, вигнуту стіну, коло або дугу."
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:106
-#: crates/ui-egui/src/editor/views.rs:1400
+#: crates/ui-egui/src/editor/views.rs:1412
 msgid "Pick a second line."
 msgstr ""
 
@@ -20051,7 +20051,7 @@ msgstr ""
 msgid "Pick a symbol's line to trim or extend, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2913
+#: crates/ui-egui/src/editor/views.rs:2914
 msgid "Pick a symbol's line, on the part to keep."
 msgstr ""
 
@@ -20287,7 +20287,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Виберіть три точки: після OK клацніть три точки на моделі, привʼязавшись до кута біля вказівника"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1603
-#: crates/ui-egui/src/editor/views.rs:2908
+#: crates/ui-egui/src/editor/views.rs:2909
 #: crates/ui-rune/src/family/dims/pick.rs:285
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Виберіть два або більше посилань, а потім клацніть, де буде розміщено розмір."
@@ -22254,8 +22254,8 @@ msgstr "Реф. літак"
 #: crates/ui-egui/src/editor/view_graphics.rs:378
 #: crates/ui-egui/src/editor/view_graphics.rs:587
 #: crates/ui-egui/src/editor/view_graphics.rs:588
-#: crates/ui-egui/src/editor/views.rs:584
-#: crates/ui-egui/src/editor/views.rs:585
+#: crates/ui-egui/src/editor/views.rs:596
+#: crates/ui-egui/src/editor/views.rs:597
 #: crates/ui-egui/src/view_house.rs:809
 #: crates/ui-egui/src/view_house.rs:810
 #: crates/ui-rune/src/messages.rs:300
@@ -27599,7 +27599,7 @@ msgid "That is the first form: pick another one."
 msgstr "Це перша форма: виберіть іншу."
 
 #: crates/ui-egui/src/editor/modify.rs:1082
-#: crates/ui-egui/src/editor/views.rs:2942
+#: crates/ui-egui/src/editor/views.rs:2943
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr "Що таке посилання: підберіть, що переходить на неї."
@@ -28952,7 +28952,7 @@ msgstr "Вид проходить по виміру: поверніть його
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "Вид бачить його кінець: зміщуючи його у виді, що бачить його слід."
 
-#: crates/ui-egui/src/editor/views.rs:2872
+#: crates/ui-egui/src/editor/views.rs:2873
 #: crates/ui-rune/src/family/tools/create.rs:44
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr "Вид бачить свою робочу площину краю на: встановити робочу площину вона бачить плоску (робочу площину > встановити)."
@@ -32828,7 +32828,7 @@ msgstr "`{}`: ширина і глибина довжини вище нуля"
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr "JavaScript licenses API Веб-сайт Go1.13.8"
 
-#: crates/ui-egui/src/editor/views.rs:812
+#: crates/ui-egui/src/editor/views.rs:824
 msgid "a datum stays: it can't be deleted"
 msgstr "datum stays: він не може бути видалений"
 
@@ -32949,7 +32949,7 @@ msgstr "і {} докладніше"
 msgid "and {} more not written"
 msgstr "і {} докладніше"
 
-#: crates/ui-egui/src/editor/views.rs:1082
+#: crates/ui-egui/src/editor/views.rs:1094
 msgid "annotation symbols are drawn in the plan"
 msgstr "знаки анотації нараховуються в плані"
 
@@ -33722,7 +33722,7 @@ msgstr "Імʼя"
 msgid "the opening has to stay on its wall"
 msgstr "відкриття має залишатися на стіні"
 
-#: crates/ui-egui/src/editor/views.rs:819
+#: crates/ui-egui/src/editor/views.rs:831
 msgid "the plane can't go while {} is drawn on it"
 msgstr "літак не може піти в той час як {}, на нього намальовано"
 
@@ -34456,7 +34456,7 @@ msgstr "Для {} не ввімкнено «Вирізати порожнина�
 
 #: crates/ui-egui/src/array.rs:422
 #: crates/ui-egui/src/codes.rs:198
-#: crates/ui-egui/src/editor/views.rs:1182
+#: crates/ui-egui/src/editor/views.rs:1194
 msgid "{} items"
 msgstr "{} товари"
 
