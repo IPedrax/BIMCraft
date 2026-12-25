@@ -591,7 +591,7 @@ msgstr "Een bordes van de hellingbaan is te kort. Maak het langer."
 msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:730
+#: crates/ui-egui/src/editor/groups.rs:749
 msgid "A length or a number, or a parameter's name or formula"
 msgstr ""
 
@@ -724,7 +724,7 @@ msgstr "Een getal van {} dat het zou wijzigen, wordt berekend met een formule: w
 msgid "A number of {} the move would change is worked out by a formula: change it in Family Types."
 msgstr "Een getal van {} dat de verplaatsing zou wijzigen, wordt berekend met een formule: wijzig het in Familietypen."
 
-#: crates/ui-egui/src/editor/groups.rs:601
+#: crates/ui-egui/src/editor/groups.rs:624
 msgid "A number you type or a parameter's; or a spacing, center to center, that sets how many the reach takes: the fewest that stay within a maximum, or the most that keep a minimum"
 msgstr ""
 
@@ -2087,7 +2087,7 @@ msgstr "En:"
 #: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
-#: crates/ui-egui/src/editor/groups.rs:682
+#: crates/ui-egui/src/editor/groups.rs:707
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:326
 #: crates/ui-egui/src/parameters.rs:34
@@ -2486,7 +2486,7 @@ msgstr ""
 msgid "Area {}"
 msgstr "Oppervlakte {}"
 
-#: crates/core/src/family.rs:4831
+#: crates/core/src/family.rs:4830
 msgid "Arm Width"
 msgstr "Breedte armleuning"
 
@@ -2500,7 +2500,7 @@ msgstr ""
 #: crates/ui-egui/src/array.rs:929
 #: crates/ui-egui/src/editor/document.rs:1163
 #: crates/ui-egui/src/editor/groups.rs:513
-#: crates/ui-egui/src/editor/groups.rs:1003
+#: crates/ui-egui/src/editor/groups.rs:1020
 msgid "Array"
 msgstr ""
 
@@ -3147,7 +3147,7 @@ msgstr "Staven"
 msgid "Base"
 msgstr "Basis"
 
-#: crates/core/src/family.rs:4875
+#: crates/core/src/family.rs:4874
 msgid "Base Cabinet"
 msgstr "Onderkast"
 
@@ -3231,7 +3231,7 @@ msgstr "Pakket {} van {} · wachten op het antwoord… {} s"
 msgid "Bathroom Volumes"
 msgstr "Badkamervolumes"
 
-#: crates/core/src/family.rs:4929
+#: crates/core/src/family.rs:4928
 msgid "Bathtub"
 msgstr "Bad"
 
@@ -3245,7 +3245,7 @@ msgstr "Ligger"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Ligger (BM): klik op het begin en het einde; een reeks klikken maakt een ligger voor elke stap"
 
-#: crates/core/src/family.rs:4816
+#: crates/core/src/family.rs:4815
 msgid "Bed"
 msgstr "Bed"
 
@@ -3963,7 +3963,7 @@ msgstr "Camera: klik waar het oog staat en dan waar het naar kijkt: een 3D-weerg
 #: crates/ui-egui/src/editor/edit_label.rs:464
 #: crates/ui-egui/src/editor/exists.rs:405
 #: crates/ui-egui/src/editor/exists.rs:497
-#: crates/ui-egui/src/editor/groups.rs:1007
+#: crates/ui-egui/src/editor/groups.rs:1024
 #: crates/ui-egui/src/editor/purge.rs:75
 #: crates/ui-egui/src/editor/selection.rs:207
 #: crates/ui-egui/src/editor/selection.rs:248
@@ -4083,7 +4083,7 @@ msgstr "Camera: klik waar het oog staat en dan waar het naar kijkt: een 3D-weerg
 msgid "Cancel"
 msgstr "Annuleren"
 
-#: crates/ui-egui/src/editor/groups.rs:1038
+#: crates/ui-egui/src/editor/groups.rs:1055
 #: crates/ui-egui/src/groups.rs:355
 #: crates/ui-rune/src/messages.rs:55
 msgid "Cancel Edit Group"
@@ -4126,7 +4126,7 @@ msgstr "Patroon annuleren"
 msgid "Cancel pitch edit"
 msgstr "Hellingbewerking annuleren"
 
-#: crates/ui-egui/src/editor/groups.rs:1037
+#: crates/ui-egui/src/editor/groups.rs:1054
 #: crates/ui-egui/src/groups.rs:354
 msgid "Cancel: the group and everything else as it was when the edit began"
 msgstr "Annuleren: de groep en al de rest zoals het was toen de bewerking begon"
@@ -4187,7 +4187,7 @@ msgstr "De trapbomen doortrekken langs de vrije randen van elk bordes, zodat een
 msgid "Case"
 msgstr ""
 
-#: crates/core/src/family.rs:5119
+#: crates/core/src/family.rs:5118
 msgid "Casement Window"
 msgstr "Draairaam"
 
@@ -4445,7 +4445,7 @@ msgstr "Keten afgebroken bij {} lijnen"
 msgid "Chain: {} lines"
 msgstr "Keten: {} lijnen"
 
-#: crates/core/src/family.rs:4801
+#: crates/core/src/family.rs:4800
 msgid "Chair"
 msgstr "Stoel"
 
@@ -6414,7 +6414,7 @@ msgid "Conceptual Mass"
 msgstr "Conceptuele massa"
 
 #: crates/core/src/codes.rs:499
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Concrete"
 msgstr "Beton"
 
@@ -7103,8 +7103,8 @@ msgstr "Kon het profiel niet schetsen in {}"
 msgid "Count"
 msgstr "Aantal"
 
-#: crates/ui-egui/src/editor/groups.rs:592
-#: crates/ui-egui/src/editor/groups.rs:599
+#: crates/ui-egui/src/editor/groups.rs:615
+#: crates/ui-egui/src/editor/groups.rs:622
 msgid "Count By"
 msgstr ""
 
@@ -7149,7 +7149,7 @@ msgstr "Zijdelings overstek van de bekleding"
 
 #: crates/ui-egui/src/editor/document.rs:741
 #: crates/ui-egui/src/editor/edit_label.rs:461
-#: crates/ui-egui/src/editor/groups.rs:1044
+#: crates/ui-egui/src/editor/groups.rs:1061
 #: crates/ui-egui/src/groups.rs:369
 #: crates/ui-egui/src/lib.rs:9067
 #: crates/ui-egui/src/printsets.rs:147
@@ -7215,7 +7215,7 @@ msgstr "Vorm maken: een massief of een uitsparing van de geselecteerde lijnen: �
 #: crates/core/src/commands.rs:4121
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:124
-#: crates/ui-egui/src/editor/groups.rs:1046
+#: crates/ui-egui/src/editor/groups.rs:1063
 #: crates/ui-egui/src/groups.rs:132
 #: crates/ui-egui/src/groups.rs:379
 msgid "Create Group"
@@ -7237,7 +7237,7 @@ msgstr "Groep maken (GP): de geselecteerde lijnen, gebieden, notities en maatlij
 msgid "Create Group (GP): the selected model elements made one model group"
 msgstr "Groep maken (GP): de geselecteerde modelelementen samen tot één modelgroep"
 
-#: crates/ui-egui/src/editor/groups.rs:1045
+#: crates/ui-egui/src/editor/groups.rs:1062
 msgid "Create Group (GP): the selected symbols, or forms and nested families, made one group"
 msgstr ""
 
@@ -8261,7 +8261,7 @@ msgstr "Afhankelijk"
 msgid "Depends on: {}"
 msgstr "Hangt af van: {}"
 
-#: crates/core/src/family.rs:4738
+#: crates/core/src/family.rs:4737
 #: crates/ui-egui/src/editor/extrusion.rs:346
 #: crates/ui-egui/src/editor/sketch.rs:1974
 #: crates/ui-egui/src/framing_diagram.rs:50
@@ -8341,7 +8341,7 @@ msgstr "Ontwerpopties"
 msgid "Design Options (DO): sets of options for a part of the design, and the one new elements are made in"
 msgstr "Ontwerpopties (DO): sets van opties voor een deel van het ontwerp, en de optie waarin nieuwe elementen gemaakt worden"
 
-#: crates/core/src/family.rs:4847
+#: crates/core/src/family.rs:4846
 msgid "Desk"
 msgstr "Bureau"
 
@@ -8949,7 +8949,7 @@ msgstr "Punt: klik waar een gevulde cirkel komt"
 msgid "Dotted"
 msgstr "Gestippeld"
 
-#: crates/core/src/family.rs:5026
+#: crates/core/src/family.rs:5025
 msgid "Double Door"
 msgstr "Dubbele deur"
 
@@ -9568,8 +9568,8 @@ msgstr "Regelwerktype bewerken"
 #: crates/core/src/commands.rs:4203
 #: crates/ui-egui/src/context.rs:126
 #: crates/ui-egui/src/editor/document.rs:547
-#: crates/ui-egui/src/editor/groups.rs:1030
-#: crates/ui-egui/src/editor/groups.rs:1057
+#: crates/ui-egui/src/editor/groups.rs:1047
+#: crates/ui-egui/src/editor/groups.rs:1074
 #: crates/ui-egui/src/groups.rs:330
 #: crates/ui-egui/src/groups.rs:399
 msgid "Edit Group"
@@ -9579,7 +9579,7 @@ msgstr "Groep bewerken"
 msgid "Edit Group: change its members; Finish changes every group of its type"
 msgstr "Groep bewerken: wijzig de leden; Voltooien wijzigt elke groep van dit type"
 
-#: crates/ui-egui/src/editor/groups.rs:1056
+#: crates/ui-egui/src/editor/groups.rs:1073
 msgid "Edit Group: change what it holds; Finish changes every group of its type"
 msgstr ""
 
@@ -10575,7 +10575,7 @@ msgstr "Eye-dome-belichting"
 msgid "FRONT"
 msgstr "VOOR"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Fabric"
 msgstr "Stof"
 
@@ -11141,7 +11141,7 @@ msgstr "Tekenen voltooien"
 msgid "Finish Edge Profile"
 msgstr "Randprofiel voltooien"
 
-#: crates/ui-egui/src/editor/groups.rs:1032
+#: crates/ui-egui/src/editor/groups.rs:1049
 #: crates/ui-egui/src/groups.rs:350
 #: crates/ui-rune/src/messages.rs:145
 msgid "Finish Edit Group"
@@ -11236,7 +11236,7 @@ msgstr "Eindigen met een optrede naar de vloer erboven. Uitgeschakeld ligt de la
 msgid "Finish: stop editing the hosts"
 msgstr "Voltooien: stoppen met het bewerken van de dragende elementen"
 
-#: crates/ui-egui/src/editor/groups.rs:1031
+#: crates/ui-egui/src/editor/groups.rs:1048
 #: crates/ui-egui/src/groups.rs:349
 msgid "Finish: the group's type becomes what it now is, and every group of it changes with it"
 msgstr "Voltooien: het type van de groep wordt wat de groep nu is, en elke groep van dat type verandert mee"
@@ -11292,7 +11292,7 @@ msgstr "Vast"
 msgid "Fixed Grid"
 msgstr "Vast raster"
 
-#: crates/core/src/family.rs:5094
+#: crates/core/src/family.rs:5093
 msgid "Fixed Window"
 msgstr "Vast raam"
 
@@ -11797,15 +11797,15 @@ msgstr "Vierpuntspaneel: de familie adaptief gemaakt, als een paneel op vier pla
 msgid "Frame"
 msgstr "Regelwerk"
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Frame Depth"
 msgstr "Kozijndiepte"
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Frame Material"
 msgstr "Kozijnmateriaal"
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Frame Width"
 msgstr "Kozijnbreedte"
 
@@ -12163,7 +12163,7 @@ msgstr "Deze code aan de selectie geven"
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr "Geeft elke maatlijn het maatlijntype van de norm, zet de niveaukoppen en hoogtepeiltypen ervan in het project, weigert een ander maatlijntype zolang dit aan staat, en bewaart die toestand bij het project."
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Glass"
 msgstr "Glas"
 
@@ -12422,7 +12422,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:179
 #: crates/ui-egui/src/editor/groups.rs:494
-#: crates/ui-egui/src/editor/groups.rs:1055
+#: crates/ui-egui/src/editor/groups.rs:1072
 #: crates/ui-egui/src/groups.rs:395
 #: crates/ui-egui/src/groups.rs:460
 #: crates/ui-rune/src/messages.rs:165
@@ -12601,7 +12601,7 @@ msgstr "Met schouder"
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr "Heb je al een opmetingstekening of een gekoppeld model op de juiste plaats staan? Overnemen neemt de coördinaten ervan over voor dit project, zodat beide overeenkomen. Kies er hieronder een, of kies het in de weergave. Het gebeurt meteen en kan ongedaan gemaakt worden; wat in dit venster getypt is en nog niet toegepast, wordt gewist."
 
-#: crates/core/src/family.rs:4809
+#: crates/core/src/family.rs:4808
 msgid "Headboard Height"
 msgstr "Hoogte hoofdeinde"
 
@@ -13988,7 +13988,7 @@ msgid "Itemize every instance"
 msgstr "Elke instantie afzonderlijk opsommen"
 
 #: crates/ui-egui/src/editor/groups.rs:519
-#: crates/ui-egui/src/editor/groups.rs:634
+#: crates/ui-egui/src/editor/groups.rs:658
 msgid "Items"
 msgstr ""
 
@@ -14546,7 +14546,7 @@ msgstr "Lagen, van boven naar beneden"
 
 #: crates/ui-egui/src/array.rs:254
 #: crates/ui-egui/src/array.rs:939
-#: crates/ui-egui/src/editor/groups.rs:560
+#: crates/ui-egui/src/editor/groups.rs:583
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/properties.rs:1976
 #: crates/ui-egui/src/properties.rs:5687
@@ -14590,7 +14590,7 @@ msgstr "Type verwijslijn:"
 msgid "Leaf"
 msgstr ""
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Leaf Material"
 msgstr "Vleugelmateriaal"
 
@@ -14599,7 +14599,7 @@ msgstr "Vleugelmateriaal"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Leaf Thickness"
 msgstr "Vleugeldikte"
 
@@ -14673,7 +14673,7 @@ msgstr ""
 msgid "Left/Right"
 msgstr "Links/Rechts"
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 msgid "Leg Width"
 msgstr "Breedte poot"
 
@@ -14702,7 +14702,7 @@ msgstr "Uitlenen"
 msgid "Lend your AI key?"
 msgstr "Je AI-sleutel uitlenen?"
 
-#: crates/core/src/family.rs:4738
+#: crates/core/src/family.rs:4737
 #: crates/ui-egui/src/framing_members.rs:134
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -15058,7 +15058,7 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:43
 #: crates/ui-egui/src/array.rs:941
-#: crates/ui-egui/src/editor/groups.rs:934
+#: crates/ui-egui/src/editor/groups.rs:953
 #: crates/ui-egui/src/lib.rs:7015
 msgid "Linear"
 msgstr "Lineair"
@@ -16014,7 +16014,7 @@ msgstr "Materialen: de materialen van het project, waarnaar de vormen en paramet
 
 #: crates/ui-egui/src/array.rs:45
 #: crates/ui-egui/src/array.rs:943
-#: crates/ui-egui/src/editor/groups.rs:933
+#: crates/ui-egui/src/editor/groups.rs:952
 msgid "Matrix"
 msgstr ""
 
@@ -16038,7 +16038,7 @@ msgstr "Max. aantal 1-polige automaten"
 msgid "Max Ridge Height"
 msgstr "Maximale nokhoogte"
 
-#: crates/ui-egui/src/editor/groups.rs:589
+#: crates/ui-egui/src/editor/groups.rs:612
 msgid "Max Spacing"
 msgstr ""
 
@@ -16193,12 +16193,12 @@ msgstr "Net langs de breedte"
 msgid "Meshes"
 msgstr "Netten"
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Metal"
 msgstr "Metaal"
 
 #: crates/ui-egui/src/array.rs:269
-#: crates/ui-egui/src/editor/groups.rs:558
+#: crates/ui-egui/src/editor/groups.rs:581
 msgid "Method"
 msgstr ""
 
@@ -16245,7 +16245,7 @@ msgstr ""
 msgid "Millimetres"
 msgstr "Millimeter"
 
-#: crates/ui-egui/src/editor/groups.rs:590
+#: crates/ui-egui/src/editor/groups.rs:613
 msgid "Min Spacing"
 msgstr ""
 
@@ -16868,7 +16868,7 @@ msgid "Move Down"
 msgstr "Omlaag verplaatsen"
 
 #: crates/ui-egui/src/array.rs:961
-#: crates/ui-egui/src/editor/groups.rs:558
+#: crates/ui-egui/src/editor/groups.rs:581
 msgid "Move To"
 msgstr ""
 
@@ -18166,7 +18166,7 @@ msgstr "Nu {}"
 #: crates/ui-egui/src/adaptive_editor.rs:634
 #: crates/ui-egui/src/array.rs:948
 #: crates/ui-egui/src/editor/groups.rs:519
-#: crates/ui-egui/src/editor/groups.rs:588
+#: crates/ui-egui/src/editor/groups.rs:611
 #: crates/ui-egui/src/materials.rs:833
 #: crates/ui-egui/src/parameters.rs:29
 #: crates/ui-egui/src/parameters.rs:46
@@ -18236,7 +18236,7 @@ msgstr "Numeriek"
 #: crates/ui-egui/src/editor/dimensions.rs:1213
 #: crates/ui-egui/src/editor/document.rs:3061
 #: crates/ui-egui/src/editor/edit_label.rs:253
-#: crates/ui-egui/src/editor/groups.rs:1008
+#: crates/ui-egui/src/editor/groups.rs:1025
 #: crates/ui-egui/src/editor/purge.rs:76
 #: crates/ui-egui/src/editor/selection.rs:208
 #: crates/ui-egui/src/editor/selection.rs:249
@@ -21126,7 +21126,7 @@ msgstr ""
 msgid "Ponding, water running at a wall, and paving too flat to drain"
 msgstr ""
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Porcelain"
 msgstr "Porselein"
 
@@ -21806,7 +21806,7 @@ msgstr "Racks"
 #: crates/ui-egui/src/array.rs:44
 #: crates/ui-egui/src/array.rs:942
 #: crates/ui-egui/src/editor/document.rs:499
-#: crates/ui-egui/src/editor/groups.rs:932
+#: crates/ui-egui/src/editor/groups.rs:951
 #: crates/ui-egui/src/lib.rs:7032
 #: crates/ui-rune/src/messages.rs:298
 msgid "Radial"
@@ -21962,11 +21962,11 @@ msgstr "Raster"
 msgid "Rating"
 msgstr "Nominale stroom"
 
-#: crates/ui-egui/src/editor/groups.rs:665
+#: crates/ui-egui/src/editor/groups.rs:690
 msgid "Reach Across"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:665
+#: crates/ui-egui/src/editor/groups.rs:690
 msgid "Reach Up"
 msgstr ""
 
@@ -22539,6 +22539,14 @@ msgstr "Verwijderen"
 #: crates/ui-egui/src/shortcuts.rs:3595
 msgid "Remove All"
 msgstr "Alles verwijderen"
+
+#: crates/ui-egui/src/editor/groups.rs:1080
+msgid "Remove Array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:1080
+msgid "Remove Array (UG): its copies go, and the part you drew stays where it is drawn"
+msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:562
 #: crates/ui-rune/src/discipline/reinforce.rs:657
@@ -23674,15 +23682,15 @@ msgid "Row {}: {}: `{}` is not a length"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:955
-#: crates/ui-egui/src/editor/groups.rs:677
+#: crates/ui-egui/src/editor/groups.rs:702
 msgid "Rows"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:666
+#: crates/ui-egui/src/editor/groups.rs:691
 msgid "Rows Across"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:666
+#: crates/ui-egui/src/editor/groups.rs:691
 msgid "Rows Up"
 msgstr ""
 
@@ -24255,7 +24263,7 @@ msgstr "Zoeken:"
 msgid "Search…"
 msgstr "Zoeken…"
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 msgid "Seat Height"
 msgstr "Zithoogte"
 
@@ -25417,7 +25425,7 @@ msgstr ""
 msgid "Simulate placement frames"
 msgstr "Plaatsingsassenstelsels simuleren"
 
-#: crates/core/src/family.rs:5004
+#: crates/core/src/family.rs:5003
 msgid "Single Door"
 msgstr "Enkele deur"
 
@@ -25600,11 +25608,11 @@ msgstr "Schuin met de wand"
 msgid "Sliding"
 msgstr "Schuivend"
 
-#: crates/core/src/family.rs:5053
+#: crates/core/src/family.rs:5052
 msgid "Sliding Door"
 msgstr "Schuifdeur"
 
-#: crates/core/src/family.rs:5150
+#: crates/core/src/family.rs:5149
 msgid "Sliding Window"
 msgstr "Schuifraam"
 
@@ -25795,7 +25803,7 @@ msgstr "Snaps: waar een gekozen punt op blijft plakken (uiteinden, middens, krui
 msgid "Snaps: what this family's plans stick to while its symbols are drawn"
 msgstr "Snaps: waarop de plattegronden van deze familie snappen terwijl de symbolen getekend worden"
 
-#: crates/core/src/family.rs:4833
+#: crates/core/src/family.rs:4832
 msgid "Sofa"
 msgstr "Bank"
 
@@ -25951,8 +25959,8 @@ msgid "Space flips the hand or facing; the flip controls on the plan do the same
 msgstr "Spatie draait de draairichting of gebruikszijde om; de omdraaiknoppen op de plattegrond doen hetzelfde."
 
 #: crates/ui-egui/src/array.rs:997
-#: crates/ui-egui/src/editor/groups.rs:615
-#: crates/ui-egui/src/editor/groups.rs:628
+#: crates/ui-egui/src/editor/groups.rs:638
+#: crates/ui-egui/src/editor/groups.rs:651
 #: crates/ui-egui/src/fillpatterns.rs:426
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:56
@@ -27183,7 +27191,7 @@ msgstr "Tab: de keten selecteren, Shift+Tab: vorige"
 msgid "Tab: {} risers of {}, treads {}"
 msgstr "Tab: {} optreden van {}, aantreden {}"
 
-#: crates/core/src/family.rs:4780
+#: crates/core/src/family.rs:4779
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
@@ -28841,6 +28849,10 @@ msgstr "De helling van het hellend vlak dat getekend wordt: wijzig ze tussen kli
 msgid "The spacing is a length."
 msgstr ""
 
+#: crates/ui-egui/src/editor/groups.rs:655
+msgid "The spacing is more than 0."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:124
 msgid "The stair is too narrow. Make it wider."
 msgstr "De trap is te smal. Maak hem breder."
@@ -29247,7 +29259,7 @@ msgstr "Ze volgen de cursor over het werkvlak van de weergave; klik waar ze moet
 msgid "They run the same way: they never meet."
 msgstr ""
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 #: crates/core/src/takeoff.rs:320
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:51
@@ -29679,7 +29691,7 @@ msgstr "Vensters naast elkaar"
 msgid "Tile Windows: show this family's open views together"
 msgstr "Vensters naast elkaar: toon de open weergaven van deze familie samen"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Timber"
 msgstr "Hout"
 
@@ -30641,7 +30653,7 @@ msgstr "Uitklappen"
 #: crates/core/src/commands.rs:4171
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:125
-#: crates/ui-egui/src/editor/groups.rs:1061
+#: crates/ui-egui/src/editor/groups.rs:1082
 #: crates/ui-egui/src/groups.rs:403
 #: crates/ui-egui/src/groups.rs:564
 msgid "Ungroup"
@@ -30651,7 +30663,7 @@ msgstr "Groep opheffen"
 msgid "Ungroup (UG): its members as plain elements, where they are"
 msgstr "Groep opheffen (UG): de onderdelen worden gewone elementen, op hun plaats"
 
-#: crates/ui-egui/src/editor/groups.rs:1060
+#: crates/ui-egui/src/editor/groups.rs:1082
 msgid "Ungroup (UG): what it holds on its own again, where it is drawn"
 msgstr ""
 
@@ -31559,7 +31571,7 @@ msgstr "Volume (m³)"
 msgid "W A S D fly, Q rises, E falls, the mouse looks round, the wheel sets the speed, Shift flies faster; Esc leaves fly mode"
 msgstr "W A S D vliegen, Q stijgt, E daalt, de muis kijkt rond, het wiel stelt de snelheid in, Shift vliegt sneller; Esc verlaat de vliegmodus"
 
-#: crates/core/src/family.rs:4889
+#: crates/core/src/family.rs:4888
 msgid "WC"
 msgstr "WC"
 
@@ -31716,7 +31728,7 @@ msgstr "Wanden: alle"
 msgid "Walls: {}"
 msgstr "Wanden: {}"
 
-#: crates/core/src/family.rs:4861
+#: crates/core/src/family.rs:4860
 msgid "Wardrobe"
 msgstr "Kledingkast"
 
@@ -31730,7 +31742,7 @@ msgstr "Waarschuwingen"
 msgid "Warnings ({}):"
 msgstr "Waarschuwingen ({}):"
 
-#: crates/core/src/family.rs:4908
+#: crates/core/src/family.rs:4907
 msgid "Washbasin"
 msgstr "Wastafel"
 
@@ -32314,7 +32326,7 @@ msgstr ""
 msgid "Working…"
 msgstr "Bezig…"
 
-#: crates/core/src/family.rs:4873
+#: crates/core/src/family.rs:4872
 msgid "Worktop"
 msgstr "Werkblad"
 
@@ -34102,7 +34114,7 @@ msgstr "{} kan niet in zichzelf worden geladen, noch in een familie die erin gen
 msgid "{} can't be read. Use Load Dictionary to find the file."
 msgstr "{} kan niet worden gelezen. Gebruik Woordenboek laden om het bestand te zoeken."
 
-#: crates/ui-egui/src/editor/groups.rs:744
+#: crates/ui-egui/src/editor/groups.rs:763
 #: crates/ui-egui/src/editor/sketch.rs:654
 #: crates/ui-rune/src/family/handles.rs:39
 #: crates/ui-rune/src/family/sketch/finish.rs:149

@@ -27,7 +27,7 @@ msgstr ""
 msgid "Area"
 msgstr "Superficie"
 
-#: crates/core/src/family.rs:4831
+#: crates/core/src/family.rs:4830
 msgid "Arm Width"
 msgstr "Larghezza bracciolo"
 
@@ -39,11 +39,11 @@ msgstr ""
 msgid "Bark"
 msgstr ""
 
-#: crates/core/src/family.rs:4875
+#: crates/core/src/family.rs:4874
 msgid "Base Cabinet"
 msgstr "Mobile base"
 
-#: crates/core/src/family.rs:4929
+#: crates/core/src/family.rs:4928
 msgid "Bathtub"
 msgstr "Vasca da bagno"
 
@@ -51,7 +51,7 @@ msgstr "Vasca da bagno"
 msgid "Beam"
 msgstr ""
 
-#: crates/core/src/family.rs:4816
+#: crates/core/src/family.rs:4815
 msgid "Bed"
 msgstr "Letto"
 
@@ -75,7 +75,7 @@ msgstr "Mattone 225 x 75"
 msgid "Camera"
 msgstr "Camera"
 
-#: crates/core/src/family.rs:5119
+#: crates/core/src/family.rs:5118
 msgid "Casement Window"
 msgstr "Finestra a battente"
 
@@ -104,7 +104,7 @@ msgstr "Linee d'asse"
 msgid "Ceramic tile"
 msgstr "Piastrella ceramica"
 
-#: crates/core/src/family.rs:4801
+#: crates/core/src/family.rs:4800
 msgid "Chair"
 msgstr "Sedia"
 
@@ -126,7 +126,7 @@ msgstr ""
 msgid "Comparative"
 msgstr "Comparativo"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Concrete"
 msgstr "Calcestruzzo"
 
@@ -221,7 +221,7 @@ msgstr ""
 msgid "Dependent"
 msgstr "Dipendente"
 
-#: crates/core/src/family.rs:4738
+#: crates/core/src/family.rs:4737
 msgid "Depth"
 msgstr "Profondità"
 
@@ -230,7 +230,7 @@ msgstr "Profondità"
 msgid "Description"
 msgstr "Descrizione"
 
-#: crates/core/src/family.rs:4847
+#: crates/core/src/family.rs:4846
 msgid "Desk"
 msgstr "Scrivania"
 
@@ -271,7 +271,7 @@ msgstr "Abaco porte"
 msgid "Dot"
 msgstr "Punto"
 
-#: crates/core/src/family.rs:5026
+#: crates/core/src/family.rs:5025
 msgid "Double Door"
 msgstr "Porta a due battenti"
 
@@ -327,7 +327,7 @@ msgstr "Potenza assorbita stimata (VA)"
 msgid "Existing"
 msgstr "Esistente"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Fabric"
 msgstr "Tessuto"
 
@@ -343,7 +343,7 @@ msgstr ""
 msgid "Fixed"
 msgstr "Fisso"
 
-#: crates/core/src/family.rs:5094
+#: crates/core/src/family.rs:5093
 msgid "Fixed Window"
 msgstr "Finestra fissa"
 
@@ -383,15 +383,15 @@ msgstr ""
 msgid "Formwork Area"
 msgstr "Superficie dei casseri"
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Frame Depth"
 msgstr "Profondità telaio"
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Frame Material"
 msgstr "Materiale telaio"
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Frame Width"
 msgstr "Larghezza telaio"
 
@@ -407,7 +407,7 @@ msgstr ""
 msgid "Gate Valve"
 msgstr "Saracinesca"
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 #: crates/core/src/model.rs:5671
 #: crates/core/src/view3d.rs:3306
 msgid "Glass"
@@ -500,7 +500,7 @@ msgstr "Linea sottilissima"
 msgid "Hardiness Zones"
 msgstr ""
 
-#: crates/core/src/family.rs:4809
+#: crates/core/src/family.rs:4808
 msgid "Headboard Height"
 msgstr "Altezza testiera"
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Kitchen Sink"
 msgstr "Lavello cucina"
 
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 msgid "Leaf Material"
 msgstr "Materiale anta"
 
@@ -568,15 +568,15 @@ msgstr "Materiale anta"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:4966
+#: crates/core/src/family.rs:4965
 msgid "Leaf Thickness"
 msgstr "Spessore anta"
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 msgid "Leg Width"
 msgstr "Larghezza gamba"
 
-#: crates/core/src/family.rs:4738
+#: crates/core/src/family.rs:4737
 msgid "Length"
 msgstr "Lunghezza"
 
@@ -680,7 +680,7 @@ msgstr "Membrana"
 #: crates/core/src/commands.rs:6752
 #: crates/core/src/commands.rs:27619
 #: crates/core/src/curtain.rs:319
-#: crates/core/src/family.rs:4968
+#: crates/core/src/family.rs:4967
 #: crates/core/src/model.rs:9990
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
@@ -856,7 +856,7 @@ msgstr ""
 msgid "Poles"
 msgstr "Poli"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Porcelain"
 msgstr "Porcellana"
 
@@ -977,7 +977,7 @@ msgstr ""
 msgid "Screed"
 msgstr "Massetto"
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 msgid "Seat Height"
 msgstr "Altezza seduta"
 
@@ -1098,7 +1098,7 @@ msgstr ""
 msgid "Sill"
 msgstr "Davanzale"
 
-#: crates/core/src/family.rs:5004
+#: crates/core/src/family.rs:5003
 msgid "Single Door"
 msgstr "Porta a un battente"
 
@@ -1106,11 +1106,11 @@ msgstr "Porta a un battente"
 msgid "Sliding"
 msgstr "Scorrevole"
 
-#: crates/core/src/family.rs:5053
+#: crates/core/src/family.rs:5052
 msgid "Sliding Door"
 msgstr "Porta scorrevole"
 
-#: crates/core/src/family.rs:5150
+#: crates/core/src/family.rs:5149
 msgid "Sliding Window"
 msgstr "Finestra scorrevole"
 
@@ -1124,7 +1124,7 @@ msgstr "Pendenza"
 msgid "Slot"
 msgstr "Posizione"
 
-#: crates/core/src/family.rs:4833
+#: crates/core/src/family.rs:4832
 msgid "Sofa"
 msgstr "Divano"
 
@@ -1184,7 +1184,7 @@ msgstr "Battente"
 msgid "Switch"
 msgstr "Interruttore"
 
-#: crates/core/src/family.rs:4780
+#: crates/core/src/family.rs:4779
 msgid "Table"
 msgstr "Tavolo"
 
@@ -1196,7 +1196,7 @@ msgstr "Raccordo a T"
 msgid "Terrace"
 msgstr ""
 
-#: crates/core/src/family.rs:4739
+#: crates/core/src/family.rs:4738
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
 msgstr "Spessore"
@@ -1213,7 +1213,7 @@ msgstr "Presa trifase"
 msgid "Tile 300"
 msgstr "Piastrella 300"
 
-#: crates/core/src/family.rs:4740
+#: crates/core/src/family.rs:4739
 msgid "Timber"
 msgstr "Legno"
 
@@ -1306,7 +1306,7 @@ msgstr "Volume"
 msgid "Volume (m³)"
 msgstr ""
 
-#: crates/core/src/family.rs:4889
+#: crates/core/src/family.rs:4888
 msgid "WC"
 msgstr "WC"
 
@@ -1330,11 +1330,11 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/family.rs:4861
+#: crates/core/src/family.rs:4860
 msgid "Wardrobe"
 msgstr "Armadio"
 
-#: crates/core/src/family.rs:4908
+#: crates/core/src/family.rs:4907
 msgid "Washbasin"
 msgstr "Lavabo"
 
@@ -1387,7 +1387,7 @@ msgstr "Abaco finestre"
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/family.rs:4873
+#: crates/core/src/family.rs:4872
 msgid "Worktop"
 msgstr "Piano di lavoro cucina"
 
