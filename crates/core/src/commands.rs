@@ -4854,7 +4854,8 @@ pub static ALL: &[Command] = &[
          model of its own, in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, nothing of this project's \
          touched or left behind: `3d` (as seen from the south-east), `plan` (what its symbols draw) or `elevation` (front-on, \
          as seen from the north), a PNG as `pngBase64` or at `path`. Without it: a level's floor plan (with `ceiling`, its \
-         reflected ceiling plan, looking up from 2300 mm), a section, an elevation, a sheet (at 5 px a paper mm), or the 3D view seen from \
+         reflected ceiling plan, looking up from 2300 mm), a section, an elevation, a sheet (at 5 px a paper mm), a rebar detail or a column schedule (the same, made smaller to fit \
+         `width` and `height`), or the 3D view seen from \
          `azimuth` degrees round from east (counter-clockwise) and `elevation` degrees up (by default from the south-east, \
          30° up), fitted; in perspective (see `perspective`) through its lens, and with `eye_elevation` from an eye that high \
          (mm) looking at the same point, as a PNG (pngBase64), or written to a path: .png, .svg for a plan, .pdf for a sheet. A plan, section, \
@@ -8504,6 +8505,14 @@ fn png_reply(c: &str, p: &Value, png: Vec<u8>, mut info: Value) -> R {
     Ok(info)
 }
 
+/// The picture of a view that is as large as its scale makes it: whole, no wider than `width` and no taller than `height` where
+/// they are asked for, and never more than [`render::png_within`] makes.
+fn on_its_paper(c: &str, p: &Value, d: &render::Drawing, name: &str, kind: &str) -> R {
+    let asked = |key: &str| p.get(key).and_then(Value::as_u64).map(|n| n.clamp(16, 8192) as u32);
+    let (png, [width, height]) = render::png_within(d, asked("width"), asked("height")).map_err(|e| bad(c, e))?;
+    png_reply(c, p, png, with_notes(json!({"width": width, "height": height, "view": name, "kind": kind}), &d.notes))
+}
+
 /// A family drawn on its own: its `type` standing in a model of its own — in a wall `wall_thickness`
 /// mm thick if it's a door's or a window's, on a floor of its own footprint if it isn't — and that
 /// model drawn by [`render_view`]. Nothing of this project's is touched and nothing is left in it:
@@ -8790,8 +8799,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     });
     if let Some((id, name, scale)) = detail {
         let d = sheet::draw_view(m, id, scale).ok_or_else(|| bad(c, format!("{name} has nothing to draw")))?;
-        let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "rebar detail"}), &d.notes);
-        return png_reply(c, p, render::png(&d)?, info);
+        return on_its_paper(c, p, &d, &name, "rebar detail");
     }
     // A graphical column schedule, the same way.
     let columns = m.elements.iter().find_map(|(id, e)| match e {
@@ -8804,8 +8812,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     });
     if let Some((id, name, scale)) = columns {
         let d = sheet::draw_view(m, id, scale).ok_or_else(|| bad(c, format!("{name} has no column to draw")))?;
-        let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "column schedule"}), &d.notes);
-        return png_reply(c, p, render::png(&d)?, info);
+        return on_its_paper(c, p, &d, &name, "column schedule");
     }
     // A detail view, by name or id: a fragment of a plan, a section or an elevation.
     let callout = m.elements.iter().find_map(|(id, e)| match e {

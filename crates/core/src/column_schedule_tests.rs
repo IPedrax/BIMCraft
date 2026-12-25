@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::column_schedule::layout;
 use crate::engine::Session;
 use crate::model::Element;
+use crate::render::{Drawing, MAX_VIEW_PIXELS, MAX_VIEW_SIDE, View, png, png_within};
 use crate::sheet;
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -136,6 +137,42 @@ fn it_goes_on_a_sheet_and_draws_each_column_between_its_levels() {
     let placed = run(&mut s, "place", json!({"sheet": sheet_id, "view": id}));
     assert_eq!(placed["scale"].as_f64().unwrap_or(50.0), 50.0);
     assert!(sheet::draw(&s.model, sheet_id).is_some());
+}
+
+#[test]
+fn a_picture_of_it_fits_the_size_asked_and_never_takes_all_the_memory() {
+    let (mut s, _) = frame();
+    let id = run(&mut s, "column_schedule", json!({"scale": 50}))["id"].as_u64().unwrap();
+    let size = |s: &mut Session, p: Value| {
+        let mut p = p;
+        p["view"] = json!(id);
+        let made = run(s, "render", p);
+        let png = crate::texture::unbase64(made["pngBase64"].as_str().unwrap()).unwrap();
+        // The size a PNG's header says, which is the one the reply says.
+        let side = |at: usize| u64::from(u32::from_be_bytes(png[at..at + 4].try_into().unwrap()));
+        assert_eq!((side(16), side(20)), (made["width"].as_u64().unwrap(), made["height"].as_u64().unwrap()));
+        (side(16), side(20))
+    };
+    let own = sheet::draw_view(&s.model, id, 50.0).unwrap().view;
+    let own = (u64::from(own.width), u64::from(own.height));
+    assert_eq!(size(&mut s, json!({})), own, "at 5 px a mm of paper, asked nothing");
+    assert_eq!(size(&mut s, json!({"width": 9000, "height": 9000})), own, "and never made larger");
+    let (w, h) = size(&mut s, json!({"width": 300, "height": 200}));
+    assert!(w <= 300 && h <= 200 && (w == 300 || h == 200), "{w} × {h}");
+    // At its largest scale, one column a row, it is taller than a picture may be.
+    run(&mut s, "column_schedule", json!({"id": id, "scale": 1, "per_row": 1}));
+    let huge = sheet::draw_view(&s.model, id, 1.0).unwrap().view;
+    assert!(huge.height > MAX_VIEW_SIDE, "{huge:?}");
+    let (w, h) = size(&mut s, json!({}));
+    let most = u64::from(MAX_VIEW_SIDE);
+    assert!(w * h <= MAX_VIEW_PIXELS && w <= most && h <= most, "{w} × {h}");
+    let (w, h) = size(&mut s, json!({"width": 1400, "height": 900}));
+    assert!(w <= 1400 && h <= 900, "{w} × {h}");
+    // A tower's would take gigabytes: made smaller too, and refused at its own size.
+    let tower = Drawing::new(View { width: 11_000, height: 440_000, ..huge });
+    assert!(png(&tower).unwrap_err().contains("too large"));
+    let (_, [w, h]) = png_within(&tower, Some(1400), Some(900)).unwrap();
+    assert_eq!((w, h), (22, 900));
 }
 
 #[test]

@@ -236,6 +236,8 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
   another the one that reaches the column names it. With no two lines that cross, the location is the point.
 - **Drawing** (`sheet/columns.rs`): heights at the view's scale, strips as wide as the type within 2 and 12 mm on paper, types
   lettered up their side, locations in a row of cells. Each strip belongs to its column, so a view can pick and highlight it.
+- **Its picture** (`render`) is as large as its paper, at 5 px a mm, made smaller to fit the `width` and `height` asked for and never
+  more than `render::png_within` allows: a tower at 1:1 would take gigabytes.
 
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
