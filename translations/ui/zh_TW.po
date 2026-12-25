@@ -3486,7 +3486,7 @@ msgstr ""
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3271
+#: crates/ui-egui/src/editor/document.rs:3272
 #: crates/ui-egui/src/orbit.rs:2612
 msgid "Building 3D view…"
 msgstr ""
@@ -4110,7 +4110,7 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:934
 #: crates/core/src/takeoff.rs:317
-#: crates/ui-egui/src/editor/document.rs:3176
+#: crates/ui-egui/src/editor/document.rs:3177
 #: crates/ui-egui/src/editor/selection.rs:203
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:5590
@@ -4234,7 +4234,7 @@ msgid "Center Marks"
 msgstr "中心標記"
 
 #: crates/core/src/draw.rs:109
-#: crates/ui-egui/src/editor/document.rs:3117
+#: crates/ui-egui/src/editor/document.rs:3118
 msgid "Center-ends Arc"
 msgstr "圓心-端點弧"
 
@@ -6472,7 +6472,7 @@ msgstr ""
 msgid "Contours"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3070
+#: crates/ui-egui/src/editor/document.rs:3071
 msgid "Control"
 msgstr ""
 
@@ -6794,7 +6794,7 @@ msgstr ""
 msgid "Cost"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3275
+#: crates/ui-egui/src/editor/document.rs:3276
 #: crates/ui-egui/src/orbit.rs:2616
 msgid "Could not fit the 3D view: {}"
 msgstr ""
@@ -8823,7 +8823,7 @@ msgid "Drains To"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:354
-#: crates/ui-egui/src/editor/document.rs:3096
+#: crates/ui-egui/src/editor/document.rs:3097
 #: crates/ui-egui/src/editor/sketch.rs:2105
 #: crates/ui-egui/src/lib.rs:7879
 #: crates/ui-egui/src/lib.rs:7940
@@ -10450,7 +10450,7 @@ msgid "Family lettering"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2934
-#: crates/ui-egui/src/editor/document.rs:3173
+#: crates/ui-egui/src/editor/document.rs:3174
 #: crates/ui-rune/src/family/dialogs/category.rs:258
 msgid "Family name"
 msgstr "族名稱"
@@ -11133,7 +11133,7 @@ msgstr ""
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3075
+#: crates/ui-egui/src/editor/document.rs:3076
 msgid "Flip Arrow"
 msgstr ""
 
@@ -11145,7 +11145,7 @@ msgstr ""
 msgid "Flip Arrow, Left/Right"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3073
+#: crates/ui-egui/src/editor/document.rs:3074
 msgid "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
 msgstr ""
 
@@ -13024,7 +13024,7 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:671
 #: crates/ui-egui/src/editor/connectors.rs:236
 #: crates/ui-egui/src/editor/document.rs:1525
-#: crates/ui-egui/src/editor/document.rs:3172
+#: crates/ui-egui/src/editor/document.rs:3173
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
@@ -13404,7 +13404,7 @@ msgid "Inquiry"
 msgstr "查詢"
 
 #: crates/core/src/draw.rs:105
-#: crates/ui-egui/src/editor/document.rs:3113
+#: crates/ui-egui/src/editor/document.rs:3114
 msgid "Inscribed Polygon"
 msgstr "內接多邊形"
 
@@ -14673,13 +14673,13 @@ msgstr "界限偏移"
 
 #: crates/ui-egui/src/editor/document.rs:903
 #: crates/ui-egui/src/editor/document.rs:949
-#: crates/ui-egui/src/editor/document.rs:3108
+#: crates/ui-egui/src/editor/document.rs:3109
 #: crates/ui-egui/src/properties.rs:646
 #: crates/ui-rune/src/messages.rs:199
 msgid "Line"
 msgstr "線"
 
-#: crates/ui-egui/src/editor/document.rs:3107
+#: crates/ui-egui/src/editor/document.rs:3108
 msgid "Line (LI): click points, or the work plane, in turn; the first again closes a profile"
 msgstr ""
 
@@ -15083,7 +15083,7 @@ msgstr ""
 msgid "Loaded. Nothing imported yet."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3511
+#: crates/ui-egui/src/editor/document.rs:3512
 #: crates/ui-egui/src/orbit.rs:2941
 msgid "Loading 3D view onto the card…"
 msgstr ""
@@ -16137,7 +16137,7 @@ msgstr "模式"
 #: crates/core/src/materials.rs:27
 #: crates/ui-egui/src/assistant.rs:544
 #: crates/ui-egui/src/editor/document.rs:848
-#: crates/ui-egui/src/editor/document.rs:3098
+#: crates/ui-egui/src/editor/document.rs:3099
 #: crates/ui-egui/src/export/mod.rs:156
 #: crates/ui-egui/src/fillpatterns.rs:548
 #: crates/ui-egui/src/lib.rs:8656
@@ -16201,7 +16201,7 @@ msgstr ""
 msgid "Model elements onto each level picked from a list, at the same place in plan"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3098
+#: crates/ui-egui/src/editor/document.rs:3099
 msgid "Model: lines drawn are model lines"
 msgstr ""
 
@@ -17614,10 +17614,10 @@ msgid "Not found"
 msgstr "未找到"
 
 #: crates/ui-egui/src/editor/document.rs:3037
-#: crates/ui-egui/src/editor/document.rs:3091
-#: crates/ui-egui/src/editor/document.rs:3100
-#: crates/ui-egui/src/editor/document.rs:3102
-#: crates/ui-egui/src/editor/document.rs:3147
+#: crates/ui-egui/src/editor/document.rs:3092
+#: crates/ui-egui/src/editor/document.rs:3101
+#: crates/ui-egui/src/editor/document.rs:3103
+#: crates/ui-egui/src/editor/document.rs:3148
 msgid "Not in BIMCraft yet"
 msgstr ""
 
@@ -18627,7 +18627,7 @@ msgstr "正交參考線"
 
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1546
-#: crates/ui-egui/src/editor/document.rs:3187
+#: crates/ui-egui/src/editor/document.rs:3188
 #: crates/ui-egui/src/orbit/sweep_edit.rs:637
 #: crates/ui-egui/src/properties.rs:229
 #: crates/ui-rune/src/props/table.rs:32
@@ -19393,7 +19393,7 @@ msgid "Pick Again"
 msgstr "重新拾取"
 
 #: crates/core/src/draw.rs:118
-#: crates/ui-egui/src/editor/document.rs:3129
+#: crates/ui-egui/src/editor/document.rs:3130
 msgid "Pick Faces"
 msgstr "拾取面"
 
@@ -19406,7 +19406,7 @@ msgid "Pick Faces: click a face of a mass for a wall on it, as tall as the mass"
 msgstr "拾取面：單擊體量的一個面，在其上生成與體量等高的牆"
 
 #: crates/core/src/draw.rs:117
-#: crates/ui-egui/src/editor/document.rs:3128
+#: crates/ui-egui/src/editor/document.rs:3129
 msgid "Pick Lines"
 msgstr "拾取線"
 
@@ -20413,7 +20413,7 @@ msgstr "平面面積"
 msgid "Plan/RCP"
 msgstr "平面/天花板平面"
 
-#: crates/ui-egui/src/editor/document.rs:3102
+#: crates/ui-egui/src/editor/document.rs:3103
 msgid "Plane"
 msgstr "平面"
 
@@ -20618,12 +20618,12 @@ msgstr ""
 msgid "Point Clouds"
 msgstr "點雲"
 
-#: crates/ui-egui/src/editor/document.rs:3124
+#: crates/ui-egui/src/editor/document.rs:3125
 #: crates/ui-rune/src/messages.rs:290
 msgid "Point Element"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3123
+#: crates/ui-egui/src/editor/document.rs:3124
 msgid "Point Element: click the work plane for a reference point, or a line for one hosted on it"
 msgstr ""
 
@@ -21872,7 +21872,7 @@ msgid "Ref. Level"
 msgstr ""
 
 #: crates/core/src/graphics.rs:161
-#: crates/ui-egui/src/editor/document.rs:3100
+#: crates/ui-egui/src/editor/document.rs:3101
 msgid "Reference"
 msgstr "參照"
 
@@ -24352,8 +24352,8 @@ msgid "Service Categories"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:122
-#: crates/ui-egui/src/editor/document.rs:3139
-#: crates/ui-egui/src/editor/document.rs:3158
+#: crates/ui-egui/src/editor/document.rs:3140
+#: crates/ui-egui/src/editor/document.rs:3159
 #: crates/ui-egui/src/editor/sketch.rs:2200
 #: crates/ui-egui/src/workplane.rs:196
 #: crates/ui-rune/src/messages.rs:329
@@ -24408,11 +24408,11 @@ msgstr ""
 msgid "Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it"
 msgstr "設置：繪製草圖所在的平面，按名稱指定或在視圖中拾取（“工作平面”對話框）；草圖線隨之移動"
 
-#: crates/ui-egui/src/editor/document.rs:3156
+#: crates/ui-egui/src/editor/document.rs:3157
 msgid "Set: the view's work plane, by name or picked in the view (the Work Plane dialog)"
 msgstr "設置：視圖的工作平面，按名稱指定或在視圖中拾取（“工作平面”對話框）"
 
-#: crates/ui-egui/src/editor/document.rs:3138
+#: crates/ui-egui/src/editor/document.rs:3139
 msgid "Set: the work plane, a plane picked in the view (a point's, the level or a reference plane)"
 msgstr ""
 
@@ -24628,8 +24628,8 @@ msgid "Shortcuts"
 msgstr "快速鍵"
 
 #: crates/ui-egui/src/assistant.rs:286
-#: crates/ui-egui/src/editor/document.rs:3144
-#: crates/ui-egui/src/editor/document.rs:3163
+#: crates/ui-egui/src/editor/document.rs:3145
+#: crates/ui-egui/src/editor/document.rs:3164
 #: crates/ui-egui/src/editor/sketch.rs:2205
 #: crates/ui-egui/src/editor/work_plane.rs:219
 #: crates/ui-egui/src/printsets.rs:196
@@ -24835,7 +24835,7 @@ msgstr ""
 msgid "Show: open the plan they are in, zoomed to them"
 msgstr "顯示：開啟它們所在的平面並縮放到它們"
 
-#: crates/ui-egui/src/editor/document.rs:3162
+#: crates/ui-egui/src/editor/document.rs:3163
 #: crates/ui-egui/src/editor/sketch.rs:2204
 msgid "Show: the view's work plane, tinted"
 msgstr "顯示：視圖的工作平面，以著色顯示"
@@ -24844,7 +24844,7 @@ msgstr "顯示：視圖的工作平面，以著色顯示"
 msgid "Show: the work plane drawn as a grid in the 3D view, on or off"
 msgstr "顯示：在3D視圖中以網格顯示工作平面，開或關"
 
-#: crates/ui-egui/src/editor/document.rs:3143
+#: crates/ui-egui/src/editor/document.rs:3144
 msgid "Show: the work plane drawn, tinted, with a grid on it"
 msgstr ""
 
@@ -25584,7 +25584,7 @@ msgid "Spline"
 msgstr "樣條曲線"
 
 #: crates/core/src/draw.rs:113
-#: crates/ui-egui/src/editor/document.rs:3120
+#: crates/ui-egui/src/editor/document.rs:3121
 msgid "Spline Through Points"
 msgstr "通過點的樣條曲線"
 
@@ -27575,7 +27575,7 @@ msgstr ""
 msgid "The family has no type for a drag to set a parameter of: make one in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3080
+#: crates/ui-egui/src/editor/document.rs:3081
 msgid "The family has this arrow already."
 msgstr ""
 
@@ -30673,7 +30673,7 @@ msgstr ""
 msgid "View/Sheet Set"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3147
+#: crates/ui-egui/src/editor/document.rs:3148
 msgid "Viewer"
 msgstr ""
 
@@ -30693,7 +30693,7 @@ msgid "Views following it: {}"
 msgstr "跟隨它的視圖：{}"
 
 #: crates/core/src/family.rs:466
-#: crates/ui-egui/src/editor/document.rs:3220
+#: crates/ui-egui/src/editor/document.rs:3221
 #: crates/ui-egui/src/graphics.rs:1004
 msgid "Visibility"
 msgstr "可見性"
@@ -30707,12 +30707,12 @@ msgstr "可見性集"
 msgid "Visibility Set: the view template this view follows, to switch what it shows at a click; <None> for its own"
 msgstr "可見性集：此視圖所跟隨的視圖樣板，單擊即可切換其顯示內容；<無> 表示使用自身設置"
 
-#: crates/ui-egui/src/editor/document.rs:3224
+#: crates/ui-egui/src/editor/document.rs:3225
 #: crates/ui-rune/src/messages.rs:383
 msgid "Visibility Settings"
 msgstr "可見性設置"
 
-#: crates/ui-egui/src/editor/document.rs:3222
+#: crates/ui-egui/src/editor/document.rs:3223
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "可見性設置：繪製它的視圖（平面/天花板平面、前/後、左/右、僅當被剖切時）以及詳細程度"
 
@@ -31654,8 +31654,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4985
 #: crates/ui-egui/src/adaptive_editor.rs:594
-#: crates/ui-egui/src/editor/document.rs:3137
-#: crates/ui-egui/src/editor/document.rs:3155
+#: crates/ui-egui/src/editor/document.rs:3138
+#: crates/ui-egui/src/editor/document.rs:3156
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor/extrusion.rs:333
 #: crates/ui-egui/src/editor/nested.rs:297
