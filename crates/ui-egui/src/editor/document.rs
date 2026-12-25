@@ -1404,8 +1404,8 @@ impl BimApp {
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
-                    // Symbolic lines selected: sketched again, together.
-                    if !ed.selected_linework().is_empty() {
+                    // Symbolic lines selected: sketched again, together. Not while the line tool draws, whose shapes need the room.
+                    if !ed.drawing_lines() && !ed.selected_linework().is_empty() {
                         let mut edit = false;
                         ribbon::panel(ui, msg!("Mode"), |ui| {
                             let tip = msg!("Edit Lines: sketch them again, with every shape, their handles and Trim/Extend");
@@ -2426,11 +2426,8 @@ impl BimApp {
                 msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever.")
             });
         }
-        // The line tool's shape, its next point as the project asks for it.
-        if let (None, Some(d), true) = (ed.adaptive.as_ref(), ed.views.symbol.as_ref(), ed.drawing_lines())
-            && ed.views.lines.shape != crate::draw::Shape::PickLines
-            && let Some(text) = crate::draw::points_prompt(ed.views.lines.shape, d.points.len(), ed.views.lines.options().radius.is_some())
-        {
+        // The line tool: what its shape takes next.
+        if let (None, Some(text)) = (ed.adaptive.as_ref(), ed.line_prompt()) {
             return Some(text);
         }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.

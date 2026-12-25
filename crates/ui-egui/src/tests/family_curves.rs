@@ -236,11 +236,13 @@ fn the_line_tool_draws_ellipses_and_splines_among_its_shapes() {
     topmost(&mut h, "Annotate");
     topmost(&mut h, "Symbolic Line");
     assert!(editor(&h).drawing_lines() && !editor(&h).sketching(), "the one line tool, no sketch: {}", status(&h));
+    assert!(h.state().prompt().contains("where the line starts"), "{}", h.state().prompt());
     button(&mut h, "Ellipse");
     for p in [P2(-1300.0, 500.0), P2(-900.0, 500.0), P2(-1300.0, 750.0)] {
         click_family(&mut h, [p.0, p.1, 0.0]);
     }
     assert_eq!(shapes_of(&h)[3..], ["ellipse"], "made at its third click");
+    assert!(h.query_by_label("Edit Lines").is_none(), "what is drawn is selected, the ribbon kept for the shapes");
     // A spline is made by Enter, by a double-click, and closed by its first point again; Escape lets one go.
     button(&mut h, "Spline Through Points");
     for p in [P2(-1500.0, -900.0), P2(-1200.0, -600.0), P2(-900.0, -900.0)] {
