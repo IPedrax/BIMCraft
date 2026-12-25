@@ -243,7 +243,7 @@ impl Dashes {
 /// Two places along a line nearer than this, as parts of it, are one.
 const SAME: f64 = 1e-7;
 
-/// How many runs a line is cut into at most: past it, the cuts are even ones, each run past all that is over any of it.
+/// How many runs a line is cut into at most: past it, the cuts are even ones, each run going as far as the most of all that is over any of it.
 const MAX_RUNS: usize = 128;
 
 /// The runs of a line under `over`, the stretches of faces over it: cut where one starts or ends, and joined again where the
@@ -252,7 +252,8 @@ fn lifted(over: &[[(f64, f64); 2]]) -> Vec<Lifted> {
     let mut cuts: Vec<f64> = over.iter().flatten().map(|p| p.0).filter(|s| *s > SAME && *s < 1.0 - SAME).chain([0.0, 1.0]).collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|next, last| *next - *last < SAME);
-    if cuts.len() > MAX_RUNS + 1 {
+    let even = cuts.len() > MAX_RUNS + 1;
+    if even {
         cuts = (0..=MAX_RUNS).map(|i| i as f64 / MAX_RUNS as f64).collect();
     }
     let mut runs: Vec<Lifted> = Vec::new();
@@ -264,7 +265,8 @@ fn lifted(over: &[[(f64, f64); 2]]) -> Vec<Lifted> {
             let at = |s: f64| p.1 + (q.1 - p.1) * (s.clamp(p.0, q.0) - p.0) / (q.0 - p.0);
             by = [by[0].max(at(from)), by[1].max(at(to))];
         }
-        let by = by.map(|t| t + CLEAR);
+        // An even cut may fall inside a stretch, which then ends inside a run: only the most over any of it is past them all.
+        let by = if even { [by[0].max(by[1]); 2] } else { by }.map(|t| t + CLEAR);
         if let Some(last) = runs.last_mut() {
             let part = (from - last.run[0]) / (to - last.run[0]);
             let straight = last.by[0] + (by[1] - last.by[0]) * part;
@@ -442,4 +444,32 @@ pub(crate) fn clipped_toward(
         add(p, mul(back, (by[0] + (by[1] - by[0]) * t).min((near - depth(p) - 1e-3).max(0.0))))
     };
     Some([forward(from), forward(to)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// More faces over a line than it is cut into runs for, each rising to its end: no run passes under one anywhere.
+    #[test]
+    fn a_line_under_more_faces_than_its_runs_clears_every_one() {
+        let n = MAX_RUNS * 2 + 7;
+        let over: Vec<[(f64, f64); 2]> = (0..n)
+            .map(|i| {
+                let at = |k: f64| (i as f64 + k) / n as f64;
+                [(at(0.0), 0.0), (at(0.9), 10.0 + (i % 5) as f64)]
+            })
+            .collect();
+        let runs = lifted(&over);
+        assert!(runs.len() <= MAX_RUNS);
+        for [p, q] in &over {
+            for k in 1..20 {
+                let part = f64::from(k) / 20.0;
+                let (s, height) = (p.0 + (q.0 - p.0) * part, p.1 + (q.1 - p.1) * part);
+                let run = runs.iter().find(|r| r.run[0] <= s && s <= r.run[1]).unwrap();
+                let by = run.by[0] + (run.by[1] - run.by[0]) * (s - run.run[0]) / (run.run[1] - run.run[0]);
+                assert!(by >= height, "{by} at {s} under {height}");
+            }
+        }
+    }
 }
