@@ -5038,7 +5038,7 @@ impl Scene {
         })
     }
 
-    /// The scene a section's or an elevation's picture through `cam` and `clip` is drawn from, of what `look` shows: only
+    /// The scene a section's or an elevation's picture through `cam` and `clip`, at 1 : `scale`, is drawn from, of what `look` shows: only
     /// what can show in it, each element whole. Its picture is hidden line, so the scene holds the triangles, their faces and
     /// their planes, not the textures and smooth normals a shaded view needs. What it leaves out:
     /// - what lies outside the picture, before the line (cut away) or past the far clip;
@@ -5048,7 +5048,7 @@ impl Scene {
     ///
     /// Every pixel of its picture is what the whole scene's is: what is left out was behind, and the rest are drawn in the
     /// order they are in the whole scene.
-    pub(crate) fn section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+    pub(crate) fn section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: (&Look, f64)) -> Scene {
         Self::section_cancellable(m, work, view, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
@@ -5056,23 +5056,33 @@ impl Scene {
         m: &Model,
         work: Work<'_>,
         view: SectionView<'_>,
-        look: &Look,
+        (look, scale): (&Look, f64),
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
         let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
-        Some(Self::section_of(m, tris, cancelled)?.with_symbols(m, (view.0, view.1), look))
+        Some(Self::section_of(m, tris, cancelled)?.with_symbols(m, (view.0, view.1), look, scale))
     }
 
     /// The scene of a section or an elevation, seen through `cam` and `clip`, with the symbols families draw on the upright
     /// planes it looks at (`family/elevation.rs`): lines as their model lines are, each in front of its own element's solids so
-    /// they never hide it, and hidden by whatever else stands nearer. A 3D view's scene has none.
-    pub(crate) fn with_symbols(mut self, m: &Model, (cam, clip): (&Camera, &Clip), look: &Look) -> Scene {
+    /// they never hide it, and hidden by whatever else stands nearer. The dashes of its line style are as long as on a sheet at
+    /// `scale`, 1 : it. A 3D view's scene has none.
+    pub(crate) fn with_symbols(mut self, m: &Model, (cam, clip): (&Camera, &Clip), look: &Look, scale: f64) -> Scene {
+        use crate::family::elevation;
         let drawing: std::collections::HashSet<&str> =
             m.families.iter().filter(|(_, f)| f.draws_in_elevation()).map(|(name, _)| name.as_str()).collect();
         if drawing.is_empty() {
             return self;
         }
         let back = cam.axes().0;
+        // Each line style's colour, and its pattern's on and off lengths in model mm: none where too small to see, or solid.
+        let px = scale * cam.scale;
+        let styled = |name: &str| {
+            let style = m.line_styles.get(name)?;
+            let dash = style.pattern.as_ref().and_then(|n| m.line_patterns.get(n)).and_then(|p| p.dash(px as f32));
+            Some((style.color, dash.map(|d| d.iter().map(|l| f64::from(*l) / cam.scale).collect::<Vec<f64>>())))
+        };
+        let mut styles: HashMap<Arc<str>, Option<([u8; 3], Option<Vec<f64>>)>> = HashMap::new();
         for (&owner, e) in m.elements.iter() {
             let family = match e {
                 Element::Component(c) => Some(&c.family),
@@ -5090,14 +5100,19 @@ impl Scene {
                 },
                 _ => continue,
             };
+            let mut dashes = elevation::Dashes::default();
             for (line, by) in m.facing_lines(e, back) {
                 let depth = |p: P3| cam.project(p).2;
-                let Some(ends) = crate::family::elevation::clipped_toward(line.ends, (back, by), depth, (clip.near, clip.far)) else {
-                    continue;
-                };
+                let style = line.style.as_ref().and_then(|n| styles.entry(Arc::clone(n)).or_insert_with(|| styled(n)).as_ref());
                 let vis = crate::family::visibility::packed(Some(line.visibility), P2(axis[0], axis[1]));
-                let color = line.color.map_or(EDGE, |[r, g, b]| Rgb(r, g, b));
-                self.strokes.push(Stroke { owner, ends, vis, sub: line.subcategory, color });
+                let color = line.color.or(style.map(|s| s.0)).map_or(EDGE, |[r, g, b]| Rgb(r, g, b));
+                for run in dashes.along(line.ends, back, style.and_then(|s| s.1.as_deref())) {
+                    let by = run.map(|s| by[0] + (by[1] - by[0]) * s);
+                    let ends = elevation::part(line.ends, run);
+                    if let Some(ends) = elevation::clipped_toward(ends, (back, by), depth, (clip.near, clip.far)) {
+                        self.strokes.push(Stroke { owner, ends, vis, sub: line.subcategory, color });
+                    }
+                }
             }
         }
         self
@@ -9243,7 +9258,7 @@ mod tests {
             let view = crate::render::section_fit(&m, id, 900, 600);
             let (cam, clip) = crate::render::section_camera(&m, id, view).unwrap();
             let look = Look::of(&m, id);
-            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), (&cam, &clip, None), &look);
+            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), (&cam, &clip, None), (&look, 100.0));
             lean.cut_in(&cam, &clip, &[], &look).same_as(&whole.cut_in(&cam, &clip, &[], &look)).unwrap();
             // The furniture behind the facade, and the rooms' services, are left out.
             assert!(lean.tris.len() * 4 < whole.tris.len(), "{name}: {} of {} triangles", lean.tris.len(), whole.tris.len());

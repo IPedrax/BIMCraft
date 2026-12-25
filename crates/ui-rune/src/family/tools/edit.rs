@@ -393,7 +393,7 @@ pub fn move_picked(work: &mut Family, values: &BTreeMap<String, Val>, items: &[P
                     }
                 }
             }
-            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) => {}
+            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::ModelLine(_) => {}
         }
     }
     Ok(())
@@ -406,6 +406,8 @@ pub fn copying_of(items: &[Picked]) -> Copying {
         match *p {
             Picked::Plane(g) => c.planes.push(g),
             Picked::Line(g) => c.lines.push(g),
+            // The core's copies have no model lines.
+            Picked::ModelLine(_) => {}
             Picked::Form(i) => c.forms.push(i),
             Picked::Symbol(i) => c.symbols.push(i),
             Picked::Connector(i) => c.connectors.push(i),

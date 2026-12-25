@@ -63,6 +63,8 @@ pub struct FacingLine {
     /// The subcategory key it is drawn in; none, its family's category.
     pub subcategory: Option<&'static str>,
     pub color: Option<[u8; 3]>,
+    /// The project's line style it is drawn in; none, its category's line.
+    pub style: Option<Arc<str>>,
 }
 
 impl FacingLine {
@@ -73,8 +75,7 @@ impl FacingLine {
 
     /// The run of it between two places along it, 0 at its start and 1 at its end.
     pub(crate) fn run(&self, run: [f64; 2]) -> FacingLine {
-        let [a, b] = self.ends;
-        FacingLine { ends: run.map(|s| add(a, mul(sub(b, a), s))), ..self.clone() }
+        FacingLine { ends: part(self.ends, run), ..self.clone() }
     }
 
     /// Whether a view whose eye lies along `back` (a unit vector) from what it looks at draws it.
@@ -86,6 +87,11 @@ impl FacingLine {
             SeenFrom::Back => toward <= -FACING,
         }
     }
+}
+
+/// The part of `ends` between two places along it, 0 at its start and 1 at its end.
+pub(crate) fn part([a, b]: [P3; 2], run: [f64; 2]) -> [P3; 2] {
+    run.map(|s| add(a, mul(sub(b, a), s)))
 }
 
 /// A family's symbols on upright planes for its values, in its own axes, and its solids, which they are drawn in front of.
@@ -189,6 +195,48 @@ fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> Vec<Lifted> {
     lifted(&over)
 }
 
+/// Line patterns laid along lines as a view draws them, one line going on where the last ended (an arc's chords, a panel's
+/// sides): what makes a symbol's dashes.
+#[derive(Default)]
+pub(crate) struct Dashes {
+    /// Where the last line ended, and how far into the pattern.
+    last: Option<(P3, f64)>,
+}
+
+/// How many dashes one line is drawn in at most: past it, solid.
+const MAX_DASHES: f64 = 4096.0;
+
+impl Dashes {
+    /// The parts of `ends` drawn, each from 0 at its start to 1 at its end, for `pattern`'s on and off lengths, model mm as a
+    /// view whose eye lies along `back` sees them; none, all of it.
+    pub(crate) fn along(&mut self, [a, b]: [P3; 2], back: P3, pattern: Option<&[f64]>) -> Vec<[f64; 2]> {
+        let way = sub(b, a);
+        let across = cross(way, back);
+        let long = dot(across, across).sqrt();
+        let repeat: f64 = pattern.unwrap_or_default().iter().sum();
+        let near = |p: P3| dot(sub(p, a), sub(p, a)) < 1e-6;
+        let start = self.last.take().filter(|(p, _)| near(*p)).map_or(0.0, |(_, into)| into);
+        let Some(pattern) = pattern.filter(|p| repeat > 0.0 && long > 1e-9 && long / repeat * (p.len() as f64) < MAX_DASHES) else {
+            return vec![[0.0, 1.0]];
+        };
+        let end = start + long;
+        self.last = Some((b, end % repeat));
+        // From the start of the repeat it begins in, each length in turn, on and off.
+        let (mut out, mut from) = (Vec::new(), 0.0);
+        for (i, l) in pattern.iter().cycle().enumerate() {
+            let to = from + l;
+            if i % 2 == 0 && to > start {
+                out.push([(f64::max(from, start) - start) / long, (to.min(end) - start) / long]);
+            }
+            from = to;
+            if from >= end {
+                break;
+            }
+        }
+        out
+    }
+}
+
 /// Two places along a line nearer than this, as parts of it, are one.
 const SAME: f64 = 1e-7;
 
@@ -279,10 +327,11 @@ impl Family {
         }
         let Some((Mark::Line(pts), subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
         let visibility = sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT);
+        let style: Option<Arc<str>> = sym.style.as_deref().map(Arc::from);
         let line = |w: &[crate::geom::P2]| {
             let [a, b] = w else { return None };
             let ends = [on.point(*a, 0.0), on.point(*b, 0.0)];
-            Some(FacingLine { ends, normal: on.z, seen_from: sym.seen_from, visibility, subcategory, color })
+            Some(FacingLine { ends, normal: on.z, seen_from: sym.seen_from, visibility, subcategory, color, style: style.clone() })
         };
         Ok(pts.windows(2).filter_map(line).collect())
     }
