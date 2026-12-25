@@ -120,7 +120,7 @@ impl SectionWork {
         }
         // Its twin, which tests hold it to: the work made of the whole model.
         #[cfg(test)]
-        self.same_as(&SectionWork::new(after), after);
+        self.same_as(&self.phase_view.map_or_else(|| SectionWork::new(after), |view| SectionWork::new_for_view(after, view)), after);
         Some(true)
     }
 
@@ -128,7 +128,10 @@ impl SectionWork {
     pub fn update(mut self, before: &Model, after: &Model) -> SectionWork {
         match self.update_in_place(before, after, &|| false) {
             Some(true) => self,
-            _ => SectionWork::new_deferred(after),
+            _ => self
+                .phase_view
+                .and_then(|view| SectionWork::new_deferred_for_view_cancellable(after, view, &|| false))
+                .unwrap_or_else(|| SectionWork::new_deferred(after)),
         }
     }
 
@@ -408,8 +411,13 @@ impl Kept for SectionWork {
         let shafts_not_cutting = own.map(|g| crate::graphics::shafts_not_cutting(m, g));
         // A floor's composition is the phase the section shows, as in the work it updates.
         let phase = own.and_then(|g| crate::graphics::phase_of(m, g));
-        view3d::element_solids_omitting(m, elements, index, shafts_not_cutting.as_ref(), phase)
+        let omitting = (!self.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&self.omitted)));
+        let index = omitting.as_ref().unwrap_or(index);
+        // What the view leaves out has no geometry in its work.
+        let (left_out, shown): (Vec<_>, Vec<_>) = elements.iter().copied().partition(|(id, _)| self.omitted.contains(id));
+        view3d::element_solids_omitting(m, &shown, index, shafts_not_cutting.as_ref(), phase)
             .into_iter()
+            .chain(left_out.into_iter().map(|(id, _)| (id, (Vec::new(), None))))
             .map(|(id, (solids, points))| (id, Entry { solids, points }))
             .collect()
     }

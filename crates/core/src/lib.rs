@@ -370,6 +370,8 @@ pub mod pat;
 pub mod pdf;
 pub mod pdf_in;
 pub mod pen;
+#[cfg(test)]
+mod phase_opening_tests;
 pub mod phasing;
 pub mod pick_walls;
 #[cfg(test)]

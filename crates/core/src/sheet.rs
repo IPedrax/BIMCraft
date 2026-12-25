@@ -55,8 +55,26 @@ pub(crate) fn framing(m: &Model, view: impl Key, scale: f64) -> Option<View> {
     framing_in(m, &Work::new(), view, scale)
 }
 
-/// What a sheet's sections and elevations ask of the whole model, made once a sheet when the first asks.
-type Work = std::cell::OnceCell<render::SectionWork>;
+/// What a sheet's sections and elevations ask of the whole model, made once a sheet for all whose phases leave out the same
+/// elements, when the first of them asks.
+#[derive(Default)]
+struct Work(std::cell::RefCell<Vec<std::rc::Rc<render::SectionWork>>>);
+
+impl Work {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// The work section or elevation `view` of `m` is drawn from.
+    fn of(&self, m: &Model, view: impl Key) -> std::rc::Rc<render::SectionWork> {
+        let kept = self.0.borrow().iter().find(|w| w.serves(m, view)).cloned();
+        kept.unwrap_or_else(|| {
+            let made = std::rc::Rc::new(render::SectionWork::new_for_view(m, view));
+            self.0.borrow_mut().push(std::rc::Rc::clone(&made));
+            made
+        })
+    }
+}
 
 /// [`framing`], a section's of `work`.
 fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View> {
@@ -66,9 +84,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
     let pts: Vec<P2> = match m.elements.get(view)? {
         // A plan turned to true north takes the paper it turned takes: its points as they lie on the sheet.
         Element::Level(_) | Element::PlanView(_) => render::plan_extent(m, view).into_iter().map(|p| turn(p, angle)).collect(),
-        Element::Section(_) | Element::Elevation(_) => {
-            render::section_extent(m, work.get_or_init(|| render::SectionWork::new(m)), view, k, 1.0)?.to_vec()
-        }
+        Element::Section(_) | Element::Elevation(_) => render::section_extent(m, &work.of(m, view), view, k, 1.0)?.to_vec(),
         Element::DetailView(v) => {
             // A detail of a section or an elevation is seen along its own line, which starts where its region does.
             let from = if m.section_geometry(view).is_some() { P2(v.region[0].0, 0.0) } else { P2(0.0, 0.0) };
@@ -2330,7 +2346,7 @@ fn view_into(
         }
         Some(Element::Section(_) | Element::Elevation(_)) => {
             // Its regions keep the ink of this very picture.
-            let w = work.get_or_init(|| render::SectionWork::new(m));
+            let w = &work.of(m, id);
             let img = render::section_picture_in(m, w, id, view, &[]);
             let drawing = match &img {
                 Some(img) => render::section_at_over_in(m, w, id, view, 1.0, img),
@@ -2345,7 +2361,7 @@ fn view_into(
         Some(Element::DetailView(v)) if v.target.is_none() && m.plan_level(id).is_some() => render::detail_at(m, id, view, 1.0),
         // A detail of a section or an elevation goes over the picture of what lies beyond its fragment.
         Some(Element::DetailView(v)) if v.target.is_none() => {
-            let w = work.get_or_init(|| render::SectionWork::new(m));
+            let w = &work.of(m, id);
             let img = render::section_picture_in(m, w, id, view, &[]);
             let drawing = match &img {
                 Some(img) => render::section_at_over_in(m, w, id, view, 1.0, img),

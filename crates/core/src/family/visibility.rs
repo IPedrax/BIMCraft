@@ -176,9 +176,8 @@ pub const FLOOR: u32 = 1 << 28;
 pub const ROOF: u32 = 1 << 27;
 
 /// Not a form's settings but a wall sweep's piece ([`crate::walls::sweeps`]), which carries no [`SET`]: it stands out from
-/// its wall's face, so no layer of the wall cuts it. Bit 7 is an opening's infill's ([`crate::phasing::openings::INFILL`]),
-/// whose data fills most of the others, so [`sweep`] reads this one only without it.
-pub const SWEEP: u32 = 1 << 9;
+/// its wall's face, so no layer of the wall cuts it.
+pub const SWEEP: u32 = 1 << 7;
 /// A roof's fascia's piece ([`crate::fascia`]): a sweep that Roofs > Fascias shows and hides.
 pub const FASCIA: u32 = SWEEP | ROOF;
 /// Not a form's settings either: the insulation round a pipe or, with [`DUCT`], a duct (or a fitting between them), which
@@ -188,7 +187,7 @@ pub const DUCT: u32 = 1;
 
 /// Whether a piece packed as `bits` is a wall sweep's or a roof's fascia's.
 pub fn sweep(bits: u32) -> bool {
-    bits & (SET | crate::phasing::openings::INFILL | SWEEP) == SWEEP
+    bits & (SET | SWEEP) == SWEEP
 }
 
 /// Whether a piece packed as `bits` is a roof's fascia's.
@@ -198,16 +197,12 @@ pub fn fascia(bits: u32) -> bool {
 
 /// Of a piece packed as `bits`: the subcategory of the insulation it is, if it is one.
 pub fn insulation(bits: u32) -> Option<&'static str> {
-    (bits & (SET | crate::phasing::openings::INFILL | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 {
-        "ductinsulation"
-    } else {
-        "pipeinsulation"
-    })
+    (bits & (SET | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 { "ductinsulation" } else { "pipeinsulation" })
 }
 
 /// Whether a piece packed as `bits` is a roof's gutter's.
 pub fn gutter(bits: u32) -> bool {
-    bits & (SET | crate::phasing::openings::INFILL | GUTTER) == GUTTER
+    bits & (SET | GUTTER) == GUTTER
 }
 
 /// A roof's gutter's piece ([`crate::gutter`]): a sweep that Roofs > Gutters shows and hides. It holds [`FASCIA`]'s bits

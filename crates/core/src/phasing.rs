@@ -19,8 +19,6 @@ use crate::graphics::{Dash, Graphics, Override, Style};
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_TEXT, Model};
 
-pub(crate) mod openings;
-
 /// The parameters an element holds its phase and its design option in.
 pub const CREATED: &str = "Phase Created";
 pub const DEMOLISHED: &str = "Phase Demolished";
@@ -319,6 +317,11 @@ pub fn any(m: &Model) -> bool {
         Some(look) => look.any_phased(),
         None => m.elements.values().any(|e| e.params().is_some_and(|p| p.keys().any(|k| reserved(k)))),
     }
+}
+
+/// Whether element `id` stood before the phase at `at` in the project's order and is taken down in it.
+pub(crate) fn taken_down_in(m: &Model, id: Id, at: usize) -> bool {
+    m.elements.get(id).is_some_and(|e| status(m, e, at) == Some(Status::Demolished))
 }
 
 /// Whether a view that shows the options `g` chooses shows element `e`: one in no option shows
