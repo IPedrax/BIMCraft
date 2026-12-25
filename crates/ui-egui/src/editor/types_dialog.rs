@@ -623,7 +623,9 @@ fn row(
             Some(Val::Number(mm2)) => crate::properties::family_shown(Holds::Area, &format!("{mm2}"), units, show_units, display),
             _ => String::new(),
         };
-        ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut text).id_salt(&name)));
+        ui.add_enabled_ui(false, |ui| {
+            ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut text).id_salt(&name).align(egui::Align2::LEFT_CENTER))
+        });
         ui.label("");
         ui.label("");
         return false;
@@ -762,7 +764,9 @@ fn row(
     // its category (T24).
     let formula_label = format!("{} {name}", t("Parameter Formula"));
     if (p.kind.text() && p.kind != Holds::FamilyType) || p.original.reporting {
-        let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
+        let r = ui.add_enabled_ui(false, |ui| {
+            ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone()).align(egui::Align2::LEFT_CENTER))
+        });
         r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
         // As a value is: what is typed stands until the field is left, and one only looked at is never written again.
