@@ -438,7 +438,7 @@ The lines are in the plane's own axes in millimetres, so every part is tested wi
   (`Family::edges_3d`; in {3D} the nearest on screen). A view that sees the plane edge-on says so and draws nothing.
 - **Finish and Cancel.** Finish (`FamilyDoc::finish_sketch`) gives every line a GUID, checks the lines as the core does (`finish_check`: loops that close,
   cross or overlap named by line, a revolve's axis and the profile on one side of it; a Blend's base and top; a sweep's path as one chain and a Swept
-  Blend's as one line or arc; the profiles closed), then makes the form and sends the draft's forms with it as one `family` command (`forms`, and
+  Blend's with two ends; the profiles closed), then makes the form and sends the draft's forms with it as one `family` command (`forms`, and
   `dimensions` when some were made), so it is one step of the document's history and a refusal of the core leaves the draft as it was and the sketch open. A line
   that comes back where it was shown keeps its formulas (`family::sketch::kept`). The form is selected. A refusal is said in the strip, the lines in red and the part
   it is about on screen. Cancel drops the sketch and the dimensions and selects the form that was edited.
