@@ -4416,7 +4416,7 @@ msgstr ""
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:5491
+#: crates/core/src/commands.rs:5492
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -4537,7 +4537,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "正在检查更新…"
 
-#: crates/core/src/commands.rs:7437
+#: crates/core/src/commands.rs:7438
 #: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr ""
@@ -4671,7 +4671,7 @@ msgstr "外接多边形"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "外接多边形：单击中心，然后单击一条边的中点；边数在选项栏中设置"
 
-#: crates/core/src/commands.rs:5548
+#: crates/core/src/commands.rs:5549
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr "碰撞检测"
@@ -6668,7 +6668,7 @@ msgstr "复制 ID"
 msgid "Copy IFC GlobalIds"
 msgstr "复制 IFC GlobalId"
 
-#: crates/core/src/commands.rs:5519
+#: crates/core/src/commands.rs:5520
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -7545,8 +7545,8 @@ msgstr "圆柱体"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "DN"
 msgstr "下"
 
@@ -8038,7 +8038,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23395
+#: crates/core/src/commands.rs:23410
 msgid "Dependent"
 msgstr "相关"
 
@@ -8144,7 +8144,7 @@ msgstr "分离顶部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23188
+#: crates/core/src/commands.rs:23203
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -10121,7 +10121,7 @@ msgstr "导出 BCF"
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:5541
+#: crates/core/src/commands.rs:5542
 msgid "Export Clash Report"
 msgstr "导出碰撞报告"
 
@@ -10141,7 +10141,7 @@ msgstr ""
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5497
+#: crates/core/src/commands.rs:5498
 msgid "Export ODS Catalogue"
 msgstr ""
 
@@ -10594,7 +10594,7 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:5512
+#: crates/core/src/commands.rs:5513
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -13090,7 +13090,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:5504
+#: crates/core/src/commands.rs:5505
 msgid "Import ODS Catalogue"
 msgstr ""
 
@@ -16673,7 +16673,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "NOT ENCLOSED"
 msgstr "未封闭"
 
@@ -18275,7 +18275,7 @@ msgstr "打开"
 msgid "Open Arrow"
 msgstr "开放箭头"
 
-#: crates/core/src/commands.rs:5533
+#: crates/core/src/commands.rs:5534
 msgid "Open BCF Viewpoint"
 msgstr "打开 BCF 视点"
 
@@ -20383,7 +20383,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8664
+#: crates/core/src/commands.rs:8665
 msgid "Plant List"
 msgstr ""
 
@@ -21191,7 +21191,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14625
+#: crates/core/src/commands.rs:14626
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21337,7 +21337,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "REDUNDANT"
 msgstr "冗余"
 
@@ -21521,7 +21521,7 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:5526
+#: crates/core/src/commands.rs:5527
 msgid "Read BCF Issues"
 msgstr "读取 BCF 议题"
 
@@ -21613,8 +21613,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7369
-#: crates/core/src/commands.rs:7394
+#: crates/core/src/commands.rs:7370
+#: crates/core/src/commands.rs:7395
 msgid "Reading the file"
 msgstr ""
 
@@ -26247,7 +26247,7 @@ msgstr "后缀："
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:5554
+#: crates/core/src/commands.rs:5555
 msgid "Sun Position"
 msgstr "太阳位置"
 
@@ -29310,7 +29310,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14708
+#: crates/core/src/commands.rs:14709
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29834,8 +29834,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "UP"
 msgstr "上"
 
@@ -30132,11 +30132,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
-#: crates/core/src/commands.rs:23768
+#: crates/core/src/commands.rs:23783
 msgid "Unnamed"
 msgstr "未命名"
 
-#: crates/core/src/commands.rs:7411
+#: crates/core/src/commands.rs:7412
 msgid "Unpacking the project"
 msgstr ""
 

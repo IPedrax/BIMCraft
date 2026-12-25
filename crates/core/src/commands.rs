@@ -2019,11 +2019,11 @@ pub static ALL: &[Command] = &[
         "column",
         ui_msg!("Column"),
         &["CL"],
-        "{at: [x,y], family?, type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
+        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
          its width along `angle` degrees; up to the next level, or `height` mm tall, or up to `top_level` (`top_offset` mm above \
          it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do. \
          `family`: a column family (`family` with category column), of `type` or its first: made as a component, its `Height` \
-         worked out from its levels, never attached. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
+         worked out from its levels, never attached, `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
          type}` back on a type of the project's",
         column,
     )
@@ -5482,6 +5482,7 @@ pub static ALL: &[Command] = &[
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
          holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
          (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
+         `column` lists the columns made of a family too, whose own `category` reads `component`, as they are placed; \
          `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
          intersect the box in internal mm and reports those without bounds before paging",
         elements,
@@ -18829,7 +18830,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             .elements
             .iter()
             .filter(|(id, e)| {
-                of.as_deref().map_or(matches!(e, Element::Door(_) | Element::Window(_)), |cat| e.category() == cat)
+                of.as_deref().map_or(matches!(e, Element::Door(_) | Element::Window(_)), |cat| m.filed_category(e) == cat)
                     && !tagged.contains(&m.guid(*id))
                     && m.level_of(e) == Some(level)
                     && look.shows(**id)
@@ -20404,6 +20405,11 @@ fn footing(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": s.model_mut().insert(e)}))
 }
 
+/// Whether `height` mm is one a column may stand: over nothing.
+fn column_height(c: &str, height: f64) -> Result<(), String> {
+    if height > 0.0 { Ok(()) } else { Err(bad(c, format!("`height` must be over 0 mm, got {height}"))) }
+}
+
 /// The column of `family` that `column`'s params `p` ask for, at `at` on `level`: a component, its top held to the level above,
 /// or to `top_level`, or standing `height` mm tall.
 fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -> Result<Component, String> {
@@ -20422,8 +20428,17 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
         None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
     };
     let (top_level, height) = top_param(c, m, p, level)?;
-    let mut params = BTreeMap::new();
+    let mut params: BTreeMap<String, Value> = match p.get("params") {
+        v if absent(v) => BTreeMap::new(),
+        Some(Value::Object(given)) => given.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        _ => return Err(bad(c, "`params` is an object: a family parameter's name and its value")),
+    };
+    // Its height is asked by a column's own words, so `Height` is never said twice.
+    if params.contains_key(crate::family::HEIGHT) {
+        return Err(bad(c, "a column's `Height` is worked out: give it `height`, or `top_level` and `top_offset`"));
+    }
     if top_level.is_none() {
+        column_height(c, height)?;
         params.insert(crate::family::HEIGHT.to_string(), json!(height));
     }
     let mut made = Component {
@@ -28103,8 +28118,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     continue;
                 }
                 "height" if m.filed_category(e) == "column" && matches!(e, Element::Component(_)) => {
+                    let height = num(c, p, k)?
+                        .ok_or_else(|| bad(c, "`height` is a number of mm; to hold its top to a level again, give `top_level`"))?;
+                    column_height(c, height)?;
                     let mut patch = json!({});
-                    patch[crate::family::HEIGHT] = val.clone();
+                    patch[crate::family::HEIGHT] = json!(height);
                     match obj.get_mut("params") {
                         Some(old) if old.is_object() => merge(old, &patch),
                         _ => _ = obj.insert("params".into(), patch),

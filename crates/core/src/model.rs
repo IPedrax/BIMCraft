@@ -15853,7 +15853,13 @@ impl Model {
                         .map(|_| ())
                 };
                 let built = shapes.entry(self.shape_key(c)).or_insert_with(build).clone();
-                built.map_err(|e| format!("{who}: {e}"))?;
+                built.map_err(|e| match c.params.get(crate::family::HEIGHT).and_then(serde_json::Value::as_f64) {
+                    // Too short for its base and its cap, most often: how tall it would stand says what to change.
+                    Some(h) if self.is_column(c) => {
+                        format!("{who}: standing {h:.0} mm tall, its family can't be built: {e}; if it is too short, raise its top")
+                    }
+                    _ => format!("{who}: {e}"),
+                })?;
             }
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
                 let types = match e {
@@ -16790,7 +16796,7 @@ impl<'a> Tally<'a> {
 }
 
 pub(crate) fn coord(what: &str, v: f64) -> Result<(), String> {
-    if v.is_finite() && v.abs() <= MAX_COORD { Ok(()) } else { Err(format!("{what}: {v} is not a usable number")) }
+    if v.is_finite() && v.abs() <= MAX_COORD { Ok(()) } else { Err(format!("{what}: {v:?} is not a usable number")) }
 }
 
 /// Whether `b` is a section box: usable numbers, and some room between its planes on each axis.

@@ -134,6 +134,79 @@ fn a_column_needs_a_height_and_a_top_over_its_base() {
 }
 
 #[test]
+fn what_is_wrong_with_a_height_is_said_shortly() {
+    let mut s = project();
+    let id = placed(&mut s, json!({}));
+    let e = refused(&mut s, "column", json!({"at": [0, 0], "family": "Porch Column", "height": 200}));
+    assert!(e.contains("standing 200 mm tall") && e.contains("raise its top"), "{e}");
+    for height in [json!(0), json!(-5)] {
+        let e = refused(&mut s, "column", json!({"at": [0, 0], "family": "Porch Column", "height": height}));
+        assert!(e.contains("over 0 mm"), "{e}");
+        let e = refused(&mut s, "modify", json!({"id": id, "height": height}));
+        assert!(e.contains("over 0 mm"), "{e}");
+    }
+    let e = refused(&mut s, "modify", json!({"id": id, "height": null}));
+    assert!(e.contains("top_level"), "{e}");
+    for key in ["height", "top_offset"] {
+        let e = refused(&mut s, "modify", json!({"id": id, key: 1e308}));
+        assert!(e.len() < 200, "{e}");
+    }
+}
+
+#[test]
+fn column_gives_its_family_the_values_asked() {
+    let mut s = project();
+    let mut f = porch();
+    f["name"] = json!("Marked");
+    f["parameters"].as_array_mut().unwrap().push(json!({"name": "Base", "kind": "length", "value": 200, "instance": true}));
+    run(&mut s, "family", f);
+    let id = placed(&mut s, json!({"family": "Marked", "params": {"Base": 350}}));
+    let c = component(&s.model, id);
+    assert_eq!(c.params["Base"], json!(350));
+    assert_eq!(c.params["Height"].as_f64(), Some(3000.0));
+    let e = refused(&mut s, "column", json!({"at": [0, 0], "family": "Marked", "params": {"Height": 900}}));
+    assert!(e.contains("`height`"), "{e}");
+    let e = refused(&mut s, "column", json!({"at": [0, 0], "family": "Marked", "params": 3}));
+    assert!(e.contains("`params`"), "{e}");
+}
+
+#[test]
+fn tagging_and_checking_clashes_find_it_among_the_columns() {
+    let mut s = project();
+    let family = placed(&mut s, json!({}));
+    let plain = run(&mut s, "column", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
+    let ground = level(&s, 0);
+    run(&mut s, "tag", json!({"category": "column", "level": ground}));
+    let tagged: Vec<_> = s.model.elements.values().filter_map(|e| if let Element::Tag(t) = e { Some(t.host) } else { None }).collect();
+    assert_eq!(tagged.len(), 2);
+    assert!([family, plain].iter().all(|id| tagged.contains(&s.model.guid(*id))));
+    run(&mut s, "beam", json!({"points": [[-1000, 0], [1000, 0]], "level": ground, "offset": 1500}));
+    let found = run(&mut s, "clash", json!({"a": ["beam"], "b": ["column"]}));
+    let clashes = found["clashes"].as_array().unwrap();
+    assert_eq!(clashes.len(), 1, "{found}");
+    assert!(clashes[0].to_string().contains("\"column\""), "{found}");
+    assert_eq!(run(&mut s, "clash", json!({"a": ["beam"], "b": ["component"]}))["clashes"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_void_that_cuts_it_leaves_its_cap_out_of_the_plan() {
+    let mut s = project();
+    let id = placed(&mut s, json!({}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Notch", "types": {"A": {}}, "options": {"cut_with_voids_when_loaded": true},
+        "forms": [{"void": true, "cuts": "host", "profile": [[60, -400], [400, -400], [400, 400], [60, 400]], "from": 0, "to": 3000}]}),
+    );
+    let notch = run(&mut s, "component", json!({"family": "Notch", "at": [0, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "cut_geometry", json!({"target": id, "cutter": notch}));
+    let d = plan(&s, 600);
+    // Its shaft from -127 to 60 is cut; its base, from -177, is seen under it.
+    assert!((width_of(&d, id, render::Part::Cut) - 187.0).abs() < 1.0, "{}", width_of(&d, id, render::Part::Cut));
+    assert!((width_of(&d, id, render::Part::Projection) - 237.0).abs() < 1.0, "{}", width_of(&d, id, render::Part::Projection));
+}
+
+#[test]
 fn a_column_of_a_plain_type_is_put_on_a_family_and_back() {
     let mut s = project();
     let id = run(&mut s, "column", json!({"at": [1000, 2000], "angle": 30, "top_offset": -100}))["id"].as_u64().unwrap();
@@ -182,7 +255,8 @@ fn it_goes_to_ifc_as_a_column() {
     let text = bimcraft_core::ifc::export(&s.model);
     let line = text.lines().find(|l| l.contains("=IFCCOLUMN(")).unwrap_or_else(|| panic!("no column"));
     assert!(line.contains("'Porch Column:10in'") && line.contains(".COLUMN."), "{line}");
-    assert!(text.contains("=IFCCOLUMNTYPE("), "its type is a column's");
+    let line = text.lines().find(|l| l.contains("=IFCCOLUMNTYPE(") && l.contains("Porch Column")).unwrap();
+    assert!(line.contains(".COLUMN."), "{line}");
     assert!(!text.contains("IFCBUILDINGELEMENTPROXY("));
     assert!(text.contains("'Pset_ColumnCommon'"), "its phase is in the columns' common set");
 }
@@ -298,4 +372,41 @@ fn matching_a_column_gives_the_others_its_kind() {
     let round = run(&mut s, "column", json!({"at": [6000, 0], "type": "Round 300"}))["id"].as_u64().unwrap();
     run(&mut s, "match_properties", json!({"from": round, "ids": [plain, family]}));
     assert!([plain, family].iter().all(|id| matches!(s.model.elements.get(*id), Some(Element::Column(c)) if c.type_name == "Round 300")));
+}
+
+#[test]
+fn a_plan_drawn_again_after_an_edit_is_the_plan_drawn_whole() {
+    let mut s = project();
+    run(&mut s, "wall", json!({"points": [[-3000, 0], [3000, 0]]}));
+    let id = placed(&mut s, json!({"at": [-1000, 0]}));
+    placed(&mut s, json!({"at": [2000, 1500], "type": "12in"}));
+    let ground = level(&s, 0);
+    let view = render::plan_fit(&s.model, ground, 800, 600, false);
+    let (_, mut kept) = render::draw_near_kept(&s.model, ground, view, false, None);
+    let up = level(&s, 1);
+    for (command, p) in [
+        ("move", json!({"ids": [id], "by": [600, 40]})),
+        ("modify", json!({"id": id, "type": "12in"})),
+        ("modify", json!({"id": id, "height": 900})),
+        ("modify", json!({"id": up, "elevation": 3300})),
+        ("modify", json!({"id": id, "family": null, "type": "Round 300"})),
+        ("undo", json!({})),
+        ("delete", json!({"ids": [id]})),
+    ] {
+        run(&mut s, command, p.clone());
+        let (again, next) = render::draw_near_kept(&s.model, ground, view, false, Some(kept));
+        kept = next;
+        let whole = render::draw_near(&s.model, ground, view);
+        assert_eq!(again.owners, whole.owners, "{command} {p}");
+        assert!(again.prims.iter().zip(&whole.prims).all(|(a, b)| a.same_as(b)), "{command} {p}");
+    }
+}
+
+#[test]
+fn a_section_through_it_cuts_it() {
+    let mut s = project();
+    let id = placed(&mut s, json!({"type": "12in"}));
+    let view = run(&mut s, "section", json!({"start": [-2000, 0], "end": [2000, 0]}))["id"].as_u64().unwrap();
+    let d = render::section(&s.model, view, render::section_fit(&s.model, view, 600, 600));
+    assert!((0..d.prims.len()).any(|i| d.owners[i] == Some(id) && d.parts[i] == render::Part::Cut));
 }

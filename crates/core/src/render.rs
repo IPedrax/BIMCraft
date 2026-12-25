@@ -1171,49 +1171,89 @@ fn family_column_cuts(
         if !m.is_column(c) || !look.shows(*id) {
             continue;
         }
-        for p in components.pieces(c).iter().filter(|p| p.bottom <= z && z < p.top && plan_draws(p, detail, z)) {
+        let cut = components.column_cut(c, z);
+        out.extend(cut.rings.into_iter().filter(|r| r.vis.is_none_or(|v| v.in_plan(detail, r.crossed))).map(|r| (*id, r.ring)));
+    }
+    out
+}
+
+/// What a plan cutting a column made as a family draws of it, from its pieces: kept with its shape
+/// ([`crate::component_geometry::Components::column_cut`]), so a plan drawn again works out no column's again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ColumnCut {
+    /// The rings the plane cuts, each round what it encloses.
+    pub(crate) rings: Vec<CutRing>,
+    /// What is seen under the plane, by piece: its outline and the holes in it. A piece wholly under it that no project cut
+    /// has changed is seen as it is, and isn't here.
+    pub(crate) under: Vec<(usize, Vec<P2>, Vec<Vec<P2>>)>,
+}
+
+/// A ring a plan cuts of a piece.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CutRing {
+    pub(crate) ring: Vec<P2>,
+    /// Its piece's Visibility Settings, and whether the plane passes through it rather than along its foot.
+    pub(crate) vis: Option<crate::family::Visibility>,
+    pub(crate) crossed: bool,
+}
+
+/// What a plan cutting `pieces` at height `z` draws of them: the forms the plane passes through as their rings there, and of
+/// each the part under it that stands out from the cut (a base wider than its shaft). `cut_by_project` where the project's
+/// voids cut them, so an outline says less than its triangles do.
+pub(crate) fn column_cut(pieces: &[crate::family::Piece], z: f64, cut_by_project: bool) -> ColumnCut {
+    let mut out = ColumnCut::default();
+    for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.bottom <= z) {
+        let through = z < p.top;
+        if !through && !cut_by_project {
+            continue;
+        }
+        let mut facets: Vec<(Id, Vec<P2>)> =
+            p.tris.iter().map(|t| (0, under_plane(t, z))).filter(|(_, r)| r.len() >= 3 && geom::area(r) > 1e-9).collect();
+        let rises = !facets.is_empty();
+        if through {
             for mut ring in crate::family::views::plan_cut(&p.tris, z) {
                 let area = geom::area(&ring);
                 if area < 0.0 {
                     ring.reverse();
                 }
+                if rises {
+                    facets.push((0, ring.clone()));
+                }
                 if area.abs() > 1e-6 {
-                    out.push((*id, ring));
+                    out.rings.push(CutRing { ring, vis: p.vis, crossed: p.bottom < z });
                 }
             }
+        }
+        // Where nothing under the cut faces up, the cut is all there is to see.
+        if rises && p.bottom < z {
+            out.under.extend(projected_rings(&facets).into_iter().map(|(outline, holes)| (i, outline, holes)));
         }
     }
     out
 }
 
-/// What a plan cutting at height `z` sees of a column made as a family under the cut: its forms below the plane whole, and of
-/// each the plane passes through, the part under it that stands out from the cut (a base wider than its shaft).
-fn column_under_cut(pieces: Vec<crate::family::Piece>, z: f64) -> Vec<crate::family::Piece> {
-    pieces
-        .into_iter()
-        .filter(|p| p.bottom < z)
-        .flat_map(|p| {
-            if p.top <= z {
-                return vec![p];
-            }
-            let mut facets: Vec<(Id, Vec<P2>)> =
-                p.tris.iter().map(|t| (0, under_plane(t, z))).filter(|(_, r)| r.len() >= 3 && geom::area(r) > 1e-9).collect();
-            // Nothing under the cut faces up: the cut is all there is to see.
-            if facets.is_empty() {
-                return Vec::new();
-            }
-            for mut ring in crate::family::views::plan_cut(&p.tris, z) {
-                if geom::area(&ring) < 0.0 {
-                    ring.reverse();
-                }
-                facets.push((0, ring));
-            }
-            projected_rings(&facets)
-                .into_iter()
-                .map(|(outline, holes)| crate::family::Piece { outline, holes, top: z, ..p.clone() })
-                .collect()
-        })
-        .collect()
+/// A column's `pieces`, where it stands, as a plan cutting at height `z` sees them under the cut `cut`: those `shown` keeps.
+fn under_column_cut(
+    pieces: &[crate::family::Piece],
+    cut: &ColumnCut,
+    z: f64,
+    cut_by_project: bool,
+    shown: impl Fn(&crate::family::Piece) -> bool,
+) -> Vec<crate::family::Piece> {
+    let mut out = Vec::new();
+    for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.bottom < z && shown(p)) {
+        if p.top <= z && !cut_by_project {
+            out.push(p.clone());
+            continue;
+        }
+        out.extend(cut.under.iter().filter(|(of, ..)| *of == i).map(|(_, outline, holes)| crate::family::Piece {
+            outline: outline.clone(),
+            holes: holes.clone(),
+            top: p.top.min(z),
+            ..p.clone()
+        }));
+    }
+    out
 }
 
 /// What of triangle `t` is under height `z`, seen from above.
@@ -5982,13 +6022,16 @@ pub(crate) fn plan_raw(
                 }
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 let piece_count = pieces.len();
-                pieces.retain(|p| plan_draws(p, d.detail, range.cut));
-                // A column is cut, with the walls and the other columns below: here, what is seen of it under the cut.
-                let whole = m.is_column(c).then(|| pieces.clone());
-                if whole.is_some() {
-                    pieces = column_under_cut(pieces, range.cut);
+                if m.is_column(c) {
+                    // A column is cut, with the walls and the other columns below: here, what is seen of it under the cut.
+                    let cut = components.column_cut(c, range.cut);
+                    let by_project = !c.void_cuts.is_empty();
+                    pieces = under_column_cut(&pieces, &cut, range.cut, by_project, |p| plan_draws(p, d.detail, range.cut));
+                    outlined(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
+                } else {
+                    pieces.retain(|p| plan_draws(p, d.detail, range.cut));
+                    component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
                 }
-                component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
                 // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
                 let seen = || {
                     let [lo, hi] = d.view.shown();
@@ -7058,8 +7101,13 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
             .collect::<Vec<_>>();
         component_rings(d, m, projected.iter().map(|(i, r, h, z)| (*i, r.as_slice(), h.as_slice(), *z)), no_fill, edge);
     } else {
-        component_rings(d, m, pieces.iter().enumerate().map(|(i, p)| (i, p.outline.as_slice(), p.holes.as_slice(), p.top)), no_fill, edge);
+        outlined(d, m, pieces, no_fill, edge);
     }
+}
+
+/// [`component`] by its pieces' outlines, whatever cut them.
+fn outlined(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool, edge: impl FnMut(usize, P2, P2)) {
+    component_rings(d, m, pieces.iter().enumerate().map(|(i, p)| (i, p.outline.as_slice(), p.holes.as_slice(), p.top)), no_fill, edge);
 }
 
 fn component_rings<'a>(

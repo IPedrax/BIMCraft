@@ -4416,7 +4416,7 @@ msgstr "Yönetmelikleri Denetle"
 msgid "Check Classification"
 msgstr "Sınıflandırmayı Denetle"
 
-#: crates/core/src/commands.rs:5491
+#: crates/core/src/commands.rs:5492
 msgid "Check Measured Carrier Fill"
 msgstr "Ölçülen Taşıyıcı Doluluğunu Denetle"
 
@@ -4537,7 +4537,7 @@ msgstr "Kontrol eden"
 msgid "Checking for updates…"
 msgstr "Güncellemeler denetleniyor…"
 
-#: crates/core/src/commands.rs:7437
+#: crates/core/src/commands.rs:7438
 #: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr "Model denetleniyor"
@@ -4671,7 +4671,7 @@ msgstr "Dıştan Teğet Çokgen"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Dıştan Teğet Çokgen: merkezine, sonra bir kenarın ortasına tıklayın; Seçenekler Çubuğu'nda Yanlar"
 
-#: crates/core/src/commands.rs:5548
+#: crates/core/src/commands.rs:5549
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr "Çakışma Tespiti"
@@ -6668,7 +6668,7 @@ msgstr "Kimlikleri Kopyala"
 msgid "Copy IFC GlobalIds"
 msgstr "IFC GlobalId'leri Kopyala"
 
-#: crates/core/src/commands.rs:5519
+#: crates/core/src/commands.rs:5520
 msgid "Copy ODT Document Set"
 msgstr "ODT Belge Kümesini Kopyala"
 
@@ -7545,8 +7545,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "DN"
 msgstr "İN"
 
@@ -8038,7 +8038,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23395
+#: crates/core/src/commands.rs:23410
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -8144,7 +8144,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:23188
+#: crates/core/src/commands.rs:23203
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -10121,7 +10121,7 @@ msgstr "BCF Dışa Aktar"
 msgid "Export Building Code"
 msgstr "Yönetmeliği Dışa Aktar"
 
-#: crates/core/src/commands.rs:5541
+#: crates/core/src/commands.rs:5542
 msgid "Export Clash Report"
 msgstr "Çakışma Raporunu Dışa Aktar"
 
@@ -10141,7 +10141,7 @@ msgstr "Dışa Aktarma Biçimleri"
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5497
+#: crates/core/src/commands.rs:5498
 msgid "Export ODS Catalogue"
 msgstr "ODS Kataloğunu Dışa Aktar"
 
@@ -10594,7 +10594,7 @@ msgstr "Bu türdeki dosyalar"
 msgid "Fill"
 msgstr "Dolgu"
 
-#: crates/core/src/commands.rs:5512
+#: crates/core/src/commands.rs:5513
 msgid "Fill ODT Template"
 msgstr "ODT Şablonunu Doldur"
 
@@ -13090,7 +13090,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr "Ağ İçe Aktar"
 
-#: crates/core/src/commands.rs:5504
+#: crates/core/src/commands.rs:5505
 msgid "Import ODS Catalogue"
 msgstr "ODS Kataloğunu İçe Aktar"
 
@@ -16673,7 +16673,7 @@ msgstr "Ön ayarlarım"
 msgid "N/S"
 msgstr "K/G"
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -18275,7 +18275,7 @@ msgstr "Aç"
 msgid "Open Arrow"
 msgstr "Açık Ok"
 
-#: crates/core/src/commands.rs:5533
+#: crates/core/src/commands.rs:5534
 msgid "Open BCF Viewpoint"
 msgstr "BCF Bakış Noktasını Aç"
 
@@ -20383,7 +20383,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8664
+#: crates/core/src/commands.rs:8665
 msgid "Plant List"
 msgstr ""
 
@@ -21191,7 +21191,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Proje Ağacı'nın üzerinde solda Özellikler; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14625
+#: crates/core/src/commands.rs:14626
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Mülkiyet Sınırı"
@@ -21337,7 +21337,7 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -21521,7 +21521,7 @@ msgstr "Oku"
 msgid "Read Answer"
 msgstr "Yanıtı Oku"
 
-#: crates/core/src/commands.rs:5526
+#: crates/core/src/commands.rs:5527
 msgid "Read BCF Issues"
 msgstr "BCF Sorunlarını Oku"
 
@@ -21613,8 +21613,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "IFC dosyası okunuyor"
 
-#: crates/core/src/commands.rs:7369
-#: crates/core/src/commands.rs:7394
+#: crates/core/src/commands.rs:7370
+#: crates/core/src/commands.rs:7395
 msgid "Reading the file"
 msgstr "Dosya okunuyor"
 
@@ -26247,7 +26247,7 @@ msgstr "Sonek:"
 msgid "Suggested"
 msgstr "Önerilen"
 
-#: crates/core/src/commands.rs:5554
+#: crates/core/src/commands.rs:5555
 msgid "Sun Position"
 msgstr "Güneş Konumu"
 
@@ -29310,7 +29310,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topoloji: {} ({} üçgen)"
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14708
+#: crates/core/src/commands.rs:14709
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29834,8 +29834,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "UP"
 msgstr "ÇIK"
 
@@ -30132,11 +30132,11 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:23768
+#: crates/core/src/commands.rs:23783
 msgid "Unnamed"
 msgstr "Adsız"
 
-#: crates/core/src/commands.rs:7411
+#: crates/core/src/commands.rs:7412
 msgid "Unpacking the project"
 msgstr "Proje açılıyor"
 

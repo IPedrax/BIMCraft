@@ -4416,7 +4416,7 @@ msgstr "Sprawdź przepisy budowlane"
 msgid "Check Classification"
 msgstr "Sprawdź klasyfikację"
 
-#: crates/core/src/commands.rs:5491
+#: crates/core/src/commands.rs:5492
 msgid "Check Measured Carrier Fill"
 msgstr "Sprawdź stopień wypełnienia przewodu nośnego"
 
@@ -4537,7 +4537,7 @@ msgstr "Sprawdzone przez"
 msgid "Checking for updates…"
 msgstr "Sprawdzanie aktualizacji…"
 
-#: crates/core/src/commands.rs:7437
+#: crates/core/src/commands.rs:7438
 #: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr "Sprawdzanie modelu"
@@ -4671,7 +4671,7 @@ msgstr "Wielokąt opisany"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Wielokąt opisany: kliknij jego środek, a następnie środek boku; boki na pasku opcji"
 
-#: crates/core/src/commands.rs:5548
+#: crates/core/src/commands.rs:5549
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr "Wykrywanie kolizji"
@@ -6668,7 +6668,7 @@ msgstr "Kopiuj identyfikatory"
 msgid "Copy IFC GlobalIds"
 msgstr "Kopiuj identyfikatory IFC GlobalId"
 
-#: crates/core/src/commands.rs:5519
+#: crates/core/src/commands.rs:5520
 msgid "Copy ODT Document Set"
 msgstr "Kopiuj zestaw dokumentów ODT"
 
@@ -7545,8 +7545,8 @@ msgstr "Walec"
 msgid "Cyrillic Upper"
 msgstr "Wielkie litery cyrylicy"
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "DN"
 msgstr "DN"
 
@@ -8038,7 +8038,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23395
+#: crates/core/src/commands.rs:23410
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -8144,7 +8144,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:23188
+#: crates/core/src/commands.rs:23203
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -10121,7 +10121,7 @@ msgstr "Eksportuj BCF"
 msgid "Export Building Code"
 msgstr "Eksportuj normę budowlaną"
 
-#: crates/core/src/commands.rs:5541
+#: crates/core/src/commands.rs:5542
 msgid "Export Clash Report"
 msgstr "Eksportuj raport kolizji"
 
@@ -10141,7 +10141,7 @@ msgstr "Eksportuj formaty"
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5497
+#: crates/core/src/commands.rs:5498
 msgid "Export ODS Catalogue"
 msgstr "Eksportuj katalog ODS"
 
@@ -10594,7 +10594,7 @@ msgstr "Pliki tego typu"
 msgid "Fill"
 msgstr "Wypełnienie"
 
-#: crates/core/src/commands.rs:5512
+#: crates/core/src/commands.rs:5513
 msgid "Fill ODT Template"
 msgstr "Wypełnij szablon ODT"
 
@@ -13090,7 +13090,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr "Importuj siatkę"
 
-#: crates/core/src/commands.rs:5504
+#: crates/core/src/commands.rs:5505
 msgid "Import ODS Catalogue"
 msgstr "Importuj katalog ODS"
 
@@ -16673,7 +16673,7 @@ msgstr "Moje ustawienia wstępne"
 msgid "N/S"
 msgstr "Północ/południe"
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTE"
 
@@ -18275,7 +18275,7 @@ msgstr "Otwórz"
 msgid "Open Arrow"
 msgstr "Otwarta strzałka"
 
-#: crates/core/src/commands.rs:5533
+#: crates/core/src/commands.rs:5534
 msgid "Open BCF Viewpoint"
 msgstr "Otwórz widok BCF"
 
@@ -20383,7 +20383,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8664
+#: crates/core/src/commands.rs:8665
 msgid "Plant List"
 msgstr ""
 
@@ -21191,7 +21191,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Właściwości nad Przeglądarką projektu po lewej stronie, wszystkie panele i narzędzia ponownie widoczne jak na początku"
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14625
+#: crates/core/src/commands.rs:14626
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Linia graniczna działki"
@@ -21337,7 +21337,7 @@ msgstr "Zapytanie"
 msgid "Query used"
 msgstr "Użyto zapytania"
 
-#: crates/core/src/render.rs:6493
+#: crates/core/src/render.rs:6536
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -21521,7 +21521,7 @@ msgstr "Odczytaj"
 msgid "Read Answer"
 msgstr "Odczytaj odpowiedź"
 
-#: crates/core/src/commands.rs:5526
+#: crates/core/src/commands.rs:5527
 msgid "Read BCF Issues"
 msgstr "Odczytaj problemy BCF"
 
@@ -21613,8 +21613,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "Odczytywanie pliku IFC"
 
-#: crates/core/src/commands.rs:7369
-#: crates/core/src/commands.rs:7394
+#: crates/core/src/commands.rs:7370
+#: crates/core/src/commands.rs:7395
 msgid "Reading the file"
 msgstr "Odczytywanie pliku"
 
@@ -26247,7 +26247,7 @@ msgstr "Sufiks:"
 msgid "Suggested"
 msgstr "Sugerowane"
 
-#: crates/core/src/commands.rs:5554
+#: crates/core/src/commands.rs:5555
 msgid "Sun Position"
 msgstr "Położenie słońca"
 
@@ -29310,7 +29310,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} trójkąty)"
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14708
+#: crates/core/src/commands.rs:14709
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29834,8 +29834,8 @@ msgstr "Typy oddzielone przecinkami (puste: wszystkie):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8813
-#: crates/core/src/render.rs:9329
+#: crates/core/src/render.rs:8861
+#: crates/core/src/render.rs:9377
 msgid "UP"
 msgstr "GÓRA"
 
@@ -30132,11 +30132,11 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:23768
+#: crates/core/src/commands.rs:23783
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
-#: crates/core/src/commands.rs:7411
+#: crates/core/src/commands.rs:7412
 msgid "Unpacking the project"
 msgstr "Rozpakowywanie projektu"
 
