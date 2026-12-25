@@ -810,7 +810,7 @@ fn detail_lines_of_every_shape_trim_and_extend_and_a_closed_one_says_why_not() {
     let mut s = Session::new();
     let line = |s: &mut Session, p: Value| id_of(&run(s, "detail_line", p));
     let arch = line(&mut s, json!({"centre": [0, 0], "radii": [1000, 400], "span": [0, 180]}));
-    let spline = line(&mut s, json!({"fit": [[0, 0], [500, 200], [900, 0]]}));
+    let spline = line(&mut s, json!({"fit": [[0, -260], [500, -100], [900, -50]]}));
     let whole = line(&mut s, json!({"centre": [3000, 0], "radii": [500, 200]}));
     let post = line(&mut s, json!({"start": [600, 0], "end": [600, 900]}));
     let curve = |s: &Session, id: Id| match s.model.elements.get(id) {
@@ -820,7 +820,7 @@ fn detail_lines_of_every_shape_trim_and_extend_and_a_closed_one_says_why_not() {
     // The arch cut at the post, the spline run on to the whole ellipse.
     run(&mut s, "trim_extend", json!({"boundary": post, "ids": [arch], "keep": [[-600, 320]]}));
     assert!(curve(&s, arch).start().dist(P2(600.0, 320.0)) < 0.01, "{:?}", curve(&s, arch));
-    run(&mut s, "trim_extend", json!({"boundary": whole, "ids": [spline], "keep": [[100, 50]]}));
+    run(&mut s, "trim_extend", json!({"boundary": whole, "ids": [spline], "keep": [[500, -100]]}));
     let end = curve(&s, spline).end();
     assert!(curve(&s, whole).nearest(end).1 < 0.01 && end.0 > 2500.0, "{end:?}");
     for p in [json!({"boundary": post, "ids": [whole], "keep": [[2500, 0]]}), json!({"ids": [whole, post]})] {
