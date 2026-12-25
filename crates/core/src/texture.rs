@@ -575,6 +575,10 @@ fn too_big(w: u64, h: u64, most: u64) -> Result<(), String> {
     if w == 0 || h == 0 || w.saturating_mul(h) > most {
         return Err(format!("it's {w} by {h} px; a picture has up to {most} pixels"));
     }
+    // A size a project keeps is always read: what the program ships with, and a file's own, don't wait on free memory.
+    if w * h <= MAX_PIXELS {
+        return Ok(());
+    }
     // Its pixels twice over, as four bytes and as three, while it is read and halved.
     let need = w * h * 7;
     match crate::memory::free() {
