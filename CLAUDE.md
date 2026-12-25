@@ -46,7 +46,7 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   HTTPS feed and archive of a plugin the user allowed to update, at start and when asked. [`crates/assistant`](crates/assistant/CLAUDE.md):
   the AI provider the user chose, once they have given a key and sent a message; what it reads of the open project goes with
   it. [`crates/cowork`](crates/cowork/CLAUDE.md): the host or guests the user chose, by a code or an address, never a server;
-  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map tiles and a plant's picture when
+  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map and elevation tiles and a plant's picture when
   asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
   and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
   every manifest. What comes from the network is hostile, and no test reaches it.

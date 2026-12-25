@@ -297,6 +297,8 @@ icon_names! {
     PlantingArea,
     Hedge,
     Season,
+    GroundFromCloud,
+    TerrainData,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1539,6 +1541,24 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 for (x, y) in [(6.0, 11.5), (10.5, 13.0), (14.0, 10.8), (18.0, 12.6)] {
                     g.line(&[(x - 1.0, y + 0.8), (x, y), (x + 1.0, y + 0.8)]);
                 }
+            }
+        }
+        Icon::GroundFromCloud => {
+            // Scanned points falling on the ground they make: triangles under them.
+            for (x, y) in [(3.5, 5.5), (9.0, 3.5), (14.4, 6.0), (20.0, 3.8)] {
+                g.circle((x, y), 0.8);
+            }
+            g.closed(&[(2.0, 15.0), (8.0, 11.5), (14.0, 14.0), (22.0, 10.5), (22.0, 20.5), (2.0, 20.5)]);
+            if !compact {
+                g.line(&[(8.0, 11.5), (9.6, 20.5), (14.0, 14.0), (17.6, 20.5), (22.0, 10.5)]);
+            }
+        }
+        Icon::TerrainData => {
+            // The Earth with hills on it.
+            g.circle((12.0, 12.0), 10.0);
+            g.line(&[(3.4, 16.8), (9.0, 8.8), (12.6, 14.0), (15.0, 10.8), (20.6, 16.8)]);
+            if !compact {
+                g.line(&[(7.6, 10.8), (9.0, 12.0), (10.5, 10.7)]);
             }
         }
         Icon::Season => {

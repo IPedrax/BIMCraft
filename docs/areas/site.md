@@ -15,7 +15,8 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
   shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
   hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
-  Import Toposurface > From LandXML… ([toposurfaces](#toposurfaces), [LandXML](landxml.md)).
+  Import Toposurface > From LandXML…, From Point Cloud… or From Elevation Data… ([toposurfaces](#toposurfaces),
+  [LandXML](landxml.md), [a point cloud's ground](#ground-from-a-point-cloud), [elevation data](#terrain-from-elevation-data)).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete), [Graded Region](#graded-region), [Excavate](#excavate) and Remove Excavation. Edit Boundary is the Mode panel's, as a
@@ -302,7 +303,7 @@ is kept as imported: Create Toposolid from it to edit the ground"), and `modify`
 Smooth Shading and material, never its points.
 
 - **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
-  through (`toposurface::make`): [`landxml_import`](landxml.md) and IFC terrain today. Without `triangles` the points
+  through (`toposurface::make`): [`landxml_import`](landxml.md), IFC terrain, a point cloud and elevation data. Without `triangles` the points
   are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
 - **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
   in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
@@ -329,6 +330,41 @@ Smooth Shading and material, never its points.
 
 Guesses, to revisit: a toposurface has no contour labels and no Contour Display rows (it has no type), so its
 subcategories are three, not a toposolid's four; its material is typed by name in Properties.
+
+## Ground from a point cloud
+
+`toposurface_from_cloud {cloud, classes?, spacing?, boundary?, method?, name?}` (`site/scanned.rs`; Site > Import Toposurface >
+From Point Cloud) makes a toposurface of a placed scan's ground, where the cloud stands.
+
+- **Which points**: a LAS or LAZ file says what each point lies on, and class 2, Ground, is read unless `classes` names others.
+  A scan nobody classified is refused until `classes: null` says to read every point. The reply counts the points of each class.
+- **Thinned**: one point is kept in each square of `spacing` mm (1000), the lowest in it, or by `method: "median"` the middle one
+  by height, which a stray low point doesn't pull down. Up to 160,000 are kept, more than a toposolid holds; past that the
+  refusal names a spacing that would do.
+- **A big scan** has its points in its index, not in the project: the index is read whole when it is at hand. When it isn't, the
+  top the project holds is read and the reply's `of` says how many points there are.
+- **Triangulated** within the hull of its points (`triangulation::scattered`), so a notch in the survey's edge is bridged: give a
+  `boundary` to leave it out.
+
+Classes are kept with the scan ([point clouds](point-clouds.md#classes)).
+
+## Terrain from elevation data
+
+`fetch_elevation {bbox? | radius?, spacing?, zero?, name?}` (`site/heights.rs`; Site > Import Toposurface > From Elevation Data)
+fetches the ground's heights round the site from open data and makes a toposurface of them, through the same hook and under the same
+rules as `fetch_osm` ([geofetch](geofetch.md#the-grounds-heights)). It is for context, not a survey: most of the world has a
+height about every 30 m, and trees and roofs may be in them.
+
+- **Where**: the site needs a map system and a place (Manage > Location); one with none is given it in the box, in the same undo
+  step. At most 25 km².
+- **How fine**: a height every `spacing` mm (20,000: 1 km² makes 2,601 points), read between the four heights round it.
+- **How high**: the data's heights are above the sea. `zero: "site"` takes the site's own height from them; `"ground"` makes the
+  ground at the project's origin the project's zero. Unless told, it is the site's where the site has one. The reply says which
+  height above the sea is zero, and the site's own height is never changed.
+- **Credit**: the project's information keeps it (Data Attribution), and the box and the reply show the sources' own words.
+
+`toposurface_from_heights {grid: {origin_lonlat, step, rows, cols, heights}, …}` makes one of heights from anywhere, a grid of
+degrees with metres above the sea (null leaves a hole), and needs no network.
 
 ## Surface tools
 

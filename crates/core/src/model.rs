@@ -346,6 +346,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a scan keeps what its points were classified as (`classes`); an earlier build of 22 leaves them out, listed as such.
 /// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
 /// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
 /// leaf; a file without them needs no step.

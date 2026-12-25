@@ -1585,6 +1585,49 @@ pub static ALL: &[Command] = &[
          way (`landxml_import`). Returns id, name, points, triangles, breaklines, area_m2, top [lowest, highest] and source",
         crate::site::toposurface::toposurface,
     ),
+    edit(
+        "toposurface_from_cloud",
+        ui_msg!("Toposurface from Point Cloud"),
+        &[],
+        "{cloud, classes?: [2], spacing?: 1000, boundary?: [[x,y],…], method?: lowest | median, name?} a toposurface of a \
+         placed point cloud's ground, where the cloud stands: `cloud` is its id, or its scan's name. `classes` are the \
+         LAS classes to read, 2 (Ground) unless given: 0 never classified, 1 unassigned, 2 ground, 3 to 5 low, medium and \
+         high vegetation, 6 building, 7 noise, 9 water, 11 road surface; null reads every point. Refused where the \
+         scan has no classification and `classes` isn't null. One point is kept in each square of `spacing` mm: the \
+         `lowest` in it (the default), or its `median` in height, which a stray low point doesn't pull down. `boundary` reads \
+         only the points inside it. Up to 160,000 points are kept: past that a wider `spacing` that would do is told. A big \
+         scan's index is read whole when it is at hand. The surface is kept as it is; `toposolid_from_toposurface` makes ground to edit from \
+         it. Returns id, name, points, triangles, area_m2, top, read (the points read), used (of the classes and inside \
+         the boundary), classes [{class, name, points}] in what was read, and `of`, the scan's points, where only part was at hand",
+        crate::site::scanned::toposurface_from_cloud,
+    ),
+    edit(
+        "toposurface_from_heights",
+        ui_msg!("Toposurface from Heights"),
+        &[],
+        "{grid: {origin_lonlat: [lon, lat], step: [degrees east, degrees north], rows, cols, heights: [m | null, …]}, zero?: site \
+         | ground, name?, source?, attribution?} a toposurface of heights on a grid of longitude and latitude, where the \
+         site's place on Earth puts them (`location` with `crs`, `latitude` and `longitude`): `heights` in metres above \
+         the sea, row after row from the south, each from the west, `origin_lonlat` the south-west one; null leaves a hole. \
+         Up to 160,000. `zero` says which height is the project's zero: site, the site's own height (the default where it \
+         has one), or ground, the ground's at the project's origin (the default where the site's height is 0). \
+         `attribution` is a credit the data is owed, kept in the project's information (Data Attribution). Returns id, \
+         name, points, triangles, area_m2, top, zero and zero_height_m, the height above the sea that is the project's zero",
+        crate::site::heights::toposurface_from_heights,
+    ),
+    edit(
+        "fetch_elevation",
+        ui_msg!("Terrain from Elevation Data"),
+        &[],
+        "{bbox? | radius?, spacing?: 20000, zero?: site | ground, name?} fetches the ground's heights of an area from open elevation \
+         data (Terrain Tiles on AWS) and makes a toposurface of them, as `toposurface_from_heights` does: `bbox` [south, west, north, east] \
+         degrees, or `radius` metres each way round the project's origin (1000 by default); at most 25 km², a height every \
+         `spacing` mm. It is for context, not for a survey: most of the world's data has a height about every 30 m, some \
+         countries' every 10 m or finer, and trees and roofs may be in it. The project's site must have a map system and a place. \
+         Needs a build with network access (the desktop app has it). The reply is `toposurface_from_heights`', with \
+         `fetched` {bbox, area_km2, zoom, tiles, cached} and the credits the data asks for",
+        crate::site::heights::fetch_elevation,
+    ),
     edit_files(
         "landxml_import",
         ui_msg!("Import LandXML"),
@@ -17768,7 +17811,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
 
 /// The box a fetch is for: `bbox`, or `radius` metres each way round the project's origin (`DEFAULT_FETCH_RADIUS_M` when neither is
 /// given), and small enough. The project must be placed, as what is fetched is placed in it.
-fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
+pub(crate) fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
     use crate::geo::{Bbox, DEFAULT_FETCH_RADIUS_M};
     let origin = crate::geo::Projector::of(m).and_then(|p| p.origin()).map_err(|why| bad(c, why))?;
     let bbox = match (p.get("bbox").filter(|v| !v.is_null()), p.get("radius").filter(|v| !v.is_null())) {
@@ -17851,7 +17894,7 @@ const DATA_ATTRIBUTION: &str = "Data Attribution";
 
 /// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
 /// it names `who` already; what else it says stays.
-fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+pub(crate) fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
     declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
     let id = match m.project_info() {
         Some((id, _)) => id,
