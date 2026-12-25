@@ -373,7 +373,7 @@ impl BimApp {
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let Some(b) = self.site.import.as_mut() else { return };
         let (mut ok, mut close, mut browse) = (false, false, false);
-        let r = Modal::new(UiId::unique("site-toposolid-import"), t("Create from Import")).width(500.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-toposolid-import"), t("Create from Import")).icon(crate::icons::Icon::Toposolid).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.radio_value(&mut b.source, Source::File, t("A points file: CSV or text, a point to a line"));
@@ -579,7 +579,7 @@ impl BimApp {
     fn graded_window(&mut self, ctx: &Context) {
         let Some(b) = self.site.graded.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-graded-region"), t("Graded Region")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-graded-region"), t("Graded Region")).icon(crate::icons::Icon::GradedRegion).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.add(egui::Label::new(t("Use this to reshape the ground and see how much earth must be moved.")).wrap());
@@ -655,29 +655,33 @@ impl BimApp {
     fn simplify_window(&mut self, ctx: &Context) {
         let Some(b) = self.site.simplify.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-simplify"), t("Simplify Surface")).width(380.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                Grid::new("site-simplify-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Points to keep (%)"));
-                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.keep)).labelled_by(l.id);
-                    ui.end_row();
-                });
-                ui.label(
-                    RichText::new(t("The points that shape the top least go first; split lines and their ends stay.")).color(pal().muted),
-                );
-                if let Some(e) = &b.error {
+        let r = Modal::new(UiId::unique("site-simplify"), t("Simplify Surface")).icon(crate::icons::Icon::Toposolid).width(380.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    Grid::new("site-simplify-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let l = ui.label(t("Points to keep (%)"));
+                        ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.keep)).labelled_by(l.id);
+                        ui.end_row();
+                    });
+                    ui.label(
+                        RichText::new(t("The points that shape the top least go first; split lines and their ends stay."))
+                            .color(pal().muted),
+                    );
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
+                });
+            },
+        );
         if ok {
             let Some(b) = self.site.simplify.as_ref() else { return };
             let id = b.id;

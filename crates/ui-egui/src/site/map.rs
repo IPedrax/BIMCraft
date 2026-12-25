@@ -265,7 +265,7 @@ impl BimApp {
             Pick::Area => t("Pick an Area on the Map"),
         };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-map"), title).width(760.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-map"), title).icon(crate::icons::Icon::FromMap).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 controls(ui, b);

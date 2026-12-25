@@ -108,77 +108,80 @@ impl BimApp {
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let Some(b) = self.site.landxml.as_mut() else { return };
         let (mut ok, mut close, mut browse, mut reread) = (false, false, false, false);
-        let r = Modal::new(UiId::unique("site-landxml-import"), t("Import LandXML")).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                Grid::new("site-landxml-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("LandXML file"));
-                    ui.horizontal(|ui| {
-                        let field = ui.add_sized([320.0, 20.0], TextEdit::singleline(&mut b.path)).labelled_by(l.id);
-                        reread = field.lost_focus() && b.path != b.read;
-                        browse = ui.button(t("Browse…")).clicked();
-                    });
-                    ui.end_row();
-                    let l = ui.label(t("Level"));
-                    let shown = levels.iter().find(|(id, _)| Some(*id) == b.level).map_or(String::new(), |(_, n)| n.clone());
-                    let c = ComboBox::from_id_salt("site-landxml-level").selected_text(shown).show_ui(ui, |ui| {
-                        for (id, n) in &levels {
-                            ui.selectable_value(&mut b.level, Some(*id), n);
-                        }
-                    });
-                    c.response
-                        .labelled_by(l.id)
-                        .on_hover_text(t("Centered, its lowest point lands on this level; a toposolid made from it is hosted on it"));
-                    ui.end_row();
-                });
-                ui.add_space(6.0);
-                ui.label(t("Surfaces"));
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_min_height(96.0);
-                    ui.set_width(ui.available_width());
-                    ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
-                        if b.rows.is_empty() {
-                            ui.label(RichText::new(t("Choose a LandXML file to list its surfaces.")).color(pal().muted));
-                        }
-                        for row in &mut b.rows {
-                            ui.horizontal(|ui| {
-                                ui.checkbox(&mut row.picked, &row.name);
-                                ui.label(RichText::new(&row.holds).color(pal().muted));
-                            });
-                        }
-                    });
-                });
-                for line in &b.about {
-                    ui.label(RichText::new(line).color(pal().muted));
-                }
-                ui.add_space(6.0);
-                ui.label(t("Positioning"));
-                ui.radio_value(&mut b.position, "center", t("Auto - Center to Center"))
-                    .on_hover_text(t("Its middle on the project's origin, its lowest point on the level"));
-                ui.radio_value(&mut b.position, "shared", t("Auto - By Shared Coordinates")).on_hover_text(t(
-                    "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match",
-                ));
-                ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
-                    .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
-                ui.add_space(6.0);
-                ui.label(t("Create as"));
-                ui.radio_value(&mut b.solid, false, t("Toposurface: kept as it came")).on_hover_text(t(
-                    "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later",
-                ));
-                ui.radio_value(&mut b.solid, true, t("Toposolid: ground to edit"))
-                    .on_hover_text(t("A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"));
-                if let Some(e) = &b.error {
+        let r = Modal::new(UiId::unique("site-landxml-import"), t("Import LandXML"))
+            .icon(crate::icons::Icon::Toposurface)
+            .width(520.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add(Button::new(t("OK"))).clicked();
+                    Grid::new("site-landxml-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let l = ui.label(t("LandXML file"));
+                        ui.horizontal(|ui| {
+                            let field = ui.add_sized([320.0, 20.0], TextEdit::singleline(&mut b.path)).labelled_by(l.id);
+                            reread = field.lost_focus() && b.path != b.read;
+                            browse = ui.button(t("Browse…")).clicked();
+                        });
+                        ui.end_row();
+                        let l = ui.label(t("Level"));
+                        let shown = levels.iter().find(|(id, _)| Some(*id) == b.level).map_or(String::new(), |(_, n)| n.clone());
+                        let c = ComboBox::from_id_salt("site-landxml-level").selected_text(shown).show_ui(ui, |ui| {
+                            for (id, n) in &levels {
+                                ui.selectable_value(&mut b.level, Some(*id), n);
+                            }
+                        });
+                        c.response
+                            .labelled_by(l.id)
+                            .on_hover_text(t("Centered, its lowest point lands on this level; a toposolid made from it is hosted on it"));
+                        ui.end_row();
+                    });
+                    ui.add_space(6.0);
+                    ui.label(t("Surfaces"));
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_min_height(96.0);
+                        ui.set_width(ui.available_width());
+                        ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
+                            if b.rows.is_empty() {
+                                ui.label(RichText::new(t("Choose a LandXML file to list its surfaces.")).color(pal().muted));
+                            }
+                            for row in &mut b.rows {
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut row.picked, &row.name);
+                                    ui.label(RichText::new(&row.holds).color(pal().muted));
+                                });
+                            }
+                        });
+                    });
+                    for line in &b.about {
+                        ui.label(RichText::new(line).color(pal().muted));
+                    }
+                    ui.add_space(6.0);
+                    ui.label(t("Positioning"));
+                    ui.radio_value(&mut b.position, "center", t("Auto - Center to Center"))
+                        .on_hover_text(t("Its middle on the project's origin, its lowest point on the level"));
+                    ui.radio_value(&mut b.position, "shared", t("Auto - By Shared Coordinates")).on_hover_text(t(
+                        "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match",
+                    ));
+                    ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
+                        .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
+                    ui.add_space(6.0);
+                    ui.label(t("Create as"));
+                    ui.radio_value(&mut b.solid, false, t("Toposurface: kept as it came")).on_hover_text(t(
+                        "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later",
+                    ));
+                    ui.radio_value(&mut b.solid, true, t("Toposolid: ground to edit"))
+                        .on_hover_text(t("A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"));
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if browse {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("LandXML"), &["xml", "landxml"]);
             self.ask_file(ctx, dialog, false, |app, path| {

@@ -1722,6 +1722,12 @@ impl Look {
         self.layers.get(cad)
     }
 
+    /// A look that hides `ids` and changes nothing else: a picture of a model without some of its elements (a family's
+    /// preview, without the scratch project's levels).
+    pub fn without(ids: impl IntoIterator<Item = Id>) -> Look {
+        Look { hidden: Arc::new(ids.into_iter().collect()), ..Look::default() }
+    }
+
     /// Whether the view draws element `id`.
     /// Whether element `id` is drawn in halftone.
     pub fn halftone(&self, id: Id) -> bool {

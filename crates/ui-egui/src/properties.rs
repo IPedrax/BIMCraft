@@ -4341,51 +4341,55 @@ impl BimApp {
         let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
         let mut apply = false;
         let mut cancel = false;
-        let r = Modal::new(UiId::unique("roof-slope-change"), t("Roof slope change")).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(tf("New pitch: {}°", &[&text(&json!(pitch))]));
-                ui.radio_value(&mut d.all, false, t("Keep individual edge pitches"));
-                ui.radio_value(&mut d.all, true, t("Apply to all defining edges"));
-                ui.label(t(if pitch == 0.0 {
-                    msg!("The roof becomes flat. Stored edge pitches are retained for when it is pitched again.")
-                } else if d.all {
-                    msg!("Every slope-defining edge uses the new pitch. Upright edges keep their settings.")
-                } else {
-                    msg!("Only inherited pitches change. Individual pitches keep their angles but may move vertically.")
-                }));
-                for id in d.params["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
-                    let Some(Element::Roof(old)) = d.before.elements.get(id) else { continue };
-                    let Ok(next) = d.before.roof_with_pitch(old, pitch, d.all) else { continue };
-                    let (before, after) = (d.before.roof_eave_height(old), d.before.roof_eave_height(&next));
-                    let delta = after - before;
-                    let units = d.before.units;
-                    let length = |mm| if units.imperial() { units.length(mm) } else { format!("{} {}", units.length(mm), units.name()) };
-                    ui.separator();
-                    let effective = |r| {
-                        d.before
-                            .roof_pitch_summary(r)
-                            .ok()
-                            .and_then(|s| s.common)
-                            .map_or_else(|| t("Varies").to_string(), |p| format!("{}°", text(&json!(p))))
-                    };
-                    ui.label(tf("Effective pitches: {} → {}", &[&effective(old), &effective(&next)]));
-                    ui.label(tf("Roof {}: eave elevation {} → {}", &[&id.to_string(), &length(before), &length(after)]));
-                    let note = if delta.abs() < 1e-6 {
-                        t("Eave height is unchanged.").into()
+        let r = Modal::new(UiId::unique("roof-slope-change"), t("Roof slope change")).icon(crate::icons::Icon::Roof).width(520.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(tf("New pitch: {}°", &[&text(&json!(pitch))]));
+                    ui.radio_value(&mut d.all, false, t("Keep individual edge pitches"));
+                    ui.radio_value(&mut d.all, true, t("Apply to all defining edges"));
+                    ui.label(t(if pitch == 0.0 {
+                        msg!("The roof becomes flat. Stored edge pitches are retained for when it is pitched again.")
+                    } else if d.all {
+                        msg!("Every slope-defining edge uses the new pitch. Upright edges keep their settings.")
                     } else {
-                        tf(if delta < 0.0 { msg!("Eaves move down {}.") } else { msg!("Eaves move up {}.") }, &[&length(delta.abs())])
-                    };
-                    ui.label(RichText::new(note).strong());
-                }
-                ui.label(t("Base level and offset stay unchanged. Attached walls follow the resulting roof."));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    apply = ui.button(t("Apply slope")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
+                        msg!("Only inherited pitches change. Individual pitches keep their angles but may move vertically.")
+                    }));
+                    for id in d.params["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+                        let Some(Element::Roof(old)) = d.before.elements.get(id) else { continue };
+                        let Ok(next) = d.before.roof_with_pitch(old, pitch, d.all) else { continue };
+                        let (before, after) = (d.before.roof_eave_height(old), d.before.roof_eave_height(&next));
+                        let delta = after - before;
+                        let units = d.before.units;
+                        let length =
+                            |mm| if units.imperial() { units.length(mm) } else { format!("{} {}", units.length(mm), units.name()) };
+                        ui.separator();
+                        let effective = |r| {
+                            d.before
+                                .roof_pitch_summary(r)
+                                .ok()
+                                .and_then(|s| s.common)
+                                .map_or_else(|| t("Varies").to_string(), |p| format!("{}°", text(&json!(p))))
+                        };
+                        ui.label(tf("Effective pitches: {} → {}", &[&effective(old), &effective(&next)]));
+                        ui.label(tf("Roof {}: eave elevation {} → {}", &[&id.to_string(), &length(before), &length(after)]));
+                        let note = if delta.abs() < 1e-6 {
+                            t("Eave height is unchanged.").into()
+                        } else {
+                            tf(if delta < 0.0 { msg!("Eaves move down {}.") } else { msg!("Eaves move up {}.") }, &[&length(delta.abs())])
+                        };
+                        ui.label(RichText::new(note).strong());
+                    }
+                    ui.label(t("Base level and offset stay unchanged. Attached walls follow the resulting roof."));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        apply = ui.button(t("Apply slope")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         if apply {
             d.params["roof_slope_mode"] = json!(if d.all { "all" } else { "inherited" });
             d.params["allow_eave_change"] = json!(true);
@@ -5633,7 +5637,7 @@ impl BimApp {
         };
         let mut edit_railing = false;
         let mut contour_display = false;
-        let r = Modal::new(UiId::unique("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("type-properties"), title).icon(crate::icons::Icon::TypeProperties).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
                 asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
@@ -6357,114 +6361,117 @@ impl BimApp {
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let (mut plant_link, mut plant_unlink, mut plant_model) = (false, false, None::<(&str, &str)>);
-        let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                // Each parameter under its group: its own, else the one its kind goes under.
-                let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
-                // A plant type's look is picked from lists with pictures, and its line style from the project's.
-                let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
-                let by_category = t("<By Category>").to_string();
-                let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
-                typeprops::table(ui, "family-type", below, |tb| {
-                    for g in groups {
-                        tb.group(g.label());
-                        for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
-                            use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
-                            match kind {
-                                // What a formula works out, shown as Revit greys it.
-                                _ if *computed => tb.shown(key, typed),
-                                _ if plant && key == MODEL => {
-                                    tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+        let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    // Each parameter under its group: its own, else the one its kind goes under.
+                    let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+                    // A plant type's look is picked from lists with pictures, and its line style from the project's.
+                    let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
+                    let by_category = t("<By Category>").to_string();
+                    let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
+                    typeprops::table(ui, "family-type", below, |tb| {
+                        for g in groups {
+                            tb.group(g.label());
+                            for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                                use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
+                                match kind {
+                                    // What a formula works out, shown as Revit greys it.
+                                    _ if *computed => tb.shown(key, typed),
+                                    _ if plant && key == MODEL => {
+                                        tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+                                    }
+                                    _ if plant && key == PLAN_SYMBOL => {
+                                        tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                                    }
+                                    _ if plant && key == PLAN_LINE_STYLE => {
+                                        let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
+                                        tb.pick(key, &mut shown, &styles);
+                                        *typed = if shown == by_category { String::new() } else { shown };
+                                    }
+                                    Holds::YesNo => {
+                                        let mut on = typed == "1";
+                                        tb.check(key, &mut on);
+                                        *typed = (if on { "1" } else { "0" }).to_string();
+                                    }
+                                    Holds::Material => tb.pick(key, typed, &materials),
+                                    Holds::Length => {
+                                        let changed = tb.text_changed(key, typed, if d.show_units { model.units.name() } else { "" }, "");
+                                        if let Some(original) = original {
+                                            original.edited |= changed;
+                                        }
+                                    }
+                                    Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
+                                    Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
+                                    Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
+                                    Holds::FamilyType => tb.shown(key, typed),
+                                    Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
                                 }
-                                _ if plant && key == PLAN_SYMBOL => {
-                                    tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                            }
+                        }
+                        let fmt = Format::of(&model, d.show_units);
+                        type_value_rows(tb, &mut d.project, &fmt);
+                        // A plant type's look as it is drawn, its plan symbol and its 3D model.
+                        let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
+                        if plant {
+                            let (shape, symbol) =
+                                (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
+                            tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
+                        }
+                        // A planting type's plant: its values of the database (or those typed for it), and its link.
+                        let family = model.families.get(&d.family);
+                        if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
+                            tb.group(t("Plant"));
+                            // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
+                            for p in params.iter().filter(|p| p.key != "plant") {
+                                match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
+                                    Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
+                                    None => tb.shown(t(p.name), &plant_value(&p.value)),
                                 }
-                                _ if plant && key == PLAN_LINE_STYLE => {
-                                    let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
-                                    tb.pick(key, &mut shown, &styles);
-                                    *typed = if shown == by_category { String::new() } else { shown };
-                                }
-                                Holds::YesNo => {
-                                    let mut on = typed == "1";
-                                    tb.check(key, &mut on);
-                                    *typed = (if on { "1" } else { "0" }).to_string();
-                                }
-                                Holds::Material => tb.pick(key, typed, &materials),
-                                Holds::Length => {
-                                    let changed = tb.text_changed(key, typed, if d.show_units { model.units.name() } else { "" }, "");
-                                    if let Some(original) = original {
-                                        original.edited |= changed;
+                            }
+                            let linked = params.first().is_some_and(|p| p.linked);
+                            // A plant type draws one 3D model: where its plant grows as another, that model is offered.
+                            let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
+                            let now = said(bimcraft_core::plants::generic::MODEL);
+                            let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
+                            let other = entry
+                                .filter(|_| plant)
+                                .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
+                                .filter(|g| g.name != now || g.symbol != symbol);
+                            tb.full(|ui| {
+                                ui.horizontal(|ui| {
+                                    plant_link = ui
+                                        .button(t("Link Plant…"))
+                                        .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
+                                        .clicked();
+                                    plant_unlink = ui
+                                        .add_enabled(linked, Button::new(t("Unlink")))
+                                        .on_hover_text(t("The rows empty, to be typed"))
+                                        .clicked();
+                                });
+                                if let Some(g) = other {
+                                    ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
+                                    if ui
+                                        .button(tf("Use {}", &[t(g.name)]))
+                                        .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
+                                        .clicked()
+                                    {
+                                        plant_model = Some((g.name, g.symbol));
                                     }
                                 }
-                                Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
-                                Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
-                                Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
-                                Holds::FamilyType => tb.shown(key, typed),
-                                Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
-                            }
-                        }
-                    }
-                    let fmt = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &fmt);
-                    // A plant type's look as it is drawn, its plan symbol and its 3D model.
-                    let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
-                    if plant {
-                        let (shape, symbol) =
-                            (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
-                        tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
-                    }
-                    // A planting type's plant: its values of the database (or those typed for it), and its link.
-                    let family = model.families.get(&d.family);
-                    if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
-                        tb.group(t("Plant"));
-                        // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
-                        for p in params.iter().filter(|p| p.key != "plant") {
-                            match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
-                                Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
-                                None => tb.shown(t(p.name), &plant_value(&p.value)),
-                            }
-                        }
-                        let linked = params.first().is_some_and(|p| p.linked);
-                        // A plant type draws one 3D model: where its plant grows as another, that model is offered.
-                        let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
-                        let now = said(bimcraft_core::plants::generic::MODEL);
-                        let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
-                        let other = entry
-                            .filter(|_| plant)
-                            .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
-                            .filter(|g| g.name != now || g.symbol != symbol);
-                        tb.full(|ui| {
-                            ui.horizontal(|ui| {
-                                plant_link = ui
-                                    .button(t("Link Plant…"))
-                                    .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
-                                    .clicked();
-                                plant_unlink = ui
-                                    .add_enabled(linked, Button::new(t("Unlink")))
-                                    .on_hover_text(t("The rows empty, to be typed"))
-                                    .clicked();
                             });
-                            if let Some(g) = other {
-                                ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
-                                if ui
-                                    .button(tf("Use {}", &[t(g.name)]))
-                                    .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
-                                    .clicked()
-                                {
-                                    plant_model = Some((g.name, g.symbol));
-                                }
-                            }
-                        });
-                    }
+                        }
+                    });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         // The type's plant: picked in the Plant Database, taken off, or placed with the family that draws it.
         if plant_link {
             self.open_plant_database_for(&d.family, &d.name);
@@ -6588,7 +6595,7 @@ impl BimApp {
             return;
         }
         let mut close = false;
-        let r = Modal::new(UiId::unique("snaps"), t("Snaps")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("snaps"), t("Snaps")).icon(crate::icons::Icon::Snaps).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Object Snaps")).strong());
@@ -7062,38 +7069,39 @@ impl BimApp {
         let Some(mut d) = self.new_schedule.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let model = Arc::clone(&self.session.model);
-        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(t("Category:"));
-                ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    // Multi-Category first, as Revit's list has it; the rest as the window names them.
-                    for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
-                        if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
-                            d.category = Some(cat);
-                            // Named after it, as one of its kind there isn't yet.
-                            let base = tf("{} Schedule", &[&lang::category(cat, false)]);
-                            d.name = std::iter::once(base.clone())
-                                .chain((2..).map(|n| format!("{base} {n}")))
-                                .find(|n| {
-                                    schedule::builtin(Some(n), None).is_none()
-                                        && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
-                                })
-                                .unwrap_or(base);
+        let r =
+            Modal::new(UiId::unique("new-schedule"), t("New Schedule")).icon(crate::icons::Icon::Schedule).width(340.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(t("Category:"));
+                    ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        // Multi-Category first, as Revit's list has it; the rest as the window names them.
+                        for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
+                            if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
+                                d.category = Some(cat);
+                                // Named after it, as one of its kind there isn't yet.
+                                let base = tf("{} Schedule", &[&lang::category(cat, false)]);
+                                d.name = std::iter::once(base.clone())
+                                    .chain((2..).map(|n| format!("{base} {n}")))
+                                    .find(|n| {
+                                        schedule::builtin(Some(n), None).is_none()
+                                            && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
+                                    })
+                                    .unwrap_or(base);
+                            }
                         }
-                    }
+                    });
+                    ui.add_space(6.0);
+                    let l = ui.label(t("Name:"));
+                    ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
                 });
-                ui.add_space(6.0);
-                let l = ui.label(t("Name:"));
-                ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok && let Some(cat) = d.category {
             let name = d.name.trim().to_string();
             if let Some(made) = self.run("schedule", json!({"name": name, "category": cat})) {
@@ -7138,11 +7146,11 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(660.0).show(ctx, |ui| {
-            ui.add_space(6.0);
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).icon(crate::icons::Icon::Schedule).width(660.0).show(ctx, |ui| {
+                    ui.add_space(6.0);
             // The tabs sit above the one scrolling body: they stay fixed and clickable whatever the tab or its scroll.
-            ui.horizontal(|ui| {
-                for (i, label) in SCHEDULE_TABS.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        for (i, label) in SCHEDULE_TABS.iter().enumerate() {
                     let r = ui
                         .push_id(("schedule-properties-tab", i), |ui| ui.selectable_label(d.tab == i, t(label)))
                         .inner;
@@ -7152,12 +7160,12 @@ impl BimApp {
                         i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|p| r.rect.contains(p))
                     });
                     if (r.clicked() || pressed) && d.tab != i {
-                        d.tab = i;
+                                d.tab = i;
                         ui.ctx().request_repaint();
-                    }
-                }
-            });
-            ui.separator();
+                            }
+                        }
+                    });
+                    ui.separator();
             // A fixed-height body keeps the dialog's height and top edge still while tabs and sub-tabs change; longer
             // content scrolls inside it and shorter content leaves room instead of shrinking the window.
             let body_height = (crate::popup::body_room(ui) - 38.0).clamp(160.0, 560.0);
@@ -7166,216 +7174,226 @@ impl BimApp {
                 .max_height(body_height)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                match d.tab {
-                    0 => {
-                        let shown: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
-                        // Revit's three columns: the fields there are, what moves them, the fields shown.
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(220.0);
-                                ui.label(RichText::new(t("Available fields:")).strong());
-                                ui.push_id("available", |ui| {
-                                    ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                                        ui.set_width(210.0);
-                                        for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
-                                            if ui.selectable_label(d.available.as_ref() == Some(name), t(name)).clicked() {
-                                                d.available = Some(name.clone());
+                    match d.tab {
+                        0 => {
+                            let shown: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+                            // Revit's three columns: the fields there are, what moves them, the fields shown.
+                            ui.horizontal_top(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.set_width(220.0);
+                                    ui.label(RichText::new(t("Available fields:")).strong());
+                                    ui.push_id("available", |ui| {
+                                        ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
+                                            ui.set_width(210.0);
+                                            for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
+                                                if ui.selectable_label(d.available.as_ref() == Some(name), t(name)).clicked() {
+                                                    d.available = Some(name.clone());
+                                                }
                                             }
+                                        });
+                                    });
+                                });
+                                ui.vertical(|ui| {
+                                    ui.set_width(140.0);
+                                    ui.add_space(28.0);
+                                    let can_add = d.available.as_ref().is_some_and(|n| !shown.contains(n));
+                                    if ui.add_enabled(can_add, Button::new(t("Add")).min_size(vec2(130.0, 0.0))).clicked()
+                                        && let Some(name) = d.available.take()
+                                    {
+                                        fields.push(Field { name, ..Field::default() });
+                                        d.scheduled = Some(fields.len() - 1);
+                                        change = Some(json!({"fields": fields}));
+                                    }
+                                    let picked = d.scheduled.filter(|i| *i < fields.len());
+                                    if ui
+                                        .add_enabled(
+                                            picked.is_some() && fields.len() > 1,
+                                            Button::new(t("Remove")).min_size(vec2(130.0, 0.0)),
+                                        )
+                                        .clicked()
+                                        && let Some(i) = picked
+                                    {
+                                        fields.remove(i);
+                                        d.scheduled = None;
+                                        change = Some(json!({"fields": fields}));
+                                    }
+                                    ui.add_space(12.0);
+                                    if ui.add(Button::new(t("Calculated Value…")).min_size(vec2(130.0, 0.0))).clicked() {
+                                        d.calculated = Some((String::new(), schedule::Kind::Number, String::new()));
+                                    }
+                                });
+                                ui.vertical(|ui| {
+                                    ui.set_width(220.0);
+                                    ui.label(RichText::new(t("Scheduled fields (in order):")).strong());
+                                    ui.push_id("scheduled", |ui| {
+                                        ScrollArea::vertical().max_height(190.0).min_scrolled_height(190.0).show(ui, |ui| {
+                                            ui.set_width(210.0);
+                                            for (i, f) in fields.iter().enumerate() {
+                                                if ui.selectable_label(d.scheduled == Some(i), t(&f.name)).clicked() {
+                                                    d.scheduled = Some(i);
+                                                }
+                                            }
+                                        });
+                                    });
+                                    ui.horizontal(|ui| {
+                                        let picked = d.scheduled.filter(|i| *i < fields.len());
+                                        if ui.add_enabled(picked.is_some_and(|i| i > 0), Button::new(t("Move Up"))).clicked()
+                                            && let Some(i) = picked
+                                        {
+                                            fields.swap(i, i - 1);
+                                            d.scheduled = Some(i - 1);
+                                            change = Some(json!({"fields": fields}));
+                                        }
+                                        if ui
+                                            .add_enabled(picked.is_some_and(|i| i + 1 < fields.len()), Button::new(t("Move Down")))
+                                            .clicked()
+                                            && let Some(i) = picked
+                                        {
+                                            fields.swap(i, i + 1);
+                                            d.scheduled = Some(i + 1);
+                                            change = Some(json!({"fields": fields}));
                                         }
                                     });
                                 });
                             });
-                            ui.vertical(|ui| {
-                                ui.set_width(140.0);
-                                ui.add_space(28.0);
-                                let can_add = d.available.as_ref().is_some_and(|n| !shown.contains(n));
-                                if ui.add_enabled(can_add, Button::new(t("Add")).min_size(vec2(130.0, 0.0))).clicked()
-                                    && let Some(name) = d.available.take()
-                                {
-                                    fields.push(Field { name, ..Field::default() });
-                                    d.scheduled = Some(fields.len() - 1);
-                                    change = Some(json!({"fields": fields}));
-                                }
-                                let picked = d.scheduled.filter(|i| *i < fields.len());
-                                if ui
-                                    .add_enabled(picked.is_some() && fields.len() > 1, Button::new(t("Remove")).min_size(vec2(130.0, 0.0)))
-                                    .clicked()
-                                    && let Some(i) = picked
-                                {
-                                    fields.remove(i);
-                                    d.scheduled = None;
-                                    change = Some(json!({"fields": fields}));
-                                }
-                                ui.add_space(12.0);
-                                if ui.add(Button::new(t("Calculated Value…")).min_size(vec2(130.0, 0.0))).clicked() {
-                                    d.calculated = Some((String::new(), schedule::Kind::Number, String::new()));
-                                }
-                            });
-                            ui.vertical(|ui| {
-                                ui.set_width(220.0);
-                                ui.label(RichText::new(t("Scheduled fields (in order):")).strong());
-                                ui.push_id("scheduled", |ui| {
-                                    ScrollArea::vertical().max_height(190.0).min_scrolled_height(190.0).show(ui, |ui| {
-                                        ui.set_width(210.0);
-                                        for (i, f) in fields.iter().enumerate() {
-                                            if ui.selectable_label(d.scheduled == Some(i), t(&f.name)).clicked() {
-                                                d.scheduled = Some(i);
-                                            }
+                            // The field picked: its heading, its totals; a calculated one's formula and kind.
+                            if let Some(i) = d.scheduled.filter(|i| *i < fields.len()) {
+                                ui.add_space(6.0);
+                                let kind = kind_of(&fields, &fields[i].name);
+                                Grid::new("schedule-field").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
+                                    let l = ui.label(t("Heading"));
+                                    let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
+                                    if let Some(typed) = self.field(ui, key, &format!("heading.{i}"), now, l.id, "") {
+                                        let typed = typed.trim();
+                                        fields[i].heading = (!typed.is_empty() && typed != fields[i].name).then(|| typed.to_string());
+                                        change = Some(json!({"fields": fields}));
+                                    }
+                                    ui.end_row();
+                                    if matches!(kind, schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area) {
+                                        let l = ui.label(t("Calculate totals"));
+                                        let mut on = fields[i].total;
+                                        let r = ui.checkbox(&mut on, "");
+                                        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("Calculate totals")));
+                                        if r.labelled_by(l.id).changed() {
+                                            fields[i].total = on;
+                                            change = Some(json!({"fields": fields}));
                                         }
-                                    });
+                                        ui.end_row();
+                                    }
+                                    if let Some(formula) = fields[i].formula.clone() {
+                                        let l = ui.label(t("Formula"));
+                                        if let Some(typed) = self.field(ui, key, &format!("formula.{i}"), formula, l.id, "") {
+                                            fields[i].formula = Some(typed.trim().to_string());
+                                            change = Some(json!({"fields": fields}));
+                                        }
+                                        ui.end_row();
+                                    }
+                                });
+                            }
+                            // A calculated value being made: its name, what it comes to, its formula.
+                            let (mut add, mut drop) = (false, false);
+                            if let Some((name, kind, formula)) = &mut d.calculated {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(t("Calculated Value")).strong());
+                                Grid::new("calculated").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
+                                    let l = ui.label(t("Name"));
+                                    ui.add(TextEdit::singleline(name).desired_width(240.0)).labelled_by(l.id);
+                                    ui.end_row();
+                                    let l = ui.label(t("Type"));
+                                    let now = RESULTS.iter().find(|(k, _)| k == kind).map_or("Number", |(_, n)| n);
+                                    let c =
+                                        ComboBox::from_id_salt("calculated-kind").selected_text(t(now)).width(160.0).show_ui(ui, |ui| {
+                                            for (k, label) in RESULTS {
+                                                ui.selectable_value(kind, k, t(label));
+                                            }
+                                        });
+                                    c.response.labelled_by(l.id);
+                                    ui.end_row();
+                                    let l = ui.label(t("Formula"));
+                                    ui.add(TextEdit::singleline(formula).desired_width(240.0).hint_text("Area * 120")).labelled_by(l.id);
+                                    ui.end_row();
                                 });
                                 ui.horizontal(|ui| {
-                                    let picked = d.scheduled.filter(|i| *i < fields.len());
-                                    if ui.add_enabled(picked.is_some_and(|i| i > 0), Button::new(t("Move Up"))).clicked()
-                                        && let Some(i) = picked
-                                    {
-                                        fields.swap(i, i - 1);
-                                        d.scheduled = Some(i - 1);
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                    if ui.add_enabled(picked.is_some_and(|i| i + 1 < fields.len()), Button::new(t("Move Down"))).clicked()
-                                        && let Some(i) = picked
-                                    {
-                                        fields.swap(i, i + 1);
-                                        d.scheduled = Some(i + 1);
-                                        change = Some(json!({"fields": fields}));
-                                    }
+                                    add = ui
+                                        .add_enabled(!name.trim().is_empty() && !formula.trim().is_empty(), crate::popup::primary(t("OK")))
+                                        .clicked();
+                                    drop = ui.button(t("Cancel")).clicked();
                                 });
-                            });
-                        });
-                        // The field picked: its heading, its totals; a calculated one's formula and kind.
-                        if let Some(i) = d.scheduled.filter(|i| *i < fields.len()) {
-                            ui.add_space(6.0);
-                            let kind = kind_of(&fields, &fields[i].name);
-                            Grid::new("schedule-field").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
-                                let l = ui.label(t("Heading"));
-                                let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
-                                if let Some(typed) = self.field(ui, key, &format!("heading.{i}"), now, l.id, "") {
-                                    let typed = typed.trim();
-                                    fields[i].heading = (!typed.is_empty() && typed != fields[i].name).then(|| typed.to_string());
-                                    change = Some(json!({"fields": fields}));
-                                }
-                                ui.end_row();
-                                if matches!(kind, schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area) {
-                                    let l = ui.label(t("Calculate totals"));
-                                    let mut on = fields[i].total;
-                                    let r = ui.checkbox(&mut on, "");
-                                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("Calculate totals")));
-                                    if r.labelled_by(l.id).changed() {
-                                        fields[i].total = on;
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                    ui.end_row();
-                                }
-                                if let Some(formula) = fields[i].formula.clone() {
-                                    let l = ui.label(t("Formula"));
-                                    if let Some(typed) = self.field(ui, key, &format!("formula.{i}"), formula, l.id, "") {
-                                        fields[i].formula = Some(typed.trim().to_string());
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                    ui.end_row();
-                                }
-                            });
-                        }
-                        // A calculated value being made: its name, what it comes to, its formula.
-                        let (mut add, mut drop) = (false, false);
-                        if let Some((name, kind, formula)) = &mut d.calculated {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(t("Calculated Value")).strong());
-                            Grid::new("calculated").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
-                                let l = ui.label(t("Name"));
-                                ui.add(TextEdit::singleline(name).desired_width(240.0)).labelled_by(l.id);
-                                ui.end_row();
-                                let l = ui.label(t("Type"));
-                                let now = RESULTS.iter().find(|(k, _)| k == kind).map_or("Number", |(_, n)| n);
-                                let c = ComboBox::from_id_salt("calculated-kind").selected_text(t(now)).width(160.0).show_ui(ui, |ui| {
-                                    for (k, label) in RESULTS {
-                                        ui.selectable_value(kind, k, t(label));
-                                    }
+                            }
+                            if drop {
+                                d.calculated = None;
+                            }
+                            if add && let Some((name, kind, formula)) = d.calculated.clone() {
+                                let mut with = fields.clone();
+                                with.push(Field {
+                                    name: name.trim().to_string(),
+                                    formula: Some(formula.trim().to_string()),
+                                    kind: Some(kind),
+                                    ..Field::default()
                                 });
-                                c.response.labelled_by(l.id);
-                                ui.end_row();
-                                let l = ui.label(t("Formula"));
-                                ui.add(TextEdit::singleline(formula).desired_width(240.0).hint_text("Area * 120")).labelled_by(l.id);
-                                ui.end_row();
-                            });
-                            ui.horizontal(|ui| {
-                                add = ui.add_enabled(!name.trim().is_empty() && !formula.trim().is_empty(), Button::new(t("OK"))).clicked();
-                                drop = ui.button(t("Cancel")).clicked();
-                            });
+                                change = Some(json!({"fields": with}));
+                            }
                         }
-                        if drop {
-                            d.calculated = None;
+                        1 => {
+                            let mut filters: Vec<Filter> = sc.filters.clone();
+                            if self.filter_rows(ui, key, &mut filters, &names, &|n| kind_of(&fields, n), units) {
+                                change = Some(json!({"filters": filters}));
+                            }
                         }
-                        if add && let Some((name, kind, formula)) = d.calculated.clone() {
-                            let mut with = fields.clone();
-                            with.push(Field {
-                                name: name.trim().to_string(),
-                                formula: Some(formula.trim().to_string()),
-                                kind: Some(kind),
-                                ..Field::default()
-                            });
-                            change = Some(json!({"fields": with}));
-                        }
-                    }
-                    1 => {
-                        let mut filters: Vec<Filter> = sc.filters.clone();
-                        if self.filter_rows(ui, key, &mut filters, &names, &|n| kind_of(&fields, n), units) {
-                            change = Some(json!({"filters": filters}));
-                        }
-                    }
                     2 => {
-                        let mut sort: Vec<Sort> = sc.sort.clone();
-                        let mut edited = false;
-                        Grid::new("schedule-sort").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-                            let mut gone = None;
-                            for (i, s) in sort.iter_mut().enumerate() {
-                                let caption = ui.label(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") }));
-                                let c =
-                                    ComboBox::from_id_salt(("sort-field", i)).selected_text(t(&s.field)).width(170.0).show_ui(ui, |ui| {
-                                        for n in &names {
-                                            if ui.selectable_label(*n == s.field, t(n)).clicked() && *n != s.field {
-                                                s.field = n.clone();
+                            let mut sort: Vec<Sort> = sc.sort.clone();
+                            let mut edited = false;
+                            Grid::new("schedule-sort").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                                let mut gone = None;
+                                for (i, s) in sort.iter_mut().enumerate() {
+                                    let caption = ui.label(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") }));
+                                    let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(t(&s.field)).width(170.0).show_ui(
+                                        ui,
+                                        |ui| {
+                                            for n in &names {
+                                                if ui.selectable_label(*n == s.field, t(n)).clicked() && *n != s.field {
+                                                    s.field = n.clone();
+                                                    edited = true;
+                                                }
+                                            }
+                                        },
+                                    );
+                                    c.response.labelled_by(caption.id);
+                                    let now = if s.descending { msg!("Descending") } else { msg!("Ascending") };
+                                    let c = ComboBox::from_id_salt(("sort-way", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
+                                        for (down, label) in [(false, "Ascending"), (true, "Descending")] {
+                                            if ui.selectable_label(s.descending == down, t(label)).clicked() && s.descending != down {
+                                                s.descending = down;
                                                 edited = true;
                                             }
                                         }
                                     });
-                                c.response.labelled_by(caption.id);
-                                let now = if s.descending { msg!("Descending") } else { msg!("Ascending") };
-                                let c = ComboBox::from_id_salt(("sort-way", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
-                                    for (down, label) in [(false, "Ascending"), (true, "Descending")] {
-                                        if ui.selectable_label(s.descending == down, t(label)).clicked() && s.descending != down {
-                                            s.descending = down;
-                                            edited = true;
-                                        }
+                                    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
+                                    if ui.button(t("Remove")).clicked() {
+                                        gone = Some(i);
                                     }
-                                });
-                                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
-                                if ui.button(t("Remove")).clicked() {
-                                    gone = Some(i);
+                                    ui.end_row();
                                 }
-                                ui.end_row();
-                            }
-                            if let Some(i) = gone {
-                                sort.remove(i);
+                                if let Some(i) = gone {
+                                    sort.remove(i);
+                                    edited = true;
+                                }
+                            });
+                            if ui.button(t("Add Sort")).clicked()
+                                && let Some(first) = fields.first()
+                            {
+                                sort.push(Sort { field: first.name.clone(), descending: false });
                                 edited = true;
                             }
-                        });
-                        if ui.button(t("Add Sort")).clicked()
-                            && let Some(first) = fields.first()
-                        {
-                            sort.push(Sort { field: first.name.clone(), descending: false });
-                            edited = true;
+                            if edited {
+                                change = Some(json!({"sort": sort}));
+                            }
+                            ui.add_space(6.0);
+                            let mut every = !sc.grouped;
+                            if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
+                                change = Some(json!({"grouped": !every}));
+                            }
                         }
-                        if edited {
-                            change = Some(json!({"sort": sort}));
-                        }
-                        ui.add_space(6.0);
-                        let mut every = !sc.grouped;
-                        if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
-                            change = Some(json!({"grouped": !every}));
-                        }
-                    }
                     3 => {
                         let mut app_title = sc.appearance.clone();
                         let mut app_title_edited = false;
@@ -8919,12 +8937,12 @@ impl BimApp {
                             change = Some(Value::Object(payload));
                         }
                     }
-                }
-                    });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                });
             });
-        });
         if let Some(mut p) = change {
             p["name"] = json!(sc.name);
             let done = self.run("schedule", p).is_some();

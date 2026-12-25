@@ -603,38 +603,45 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
         let title = tf("Edit Railing: {}", &[&d.name]);
-        let r = Modal::new(UiId::unique("railing-structure"), &title).width(WIDTH).min_height(HEIGHT + 90.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                // As tall as the window has room for, less the error line: the same whatever is picked.
-                let tall = (ui.available_height() - 30.0).max(HEIGHT);
-                ui.horizontal_top(|ui| {
-                    let column = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
-                        ui.allocate_ui_with_layout(vec2(width, tall), Layout::top_down(egui::Align::Min), |ui| {
-                            ui.set_min_size(vec2(width, tall));
-                            ui.set_max_size(vec2(width, tall));
-                            add(ui);
+        let r = Modal::new(UiId::unique("railing-structure"), &title)
+            .icon(crate::icons::Icon::Railing)
+            .width(WIDTH)
+            .min_height(HEIGHT + 90.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    // As tall as the window has room for, less the error line: the same whatever is picked.
+                    let tall = (ui.available_height() - 30.0).max(HEIGHT);
+                    ui.horizontal_top(|ui| {
+                        let column = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
+                            ui.allocate_ui_with_layout(vec2(width, tall), Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_min_size(vec2(width, tall));
+                                ui.set_max_size(vec2(width, tall));
+                                add(ui);
+                            });
+                        };
+                        column(ui, PARTS, &mut |ui| d.parts(ui));
+                        ui.separator();
+                        column(ui, PARAMETERS, &mut |ui| {
+                            ScrollArea::vertical().id_salt("railing-parameters").max_height(tall).auto_shrink([false, false]).show(
+                                ui,
+                                |ui| {
+                                    d.parameters(ui, &model);
+                                },
+                            );
                         });
-                    };
-                    column(ui, PARTS, &mut |ui| d.parts(ui));
-                    ui.separator();
-                    column(ui, PARAMETERS, &mut |ui| {
-                        ScrollArea::vertical().id_salt("railing-parameters").max_height(tall).auto_shrink([false, false]).show(ui, |ui| {
-                            d.parameters(ui, &model);
+                        ui.separator();
+                        let rest = (ui.available_width() - 4.0).max(200.0);
+                        column(ui, rest, &mut |ui| {
+                            d.preview(ui, &model, vec2(rest, tall - 30.0));
+                            ui.label(RichText::new(t("Click a part in the picture to change it.")).small().color(pal().muted));
                         });
                     });
-                    ui.separator();
-                    let rest = (ui.available_width() - 4.0).max(200.0);
-                    column(ui, rest, &mut |ui| {
-                        d.preview(ui, &model, vec2(rest, tall - 30.0));
-                        ui.label(RichText::new(t("Click a part in the picture to change it.")).small().color(pal().muted));
-                    });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         if ok || apply {
             let params = json!({"category": "railing", "name": d.name, "rails": d.rails, "posts": d.posts, "panel": d.panel});
             let done = self.run_for_type("type", params, &mut d.error);

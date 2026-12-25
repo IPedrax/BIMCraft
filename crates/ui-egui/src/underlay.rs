@@ -356,118 +356,121 @@ impl BimApp {
         let title = tf("Underlay Settings: {}", &[model.view_name(view).unwrap_or_default()]);
         let mut set: Option<serde_json::Value> = None;
         let (mut close, mut pick) = (false, None);
-        let r = Modal::new(egui::Id::unique("underlay-settings"), title).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                egui::Grid::new("underlay-settings-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
-                    let label = ui.label(t("Show Underlay"));
-                    let mut on = u.as_ref().is_some_and(|u| u.on);
-                    let r = ui.add_enabled(u.is_some(), egui::Checkbox::without_text(&mut on)).labelled_by(label.id);
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, u.is_some(), on, t("Show Underlay")));
-                    if r.changed() {
-                        set = Some(json!({"on": on}));
-                    }
-                    ui.end_row();
-                    ui.label(t("View"));
-                    let now = match &u {
-                        Some(_) if core::missing(&model, view) => t("<Missing>").to_string(),
-                        Some(u) => model.view_name(u.view).unwrap_or_default().to_string(),
-                        None => t("<None>").to_string(),
-                    };
-                    egui::ComboBox::from_id_salt("underlay-source").selected_text(now).width(240.0).show_ui(ui, |ui| {
-                        for id in core::candidates(&model, view) {
-                            let name = model.view_name(id).unwrap_or_default();
-                            let kind = match core::kind(&model, id) {
-                                Some(Kind::Plan) => t("Floor Plan"),
-                                _ if matches!(model.elements.get(id), Some(bimcraft_core::model::Element::Elevation(_))) => t("Elevation"),
-                                _ => t("Section"),
-                            };
-                            let chosen = u.as_ref().is_some_and(|u| model.elements.id(u.view) == Some(id));
-                            if ui.selectable_label(chosen, format!("{name}  ({kind})")).clicked() {
-                                set = Some(json!({"source": id}));
-                            }
+        let r =
+            Modal::new(egui::Id::unique("underlay-settings"), title).icon(crate::icons::Icon::Visibility).width(420.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    egui::Grid::new("underlay-settings-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
+                        let label = ui.label(t("Show Underlay"));
+                        let mut on = u.as_ref().is_some_and(|u| u.on);
+                        let r = ui.add_enabled(u.is_some(), egui::Checkbox::without_text(&mut on)).labelled_by(label.id);
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, u.is_some(), on, t("Show Underlay")));
+                        if r.changed() {
+                            set = Some(json!({"on": on}));
                         }
-                    });
-                    ui.end_row();
-                    let Some(u) = &u else { return };
-                    ui.label(t("Color"));
-                    ui.horizontal(|ui| {
-                        for c in SWATCHES {
-                            let (rect, r) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
-                            ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
-                            if u.color == c {
-                                ui.painter().rect_stroke(
-                                    rect.expand(2.0),
-                                    4.0,
-                                    Stroke::new(1.5, crate::style::pal().text),
-                                    egui::StrokeKind::Outside,
-                                );
-                            }
-                            let hex = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hex));
-                            if r.clicked() {
-                                set = Some(json!({"color": c}));
-                            }
-                        }
-                        let mut c = self.underlay_color.unwrap_or(u.color);
-                        if crate::colour::srgb(ui, &mut c).changed() {
-                            self.underlay_color = Some(c);
-                        }
-                    });
-                    ui.end_row();
-                    ui.label(t("Fills"));
-                    let mut fills = u.fills;
-                    if ui.checkbox(&mut fills, t("Show fills and patterns")).changed() {
-                        set = Some(json!({"fills": fills}));
-                    }
-                    ui.end_row();
-                    ui.label(t("Annotation"));
-                    let mut hide = u.hide_annotation;
-                    if ui.checkbox(&mut hide, t("Hide annotation")).changed() {
-                        set = Some(json!({"hide_annotation": hide}));
-                    }
-                    ui.end_row();
-                    ui.label(t("Draw"));
-                    ui.horizontal(|ui| {
-                        if ui.radio(!u.front, t("Behind the view")).clicked() && u.front {
-                            set = Some(json!({"front": false}));
-                        }
-                        if ui.radio(u.front, t("In front of the view")).clicked() && !u.front {
-                            set = Some(json!({"front": true}));
-                        }
-                    });
-                    ui.end_row();
-                    ui.label(t("Position"));
-                    ui.horizontal(|ui| {
-                        if ui.button(t("Move")).on_hover_text(t("Move the underlay by two points picked in the view")).clicked() {
-                            pick = Some(Edit::Move { view, from: None });
-                        }
-                        if ui.button(t("Rotate")).on_hover_text(t("Turn the underlay about a point picked in the view")).clicked() {
-                            pick = Some(Edit::Rotate { view, centre: None, start: None });
-                        }
-                        if ui.add_enabled(!u.placed(), egui::Button::new(t("Reset Position"))).clicked() {
-                            set = Some(json!({"reset": true}));
-                        }
-                    });
-                    ui.end_row();
-                    if !u.placed() {
-                        ui.label("");
-                        let (x, y) = (model.length(u.offset.0), model.length(u.offset.1));
-                        let angle = format!("{}", (u.angle * 100.0).round() / 100.0);
-                        ui.weak(tf("Moved {}, {}; turned {}°", &[&x, &y, &angle]));
                         ui.end_row();
+                        ui.label(t("View"));
+                        let now = match &u {
+                            Some(_) if core::missing(&model, view) => t("<Missing>").to_string(),
+                            Some(u) => model.view_name(u.view).unwrap_or_default().to_string(),
+                            None => t("<None>").to_string(),
+                        };
+                        egui::ComboBox::from_id_salt("underlay-source").selected_text(now).width(240.0).show_ui(ui, |ui| {
+                            for id in core::candidates(&model, view) {
+                                let name = model.view_name(id).unwrap_or_default();
+                                let kind = match core::kind(&model, id) {
+                                    Some(Kind::Plan) => t("Floor Plan"),
+                                    _ if matches!(model.elements.get(id), Some(bimcraft_core::model::Element::Elevation(_))) => {
+                                        t("Elevation")
+                                    }
+                                    _ => t("Section"),
+                                };
+                                let chosen = u.as_ref().is_some_and(|u| model.elements.id(u.view) == Some(id));
+                                if ui.selectable_label(chosen, format!("{name}  ({kind})")).clicked() {
+                                    set = Some(json!({"source": id}));
+                                }
+                            }
+                        });
+                        ui.end_row();
+                        let Some(u) = &u else { return };
+                        ui.label(t("Color"));
+                        ui.horizontal(|ui| {
+                            for c in SWATCHES {
+                                let (rect, r) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
+                                if u.color == c {
+                                    ui.painter().rect_stroke(
+                                        rect.expand(2.0),
+                                        4.0,
+                                        Stroke::new(1.5, crate::style::pal().text),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                let hex = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hex));
+                                if r.clicked() {
+                                    set = Some(json!({"color": c}));
+                                }
+                            }
+                            let mut c = self.underlay_color.unwrap_or(u.color);
+                            if crate::colour::srgb(ui, &mut c).changed() {
+                                self.underlay_color = Some(c);
+                            }
+                        });
+                        ui.end_row();
+                        ui.label(t("Fills"));
+                        let mut fills = u.fills;
+                        if ui.checkbox(&mut fills, t("Show fills and patterns")).changed() {
+                            set = Some(json!({"fills": fills}));
+                        }
+                        ui.end_row();
+                        ui.label(t("Annotation"));
+                        let mut hide = u.hide_annotation;
+                        if ui.checkbox(&mut hide, t("Hide annotation")).changed() {
+                            set = Some(json!({"hide_annotation": hide}));
+                        }
+                        ui.end_row();
+                        ui.label(t("Draw"));
+                        ui.horizontal(|ui| {
+                            if ui.radio(!u.front, t("Behind the view")).clicked() && u.front {
+                                set = Some(json!({"front": false}));
+                            }
+                            if ui.radio(u.front, t("In front of the view")).clicked() && !u.front {
+                                set = Some(json!({"front": true}));
+                            }
+                        });
+                        ui.end_row();
+                        ui.label(t("Position"));
+                        ui.horizontal(|ui| {
+                            if ui.button(t("Move")).on_hover_text(t("Move the underlay by two points picked in the view")).clicked() {
+                                pick = Some(Edit::Move { view, from: None });
+                            }
+                            if ui.button(t("Rotate")).on_hover_text(t("Turn the underlay about a point picked in the view")).clicked() {
+                                pick = Some(Edit::Rotate { view, centre: None, start: None });
+                            }
+                            if ui.add_enabled(!u.placed(), egui::Button::new(t("Reset Position"))).clicked() {
+                                set = Some(json!({"reset": true}));
+                            }
+                        });
+                        ui.end_row();
+                        if !u.placed() {
+                            ui.label("");
+                            let (x, y) = (model.length(u.offset.0), model.length(u.offset.1));
+                            let angle = format!("{}", (u.angle * 100.0).round() / 100.0);
+                            ui.weak(tf("Moved {}, {}; turned {}°", &[&x, &y, &angle]));
+                            ui.end_row();
+                        }
+                    });
+                    if let Some(error) = self.underlay_error.as_ref() {
+                        ui.colored_label(crate::style::pal().error, error);
                     }
+                    ui.weak(t("A working aid: an underlay is not printed or exported."));
                 });
-                if let Some(error) = self.underlay_error.as_ref() {
-                    ui.colored_label(crate::style::pal().error, error);
-                }
-                ui.weak(t("A working aid: an underlay is not printed or exported."));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                    });
                 });
             });
-        });
         // A colour picked is set once the hand lets go, as one step to undo.
         if let Some(c) = self.underlay_color
             && !ctx.input(|i| i.pointer.any_down())

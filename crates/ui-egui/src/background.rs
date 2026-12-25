@@ -228,112 +228,117 @@ impl BimApp {
     pub(crate) fn background_window(&mut self, ctx: &Context) {
         let Some(d) = self.background_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close, mut browse) = (false, false, false, false);
-        let r = Modal::new(UiId::unique("background-dialog"), t("Background")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    for (kind, name) in KINDS {
-                        if ui.radio(d.kind == kind, t(name)).clicked() {
-                            d.kind = kind;
+        let r =
+            Modal::new(UiId::unique("background-dialog"), t("Background")).icon(crate::icons::Icon::Image).width(420.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for (kind, name) in KINDS {
+                            if ui.radio(d.kind == kind, t(name)).clicked() {
+                                d.kind = kind;
+                            }
                         }
-                    }
-                });
-                ui.add_space(8.0);
-                let colour = |ui: &mut Ui, label: &str, c: &mut [u8; 3]| {
-                    ui.horizontal(|ui| {
-                        let l = ui.label(t(label));
-                        ui.add_space((110.0 - l.rect.width()).max(0.0));
-                        crate::colour::srgb(ui, c).labelled_by(l.id);
                     });
-                };
-                let stops_n = d.stops.len();
-                match d.kind {
-                    "solid" => colour(ui, bimcraft_i18n::msg!("Color"), &mut d.color),
-                    "two_color" => {
-                        colour(ui, bimcraft_i18n::msg!("Top (sky)"), &mut d.top);
-                        colour(ui, bimcraft_i18n::msg!("Bottom (ground)"), &mut d.bottom);
-                    }
-                    "gradient" => {
-                        // Each colour and where it is, percent down the view; added and taken away.
-                        let mut gone = None;
-                        for (i, stop) in d.stops.iter_mut().enumerate() {
-                            ui.horizontal(|ui| {
-                                crate::colour::srgb(ui, &mut stop.color);
-                                ui.add(egui::DragValue::new(&mut stop.at).range(0.0..=100.0).speed(0.5).suffix(" %"));
-                                if ui.add_enabled(stops_n > 1, egui::Button::new(t("Remove"))).clicked() {
-                                    gone = Some(i);
-                                }
-                            });
-                        }
-                        if let Some(i) = gone {
-                            d.stops.remove(i);
-                        }
-                        if ui.add_enabled(d.stops.len() < MAX_STOPS, egui::Button::new(t("Add Color"))).clicked() {
-                            // Halfway between the last two, or at the bottom.
-                            let at = match d.stops.as_slice() {
-                                [.., a, b] => (a.at + b.at) / 2.0,
-                                _ => 100.0,
-                            };
-                            let color = gradient_at(&d.stops, at).unwrap_or(HAZE);
-                            d.stops.push(Stop { at, color });
-                        }
-                    }
-                    "image" => {
-                        ui.horizontal(|ui| {
-                            let l = ui.label(t("Image"));
-                            let shown = match (&d.path, &d.picture) {
-                                (Some(p), _) => p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned()),
-                                (None, Some(id)) => id.clone(),
-                                (None, None) => t("<none>").to_string(),
-                            };
-                            ui.label(RichText::new(shown).strong()).labelled_by(l.id);
-                            browse = ui.button(t("Browse…")).clicked();
-                        });
-                        ui.horizontal(|ui| {
-                            let l = ui.label(t("Fit"));
-                            let c = egui::ComboBox::from_id_salt("background-fit").selected_text(t(fit_name(d.fit))).show_ui(ui, |ui| {
-                                for f in Fit::ALL {
-                                    ui.selectable_value(&mut d.fit, f, t(fit_name(f)));
-                                }
-                            });
-                            c.response.labelled_by(l.id);
-                        });
-                    }
-                    _ => {
-                        ui.label(RichText::new(t("The canvas's own colour, as in every other view.")).color(pal().muted));
-                    }
-                }
-                // The horizon: the ground's colour under elevation 0, over whatever fills the rest.
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut d.horizon, t("Horizon"))
-                        .on_hover_text(t("At elevation 0 and below the view shows one colour, its edge following the camera as it turns"));
-                    ui.add_enabled_ui(d.horizon, |ui| {
-                        let l = ui.label(t("Ground"));
-                        crate::colour::srgb(ui, &mut d.ground).labelled_by(l.id);
-                    });
-                });
-                // What it will look like, for colours: the horizon shown at the middle.
-                let preview = Background { fill: d.preview(), ground: d.horizon.then_some(d.ground) };
-                if !preview.is_none() {
                     ui.add_space(8.0);
-                    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(380.0), 60.0), Sense::hover());
-                    paint(ui.painter(), rect, &preview, None, Color32::WHITE, Some(rect.center().y));
-                    ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
-                }
-                if let Some(e) = &d.error {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    apply = ui.button(t("Apply")).clicked();
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    let colour = |ui: &mut Ui, label: &str, c: &mut [u8; 3]| {
+                        ui.horizontal(|ui| {
+                            let l = ui.label(t(label));
+                            ui.add_space((110.0 - l.rect.width()).max(0.0));
+                            crate::colour::srgb(ui, c).labelled_by(l.id);
+                        });
+                    };
+                    let stops_n = d.stops.len();
+                    match d.kind {
+                        "solid" => colour(ui, bimcraft_i18n::msg!("Color"), &mut d.color),
+                        "two_color" => {
+                            colour(ui, bimcraft_i18n::msg!("Top (sky)"), &mut d.top);
+                            colour(ui, bimcraft_i18n::msg!("Bottom (ground)"), &mut d.bottom);
+                        }
+                        "gradient" => {
+                            // Each colour and where it is, percent down the view; added and taken away.
+                            let mut gone = None;
+                            for (i, stop) in d.stops.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    crate::colour::srgb(ui, &mut stop.color);
+                                    ui.add(egui::DragValue::new(&mut stop.at).range(0.0..=100.0).speed(0.5).suffix(" %"));
+                                    if ui.add_enabled(stops_n > 1, egui::Button::new(t("Remove"))).clicked() {
+                                        gone = Some(i);
+                                    }
+                                });
+                            }
+                            if let Some(i) = gone {
+                                d.stops.remove(i);
+                            }
+                            if ui.add_enabled(d.stops.len() < MAX_STOPS, egui::Button::new(t("Add Color"))).clicked() {
+                                // Halfway between the last two, or at the bottom.
+                                let at = match d.stops.as_slice() {
+                                    [.., a, b] => (a.at + b.at) / 2.0,
+                                    _ => 100.0,
+                                };
+                                let color = gradient_at(&d.stops, at).unwrap_or(HAZE);
+                                d.stops.push(Stop { at, color });
+                            }
+                        }
+                        "image" => {
+                            ui.horizontal(|ui| {
+                                let l = ui.label(t("Image"));
+                                let shown = match (&d.path, &d.picture) {
+                                    (Some(p), _) => {
+                                        p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
+                                    }
+                                    (None, Some(id)) => id.clone(),
+                                    (None, None) => t("<none>").to_string(),
+                                };
+                                ui.label(RichText::new(shown).strong()).labelled_by(l.id);
+                                browse = ui.button(t("Browse…")).clicked();
+                            });
+                            ui.horizontal(|ui| {
+                                let l = ui.label(t("Fit"));
+                                let c =
+                                    egui::ComboBox::from_id_salt("background-fit").selected_text(t(fit_name(d.fit))).show_ui(ui, |ui| {
+                                        for f in Fit::ALL {
+                                            ui.selectable_value(&mut d.fit, f, t(fit_name(f)));
+                                        }
+                                    });
+                                c.response.labelled_by(l.id);
+                            });
+                        }
+                        _ => {
+                            ui.label(RichText::new(t("The canvas's own colour, as in every other view.")).color(pal().muted));
+                        }
+                    }
+                    // The horizon: the ground's colour under elevation 0, over whatever fills the rest.
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut d.horizon, t("Horizon")).on_hover_text(t(
+                            "At elevation 0 and below the view shows one colour, its edge following the camera as it turns",
+                        ));
+                        ui.add_enabled_ui(d.horizon, |ui| {
+                            let l = ui.label(t("Ground"));
+                            crate::colour::srgb(ui, &mut d.ground).labelled_by(l.id);
+                        });
+                    });
+                    // What it will look like, for colours: the horizon shown at the middle.
+                    let preview = Background { fill: d.preview(), ground: d.horizon.then_some(d.ground) };
+                    if !preview.is_none() {
+                        ui.add_space(8.0);
+                        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(380.0), 60.0), Sense::hover());
+                        paint(ui.painter(), rect, &preview, None, Color32::WHITE, Some(rect.center().y));
+                        ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
+                    }
+                    if let Some(e) = &d.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        apply = ui.button(t("Apply")).clicked();
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-        });
         if browse {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Images"), &["png", "jpg", "jpeg"]);
             self.ask_file(ctx, dialog, false, |app, path| {

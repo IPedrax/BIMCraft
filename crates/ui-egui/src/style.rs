@@ -20,6 +20,8 @@ use egui::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub accent: Color32,
+    /// The solid fill behind primary actions. BIMCraft's blues are deeper here so small white labels stay legible.
+    pub primary_fill: Color32,
     /// The accent where it must be read, as text or an icon or the ring round what has focus, on a card, a tint or a hovered
     /// row: `accent` is for fills, strokes and the drawing, and falls short of 4.5:1 on a tint.
     pub accent_ink: Color32,
@@ -63,6 +65,7 @@ const fn rgb(c: u32) -> Color32 {
 
 pub const LIGHT: Palette = Palette {
     accent: rgb(0x2678DA),
+    primary_fill: rgb(0x2064B5),
     accent_ink: rgb(0x2064B5),
     hover: rgb(0x5B9BE6),
     select_fill: rgb(0xD6E6FA),
@@ -93,6 +96,7 @@ pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: r
 
 pub const DARK: Palette = Palette {
     accent: rgb(0x3A88EE),
+    primary_fill: rgb(0x2E6DBE),
     accent_ink: rgb(0x89B8F5),
     hover: rgb(0x60A5FA),
     select_fill: rgb(0x2A466E),
@@ -117,9 +121,65 @@ pub const DARK: Palette = Palette {
     shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
 };
 
+/// The optional DTG scheme. The drawing keeps its own canvas palette in every scheme.
+pub const DTG_LIGHT: Palette = Palette {
+    accent: rgb(0x842513),
+    primary_fill: rgb(0x842513),
+    accent_ink: rgb(0x842513),
+    hover: rgb(0xA43C28),
+    select_fill: rgb(0xDCDCDC),
+    hover_fill: rgb(0xE8E8E8),
+    text: rgb(0x1B1B1B),
+    muted: rgb(0x4C4546),
+    icon: rgb(0x4C4546),
+    panel: rgb(0xF9F9F9),
+    bar: rgb(0xF3F3F3),
+    control: rgb(0xE8E8E8),
+    border: rgb(0xCFC4C5),
+    error: rgb(0x930009),
+    context: rgb(0x66721A),
+    context_fill: rgb(0xEEF0DC),
+    on_context: rgb(0xFFFFFF),
+    surface: rgb(0xFFFFFF),
+    desk: rgb(0xDADADA),
+    app_bar: rgb(0x303030),
+    app_bar_text: rgb(0xF1F1F1),
+    app_bar_muted: rgb(0xC4C4C4),
+    app_bar_hover: rgb(0x474747),
+    shadow: Color32::from_rgba_premultiplied(0, 0, 0, 46),
+};
+
+pub const DTG_DARK: Palette = Palette {
+    accent: rgb(0xFFB4A5),
+    primary_fill: rgb(0xFFB4A5),
+    accent_ink: rgb(0xFFB4A5),
+    hover: rgb(0xFFDAD3),
+    select_fill: rgb(0x532820),
+    hover_fill: rgb(0x2A2A2A),
+    text: rgb(0xE2E2E2),
+    muted: rgb(0xCFC4C5),
+    icon: rgb(0xCFC4C5),
+    panel: rgb(0x1B1B1B),
+    bar: rgb(0x1F1F1F),
+    control: rgb(0x2A2A2A),
+    border: rgb(0x4C4546),
+    error: rgb(0xFFB4AB),
+    context: rgb(0x96E0A4),
+    context_fill: rgb(0x243026),
+    on_context: rgb(0x0C4A1C),
+    surface: rgb(0x0E0E0E),
+    desk: rgb(0x131313),
+    app_bar: rgb(0x0E0E0E),
+    app_bar_text: rgb(0xE2E2E2),
+    app_bar_muted: rgb(0xA8A0A1),
+    app_bar_hover: rgb(0x2A2A2A),
+    shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
+};
+
 /// Dracula's colours (the open theme by Zeno Rocha, MIT): its purple for the accent, its ground and lines for the cards.
 pub const DRACULA: Palette = Palette {
     accent: rgb(0xBD93F9),
+    primary_fill: rgb(0xBD93F9),
     accent_ink: rgb(0xD4B5FF),
     hover: rgb(0xD6B8FF),
     select_fill: rgb(0x4B3F6E),
@@ -147,6 +207,7 @@ pub const DRACULA: Palette = Palette {
 /// Midnight: deep blues, the accent a brighter one.
 pub const MIDNIGHT: Palette = Palette {
     accent: rgb(0x4C8DFF),
+    primary_fill: rgb(0x3868BF),
     accent_ink: rgb(0x8DB6FF),
     hover: rgb(0x6FA2FF),
     select_fill: rgb(0x1F3B6B),
@@ -192,23 +253,25 @@ pub const AMOLED: Palette = Palette {
     ..DARK
 };
 
-/// The colours a user picks over the profile's own: one of the presets (dark ones), or the profile's light and dark.
+/// Both profiles start in BIMCraft blue. DTG has a light and a dark palette, the other presets are dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheme {
     #[default]
     Own,
+    Dtg,
     Dracula,
     Midnight,
     Amoled,
 }
 
 impl Scheme {
-    pub const PRESETS: [Scheme; 3] = [Scheme::Dracula, Scheme::Midnight, Scheme::Amoled];
+    pub const DARK_PRESETS: [Scheme; 3] = [Scheme::Dracula, Scheme::Midnight, Scheme::Amoled];
 
     /// Its name, which is its label too: names, so never translated.
     pub fn name(self) -> &'static str {
         match self {
             Scheme::Own => "Own",
+            Scheme::Dtg => "DTG",
             Scheme::Dracula => "Dracula",
             Scheme::Midnight => "Midnight",
             Scheme::Amoled => "AMOLED",
@@ -219,6 +282,7 @@ impl Scheme {
     pub fn code(self) -> &'static str {
         match self {
             Scheme::Own => "own",
+            Scheme::Dtg => "dtg",
             Scheme::Dracula => "dracula",
             Scheme::Midnight => "midnight",
             Scheme::Amoled => "amoled",
@@ -226,14 +290,15 @@ impl Scheme {
     }
 
     pub fn from_code(code: &str) -> Option<Scheme> {
-        [Scheme::Own].into_iter().chain(Scheme::PRESETS).find(|s| s.code() == code)
+        [Scheme::Own, Scheme::Dtg].into_iter().chain(Scheme::DARK_PRESETS).find(|s| s.code() == code)
     }
 }
 
-/// The colours a frame is drawn in: the profile's own, light or dark, or the scheme picked when dark (the presets are dark ones),
-/// with the user's own panel, text and accent colours over them when there are some.
+/// Apply the user's panel, text and accent colours over the chosen scheme.
 pub fn palette(dark: bool, look: Look) -> Palette {
     let base = match (dark, look.scheme) {
+        (false, Scheme::Dtg) => DTG_LIGHT,
+        (true, Scheme::Dtg) => DTG_DARK,
         (true, Scheme::Dracula) => DRACULA,
         (true, Scheme::Midnight) => MIDNIGHT,
         (true, Scheme::Amoled) => AMOLED,
@@ -262,7 +327,8 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 fn with_accent(p: Palette, accent: Color32) -> Palette {
     let select_fill = step(mix(p.panel, accent, 0.25), p.panel, &[p.text], 4.5);
     let grounds = [p.panel, p.bar, p.surface, p.hover_fill, select_fill, p.control];
-    Palette { accent, accent_ink: step(accent, p.text, &grounds, 4.5), hover: mix(accent, p.text, 0.3), select_fill, ..p }
+    let primary_fill = if accent == p.accent { p.primary_fill } else { accent };
+    Palette { accent, primary_fill, accent_ink: step(accent, p.text, &grounds, 4.5), hover: mix(accent, p.text, 0.3), select_fill, ..p }
 }
 
 /// `p` on the user's panel colour `ground`: the cards in it; their bands, buttons and hovered rows a step toward the ink that reads
@@ -305,6 +371,30 @@ fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 
     (0..=20).map(|i| mix(from, to, i as f32 / 20.0)).find(|c| grounds.iter().all(|g| contrast(*c, *g) >= least)).unwrap_or(to)
 }
 
+/// Readable lettering on a solid primary button, even with a custom accent.
+pub fn on_primary() -> Color32 {
+    ink_on(pal().primary_fill)
+}
+
+/// The Family Types diagram uses shades of the current surface. Keep its top face lighter
+/// than its sides even when a custom panel colour reverses the theme's contrast.
+pub(crate) struct PreviewInk {
+    pub ground: Color32,
+    pub grid: Color32,
+    pub edge: Color32,
+    pub top: Color32,
+    pub left: Color32,
+    pub right: Color32,
+}
+
+pub(crate) fn preview_ink() -> PreviewInk {
+    let p = pal();
+    let ground = mix(p.surface, p.accent_ink, 0.045);
+    let shade = |amount| mix(ground, p.text, amount);
+    let (top, right) = if ink_on(ground) == Color32::WHITE { (0.28, 0.09) } else { (0.09, 0.28) };
+    PreviewInk { ground, grid: p.muted, edge: shade(0.75), top: shade(top), left: shade(0.18), right: shade(right) }
+}
+
 /// Black or white, whichever reads more on `ground`: one of the two always holds 4.5:1 on it (4.58:1 at worst).
 fn ink_on(ground: Color32) -> Color32 {
     if contrast(Color32::BLACK, ground) >= contrast(Color32::WHITE, ground) { Color32::BLACK } else { Color32::WHITE }
@@ -326,8 +416,8 @@ pub fn contrast(a: Color32, b: Color32) -> f32 {
 /// How far the cards stand off the window's edges and each other, in the Floating layout.
 pub const GAP: i8 = 7;
 /// A card's corners, and a menu's or a dialog's.
-pub const CARD_RADIUS: u8 = 8;
-pub const WINDOW_RADIUS: u8 = 10;
+pub const CARD_RADIUS: u8 = 12;
+pub const WINDOW_RADIUS: u8 = 12;
 
 thread_local! {
     /// Whether this frame is drawn dark: each window draws on its own thread.
@@ -541,7 +631,7 @@ pub struct Look {
     /// The cards sit flush and square (Compact) rather than floating.
     pub compact: bool,
     pub profile: Profile,
-    /// A preset's colours when dark, and the user's accent.
+    /// The chosen scheme and the user's accent.
     pub scheme: Scheme,
     pub accent: Option<[u8; 3]>,
     /// The user's own colours over any scheme: the cards' ground, the drawing's, and the lettering.
@@ -611,7 +701,9 @@ pub const ERROR_HEIGHT: f32 = 40.0;
 /// little shorter each frame, the window was asked for that much less, and the dialog folded up row by row.
 pub fn dialog_room(ui: &Ui, below: f32) -> f32 {
     let used = ui.cursor().top() - ui.min_rect().top();
-    (crate::popup::room(ui.ctx()).y - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
+    (crate::popup::room(ui.ctx()).y - DIALOG_MARGIN - crate::popup::extra_chrome(ui.ctx()) - used - below)
+        .min(ui.available_height() - below)
+        .max(80.0)
 }
 
 /// The height of a row of buttons or fields in a dialog, with the gap above it.
@@ -619,10 +711,18 @@ pub fn dialog_row(ui: &Ui) -> f32 {
     ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
+/// A section's title in a dialog: semibold, with a hairline running on from it to the form's right edge, as the Studio dialogs
+/// set their groups.
+pub fn section(ui: &mut Ui, title: &str) {
+    let r = ui.label(egui::RichText::new(title).font(semibold(13.0)));
+    ui.painter().hline((r.rect.right() + 10.0)..=ui.max_rect().right(), r.rect.center().y, Stroke::new(1.0, crate::popup::soft_line()));
+    ui.add_space(ui.spacing().item_spacing.y + 2.0);
+}
+
 /// `text` in `colour` in a box at most `height` tall that scrolls, for what a dialog says in itself and whose length it cannot
 /// know (a core message, a long list of what an import left out).
 pub fn boxed_text(ui: &mut Ui, id: &str, colour: Color32, text: &str, height: f32) {
-    egui::ScrollArea::vertical().id_salt(id).max_height(height).show(ui, |ui| {
+    egui::ScrollArea::vertical().auto_shrink([false, true]).id_salt(id).max_height(height).show(ui, |ui| {
         ui.colored_label(colour, text);
     });
 }
@@ -696,12 +796,37 @@ pub(crate) fn tessellation(o: &mut egui::Options) {
     o.tessellation_options.coarse_tessellation_culling = false;
 }
 
+/// The scroll bar of a dialog, as the library's: thin, of one width however the pointer moves, on a transparent track, its thumb the
+/// outline-variant and a step darker on hover and drag (never the lettering's black). It takes its room beside the content, with
+/// air between them and the edge, instead of lying over what scrolls. egui paints the thumb in the widgets' `bg_fill`, so those
+/// three are the thumb's three colours; they are set in the dialog's `ui` and nowhere else.
+pub(crate) fn dialog_scrollbars(ui: &mut egui::Ui) {
+    let pal = pal();
+    let style = ui.style_mut();
+    style.spacing.scroll = egui::style::ScrollStyle {
+        floating: false,
+        bar_width: 6.0,
+        bar_inner_margin: 6.0,
+        bar_outer_margin: 4.0,
+        handle_min_length: 24.0,
+        foreground_color: false,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        ..egui::style::ScrollStyle::solid()
+    };
+    let darker = pal.border.lerp_to_gamma(pal.text, 0.3);
+    style.visuals.widgets.inactive.bg_fill = pal.border;
+    style.visuals.widgets.hovered.bg_fill = darker;
+    style.visuals.widgets.active.bg_fill = darker;
+}
+
 /// The lettering's sizes, the spacing and the widgets' colours and corners, in both themes, for `look`.
 fn visuals(ctx: &Context, look: Look) {
     let palettes = [false, true].map(|dark| palette(dark, look));
     for (theme, pal) in [Theme::Light, Theme::Dark].into_iter().zip(palettes) {
         ctx.style_mut_of(theme, |s| {
-            for (style, size) in [(TextStyle::Heading, 15.0), (TextStyle::Body, 13.0), (TextStyle::Button, 13.0), (TextStyle::Small, 11.0)]
+            for (style, size) in [(TextStyle::Heading, 16.0), (TextStyle::Body, 14.0), (TextStyle::Button, 14.0), (TextStyle::Small, 11.0)]
             {
                 s.text_styles.insert(style, FontId::proportional(size));
             }
@@ -795,14 +920,11 @@ mod tests {
     #[test]
     fn what_is_read_holds_its_contrast_on_what_it_sits_on_in_both_themes() {
         let mut fails = Vec::new();
-        let mut looks: Vec<(String, Palette, bool)> = vec![("light".into(), LIGHT, false), ("dark".into(), DARK, true)];
-        for s in Scheme::PRESETS {
-            looks.push((s.name().into(), palette(true, Look { scheme: s, ..Look::default() }), true));
-        }
         let look = |scheme: Scheme| Look { scheme, ..Look::default() };
+        let bases = [(false, Scheme::Own), (true, Scheme::Own), (false, Scheme::Dtg), (true, Scheme::Dtg)];
+        let bases = bases.into_iter().chain(Scheme::DARK_PRESETS.map(|s| (true, s)));
+        let mut looks: Vec<_> = bases.clone().map(|(dark, s)| (format!("{s:?}, dark {dark}"), palette(dark, look(s)), dark)).collect();
         // An accent of every kind on every ground: a pale yellow, a dark navy, a mid grey, pure red.
-        let bases = [(false, Scheme::Own), (true, Scheme::Own)];
-        let bases = bases.into_iter().chain(Scheme::PRESETS.map(|s| (true, s)));
         for accent in [[255, 255, 0], [0, 17, 51], [128, 128, 128], [255, 0, 0]] {
             for (dark, scheme) in bases.clone() {
                 let name = format!("{accent:?} over {scheme:?}, dark {dark}");
@@ -846,6 +968,7 @@ mod tests {
                 rows.extend(grounds.iter().map(|ground| (what, ink, *ground, least)));
             }
             rows.extend([
+                ("primary button lettering", on_primary(), p.primary_fill, 4.5),
                 ("lettering on the open contextual tab", p.on_context, p.context, 4.5),
                 ("an inactive contextual tab's lettering", p.context, p.context_fill, 4.5),
                 ("a caption button's focus ring and glyph", p.app_bar_text, p.app_bar_hover, 3.0),

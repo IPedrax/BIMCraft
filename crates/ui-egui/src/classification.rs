@@ -310,6 +310,7 @@ impl BimApp {
         self.agent_tick(&mut d);
         let mut open = true;
         let shown = crate::popup::Modal::new(egui::Id::unique("classification-manager"), t("Classification Manager"))
+            .icon(crate::icons::Icon::Classify)
             .width(760.0)
             .min_height(560.0)
             .show(ctx, |ui| {

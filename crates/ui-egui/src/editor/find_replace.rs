@@ -84,27 +84,30 @@ impl FamilyEditor {
     pub(crate) fn find_replace_dialog(&mut self, ctx: &Context) -> Option<Said> {
         let mut d = self.find_replace.take()?;
         let (mut find_all, mut replace_all, mut close) = (false, false, false);
-        let r = Modal::new(UiId::unique("family-find-replace"), t("Find/Replace")).width(380.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                egui::Grid::new("family-find-replace-grid").num_columns(2).show(ui, |ui| {
-                    for (label, field) in [(t("Find:"), &mut d.find), (t("Replace with:"), &mut d.with)] {
-                        let name = ui.label(label);
-                        ui.add(TextEdit::singleline(field).desired_width(240.0)).labelled_by(name.id);
-                        ui.end_row();
-                    }
+        let r = Modal::new(UiId::unique("family-find-replace"), t("Find/Replace")).icon(crate::icons::Icon::Search).width(380.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    egui::Grid::new("family-find-replace-grid").num_columns(2).show(ui, |ui| {
+                        for (label, field) in [(t("Find:"), &mut d.find), (t("Replace with:"), &mut d.with)] {
+                            let name = ui.label(label);
+                            ui.add(TextEdit::singleline(field).desired_width(240.0)).labelled_by(name.id);
+                            ui.end_row();
+                        }
+                    });
+                    ui.checkbox(&mut d.case, t("Match case"));
+                    ui.checkbox(&mut d.whole, t("Match whole word only"));
+                    ui.label(egui::RichText::new(t("In the family's text; what is in braces, a parameter, is left as it is.")).small());
                 });
-                ui.checkbox(&mut d.case, t("Match case"));
-                ui.checkbox(&mut d.whole, t("Match whole word only"));
-                ui.label(egui::RichText::new(t("In the family's text; what is in braces, a parameter, is left as it is.")).small());
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    replace_all = ui.button(t("Replace All")).clicked();
-                    find_all = ui.button(t("Find All")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                        replace_all = ui.button(t("Replace All")).clicked();
+                        find_all = ui.button(t("Find All")).clicked();
+                    });
                 });
-            });
-        });
+            },
+        );
         let mut said = None;
         // A brace in what goes in would name a parameter, or leave one open that hides the rest of the text from later finds.
         if replace_all && (d.with.contains('{') || d.with.contains('}')) {

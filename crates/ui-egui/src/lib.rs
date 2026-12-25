@@ -6285,7 +6285,10 @@ impl BimApp {
                     }
                     // Edit Tools on: the ribbon's buttons are boxes to tick until this, which keeps the layout in the selected preset.
                     if self.editing_tools
-                        && ui.button(t("Done")).on_hover_text(t("Done keeps the tools, panels and layout in the selected preset")).clicked()
+                        && ui
+                            .add(crate::popup::primary(t("Done")))
+                            .on_hover_text(t("Done keeps the tools, panels and layout in the selected preset"))
+                            .clicked()
                     {
                         self.edit_tools(false);
                     }
@@ -8975,7 +8978,7 @@ impl BimApp {
         ui.add(TextEdit::singleline(&mut self.new_level.0).desired_width(80.0)).labelled_by(l.id);
         let l = ui.label(t("Name"));
         ui.add(TextEdit::singleline(&mut self.new_level.1).hint_text(t("the next free name")).desired_width(140.0)).labelled_by(l.id);
-        if ui.button(t("Create")).clicked() {
+        if ui.add(crate::popup::primary(t("Create"))).clicked() {
             match self.session.model.units.parse(&self.new_level.0) {
                 Some(elevation) => {
                     let mut p = json!({"elevation": elevation});
@@ -10184,20 +10187,23 @@ impl BimApp {
         }
         let mut choice = None;
         let name = self.session.model.name.clone();
-        let r = Modal::new(UiId::unique("unsaved"), tf("Save changes to {}?", &[&name])).width(580.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("If you don't, the changes since it was last saved are lost."));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (label, c) in [("Save", Choice::Save), (msg!("Don't Save"), Choice::Discard), ("Cancel", Choice::Cancel)] {
-                        if ui.button(t(label)).clicked() {
-                            choice = Some(c);
-                        }
-                    }
+        let r = Modal::new(UiId::unique("unsaved"), tf("Save changes to {}?", &[&name])).icon(crate::icons::Icon::Save).width(580.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("If you don't, the changes since it was last saved are lost."));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (label, c) in [("Save", Choice::Save), (msg!("Don't Save"), Choice::Discard), ("Cancel", Choice::Cancel)] {
+                            if ui.button(t(label)).clicked() {
+                                choice = Some(c);
+                            }
+                        }
+                    });
+                });
+            },
+        );
         if choice.is_some() || r.should_close() {
             self.pending = None;
         }

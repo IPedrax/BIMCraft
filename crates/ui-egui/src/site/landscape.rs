@@ -327,7 +327,7 @@ impl BimApp {
         let (view, kind, flow) = (self.analysis_view(), self.analysis_kind(), self.flow_shown());
         let mut asked: Option<Asked> = None;
         let (mut again, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-terrain-analysis"), t("Terrain Analysis")).width(920.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-terrain-analysis"), t("Terrain Analysis")).icon(crate::icons::Icon::TerrainAnalysis).width(920.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 // The view's side takes a third, the numbers the rest: both as wide as the box leaves them.
@@ -553,7 +553,7 @@ impl BimApp {
             self.session.model.families.iter().map(|(n, f)| (n.clone(), f.types.keys().cloned().collect())).collect();
         let Some(b) = self.site.landscape.scatter.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-scatter"), t("Scatter")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-scatter"), t("Scatter")).icon(crate::icons::Icon::Scatter).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 Grid::new("site-scatter-what").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -666,48 +666,51 @@ impl BimApp {
         let parameters = self.numbering_parameters();
         let Some(b) = self.site.landscape.number.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-number"), t("Number")).width(400.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(tf("{} elements, numbered in the order they were selected.", &[&b.ids.len().to_string()]));
-                ui.add_space(6.0);
-                if parameters.is_empty() {
-                    let none =
-                        t("The project has no text or number parameter to number into: make one in Manage > Project Parameters first.");
-                    ui.label(RichText::new(none).color(pal().error));
-                }
-                Grid::new("site-number-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Parameter"));
-                    let c =
-                        ComboBox::from_id_salt("site-number-parameter").selected_text(b.parameter.clone()).width(180.0).show_ui(ui, |ui| {
-                            for n in &parameters {
-                                ui.selectable_value(&mut b.parameter, n.clone(), n);
-                            }
-                        });
-                    c.response.labelled_by(l.id);
-                    ui.end_row();
-                    field(ui, msg!("Start at"), &mut b.start);
-                    field(ui, msg!("Step by"), &mut b.step);
-                    field(ui, msg!("Prefix"), &mut b.prefix);
-                    field(ui, msg!("Suffix"), &mut b.suffix);
-                    field(ui, msg!("Digits"), &mut b.digits);
-                });
-                ui.label(
-                    RichText::new(t("Digits pads a number with zeros: 3 writes 001. Prefix, suffix and digits need a text parameter."))
-                        .color(pal().muted),
-                );
-                if let Some(e) = &b.error {
+        let r =
+            Modal::new(UiId::unique("site-number"), t("Number")).icon(crate::icons::Icon::NumberElements).width(400.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!parameters.is_empty(), egui::Button::new(t("OK"))).clicked();
+                    ui.label(tf("{} elements, numbered in the order they were selected.", &[&b.ids.len().to_string()]));
+                    ui.add_space(6.0);
+                    if parameters.is_empty() {
+                        let none =
+                            t("The project has no text or number parameter to number into: make one in Manage > Project Parameters first.");
+                        ui.label(RichText::new(none).color(pal().error));
+                    }
+                    Grid::new("site-number-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let l = ui.label(t("Parameter"));
+                        let c = ComboBox::from_id_salt("site-number-parameter").selected_text(b.parameter.clone()).width(180.0).show_ui(
+                            ui,
+                            |ui| {
+                                for n in &parameters {
+                                    ui.selectable_value(&mut b.parameter, n.clone(), n);
+                                }
+                            },
+                        );
+                        c.response.labelled_by(l.id);
+                        ui.end_row();
+                        field(ui, msg!("Start at"), &mut b.start);
+                        field(ui, msg!("Step by"), &mut b.step);
+                        field(ui, msg!("Prefix"), &mut b.prefix);
+                        field(ui, msg!("Suffix"), &mut b.suffix);
+                        field(ui, msg!("Digits"), &mut b.digits);
+                    });
+                    ui.label(
+                        RichText::new(t("Digits pads a number with zeros: 3 writes 001. Prefix, suffix and digits need a text parameter."))
+                            .color(pal().muted),
+                    );
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(!parameters.is_empty(), egui::Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             let Some(b) = self.site.landscape.number.as_ref() else { return };
             let params = (|| -> Result<Value, String> {
@@ -752,7 +755,7 @@ impl BimApp {
             self.session.model.types.runs.get("stripfooting").map(|t| t.keys().cloned().collect()).unwrap_or_default();
         let Some(b) = self.site.landscape.step.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-step-walls"), t("Step Walls")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-step-walls"), t("Step Walls")).icon(crate::icons::Icon::StepWalls).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 Grid::new("site-step-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {

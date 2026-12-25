@@ -542,7 +542,7 @@ impl BimApp {
     fn paste_where_window(&mut self, ctx: &Context) {
         let Some(pasting) = self.paste_where.clone() else { return };
         let (mut same, mut by_hand, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::unique("paste-where"), t("Paste in 3D")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("paste-where"), t("Paste in 3D")).icon(crate::icons::Icon::Copy).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(msg!("Where do the pasted elements go?")));
                 ui.add_space(6.0);
@@ -603,13 +603,13 @@ impl BimApp {
         let Some(d) = self.paste_choose.as_mut() else { return };
         let (mut ok, mut cancel) = (false, false);
         let title = if d.views { t(PasteMode::SelectedViews.label()) } else { t(PasteMode::SelectedLevels.label()) };
-        let r = Modal::new(egui::Id::unique("paste-choose"), title).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("paste-choose"), title).icon(crate::icons::Icon::Copy).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(if d.views { msg!("Paste into these views:") } else { msg!("Paste onto these levels:") }));
                 if d.offered.is_empty() {
                     ui.label(RichText::new(t(msg!("None of this project's views is like the one they were copied from."))).weak());
                 }
-                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                     for (id, name) in &d.offered {
                         let mut on = d.picked.contains(id);
                         if ui.checkbox(&mut on, name).changed() {
@@ -625,7 +625,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!d.picked.is_empty(), Button::new(t("OK"))).clicked();
+                    ok = ui.add_enabled(!d.picked.is_empty(), crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

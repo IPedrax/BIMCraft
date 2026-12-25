@@ -28,17 +28,19 @@ use crate::style::pal;
 use crate::{BimApp, Status};
 
 /// The widths of the window and of its outer columns, points.
-const WIDTH: f32 = 1080.0;
-const LIST: f32 = 240.0;
-const SIDE: f32 = 290.0;
+const WIDTH: f32 = 1032.0;
+const LIST: f32 = 218.0;
+const SIDE: f32 = 326.0;
 /// The cube's side, pixels.
 const CUBE: usize = 150;
+/// The height of the box the cube turns in.
+const BOX: f32 = 231.0;
 /// A row of the list of materials, and of a drop-down of patterns.
-const ROW: f32 = 26.0;
+const ROW: f32 = 32.0;
 
 /// Each pattern as the Materials window names it.
 /// How wide the middle column's labels stand, for its fields to line up.
-const LABEL: f32 = 128.0;
+const LABEL: f32 = 155.0;
 
 const PATTERNS: [(Pattern, &str); 10] = [
     (Pattern::None, "None"),
@@ -275,11 +277,20 @@ fn row_label(ui: &mut Ui, text: &str, width: f32) -> Response {
     .inner
 }
 
-/// A heading of a column.
+/// The title of a column: its name, as the Studio dialog sets it, with nothing under it.
+fn title(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).font(crate::style::semibold(14.0)));
+    ui.add_space(10.0);
+}
+
+/// A group's heading: a hairline across the column, then its name.
 fn heading(ui: &mut Ui, text: &str) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(text).strong());
-    ui.separator();
+    ui.add_space(10.0);
+    let line = ui.available_rect_before_wrap();
+    ui.painter().hline(line.x_range(), line.top(), Stroke::new(1.0, crate::popup::soft_line()));
+    ui.add_space(8.0);
+    ui.label(RichText::new(text).font(crate::style::semibold(13.0)));
+    ui.add_space(8.0);
 }
 
 /// One of a material's four patterns: which it is, what its commands call it, what it shows.
@@ -346,53 +357,71 @@ fn rows(m: &Material, cut: bool) -> [Row; 2] {
 fn colour_button(ui: &mut Ui, d: &mut MaterialsDialog, asked: &mut Asked, (key, name): (&'static str, &str), now: [u8; 3], released: bool) {
     let picked = d.picked.clone();
     let colour = d.pending.entry(key).or_insert(now);
-    let r = crate::colour::srgb(ui, colour);
+    // As tall as the fields beside it, and the same across wherever it stands.
+    let r = ui
+        .scope(|ui| {
+            ui.spacing_mut().interact_size = vec2(40.0, 28.0);
+            crate::colour::srgb(ui, colour)
+        })
+        .inner;
     r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, name));
     if released && *colour != now {
         asked.run = Some(json!({"name": picked, key: *colour}));
     }
 }
 
-/// The left column: what can be done to the library, and its materials.
-fn library(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Asked) {
-    ui.horizontal(|ui| {
-        ui.menu_button(t("New"), |ui| {
-            if ui.button(t("Custom")).clicked() {
-                let fresh = (1..).map(|n| format!("{} {n}", t("Material"))).find(|n| !model.materials.contains_key(n)).unwrap_or_default();
-                asked.run = Some(json!({"name": fresh}));
-                asked.picked = Some(fresh);
-                ui.close();
-            }
-            if ui.button(t("Standard Color…")).clicked() {
-                asked.colors = true;
-                ui.close();
-            }
+/// A colour as the Studio dialog sets it: a box with its swatch, which opens the picker, and its code.
+fn colour_field(ui: &mut Ui, d: &mut MaterialsDialog, asked: &mut Asked, (key, name): (&'static str, &str), now: [u8; 3], released: bool) {
+    let picked = d.picked.clone();
+    let colour = d.pending.entry(key).or_insert(now);
+    egui::Frame::new()
+        .fill(pal().surface)
+        .stroke(Stroke::new(1.0, pal().border))
+        .corner_radius(4)
+        .inner_margin(egui::Margin::symmetric(9, 0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(26.0);
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().interact_size = vec2(18.0, 18.0);
+                let r = ui.color_edit_button_srgb(colour);
+                r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, name));
+                ui.label(format!("#{:02X}{:02X}{:02X}", colour[0], colour[1], colour[2]));
+            });
         });
-        let there = model.materials.contains_key(&d.picked);
-        if ui.add_enabled(there, Button::new(t("Duplicate"))).clicked() {
-            let copy = (2..).map(|n| format!("{} {n}", d.picked)).find(|n| !model.materials.contains_key(n)).unwrap_or_default();
-            asked.run = Some(json!({"name": d.picked, "duplicate": copy}));
-            asked.picked = Some(copy);
-        }
-        if ui.add_enabled(there, Button::new(t("Delete"))).clicked() {
-            asked.run = Some(json!({"name": d.picked, "delete": true}));
-            asked.picked = model.materials.keys().find(|n| **n != d.picked).cloned();
-        }
+    if released && *colour != now {
+        asked.run = Some(json!({"name": picked, key: *colour}));
+    }
+}
+
+/// The left column: what can be done to the library, and its materials.
+fn library(ui: &mut Ui, area: Rect, d: &mut MaterialsDialog, model: &Model, asked: &mut Asked) {
+    let clip = ui.ctx().content_rect();
+    let split = area.bottom() - ACTIONS;
+    let mut top = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(area.min, pos2(area.right(), split))));
+    top.set_clip_rect(clip);
+    top.spacing_mut().item_spacing.y = 0.0;
+    top.add_space(17.0);
+    egui::Frame::new().inner_margin(egui::Margin { left: 17, right: 0, top: 0, bottom: 0 }).show(&mut top, |ui| {
+        ui.label(RichText::new(t("Material library")).font(crate::style::semibold(14.0)));
     });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        let (rect, r) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, d.starred_only, t("Favorites only")));
-        if r.clicked() {
-            d.starred_only = !d.starred_only;
-        }
-        let colour = if d.starred_only { pal().accent } else { pal().muted };
-        paint_star(ui.painter(), rect.center(), 8.0, d.starred_only, colour);
-        r.on_hover_text(t("Favorites only"));
+    tabs(&mut top, d);
+    top.add_space(12.0);
+    egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 0, bottom: 0 }).show(&mut top, |ui| {
         let hint = t("Search materials");
-        ui.add(TextEdit::singleline(&mut d.search).hint_text(hint).desired_width(f32::INFINITY));
+        let r = ui.add_sized(
+            [ui.available_width(), 33.0],
+            TextEdit::singleline(&mut d.search).hint_text(hint).align(egui::Align2::LEFT_CENTER).margin(egui::Margin {
+                left: 28,
+                right: 8,
+                top: 0,
+                bottom: 0,
+            }),
+        );
+        let at = Rect::from_center_size(pos2(r.rect.left() + 15.0, r.rect.center().y), vec2(14.0, 14.0));
+        crate::icons::paint(ui.painter(), crate::icons::Icon::Search, at, pal().muted);
     });
-    ui.add_space(4.0);
+    top.add_space(7.0);
     let query = d.search.trim().to_lowercase();
     let names: Vec<&String> = model
         .materials
@@ -400,105 +429,213 @@ fn library(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Aske
         .filter(|n| query.is_empty() || n.to_lowercase().contains(&query))
         .filter(|n| !d.starred_only || d.starred.contains(*n))
         .collect();
-    ScrollArea::vertical().id_salt("material-list").auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
-        for name in names.get(range).unwrap_or_default() {
-            let Some(m) = model.materials.get(*name) else { continue };
-            let selected = **name == d.picked;
-            let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-            row.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name.as_str()));
-            if selected || row.hovered() {
-                ui.painter().rect_filled(rect, 2.0, if selected { pal().select_fill } else { pal().hover_fill });
+    top.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ScrollArea::vertical().id_salt("material-list").auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
+            for name in names.get(range).unwrap_or_default() {
+                let Some(m) = model.materials.get(*name) else { continue };
+                material_row(ui, d, model, m, name, asked);
             }
-            if row.clicked() {
-                asked.picked = Some((*name).clone());
-            }
-            // Its star, which a click turns on and off.
-            let kept = d.starred.contains(*name);
-            let spot = Rect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), vec2(20.0, 20.0));
-            let star = ui.interact(spot, ui.scope_id().with(("material-star", *name)), Sense::click());
-            let label = tf("Favorite {}", &[name.as_str()]);
-            star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, kept, &label));
-            if star.clicked() {
-                asked.star = Some(((*name).clone(), !kept));
-            }
-            let colour = if kept {
-                pal().accent
-            } else if star.hovered() {
-                pal().text
-            } else {
-                pal().muted
-            };
-            paint_star(ui.painter(), spot.center(), 7.0, kept, colour);
-            // A tile of what it looks like.
-            let tile = Rect::from_center_size(pos2(rect.left() + 36.0, rect.center().y), vec2(16.0, 16.0));
-            if ui.is_rect_visible(tile) {
-                let key = format!("{:?}", (m.color, &m.texture));
-                if m.texture.is_some() && d.tiles.get(*name).is_none_or(|(k, _)| *k != key) {
-                    let id = format!("material-tile-{name}");
-                    match crate::favorites::swatch(ui.ctx(), &id, m, &model.images, 32) {
-                        Some(h) => drop(d.tiles.insert((*name).clone(), (key, h))),
-                        None => drop(d.tiles.remove(*name)),
-                    }
-                }
-                match d.tiles.get(*name).filter(|_| m.texture.is_some()) {
-                    Some((_, h)) => {
-                        ui.painter().image(h.id(), tile, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                    }
-                    None => {
-                        ui.painter().rect_filled(tile, 2.0, rgb(m.color));
-                    }
-                }
-                ui.painter().rect_stroke(tile, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
-            }
-            let text = Rect::from_min_max(pos2(tile.right() + 6.0, rect.top()), rect.max);
-            let font = egui::TextStyle::Body.resolve(ui.style());
-            ui.painter_at(text).text(pos2(text.left(), rect.center().y), egui::Align2::LEFT_CENTER, name.as_str(), font, pal().text);
-            row.on_hover_text(name.as_str());
+        });
+    });
+    ui.painter().clone().with_clip_rect(clip).hline(area.x_range(), split, Stroke::new(1.0, crate::popup::soft_line()));
+    let bar = Rect::from_min_max(pos2(area.left() + 14.0, split), pos2(area.right() - 14.0, area.bottom()));
+    let mut bottom = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
+    bottom.set_clip_rect(clip);
+    actions(&mut bottom, d, model, asked);
+}
+
+/// The height of the bar of New, Duplicate and Delete under the list.
+const ACTIONS: f32 = 51.0;
+
+/// The tabs over the list: the project's materials, and the ones the user starred; a hairline under them, and an accent
+/// one under the open tab.
+fn tabs(ui: &mut Ui, d: &mut MaterialsDialog) {
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+    let mut x = bar.left() + 17.0;
+    for (favorites, label, access) in
+        [(false, msg!("Project"), msg!("Project materials")), (true, msg!("Favorites"), msg!("Favorites only"))]
+    {
+        let on = d.starred_only == favorites;
+        let font = if on { crate::style::semibold(13.0) } else { egui::FontId::proportional(13.0) };
+        let ink = if on { pal().accent_ink } else { pal().muted };
+        let galley = ui.painter().layout_no_wrap(t(label).to_string(), font, ink);
+        let tab = Rect::from_min_size(pos2(x, bar.top()), vec2(galley.size().x + 4.0, bar.height()));
+        let r = ui.interact(tab, ui.scope_id().with(("material-tab", favorites)), Sense::click());
+        let access = t(access);
+        r.widget_info(|| WidgetInfo::selected(if favorites { Role::CheckBox } else { Role::Button }, true, on, access));
+        if r.clicked() {
+            d.starred_only = favorites;
+        }
+        ui.painter().galley(pos2(tab.left() + 2.0, tab.center().y - galley.size().y / 2.0), galley, ink);
+        if on {
+            ui.painter().rect_filled(Rect::from_min_max(pos2(tab.left(), tab.bottom() - 2.0), tab.max), 0.0, pal().accent);
+        }
+        x = tab.right() + 17.0;
+    }
+    ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, crate::popup::soft_line()));
+}
+
+/// New (a custom material or a standard colour), Duplicate and Delete.
+fn actions(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Asked) {
+    // Three buttons in the 190 the bar has: tighter than the dialog's others, so the last ends inside the column.
+    ui.spacing_mut().item_spacing.x = 5.0;
+    ui.spacing_mut().button_padding.x = 6.0;
+    ui.spacing_mut().interact_size.y = 30.0;
+    ui.menu_button(t("New"), |ui| {
+        if ui.button(t("Custom")).clicked() {
+            let fresh = (1..).map(|n| format!("{} {n}", t("Material"))).find(|n| !model.materials.contains_key(n)).unwrap_or_default();
+            asked.run = Some(json!({"name": fresh}));
+            asked.picked = Some(fresh);
+            ui.close();
+        }
+        if ui.button(t("Standard Color…")).clicked() {
+            asked.colors = true;
+            ui.close();
         }
     });
+    let there = model.materials.contains_key(&d.picked);
+    if ui.add_enabled(there, Button::new(t("Duplicate"))).clicked() {
+        let copy = (2..).map(|n| format!("{} {n}", d.picked)).find(|n| !model.materials.contains_key(n)).unwrap_or_default();
+        asked.run = Some(json!({"name": d.picked, "duplicate": copy}));
+        asked.picked = Some(copy);
+    }
+    if ui.add_enabled(there, Button::new(t("Delete"))).clicked() {
+        asked.run = Some(json!({"name": d.picked, "delete": true}));
+        asked.picked = model.materials.keys().find(|n| **n != d.picked).cloned();
+    }
+}
+
+/// A material of the list: its swatch and name, the open one on a tint with an accent bar at its left, and its star at the right.
+fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, name: &String, asked: &mut Asked) {
+    let selected = *name == d.picked;
+    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    row.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name.as_str()));
+    if selected || row.hovered() {
+        ui.painter().rect_filled(rect, 0.0, if selected { pal().select_fill } else { pal().hover_fill });
+    }
+    if selected {
+        ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(2.0, rect.height())), 0.0, pal().accent);
+    }
+    if row.clicked() {
+        asked.picked = Some(name.clone());
+    }
+    // A tile of what it looks like.
+    let tile = Rect::from_center_size(pos2(rect.left() + 22.5, rect.center().y), vec2(15.0, 15.0));
+    if ui.is_rect_visible(tile) {
+        let key = format!("{:?}", (m.color, &m.texture));
+        if m.texture.is_some() && d.tiles.get(name).is_none_or(|(k, _)| *k != key) {
+            let id = format!("material-tile-{name}");
+            match crate::favorites::swatch(ui.ctx(), &id, m, &model.images, 32) {
+                Some(h) => drop(d.tiles.insert(name.clone(), (key, h))),
+                None => drop(d.tiles.remove(name)),
+            }
+        }
+        match d.tiles.get(name).filter(|_| m.texture.is_some()) {
+            Some((_, h)) => {
+                ui.painter().image(h.id(), tile, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            }
+            None => {
+                ui.painter().rect_filled(tile, 3.0, rgb(m.color));
+            }
+        }
+        ui.painter().rect_stroke(tile, 3.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
+    }
+    // Its star, which a click turns on and off.
+    let kept = d.starred.contains(name);
+    let spot = Rect::from_center_size(pos2(rect.right() - 20.0, rect.center().y), vec2(20.0, 20.0));
+    let star = ui.interact(spot, ui.scope_id().with(("material-star", name)), Sense::click());
+    let label = tf("Favorite {}", &[name.as_str()]);
+    star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, kept, &label));
+    if star.clicked() {
+        asked.star = Some((name.clone(), !kept));
+    }
+    let colour = if kept {
+        pal().accent_ink
+    } else if star.hovered() {
+        pal().text
+    } else {
+        pal().muted
+    };
+    paint_star(ui.painter(), spot.center(), 7.0, kept, colour);
+    let ink = if selected { pal().accent_ink } else { pal().text };
+    let font = if selected { crate::style::semibold(13.0) } else { egui::TextStyle::Body.resolve(ui.style()) };
+    let text = Rect::from_min_max(pos2(tile.right() + 9.0, rect.top()), pos2(spot.left() - 4.0, rect.bottom()));
+    ui.painter_at(text).text(pos2(text.left(), rect.center().y), egui::Align2::LEFT_CENTER, name.as_str(), font, ink);
+    row.on_hover_text(name.as_str());
 }
 
 /// The middle column: how the material looks.
 fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked, released: bool) {
-    heading(ui, t("Identity"));
-    Grid::new("material").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(LABEL).show(ui, |ui| {
+    ui.spacing_mut().interact_size.y = 28.0;
+    title(ui, t("Material properties"));
+    Grid::new("material").num_columns(2).spacing(vec2(10.0, 7.0)).min_col_width(LABEL).show(ui, |ui| {
         let l = ui.label(t("Name"));
-        let r = ui.add(TextEdit::singleline(&mut d.name).desired_width(240.0)).labelled_by(l.id);
+        let r = ui.add(TextEdit::singleline(&mut d.name).desired_width(f32::INFINITY)).labelled_by(l.id);
         if r.lost_focus() && !d.name.trim().is_empty() && d.name.trim() != d.picked {
             asked.run = Some(json!({"name": d.picked, "rename": d.name.trim()}));
             asked.picked = Some(d.name.trim().to_string());
         }
         ui.end_row();
     });
-    heading(ui, t("Shading"));
-    Grid::new("material-shading").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(LABEL).show(ui, |ui| {
+    heading(ui, t("Graphics"));
+    Grid::new("material-shading").num_columns(2).spacing(vec2(10.0, 7.0)).min_col_width(LABEL).show(ui, |ui| {
         ui.label(t("Color"));
-        colour_button(ui, d, asked, ("color", t("Color")), m.color, released);
+        colour_field(ui, d, asked, ("color", t("Color")), m.color, released);
         ui.end_row();
         // How see-through the 3D view draws what is made of it, percent.
         let l = ui.label(t("Transparency"));
         let clear = d.clear.get_or_insert(m.transparency);
-        ui.add(Slider::new(clear, 0..=100).suffix("%")).labelled_by(l.id);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            // The slider is only asked: its rail and handle are drawn below, as the Studio dialog sets them, the handle faint
+            // until it is dragged.
+            let v = ui.visuals_mut();
+            v.slider_trailing_fill = false;
+            v.handle_shape = egui::style::HandleShape::Circle;
+            for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+                w.bg_fill = Color32::TRANSPARENT;
+                w.weak_bg_fill = Color32::TRANSPARENT;
+                w.fg_stroke = Stroke::NONE;
+                w.expansion = 0.0;
+            }
+            ui.spacing_mut().slider_width = (ui.available_width() - 50.0).max(60.0);
+            let r = ui.add(Slider::new(clear, 0..=100).show_value(false)).labelled_by(l.id);
+            // The slider's own handle is invisible but as wide as this one is drawn, a little smaller than it would be.
+            let radius = 8.0;
+            let reach = r.rect.height() / 2.5;
+            let rail = Rect::from_center_size(r.rect.center(), vec2(r.rect.width(), 4.0));
+            let x = egui::lerp(r.rect.left() + reach..=r.rect.right() - reach, *clear as f32 / 100.0);
+            let p = ui.painter();
+            p.rect_filled(rail, 2.0, pal().border);
+            p.rect_filled(Rect::from_min_max(rail.min, pos2(x, rail.max.y)), 2.0, pal().accent);
+            // Solid, and the accent softened into the page until it is dragged.
+            let handle = if r.dragged() { pal().accent } else { pal().accent.lerp_to_gamma(pal().surface, 0.4) };
+            p.circle_filled(pos2(x, rail.center().y), radius, handle);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(format!("{}%", *clear)));
+        });
         if released && *clear != m.transparency {
             asked.run = Some(json!({"name": d.picked, "transparency": *clear}));
         }
         ui.end_row();
     });
-    for (cut, title) in [(false, msg!("Surface Pattern")), (true, msg!("Cut Pattern"))] {
-        heading(ui, t(title));
+    for (cut, label) in [(false, msg!("Surface Pattern")), (true, msg!("Cut Pattern"))] {
+        heading(ui, t(label));
         let image = if cut { &m.cut_image } else { &m.surface_image };
         fill_switch(ui, d, asked, cut, image.is_some());
         if let Some(x) = image {
             image_fill(ui, d, model, m, x, cut, asked);
             continue;
         }
-        Grid::new(("material-patterns", cut)).num_columns(4).spacing(vec2(8.0, 6.0)).min_col_width(0.0).show(ui, |ui| {
+        // Label, swatch, the pattern's name (the room that is left) and its colour: the colour ends where the fields above do.
+        let name_w = (ui.available_width() - LABEL - 52.0 - 40.0 - 30.0).max(120.0);
+        Grid::new(("material-patterns", cut)).num_columns(4).spacing(vec2(10.0, 7.0)).min_col_width(0.0).show(ui, |ui| {
             for row in rows(m, cut) {
-                row_label(ui, t(row.label), 86.0);
+                row_label(ui, t(row.label), LABEL);
                 let ink = row.color.map_or(Color32::BLACK, rgb);
-                pattern_tile(ui, vec2(52.0, 22.0), model, &[((row.pattern, row.fill.as_ref()), ink)]);
+                pattern_tile(ui, vec2(52.0, 28.0), model, &[((row.pattern, row.fill.as_ref()), ink)]);
                 let shown = row.fill.clone().unwrap_or_else(|| t(pattern_name(row.pattern)).to_string());
-                let c = ComboBox::from_id_salt(("material-pattern", row.key)).selected_text(shown).width(170.0).height(320.0).show_ui(
+                let c = ComboBox::from_id_salt(("material-pattern", row.key)).selected_text(shown).width(name_w).height(320.0).show_ui(
                     ui,
                     |ui| {
                         ui.set_min_width(230.0);
@@ -529,11 +666,14 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
 /// Its texture: a pattern drawn in code or a picture, over its colour in the 3D view; a tile of it this big, turned and moved.
 fn texture(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked) {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
+        ui.spacing_mut().item_spacing.x = 10.0;
         let l = row_label(ui, t("Texture"), LABEL);
+        // The picture's button is as wide as its words need and ends where the fields do; the drop-down has the rest.
+        let load = 112.0;
         let now = m.texture.as_ref().map(|x| x.kind);
         let shown = now.map_or(t("None"), |k| t(texture_name(k)));
-        let c = ComboBox::from_id_salt("material-texture").selected_text(shown).width(150.0).show_ui(ui, |ui| {
+        let width = (ui.available_width() - load - 10.0).max(100.0);
+        let c = ComboBox::from_id_salt("material-texture").selected_text(shown).width(width).show_ui(ui, |ui| {
             if ui.selectable_label(now.is_none(), t("None")).clicked() {
                 asked.run = Some(json!({"name": d.picked, "texture": null}));
             }
@@ -544,7 +684,11 @@ fn texture(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, as
             }
         });
         c.response.labelled_by(l.id);
-        if ui.button(t("Load Image…")).on_hover_text(t("A JPG or PNG picture, taken into the project")).clicked() {
+        if ui
+            .add_sized([load, 28.0], egui::Button::new(t("Load Image…")))
+            .on_hover_text(t("A JPG or PNG picture, taken into the project"))
+            .clicked()
+        {
             asked.picture = true;
         }
     });
@@ -565,8 +709,8 @@ fn fill_switch(ui: &mut Ui, d: &MaterialsDialog, asked: &mut Asked, cut: bool, i
         ("surface_image", [msg!("Surface Pattern Fill"), msg!("Surface Image Fill")])
     };
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        row_label(ui, t("Fill"), 86.0);
+        ui.spacing_mut().item_spacing.x = 10.0;
+        row_label(ui, t("Fill"), LABEL);
         for (on, text, label, hover) in [
             (!image, msg!("Pattern"), names[0], msg!("A foreground and a background pattern")),
             (image, msg!("Image"), names[1], msg!("A JPG or PNG picture in place of the patterns")),
@@ -682,32 +826,67 @@ fn tile_fields(
     }
     let picked = d.picked.clone();
     let Some((_, _, typed)) = d.typed.get_mut(key) else { return };
-    Grid::new(("material-tile", key)).num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(LABEL).show(ui, |ui| {
-        for (k, label) in labels.into_iter().enumerate() {
-            let l = ui.label(t(label));
-            let hint = if k == 2 { "°" } else { units.name() };
-            let r = ui.add(TextEdit::singleline(&mut typed[k]).desired_width(120.0).hint_text(hint)).labelled_by(l.id);
-            if r.lost_focus() {
-                let length = |i: usize| units.parse(&typed[i]);
-                match (length(0), length(1), number(&typed[2]), length(3), length(4)) {
-                    (Some(w), Some(h), Some(a), Some(ox), Some(oy)) => {
-                        if [w, h, a, ox, oy] != [x.size[0], x.size[1], x.angle, x.offset[0], x.offset[1]] {
-                            asked.run = Some(json!({"name": picked, key: {"size": [w, h], "angle": a, "offset": [ox, oy]}}));
-                        }
+    let hint = |k: usize| if k == 2 { "°" } else { units.name() };
+    let mut lost = None;
+    let half = ((ui.available_width() - 12.0) / 2.0).max(60.0);
+    let one = |ui: &mut Ui, k: usize, width: f32, text: &mut String| {
+        let l = ui.label(t(labels[k]));
+        let r =
+            ui.add_sized([width, 28.0], TextEdit::singleline(text).hint_text(hint(k)).align(egui::Align2::LEFT_CENTER)).labelled_by(l.id);
+        r.lost_focus()
+    };
+    let pair = |ui: &mut Ui, a: usize, texts: &mut [String; 5]| -> Option<usize> {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let mut lost = None;
+            for k in [a, a + 1] {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    if one(ui, k, half, &mut texts[k]) {
+                        lost = Some(k);
                     }
-                    _ => asked.wrong = Some(tf("`{}` is not a size, an angle or an offset", &[&typed[k]])),
+                });
+            }
+            lost
+        })
+        .inner
+    };
+    ui.add_space(2.0);
+    lost = lost.or(pair(ui, 0, typed));
+    ui.add_space(7.0);
+    // The angle has its label beside it, as a row of the form does.
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let l = row_label(ui, t(labels[2]), LABEL);
+        let r = ui.add_sized(
+            [ui.available_width(), 28.0],
+            TextEdit::singleline(&mut typed[2]).hint_text(hint(2)).align(egui::Align2::LEFT_CENTER),
+        );
+        if r.lost_focus() {
+            lost = Some(2);
+        }
+        r.labelled_by(l.id);
+    });
+    ui.add_space(7.0);
+    lost = lost.or(pair(ui, 3, typed));
+    if let Some(k) = lost {
+        let length = |i: usize| units.parse(&typed[i]);
+        match (length(0), length(1), number(&typed[2]), length(3), length(4)) {
+            (Some(w), Some(h), Some(a), Some(ox), Some(oy)) => {
+                if [w, h, a, ox, oy] != [x.size[0], x.size[1], x.angle, x.offset[0], x.offset[1]] {
+                    asked.run = Some(json!({"name": picked, key: {"size": [w, h], "angle": a, "offset": [ox, oy]}}));
                 }
             }
-            ui.end_row();
+            _ => asked.wrong = Some(tf("`{}` is not a size, an angle or an offset", &[&typed[k]])),
         }
-    });
+    }
 }
 
 /// The right column's top: the cube, which a drag turns and a double click sets straight, and its patterns side by side.
 fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
-    heading(ui, t("Preview"));
+    title(ui, t("Preview"));
     let width = ui.available_width();
-    let (rect, r) = ui.allocate_exact_size(vec2(width, CUBE as f32), Sense::click_and_drag());
+    let (rect, r) = ui.allocate_exact_size(vec2(width, BOX), Sense::click_and_drag());
     r.widget_info(|| WidgetInfo::labeled(Role::Image, true, t("Material preview")));
     let drag = r.drag_delta();
     if drag != egui::Vec2::ZERO {
@@ -717,15 +896,32 @@ fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
     if r.double_clicked() {
         d.view = CUBE_VIEW;
     }
-    // A checked ground, for what is seen through it to show.
+    // A ground with a faint grid lying in axonometric, fading out from under the cube, for what is seen through it to show.
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 3.0, Color32::from_gray(232));
-    let square = 14.0;
-    for i in 0..(width / square) as usize + 1 {
-        for j in 0..(CUBE as f32 / square) as usize + 1 {
-            if (i + j) % 2 == 0 {
-                let at = rect.min + vec2(i as f32 * square, j as f32 * square);
-                painter.rect_filled(Rect::from_min_size(at, vec2(square, square)), 0.0, Color32::from_gray(214));
+    painter.rect_filled(rect, 6.0, pal().surface);
+    let turn = (d.view[0] - CUBE_VIEW[0]) as f32;
+    let (sin, cos) = turn.sin_cos();
+    let centre = rect.center() + vec2(0.0, 30.0);
+    let ground = |x: f32, y: f32| {
+        let (x, y) = (x * cos - y * sin, x * sin + y * cos);
+        centre + vec2(x - y, (x + y) * 0.54)
+    };
+    let (reach, step) = (130.0_f32, 24.0_f32);
+    let ink = crate::popup::soft_line();
+    for axis in 0..2 {
+        for line in -7..=7 {
+            let fixed = line as f32 * step;
+            let mut a = -reach;
+            while a < reach {
+                let at = |t: f32| if axis == 0 { ground(t, fixed) } else { ground(fixed, t) };
+                let (p, q) = (at(a), at(a + 12.0));
+                let m = (p.to_vec2() + q.to_vec2()) * 0.5 - centre.to_vec2();
+                let far = ((m.x / 150.0).powi(2) + (m.y / 78.0).powi(2)).sqrt();
+                let fade = (1.0 - far).clamp(0.0, 1.0);
+                if fade > 0.0 {
+                    painter.line_segment([p, q], Stroke::new(1.0, ink.gamma_multiply(fade)));
+                }
+                a += 12.0;
             }
         }
     }
@@ -739,12 +935,12 @@ fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
         let at = Rect::from_center_size(rect.center(), vec2(CUBE as f32, CUBE as f32));
         painter.image(h.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     }
-    painter.rect_stroke(rect, 3.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
+    painter.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::popup::soft_line()), StrokeKind::Inside);
     r.on_hover_text(t("Drag to turn it; double-click to set it straight"));
-    ui.add_space(6.0);
-    let tile = vec2((width - 8.0) / 2.0, 34.0);
+    ui.add_space(13.0);
+    let tile = vec2((width - 9.0) / 2.0, 49.0);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = 9.0;
         for (cut, label) in [(false, msg!("Surface")), (true, msg!("Cut"))] {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -895,94 +1091,103 @@ impl BimApp {
     fn colors_window(&mut self, ctx: &Context, d: &mut MaterialsDialog) {
         let Some(mut c) = d.colors.take() else { return };
         let (mut close, mut make, mut ask_file, mut import, mut remove) = (false, None, false, None, None);
-        let r = Modal::new(UiId::unique("standard-colors"), t("Standard Colors")).width(520.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                let l = ui.label(t("Collection"));
-                let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
-                let combo = ComboBox::from_id_salt("standard-collection").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                    for (k, x) in c.collections.iter().enumerate() {
-                        if ui.selectable_label(k == c.shown, format!("{} ({})", x.id, x.colors.len())).clicked() {
-                            (c.shown, c.code) = (k, None);
+        let r = Modal::new(UiId::unique("standard-colors"), t("Standard Colors")).icon(crate::icons::Icon::Materials).width(520.0).show(
+            ctx,
+            |ui| {
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Collection"));
+                    let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
+                    let combo = ComboBox::from_id_salt("standard-collection").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                        for (k, x) in c.collections.iter().enumerate() {
+                            if ui.selectable_label(k == c.shown, format!("{} ({})", x.id, x.colors.len())).clicked() {
+                                (c.shown, c.code) = (k, None);
+                            }
                         }
+                    });
+                    combo.response.labelled_by(l.id);
+                    if ui.button(t("Import CSV…")).on_hover_text(t("A table of your own: code, name, #rrggbb")).clicked() {
+                        ask_file = true;
+                    }
+                    let imported = c.collections.get(c.shown).filter(|x| x.imported).map(|x| x.id.clone());
+                    if ui.add_enabled(imported.is_some(), Button::new(t("Remove"))).clicked() {
+                        remove = imported;
                     }
                 });
-                combo.response.labelled_by(l.id);
-                if ui.button(t("Import CSV…")).on_hover_text(t("A table of your own: code, name, #rrggbb")).clicked() {
-                    ask_file = true;
+                if let Some((file, name, source)) = &mut c.importing {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(file.display().to_string()).small().color(pal().muted));
+                    Grid::new("standard-import").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                        let l = ui.label(t("Collection Name"));
+                        ui.add(TextEdit::singleline(name).desired_width(320.0)).labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(t("Source"));
+                        ui.add(TextEdit::singleline(source).desired_width(320.0)).labelled_by(l.id);
+                        ui.end_row();
+                    });
+                    if ui.add_enabled(!name.trim().is_empty(), Button::new(t("Import"))).clicked() {
+                        import = Some((file.clone(), name.trim().to_string(), source.trim().to_string()));
+                    }
                 }
-                let imported = c.collections.get(c.shown).filter(|x| x.imported).map(|x| x.id.clone());
-                if ui.add_enabled(imported.is_some(), Button::new(t("Remove"))).clicked() {
-                    remove = imported;
-                }
-            });
-            if let Some((file, name, source)) = &mut c.importing {
                 ui.add_space(6.0);
-                ui.label(RichText::new(file.display().to_string()).small().color(pal().muted));
-                Grid::new("standard-import").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                    let l = ui.label(t("Collection Name"));
-                    ui.add(TextEdit::singleline(name).desired_width(320.0)).labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(t("Source"));
-                    ui.add(TextEdit::singleline(source).desired_width(320.0)).labelled_by(l.id);
-                    ui.end_row();
-                });
-                if ui.add_enabled(!name.trim().is_empty(), Button::new(t("Import"))).clicked() {
-                    import = Some((file.clone(), name.trim().to_string(), source.trim().to_string()));
+                let hint = t("Search by code or name");
+                let search = ui.add(TextEdit::singleline(&mut c.search).hint_text(hint).desired_width(f32::INFINITY));
+                search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, hint));
+                ui.add_space(4.0);
+                let Some(x) = c.collections.get(c.shown) else { return };
+                let found = x.search(c.search.trim());
+                // From the main window's room, not the one this window has: that is only as tall as the dialog.
+                let height = (crate::popup::room(ctx).y - 340.0).clamp(160.0, 380.0);
+                ScrollArea::vertical().id_salt("standard-list").max_height(height).auto_shrink([false, false]).show_rows(
+                    ui,
+                    ROW,
+                    found.len(),
+                    |ui, range| {
+                        for color in found.get(range).unwrap_or_default() {
+                            let label = color.material_name(&x.id);
+                            let on = c.code.as_ref() == Some(&color.code);
+                            let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                            row.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &label));
+                            if on || row.hovered() {
+                                ui.painter().rect_filled(rect, 2.0, if on { pal().select_fill } else { pal().hover_fill });
+                            }
+                            let tile = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(36.0, ROW - 8.0));
+                            ui.painter().rect_filled(tile, 2.0, rgb(color.rgb));
+                            ui.painter().rect_stroke(tile, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
+                            let font = egui::TextStyle::Body.resolve(ui.style());
+                            ui.painter().text(
+                                pos2(tile.right() + 8.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &label,
+                                font,
+                                pal().text,
+                            );
+                            if row.clicked() {
+                                c.code = Some(color.code.clone());
+                            }
+                            if row.double_clicked() {
+                                make = Some((x.id.clone(), color.code.clone()));
+                            }
+                        }
+                    },
+                );
+                ui.add_space(6.0);
+                ui.label(RichText::new(t("Colors are RGB approximations of standard colors.")).small().color(pal().muted));
+                if !x.source.is_empty() {
+                    ui.label(RichText::new(tf("Source: {}", &[lang::t(&x.source)])).small().color(pal().muted));
                 }
-            }
-            ui.add_space(6.0);
-            let hint = t("Search by code or name");
-            let search = ui.add(TextEdit::singleline(&mut c.search).hint_text(hint).desired_width(f32::INFINITY));
-            search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, hint));
-            ui.add_space(4.0);
-            let Some(x) = c.collections.get(c.shown) else { return };
-            let found = x.search(c.search.trim());
-            // From the main window's room, not the one this window has: that is only as tall as the dialog.
-            let height = (crate::popup::room(ctx).y - 340.0).clamp(160.0, 380.0);
-            ScrollArea::vertical().id_salt("standard-list").max_height(height).auto_shrink([false, false]).show_rows(
-                ui,
-                ROW,
-                found.len(),
-                |ui, range| {
-                    for color in found.get(range).unwrap_or_default() {
-                        let label = color.material_name(&x.id);
-                        let on = c.code.as_ref() == Some(&color.code);
-                        let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        row.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &label));
-                        if on || row.hovered() {
-                            ui.painter().rect_filled(rect, 2.0, if on { pal().select_fill } else { pal().hover_fill });
+                if let Some(e) = &c.error {
+                    ui.colored_label(pal().error, e);
+                }
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        if ui.add_enabled(c.code.is_some(), Button::new(t("Create Material"))).clicked() {
+                            make = c.code.clone().map(|code| (x.id.clone(), code));
                         }
-                        let tile = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(36.0, ROW - 8.0));
-                        ui.painter().rect_filled(tile, 2.0, rgb(color.rgb));
-                        ui.painter().rect_stroke(tile, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
-                        let font = egui::TextStyle::Body.resolve(ui.style());
-                        ui.painter().text(pos2(tile.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, &label, font, pal().text);
-                        if row.clicked() {
-                            c.code = Some(color.code.clone());
-                        }
-                        if row.double_clicked() {
-                            make = Some((x.id.clone(), color.code.clone()));
-                        }
-                    }
-                },
-            );
-            ui.add_space(6.0);
-            ui.label(RichText::new(t("Colors are RGB approximations of standard colors.")).small().color(pal().muted));
-            if !x.source.is_empty() {
-                ui.label(RichText::new(tf("Source: {}", &[lang::t(&x.source)])).small().color(pal().muted));
-            }
-            if let Some(e) = &c.error {
-                ui.colored_label(pal().error, e);
-            }
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    if ui.add_enabled(c.code.is_some(), Button::new(t("Create Material"))).clicked() {
-                        make = c.code.clone().map(|code| (x.id.clone(), code));
-                    }
+                    });
                 });
-            });
-        });
+            },
+        );
         if ask_file {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("CSV Files"), &["csv", "txt"]);
             self.ask_file(ctx, dialog, false, |app, path| app.import_colors(path));
@@ -1040,61 +1245,84 @@ impl BimApp {
         let mut asked = Asked::default();
         let mut close = false;
         let released = ctx.input(|i| !i.pointer.any_down());
-        let r = Modal::new(UiId::unique("materials"), t("Materials")).width(WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if d.from_family {
-                    ui.label(RichText::new(t(crate::editor::PROJECT_NOTE_MATERIALS)).strong());
-                    ui.add_space(4.0);
-                }
-                // As tall as the window lets the dialog be, so the columns fill it; on a short screen, tall enough to use.
-                let height = (crate::popup::body_room(ui) - 2.0).max(300.0);
-                let total = ui.available_width();
-                let gaps = 2.0 * (ui.spacing().item_spacing.x * 2.0 + 6.0);
-                let (list, side) = (LIST.min(total * 0.26), SIDE.min(total * 0.3));
-                let middle = (total - list - side - gaps).max(220.0);
-                let column = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
-                    ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(width);
-                        ui.set_height(height);
-                        add(ui);
-                    });
-                };
-                // The row as tall as its columns, and no taller: a separator stands as tall as the row it is in.
-                ui.allocate_ui_with_layout(vec2(total, height), Layout::left_to_right(Align::Min), |ui| {
-                    ui.set_height(height);
-                    column(ui, list, &mut |ui| library(ui, &mut d, &model, &mut asked));
-                    ui.separator();
+        let r = Modal::new(UiId::unique("materials"), t("Materials"))
+            .icon(crate::icons::Icon::Materials)
+            .width(WIDTH)
+            .resizable_height()
+            .show(ctx, |ui| {
+                {
+                    // As tall as the window lets the dialog be, so the columns fill it; on a short screen, tall enough to use. From the
+                    // Family Editor a note stands over them, in a band of its own that starts at the title's hairline.
+                    let gap = crate::popup::gap(ctx);
+                    let band = if d.from_family { 40.0 } else { 0.0 };
+                    // (A widget's own spacing follows the row, and the footer's gap after it.)
+                    let spacing = ui.spacing().item_spacing.y;
+                    let total = crate::popup::body_room(ui) - spacing;
+                    let line = ui.available_rect_before_wrap();
+                    let (row, _) = ui.allocate_exact_size(vec2(line.width(), total.max(300.0 + band)), Sense::hover());
+                    // The columns run from the title's hairline (or the note's band) to the footer's and out to the window's edges, as
+                    // the Studio dialog sets them: the list and the preview on the chrome's ground, the form between them on the dialog's.
+                    let (edge_left, edge_right) = (line.left() - crate::popup::PAD, line.right() + crate::popup::PAD);
+                    let title_line = crate::popup::title_line(ctx);
+                    let top = title_line.map_or(row.top() - gap, |y| y + 1.0) + band;
+                    if d.from_family {
+                        // A child of its own, which takes nothing from the dialog's layout: a widget placed above the row would
+                        // take the cursor back up with it.
+                        let at = Rect::from_min_size(pos2(line.left(), top - band), vec2(line.width(), band));
+                        let mut note = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(Layout::left_to_right(Align::Center)));
+                        note.label(RichText::new(t(crate::editor::PROJECT_NOTE_MATERIALS)).strong());
+                    }
+                    let whole = Rect::from_min_max(pos2(edge_left, top), pos2(edge_right, row.bottom() + spacing + gap));
+                    let (list, side) = (LIST.min(whole.width() * 0.26), SIDE.min(whole.width() * 0.32));
+                    let lib = Rect::from_min_max(whole.min, pos2(whole.left() + list, whole.bottom()));
+                    let aside = Rect::from_min_max(pos2(whole.right() - side, whole.top()), whole.max);
+                    let clip = ctx.content_rect();
+                    let out = ui.painter().clone().with_clip_rect(clip);
+                    out.rect_filled(lib, 0.0, pal().panel);
+                    out.rect_filled(aside, 0.0, pal().panel);
+                    // The columns' top is a hairline across, as the title's is, whatever stands above it.
+                    out.hline(whole.x_range(), whole.top(), Stroke::new(1.0, crate::popup::soft_line()));
+                    out.vline(lib.right(), lib.y_range(), Stroke::new(1.0, crate::popup::soft_line()));
+                    out.vline(aside.left(), aside.y_range(), Stroke::new(1.0, crate::popup::soft_line()));
+                    library(ui, lib, &mut d, &model, &mut asked);
                     let picked = model.materials.get(&d.picked);
-                    column(ui, middle, &mut |ui| {
-                        ScrollArea::vertical().id_salt("material-settings").auto_shrink([false, false]).show(ui, |ui| {
-                            ui.set_width((middle - 14.0).max(120.0));
-                            if let Some(m) = picked {
-                                settings(ui, &mut d, &model, m, &mut asked, released);
-                            }
-                        });
-                    });
-                    ui.separator();
-                    column(ui, side, &mut |ui| {
+                    let middle = Rect::from_min_max(
+                        pos2(lib.right() + 1.0 + 23.0, whole.top() + 16.0),
+                        pos2(aside.left() - 23.0, whole.bottom() - 16.0),
+                    );
+                    let mut form = ui.new_child(egui::UiBuilder::new().max_rect(middle));
+                    form.set_clip_rect(clip);
+                    ScrollArea::vertical().id_salt("material-settings").auto_shrink([false, false]).show(&mut form, |ui| {
                         if let Some(m) = picked {
-                            preview(ui, &mut d, &model, m);
-                            heading(ui, t("Parameters"));
-                            ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(ui, |ui| {
-                                parameters(ui, &mut d, &model, m, &mut asked, self.show_units);
-                            });
+                            settings(ui, &mut d, &model, m, &mut asked, released);
                         }
                     });
-                });
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    asked.favorites = ui.button(t("Favorites…")).clicked();
-                    if let Some(e) = &d.error {
-                        ui.colored_label(pal().error, e);
+                    let inner = Rect::from_min_max(
+                        pos2(aside.left() + 1.0 + 18.0, whole.top() + 16.0),
+                        pos2(aside.right() - 18.0, whole.bottom() - 16.0),
+                    );
+                    let mut right = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+                    right.set_clip_rect(clip);
+                    if let Some(m) = picked {
+                        preview(&mut right, &mut d, &model, m);
+                        heading(&mut right, t("Parameters"));
+                        ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(&mut right, |ui| {
+                            parameters(ui, &mut d, &model, m, &mut asked, self.show_units);
+                        });
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| close = ui.button(t("Close")).clicked());
+                }
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        asked.favorites = ui.button(t("Favorites…")).clicked();
+                        if let Some(e) = &d.error {
+                            ui.colored_label(pal().error, e);
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close = ui.add(crate::popup::primary(t("Close"))).clicked()
+                        });
+                    });
                 });
             });
-        });
         self.colors_window(ctx, &mut d);
         if asked.colors {
             d.colors = Some(ColorPicker::new(self.colors_path().as_deref()));
