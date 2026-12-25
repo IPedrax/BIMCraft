@@ -233,7 +233,9 @@ fn chain(base: Level) -> Vec<Level> {
 pub struct Picture {
     name: String,
     png: Arc<Vec<u8>>,
-    levels: Arc<Vec<Level>>,
+    size: (usize, usize),
+    /// Its pixels, read from the file the first time they are asked for: a project of many photos holds only those it has shown.
+    levels: Arc<OnceLock<Arc<Vec<Level>>>>,
 }
 
 impl std::fmt::Debug for Picture {
@@ -263,7 +265,8 @@ impl TryFrom<PictureFile> for Picture {
     fn try_from(f: PictureFile) -> Result<Picture, String> {
         let bytes = unbase64(&f.png).ok_or("a picture's data isn't base64")?;
         let base = decode(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
-        Ok(Picture { name: f.name, png: Arc::new(bytes), levels: Arc::new(chain(shrunk_to(base, MAX_SIDE))) })
+        let base = shrunk_to(base, MAX_SIDE);
+        Ok(Picture { name: f.name, png: Arc::new(bytes), size: (base.w, base.h), levels: Arc::default() })
     }
 }
 
@@ -279,7 +282,20 @@ impl<'de> Deserialize<'de> for Picture {
     }
 }
 
+/// Levels of `base` read already.
+fn held(base: Level) -> Arc<OnceLock<Arc<Vec<Level>>>> {
+    Arc::new(OnceLock::from(Arc::new(chain(base))))
+}
+
 impl Picture {
+    /// Its levels, finest first. Its file was read whole when it came in, so it reads again; were it not to, it is white.
+    fn levels(&self) -> &Arc<Vec<Level>> {
+        self.levels.get_or_init(|| {
+            let base = decode(&self.png).map(|b| shrunk_to(b, MAX_SIDE));
+            Arc::new(chain(base.unwrap_or_else(|_| Level { w: 1, h: 1, rgb: vec![255; 3] })))
+        })
+    }
+
     /// A picture named `name` from the bytes of a PNG or a JPEG file, for a material's texture; refused if it's neither, or too
     /// big to hold. It's kept at most [`MAX_SIDE`] px a side.
     pub fn import(name: &str, bytes: &[u8]) -> Result<Picture, String> {
@@ -302,7 +318,7 @@ impl Picture {
             let size = tiny_skia::IntSize::from_wh(base.w as u32, base.h as u32).ok_or("it has no size")?;
             tiny_skia::Pixmap::from_vec(rgba, size).ok_or("it has no size")?.encode_png().map_err(|e| e.to_string())?
         };
-        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), levels: Arc::new(chain(base)) })
+        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), size: (base.w, base.h), levels: held(base) })
     }
 
     /// The same, kept at most `side` px a side ([`MAX_SIDE`] at most): an image fill's at [`FILL_MAX_SIDE`].
@@ -330,12 +346,13 @@ impl Picture {
             return Picture::import(name, &file);
         }
         let base = decode(&file)?;
-        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), levels: Arc::new(chain(shrunk(base))) })
+        let base = shrunk(base);
+        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), size: (base.w, base.h), levels: held(base) })
     }
 
     /// Its pixels at its full size: its width and height, px, and their red, green and blue, row by row from the top.
     pub fn pixels(&self) -> (usize, usize, &[u8]) {
-        self.levels.first().map_or((0, 0, &[][..]), |l| (l.w, l.h, &l.rgb[..]))
+        self.levels().first().map_or((0, 0, &[][..]), |l| (l.w, l.h, &l.rgb[..]))
     }
 
     /// The file it is kept as: a PNG, or a JPEG as it came.
@@ -353,7 +370,7 @@ impl Picture {
             return Some(hit);
         }
         let base = decode(bytes).ok().filter(|l| l.w.max(l.h) <= FILL_MAX_SIDE)?;
-        let picture = Picture { name: name.into(), png: Arc::new(bytes.to_vec()), levels: Arc::new(chain(base)) };
+        let picture = Picture { name: name.into(), png: Arc::new(bytes.to_vec()), size: (base.w, base.h), levels: held(base) };
         if let Ok(mut r) = read.lock() {
             r.insert(name, picture.clone());
         }
@@ -366,14 +383,14 @@ impl Picture {
 
     /// Its width and height, px.
     pub fn size(&self) -> (usize, usize) {
-        self.levels.first().map_or((0, 0), |l| (l.w, l.h))
+        self.size
     }
 
     /// Its pixels scaled to `w` by `h` px as straight RGBA, all opaque (a picture is kept over white): taken from the smallest
     /// level at least that wide, each pixel the blend of the four nearest.
     pub fn rgba(&self, w: u32, h: u32) -> Vec<u8> {
         let (w, h) = (w.max(1) as usize, h.max(1) as usize);
-        let Some(level) = self.levels.iter().rev().find(|l| l.w >= w).or_else(|| self.levels.first()) else {
+        let Some(level) = self.levels().iter().rev().find(|l| l.w >= w).or_else(|| self.levels().first()) else {
             return vec![255; w * h * 4];
         };
         let (lw, lh) = (level.w.max(1), level.h.max(1));
@@ -826,7 +843,7 @@ impl Sampler {
     /// `texture` over a material of `color`, of a picture `images` holds; none for one that can't be: a picture it hasn't.
     pub fn new(texture: &Texture, color: [u8; 3], images: &BTreeMap<String, Picture>) -> Option<Sampler> {
         let levels = match texture.kind {
-            Kind::Image => Arc::clone(&images.get(&texture.image)?.levels),
+            Kind::Image => Arc::clone(images.get(&texture.image)?.levels()),
             kind => pattern(kind, color),
         };
         let base = levels.first()?;
@@ -987,13 +1004,13 @@ mod tests {
         let from_jpeg = Picture::import("grad", JPEG).unwrap();
         assert_eq!(from_jpeg.size(), (16, 8));
         // What it holds: red rising across it, green down it (a JPEG is lossy, so to within a few levels).
-        let (a, b) = (from_jpeg.levels[0].at(0, 0), from_jpeg.levels[0].at(15, 7));
+        let (a, b) = (from_jpeg.levels()[0].at(0, 0), from_jpeg.levels()[0].at(15, 7));
         for (got, want) in a.iter().chain(&b).zip([0.0, 40.0, 200.0, 240.0, 180.0, 80.0]) {
             assert!((got - want).abs() < 12.0, "{a:?} {b:?}");
         }
         // Over white where a PNG lets it through: a pixel of 50 premultiplied and half clear shows 50 and the half of 255 under it.
         let clear = Picture::import("clear", &png(2, 2, [50, 50, 50, 128])).unwrap();
-        assert!((clear.levels[0].at(0, 0)[0] - 177.0).abs() < 3.0, "{:?}", clear.levels[0].at(0, 0));
+        assert!((clear.levels()[0].at(0, 0)[0] - 177.0).abs() < 3.0, "{:?}", clear.levels()[0].at(0, 0));
         // A picture goes in a project file as its PNG and comes back the same; its id is the same for the same bytes.
         let text = serde_json::to_string(&from_jpeg).unwrap();
         let back: Picture = serde_json::from_str(&text).unwrap();
@@ -1062,6 +1079,15 @@ mod tests {
         for exif in [&b""[..], b"II*\0", b"II*\0\xff\xff\xff\xff", b"MM\0*\0\0\0\x08\xff\xff", b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12"] {
             assert_eq!(orientation(exif), 1);
         }
+    }
+
+    #[test]
+    fn a_projects_pictures_are_read_from_their_files_when_they_are_first_shown() {
+        let come = Picture::import("red", &png(8, 4, [200, 10, 10, 255])).unwrap();
+        let kept: Picture = serde_json::from_str(&serde_json::to_string(&come).unwrap()).unwrap();
+        assert_eq!((kept.size(), kept.levels.get().is_none()), ((8, 4), true));
+        assert_eq!(kept.rgba(2, 1), come.rgba(2, 1));
+        assert!(kept.clone().levels.get().is_some(), "and once for every copy of it");
     }
 
     #[test]
