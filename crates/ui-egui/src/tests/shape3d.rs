@@ -336,7 +336,9 @@ fn under_modify_sub_elements_the_edge_under_the_cursor_is_what_a_click_would_pic
 }
 
 /// The dots (their radius) and lines (their width and colour) the last frame painted.
-fn inked(h: &Harness<BimApp>) -> (Vec<(egui::Pos2, f32)>, Vec<(f32, egui::Color32)>) {
+type Inked = (Vec<(egui::Pos2, f32)>, Vec<(f32, egui::Color32)>);
+
+fn inked(h: &Harness<BimApp>) -> Inked {
     fn walk(s: &egui::Shape, dots: &mut Vec<(egui::Pos2, f32)>, lines: &mut Vec<(f32, egui::Color32)>) {
         match s {
             egui::Shape::Circle(c) => dots.push((c.center, c.radius)),
