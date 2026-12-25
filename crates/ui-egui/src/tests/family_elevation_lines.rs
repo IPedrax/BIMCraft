@@ -72,19 +72,26 @@ fn symbolic_line_in_an_elevation_makes_one_on_its_work_plane_and_its_row_puts_it
     h.state_mut().new_family(bimcraft_core::family::Category::Generic);
     h.run();
     let host = |h: &Harness<BimApp>, i: usize| family(h).symbols[i].host;
-    let add = |h: &mut Harness<BimApp>| {
+    let add = |h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3]| {
         press(h, "Annotate");
         press(h, "Symbolic Line");
-        press(h, "Line");
+        click_family(h, a);
+        click_family(h, b);
+        for _ in 0..2 {
+            h.key_press(egui::Key::Escape);
+            h.run();
+        }
     };
     view(&mut h, Some(FRONT));
-    add(&mut h);
+    add(&mut h, [-300.0, 0.0, 200.0], [300.0, 0.0, 900.0]);
     assert_eq!(host(&h, 0), PlaneRef::Plane(CENTER_FRONT_BACK));
     // In the plan, Ref. Level, as ever.
     view(&mut h, Some(Which::Plan));
-    add(&mut h);
+    add(&mut h, [-300.0, 200.0, 0.0], [300.0, 400.0, 0.0]);
     assert_eq!(host(&h, 1), PlaneRef::default());
     // Its Work Plane row.
+    h.state_mut().active_family_mut().unwrap().select_only(Picked::Symbol(1));
+    h.run();
     h.get_by_role_and_label(Role::ComboBox, "Work Plane").click();
     h.run();
     press(&mut h, "Reference Plane : Center (Left/Right)");

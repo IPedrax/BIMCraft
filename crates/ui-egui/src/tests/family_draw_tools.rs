@@ -150,6 +150,8 @@ fn model_line_draws_on_the_work_plane_and_its_lines_are_picked_dragged_copied_an
     use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
     let mut h = family(Category::Generic);
     view(&mut h, Some(Which::Elevation(Side::Back)));
+    // Wide enough for the Model panel whole: narrower, its last tools are in its list.
+    h.set_size(vec2(2200., 1000.));
     press(&mut h, "Create");
     h.get_all_by_label("Model Line").find(|n| n.accesskit_node().role() == Role::Button).expect("the tool's button").click();
     h.run();
@@ -190,6 +192,7 @@ fn model_line_draws_on_the_work_plane_and_its_lines_are_picked_dragged_copied_an
     view(&mut h, Some(Which::Plan));
     h.state_mut().active_family_mut().unwrap().start_model_line_tool();
     h.run();
+    shape(&mut h, "Line");
     click_family(&mut h, [100.0, 300.0, 0.0]);
     click_family(&mut h, [500.0, 300.0, 0.0]);
     let last = lines(&h).pop().unwrap();
