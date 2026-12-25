@@ -330,29 +330,30 @@ fn a_sweep_is_a_path_and_a_profile_square_to_it() {
 }
 
 #[test]
-fn a_swept_blend_takes_one_line_and_two_profiles() {
+fn a_swept_blend_takes_an_open_path_and_two_profiles() {
     let mut doc = start(FormKind::SweptBlend, false);
     s(&mut doc).set_tool(Some(Shape::Line), false);
-    for (x, y) in [(0.0, 0.0), (0.0, 1000.0), (500.0, 1000.0)] {
+    for (x, y) in [(0.0, 0.0), (0.0, 1000.0), (500.0, 1000.0), (0.0, 0.0)] {
         click(&mut doc, x, y);
     }
     s(&mut doc).escape();
     s(&mut doc).set_part(Part::Profile);
     rectangle(&mut doc, (-100.0, 0.0), (100.0, 200.0));
-    // Two lines: refused, the path put back on screen.
-    let why = finish(&mut doc).expect_err("a path of two lines");
-    assert!(why.contains("one line"), "{why}");
+    // Closed, so with no ends for the two profiles: refused, the path put back on screen.
+    let why = finish(&mut doc).expect_err("a closed path");
+    assert!(why.contains("closes"), "{why}");
     assert_eq!(s(&mut doc).part, Part::Main);
     assert_eq!(s(&mut doc).title(), "Modify | Swept Blend > Sketch Path");
-    s(&mut doc).lines.lines.truncate(1);
+    s(&mut doc).lines.lines.truncate(2);
     s(&mut doc).set_part(Part::End);
     assert_eq!(s(&mut doc).title(), "Modify | Swept Blend > Edit Profile 2");
     rectangle(&mut doc, (-50.0, 0.0), (50.0, 100.0));
-    finish(&mut doc).expect("one line and two profiles");
+    finish(&mut doc).expect("two lines that meet and two profiles");
     let f = doc.family().expect("a family");
     assert_eq!(f.forms[1].kind(), FormKind::SweptBlend);
     let (lo, hi) = bounds(&doc, 1);
-    assert!(near(lo, [-100.0, 0.0, 0.0], 15.0) && near(hi, [100.0, 1000.0, 200.0], 15.0), "{lo:?} {hi:?}");
+    // Mitred at the bend, two thirds of the way from 100 a side to 50: 66.7 past it.
+    assert!(near(lo, [-100.0, 0.0, 0.0], 1.0) && near(hi, [500.0, 1066.7, 200.0], 1.0), "{lo:?} {hi:?}");
 }
 
 #[test]
