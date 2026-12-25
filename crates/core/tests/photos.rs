@@ -99,6 +99,29 @@ mod tests {
         assert_eq!(s.model.images.len(), before + 1);
         run(&mut s, "undo", json!({}));
         assert_eq!(table(&s).rows[1][2], json!("Chair"));
+        // One brought in and not used yet stays while another cell is given its own.
+        let spare = run(&mut s, "picture", json!({"path": data("gradient.jpg")}))["picture"].as_str().unwrap().to_string();
+        let chair = json!({"name": "Chair", "png": base64("corner-turned.jpg")});
+        run(&mut s, "schedule_edit", json!({"schedule": "Walls", "set": [{"id": ids[2], "field": "Photo", "value": chair}]}));
+        assert!(s.model.images.contains_key(&spare));
+        // Put in its place by `modify`, and on a type let go by `type_parameter`: what nothing shows leaves too.
+        run(&mut s, "modify", json!({"id": ids[2], "params": {"Photo": spare}}));
+        assert_eq!(s.model.images.len(), before + 3);
+        run(&mut s, "modify", json!({"id": ids[2], "params": {"Photo": null}}));
+        assert!(!s.model.images.contains_key(&spare));
+        let of_type = |v: Value| json!({"category": "wall", "type": "Interior - 100mm", "values": {"Type Photo": v}});
+        run(&mut s, "type_parameter", of_type(json!({"name": "Chair", "png": base64("corner-turned.jpg")})));
+        assert_eq!(s.model.images.len(), before + 2);
+        run(&mut s, "type_parameter", of_type(json!(null)));
+        assert_eq!(s.model.images.len(), before + 1);
+        // Two photos changed about in one command: neither is lost between the cells.
+        run(&mut s, "modify", json!({"id": ids[2], "params": {"Photo": {"name": "Lamp", "png": base64("corner-turned.jpg")}}}));
+        let lamp = s.model.images.iter().find(|(_, p)| p.name() == "Lamp").map(|(id, _)| id.clone()).unwrap();
+        let swap = json!([{"id": ids[2], "field": "Photo", "value": {"picture": id}},
+            {"ids": [ids[0], ids[1]], "field": "Photo", "value": {"picture": lamp}}]);
+        let out = run(&mut s, "schedule_edit", json!({"schedule": "Walls", "set": swap}));
+        assert_eq!((out["changed"].as_array().unwrap().len(), out["refused"].as_array().unwrap().len()), (3, 0), "{out}");
+        run(&mut s, "undo", json!({}));
         // One element's off keeps the picture the other still shows.
         run(&mut s, "schedule_edit", json!({"schedule": "Walls", "set": [{"id": ids[0], "field": "Photo", "value": ""}]}));
         assert_eq!(table(&s).rows.iter().filter(|r| r[0] == json!("Sofa")).count(), 1);

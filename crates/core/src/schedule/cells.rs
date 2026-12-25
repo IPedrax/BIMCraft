@@ -547,7 +547,6 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
     if !pictures.is_empty() {
         s.model_mut().sync_library();
     }
-    let were = if pictures.is_empty() { BTreeSet::new() } else { s.model.images.keys().cloned().collect() };
     let started = Arc::clone(&s.model);
     let m = &*started;
     let mut cells: Vec<Cell> = Vec::new();
@@ -653,9 +652,6 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
             json!({"id": cell.id, "field": cell.field, "value": now})
         })
         .collect();
-    if !were.is_empty() {
-        crate::photos::tidy(s.model_mut(), &were);
-    }
     let types = reached.into_iter().map(|(t, n)| json!({"type": t, "elements": n})).collect();
     Ok(Written { changed, types, refused })
 }

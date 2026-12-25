@@ -11,6 +11,7 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
+use bimcraft_core::texture::Picture;
 use egui::{
     Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
 };
@@ -36,10 +37,40 @@ struct TitleDrag {
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
+    photos: Photos,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+}
+
+/// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
+const PHOTO: f32 = 512.0;
+
+/// The photos of the sheet on screen, on the graphics card: each picture sent once, however many cells show it, and kept
+/// through edits while the sheet shows it.
+#[derive(Default)]
+pub(crate) struct Photos(Vec<(Picture, TextureHandle)>);
+
+impl Photos {
+    /// The texture of `photo`, one of what is drawn now, from `last`, what was drawn before, where it was there.
+    fn texture(&mut self, last: &Photos, ctx: &egui::Context, photo: &Picture) -> TextureHandle {
+        if let Some((_, there)) = self.0.iter().chain(&last.0).find(|(p, _)| p == photo) {
+            let there = there.clone();
+            if !self.0.iter().any(|(p, _)| p == photo) {
+                self.0.push((photo.clone(), there.clone()));
+            }
+            return there;
+        }
+        let (w, h) = photo.size();
+        let to = (PHOTO / w.max(h).max(1) as f32).min(1.0);
+        let (w, h) = ((w as f32 * to).round().max(1.0) as u32, (h as f32 * to).round().max(1.0) as u32);
+        let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &photo.rgba(w, h));
+        let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
+        let texture = ctx.load_texture("sheet photo", image, options);
+        self.0.push((photo.clone(), texture.clone()));
+        texture
+    }
 }
 
 impl BimApp {
@@ -78,16 +109,14 @@ impl BimApp {
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            let last = std::mem::take(&mut papers.photos);
+            let photos = &mut papers.photos;
             papers.pictures = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
-                    // A schedule's photo from its whole picture, so it is sharp zoomed in too.
-                    Prim::Image { full: Some(photo), .. } => {
-                        let (w, h, rgb) = photo.pixels();
-                        let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
-                        Some(ui.ctx().load_texture("sheet photo", ColorImage::from_rgb([w, h], rgb), options))
-                    }
+                    // A schedule's photo from its own picture, so it is sharp zoomed in too.
+                    Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ui.ctx(), photo)),
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
