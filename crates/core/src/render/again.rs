@@ -663,6 +663,46 @@ mod tests {
         ]
     }
 
+    /// A column made as a family is cut in its turn among the walls: the plan drawn again after an edit of it, or of the wall
+    /// beside it, is the whole plan, and works out the cut of no column whose shape stayed as it was.
+    #[test]
+    fn a_column_made_as_a_family_beside_a_wall_is_drawn_again_as_the_whole_plan() {
+        let (mut s, level) = house();
+        let square =
+            |lo: &str, hi: &str, from: &str, to: &str| json!({"profile": [[lo, lo], [hi, lo], [hi, hi], [lo, hi]], "from": from, "to": to});
+        let post = json!({"name": "Post", "category": "column", "types": {"A": {}, "B": {"Width": 320}},
+            "parameters": [{"name": "Width", "kind": "length", "value": 200}, {"name": "Height", "kind": "length", "value": 2400, "instance": true}],
+            "forms": [square("0", "Width + 100", "0", "200"), square("50", "Width + 50", "200", "Height")]});
+        s.execute("family", &post).unwrap();
+        s.script(
+            r#"column {"family": "Post", "at": [66000, 4700]}
+            column {"family": "Post", "at": [67000, 2500]}
+            column {"family": "Post", "at": [68000, 2500]}"#,
+        )
+        .unwrap();
+        let columns: Vec<Id> = s.model.elements.iter().filter(|(_, e)| s.model.filed_category(e) == "column").map(|(id, _)| *id).collect();
+        let post = *columns.iter().find(|id| matches!(&s.model.elements[id], Element::Component(c) if c.at.0 == 66000.0)).unwrap();
+        let walls = of_kind(&s, "wall");
+        let beside = *walls.iter().find(|id| matches!(&s.model.elements[id], Element::Wall(w) if w.start.0 == 64000.0)).unwrap();
+        let fit = plan_fit(&s.model, level, 900, 600, false);
+        let view = View { scale: fit.scale * 4.0, cx: 66000.0, cy: 3000.0, ..fit };
+        let made = || crate::derived::COLUMN_CUTS_MADE.with(std::cell::Cell::get);
+        draw_near(&s.model, level, view);
+        let before = made();
+        let moves = [("move", json!({"ids": [post], "by": [300, 150]})), ("move", json!({"ids": [beside], "by": [400, 0]}))];
+        assert!(edits(&mut s, level, view, false, &moves) > 0);
+        assert_eq!(made(), before, "nothing changed any column's shape");
+        let list = [
+            ("modify", json!({"id": post, "type": "B"})),
+            ("modify", json!({"id": post, "height": 900})),
+            ("undo", json!({})),
+            ("delete", json!({"ids": [beside]})),
+            ("delete", json!({"ids": [post]})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0);
+        assert!(made() > before, "another type is another cut");
+    }
+
     /// A plane's name cuts the traces it lies on and keeps off an elevation mark: drawn again, each piece of a cut trace is in its
     /// place and the names stand where the whole plan puts them.
     #[test]

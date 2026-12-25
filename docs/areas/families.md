@@ -1933,11 +1933,13 @@ levels make. New Family > Columns starts one with it.
   in `modify` and in its JSON). `Model::settle_hosts` (`hosting.rs`, `column_settled`) sets its `Height` after each command that moved
   a level or changed it, so instances of one height share one shape. Held to a level, `Height` is refused in `params`; `height`
   lets the top go and sets it. A family filed as something else later lets its columns' tops go, each as tall as it stood.
-- **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, Filter and the desktop;
+- **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, `tag`, `clash`, Filter and the
+  desktop (whatever picks elements by category asks it, not `Element::category`; its own JSON still says `component`);
   `graphics::component_category` for Visibility/Graphics and Object Styles. IFC writes `IfcColumn` and `IfcColumnType`.
 - **Cut in plan** at the cut plane with the walls and the other columns (`family_column_cuts`, `render.rs`): poché, one outline
   with a wall it stands in, a wall's layers stopping at it. What stands out from the cut under it, a base or a plinth, is seen
-  (`column_under_cut`); a cap over the cut isn't.
+  (`under_column_cut`); a cap over the cut isn't. Both are worked out once for a shape and a height of cut (`ColumnCut`), kept with
+  the shape (`Derived::column_cut`) and placed for each column.
 - **To a family and back**: `modify {id, family, type}` puts a column of the project's own types on a family, `{id, family: null,
   type}` takes it off; it stays the same element, id and GUID.
 
