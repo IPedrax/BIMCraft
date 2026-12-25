@@ -1230,7 +1230,7 @@ msgid "Add Parameter to Label"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:828
-#: crates/ui-egui/src/site/planting.rs:514
+#: crates/ui-egui/src/site/planting.rs:517
 msgid "Add Plant"
 msgstr ""
 
@@ -1541,12 +1541,12 @@ msgstr ""
 msgid "Age (years)"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:290
-#: crates/ui-egui/src/site/planting.rs:491
+#: crates/ui-egui/src/site/planting.rs:293
+#: crates/ui-egui/src/site/planting.rs:494
 msgid "Age (years):"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:399
+#: crates/ui-egui/src/site/planting.rs:402
 msgid "Age: `{}` is not a number of years"
 msgstr ""
 
@@ -2303,7 +2303,7 @@ msgstr "İçe Aktarmayı Uygula"
 msgid "Apply Overrides"
 msgstr "Geçersiz Kılmaları Uygula"
 
-#: crates/ui-egui/src/site/planting.rs:523
+#: crates/ui-egui/src/site/planting.rs:526
 msgid "Apply Plants"
 msgstr ""
 
@@ -3008,7 +3008,7 @@ msgid "Backups kept for a plugin"
 msgstr "Bir eklenti için saklanan yedekler"
 
 #: crates/ui-egui/src/site/planting.rs:176
-#: crates/ui-egui/src/site/planting.rs:527
+#: crates/ui-egui/src/site/planting.rs:530
 msgid "Bake"
 msgstr ""
 
@@ -8085,11 +8085,11 @@ msgstr "Yoğunluk"
 msgid "Density (kg/m³)"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:338
+#: crates/ui-egui/src/site/planting.rs:341
 msgid "Density (plants/m²):"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:430
+#: crates/ui-egui/src/site/planting.rs:433
 msgid "Density: `{}` is not a number of plants a m²"
 msgstr ""
 
@@ -10023,7 +10023,7 @@ msgstr "Uyarlanabilir Yerleşimi Değerlendir"
 msgid "Evaluation and host references"
 msgstr "Değerlendirme ve taşıyıcı referansları"
 
-#: crates/ui-egui/src/site/planting.rs:332
+#: crates/ui-egui/src/site/planting.rs:335
 msgid "Every other row half a place on"
 msgstr ""
 
@@ -10035,7 +10035,7 @@ msgstr ""
 msgid "Every panel of this tab is hidden."
 msgstr "Bu sekmenin her paneli gizli."
 
-#: crates/ui-egui/src/site/planting.rs:515
+#: crates/ui-egui/src/site/planting.rs:518
 msgid "Every plant type is in the mix"
 msgstr ""
 
@@ -12564,7 +12564,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:1686
 #: crates/ui-egui/src/lib.rs:8649
-#: crates/ui-egui/src/site/planting.rs:493
+#: crates/ui-egui/src/site/planting.rs:496
 msgid "Height:"
 msgstr "Yükseklik:"
 
@@ -12847,7 +12847,7 @@ msgstr "Koordinat ızgarasının noktalarının ailenin milimetresiyle aralığ�
 msgid "How far apart the flow arrows are"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:323
+#: crates/ui-egui/src/site/planting.rs:326
 msgid "How far apart the plants stand along the line, and the rows from each other"
 msgstr ""
 
@@ -12934,7 +12934,7 @@ msgstr "Arada sahanlık olmadan iki kolun birleştiği köşeyi kaç dönel basa
 msgid "How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:292
+#: crates/ui-egui/src/site/planting.rs:295
 msgid "How old the plant is drawn: it grows to its full size over its years to maturity. Blank or 0 draws it full grown"
 msgstr ""
 
@@ -13861,11 +13861,11 @@ msgstr "Başlangıç noktası projenin başlangıç noktasında, dosyasının ko
 msgid "Its outline is its room's: disconnect it in Properties to sketch it"
 msgstr "Dış hattı mahalinin dış hattıdır: çizmek için Özellikler'de bağlantısını kesin"
 
-#: crates/ui-egui/src/site/planting.rs:528
+#: crates/ui-egui/src/site/planting.rs:531
 msgid "Its plants made single plants, each to be moved or changed by itself; the area goes"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:344
+#: crates/ui-egui/src/site/planting.rs:347
 msgid "Its plants stand on the selected toposolid."
 msgstr ""
 
@@ -13873,7 +13873,7 @@ msgstr ""
 msgid "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:480
+#: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
 
@@ -17360,7 +17360,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Hiçbir yer ve EPSG'nin hiçbir projeksiyonlu sistemi eşleşmiyor."
 
-#: crates/ui-egui/src/site/planting.rs:315
+#: crates/ui-egui/src/site/planting.rs:318
 msgid "No plant type: use Place Plant > From Database first"
 msgstr ""
 
@@ -18538,7 +18538,7 @@ msgstr "Ondan şablon oluşturmak için o türden ({}) bir görünüm açın."
 msgid "Open publishing sets and export their print sets"
 msgstr "Yayın kümelerini açın ve baskı kümelerini dışa aktarın"
 
-#: crates/ui-egui/src/site/planting.rs:231
+#: crates/ui-egui/src/site/planting.rs:234
 msgid "Open the 3D view first"
 msgstr ""
 
@@ -20586,11 +20586,11 @@ msgstr ""
 msgid "Plant library of {}: {} plants."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:474
+#: crates/ui-egui/src/site/planting.rs:477
 msgid "Plant {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:307
+#: crates/ui-egui/src/site/planting.rs:310
 msgid "Plant:"
 msgstr ""
 
@@ -20599,11 +20599,11 @@ msgstr ""
 msgid "Planted Height"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:294
+#: crates/ui-egui/src/site/planting.rs:297
 msgid "Planted Height:"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:409
+#: crates/ui-egui/src/site/planting.rs:412
 msgid "Planted Height: `{}` is not a length"
 msgstr ""
 
@@ -23413,7 +23413,7 @@ msgstr ""
 msgid "Rows"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:324
+#: crates/ui-egui/src/site/planting.rs:327
 #: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr "Satırlar:"
@@ -25685,7 +25685,7 @@ msgstr "Boşluk tuşu yönü veya bakışı çevirir; plandaki çevirme denetiml
 #: crates/ui-egui/src/reinforce.rs:176
 #: crates/ui-egui/src/site/landscape.rs:597
 #: crates/ui-egui/src/site/landscape.rs:639
-#: crates/ui-egui/src/site/planting.rs:371
+#: crates/ui-egui/src/site/planting.rs:374
 #: crates/ui-rune/src/discipline/framing_system.rs:143
 #: crates/ui-rune/src/discipline/framing_system.rs:253
 #: crates/ui-rune/src/messages.rs:342
@@ -25697,7 +25697,7 @@ msgid "Spacing (mm)"
 msgstr "Aralık (mm)"
 
 #: crates/ui-egui/src/lib.rs:8425
-#: crates/ui-egui/src/site/planting.rs:320
+#: crates/ui-egui/src/site/planting.rs:323
 msgid "Spacing:"
 msgstr "Aralık:"
 
@@ -25906,7 +25906,7 @@ msgid "Square millimetres"
 msgstr "Milimetrekare"
 
 #: crates/ui-egui/src/properties.rs:223
-#: crates/ui-egui/src/site/planting.rs:331
+#: crates/ui-egui/src/site/planting.rs:334
 msgid "Stagger"
 msgstr ""
 
@@ -26959,7 +26959,7 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr "Bu sahanlığı kaldırın: iki yanındaki kollar tek kol olur"
 
-#: crates/ui-egui/src/site/planting.rs:482
+#: crates/ui-egui/src/site/planting.rs:485
 msgid "Take this plant out of the mix"
 msgstr ""
 
@@ -27450,7 +27450,7 @@ msgstr "Ajan yanıt vermedi."
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "Yay sığmıyor: bir açıyla buluşan ve yay için yeterince uzun iki düz çizgi seçin."
 
-#: crates/ui-egui/src/site/planting.rs:524
+#: crates/ui-egui/src/site/planting.rs:527
 msgid "The area planted with these plants; shares left empty split what is left"
 msgstr ""
 
@@ -27878,8 +27878,8 @@ msgstr ""
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
 msgstr "Yükseklik basamak burnundan veya döşemeden ölçülür. Yan öteleme onu korkuluk çizgisinin soluna (artı) veya sağına (eksi) taşır."
 
-#: crates/ui-egui/src/site/planting.rs:297
-#: crates/ui-egui/src/site/planting.rs:496
+#: crates/ui-egui/src/site/planting.rs:300
+#: crates/ui-egui/src/site/planting.rs:499
 msgid "The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"
 msgstr ""
 
@@ -28797,8 +28797,8 @@ msgstr "Projede {} ailesi yok"
 msgid "There is no family."
 msgstr "Aile yok."
 
-#: crates/ui-egui/src/site/planting.rs:358
-#: crates/ui-egui/src/site/planting.rs:421
+#: crates/ui-egui/src/site/planting.rs:361
+#: crates/ui-egui/src/site/planting.rs:424
 msgid "There is no plant type to plant it with: use Place Plant > From Database first."
 msgstr ""
 
@@ -32608,7 +32608,7 @@ msgid "by"
 msgstr "şunlara göre"
 
 #: crates/ui-egui/src/properties.rs:231
-#: crates/ui-egui/src/site/planting.rs:494
+#: crates/ui-egui/src/site/planting.rs:497
 msgid "by age"
 msgstr ""
 
@@ -32769,7 +32769,7 @@ msgstr "ile biter"
 msgid "equals"
 msgstr "eşittir"
 
-#: crates/ui-egui/src/site/planting.rs:479
+#: crates/ui-egui/src/site/planting.rs:482
 msgid "even"
 msgstr ""
 
@@ -32866,8 +32866,8 @@ msgid "group {}"
 msgstr "grup {}"
 
 #: crates/ui-egui/src/properties.rs:230
-#: crates/ui-egui/src/site/planting.rs:291
-#: crates/ui-egui/src/site/planting.rs:492
+#: crates/ui-egui/src/site/planting.rs:294
+#: crates/ui-egui/src/site/planting.rs:495
 msgid "grown"
 msgstr ""
 
@@ -34650,7 +34650,7 @@ msgstr "{}: `{}` bir yükseklik değil"
 #: crates/ui-egui/src/railingtype.rs:876
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/hardscape.rs:69
-#: crates/ui-egui/src/site/planting.rs:371
+#: crates/ui-egui/src/site/planting.rs:374
 #: crates/ui-rune/src/discipline/framing_system.rs:137
 #: crates/ui-rune/src/discipline/stairtype.rs:278
 msgid "{}: `{}` is not a length"
