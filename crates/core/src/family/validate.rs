@@ -268,14 +268,27 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         }
         // One profile mitred along a path that leaves its plane is rolled on the way: said, since it no longer lies on the faces.
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].routed()) {
-            for (leg, by) in f.followed_path(i, &values).map(|r| r.leans()).unwrap_or_default() {
-                let said = format!(
-                    "form {}: along its path's leg {} the profile is turned {by:.0}\u{b0} off the faces that meet there, carried on from its first leg",
-                    i + 1,
-                    leg + 1
-                );
-                faults.entry(said).or_default().insert(ty.clone());
-            }
+            let Ok(route) = f.followed_path(i, &values) else { continue };
+            let leans = route.leans();
+            let Some((last, before)) = leans.split_last() else { continue };
+            let most = leans.iter().map(|l| l.1).fold(0.0, f64::max);
+            let legs = match before {
+                [] => format!("leg {}", last.0 + 1),
+                some => {
+                    let some: Vec<String> = some.iter().map(|l| (l.0 + 1).to_string()).collect();
+                    format!("legs {} and {}", some.join(", "), last.0 + 1)
+                }
+            };
+            let cure = if route.other_face_lies_flat() {
+                "; standing on the other face of its first edge (`sweep.on_face`), it lies flat all the way"
+            } else {
+                ""
+            };
+            let said = format!(
+                "form {}: along its path's {legs} the profile is turned up to {most:.0}\u{b0} off the faces that meet there, carried on from its first leg{cure}",
+                i + 1
+            );
+            faults.entry(said).or_default().insert(ty.clone());
         }
         if !f.category.hosted() {
             continue;

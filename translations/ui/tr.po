@@ -43,8 +43,8 @@ msgstr "(adsız)"
 #: crates/ui-egui/src/editor/document.rs:2963
 #: crates/ui-egui/src/editor/extrusion.rs:263
 #: crates/ui-egui/src/editor/extrusion.rs:266
-#: crates/ui-egui/src/editor/sketch.rs:2461
-#: crates/ui-egui/src/editor/sketch.rs:2464
+#: crates/ui-egui/src/editor/sketch.rs:2463
+#: crates/ui-egui/src/editor/sketch.rs:2466
 #: crates/ui-egui/src/editor/types_dialog.rs:344
 #: crates/ui-egui/src/editor/types_dialog.rs:592
 #: crates/ui-egui/src/editor/types_dialog.rs:667
@@ -874,7 +874,7 @@ msgstr ""
 msgid "A swept blend runs between two single outlines: this profile has holes or several."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2068
+#: crates/ui-egui/src/editor/sketch.rs:2070
 #: crates/ui-rune/src/family/sketch/finish.rs:121
 msgid "A swept blend's path is one line or one arc."
 msgstr "Süpürmeli karışımın yolu bir çizgi veya bir yaydır."
@@ -1616,7 +1616,7 @@ msgstr "Yakalama Uçları"
 #: crates/core/src/commands.rs:3576
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1109
-#: crates/ui-egui/src/editor/sketch.rs:2306
+#: crates/ui-egui/src/editor/sketch.rs:2308
 #: crates/ui-egui/src/editor.rs:1805
 #: crates/ui-egui/src/lib.rs:628
 #: crates/ui-egui/src/sketch.rs:1531
@@ -1628,7 +1628,7 @@ msgstr "Hizala"
 msgid "Align (AL): pick a reference line, then what to line up with it"
 msgstr "Hizala (AL): bir referans çizgisi, sonra ona hizalanacak elemanı seçin"
 
-#: crates/ui-egui/src/editor/sketch.rs:2305
+#: crates/ui-egui/src/editor/sketch.rs:2307
 msgid "Align (AL): pick a reference, then a line of the sketch that moves onto it; its padlock locks them"
 msgstr "Hizala (AL): bir referans, sonra onun üzerine taşınacak bir taslak çizgisi seçin; kilidi ikisini kilitler"
 
@@ -2779,12 +2779,12 @@ msgstr "Arka planda otomatik kaydet"
 msgid "Available fields:"
 msgstr "Kullanılabilir alanlar:"
 
-#: crates/ui-egui/src/editor/sketch.rs:2245
+#: crates/ui-egui/src/editor/sketch.rs:2247
 #: crates/ui-rune/src/ui/family/sketch.rs:155
 msgid "Axis Line"
 msgstr "Eksen Çizgisi"
 
-#: crates/ui-egui/src/editor/sketch.rs:2244
+#: crates/ui-egui/src/editor/sketch.rs:2246
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "Eksen Çizgisi: profilin etrafında döndüğü çizgi; iki tıklamayla çizilir veya seçilir"
 
@@ -3209,8 +3209,8 @@ msgid "Blank: from each building's levels, else 3 m."
 msgstr "Boş: her binanın katlarından, yoksa 3 m."
 
 #: crates/ui-egui/src/editor/document.rs:802
-#: crates/ui-egui/src/editor/sketch.rs:2134
-#: crates/ui-egui/src/editor/sketch.rs:2430
+#: crates/ui-egui/src/editor/sketch.rs:2136
+#: crates/ui-egui/src/editor/sketch.rs:2432
 #: crates/ui-egui/src/editor.rs:270
 #: crates/ui-rune/src/family/props/form.rs:20
 msgid "Blend"
@@ -3394,7 +3394,7 @@ msgstr "Satın alınan"
 msgid "Boundary"
 msgstr "Sınır"
 
-#: crates/ui-egui/src/editor/sketch.rs:2239
+#: crates/ui-egui/src/editor/sketch.rs:2241
 #: crates/ui-egui/src/sketch.rs:1875
 #: crates/ui-rune/src/ui/family/sketch.rs:150
 msgid "Boundary Line"
@@ -3412,7 +3412,7 @@ msgstr "Sınır Çizgisi: çatının ayak izini üst katta, varsa içindeki avlu
 msgid "Boundary Line: sketch the shaft opening's outline"
 msgstr "Sınır Çizgisi: şaft boşluğunun dış hattını çizin"
 
-#: crates/ui-egui/src/editor/sketch.rs:2238
+#: crates/ui-egui/src/editor/sketch.rs:2240
 msgid "Boundary Line: the lines of the profile"
 msgstr "Sınır Çizgisi: profilin çizgileri"
 
@@ -3967,22 +3967,22 @@ msgstr "İptal"
 msgid "Cancel Edit Group"
 msgstr "Grup Düzenlemeyi İptal Et"
 
-#: crates/ui-egui/src/editor/sketch.rs:2126
+#: crates/ui-egui/src/editor/sketch.rs:2128
 #: crates/ui-rune/src/ui/family/sketch.rs:103
 msgid "Cancel Edit Mode"
 msgstr "Düzenleme Kipini İptal Et"
 
-#: crates/ui-egui/src/editor/sketch.rs:2118
-#: crates/ui-egui/src/editor/sketch.rs:2122
+#: crates/ui-egui/src/editor/sketch.rs:2120
+#: crates/ui-egui/src/editor/sketch.rs:2124
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "Düzenleme Kipini İptal Et: çizgileri atın, eski hâlinde kalsın"
 
-#: crates/ui-egui/src/editor/sketch.rs:2106
-#: crates/ui-egui/src/editor/sketch.rs:2110
+#: crates/ui-egui/src/editor/sketch.rs:2108
+#: crates/ui-egui/src/editor/sketch.rs:2112
 msgid "Cancel Edit Mode: the path as it was, back to the sweep"
 msgstr "Düzenleme Kipini İptal Et: yol eski hâline döner, süpürmeye geri dönülür"
 
-#: crates/ui-egui/src/editor/sketch.rs:2114
+#: crates/ui-egui/src/editor/sketch.rs:2116
 msgid "Cancel Edit Mode: the profile as it was, back to the sweep"
 msgstr "Düzenleme Kipini İptal Et: profil eski hâline döner, süpürmeye geri dönülür"
 
@@ -4307,7 +4307,7 @@ msgstr "Orta çizgi"
 msgid "Ceramic tile"
 msgstr "Seramik karo"
 
-#: crates/ui-egui/src/editor/sketch.rs:1989
+#: crates/ui-egui/src/editor/sketch.rs:1991
 #: crates/ui-egui/src/lib.rs:8897
 #: crates/ui-egui/src/linestyles.rs:443
 #: crates/ui-egui/src/structure.rs:294
@@ -4809,7 +4809,7 @@ msgstr "Bir döşemeye, çatıya, merdivene veya duvara tıklayın: nokta kotu, 
 msgid "Click a form or a nested instance to select it. A drag or Shift and the middle button orbit, the middle button pans, the wheel zooms."
 msgstr "Seçmek için bir forma veya iç içe bir örneğe tıklayın. Sürükleme veya Shift ile orta düğme döndürür, orta düğme kaydırır, tekerlek yakınlaştırır."
 
-#: crates/ui-egui/src/editor/sketch.rs:1909
+#: crates/ui-egui/src/editor/sketch.rs:1911
 msgid "Click a form's edge or a reference line to follow it, again to let it go; Tab takes the whole edge of a face. They join end to end; then Finish Edit Mode."
 msgstr ""
 
@@ -4833,7 +4833,7 @@ msgstr "Yapıştırılan elemanların gideceği bir kata tıklayın. Esc iptal e
 msgid "Click a line of the sketch where it is split."
 msgstr "Bölüneceği yerden bir taslak çizgisine tıklayın."
 
-#: crates/ui-egui/src/editor/sketch.rs:1941
+#: crates/ui-egui/src/editor/sketch.rs:1943
 #: crates/ui-rune/src/messages.rs:66
 msgid "Click a line to pick it, Shift to add; drag a picked line's end; Delete takes the lines picked away."
 msgstr "Seçmek için bir çizgiye tıklayın, eklemek için Shift; seçili bir çizginin ucunu sürükleyin; Delete seçili çizgileri kaldırır."
@@ -4911,16 +4911,16 @@ msgstr "Bir referans çizgisine tıklayın: çizildiği çalışma düzlemi seç
 msgid "Click a reference plane or a datum for the work plane. Esc goes back to the dialog."
 msgstr "Çalışma düzlemi için bir referans düzlemine veya bir referansa tıklayın. Esc iletişim kutusuna döner."
 
-#: crates/ui-egui/src/editor/sketch.rs:1944
+#: crates/ui-egui/src/editor/sketch.rs:1946
 msgid "Click a reference plane, a reference line or a form's edge: a line along it, locked to it."
 msgstr "Bir referans düzlemine, bir referans çizgisine veya bir formun kenarına tıklayın: onun boyunca, ona kilitli bir çizgi."
 
-#: crates/ui-egui/src/editor/sketch.rs:1946
+#: crates/ui-egui/src/editor/sketch.rs:1948
 #: crates/ui-rune/src/messages.rs:67
 msgid "Click a reference plane, a reference line or a form's edge: a line along it."
 msgstr "Bir referans düzlemine, bir referans çizgisine veya bir formun kenarına tıklayın: onun boyunca bir çizgi."
 
-#: crates/ui-egui/src/editor/sketch.rs:1936
+#: crates/ui-egui/src/editor/sketch.rs:1938
 #: crates/ui-rune/src/messages.rs:68
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Bir referans düzlemine, bir referans çizgisine veya bir formun kenarına tıklayın: onun boyunca bir yol çizgisi."
@@ -5421,7 +5421,7 @@ msgstr "Yazılan paylaşılan koordinatların bulunduğu noktaya tıklayın: yak
 msgid "Click the point the spot coordinate reads; it snaps."
 msgstr "Nokta koordinatının okunacağı noktaya tıklayın; yakalanır."
 
-#: crates/ui-egui/src/editor/sketch.rs:1948
+#: crates/ui-egui/src/editor/sketch.rs:1950
 #: crates/ui-rune/src/messages.rs:75
 msgid "Click the points of the shape; Finish Edit Mode when the lines close into loops."
 msgstr "Biçimin noktalarına tıklayın; çizgiler konturlar hâlinde kapanınca Düzenleme Kipini Bitir'e basın."
@@ -5568,7 +5568,7 @@ msgstr "Seçmek için tıklayın, birkaç eleman seçmek için kutu sürükleyin
 msgid "Click to size the arc. Esc cancels."
 msgstr "Yayı boyutlandırmak için tıklayın. Esc iptal eder."
 
-#: crates/ui-egui/src/editor/sketch.rs:1947
+#: crates/ui-egui/src/editor/sketch.rs:1949
 #: crates/ui-rune/src/messages.rs:79
 msgid "Click two lines that meet: they are rounded by an arc of the Options Bar's radius."
 msgstr "Birleşen iki çizgiye tıklayın: Seçenekler Çubuğu'ndaki yarıçapta bir yayla yuvarlatılırlar."
@@ -5581,7 +5581,7 @@ msgstr "İki noktaya tıklayın: aralarında, görünümün çalışma düzlemin
 msgid "Click two points: a reference plane through them."
 msgstr "İki noktaya tıklayın: onlardan geçen bir referans düzlemi."
 
-#: crates/ui-egui/src/editor/sketch.rs:1942
+#: crates/ui-egui/src/editor/sketch.rs:1944
 #: crates/ui-rune/src/messages.rs:80
 msgid "Click two points: the axis the profile turns about."
 msgstr "İki noktaya tıklayın: profilin etrafında döneceği eksen."
@@ -6396,7 +6396,7 @@ msgstr "Kısıtlı"
 #: crates/ui-egui/src/editor/nested.rs:356
 #: crates/ui-egui/src/editor/pivot.rs:306
 #: crates/ui-egui/src/editor/pivot.rs:326
-#: crates/ui-egui/src/editor/sketch.rs:2444
+#: crates/ui-egui/src/editor/sketch.rs:2446
 #: crates/ui-egui/src/editor.rs:1669
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
 #: crates/ui-egui/src/properties.rs:213
@@ -7778,7 +7778,7 @@ msgstr "Derece, 6:12 veya %50. Enter'a, sonra Uygula'ya basın. Boş/0 varsayıl
 #: crates/ui-egui/src/editor/document.rs:1797
 #: crates/ui-egui/src/editor/document.rs:1816
 #: crates/ui-egui/src/editor/nested.rs:453
-#: crates/ui-egui/src/editor/sketch.rs:2309
+#: crates/ui-egui/src/editor/sketch.rs:2311
 #: crates/ui-egui/src/electrical.rs:277
 #: crates/ui-egui/src/fillpatterns.rs:398
 #: crates/ui-egui/src/fillpatterns.rs:581
@@ -7816,7 +7816,7 @@ msgstr "Sil"
 msgid "Delete (DE) the selection"
 msgstr "Seçimi sil (DE)"
 
-#: crates/ui-egui/src/editor/sketch.rs:2307
+#: crates/ui-egui/src/editor/sketch.rs:2309
 msgid "Delete (DE): the lines picked"
 msgstr "Sil (DE): seçili çizgiler"
 
@@ -8062,7 +8062,7 @@ msgstr "Bağlı olduğu: {}"
 
 #: crates/core/src/family.rs:4421
 #: crates/ui-egui/src/editor/extrusion.rs:355
-#: crates/ui-egui/src/editor/sketch.rs:1966
+#: crates/ui-egui/src/editor/sketch.rs:1968
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_members.rs:115
 #: crates/ui-egui/src/framing_ui.rs:818
@@ -8823,7 +8823,7 @@ msgstr ""
 
 #: crates/ui-egui/src/draw.rs:354
 #: crates/ui-egui/src/editor/document.rs:3069
-#: crates/ui-egui/src/editor/sketch.rs:2236
+#: crates/ui-egui/src/editor/sketch.rs:2238
 #: crates/ui-egui/src/lib.rs:7895
 #: crates/ui-egui/src/lib.rs:7956
 #: crates/ui-egui/src/site/hardscape.rs:151
@@ -8914,7 +8914,7 @@ msgstr ""
 msgid "Draw the path: lines and arcs end to end, open or closed; then Edit Profile."
 msgstr "Yolu çizin: uç uca çizgiler ve yaylar, açık veya kapalı; sonra Profili Düzenle."
 
-#: crates/ui-egui/src/editor/sketch.rs:1939
+#: crates/ui-egui/src/editor/sketch.rs:1941
 msgid "Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode."
 msgstr "Yolu çizin: uç uca çizgiler ve yaylar, açık veya kapalı; sonra Düzenleme Kipini Bitir."
 
@@ -8926,7 +8926,7 @@ msgstr "Önce bölgeyi çizin"
 msgid "Draw the split line as lines joined end to end: across the toposolid, or a closed loop inside it"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:1922
+#: crates/ui-egui/src/editor/sketch.rs:1924
 msgid "Draw the top, on the plane at the blend's Second End; then Finish Edit Mode."
 msgstr "Üstü, karışımın İkinci Uç düzleminde çizin; sonra Düzenleme Kipini Bitir."
 
@@ -9211,7 +9211,7 @@ msgid "Edge {}"
 msgstr "Kenar {}"
 
 #: crates/ui-egui/src/editor/extrusion.rs:216
-#: crates/ui-egui/src/editor/path_edges.rs:399
+#: crates/ui-egui/src/editor/path_edges.rs:400
 msgid "Edges picked: {}"
 msgstr ""
 
@@ -9240,22 +9240,22 @@ msgstr ""
 msgid "Edit Bands…"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2136
+#: crates/ui-egui/src/editor/sketch.rs:2138
 #: crates/ui-rune/src/messages.rs:121
 msgid "Edit Base"
 msgstr "Tabanı Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2136
+#: crates/ui-egui/src/editor/sketch.rs:2138
 msgid "Edit Base: sketch the blend's base, at its First End"
 msgstr "Tabanı Düzenle: karışımın tabanını İlk Uç'ta çizin"
 
 #: crates/ui-egui/src/editor/extrusion.rs:384
-#: crates/ui-egui/src/editor/sketch.rs:2402
+#: crates/ui-egui/src/editor/sketch.rs:2404
 #: crates/ui-rune/src/messages.rs:122
 msgid "Edit Blend"
 msgstr "Karışımı Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2402
+#: crates/ui-egui/src/editor/sketch.rs:2404
 msgid "Edit Blend: sketch its base and its top again"
 msgstr "Karışımı Düzenle: tabanını ve üstünü yeniden çizin"
 
@@ -9267,11 +9267,11 @@ msgid "Edit Boundary"
 msgstr "Sınırı Düzenle"
 
 #: crates/ui-egui/src/editor/extrusion.rs:388
-#: crates/ui-egui/src/editor/sketch.rs:2406
+#: crates/ui-egui/src/editor/sketch.rs:2408
 msgid "Edit Code"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2406
+#: crates/ui-egui/src/editor/sketch.rs:2408
 msgid "Edit Code: open its code, change it and save it"
 msgstr ""
 
@@ -9290,12 +9290,12 @@ msgstr "Ölçü Referanslarını Düzenle: seçili bir referansı çıkarmak iç
 
 #: crates/ui-egui/src/editor/document.rs:1708
 #: crates/ui-egui/src/editor/extrusion.rs:387
-#: crates/ui-egui/src/editor/sketch.rs:2405
+#: crates/ui-egui/src/editor/sketch.rs:2407
 #: crates/ui-rune/src/messages.rs:123
 msgid "Edit Extrusion"
 msgstr "Ekstrüzyonu Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2405
+#: crates/ui-egui/src/editor/sketch.rs:2407
 msgid "Edit Extrusion: sketch its profile again"
 msgstr "Ekstrüzyonu Düzenle: profilini yeniden çizin"
 
@@ -9383,7 +9383,7 @@ msgstr "Yolu Düzenle: korkuluğun izlediği çizgiyi planda yeniden çizin"
 msgid "Edit Pattern"
 msgstr "Deseni Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2169
+#: crates/ui-egui/src/editor/sketch.rs:2171
 #: crates/ui-egui/src/lib.rs:8136
 #: crates/ui-egui/src/sketch.rs:205
 #: crates/ui-egui/src/sketch.rs:1645
@@ -9395,11 +9395,11 @@ msgstr "Profili Düzenle"
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
 msgstr "Profili Düzenle: ekstrüzyon çatının açık profilini dik düzleminde değiştirin"
 
-#: crates/ui-egui/src/editor/sketch.rs:2165
+#: crates/ui-egui/src/editor/sketch.rs:2167
 msgid "Edit Profile: open the profile picked over this family; its Load into Family loads it back here"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2170
+#: crates/ui-egui/src/editor/sketch.rs:2172
 msgid "Edit Profile: sketch the profile on its plane, square to the path at its first line's middle"
 msgstr "Profili Düzenle: profili, yolun ilk çizgisinin ortasında yola dik olan düzleminde çizin"
 
@@ -9424,12 +9424,12 @@ msgid "Edit Ramp Sketch"
 msgstr "Rampa Taslağını Düzenle"
 
 #: crates/ui-egui/src/editor/extrusion.rs:383
-#: crates/ui-egui/src/editor/sketch.rs:2401
+#: crates/ui-egui/src/editor/sketch.rs:2403
 #: crates/ui-rune/src/messages.rs:126
 msgid "Edit Revolve"
 msgstr "Döndürmeyi Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2401
+#: crates/ui-egui/src/editor/sketch.rs:2403
 msgid "Edit Revolve: sketch its profile and its axis again"
 msgstr "Döndürmeyi Düzenle: profilini ve eksenini yeniden çizin"
 
@@ -9446,22 +9446,22 @@ msgid "Edit Sketch: change the ramp's sides, its start and end lines and its lan
 msgstr "Taslağı Düzenle: rampanın kenarlarını, başlangıç ve bitiş çizgilerini ve sahanlıklarının çizgilerini değiştirin"
 
 #: crates/ui-egui/src/editor/extrusion.rs:385
-#: crates/ui-egui/src/editor/sketch.rs:2403
+#: crates/ui-egui/src/editor/sketch.rs:2405
 #: crates/ui-rune/src/messages.rs:127
 msgid "Edit Sweep"
 msgstr "Süpürmeyi Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2403
+#: crates/ui-egui/src/editor/sketch.rs:2405
 msgid "Edit Sweep: sketch its path and its profile again"
 msgstr "Süpürmeyi Düzenle: yolunu ve profilini yeniden çizin"
 
 #: crates/ui-egui/src/editor/extrusion.rs:386
-#: crates/ui-egui/src/editor/sketch.rs:2404
+#: crates/ui-egui/src/editor/sketch.rs:2406
 #: crates/ui-rune/src/messages.rs:128
 msgid "Edit Swept Blend"
 msgstr "Süpürmeli Karışımı Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2404
+#: crates/ui-egui/src/editor/sketch.rs:2406
 msgid "Edit Swept Blend: sketch its path and its profiles again"
 msgstr "Süpürmeli Karışımı Düzenle: yolunu ve profillerini yeniden çizin"
 
@@ -9470,12 +9470,12 @@ msgstr "Süpürmeli Karışımı Düzenle: yolunu ve profillerini yeniden çizin
 msgid "Edit Tools"
 msgstr "Düzenleme Araçları"
 
-#: crates/ui-egui/src/editor/sketch.rs:2138
+#: crates/ui-egui/src/editor/sketch.rs:2140
 #: crates/ui-rune/src/messages.rs:129
 msgid "Edit Top"
 msgstr "Üstü Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2138
+#: crates/ui-egui/src/editor/sketch.rs:2140
 msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Üstü Düzenle: karışımın üstünü İkinci Uç'ta çizin"
 
@@ -9498,7 +9498,7 @@ msgstr ""
 msgid "Edit Underlay Settings"
 msgstr "Altlık Ayarlarını Düzenle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2191
+#: crates/ui-egui/src/editor/sketch.rs:2193
 msgid "Edit Vertices"
 msgstr "Köşeleri Düzenle"
 
@@ -9796,7 +9796,7 @@ msgid "End Along"
 msgstr "Bitiş Boyunca"
 
 #: crates/ui-egui/src/editor/extrusion.rs:205
-#: crates/ui-egui/src/editor/sketch.rs:2446
+#: crates/ui-egui/src/editor/sketch.rs:2448
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Bitiş Açısı"
@@ -10272,7 +10272,7 @@ msgid "Exterior Face"
 msgstr "Dış Yüz"
 
 #: crates/ui-egui/src/editor/document.rs:798
-#: crates/ui-egui/src/editor/sketch.rs:2428
+#: crates/ui-egui/src/editor/sketch.rs:2430
 #: crates/ui-egui/src/editor.rs:276
 #: crates/ui-rune/src/family/props/form.rs:26
 msgid "Extrusion"
@@ -10280,7 +10280,7 @@ msgstr "Ekstrüzyon"
 
 #: crates/ui-egui/src/editor/extrusion.rs:207
 #: crates/ui-egui/src/editor/handles3d.rs:260
-#: crates/ui-egui/src/editor/sketch.rs:2448
+#: crates/ui-egui/src/editor/sketch.rs:2450
 #: crates/ui-egui/src/properties.rs:629
 #: crates/ui-rune/src/props/table.rs:374
 msgid "Extrusion End"
@@ -10288,7 +10288,7 @@ msgstr "Ekstrüzyon Sonu"
 
 #: crates/ui-egui/src/editor/extrusion.rs:207
 #: crates/ui-egui/src/editor/handles3d.rs:261
-#: crates/ui-egui/src/editor/sketch.rs:2448
+#: crates/ui-egui/src/editor/sketch.rs:2450
 #: crates/ui-egui/src/properties.rs:628
 #: crates/ui-rune/src/props/table.rs:373
 msgid "Extrusion Start"
@@ -10674,7 +10674,7 @@ msgstr "Kesit kutusunun kestiğini doldur"
 #: crates/core/src/shortcuts.rs:111
 #: crates/ui-egui/src/editor/document.rs:928
 #: crates/ui-egui/src/editor/document.rs:975
-#: crates/ui-egui/src/editor/sketch.rs:2424
+#: crates/ui-egui/src/editor/sketch.rs:2426
 #: crates/ui-egui/src/editor.rs:1947
 #: crates/ui-egui/src/sketch.rs:2025
 msgid "Filled Region"
@@ -10893,7 +10893,7 @@ msgstr "Kaplama Kenar Profili"
 msgid "Finish Edit Group"
 msgstr "Grup Düzenlemeyi Bitir"
 
-#: crates/ui-egui/src/editor/sketch.rs:2125
+#: crates/ui-egui/src/editor/sketch.rs:2127
 #: crates/ui-rune/src/ui/family/sketch.rs:100
 msgid "Finish Edit Mode"
 msgstr "Düzenleme Kipini Bitir"
@@ -10906,24 +10906,24 @@ msgstr "Düzenleme Kipini Bitir: açık profili ekstrüzyon çatıya uygula"
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2105
+#: crates/ui-egui/src/editor/sketch.rs:2107
 msgid "Finish Edit Mode: the edges picked, end to end, become the path"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2121
+#: crates/ui-egui/src/editor/sketch.rs:2123
 msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "Düzenleme Kipini Bitir: konturlar hâlinde kapanan çizgiler form olur"
 
-#: crates/ui-egui/src/editor/sketch.rs:2117
+#: crates/ui-egui/src/editor/sketch.rs:2119
 #: crates/ui-egui/src/sketch.rs:1634
 msgid "Finish Edit Mode: the lines, closed into loops, become the outline and its holes"
 msgstr "Düzenleme Kipini Bitir: konturlar hâlinde kapanan çizgiler dış hat ve delikleri olur"
 
-#: crates/ui-egui/src/editor/sketch.rs:2109
+#: crates/ui-egui/src/editor/sketch.rs:2111
 msgid "Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
 msgstr "Düzenleme Kipini Bitir: uç uca çizgiler ve yaylardan oluşan yol, süpürmeye geri dönülür"
 
-#: crates/ui-egui/src/editor/sketch.rs:2113
+#: crates/ui-egui/src/editor/sketch.rs:2115
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr "Düzenleme Kipini Bitir: konturlar hâlinde kapanan profil, süpürmeye geri dönülür"
 
@@ -11010,7 +11010,7 @@ msgid "Fire resistance by element, compartments and separation."
 msgstr "Elemana göre yangın dayanımı, yangın kompartımanları ve ayırma."
 
 #: crates/ui-egui/src/editor/extrusion.rs:206
-#: crates/ui-egui/src/editor/sketch.rs:2447
+#: crates/ui-egui/src/editor/sketch.rs:2449
 #: crates/ui-rune/src/messages.rs:149
 msgid "First End"
 msgstr "İlk Uç"
@@ -13013,7 +13013,7 @@ msgstr "Kimlik"
 #: crates/ui-egui/src/editor/document.rs:1521
 #: crates/ui-egui/src/editor/document.rs:3145
 #: crates/ui-egui/src/editor/extrusion.rs:277
-#: crates/ui-egui/src/editor/sketch.rs:2472
+#: crates/ui-egui/src/editor/sketch.rs:2474
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/projectinfo.rs:114
@@ -15188,7 +15188,7 @@ msgstr "{} konumunun ölçeği"
 msgid "Locations"
 msgstr "Konumlar"
 
-#: crates/ui-egui/src/editor/sketch.rs:2017
+#: crates/ui-egui/src/editor/sketch.rs:2019
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/editor/types_dialog.rs:393
 #: crates/ui-rune/src/family/dialogs/types.rs:258
@@ -15209,7 +15209,7 @@ msgstr "Basamak Derinliğini Kilitle: her basamağı aynı derinlikte tutun. Kap
 msgid "Lock alignment"
 msgstr "Hizalamayı kilitle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2015
+#: crates/ui-egui/src/editor/sketch.rs:2017
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Kilitle, bir planda veya görünüşte Ötele değeri olmadan seçilen bir çizgiyi kilitler"
 
@@ -15221,7 +15221,7 @@ msgstr "{} parçasını kilitle"
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr "{} parçasını uzunluğunda kilitle; böylece ölçtüğü şeyler birlikte hareket eder"
 
-#: crates/ui-egui/src/editor/sketch.rs:2013
+#: crates/ui-egui/src/editor/sketch.rs:2015
 msgid "Lock: each line picked is locked to what it was picked from, as Align's padlock locks it"
 msgstr "Kilitle: seçilen her çizgi, Hizala'nın kilidinin yaptığı gibi, seçildiği şeye kilitlenir"
 
@@ -15654,7 +15654,7 @@ msgstr "Özellikler eşlendi: '{}' tipi {} elemana uygulandı"
 #: crates/ui-egui/src/adaptive_editor.rs:501
 #: crates/ui-egui/src/adaptive_editor.rs:562
 #: crates/ui-egui/src/editor/extrusion.rs:252
-#: crates/ui-egui/src/editor/sketch.rs:2460
+#: crates/ui-egui/src/editor/sketch.rs:2462
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:822
@@ -15730,7 +15730,7 @@ msgstr "Malzeme Özeti"
 #: crates/core/src/family.rs:465
 #: crates/ui-egui/src/adaptive_editor.rs:559
 #: crates/ui-egui/src/editor/extrusion.rs:251
-#: crates/ui-egui/src/editor/sketch.rs:2459
+#: crates/ui-egui/src/editor/sketch.rs:2461
 #: crates/ui-egui/src/properties.rs:5658
 #: crates/ui-rune/src/props/table.rs:126
 msgid "Materials and Finishes"
@@ -16124,8 +16124,8 @@ msgstr "Karışık"
 
 #: crates/ui-egui/src/editor/document.rs:1337
 #: crates/ui-egui/src/editor/nested.rs:423
-#: crates/ui-egui/src/editor/sketch.rs:2102
-#: crates/ui-egui/src/editor/sketch.rs:2399
+#: crates/ui-egui/src/editor/sketch.rs:2104
+#: crates/ui-egui/src/editor/sketch.rs:2401
 #: crates/ui-egui/src/lib.rs:8132
 #: crates/ui-egui/src/sectiontypes.rs:56
 #: crates/ui-rune/src/messages.rs:219
@@ -16176,7 +16176,7 @@ msgstr "Model Metni"
 #: crates/ui-egui/src/editor/code_window.rs:157
 #: crates/ui-egui/src/editor/document.rs:820
 #: crates/ui-egui/src/editor/extrusion.rs:189
-#: crates/ui-egui/src/editor/sketch.rs:2438
+#: crates/ui-egui/src/editor/sketch.rs:2440
 #: crates/ui-egui/src/editor.rs:269
 #: crates/ui-rune/src/family/props/form.rs:19
 #: crates/ui-rune/src/family/sketch/finish.rs:250
@@ -16216,8 +16216,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1201
 #: crates/ui-egui/src/editor/document.rs:1203
 #: crates/ui-egui/src/editor/document.rs:1401
-#: crates/ui-egui/src/editor/sketch.rs:2287
-#: crates/ui-egui/src/editor/sketch.rs:2294
+#: crates/ui-egui/src/editor/sketch.rs:2289
+#: crates/ui-egui/src/editor/sketch.rs:2296
 #: crates/ui-egui/src/lib.rs:2981
 #: crates/ui-egui/src/lib.rs:3080
 #: crates/ui-egui/src/lib.rs:3083
@@ -16229,7 +16229,7 @@ msgstr ""
 msgid "Modify"
 msgstr "Değiştir"
 
-#: crates/ui-egui/src/editor/sketch.rs:2290
+#: crates/ui-egui/src/editor/sketch.rs:2292
 msgid "Modify (MD): pick lines of the sketch, and drag their ends"
 msgstr "Değiştir (MD): taslağın çizgilerini seçin ve uçlarını sürükleyin"
 
@@ -18090,7 +18090,7 @@ msgstr "Kapalı: hiçbir ajan bu pencereye ulaşamaz"
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:390
 #: crates/ui-egui/src/editor/nested.rs:380
-#: crates/ui-egui/src/editor/sketch.rs:2004
+#: crates/ui-egui/src/editor/sketch.rs:2006
 #: crates/ui-egui/src/framing_ui.rs:820
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:89
@@ -18640,11 +18640,15 @@ msgstr "Dik Kılavuzlar"
 msgid "Other"
 msgstr "Diğer"
 
-#: crates/ui-egui/src/editor/path_edges.rs:396
+#: crates/ui-egui/src/editor/path_edges.rs:397
 msgid "Other Face"
 msgstr ""
 
-#: crates/ui-egui/src/editor/path_edges.rs:394
+#: crates/ui-egui/src/editor/path_edges.rs:408
+msgid "Other Face lays it flat"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:395
 msgid "Other Face: stand the profile on the other face that meets along the first edge picked"
 msgstr ""
 
@@ -19192,7 +19196,7 @@ msgstr "Patch Paneller"
 #: crates/core/src/commands.rs:1414
 #: crates/core/src/site/path.rs:664
 #: crates/ui-egui/src/editor/extrusion.rs:218
-#: crates/ui-egui/src/editor/path_edges.rs:393
+#: crates/ui-egui/src/editor/path_edges.rs:394
 #: crates/ui-egui/src/editor/types_dialog.rs:604
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/props/table.rs:104
@@ -19403,11 +19407,11 @@ msgstr "Evreleme (PH): projenin evreleri sırasıyla, bunları gösteren evre fi
 msgid "Pick Again"
 msgstr "Yeniden Seç"
 
-#: crates/ui-egui/src/editor/sketch.rs:2160
+#: crates/ui-egui/src/editor/sketch.rs:2162
 msgid "Pick Edges"
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2158
+#: crates/ui-egui/src/editor/sketch.rs:2160
 msgid "Pick Edges: pick edges of the family's forms, or reference lines, for the path to follow over any planes as they change"
 msgstr ""
 
@@ -19453,12 +19457,12 @@ msgstr "Yeni Taşıyıcı Seç: bu boşluğu aynı kat ve tabandaki başka bir d
 msgid "Pick New Host: select one unpinned, ungrouped door or window in an ordinary straight wall, in a plan."
 msgstr "Yeni Taşıyıcı Seç: bir planda, sıradan düz bir duvardaki sabitlenmemiş, gruplanmamış tek bir kapı veya pencere seçin."
 
-#: crates/ui-egui/src/editor/sketch.rs:2153
+#: crates/ui-egui/src/editor/sketch.rs:2155
 #: crates/ui-rune/src/ui/family/sketch.rs:120
 msgid "Pick Path"
 msgstr "Yolu Seç"
 
-#: crates/ui-egui/src/editor/sketch.rs:2152
+#: crates/ui-egui/src/editor/sketch.rs:2154
 msgid "Pick Path: pick reference planes, reference lines or forms' edges: lines of the path along them"
 msgstr "Yolu Seç: referans düzlemlerini, referans çizgilerini veya formların kenarlarını seçin: boyunca yol çizgileri"
 
@@ -19850,7 +19854,7 @@ msgstr ""
 msgid "Pick the first line to round."
 msgstr "Yuvarlatılacak ilk çizgiyi seçin."
 
-#: crates/ui-egui/src/editor/sketch.rs:1930
+#: crates/ui-egui/src/editor/sketch.rs:1932
 msgid "Pick the first line, on the part to keep."
 msgstr "Kalacak parçasından ilk çizgiyi seçin."
 
@@ -19902,7 +19906,7 @@ msgstr ""
 msgid "Pick the one it meets, which it cuts; Tab steps through what is there. Esc picks another first."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:1931
+#: crates/ui-egui/src/editor/sketch.rs:1933
 msgid "Pick the second line, on the part to keep."
 msgstr "Kalacak parçasından ikinci çizgiyi seçin."
 
@@ -21037,30 +21041,30 @@ msgid "Profile"
 msgstr "Profil"
 
 #: crates/ui-egui/src/editor/extrusion.rs:222
-#: crates/ui-egui/src/editor/sketch.rs:2082
-#: crates/ui-egui/src/editor/sketch.rs:2174
+#: crates/ui-egui/src/editor/sketch.rs:2084
+#: crates/ui-egui/src/editor/sketch.rs:2176
 #: crates/ui-egui/src/editor/sweep_profile.rs:456
 #: crates/ui-rune/src/family/sketch/finish.rs:135
 msgid "Profile 1"
 msgstr "Profil 1"
 
-#: crates/ui-egui/src/editor/sketch.rs:2174
+#: crates/ui-egui/src/editor/sketch.rs:2176
 msgid "Profile 1: sketch the profile at the path's start, square to it"
 msgstr "Profil 1: profili yolun başında, ona dik olarak çizin"
 
 #: crates/ui-egui/src/editor/extrusion.rs:225
-#: crates/ui-egui/src/editor/sketch.rs:2084
-#: crates/ui-egui/src/editor/sketch.rs:2175
+#: crates/ui-egui/src/editor/sketch.rs:2086
+#: crates/ui-egui/src/editor/sketch.rs:2177
 #: crates/ui-egui/src/editor/sweep_profile.rs:457
 #: crates/ui-rune/src/family/sketch/finish.rs:137
 msgid "Profile 2"
 msgstr "Profil 2"
 
-#: crates/ui-egui/src/editor/sketch.rs:2175
+#: crates/ui-egui/src/editor/sketch.rs:2177
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profil 2: profili yolun sonunda, ona dik olarak çizin"
 
-#: crates/ui-egui/src/editor/path_edges.rs:404
+#: crates/ui-egui/src/editor/path_edges.rs:405
 msgid "Profile turned up to {}°"
 msgstr ""
 
@@ -21466,7 +21470,7 @@ msgid "Radial Dimension: pick a round column, a curved wall, a circle or an arc,
 msgstr "Yarıçap Ölçüsü: yuvarlak bir kolonu, eğri bir duvarı, bir daireyi veya yayı seçin, sonra yarıçapın yerine tıklayın"
 
 #: crates/ui-egui/src/draw.rs:394
-#: crates/ui-egui/src/editor/sketch.rs:2000
+#: crates/ui-egui/src/editor/sketch.rs:2002
 #: crates/ui-egui/src/editor.rs:1732
 #: crates/ui-rune/src/ui/family/sketch.rs:222
 msgid "Radius"
@@ -22820,7 +22824,7 @@ msgid "Revoke file access"
 msgstr "Dosya erişimini geri al"
 
 #: crates/ui-egui/src/editor/document.rs:806
-#: crates/ui-egui/src/editor/sketch.rs:2429
+#: crates/ui-egui/src/editor/sketch.rs:2431
 #: crates/ui-egui/src/editor.rs:275
 #: crates/ui-rune/src/family/props/form.rs:24
 msgid "Revolve"
@@ -23863,7 +23867,7 @@ msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
 #: crates/ui-egui/src/editor/extrusion.rs:206
-#: crates/ui-egui/src/editor/sketch.rs:2447
+#: crates/ui-egui/src/editor/sketch.rs:2449
 #: crates/ui-rune/src/messages.rs:327
 msgid "Second End"
 msgstr "İkinci Uç"
@@ -24405,7 +24409,7 @@ msgstr "Hizmet Kategorileri"
 #: crates/ui-egui/src/adaptive_editor.rs:122
 #: crates/ui-egui/src/editor/document.rs:3112
 #: crates/ui-egui/src/editor/document.rs:3131
-#: crates/ui-egui/src/editor/sketch.rs:2331
+#: crates/ui-egui/src/editor/sketch.rs:2333
 #: crates/ui-egui/src/workplane.rs:196
 #: crates/ui-rune/src/messages.rs:329
 msgid "Set"
@@ -24455,7 +24459,7 @@ msgstr "Bu proje için ayarla"
 msgid "Set it too"
 msgstr "Onu da ayarla"
 
-#: crates/ui-egui/src/editor/sketch.rs:2329
+#: crates/ui-egui/src/editor/sketch.rs:2331
 msgid "Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it"
 msgstr "Ayarla: taslağın çizildiği düzlem, adıyla veya görünümde seçilerek (Çalışma Düzlemi iletişim kutusu); çizgileri onunla birlikte gider"
 
@@ -24681,7 +24685,7 @@ msgstr "Kısayollar"
 #: crates/ui-egui/src/assistant.rs:286
 #: crates/ui-egui/src/editor/document.rs:3117
 #: crates/ui-egui/src/editor/document.rs:3136
-#: crates/ui-egui/src/editor/sketch.rs:2336
+#: crates/ui-egui/src/editor/sketch.rs:2338
 #: crates/ui-egui/src/editor/work_plane.rs:219
 #: crates/ui-egui/src/printsets.rs:196
 #: crates/ui-egui/src/site/stormwater.rs:320
@@ -24887,7 +24891,7 @@ msgid "Show: open the plan they are in, zoomed to them"
 msgstr "Göster: bulundukları planı açar, onlara yakınlaştırır"
 
 #: crates/ui-egui/src/editor/document.rs:3135
-#: crates/ui-egui/src/editor/sketch.rs:2335
+#: crates/ui-egui/src/editor/sketch.rs:2337
 msgid "Show: the view's work plane, tinted"
 msgstr "Göster: görünümün çalışma düzlemi, renklendirilmiş"
 
@@ -24938,7 +24942,7 @@ msgstr "Yan öteleme"
 msgid "Side view"
 msgstr "Yandan görünüş"
 
-#: crates/ui-egui/src/editor/sketch.rs:1996
+#: crates/ui-egui/src/editor/sketch.rs:1998
 #: crates/ui-egui/src/railingtype.rs:462
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-rune/src/messages.rs:334
@@ -25118,24 +25122,24 @@ msgstr "Tavan Çiz"
 msgid "Sketch Ceiling: sketch the ceiling's outline, and any openings in it"
 msgstr "Tavan Çiz: tavanın dış hattını ve varsa içindeki boşlukları çizin"
 
-#: crates/ui-egui/src/editor/sketch.rs:2149
+#: crates/ui-egui/src/editor/sketch.rs:2151
 #: crates/ui-rune/src/messages.rs:335
 msgid "Sketch Path"
 msgstr "Yolu Çiz"
 
-#: crates/ui-egui/src/editor/sketch.rs:1904
-msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
-msgstr "Yol için Yolu Çiz veya Yolu Seç, profil için Profili Düzenle; Düzenleme Kipini Bitir süpürmeyi oluşturur."
-
-#: crates/ui-egui/src/editor/sketch.rs:1899
-msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
-msgstr "Yol için Yolu Çiz veya Yolu Seç, uçları için Profil 1 ve Profil 2; Düzenleme Kipini Bitir süpürmeli karışımı oluşturur."
-
-#: crates/ui-egui/src/editor/sketch.rs:1902
-msgid "Sketch Path or Pick Path for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+#: crates/ui-egui/src/editor/sketch.rs:1906
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/sketch.rs:2148
+#: crates/ui-egui/src/editor/sketch.rs:1900
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1904
+msgid "Sketch Path, Pick Path or Pick Edges for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2150
 msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
 msgstr "Yolu Çiz: yolu çalışma düzleminde, uç uca çizgiler ve yaylar olarak çizin"
 
@@ -25469,7 +25473,7 @@ msgstr "Kata Kadar Dolu"
 
 #: crates/ui-egui/src/adaptive_editor.rs:576
 #: crates/ui-egui/src/editor/extrusion.rs:278
-#: crates/ui-egui/src/editor/sketch.rs:2473
+#: crates/ui-egui/src/editor/sketch.rs:2475
 #: crates/ui-rune/src/messages.rs:341
 msgid "Solid/Void"
 msgstr "Katı/Boşluk"
@@ -25883,7 +25887,7 @@ msgid "Start Along"
 msgstr "Başlangıç Boyunca"
 
 #: crates/ui-egui/src/editor/extrusion.rs:205
-#: crates/ui-egui/src/editor/sketch.rs:2446
+#: crates/ui-egui/src/editor/sketch.rs:2448
 #: crates/ui-rune/src/messages.rs:344
 msgid "Start Angle"
 msgstr "Başlangıç Açısı"
@@ -26495,8 +26499,8 @@ msgid "Swap"
 msgstr "Değiştir"
 
 #: crates/ui-egui/src/editor/document.rs:810
-#: crates/ui-egui/src/editor/sketch.rs:2147
-#: crates/ui-egui/src/editor/sketch.rs:2431
+#: crates/ui-egui/src/editor/sketch.rs:2149
+#: crates/ui-egui/src/editor/sketch.rs:2433
 #: crates/ui-egui/src/editor.rs:271
 #: crates/ui-rune/src/family/props/form.rs:21
 msgid "Sweep"
@@ -26515,8 +26519,8 @@ msgid "Sweeps of this family that use it, and change with it: {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:814
-#: crates/ui-egui/src/editor/sketch.rs:2147
-#: crates/ui-egui/src/editor/sketch.rs:2432
+#: crates/ui-egui/src/editor/sketch.rs:2149
+#: crates/ui-egui/src/editor/sketch.rs:2434
 #: crates/ui-egui/src/editor.rs:272
 #: crates/ui-rune/src/family/props/form.rs:22
 msgid "Swept Blend"
@@ -27365,12 +27369,12 @@ msgstr "Asistan mesajlarınızı ve açık projeden okuduklarını bu sağlayıc
 msgid "The axis line is not measured: pick a line of the profile."
 msgstr "Eksen çizgisi ölçülmez: profilin bir çizgisini seçin."
 
-#: crates/ui-egui/src/editor/sketch.rs:2080
+#: crates/ui-egui/src/editor/sketch.rs:2082
 #: crates/ui-rune/src/family/sketch/finish.rs:133
 msgid "The base"
 msgstr "Taban"
 
-#: crates/ui-egui/src/editor/sketch.rs:1924
+#: crates/ui-egui/src/editor/sketch.rs:1926
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr "Taban kapandı: üstü karışımın İkinci Ucunda çizmek için Üstü Düzenle'ye tıklayın."
 
@@ -27917,12 +27921,12 @@ msgstr "Sayfa, renkler ve biçimin kendi ayarları"
 msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
 msgstr "Bu ad altında saklanan paletler, paneller, gösterilen araçlar, profil, proje büyüklüğü ve yerleşim"
 
-#: crates/ui-egui/src/editor/sketch.rs:2071
+#: crates/ui-egui/src/editor/sketch.rs:2073
 #: crates/ui-rune/src/family/sketch/finish.rs:125
 msgid "The path can't be swept along: {}"
 msgstr "Yol boyunca süpürme yapılamıyor: {}"
 
-#: crates/ui-egui/src/editor/path_edges.rs:402
+#: crates/ui-egui/src/editor/path_edges.rs:403
 msgid "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting."
 msgstr ""
 
@@ -28012,7 +28016,7 @@ msgstr "Ön ayarlar saklanabilecek atama sayısına ulaştı: önce birini silin
 msgid "The print set holds nothing this format writes"
 msgstr "Baskı kümesinde bu biçimin yazdığı hiçbir şey yok"
 
-#: crates/ui-egui/src/editor/sketch.rs:2083
+#: crates/ui-egui/src/editor/sketch.rs:2085
 #: crates/ui-rune/src/family/sketch/finish.rs:136
 msgid "The profile"
 msgstr "Profil"
@@ -28387,7 +28391,7 @@ msgstr ""
 msgid "The sketch has too many lines."
 msgstr "Taslakta çok fazla çizgi var."
 
-#: crates/ui-egui/src/editor/sketch.rs:2382
+#: crates/ui-egui/src/editor/sketch.rs:2384
 msgid "The sketched profile was replaced by {}: Undo brings it back."
 msgstr ""
 
@@ -28464,12 +28468,12 @@ msgstr "Araçlar bir planda veya görünüşte çizer ve seçer: önce birini g�
 msgid "The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"
 msgstr "Araçlar solda, Denetçi sağda Gezgin'in üzerinde; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
-#: crates/ui-egui/src/editor/sketch.rs:2081
+#: crates/ui-egui/src/editor/sketch.rs:2083
 #: crates/ui-rune/src/family/sketch/finish.rs:134
 msgid "The top"
 msgstr "Üst"
 
-#: crates/ui-egui/src/editor/sketch.rs:1920
+#: crates/ui-egui/src/editor/sketch.rs:1922
 msgid "The top is closed: Finish Edit Mode makes the blend, or Edit Base to change its base."
 msgstr "Üst kapandı: Düzenleme Kipini Bitir karışımı oluşturur; tabanını değiştirmek için Tabanı Düzenle'ye tıklayın."
 
@@ -29638,14 +29642,14 @@ msgstr "Tek Elemanı Kırp/Uzat: kırpılacak veya uzatılacak çizgiyi, sonra d
 
 #: crates/core/src/commands.rs:3828
 #: crates/ui-egui/src/editor/document.rs:1126
-#: crates/ui-egui/src/editor/sketch.rs:2300
+#: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/sketch.rs:1555
 #: crates/ui-egui/src/sketch.rs:2153
 msgid "Trim/Extend to Corner"
 msgstr "Köşeye Kırp/Uzat"
 
 #: crates/ui-egui/src/editor/document.rs:1125
-#: crates/ui-egui/src/editor/sketch.rs:2299
+#: crates/ui-egui/src/editor/sketch.rs:2301
 msgid "Trim/Extend to Corner (TR): pick two lines, on the parts to keep"
 msgstr "Köşeye Kırp/Uzat (TR): iki çizgiyi kalacak parçalarından seçin"
 
@@ -29730,25 +29734,25 @@ msgstr "Tüm modeli planda, örneğin binayı ekranla hizalamak için, dünyadak
 msgid "Turn {}"
 msgstr "Dönüş {}"
 
-#: crates/ui-egui/src/editor/sketch.rs:2194
+#: crates/ui-egui/src/editor/sketch.rs:2196
 #: crates/ui-rune/src/ui/family/sketch.rs:140
 msgid "Twist Left"
 msgstr "Sola Bur"
 
-#: crates/ui-egui/src/editor/sketch.rs:2193
+#: crates/ui-egui/src/editor/sketch.rs:2195
 msgid "Twist Left: pair the top's vertices with the base's one place on, counter-clockwise"
 msgstr "Sola Bur: üstün köşelerini tabanınkilerle saat yönünün tersine bir sıra ileri eşle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2198
+#: crates/ui-egui/src/editor/sketch.rs:2200
 #: crates/ui-rune/src/ui/family/sketch.rs:143
 msgid "Twist Right"
 msgstr "Sağa Bur"
 
-#: crates/ui-egui/src/editor/sketch.rs:2197
+#: crates/ui-egui/src/editor/sketch.rs:2199
 msgid "Twist Right: pair the top's vertices with the base's one place back, clockwise"
 msgstr "Sağa Bur: üstün köşelerini tabanınkilerle saat yönünde bir sıra geri eşle"
 
-#: crates/ui-egui/src/editor/sketch.rs:2201
+#: crates/ui-egui/src/editor/sketch.rs:2203
 #: crates/ui-rune/src/ui/family/sketch.rs:146
 msgid "Twist: {}"
 msgstr "Burulma: {}"
@@ -30892,13 +30896,13 @@ msgstr "Telefon Prizleri"
 
 #: crates/ui-egui/src/adaptive_editor.rs:907
 #: crates/ui-egui/src/editor/extrusion.rs:279
-#: crates/ui-egui/src/editor/sketch.rs:2474
+#: crates/ui-egui/src/editor/sketch.rs:2476
 #: crates/ui-rune/src/family/props/form.rs:137
 msgid "Void"
 msgstr "Boşluk"
 
 #: crates/ui-egui/src/editor/document.rs:830
-#: crates/ui-egui/src/editor/sketch.rs:2435
+#: crates/ui-egui/src/editor/sketch.rs:2437
 #: crates/ui-rune/src/messages.rs:388
 msgid "Void Blend"
 msgstr "Boşluk Karışımı"
@@ -30908,7 +30912,7 @@ msgid "Void Blends"
 msgstr "Boşluk Karışımları"
 
 #: crates/ui-egui/src/editor/document.rs:829
-#: crates/ui-egui/src/editor/sketch.rs:2433
+#: crates/ui-egui/src/editor/sketch.rs:2435
 #: crates/ui-rune/src/messages.rs:389
 msgid "Void Extrusion"
 msgstr "Boşluk Ekstrüzyonu"
@@ -30932,7 +30936,7 @@ msgid "Void Forms: a void extrusion, blend, revolve, sweep, swept blend or model
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:834
-#: crates/ui-egui/src/editor/sketch.rs:2439
+#: crates/ui-egui/src/editor/sketch.rs:2441
 msgid "Void Model by Code"
 msgstr ""
 
@@ -30941,7 +30945,7 @@ msgid "Void Models by Code"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:831
-#: crates/ui-egui/src/editor/sketch.rs:2434
+#: crates/ui-egui/src/editor/sketch.rs:2436
 #: crates/ui-rune/src/messages.rs:392
 msgid "Void Revolve"
 msgstr "Boşluk Döndürmesi"
@@ -30951,7 +30955,7 @@ msgid "Void Revolves"
 msgstr "Boşluk Döndürmeleri"
 
 #: crates/ui-egui/src/editor/document.rs:832
-#: crates/ui-egui/src/editor/sketch.rs:2436
+#: crates/ui-egui/src/editor/sketch.rs:2438
 #: crates/ui-rune/src/messages.rs:393
 msgid "Void Sweep"
 msgstr "Boşluk Süpürmesi"
@@ -30961,7 +30965,7 @@ msgid "Void Sweeps"
 msgstr "Boşluk Süpürmeleri"
 
 #: crates/ui-egui/src/editor/document.rs:833
-#: crates/ui-egui/src/editor/sketch.rs:2437
+#: crates/ui-egui/src/editor/sketch.rs:2439
 #: crates/ui-rune/src/messages.rs:394
 msgid "Void Swept Blend"
 msgstr "Boşluk Süpürmeli Karışımı"
@@ -31743,7 +31747,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/extrusion.rs:236
 #: crates/ui-egui/src/editor/extrusion.rs:342
 #: crates/ui-egui/src/editor/nested.rs:374
-#: crates/ui-egui/src/editor/sketch.rs:2327
+#: crates/ui-egui/src/editor/sketch.rs:2329
 #: crates/ui-egui/src/editor/work_plane.rs:206
 #: crates/ui-egui/src/lib.rs:8149
 #: crates/ui-egui/src/workplane.rs:267
@@ -38308,4 +38312,13 @@ msgstr "Üst"
 #~ msgstr ""
 #: crates/ui-egui/src/editor/sweep_profile.rs:458
 #~ msgid "A swept blend's two profiles are drawn, with Profile 1 and Profile 2"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sketch.rs:1904
+#~ msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+#~ msgstr "Yol için Yolu Çiz veya Yolu Seç, profil için Profili Düzenle; Düzenleme Kipini Bitir süpürmeyi oluşturur."
+#: crates/ui-egui/src/editor/sketch.rs:1899
+#~ msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+#~ msgstr "Yol için Yolu Çiz veya Yolu Seç, uçları için Profil 1 ve Profil 2; Düzenleme Kipini Bitir süpürmeli karışımı oluşturur."
+#: crates/ui-egui/src/editor/sketch.rs:1902
+#~ msgid "Sketch Path or Pick Path for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
 #~ msgstr ""

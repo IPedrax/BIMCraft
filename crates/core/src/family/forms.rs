@@ -536,7 +536,7 @@ fn line_to_line((a, la): (&[P2], &[FormFace]), (b, lb): (&[P2], &[FormFace])) ->
     // Each line's run of points, its last the next's first; from a corner between two lines.
     let runs = |ring: &[P2], of: &[FormFace]| -> Option<Vec<(FormFace, Vec<P2>)>> {
         let n = ring.len();
-        if n < 3 || of.len() != n || of.iter().any(|k| !matches!(k, FormFace::Side { .. })) {
+        if n < 3 || of.len() != n || of.iter().any(|k| !matches!(k, FormFace::Side { .. } | FormFace::Edge(_))) {
             return None;
         }
         let first = (0..n).find(|i| of[*i] != of[(i + n - 1) % n])?;

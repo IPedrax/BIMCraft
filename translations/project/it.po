@@ -331,7 +331,7 @@ msgstr "Forza motrice"
 
 #: crates/core/src/commands.rs:22864
 #: crates/core/src/commands.rs:22892
-#: crates/core/src/commands.rs:29395
+#: crates/core/src/commands.rs:29406
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Prospetto"
@@ -700,7 +700,7 @@ msgid "Membrane"
 msgstr "Membrana"
 
 #: crates/core/src/commands.rs:6672
-#: crates/core/src/commands.rs:27478
+#: crates/core/src/commands.rs:27489
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4651
 #: crates/core/src/model.rs:9866
@@ -1011,7 +1011,7 @@ msgid "Seat Height"
 msgstr "Altezza seduta"
 
 #: crates/core/src/commands.rs:22752
-#: crates/core/src/commands.rs:29394
+#: crates/core/src/commands.rs:29405
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"

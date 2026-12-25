@@ -10,8 +10,15 @@ use egui::accesskit::Role;
 const BOARD: &str = r#"family {"name": "Board", "category": "profile", "types": {"Small": {}, "Large": {"H": 60}}, "parameters": [{"name": "H", "value": 30}], "profile": [{"start": [0, 0], "end": [20, 0]}, {"start": [20, 0], "end": [20, "H"]}, {"start": [20, "H"], "end": [0, "H"]}, {"start": [0, "H"], "end": [0, 0]}]}"#;
 const BOX: &str = r#"family {"name": "Box", "category": "generic", "parameters": [{"name": "W", "value": 1000}], "types": {"T": {}, "Wide": {"W": 1400}}, "forms": [{"profile": [[0, 0], ["W", 0], ["W", 500], [0, 500]], "from": 0, "to": 300}]}"#;
 
+/// A gabled house, its front to the south: an eave runs along each side, a rake up each slope.
+const GABLE: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"plane": "xz", "sketch": [{"start": [-500, 0], "end": [500, 0]}, {"start": [500, 0], "end": [500, 400]}, {"start": [500, 400], "end": [0, 700]}, {"start": [0, 700], "end": [-500, 400]}, {"start": [-500, 400], "end": [-500, 0]}], "from": 0, "to": 1200}]}"#;
+
 fn open(tool: &str) -> Harness<'static, BimApp> {
-    let mut h = app(&format!("{BOARD}\n{BOX}"));
+    open_on(BOX, tool)
+}
+
+fn open_on(family: &str, tool: &str) -> Harness<'static, BimApp> {
+    let mut h = app(&format!("{BOARD}\n{family}"));
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Box");
     for _ in 0..3 {
@@ -115,7 +122,7 @@ fn a_click_follows_an_edge_and_the_sweep_moves_with_the_form() {
     assert_eq!(editor(&h).draft_family().unwrap().forms[1], was, "{}", status(&h));
     // The box can't be deleted from under it.
     editor_mut(&mut h).select_only_form(0);
-    let e = editor_mut(&mut h).delete_items(&[crate::editor::select_box::Picked::Form(0)]).unwrap_err();
+    let e = editor_mut(&mut h).delete_selected().unwrap_err();
     assert!(e.contains("Form 2's path follows"), "{e}");
 }
 
@@ -227,13 +234,38 @@ fn turning_the_camera_and_moving_the_pointer_work_nothing_out() {
     let mut h = open("Sweep");
     click(&mut h, TOP[0]);
     let before = editor(&h).sketch.as_ref().unwrap().follow.worked();
-    editor_mut(&mut h).orbit.azimuth += 0.2;
+    let cam = editor(&h).orbit.camera.unwrap();
+    editor_mut(&mut h).orbit.turn_to(cam, cam.azimuth + 0.2, cam.elevation);
+    h.run();
+    h.run();
     for p in TOP {
         let to = at(&h, p);
         h.hover_at(to);
         h.run();
     }
     assert_eq!(editor(&h).sketch.as_ref().unwrap().follow.worked(), before);
+}
+
+/// The middles of the east eave and of the front's two rakes.
+fn gable_ends(h: &Harness<BimApp>) -> [[f64; 3]; 3] {
+    let f = editor(h).draft_family().unwrap();
+    let ys = f.shapes(&f.values("T", &Default::default()).unwrap())[0].clone();
+    let (south, middle) = (ys.min[1], (ys.min[1] + ys.max[1]) / 2.0);
+    [[500.0, middle, 400.0], [250.0, south, 550.0], [-250.0, south, 550.0]]
+}
+
+#[test]
+fn up_a_gable_the_slope_is_the_face_it_lies_flat_on() {
+    let mut h = open_on(GABLE, "Sweep");
+    for p in gable_ends(&h) {
+        click(&mut h, p);
+    }
+    assert_eq!(legs(&h), 3, "{}", status(&h));
+    let route = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().follow.route().expect("one chain").clone();
+    assert!(route(&h).leans().is_empty(), "the upper face, the slope, is where it stands first");
+    button(&mut h, "Other Face");
+    assert!(!route(&h).leans().is_empty() && route(&h).other_face_lies_flat());
+    assert!(h.query_by_label("Other Face lays it flat").is_some());
 }
 
 /// Pick Edges step by step, light and dark, saved where `BIMCRAFT_PATH_EDGES_DUMP` says (only then).
@@ -268,5 +300,20 @@ fn path_edges_screenshots() {
         pick(&mut h, "Select Profile 1", "Board : Small");
         pick(&mut h, "Select Profile 2", "Board : Large");
         save(&mut h, "5-blend");
+        // Up a gable: the eave, the front's two rakes, on the slope.
+        let mut h = open_on(GABLE, "Sweep");
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        let ends = gable_ends(&h);
+        for p in ends {
+            click(&mut h, p);
+        }
+        button(&mut h, "Finish Edit Mode");
+        pick(&mut h, "Select Profile", "Board : Large");
+        save(&mut h, "6-gable");
+        button(&mut h, "Other Face");
+        save(&mut h, "7-gable-other-face");
+        button(&mut h, "Other Face");
+        button(&mut h, "Finish Edit Mode");
+        save(&mut h, "8-gable-made");
     }
 }
