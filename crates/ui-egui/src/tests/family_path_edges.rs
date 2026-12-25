@@ -279,6 +279,10 @@ fn reference_lines_lay_a_path_out_over_two_planes() {
     editor_mut(&mut h).lines.extend([line([0.0, -600.0, 0.0], [800.0, -600.0, 0.0]), line([800.0, -600.0, 0.0], [800.0, -600.0, 500.0])]);
     h.run();
     h.run();
+    // Both are drawn while there is one to pick, wherever the pointer is.
+    let green = egui::epaint::ColorMode::Solid(crate::editor::sketch::REFERENCE);
+    let shown = h.output().shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Path(p) if p.stroke.color == green)).count();
+    assert_eq!(shown, 2);
     click(&mut h, [400.0, -600.0, 0.0]);
     click(&mut h, [800.0, -600.0, 250.0]);
     assert_eq!(legs(&h), 2, "{}", status(&h));

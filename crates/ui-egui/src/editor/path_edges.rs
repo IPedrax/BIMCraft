@@ -369,6 +369,10 @@ impl FamilyEditor {
         let look = crate::style::canvas_pal();
         let picking = s.follow.picking;
         if picking {
+            // The reference lines there are to pick, which {3D} shows none of itself.
+            for (_, ends) in s.follow.offered().iter().flat_map(|o| &o.lines) {
+                draw(painter, ends, false, shown, Stroke::new(1.5, super::sketch::REFERENCE));
+            }
             let tab = response.ctx.input(|i| i.key_pressed(egui::Key::Tab));
             let over = response.hover_pos().zip(s.follow.offered()).and_then(|(at, o)| o.at(under(o, at, shown)?));
             let was = s.follow.over.take();
