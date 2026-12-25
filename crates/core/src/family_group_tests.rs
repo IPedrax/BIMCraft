@@ -219,30 +219,46 @@ fn shelves_go_up_and_a_maximum_spacing_sets_how_many() {
 }
 
 #[test]
-fn a_spacing_sets_how_many_items_and_a_new_reach_keeps_it() {
+fn a_spacing_sets_how_many_items_whatever_the_reach_and_the_fit() {
     use crate::array::Fit;
     use crate::family::Expr;
-    use crate::family::groups::{GroupArray, Spaced};
+    use crate::family::groups::{GroupArray, Spacing};
     let reach = |n: f64| BTreeMap::from([("Height".to_string(), crate::family::Val::Number(n))]);
     let mut a = GroupArray { to: Some([Expr::Number(0.0), Expr::Formula("Height".into())]), ..GroupArray::default() };
-    assert!(a.set_spacing(Spaced::Most, &Expr::Number(400.0)).is_err(), "to the second item, the reach is the spacing");
     // 2100 by 400 is 5.25 spaces: 6 of 350 at most, 5 of 420 at least; and one that divides evenly is itself.
     for (fit, most, least, even) in [(Fit::Last, 7, 6, 6), (Fit::LastSpace, 6, 5, 5), (Fit::Between, 5, 4, 4)] {
         a.fit = fit;
-        for (by, n) in [(Spaced::Most, most), (Spaced::Least, least)] {
-            a.set_spacing(by, &Expr::Number(400.0)).unwrap();
-            assert_eq!(a.spacing(), Some((by, Expr::Number(400.0))), "{:?}", a.count);
-            assert_eq!(a.item_motions(&reach(2100.0)).unwrap().len(), n, "{fit:?} {by:?}");
-            assert_eq!(a.item_motions(&reach(2000.0)).unwrap().len(), even, "{fit:?} {by:?}");
+        for (by, n) in [(Spacing::Most(Expr::Number(400.0)), most), (Spacing::Least(Expr::Number(400.0)), least)] {
+            a.spacing = Some(by);
+            assert_eq!(a.item_motions(&reach(2100.0)).unwrap().len(), n, "{a:?}");
+            assert_eq!(a.item_motions(&reach(2000.0)).unwrap().len(), even, "{a:?}");
         }
     }
     // Less room than one spacing: no bars, never a count below none.
     assert_eq!(a.item_motions(&reach(300.0)).unwrap().len(), 0);
-    a.set_spacing(Spaced::Most, &Expr::Formula("Most / 2".into())).unwrap();
-    assert_eq!(a.spacing(), Some((Spaced::Most, Expr::Formula("Most / 2".into()))));
-    // A number of its own is no spacing.
-    a.count = Expr::Formula("Height / 100".into());
-    assert_eq!(a.spacing(), None);
+    a.spacing = Some(Spacing::Most(Expr::Number(0.0)));
+    assert!(a.item_motions(&reach(300.0)).unwrap_err().contains("its spacing comes to 0"));
+}
+
+#[test]
+fn a_spacing_is_kept_true_by_the_family_command_and_follows_a_renamed_parameter() {
+    let mut s = Session::new();
+    let mut p = sash();
+    p["parameters"] = json!([{"name": "Width", "value": 900}, {"name": "Clear", "value": 200}]);
+    p["types"] = json!({"T": {}});
+    let array = |fit: &str, to: Value| json!([{"group": G, "spacing": {"least": "Clear"}, "to": [to, 0], "fit": fit, "host": upright()}]);
+    p["arrays"] = array("last", json!("Width"));
+    run(&mut s, "family", p);
+    let xs = |s: &Session| middles(&s.model.families["Sash"], "T").iter().map(|m| m[0]).collect::<Vec<_>>();
+    assert_eq!(xs(&s), [0, 225, 450, 675, 900]);
+    // Another fit, and another reach: the spacing still holds.
+    run(&mut s, "family", json!({"name": "Sash", "arrays": array("between", json!("Width"))}));
+    assert_eq!(xs(&s), [225, 450, 675]);
+    run(&mut s, "family", json!({"name": "Sash", "arrays": array("between", json!(1200))}));
+    assert_eq!(xs(&s), [200, 400, 600, 800, 1000]);
+    // To the second item, its reach is the spacing: refused, saying so.
+    let e = s.execute("family", &json!({"name": "Sash", "arrays": array("second", json!(1200))})).unwrap_err();
+    assert!(e.contains("whole reach"), "{e}");
 }
 
 #[test]
@@ -399,4 +415,45 @@ fn a_cutter_outside_the_array_cuts_each_item_where_it_stands() {
     let f = &s.model.families["Bars"];
     let tops: Vec<f64> = f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).unwrap().iter().map(|p| p.top).collect();
     assert_eq!(tops, [400.0, 400.0, 400.0, 500.0, 500.0]);
+}
+
+/// How long a house of 100 windows takes with shared bars arrayed, against the same bars placed one by one: run it by name,
+/// with `--ignored --nocapture`.
+#[test]
+#[ignore = "times"]
+fn times_of_arrayed_shared_bars() {
+    let guid = |k: usize| format!("3f2504e0-4f89-41d3-9a0c-{k:012}");
+    let post = json!({"category": "generic", "types": {"P": {}}, "shared": true,
+        "forms": [{"profile": [[-10, -10], [10, -10], [10, 10], [-10, 10]], "from": 0, "to": 900}]});
+    for (arrays, items) in [(1, 12), (12, 5)] {
+        for arrayed in [false, true] {
+            let mut s = Session::new();
+            let each = if arrayed { 1 } else { items };
+            let bars: Vec<Value> = (0..arrays * each)
+                .map(|k| json!({"guid": guid(k), "family": "Bar", "type": "P", "at": [(k % each) * 100, (k / each) * 100]}))
+                .collect();
+            let mut family = json!({"name": "Sash", "category": "generic", "types": {"T": {}}, "nest": {"name": "Bar", "definition": post},
+                "nested_instances": bars});
+            if arrayed {
+                let g = |k: usize| guid(1000 + k);
+                family["groups"] = (0..arrays).map(|k| json!({"guid": g(k), "name": format!("G{k}"), "instances": [guid(k)]})).collect();
+                family["arrays"] = (0..arrays).map(|k| json!({"group": g(k), "count": items, "to": [100, 0]})).collect();
+            }
+            run(&mut s, "family", family);
+            let time = std::time::Instant::now();
+            let mut last = json!(null);
+            for k in 0..100 {
+                last = run(&mut s, "component", json!({"family": "Sash", "type": "T", "at": [(k % 10) * 3000, (k / 10) * 3000]}))["id"]
+                    .clone();
+            }
+            let placed = time.elapsed();
+            let time = std::time::Instant::now();
+            run(&mut s, "move", json!({"ids": [last], "by": [10, 0]}));
+            let moved = time.elapsed();
+            let time = std::time::Instant::now();
+            let r = run(&mut s, "schedule", json!({"name": "Bars", "category": "component", "fields": ["Family", "Type", "Count"]}));
+            assert!(r["rows"].as_array().is_some_and(|x| !x.is_empty()));
+            println!("{arrays} x {items} arrayed {arrayed}: place 100 {placed:?}, move one {moved:?}, schedule {:?}", time.elapsed());
+        }
+    }
 }

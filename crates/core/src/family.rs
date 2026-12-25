@@ -3944,8 +3944,7 @@ impl Family {
         let mut moved: HashMap<usize, Vec<K::Cutter>> = HashMap::new();
         let mut tries = 0usize;
         for (target, mut solid) in solids {
-            let (own, others): (Vec<usize>, Vec<usize>) =
-                cutting(target).into_iter().partition(|i| array(target).is_none_or(|a| array(*i) == Some(a)) && array(*i) == array(target));
+            let (own, others): (Vec<usize>, Vec<usize>) = cutting(target).into_iter().partition(|i| array(*i) == array(target));
             for i in own {
                 for cutter in cutters.get(&i).into_iter().flatten() {
                     kernel.cut(&mut solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
@@ -5192,6 +5191,8 @@ mod tests {
             // 48" over 16" is 3 and 84" over 6" is 14, whatever the millimetres' last bits say.
             ("roundup(1219.2 / 406.4)", 3.0),
             ("rounddown(2133.6 / 152.4)", 14.0),
+            ("roundup(3.000001)", 4.0),
+            ("rounddown(2.999999)", 2.0),
             ("sin(30) + cos(60)", 1.0),
             ("pi() * 0", 0.0),
             // The branch not taken isn't worked out.
