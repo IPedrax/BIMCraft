@@ -434,6 +434,7 @@ fn its_family_has_a_top_level_its_height_holds_over_its_base() {
     // One of another category has none.
     run(&mut s, "family", json!({"name": "Porch Column", "category": "generic"}));
     assert!(family(&s, "Porch Column").top_level().is_none());
+    assert!(family(&s, "Porch Column").planes.iter().any(|p| p.guid == top.guid), "a plane as any");
     let mut level = serde_json::to_value(&top).unwrap();
     level["guid"] = json!(bimcraft_core::ids::Guid::new());
     level["name"] = json!("Second");

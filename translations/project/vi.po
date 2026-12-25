@@ -335,7 +335,7 @@ msgstr "Điện động lực"
 
 #: crates/core/src/commands.rs:23043
 #: crates/core/src/commands.rs:23071
-#: crates/core/src/commands.rs:29623
+#: crates/core/src/commands.rs:29624
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Mặt đứng"
@@ -704,7 +704,7 @@ msgid "Membrane"
 msgstr "Màng"
 
 #: crates/core/src/commands.rs:6699
-#: crates/core/src/commands.rs:27665
+#: crates/core/src/commands.rs:27666
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4652
 #: crates/core/src/model.rs:9872
@@ -1015,7 +1015,7 @@ msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
 #: crates/core/src/commands.rs:22931
-#: crates/core/src/commands.rs:29622
+#: crates/core/src/commands.rs:29623
 #: crates/core/src/schedule.rs:1496
 #: crates/core/src/schedule.rs:1515
 msgid "Section"

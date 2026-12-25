@@ -1514,7 +1514,9 @@ impl BimApp {
         }
         // A reference plane selected in a plan or an elevation: its name, and its pivot (F7d).
         if let Some(g) = ed.selected_plane() {
-            let level = ed.planes.iter().any(|p| p.guid == g && p.level);
+            // A column's two levels; its top one is its own.
+            let level = ed.category == bimcraft_core::family::Category::Column && ed.planes.iter().any(|p| p.guid == g && p.level);
+            let top = level && g != bimcraft_core::family::REF_LEVEL;
             let (icon, what) = if level { (Icon::Level, t("Level")) } else { (Icon::RefPlane, t("Reference Plane")) };
             selector(ui, icon, what);
             ui.add_space(6.0);
@@ -1523,7 +1525,7 @@ impl BimApp {
                 group(ui, msg!("Identity Data"), |ui| {
                     let l = ui.label(t("Name"));
                     if datum {
-                        ui.label(t(&p.name)).labelled_by(l.id);
+                        ui.label(if level { t("Base Level") } else { t(&p.name) }).labelled_by(l.id);
                     } else {
                         ui.add(TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY)).labelled_by(l.id);
                     }
@@ -1531,7 +1533,7 @@ impl BimApp {
                 });
                 // A column's top level lies flat: it is never turned, nor the family's origin.
                 if !datum
-                    && !level
+                    && !top
                     && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units)
                 {
                     self.status = Status { text: e, error: true, folders: Vec::new() };
@@ -1541,7 +1543,7 @@ impl BimApp {
             // plane, the other of its direction lets go; a datum ticked stays so until another plane takes it. An adaptive family
             // has no insertion point.
             if ed.adaptive.is_none()
-                && !level
+                && !top
                 && let Some(p) = ed.planes.iter().find(|p| p.guid == g)
             {
                 let (mut on, square, datum) = (p.defines_origin, p.direction().is_some(), p.datum());
@@ -3012,8 +3014,8 @@ fn category_list(ed: &mut FamilyEditor, ui: &mut Ui, filter: &str, first: bool) 
             r.scroll_to_me(Some(Align::Center));
         }
         if r.clicked() {
-            ed.category = c;
-            ed.settle_levels();
+            let was = std::mem::replace(&mut ed.category, c);
+            ed.category_changed(was);
         }
     }
     if !any {
