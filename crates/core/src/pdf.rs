@@ -241,7 +241,7 @@ fn finer(p: &crate::texture::Picture, size: (u32, u32), mm: f64) -> Option<Image
     let (w, h) = p.size();
     let most = (w as f64 / f64::from(size.0)).min(h as f64 / f64::from(size.1));
     let by = (mm / 25.4 * PHOTO_DPI).min(most);
-    if !(by > 1.0) {
+    if by.is_nan() || by <= 1.0 {
         return None;
     }
     let px = |n: u32| (f64::from(n) * by).round().clamp(1.0, 65_535.0) as u16;
