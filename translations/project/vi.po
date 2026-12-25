@@ -910,7 +910,7 @@ msgstr "Các pha"
 
 #: crates/core/src/photos.rs:147
 msgid "Photo"
-msgstr ""
+msgstr "Ảnh"
 
 #: crates/core/src/framing.rs:1494
 #: crates/core/src/model.rs:7396

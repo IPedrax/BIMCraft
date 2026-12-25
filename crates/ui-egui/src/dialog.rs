@@ -8,8 +8,10 @@
 //! at the frame's end, where [`BimApp::start_dialogs`] has the frame. A dialog that never answers is let go after
 //! [`DIALOG_TIMEOUT`], so the next ask works again instead of being ignored forever.
 
+#[cfg(not(test))]
 use std::future::Future;
 use std::path::PathBuf;
+#[cfg(not(test))]
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::{Duration, Instant};
@@ -59,6 +61,7 @@ impl Ask {
     }
 
     /// The future that opens the dialog and waits for its answer.
+    #[cfg(not(test))]
     fn future(self) -> Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>> {
         match self {
             Ask::File { dialog, save } => {
@@ -164,9 +167,8 @@ impl BimApp {
             Some(frame) => request.ask.with_parent(frame),
             None => request.ask,
         };
-        let future = ask.future();
         let (tx, answer) = channel();
-        wait(ctx, future, tx);
+        wait(ctx, ask, tx);
         self.dialog = Some(Dialog { answer, then: request.then, what: request.what, started: Instant::now() });
         crate::popup::file_dialog_open(ctx, true);
         ctx.request_repaint();
@@ -205,11 +207,12 @@ impl BimApp {
     }
 }
 
-/// Waits for `future`'s answer on a thread of its own and sends it on `tx`. The future is made by the caller, on the window's
+/// Waits for `ask`'s answer on a thread of its own and sends it on `tx`. Its future is made here, on the window's
 /// thread: on macOS that is where the dialog is begun (its sheet opens at once and does not block), and only waiting for it
 /// is done on the thread.
 #[cfg(not(test))]
-fn wait(ctx: &Context, future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>>, tx: Sender<Option<Vec<PathBuf>>>) {
+fn wait(ctx: &Context, ask: Ask, tx: Sender<Option<Vec<PathBuf>>>) {
+    let future = ask.future();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let files = pollster::block_on(future);
@@ -218,10 +221,11 @@ fn wait(ctx: &Context, future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileH
     });
 }
 
-/// A test opens no system dialog: the dialog it begins is answered through `BEGUN`'s sender.
+/// A test opens no system dialog, nor makes its future, which on macOS is what opens one: the dialog it begins is answered
+/// through `BEGUN`'s sender.
 #[cfg(test)]
-fn wait(_: &Context, future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>>, tx: Sender<Option<Vec<PathBuf>>>) {
-    drop(future);
+fn wait(_: &Context, ask: Ask, tx: Sender<Option<Vec<PathBuf>>>) {
+    drop(ask);
     BEGUN.with(|b| b.borrow_mut().push(tx));
 }
 
