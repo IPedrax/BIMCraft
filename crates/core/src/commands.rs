@@ -1539,10 +1539,12 @@ pub static ALL: &[Command] = &[
          stay, so a cut is taken away exactly. A cutter deleted is forgotten. With `slope` (percent, 1 to 1000: 50 is 1 up \
          for 2 along) it is a sloped excavation instead, an edit of the ground and no cut kept: the toposolid's top is \
          reshaped with points and split lines, level with each element's underside under it and from its outline out a \
-         side at that slope until it meets the ground as it lay (or the ground's edge); only where the ground is higher, \
+         side at that slope until it meets the ground as it lay (or the ground's edge), one flat side for each edge, two \
+         meeting in a straight line from the corner; only where the ground is higher, \
          unless `fill` brings it up under them too. `undo` takes it back, `remove` does not. Refused: a sub-division \
          (excavate its toposolid), a toposolid by itself or by its own sub-division, `open` with `slope`, a sloped \
-         excavation by an element partly off the toposolid, and a side that would run past 200 m. Returns id, \
+         excavation by an element partly off the toposolid or with an underside steeper than `slope`, and a side that \
+         would run past 200 m. Returns id, \
          excavated_by, dug_open, filled_under, excavation_m3 (what the cutters take out), fill_m3 and volume_m3; sloped: \
          id, sloped, slope, fill, by, points (added), moved (the ground's own points re-set), lowered and raised (places \
          round the outlines where the ground was cut, filled), faces and top",
