@@ -7,6 +7,7 @@
 //! answers or a server on this machine, never the real services.
 
 pub mod cache;
+pub mod heights;
 pub mod net;
 pub mod overpass;
 pub mod pictures;
@@ -17,7 +18,7 @@ pub mod tiles;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bimcraft_core::geo::{Bbox, Fetcher, GeoSource, Picture, Reply, Tile};
+use bimcraft_core::geo::{Bbox, Fetcher, GeoSource, HeightTile, Picture, Reply, Tile};
 
 use crate::cache::Cache;
 use crate::net::{Allow, Net, OVERPASS, Ureq};
@@ -33,6 +34,7 @@ pub const OSM_ATTRIBUTION: &str =
 pub struct Geofetch {
     overpass: Overpass,
     tiles: OsmTiles,
+    heights: heights::Heights,
     pictures: Pictures,
 }
 
@@ -41,6 +43,7 @@ impl Geofetch {
         Geofetch {
             overpass: Overpass::new(net.clone(), cache.clone(), endpoint),
             tiles: OsmTiles::new(net.clone(), cache.clone()),
+            heights: heights::Heights::new(net.clone(), cache.clone()),
             pictures: Pictures::new(net, cache),
         }
     }
@@ -86,6 +89,10 @@ impl GeoSource for Geofetch {
         self.tiles.tile(zoom, x, y)
     }
 
+    fn heights(&self, zoom: u8, x: u32, y: u32) -> Result<HeightTile, String> {
+        self.heights.tile(zoom, x, y)
+    }
+
     fn plant_picture(&self, botanical: &str) -> Result<Option<Picture>, String> {
         self.pictures.plant(botanical)
     }
@@ -94,6 +101,7 @@ impl GeoSource for Geofetch {
         match what {
             "osm" => OSM_ATTRIBUTION.into(),
             "tiles" => tiles::ATTRIBUTION.into(),
+            "elevation" => heights::ATTRIBUTION.into(),
             other => format!("Data from {other}"),
         }
     }

@@ -49,6 +49,8 @@ pub enum Of {
     HardscapeArea(Id),
     /// A planting area's boundary, on a level: planted with the plant Place Plant has picked.
     PlantingArea(Id),
+    /// A hedge's line, on a level (Site > Hedge): lines joined end to end, planted in rows.
+    Hedge(Id),
     /// A new hardscape drawn free on the level (Site > Hardscape > By Sketch): its outline, as a floor's.
     Hardscape(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
@@ -196,6 +198,7 @@ impl Sketch {
             Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
             Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
             Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
+            Of::Hedge(_) => msg!("Create Hedge Line"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -967,6 +970,23 @@ impl BimApp {
             }
             return;
         }
+        // A hedge's line, the same way: its plants in rows along it.
+        if let Of::Hedge(level) = sk.of {
+            let Ok(line) = solver::open_path(&sk.lines) else {
+                sk.wrong = (0..sk.lines.len()).collect();
+                let text = t("Draw the hedge's line as lines joined end to end").to_string();
+                self.status = Status { text, error: true, folders: Vec::new() };
+                return;
+            };
+            let Some(p) = self.hedge_params(level, line) else { return };
+            if let Some(made) = self.run("hedge", p) {
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection = made["group"].as_u64().into_iter().collect();
+            }
+            return;
+        }
         if let Of::RailingPath(id) = sk.of {
             let path = match solver::open_path(&sk.lines) {
                 Ok(path) => path,
@@ -1099,6 +1119,7 @@ impl BimApp {
             | Of::Ramp(_)
             | Of::RampEdit(_)
             | Of::HardscapeCentreline(_)
+            | Of::Hedge(_)
             | Of::SplitToposolid(_) => return,
         };
         // Edit Profile's wall stays selected.
