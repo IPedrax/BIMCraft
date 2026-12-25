@@ -28,6 +28,8 @@ use crate::library::Kind as LibKind;
 use crate::model::{Element, MAX_TEXT, Model, ParameterKind, Scope};
 use crate::parameters::{self, Choices, Definition, TYPELESS};
 
+pub mod keynotes;
+
 type R = Result<Value, String>;
 
 /// The most tables a project holds.
@@ -303,6 +305,18 @@ pub const SYSTEMS: &[SystemDef] = &[
         fields: &[],
     },
     SystemDef {
+        id: keynotes::KEYNOTE,
+        name: "Keynotes",
+        short: "Keynote",
+        publisher: "",
+        region: "International",
+        note: "The office's own notes, a key and its text: a text file of a line each, key, text and the key above parted by tabs, \
+               or a .csv or .xlsx. A tag labelled Keynote Number or Keynote Title shows an element's, and a schedule of \
+               keynotes is the legend.",
+        tables: &[table("", "Keynotes", Scope::Type, BUILT, WHY_TYPE, "")],
+        fields: &[],
+    },
+    SystemDef {
         id: "cobie",
         name: "COBie 2.4",
         short: "COBie",
@@ -430,12 +444,14 @@ impl Table {
     pub fn parents(&self) -> Vec<Option<usize>> {
         let keys: Vec<String> = self.items.iter().map(|i| normal(&i.code)).collect();
         let by: HashMap<&str, usize> = keys.iter().enumerate().map(|(n, k)| (k.as_str(), n)).collect();
+        // A parent named is the code written so, before one that only reads the same (`03 30` and `03 30 00`).
+        let written: HashMap<&str, usize> = self.items.iter().enumerate().map(|(n, i)| (i.code.as_str(), n)).collect();
         self.items
             .iter()
             .enumerate()
             .map(|(n, item)| {
                 if let Some(p) = &item.parent {
-                    return by.get(normal(p).as_str()).copied().filter(|&q| q != n);
+                    return written.get(p.as_str()).or_else(|| by.get(normal(p).as_str())).copied().filter(|&q| q != n);
                 }
                 let k = &keys[n];
                 (1..k.len()).rev().filter(|&len| k.is_char_boundary(len)).find_map(|len| by.get(&k[..len]).copied().filter(|&q| q != n))
@@ -914,7 +930,9 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         Some(x) => Some(x),
         None => def.filter(|t| prefixed(t)).map(|t| t.key.to_string()),
     };
-    let mut read = read_table_file(&path, prefix.as_deref()).map_err(|e| bad(c, e))?;
+    let keynote = sys.is_some_and(|s| s.id == keynotes::KEYNOTE);
+    let read = if keynote { keynotes::read_file(&path) } else { read_table_file(&path, prefix.as_deref()) };
+    let mut read = read.map_err(|e| bad(c, e))?;
     // A prefix guessed from the table's key that leaves nothing is taken back: the file's codes are written another way.
     if read.items.is_empty() && string(c, p, "prefix")?.is_none() {
         read = read_table_file(&path, None).map_err(|e| bad(c, e))?;
@@ -939,7 +957,9 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         items: read.items,
     };
     // Its id and GUID come with the library's next sync.
-    s.model_mut().classification.tables.insert(name, table);
+    let m = s.model_mut();
+    m.classification.tables.insert(name.clone(), table);
+    keynotes::reword(m, &name);
     Ok(report)
 }
 
@@ -1290,6 +1310,7 @@ fn sizes_of(m: &Model, e: &Element) -> Vec<String> {
 fn element_name(e: &Element) -> String {
     match e {
         Element::Room(r) => format!("{} {}", r.number, r.name).trim().to_string(),
+        Element::UnplacedRoom(r) => format!("{} {}", r.number, r.name).trim().to_string(),
         _ => e.params().and_then(|p| p.get("Mark")).and_then(Value::as_str).unwrap_or_default().to_string(),
     }
 }

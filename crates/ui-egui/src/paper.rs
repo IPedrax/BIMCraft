@@ -238,7 +238,9 @@ impl BimApp {
                 Some(Element::DetailView(_)) if model.plan_level(v.view).is_some() => model.elements.id(v.view).map(Sheet::Plan),
                 Some(Element::DetailView(_)) => model.elements.id(v.view).map(Sheet::Section),
                 Some(Element::View3D(_)) => Some(Sheet::View3D),
-                Some(Element::PanelSchedule(_) | Element::RebarDetail(_)) => model.elements.id(v.view).map(Sheet::Table),
+                Some(Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_)) => {
+                    model.elements.id(v.view).map(Sheet::Table)
+                }
                 Some(Element::Schedule(sc)) => match bimcraft_core::schedule::builtin(Some(&sc.name), None) {
                     Some((cat, _)) => SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
                     None => model.elements.id(v.view).map(Sheet::Table),
@@ -453,7 +455,7 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
             if !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) {
                 return None;
             }
-            let size = sheet::size(m, vp.view, vp.scale)?;
+            let size = sheet::size_on(m, Some(sheet), vp.view, vp.scale)?;
             let half = P2(size.0 / 2.0, size.1 / 2.0);
             Some([P2(vp.at.0 - half.0, vp.at.1 - half.1), P2(vp.at.0 + half.0, vp.at.1 + half.1)])
         })

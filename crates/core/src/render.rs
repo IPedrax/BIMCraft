@@ -1462,6 +1462,84 @@ fn plan_filter<'a>(
         .collect()
 }
 
+/// The elements plan `key` shows (its reflected ceiling plan, `up`): what a schedule that lists only what plans show lists.
+///
+/// The plan says it itself: its own passes draw the elements, cropped as the plan is, and what they leave ink of is shown, so
+/// its range, its graphics, its filters, its phase and its detail level all count, and a door in a tall wall shows on the floor
+/// whose cut plane reaches it and not on its wall's others. Not a pixel is asked for: what something else covers shows still.
+/// A room shows where any of its area is, wherever its label stands. Annotation and what links build are left out. Kept with
+/// the model for the state of its elements.
+pub(crate) fn shown_in_plan(m: &Model, key: impl Key, up: bool) -> std::sync::Arc<std::collections::BTreeSet<Id>> {
+    let key = m.guid(key);
+    m.derived.plan_list(&m.elements, (key, up), || find_shown_in_plan(m, key, up))
+}
+
+/// [`shown_in_plan`] found.
+fn find_shown_in_plan(m: &Model, key: Guid, up: bool) -> std::collections::BTreeSet<Id> {
+    let Some(level) = m.plan_level(key).map(|l| m.guid(l)) else { return Default::default() };
+    let n = scale_of(m, key);
+    let Some(view) = sheet::framing(m, key, if n.is_finite() && n > 0.0 { n } else { 100.0 }) else { return Default::default() };
+    // The crop's corners stand square in the view, which is turned with its scope box.
+    let crop = Crop::of(m, key).filter(|_| !up);
+    let near = crop.map(|c| {
+        c.corners().iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
+            [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+        })
+    });
+    let look = Look::of(m, key);
+    let range = plan_range_of(m, key, level, up);
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let elements = plan_elements(m, key, level, &range, up, &mut components, near);
+    let (mut rooms, mut bars, mut only) = (Vec::new(), Vec::new(), std::collections::HashSet::new());
+    for &(id, e) in elements.iter().filter(|(id, _)| look.shows(*id) && !crate::link::is_linked(*id)) {
+        match e {
+            // A room by its area, not by its label; a bar by itself, where the plan draws one of those that lie together.
+            Element::Room(r) if !up => rooms.push((id, r)),
+            Element::Rebar(rb) if !up => bars.push((id, rb)),
+            Element::Room(_) | Element::Rebar(_) => {}
+            _ if annotates(m, Some(id)) => {}
+            _ => {
+                only.insert(id);
+            }
+        }
+    }
+    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
+    let raw = plan_raw(m, key, view, up, 1.0, n, true, near, Some(redraw));
+    let mut d = raw.d;
+    let found = crate::rooms::Rooms::new(m);
+    for (id, r) in rooms.into_iter().filter(|(_, r)| r.level == level) {
+        let region = match &r.kept {
+            Some(k) => k.at(m.room_area).cloned(),
+            None => found.loop_at(r.level, m.room_area, r.point).filter(|g| found.before(r, g).is_none()),
+        };
+        d.owner = Some(id);
+        match region {
+            Some(g) => d.fill(&std::iter::once(g.outer.clone()).chain(g.holes.iter().cloned()).collect::<Vec<_>>(), INK),
+            // One not enclosed has no area: where it was placed.
+            None => d.line(&[r.point, r.point], Pen::FINE, INK, false),
+        }
+    }
+    for (id, rb) in bars {
+        let lowest = rb.path.iter().map(|p| m.elevation(level) + p[2]).fold(f64::INFINITY, f64::min);
+        if lowest <= range.top {
+            d.owner = Some(id);
+            d.line(&rb.path.iter().map(|p| P2(p[0], p[1])).collect::<Vec<_>>(), Pen::FINE, INK, false);
+        }
+    }
+    d.owner = None;
+    let nested = std::mem::take(&mut d.nested);
+    if let Some(c) = crop {
+        let px = c.corners().map(|p| d.view.px(p));
+        let lo = px.iter().fold((f32::INFINITY, f32::INFINITY), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+        let hi = px.iter().fold((f32::NEG_INFINITY, f32::NEG_INFINITY), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+        d.crop(lo, hi, |_| false);
+    }
+    let mut out: std::collections::BTreeSet<Id> = d.owners.into_iter().flatten().filter(|id| m.elements.contains_key(id)).collect();
+    // A shared nested instance shows with its host.
+    out.extend(nested.into_iter().filter(|n| out.contains(&n.host)).map(|n| n.id).collect::<Vec<_>>());
+    out
+}
+
 /// The cut outlines `look` fills in the same colour, together, so no seam shows where two fills
 /// meet: each colour, and the outlines it fills.
 fn cut_unions(look: &Look, outlines: impl Iterator<Item = (Id, Vec<P2>)>) -> Vec<(Rgb, Vec<Vec<P2>>)> {
@@ -6732,14 +6810,15 @@ pub(crate) fn plan_finish(
 /// Whether element `e`, its lowest point at `bottom`, is one a plan of range `r` shows over its cut plane: of a category it
 /// shows there (casework, generic models), all of it over the cut and some under the top.
 fn over_cut(m: &Model, e: &Element, r: &PlanRange, bottom: f64) -> bool {
-    r.cut < bottom && bottom <= r.top && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
+    r.cut < bottom && bottom < r.top && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
 }
 
 /// A door or a window all of it over a plan's cut plane and under its top, in a wall the plane cuts: seen from below, its
 /// jambs across the wall and a line along it between them, in projection; the wall isn't opened.
 fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, r: &PlanRange) {
     let Some(h) = walls::hole(m, w, e, o) else { return };
-    if !(r.cut < h.bottom && h.bottom <= r.top) {
+    // One standing right on the top is the floor above's.
+    if !(r.cut < h.bottom && h.bottom < r.top) {
         return;
     }
     let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
@@ -10128,17 +10207,22 @@ pub fn annotation_symbols(
     d
 }
 
-/// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
-/// down or right, whatever side an elevation looks from.
+/// How far past vertical, degrees, lettering still reads from the bottom up: a wall drawn a hair off vertical, or turned there
+/// by rounding, reads as the vertical ones beside it do, whichever way it was drawn.
+const VERTICAL: f64 = 1.0;
+
+/// Lettering's angle kept readable, and never turned from the line it lies along: its top points up, or left when it is
+/// vertical (within [`VERTICAL`]), so all vertical lettering reads from the bottom up, never down, whatever side an elevation
+/// looks from.
 fn upright(mut angle: f64) -> f64 {
     angle %= 360.0;
     if angle > 180.0 {
         angle -= 360.0;
     }
-    if angle > 90.0 {
+    if angle > 90.0 + VERTICAL {
         angle -= 180.0;
     }
-    if angle <= -90.0 {
+    if angle <= -90.0 + VERTICAL {
         angle += 180.0;
     }
     angle
@@ -11200,22 +11284,51 @@ pub fn rgba_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String>
 }
 
 pub fn png(d: &Drawing) -> Result<Vec<u8>, String> {
+    held_to_memory(d.view.width, d.view.height)?;
     let mut pm = Pixmap::new(d.view.width, d.view.height).ok_or("the image size is out of range")?;
     pm.fill(Color::from_rgba8(PAPER.0, PAPER.1, PAPER.2, 255));
     paint(&mut pm, d, Transform::identity(), None);
     pm.encode_png().map_err(|e| e.to_string())
 }
 
+/// The most pixels [`png_within`] makes of a view as large as its scale makes it: a page of 8,000 by 8,000.
+pub const MAX_VIEW_PIXELS: u64 = 64_000_000;
+/// The longest side [`png_within`] makes, px: past it few programs open a picture.
+pub const MAX_VIEW_SIDE: u32 = 32_767;
+
+/// `d` as a PNG and its size: its own size, or smaller, whole, to be no wider than `width`, no taller than `height`, and within
+/// [`MAX_VIEW_SIDE`] and [`MAX_VIEW_PIXELS`].
+pub fn png_within(d: &Drawing, width: Option<u32>, height: Option<u32>) -> Result<(Vec<u8>, [u32; 2]), String> {
+    let (w, h) = (f64::from(d.view.width.max(1)), f64::from(d.view.height.max(1)));
+    let within = |most: Option<u32>, side: f64| f64::from(most.unwrap_or(MAX_VIEW_SIDE).clamp(1, MAX_VIEW_SIDE)) / side;
+    let k = 1f64.min(within(width, w)).min(within(height, h)).min((MAX_VIEW_PIXELS as f64 / (w * h)).sqrt());
+    if k >= 1.0 {
+        return Ok((png(d)?, [d.view.width, d.view.height]));
+    }
+    // What is asked for exactly is not lost to rounding.
+    let side = |n: f64| ((n * k + 1e-6).floor() as u32).max(1);
+    let (width, height) = (side(w), side(h));
+    let rgba = raster(d, width, height, k as f32, (0.0, 0.0), None)?;
+    let pm = IntSize::from_wh(width, height).and_then(|size| Pixmap::from_vec(rgba, size)).ok_or("the image size is out of range")?;
+    Ok((pm.encode_png().map_err(|e| e.to_string())?, [width, height]))
+}
+
 /// The most pixels [`raster`] makes: a page at 1200 dpi on A0 is about 700 million, too many for memory; this is A1 at 600.
 pub const MAX_RASTER_PIXELS: u64 = 300_000_000;
+
+/// Refuses a picture of more than [`MAX_RASTER_PIXELS`]: running out of memory is a crash nothing catches.
+fn held_to_memory(width: u32, height: u32) -> Result<(), String> {
+    if u64::from(width) * u64::from(height) > MAX_RASTER_PIXELS {
+        return Err(format!("a picture {width} × {height} px is too large to make; lower its resolution"));
+    }
+    Ok(())
+}
 
 /// `d` painted on white paper `width` × `height` px, each of its pixels `k` of the paper's and the drawing's origin at `(x, y)`
 /// of it, painted only inside `clip` (left, top, width, height, px) when there is one: its pixels as RGBA, row by row, every
 /// one opaque. What a page printed from a drawing at a scale is made of.
 pub fn raster(d: &Drawing, width: u32, height: u32, k: f32, (x, y): (f32, f32), clip: Option<[f32; 4]>) -> Result<Vec<u8>, String> {
-    if u64::from(width) * u64::from(height) > MAX_RASTER_PIXELS {
-        return Err(format!("a picture {width} × {height} px is too large to make; lower its resolution"));
-    }
+    held_to_memory(width, height)?;
     if !(k.is_finite() && k > 0.0 && x.is_finite() && y.is_finite()) {
         return Err("the drawing's place on the picture is not a number".to_string());
     }
