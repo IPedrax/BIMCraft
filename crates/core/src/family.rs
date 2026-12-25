@@ -129,6 +129,9 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
+    /// An architectural column: a porch post, a clad column. It stands from its level up to another (`Component::top_level`),
+    /// or as tall as its own `Height`, which its levels set; the `column` command places it.
+    Column,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -155,7 +158,7 @@ pub enum Space {
 
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
-    /// them.
+    /// them; not a column's, whose products an import reads as columns.
     pub const PLACED: [Category; 19] = [
         Category::Furniture,
         Category::Plumbing,
@@ -186,6 +189,7 @@ impl Category {
             self,
             Category::Door
                 | Category::Window
+                | Category::Column
                 | Category::Casework
                 | Category::Generic
                 | Category::Equipment
@@ -221,6 +225,7 @@ impl Category {
             // type a reader can filter on. What stands on a site is furniture of no listed kind.
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
+            Category::Column => ("IFCCOLUMN", ".COLUMN.", None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
@@ -2947,6 +2952,17 @@ impl Family {
             if self.parameters.iter().any(|p| p.name == WALL) {
                 return Err(format!("`{WALL}` is the wall's, which a door or a window reads; name the parameter otherwise"));
             }
+        }
+        // A column is as tall as its levels say, each its own: its forms read it as `Height`.
+        if self.category == Category::Column
+            && !self
+                .parameters
+                .iter()
+                .any(|p| p.name == HEIGHT && p.kind == Kind::Length && p.instance && p.formula.is_none() && !p.reporting)
+        {
+            return Err(format!(
+                "a column family needs an instance length parameter `{HEIGHT}` with no formula: each column's levels say how tall it is"
+            ));
         }
         let material_ok = |who: &str, m: &str| {
             if m.is_empty() || has_material(m) {

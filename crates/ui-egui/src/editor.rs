@@ -1146,6 +1146,12 @@ impl FamilyEditor {
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+        } else if category == Category::Column {
+            // As tall as its levels make it: `Height` is each column's own, never a type's.
+            json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
+                       json!({"name": "Height", "value": 3000.0, "instance": true})],
+                   "types": {"300 x 300": {}},
+                   "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
                    "types": {"1000 x 600": {}},
@@ -1386,7 +1392,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 25] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1406,6 +1412,7 @@ pub(crate) const CATEGORIES: [Category; 24] = [
     Category::Planting,
     Category::Site,
     Category::Lighting,
+    Category::Column,
     Category::Generic,
     Category::Door,
     Category::Window,
@@ -1440,6 +1447,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Site => msg!("Site"),
         Category::Lighting => msg!("Lighting"),
         Category::Generic => msg!("Generic"),
+        Category::Column => "Columns",
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
@@ -2120,7 +2128,7 @@ impl BimApp {
         }
     }
 
-    /// The family the selection is of, else the one the Component tool places.
+    /// The family the selection is of, else the one the Component or the Column tool places.
     pub(crate) fn family_in_hand(&self) -> Option<String> {
         let m = &self.session.model;
         // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
@@ -2132,7 +2140,11 @@ impl BimApp {
             }
             Some(f.to_string())
         });
-        selected.or_else(|| if matches!(self.tool, Tool::Component | Tool::Fixture(_)) { self.placing().map(|(f, _)| f) } else { None })
+        selected.or_else(|| match self.tool {
+            Tool::Component | Tool::Fixture(_) => self.placing().map(|(f, _)| f),
+            Tool::Column => self.opening_pick("column").0,
+            _ => None,
+        })
     }
 
     /// Whether the selection is shared nested instances whose family the project hasn't loaded on its own (T6b): Edit
