@@ -522,11 +522,11 @@ impl Scene<'_> {
     /// The symbolic lines the elevation draws, on screen, each with its symbol's place, but for those of `without`.
     fn upright_lines(&self, without: &dyn Fn(usize) -> bool) -> Vec<(usize, [Pos2; 2])> {
         let back = self.which.back();
-        self.family
-            .own_facing_lines(self.values, without)
-            .into_iter()
-            .filter(|(_, l)| l.faces(back) && l.visibility.at(self.detail))
-            .map(|(i, l)| (i, l.ends.map(|p| self.at(p))))
+        self.staged
+            .facing_lines
+            .iter()
+            .filter(|(i, l)| !without(*i) && l.faces(back) && l.visibility.at(self.detail))
+            .map(|(i, l)| (*i, l.ends.map(|p| self.at(p))))
             .collect()
     }
 

@@ -703,7 +703,7 @@ msgstr "Мембрана"
 #: crates/core/src/commands.rs:27476
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4659
-#: crates/core/src/model.rs:9905
+#: crates/core/src/model.rs:9913
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Метал"

@@ -5067,11 +5067,21 @@ impl Scene {
     /// planes it looks at (`family/elevation.rs`): lines as their model lines are, each in front of its own element's solids so
     /// they never hide it, and hidden by whatever else stands nearer. A 3D view's scene has none.
     pub(crate) fn with_symbols(mut self, m: &Model, (cam, clip): (&Camera, &Clip), look: &Look) -> Scene {
-        if !m.families.values().any(crate::family::Family::draws_in_elevation) {
+        let drawing: std::collections::HashSet<&str> =
+            m.families.iter().filter(|(_, f)| f.draws_in_elevation()).map(|(name, _)| name.as_str()).collect();
+        if drawing.is_empty() {
             return self;
         }
         let back = cam.axes().0;
         for (&owner, e) in m.elements.iter() {
+            let family = match e {
+                Element::Component(c) => Some(&c.family),
+                Element::Door(o) | Element::Window(o) => o.family.as_ref(),
+                _ => None,
+            };
+            if !family.is_some_and(|f| drawing.contains(f.as_str())) {
+                continue;
+            }
             let axis = match e {
                 Element::Component(c) if look.shows(owner) => m.component_placement(c).axes[0],
                 Element::Door(o) | Element::Window(o) if look.shows(owner) => match m.opening_placement(o) {

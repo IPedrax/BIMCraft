@@ -35,6 +35,14 @@ pub enum SeenFrom {
     Back,
 }
 
+/// The elevation of a family that shows the front of a plane whose normal is `normal`, the one looking at it most squarely:
+/// its back shows in the one opposite. None for a level plane.
+pub fn front_in(normal: P3) -> Option<super::views::Side> {
+    use super::views::{Side, Which};
+    let toward = |s: Side| dot(normal, Which::Elevation(s).back());
+    Side::ALL.into_iter().max_by(|a, b| toward(*a).total_cmp(&toward(*b))).filter(|s| toward(*s) > 1e-9)
+}
+
 impl SeenFrom {
     pub const ALL: [SeenFrom; 3] = [SeenFrom::Both, SeenFrom::Front, SeenFrom::Back];
 
@@ -63,6 +71,12 @@ impl FacingLine {
         FacingLine { ends: self.ends.map(point), normal: way(self.normal), ..self.clone() }
     }
 
+    /// The run of it between two places along it, 0 at its start and 1 at its end.
+    pub(crate) fn run(&self, run: [f64; 2]) -> FacingLine {
+        let [a, b] = self.ends;
+        FacingLine { ends: run.map(|s| add(a, mul(sub(b, a), s))), ..self.clone() }
+    }
+
     /// Whether a view whose eye lies along `back` (a unit vector) from what it looks at draws it.
     pub fn faces(&self, back: P3) -> bool {
         let toward = dot(self.normal, back);
@@ -79,8 +93,8 @@ impl FacingLine {
 pub struct FacingLines {
     pub lines: Vec<FacingLine>,
     solids: Vec<Tri3>,
-    /// How far each line goes toward the eye for the ways views have looked at it, each way to a millionth.
-    lifts: Mutex<HashMap<[i64; 3], Arc<Vec<f64>>>>,
+    /// Each line's runs and how far they go toward the eye, for the ways views have looked at it, each way to a millionth.
+    lifts: Mutex<HashMap<[i64; 3], Arc<Vec<Vec<Lifted>>>>>,
 }
 
 impl FacingLines {
@@ -89,17 +103,17 @@ impl FacingLines {
         208 + size_of::<FacingLine>() * self.lines.len() + size_of::<Tri3>() * self.solids.len()
     }
 
-    /// How far toward the eye, along `back`, each line goes to stand clear of the solids over it ([`toward_eye`]): worked out
-    /// once for a way of looking, however many of the shape a view draws and however often.
-    pub(crate) fn lifts(&self, back: P3) -> Arc<Vec<f64>> {
+    /// Each line in runs, each as far toward the eye, along `back`, as stands clear of the solids over it ([`toward_eye`]),
+    /// and none for one that way doesn't draw: worked out once for a way of looking, however many of the shape a view draws and however often.
+    pub(crate) fn lifts(&self, back: P3) -> Arc<Vec<Vec<Lifted>>> {
         let way = back.map(|x| (x * 1e6).round() as i64);
         if let Ok(kept) = self.lifts.lock()
             && let Some(lifts) = kept.get(&way)
         {
             return Arc::clone(lifts);
         }
-        let lift = |l: &FacingLine| if l.faces(back) { toward_eye(l.ends, back, &self.solids) } else { 0.0 };
-        let made = Arc::new(self.lines.iter().map(lift).collect::<Vec<f64>>());
+        let lift = |l: &FacingLine| if l.faces(back) { toward_eye(l.ends, back, &self.solids) } else { Vec::new() };
+        let made = Arc::new(self.lines.iter().map(lift).collect::<Vec<_>>());
         if let Ok(mut kept) = self.lifts.lock() {
             if kept.len() >= MAX_LIFTS {
                 kept.clear();
@@ -110,16 +124,25 @@ impl FacingLines {
     }
 }
 
-/// How far toward the eye, along `back`, a line goes to stand clear in front of `solids`: past the farthest of them over it as
-/// the view sees it, and no farther, so what stands in a notch of its element beside it still hides it. The view being
+/// A run of a line and how far toward the eye it is drawn at each of its ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lifted {
+    /// Where it starts and ends along the line, 0 at the line's start and 1 at its end.
+    pub(crate) run: [f64; 2],
+    pub(crate) by: [f64; 2],
+}
+
+/// The line in runs, each with how far toward the eye, along `back`, it goes to stand clear in front of `solids`: past the
+/// farthest of them over that run as the view sees it, and no farther. So what stands in a notch of its element beside it still
+/// hides it, and so does the wall's reveal on an angled bay, whatever the sill does under the line's other end. The view being
 /// parallel, it is drawn where it was.
-fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> f64 {
+fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> Vec<Lifted> {
     // The strip the line sweeps going toward the eye: `a + s (b - a) + t back`, s from 0 to 1 and t from 0.
     let along = sub(b, a);
     let across = cross(along, back);
     let wide = dot(across, across);
     if wide < 1e-12 {
-        return CLEAR;
+        return vec![Lifted { run: [0.0, 1.0], by: [CLEAR, CLEAR] }];
     }
     // Where a point of the strip's plane is on it.
     let on = |p: P3| {
@@ -127,7 +150,8 @@ fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> f64 {
         (dot(cross(d, back), across) / wide, dot(cross(along, d), across) / wide)
     };
     let near = 1e-6 * wide.sqrt();
-    let mut far = 0.0_f64;
+    // The stretches of the solids' faces over the line, each from its lower s to its higher.
+    let mut over: Vec<[(f64, f64); 2]> = Vec::new();
     for tri in solids {
         let off = tri.map(|p| dot(sub(p, a), across));
         if off.iter().all(|d| *d > near) || off.iter().all(|d| *d < -near) {
@@ -153,18 +177,54 @@ fn toward_eye([a, b]: [P3; 2], back: P3, solids: &[Tri3]) -> f64 {
         }
         let met = &met[..n];
         for (i, p) in met.iter().enumerate() {
-            for q in &met[i..] {
-                // The stretch from `p` to `q` where it is over the line.
-                let (p, q) = if p.0 <= q.0 { (p, q) } else { (q, p) };
-                if q.0 < 0.0 || p.0 > 1.0 {
-                    continue;
+            for q in &met[i + 1..] {
+                let (p, q) = if p.0 <= q.0 { (*p, *q) } else { (*q, *p) };
+                // One seen end on is over a point of the line alone, and the faces beside it reach as far there.
+                if q.0 - p.0 > SAME && q.0 > 0.0 && p.0 < 1.0 && (p.1 > 0.0 || q.1 > 0.0) {
+                    over.push([p, q]);
                 }
-                let at = |s: f64| if q.0 - p.0 < 1e-12 { p.1.max(q.1) } else { p.1 + (q.1 - p.1) * (s - p.0) / (q.0 - p.0) };
-                far = far.max(at(p.0.max(0.0))).max(at(q.0.min(1.0)));
             }
         }
     }
-    far + CLEAR
+    lifted(&over)
+}
+
+/// Two places along a line nearer than this, as parts of it, are one.
+const SAME: f64 = 1e-7;
+
+/// How many runs a line is cut into at most: past it, the cuts are even ones, each run past all that is over any of it.
+const MAX_RUNS: usize = 128;
+
+/// The runs of a line under `over`, the stretches of faces over it: cut where one starts or ends, and joined again where the
+/// next goes on as the last did, to within half of [`CLEAR`].
+fn lifted(over: &[[(f64, f64); 2]]) -> Vec<Lifted> {
+    let mut cuts: Vec<f64> = over.iter().flatten().map(|p| p.0).filter(|s| *s > SAME && *s < 1.0 - SAME).chain([0.0, 1.0]).collect();
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|next, last| *next - *last < SAME);
+    if cuts.len() > MAX_RUNS + 1 {
+        cuts = (0..=MAX_RUNS).map(|i| i as f64 / MAX_RUNS as f64).collect();
+    }
+    let mut runs: Vec<Lifted> = Vec::new();
+    for w in cuts.windows(2) {
+        let [from, to] = [w[0], w[1]];
+        // At each end the farthest of those over the run: straight between them, it is past every one all along.
+        let mut by = [0.0_f64; 2];
+        for [p, q] in over.iter().filter(|[p, q]| p.0 < to - SAME && q.0 > from + SAME) {
+            let at = |s: f64| p.1 + (q.1 - p.1) * (s.clamp(p.0, q.0) - p.0) / (q.0 - p.0);
+            by = [by[0].max(at(from)), by[1].max(at(to))];
+        }
+        let by = by.map(|t| t + CLEAR);
+        if let Some(last) = runs.last_mut() {
+            let part = (from - last.run[0]) / (to - last.run[0]);
+            let straight = last.by[0] + (by[1] - last.by[0]) * part;
+            if [last.by[1], by[0]].iter().all(|t| (t - straight).abs() < CLEAR / 2.0) {
+                (last.run[1], last.by[1]) = (to, by[1]);
+                continue;
+            }
+        }
+        runs.push(Lifted { run: [from, to], by });
+    }
+    runs
 }
 
 /// Whether what is drawn on `frame` is a plan's: it lies level.
@@ -286,16 +346,20 @@ impl Family {
                 "a `line` or an `arc` may be drawn on a `host`; a text, a dot and a fill are the plan's: leave its `host` out".into()
             );
         }
-        self.frame(&sym.host).map(|_| ()).map_err(|e| format!("what it is drawn on, {e}"))
+        let on = self.frame(&sym.host).map_err(|e| format!("what it is drawn on, {e}"))?;
+        if level(&on) && !sym.seen_from.is_both() {
+            return Err("its `host` lies level, so the plan draws it and it has no sides: leave `seen_from` out".into());
+        }
+        Ok(())
     }
 }
 
 /// The part of `ends` a section's view may show, `depth` giving how near the eye a point lies and `near` and `far` its clips:
-/// moved `by` toward the eye along `back`, but never past the near clip, which would cut it away. None where all of it lies
+/// moved toward the eye along `back`, `by` at each end, but never past the near clip, which would cut it away. None where all of it lies
 /// outside the clips where it really stands.
 pub(crate) fn clipped_toward(
     ends: [P3; 2],
-    (back, by): (P3, f64),
+    (back, by): (P3, [f64; 2]),
     depth: impl Fn(P3) -> f64,
     (near, far): (f64, Option<f64>),
 ) -> Option<[P3; 2]> {
@@ -321,6 +385,9 @@ pub(crate) fn clipped_toward(
         return None;
     }
     let along = |t: f64| add(a, mul(sub(b, a), t));
-    let forward = |p: P3| add(p, mul(back, by.min((near - depth(p) - 1e-3).max(0.0))));
-    Some([forward(along(from)), forward(along(to))])
+    let forward = |t: f64| {
+        let p = along(t);
+        add(p, mul(back, (by[0] + (by[1] - by[0]) * t).min((near - depth(p) - 1e-3).max(0.0))))
+    };
+    Some([forward(from), forward(to)])
 }

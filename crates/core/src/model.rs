@@ -7938,9 +7938,9 @@ impl Model {
     }
 
     /// The symbols element `e`'s family draws in elevations (a component's, a door's or a window's; `family/elevation.rs`),
-    /// where it stands, for a view whose eye lies along `back`: each with how far toward the eye it is drawn, in front of the
-    /// element's own solids. Its shape's are kept, so only their placing is worked out again.
-    pub(crate) fn facing_lines(&self, e: &Element, back: [f64; 3]) -> Vec<(crate::family::elevation::FacingLine, f64)> {
+    /// where it stands, for a view whose eye lies along `back`, in runs: each with how far toward the eye its ends are drawn, in
+    /// front of the element's own solids. Its shape's are kept, so only their placing is worked out again.
+    pub(crate) fn facing_lines(&self, e: &Element, back: [f64; 3]) -> Vec<(crate::family::elevation::FacingLine, [f64; 2])> {
         let draws = |name: &String| self.families.get(name).filter(|f| f.draws_in_elevation());
         let (local, placed, turn) = match e {
             Element::Component(c) => {
@@ -7973,8 +7973,16 @@ impl Model {
             return Vec::new();
         }
         let lifts = local.lifts(toward);
-        let seen = local.lines.iter().zip(lifts.iter()).filter(|(l, _)| l.faces(toward));
-        seen.map(|(l, by)| (l.placed(|p| placed.place(flip(p)), |v| v), *by)).collect()
+        let turned = |v: [f64; 3]| {
+            let v = flip(v);
+            std::array::from_fn(|i| (0..3).map(|k| placed.axes[k][i] * v[k]).sum())
+        };
+        let mut out = Vec::new();
+        for (line, runs) in local.lines.iter().zip(lifts.iter()) {
+            let line = line.placed(|p| placed.place(flip(p)), turned);
+            out.extend(runs.iter().map(|r| (line.run(r.run), r.by)));
+        }
+        out
     }
 
     /// Why Join Geometry and Cut Geometry (T23) leave element `id` alone though it is a wall: a curtain wall (its type has a

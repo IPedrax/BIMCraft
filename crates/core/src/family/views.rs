@@ -38,6 +38,16 @@ impl Side {
         }
     }
 
+    /// The one looking back at it.
+    pub fn opposite(self) -> Side {
+        match self {
+            Side::Back => Side::Front,
+            Side::Front => Side::Back,
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    }
+
     /// The way it looks, in plan.
     pub fn looking(self) -> P2 {
         match self {
@@ -122,6 +132,9 @@ pub struct Staged {
     lines: Vec<(P3, P3)>,
     /// Its model lines, the same way: drawn over every view, as the family's lines.
     pub(super) model_lines: Vec<super::ModelLine>,
+    /// Its own symbols on upright planes, each line with its symbol's place ([`Family::own_facing_lines`]): worked out once for
+    /// all that asks for them while the family stays as it is.
+    pub facing_lines: Vec<(usize, super::elevation::FacingLine)>,
     /// The heights the floor plan sees, mm, lowest and highest: what its View Range sets. None, every form whatever
     /// its height, as a family's plan sees until its View Range is set.
     pub seen: Option<(f64, f64)>,
@@ -305,7 +318,17 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let lines = family.lines.iter().map(|l| (l.start, l.end)).collect();
     let model_lines = family.model_lines.iter().filter(|l| shown(l.guid)).cloned().collect();
-    Staged { model: m, level, elevations, planes, room, lines, model_lines, seen: None }
+    Staged {
+        model: m,
+        level,
+        elevations,
+        planes,
+        room,
+        lines,
+        model_lines,
+        facing_lines: family.own_facing_lines(values, &|_| false),
+        seen: None,
+    }
 }
 
 /// What one of a family's views draws, for a front end that paints it as vectors: its frame, its drawing (what picks), and

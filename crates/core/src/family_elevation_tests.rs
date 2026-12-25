@@ -275,3 +275,78 @@ fn a_shapes_symbols_are_worked_out_once_and_a_side_plane_is_a_side_views() {
     let kept = s.model.derived.facing_lines(&s.model.families, &key, || panic!("made again"));
     assert_eq!(kept.lines.len(), 1);
 }
+
+/// Every pixel of `color` in the picture, in fractions of the wall's plane: where along the wall it is and how high, mm.
+fn colored(s: &Session, v: (Id, View), color: Rgb, along: impl Fn(f64) -> [f64; 3]) -> Vec<(f64, f64)> {
+    let img = picture(s, v);
+    let px = |at: [f64; 3]| render::section_px(&s.model, v.0, v.1, at).map(|(x, y)| (f64::from(x), f64::from(y))).unwrap();
+    let ((x0, y0), (x1, _), (_, y1)) = (px(along(0.0)), px(along(1000.0)), px(add_up(along(0.0), 1000.0)));
+    let mut out = Vec::new();
+    for y in 0..600 {
+        for x in 0..600 {
+            let (x, y) = (f64::from(x), f64::from(y));
+            if img.color(x, y) == color {
+                out.push(((x - x0) / (x1 - x0) * 1000.0, (y - y0) / (y1 - y0) * 1000.0));
+            }
+        }
+    }
+    out
+}
+
+fn add_up(p: [f64; 3], by: f64) -> [f64; 3] {
+    [p[0], p[1], p[2] + by]
+}
+
+/// A bay's side window whose sill stands proud of the wall, under the end of its opening lines: at 45 degrees neither line comes
+/// out over the wall beside the window, the lower one no more than the upper; nearly edge on, where the wall hides both, none.
+#[test]
+fn a_sill_nose_doesnt_bring_an_angled_windows_opening_lines_out_over_the_wall() {
+    for (angle, drawn) in [(45.0_f64, true), (84.0, false)] {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Casement", "category": "window",
+                   "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}], "types": {"A": {}},
+                   "forms": [{"profile": [["-Width/2", -10], ["Width/2", -10], ["Width/2", 10], ["-Width/2", 10]], "to": "Height"},
+                             {"profile": [["-Width/2", -140], ["Width/2", -140], ["Width/2", 0], ["-Width/2", 0]], "to": 50}],
+                   "symbols": [{"line": [["Width/2", 0], ["-Width/2", "Height/2"], ["Width/2", "Height"]], "host": on(CENTER_FRONT_BACK),
+                                "color": [200, 0, 0]}]}),
+        );
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let wall = id_of(run(&mut s, "wall", json!({"points": [[0, 0], [2000.0 * cos, 2000.0 * sin]], "height": 2600})));
+        run(&mut s, "window", json!({"wall": wall, "offset": 1000, "sill": 800, "family": "Casement", "type": "A"}));
+        for facing in ["south", "north"] {
+            for hand in [false, true] {
+                let w = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Window(_))).unwrap().0;
+                run(&mut s, "modify", json!({"id": w, "flip_hand": hand}));
+                let (id, _) = look_from(&mut s, facing);
+                let v = (id, render::section_fit(&s.model, id, 600, 600));
+                // The wall's face the view sees: the window's opening shows between its jambs, 550 and 1450 along.
+                let Element::Wall(of) = &s.model.elements[&wall] else { panic!() };
+                let half = s.model.thickness(of) / 2.0;
+                let side = if facing == "south" { half } else { -half };
+                let red = colored(&s, v, Rgb(200, 0, 0), |d| [d * cos + side * sin, d * sin - side * cos, 0.0]);
+                // A pixel or two of the 6 m picture, 10 mm each, as the view foreshortens them.
+                let slack = 25.0 / cos;
+                let out: Vec<_> = red.iter().filter(|(d, _)| *d < 550.0 - slack || *d > 1450.0 + slack).collect();
+                assert!(out.is_empty(), "{angle} {facing} {hand}: {} over the wall, as {:?}", out.len(), out[0]);
+                assert_eq!(!red.is_empty(), drawn, "{angle} {facing} {hand}: {} drawn", red.len());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_level_plane_has_no_sides() {
+    let mut s = Session::new();
+    let e = s
+        .execute(
+            "family",
+            &json!({"name": "T", "category": "generic", "types": {"A": {}},
+                   "ref_planes": [{"guid": "fe700000-0000-4000-8000-0000000000b2", "name": "Shelf", "start": [0, 0, 900], "end": [100, 0, 900], "up": [0, 1, 0]}],
+                   "symbols": [{"line": [[0, 0], [10, 10]], "host": {"plane": "fe700000-0000-4000-8000-0000000000b2"}, "seen_from": "back"}]}),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("symbol 1") && e.to_string().contains("no sides"), "{e}");
+}
