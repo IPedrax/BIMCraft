@@ -13,6 +13,7 @@ use crate::family::faces::FormFace;
 use crate::family::forms::FormKind;
 use crate::family::route::{loop_of, turned_ref};
 use crate::family::{Family, Form};
+use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::Model;
 use crate::view3d::{P3, cross, dot};
@@ -195,6 +196,44 @@ fn the_profile_stands_on_the_face_it_is_told() {
     let e =
         err(&mut s, "family", json!({"name": "S", "form": {"id": id, "sweep": {"path": [leg], "on_face": "start", "profile": profile}}}));
     assert!(e.contains("on_face"), "{e}");
+}
+
+/// What form `i` covers seen from above in type A: its outline, and its holes.
+fn above(f: &Family, i: usize) -> (Vec<P2>, Vec<Vec<P2>>) {
+    let guid = f.forms[i].guid;
+    let piece = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap().into_iter().find(|p| p.form == guid).unwrap();
+    (piece.outline, piece.holes)
+}
+
+#[test]
+fn a_mould_along_edges_is_seen_from_above_as_the_band_it_covers() {
+    let mut s = boxed();
+    let sides: Vec<Value> = (0..4).map(|k| side(family(&s), 0, k)).collect();
+    let top: Vec<Value> = sides.iter().map(|k| edge(family(&s), 0, json!("end"), k.clone())).collect();
+    let (small, large) = (rect(json!(0), json!(0), json!(30), json!(10)), rect(json!(0), json!(0), json!(60), json!(10)));
+    // Two edges that meet: 30 out in front of the box and right of it, standing on its top; 10 out, standing on its side.
+    add(&mut s, json!({"sweep": {"path": [top[0], top[1]], "profile": small}}));
+    add(&mut s, json!({"sweep": {"path": [top[0], top[1]], "on_face": sides[0], "profile": small}}));
+    // A swept blend, 30 out at its start and 60 at its end.
+    add(&mut s, json!({"sweep": {"path": [top[0], top[1]], "profile": small, "end": large}}));
+    // Up a corner and along the top, square: the upright's square and the top's strip; then all round the top.
+    let up = edge(family(&s), 0, sides[3].clone(), sides[0].clone());
+    add(&mut s, json!({"sweep": {"path": [up, top[0], top[1]], "profile": square()}}));
+    add(&mut s, json!({"sweep": {"path": top, "on_face": sides[0], "profile": small}}));
+    let f = family(&s);
+    let covers = |i: usize, want: f64| {
+        let (outline, holes) = above(f, i);
+        let got = crate::geom::area(&outline) + holes.iter().map(|h| crate::geom::area(h)).sum::<f64>();
+        assert!((got - want).abs() < 1.0, "form {i} covers {got}, not {want}: {outline:?} {holes:?}");
+        // The middle of the box is clear of it.
+        assert!(!crate::geom::contains(&outline, P2(500.0, 250.0)) || holes.iter().any(|h| crate::geom::contains(h, P2(500.0, 250.0))));
+    };
+    covers(1, 30.0 * 1000.0 + 30.0 * 500.0 + 30.0 * 30.0);
+    covers(2, 10.0 * 1000.0 + 10.0 * 500.0 + 10.0 * 10.0);
+    // 50 out at the bend, two thirds of the way from 30 to 60: each run two triangles, met at the box's own corner.
+    covers(3, (30.0 * 1000.0 + 1050.0 * 30.0 + 1000.0 * 20.0) / 2.0 + (60.0 * 500.0 + 50.0 * 500.0 + 50.0 * 60.0) / 2.0);
+    covers(4, 20.0 * 1020.0 + 20.0 * 490.0);
+    covers(5, 1020.0 * 520.0 - 1000.0 * 500.0);
 }
 
 /// A gable: a pentagon on Center (Front/Back), 800 wide, eaves at 300, ridge at 700, 1000 deep.

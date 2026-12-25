@@ -783,39 +783,60 @@ fn placed(s: &Station, q: P2) -> P3 {
     add(add(s.at, mul(s.x, q.0)), mul(s.y, q.1))
 }
 
-/// What a sweep on a level plane covers seen from above: its outline (counter-clockwise) and, round a closed path, its hole
-/// (clockwise): the band between each station's least and greatest x (`span`, per station) of the profile.
+/// What a sweep covers seen from above: its outline (counter-clockwise) and, round a closed path, its hole (clockwise).
 pub type Plan = (Vec<P2>, Vec<Vec<P2>>);
 
 /// A form's mesh (its triangles, tagged) and, where it has one, what it covers seen from above.
 pub type Built = (Mesh, Option<Plan>);
 
-/// The band [`Plan`] is, from the stations and each one's span of x; none where the path isn't level.
-fn band(st: &[Station], span: &[(f64, f64)], closed: bool) -> Option<Plan> {
-    if st.iter().any(|s| s.y[2].abs() < 1.0 - 1e-9) {
-        return None;
-    }
+/// The [`Plan`] of a path through `st`, `rings` the corners of the profile's outlines at each station: along a level path the
+/// band between the corners farthest to each side, else all its segments cover together. None where neither is one outline.
+fn plan(st: &[Station], rings: &[Vec<P3>], closed: bool) -> Option<Plan> {
+    band(st, rings, closed).or_else(|| shadow(rings, closed))
+}
+
+/// The band [`plan`] is along a level path, whichever way the profile stands; none where the path isn't level.
+fn band(st: &[Station], rings: &[Vec<P3>], closed: bool) -> Option<Plan> {
     let flat = |p: P3| P2(p[0], p[1]);
-    let left: Vec<P2> = st.iter().zip(span).map(|(s, (lo, _))| flat(placed(s, P2(*lo, 0.0)))).collect();
-    let right: Vec<P2> = st.iter().zip(span).map(|(s, (_, hi))| flat(placed(s, P2(*hi, 0.0)))).collect();
+    let first = st.first()?;
+    // Every station's plane is upright, so its corners lie on one line seen from above, along whichever of the profile's axes
+    // isn't upright: the same one all the way, as a level path carries the profile without tipping it.
+    let by_x = flat(first.x).length() >= flat(first.y).length();
+    let (mut left, mut right) = (Vec::with_capacity(st.len()), Vec::with_capacity(st.len()));
+    for (s, ring) in st.iter().zip(rings) {
+        let (x, y) = (flat(s.x), flat(s.y));
+        if (x.0 * y.1 - x.1 * y.0).abs() > 1e-9 {
+            return None;
+        }
+        let (side, at) = (if by_x { x } else { y }, flat(s.at));
+        let across = |p: &P2| (*p - at).0 * side.0 + (*p - at).1 * side.1;
+        left.push(ring.iter().map(|p| flat(*p)).min_by(|a, b| across(a).total_cmp(&across(b)))?);
+        right.push(ring.iter().map(|p| flat(*p)).max_by(|a, b| across(a).total_cmp(&across(b)))?);
+    }
     let ccw = |ring: Vec<P2>, want: bool| if (crate::geom::area(&ring) > 0.0) == want { ring } else { ring.into_iter().rev().collect() };
     if closed {
         let (a, b) = (crate::geom::area(&left).abs(), crate::geom::area(&right).abs());
         let (outer, inner) = if a > b { (left, right) } else { (right, left) };
         return Some((ccw(outer, true), vec![ccw(inner, false)]));
     }
-    let mut ring = right;
-    ring.extend(left.into_iter().rev());
-    Some((ccw(ring, true), Vec::new()))
+    right.extend(left.into_iter().rev());
+    Some((ccw(right, true), Vec::new()))
 }
 
-/// The least and greatest x of `pts`.
-fn span<'a>(pts: impl Iterator<Item = &'a P2>) -> (f64, f64) {
-    pts.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0), hi.max(p.0)))
+/// What the segments between `rings` cover seen from above, taken together: the [`plan`] of a path that rises.
+fn shadow(rings: &[Vec<P3>], closed: bool) -> Option<Plan> {
+    let next = rings.iter().skip(1).chain(rings.first().filter(|_| closed));
+    let segments: Vec<Vec<P2>> = (rings.iter().zip(next))
+        .map(|(a, b)| crate::geom::hull(a.iter().chain(b).map(|p| P2(p[0], p[1])).collect()))
+        .filter(|h| h.len() >= 3)
+        .collect();
+    let mut pieces = crate::stairs::joined(&segments);
+    let mut loops = if pieces.len() == 1 { pieces.pop()?.into_iter() } else { return None };
+    Some((loops.next()?, loops.collect()))
 }
 
-/// A Sweep: `profile` (in the profile plane's axes) carried along `run`, its triangles turned out, and on a level
-/// plane what it covers seen from above. Each triangle is tagged: the cap at the path's start [`FormFace::Start`], at its
+/// A Sweep: `profile` (in the profile plane's axes) carried along `run`, its triangles turned out, and
+/// what it covers seen from above. Each triangle is tagged: the cap at the path's start [`FormFace::Start`], at its
 /// end [`FormFace::End`], a side its profile edge's face (`edges`, each ring's as [`profile_loops`] gives them) `along` its
 /// path line's (`along`, the GUID of the line each path segment is of; none, untold).
 fn sweep((regions, edges): (&[Region], &[Vec<FormFace>]), run: &Run) -> Result<(Mesh, Option<Plan>), String> {
@@ -848,8 +869,8 @@ fn sweep((regions, edges): (&[Region], &[Vec<FormFace>]), run: &Run) -> Result<(
             }
         }
     }
-    let width = span(regions.iter().flat_map(|r| r.outer.iter()));
-    let plan = band(st, &vec![width; st.len()], run.closed);
+    let outer = |s: &Station| regions.iter().flat_map(|r| &r.outer).map(|q| placed(s, *q)).collect();
+    let plan = plan(st, &st.iter().map(outer).collect::<Vec<Vec<P3>>>(), run.closed);
     Ok((solid(tris, tags, table)?, plan))
 }
 
@@ -910,10 +931,8 @@ fn swept_blend(
         return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
     }
     let mut rings = Vec::with_capacity(st.len());
-    let mut spans = Vec::with_capacity(st.len());
     for (s, t) in st.iter().zip(&run.parts) {
         let local: Vec<P2> = ra.iter().zip(&rb).map(|(x, y)| between(*x, *y, *t)).collect();
-        spans.push(span(local.iter()));
         rings.push(local.iter().map(|q| placed(s, *q)).collect::<Vec<P3>>());
     }
     let mut table = Table::default();
@@ -933,7 +952,7 @@ fn swept_blend(
         tris.push([placed(last, rb[x]), placed(last, rb[y]), placed(last, rb[z])]);
         tags.push(end);
     }
-    let plan = band(st, &spans, false);
+    let plan = plan(st, &rings, false);
     Ok((solid(tris, tags, table)?, plan))
 }
 

@@ -3749,7 +3749,7 @@ impl Family {
             let (made, plan) = forms::build(form, &frame, route.as_ref(), &mut num, given)?.unwrap_or_default();
             let kernel::Mesh { tris, faces, keys, .. } = made;
             let (bottom, top) = heights(&tris);
-            // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
+            // Seen from above: what a sweep covers along its path; else the hull of what it builds.
             let (outline, holes) =
                 plan.unwrap_or_else(|| (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()));
             Piece {
