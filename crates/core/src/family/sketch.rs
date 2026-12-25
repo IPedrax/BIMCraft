@@ -327,7 +327,7 @@ impl FormLine {
 /// A spline's points read by `pt`, no more than it may have.
 fn spline_points<'a>(points: &'a [[Expr; 2]], pt: &mut dyn FnMut(&'a [Expr; 2]) -> Result<P2, String>) -> Result<Vec<P2>, String> {
     if points.len() > MAX_SPLINE {
-        return Err(format!("a spline of a form's sketch has at most {MAX_SPLINE} points, not {}", points.len()));
+        return Err(format!("a spline in a family has at most {MAX_SPLINE} points, not {}", points.len()));
     }
     points.iter().map(pt).collect()
 }

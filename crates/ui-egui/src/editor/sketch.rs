@@ -2305,7 +2305,7 @@ impl BimApp {
     fn sketch_mode_done(&mut self, ed: &mut FamilyEditor, finish: bool, cancel: bool, units: bimcraft_core::units::Units) {
         if finish {
             match ed.finish_form_sketch(units) {
-                Ok(()) => self.status = Status::default(),
+                Ok(()) => self.status = Status { text: ed.views.note.take().unwrap_or_default(), ..Status::default() },
                 Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
