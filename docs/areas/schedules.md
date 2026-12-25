@@ -159,8 +159,10 @@ name; formulas refuse it. A material's and a railing part's values are kept else
 - **Giving one**: `modify`, `type_parameter` and `schedule_edit` take a picture's id, its name where only one has it, or a file's
   bytes, `{name?, png: base64}`; `picture {path, name?}` brings a file in. PNG, JPEG and WebP; a phone's photo comes in upright,
   one over 1024 px a side is halved until it fits. A name another picture has gets a number. A picture no value or material uses
-  any more is taken out when the cell that held it changes (`photos::tidy`). A project's pictures are checked when it
-  opens and their pixels let go; each is read again the first time it is shown (`Picture::levels`).
+  any more is taken out when the value that held it changes, in a cell, by `modify` or by `type_parameter`
+  (`photos::tidy`); one brought in with `picture` and not used yet stays. Opening a project reads each picture's size alone;
+  its pixels are read the first time it is shown (`Picture::levels`). On a sheet the window sends each picture to the graphics
+  card once, however many cells show it and through edits (`paper::Photos`).
 - **In the window** (`schedgrid/photos.rs`): Insert Photo Column in a heading's menu adds the parameter and the field in one undo
   step (`photos::column`), each type's photo where the category has types. Ctrl+V puts the picture on the clipboard in the cells
   picked; double-click, Enter or Load Photo… asks for files, the first for that cell and the rest for the rows below, one for each

@@ -200,7 +200,7 @@ impl Level {
 
     /// Half its size each way, a pixel the average of the four it covers.
     fn halved(&self) -> Level {
-        let (w, h) = ((self.w / 2).max(1), (self.h / 2).max(1));
+        let (w, h) = halved((self.w, self.h));
         let mut rgb = Vec::with_capacity(w * h * 3);
         for y in 0..h {
             for x in 0..w {
@@ -264,9 +264,11 @@ impl TryFrom<PictureFile> for Picture {
 
     fn try_from(f: PictureFile) -> Result<Picture, String> {
         let bytes = unbase64(&f.png).ok_or("a picture's data isn't base64")?;
-        let base = decode(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
-        let base = shrunk_to(base, MAX_SIDE);
-        Ok(Picture { name: f.name, png: Arc::new(bytes), size: (base.w, base.h), levels: Arc::default() })
+        let (mut w, mut h) = measured(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
+        while !fits((w, h), MAX_SIDE) {
+            (w, h) = halved((w, h));
+        }
+        Ok(Picture { name: f.name, png: Arc::new(bytes), size: (w, h), levels: Arc::default() })
     }
 }
 
@@ -288,7 +290,7 @@ fn held(base: Level) -> Arc<OnceLock<Arc<Vec<Level>>>> {
 }
 
 impl Picture {
-    /// Its levels, finest first. Its file was read whole when it came in, so it reads again; were it not to, it is white.
+    /// Its levels, finest first. A project's file says only its size when it opens ([`measured`]): one spoilt after that is white.
     fn levels(&self) -> &Arc<Vec<Level>> {
         self.levels.get_or_init(|| {
             let base = decode(&self.png).map(|b| shrunk_to(b, MAX_SIDE));
@@ -307,7 +309,7 @@ impl Picture {
     /// quality 90) or a PNG; a WebP always is, a lossy one as a JPEG.
     pub fn import_at(name: &str, bytes: &[u8], side: usize) -> Result<Picture, String> {
         let Brought { level: full, as_it_came, lossy } = bring(bytes)?;
-        let whole = as_it_came && fits(&full, side);
+        let whole = as_it_came && fits((full.w, full.h), side);
         let base = shrunk_to(full, side);
         let file = if whole {
             bytes.to_vec()
@@ -432,14 +434,19 @@ fn shrunk(level: Level) -> Level {
     shrunk_to(level, MAX_PLACED_SIDE)
 }
 
-/// Whether `level` is no longer than `side` either way, and no more pixels than a project's picture has.
-fn fits(level: &Level, side: usize) -> bool {
-    level.w.max(level.h) <= side.max(1) && level.w as u64 * level.h as u64 <= MAX_PIXELS
+/// Half of `w` by `h` px each way, a pixel at least.
+fn halved((w, h): (usize, usize)) -> (usize, usize) {
+    ((w / 2).max(1), (h / 2).max(1))
+}
+
+/// Whether `w` by `h` px is no longer than `side` either way, and no more pixels than a project's picture has.
+fn fits((w, h): (usize, usize), side: usize) -> bool {
+    w.max(h) <= side.max(1) && w as u64 * h as u64 <= MAX_PIXELS
 }
 
 /// `level` halved down until neither side is longer than `side`, nor its pixels more than a project's picture has.
 fn shrunk_to(mut level: Level, side: usize) -> Level {
-    while !fits(&level, side) {
+    while !fits((level.w, level.h), side) {
         level = level.halved();
     }
     level
@@ -576,6 +583,43 @@ fn too_big(w: u64, h: u64, most: u64) -> Result<(), String> {
     }
 }
 
+/// The first bytes of a PNG.
+const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// The size PNG `bytes` says it has, right after its signature and its first chunk's length and name.
+fn png_size(bytes: &[u8]) -> Result<(u64, u64), String> {
+    let size = bytes.get(16..24).ok_or("it's cut short")?;
+    let word = |i: usize| u64::from(u32::from_be_bytes([size[i], size[i + 1], size[i + 2], size[i + 3]]));
+    Ok((word(0), word(4)))
+}
+
+type Jpeg<'a> = JpegDecoder<ZCursor<&'a [u8]>>;
+
+/// JPEG `bytes`, read up to its pixels, and the size it says it has.
+fn jpeg_header(bytes: &[u8]) -> Result<(Jpeg<'_>, usize, usize), String> {
+    let options = DecoderOptions::default().set_max_width(MAX_IMPORT_SIDE).set_max_height(MAX_IMPORT_SIDE);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.decode_headers().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
+    let (w, h) = decoder.dimensions().ok_or("it has no size")?;
+    Ok((decoder, w, h))
+}
+
+/// The size of a PNG or a JPEG a project keeps, from the start of its file: its pixels wait until it is shown.
+fn measured(bytes: &[u8]) -> Result<(usize, usize), String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
+    }
+    let (w, h) = if bytes.starts_with(&PNG) {
+        png_size(bytes)?
+    } else if is_jpeg(bytes) {
+        jpeg_header(bytes).map(|(_, w, h)| (w as u64, h as u64))?
+    } else {
+        return Err(foreign(bytes));
+    };
+    too_big(w, h, MAX_PIXELS)?;
+    Ok((w as usize, h as usize))
+}
+
 /// The pixels of a PNG or a JPEG a project keeps, as RGB, as they lie in the file.
 fn decode(bytes: &[u8]) -> Result<Level, String> {
     decode_to(bytes, MAX_PIXELS).map(|(level, _)| level)
@@ -586,12 +630,10 @@ fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
     if bytes.len() > MAX_BYTES {
         return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
     }
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
-        // The size is in the header, right after the signature and the chunk's length and name: checked before
-        // the decoder makes room for it.
-        let size = bytes.get(16..24).ok_or("it's cut short")?;
-        let word = |i: usize| u64::from(u32::from_be_bytes([size[i], size[i + 1], size[i + 2], size[i + 3]]));
-        too_big(word(0), word(4), most)?;
+    if bytes.starts_with(&PNG) {
+        // Checked before the decoder makes room for it.
+        let (w, h) = png_size(bytes)?;
+        too_big(w, h, most)?;
         let pixmap = tiny_skia::Pixmap::decode_png(bytes).map_err(|e| format!("it isn't a PNG BIMCraft can read: {e}"))?;
         // Over white where it lets it through: its pixels are premultiplied.
         let rgb = pixmap
@@ -605,11 +647,8 @@ fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
             })
             .collect();
         Ok((Level { w: pixmap.width() as usize, h: pixmap.height() as usize, rgb }, 1))
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        let options = DecoderOptions::default().set_max_width(MAX_IMPORT_SIDE).set_max_height(MAX_IMPORT_SIDE);
-        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
-        decoder.decode_headers().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
-        let (w, h) = decoder.dimensions().ok_or("it has no size")?;
+    } else if is_jpeg(bytes) {
+        let (mut decoder, w, h) = jpeg_header(bytes)?;
         too_big(w as u64, h as u64, most)?;
         let turn = decoder.exif().map_or(1, |e| orientation(e));
         let rgb = decoder.decode().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
@@ -1130,6 +1169,10 @@ mod tests {
         for text in [r#"{"name": "x", "png": "!!!"}"#, r#"{"name": "x", "png": "AAAA"}"#, r#"{"name": "x"}"#] {
             assert!(serde_json::from_str::<Picture>(text).is_err(), "{text}");
         }
+        // One whose pixels turn out spoilt when it is first shown is white.
+        let cut = format!(r#"{{"name": "x", "png": "{}"}}"#, crate::commands::base64(&ok[..30]));
+        let cut: Picture = serde_json::from_str(&cut).unwrap();
+        assert_eq!((cut.size(), cut.rgba(1, 1)), ((4, 4), vec![255; 4]));
         // A tile that's no size, a turn that's no number: said, and a sampler is never made of one.
         for (size, angle) in [([0.0, 10.0], 0.0), ([f64::NAN, 10.0], 0.0), ([10.0, 2e6], 0.0), ([10.0, 10.0], f64::INFINITY)] {
             let t = Texture { size, angle, ..Texture::new(Kind::Brick) };

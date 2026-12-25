@@ -217,8 +217,17 @@ pub(crate) fn held(m: &Model) -> BTreeSet<String> {
     of_elements.chain(of_types).filter_map(id_of).map(String::from).collect()
 }
 
-/// Takes the pictures `were`, which parameters held, out of the project where nothing uses them now.
-pub(crate) fn tidy(m: &mut Model, were: &BTreeSet<String>) {
+/// The commands that write parameters' values, after which [`tidy`] looks.
+pub(crate) const WRITES: [&str; 4] = ["modify", "type_parameter", "schedule_edit", "schedule_import"];
+
+/// Takes the pictures parameters held `before` one of [`WRITES`], and those it brought in, out of the project where nothing uses
+/// them now. One that was there and no parameter held is not the command's to take.
+pub(crate) fn tidy(m: &mut Model, before: &Model) {
+    if !m.parameters.values().any(|p| p.kind == ParameterKind::Image) {
+        return;
+    }
+    let mut were = held(before);
+    were.extend(m.images.keys().filter(|id| !before.images.contains_key(*id)).cloned());
     let now = held(m);
     if were.iter().all(|id| now.contains(id) || !m.images.contains_key(id)) {
         return;
