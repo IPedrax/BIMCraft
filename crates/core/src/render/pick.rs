@@ -105,3 +105,15 @@ pub(super) fn bounds(prim: &Prim) -> [f32; 4] {
     }
     b
 }
+
+impl Drawing {
+    /// How long element `id` is on the screen, px: the longer side of the box round what is drawn of it; 0 for one that isn't.
+    pub fn span(&self, id: Id) -> f32 {
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for (prim, _) in self.prims.iter().zip(&self.owners).filter(|(_, o)| **o == Some(id)) {
+            let c = bounds(prim);
+            b = [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])];
+        }
+        (b[2] - b[0]).max(b[3] - b[1]).max(0.0)
+    }
+}

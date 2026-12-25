@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::family::{DEFAULT_WALL, Expr, Family, Mark, Val, number};
+use crate::family::{DEFAULT_WALL, Expr, Family, Mark, Node, Val, WALL, WIDTH, number};
 use crate::geom::P2;
+use crate::hosting::{FaceRole, HostRef};
 use crate::ids::Id;
 use crate::model::{Component, Element, Flips, Model, Opening, Operation};
 
@@ -57,6 +58,23 @@ pub struct FlipArrow {
 }
 
 impl FlipArrow {
+    /// A door's (`door`) or a window's usual arrow for `way`, its family's origin at `origin`: on the line it turns its element
+    /// about, so it stays where it was clicked. Left/right at the middle, off the wall's face, on the side a door opens to and
+    /// inside a window, away from its tag; front/back in the opening, halfway from its middle to a jamb.
+    pub fn usual(way: FlipWay, door: bool, origin: [f64; 3]) -> FlipArrow {
+        let at = match way {
+            FlipWay::Hand if door => [Expr::Number(origin[0]), Expr::Formula(format!("{WALL} / 2 + {OFF_FACE}"))],
+            FlipWay::Hand => [Expr::Number(origin[0]), Expr::Formula(format!("-{WALL} / 2 - {OFF_FACE}"))],
+            FlipWay::Facing => [Expr::Formula(format!("{WIDTH} / 4")), Expr::Number(origin[1])],
+        };
+        FlipArrow { way, at }
+    }
+
+    /// Where `values` put it, in its family's axes; none for a formula that doesn't work out.
+    fn place<'a>(&'a self, values: &BTreeMap<String, Val>, read: &mut HashMap<&'a str, Result<Node, String>>) -> Option<P2> {
+        Some(P2(number(&self.at[0], values, read).ok()?, number(&self.at[1], values, read).ok()?))
+    }
+
     /// What the Family Editor draws for one at `at`: an arrow with a head at each end, one closed line.
     pub(crate) fn glyph(way: FlipWay, at: P2) -> Mark {
         let u = way.along();
@@ -114,8 +132,13 @@ impl Family {
         if !flips.any() && self.category.hosted() && self.flip_arrows { Flips::BOTH } else { flips }
     }
 
-    /// Its own flip arrows as `values` place and show them, in its axes. One whose formula doesn't work out is left out.
-    fn placed_arrows(&self, values: &BTreeMap<String, Val>) -> Vec<(FlipWay, P2)> {
+    /// Its own flip arrows as `values` place and show them, in its axes: what the Family Editor's plan shows.
+    pub fn placed_arrows(&self, values: &BTreeMap<String, Val>) -> Vec<PlacedArrow> {
+        self.arrows_at(values).into_iter().map(|(way, at)| PlacedArrow { way, at, along: way.along() }).collect()
+    }
+
+    /// Its own flip arrows as `values` place and show them. One whose formula doesn't work out is left out.
+    fn arrows_at(&self, values: &BTreeMap<String, Val>) -> Vec<(FlipWay, P2)> {
         let mut read = HashMap::new();
         self.symbols
             .iter()
@@ -126,7 +149,7 @@ impl Family {
                 {
                     return None;
                 }
-                Some((arrow.way, P2(number(&arrow.at[0], values, &mut read).ok()?, number(&arrow.at[1], values, &mut read).ok()?)))
+                Some((arrow.way, arrow.place(values, &mut read)?))
             })
             .collect()
     }
@@ -172,13 +195,14 @@ impl Family {
     }
 }
 
-/// Where a door's or a window's arrows stand when its family places none, each on the line it turns its element about, so it
-/// stays where it was clicked: left/right at the middle, off the wall's face, on the side a door opens to and inside a window,
-/// away from its tag; front/back in the opening, halfway from its middle to a jamb.
+/// Where a door's or a window's arrows stand when its family places none ([`FlipArrow::usual`]).
 fn own_arrows(flips: Flips, is_door: bool, origin: [f64; 3], width: f64, thickness: f64) -> Vec<(FlipWay, P2)> {
-    let side = if is_door { 1.0 } else { -1.0 };
-    let arrows = [(FlipWay::Hand, P2(origin[0], side * (thickness / 2.0 + OFF_FACE))), (FlipWay::Facing, P2(width / 4.0, origin[1]))];
-    arrows.into_iter().filter(|(way, _)| flips.can(*way)).collect()
+    let values = BTreeMap::from([(WIDTH.to_string(), Val::Number(width)), (WALL.to_string(), Val::Number(thickness))]);
+    [FlipWay::Hand, FlipWay::Facing]
+        .into_iter()
+        .filter(|way| flips.can(*way))
+        .filter_map(|way| Some((way, FlipArrow::usual(way, is_door, origin).place(&values, &mut HashMap::new())?)))
+        .collect()
 }
 
 impl Model {
@@ -215,10 +239,15 @@ impl Model {
     }
 
     /// What a component can turn over: as its family's arrows say, but nothing where its points place it or it lies tilted,
-    /// where its plan has no left, right, front or back of its own.
+    /// where its plan has no left, right, front or back of its own; and on a wall's face its left and right alone, as front to
+    /// back would put it through the wall.
     pub fn component_flips(&self, c: &Component) -> Flips {
+        let on_wall = c.host.is_some_and(|h| matches!(h.host, HostRef::Face { face: FaceRole::Exterior | FaceRole::Interior, .. }));
         match self.families.get(&c.family) {
-            Some(f) if !self.placed_by_points(c) && self.component_placement(c).upright => f.flips(),
+            Some(f) if !self.placed_by_points(c) && self.component_placement(c).upright => {
+                let flips = f.flips();
+                Flips { facing: flips.facing && !on_wall, ..flips }
+            }
             _ => Flips::default(),
         }
     }
@@ -249,7 +278,7 @@ impl Model {
         let thickness = self.wall(o.host).map_or(DEFAULT_WALL, |w| self.thickness(w));
         let family = o.family.as_ref().and_then(|n| self.families.get(n));
         let arrows = match family.filter(|f| f.symbols.iter().any(|y| y.flip.is_some())) {
-            Some(f) => f.placed_arrows(&f.values_seeded(&o.type_name, &o.params, thickness, &self.opening_seeds(o)).ok()?),
+            Some(f) => f.arrows_at(&f.values_seeded(&o.type_name, &o.params, thickness, &self.opening_seeds(o)).ok()?),
             None => {
                 let origin = family.map_or([0.0; 3], Family::origin);
                 own_arrows(flips, matches!(e, Element::Door(_)), origin, self.opening_type(e)?.width, thickness)
@@ -265,7 +294,8 @@ impl Model {
     }
 
     fn component_arrows(&self, c: &Component) -> Option<Vec<PlacedArrow>> {
-        if !self.component_flips(c).any() {
+        let flips = self.component_flips(c);
+        if !flips.any() {
             return None;
         }
         let f = self.families.get(&c.family)?;
@@ -277,7 +307,8 @@ impl Model {
             let p = placed.place([q.0 + by.0, flip * (q.1 + by.1), 0.0]);
             P2(p[0], p[1])
         };
-        Some(placed_as(f.placed_arrows(&values), place))
+        let arrows = f.arrows_at(&values).into_iter().filter(|(way, _)| flips.can(*way)).collect();
+        Some(placed_as(arrows, place))
     }
 }
 

@@ -1,6 +1,6 @@
 //! Flip arrows: those of the one door, window or component selected, clicked on the plan; and the Family Editor's Flip Arrow
 //! tool, which places them.
-use super::family_drag_move::{ed, family, pick, plan_of};
+use super::family_drag_move::{drag, ed, family, pick, plan_of, press_and_move};
 use super::family_handle_params::screen as family_screen;
 use super::*;
 use crate::editor::select_box::Picked;
@@ -133,20 +133,26 @@ fn the_flip_arrow_tool_places_one_of_each_on_its_line_and_the_last_taken_out_lea
     let arrow = f.symbols.last().and_then(|y| y.flip.clone()).expect("an arrow");
     assert_eq!((arrow.way, arrow.at[0].clone()), (FlipWay::Hand, Expr::Number(0.0)));
     assert!(matches!(arrow.at[1], Expr::Number(y) if (y + 400.0).abs() < 60.0), "{:?}", arrow.at);
-    assert_eq!(f.flips(), Flips { hand: true, facing: false }, "only the arrows it has, now that it has one");
-    assert!(h.query_all_by_label("Symbol Flips 1").count() > 0, "selected, its rows in Properties");
-    // A second of the same way isn't offered.
+    // It turned both ways with none, and goes by its arrows now: the other way's came with it.
+    assert_eq!(f.flips(), Flips { hand: true, facing: true });
+    assert!(h.query_all_by_label("Symbol Flips 2").count() > 0, "selected, its rows in Properties");
+    pick(&mut h, &[]);
+    assert!(h.get_by_label("Flip Arrows").accesskit_node().is_disabled(), "its arrows say it");
+    // A second of a way isn't offered.
     flip_arrow_menu(&mut h);
     assert!(h.get_by_label("Left/Right").accesskit_node().is_disabled());
     key(&mut h, Key::Escape);
-    let last = family(&h).symbols.len() - 1;
-    pick(&mut h, &[Picked::Symbol(last)]);
+    pick(&mut h, &[Picked::Symbol(0)]);
+    key(&mut h, Key::Delete);
+    assert_eq!(family(&h).flips(), Flips { hand: true, facing: false }, "only the arrow it has left");
+    pick(&mut h, &[Picked::Symbol(0)]);
     key(&mut h, Key::Delete);
     let f = family(&h);
     assert_eq!((f.symbols.len(), f.flip_arrows, f.flips()), (0, false, Flips::default()));
     ed(&mut h).place_flip(FlipWay::Facing, P2(100.0, 0.0));
     let f = family(&h);
     assert!(f.flip_arrows, "an arrow placed, it has them again");
+    assert_eq!(f.flips(), Flips { hand: false, facing: true }, "it turned neither way, so no other comes with it");
     assert_eq!(f.check(&|_| true), Ok(()));
 }
 
@@ -181,4 +187,56 @@ fn the_family_editors_plan_shows_the_arrows_of_a_window_its_cut_passes_over() {
         .enumerate_pixels()
         .any(|(x, y, p)| pos2(x as f32 / scale, y as f32 / scale).distance(c) < 12.0 && i16::from(p.0[2]) - i16::from(p.0[0]) > 80);
     assert!(blue, "the arrow at {c:?}");
+}
+
+#[test]
+fn a_placed_arrow_drags_along_its_line_keeping_its_formula_and_isnt_copied() {
+    let mut h = plan_of(
+        r#"family {"name":"Movers","category":"window","parameters":[{"name":"Width","value":1200},{"name":"Height","value":1500}],"types":{"A":{}},"forms":[{"profile":[[-600,-50],[600,-50],[600,50],[-600,50]],"from":0,"to":1500}],"symbols":[{"flip":{"way":"hand","at":[0,"-Wall Thickness / 2 - 150"]}},{"flip":{"way":"facing","at":["Width / 4",0]}},{"dot":{"centre":[0,600],"radius":20}}]}"#,
+    );
+    let at = |h: &Harness<BimApp>, i: usize| family(h).symbols[i].flip.clone().unwrap().at;
+    // A click selects it, over the plane it stands on, and a drag moves it.
+    let on = family_screen(&h, [0.0, -250.0, 0.0]);
+    click_at(&mut h, on);
+    assert_eq!(ed(&mut h).selection.items(), [Picked::Symbol(0)]);
+    drag(&mut h, [0.0, -250.0, 0.0], [20.0, -300.0, 0.0], Modifiers::NONE);
+    let [x, y] = at(&h, 0);
+    assert_ne!(y, Expr::Formula("-Wall Thickness / 2 - 150".into()), "{}", h.state().status.text);
+    assert_eq!(x, Expr::Number(0.0), "kept on the line it turns the family about");
+    let Expr::Formula(y) = y else { panic!("it still goes with its wall: {y:?}") };
+    let by: f64 = y.strip_prefix("-Wall Thickness / 2 - ").and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("{y}"));
+    assert!((by - 450.0).abs() < 30.0, "{y}");
+    // Dragged with Ctrl beside a dot, the dot alone is copied; by itself, nothing.
+    pick(&mut h, &[Picked::Symbol(0), Picked::Symbol(2)]);
+    let to = press_and_move(&mut h, [0.0, -100.0 - by, 0.0], [300.0, 0.0, 0.0], Modifiers::CTRL);
+    super::family_drag_copy::release_with(&mut h, to, Modifiers::CTRL);
+    let f = family(&h);
+    assert_eq!((f.symbols.len(), f.symbols.iter().filter(|y| y.flip.is_some()).count()), (4, 2), "{:?}", f.symbols);
+    assert_eq!(f.check(&|_| true), Ok(()));
+}
+
+#[test]
+fn an_element_too_small_on_the_screen_for_its_arrows_has_none() {
+    let mut h = app(&format!("{BOX}\n{CABINET}"));
+    let id = ids(&h, "component")[0];
+    click(&mut h, P2(4300.0, 2700.0));
+    assert!(h.query_by_label("Flip left/right, about its insertion point").is_some());
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().canvas.set_view(level, 4000.0, 3000.0, 0.02);
+    h.run();
+    assert_eq!(h.state().selection.as_slice(), [id]);
+    assert!(h.query_by_label("Flip left/right, about its insertion point").is_none());
+}
+
+#[test]
+fn properties_offers_no_flip_a_window_s_family_has_no_arrow_for() {
+    let mut h = app(&format!("{BOX}\nwindow {{\"at\":[2000,0],\"family\":\"Fixed Window\"}}"));
+    click(&mut h, P2(2000.0, 0.0));
+    assert!(h.get_by_label("Flip Hand").accesskit_node().is_disabled());
+    assert!(!h.get_by_label("Flip Facing").accesskit_node().is_disabled());
+    // A flip made before the arrow went can be taken off.
+    let id = ids(&h, "window")[0];
+    h.state_mut().run("modify", json!({"id": id, "flip_hand": true}));
+    h.run();
+    assert!(!h.get_by_label("Flip Hand").accesskit_node().is_disabled());
 }

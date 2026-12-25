@@ -112,8 +112,9 @@ impl FamilyEditor {
 }
 
 /// The options' rows, in a two-column grid already begun: a label, then its value `w` wide, each row ended. `salt` keeps the
-/// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means.
-pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: Units, salt: &str, w: f32) {
+/// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means;
+/// `arrows`, whether the family has flip arrows placed.
+pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, arrows: bool, units: Units, salt: &str, w: f32) {
     // A title block's own, and none of a component's: it is a sheet's paper.
     if category == Category::TitleBlock {
         tick(ui, FOLDING_MARKS, &mut o.folding_marks, true)
@@ -170,8 +171,10 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
     tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_paper())
         .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
     if hosted {
-        tick(ui, FLIP_ARROWS, &mut o.flip_arrows, true)
-            .on_hover_text(t("On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."));
+        let free = !arrows || !o.flip_arrows;
+        tick(ui, FLIP_ARROWS, &mut o.flip_arrows, free)
+            .on_hover_text(t("On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."))
+            .on_disabled_hover_text(t("It turns over as its flip arrows say. Delete them for a family that turns neither way."));
     }
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);

@@ -17,7 +17,7 @@ use bimcraft_core::ids::Guid;
 
 const DIM2: &str = "fe400000-0000-4000-8000-000000000001";
 
-fn release_with(h: &mut Harness<BimApp>, at: egui::Pos2, mods: Modifiers) {
+pub(super) fn release_with(h: &mut Harness<BimApp>, at: egui::Pos2, mods: Modifiers) {
     h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: mods });
     h.run();
     h.event(Event::ModifiersChanged(Modifiers::NONE));

@@ -3516,9 +3516,11 @@ pub static ALL: &[Command] = &[
          `ids` turns over as `hand` (left to right: a door's hinge) or `facing` (front to back: the side it opens to) says, or by \
          `cycle`: `hand` steps a door's four Opens positions and turns a window left to right, `facing` turns the face, `auto` steps \
          through all it can turn, a door's hand first and a window's face first. A component turns over about its insertion point: \
-         `hand` or `facing` true (or `cycle`; `auto`, its hand if it can) turns it that way from how it stands, false leaves it. What \
+         `hand` or `facing` true (or `cycle`; `auto`, its hand if it can) turns it that way from how it stands, false leaves it; one on \
+         a wall's face has no `facing`, which would put it through the wall. What \
          each can turn, its family's flip arrows say (`family` `symbols` `flip`); a door's or a window's family with none turns both \
-         ways, and a flip once made can always be taken off. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         ways, and a flip once made can always be taken off (`modify` sets `flip_hand` and `flip_facing` whatever the family says). \
+         One call is one Undo step. Returns {flipped: [id,…], states: {id: \
          {hand, facing}}}, a component's {mirrored, angle}",
         flip,
     ),
@@ -16342,8 +16344,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
         match cycle {
             Some(Cycle::Hand) if !flips.hand => return Err(bad(c, unsupported(name, id, "hand", flips))),
             Some(Cycle::Facing) if !flips.facing => return Err(bad(c, unsupported(name, id, "facing", flips))),
-            Some(Cycle::Auto) if !flips.any() && matches!(e, Element::Component(_)) => {
-                return Err(bad(c, format!("{name} {id} turns nothing over: its family has no flip arrow, or it doesn't stand upright")));
+            Some(Cycle::Auto) if !flips.any() => {
+                let why = if matches!(e, Element::Component(_)) { ", or it doesn't stand upright" } else { "" };
+                return Err(bad(c, format!("{name} {id} turns nothing over: its family has no flip arrow{why}")));
             }
             _ => {}
         }

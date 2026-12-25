@@ -1969,19 +1969,24 @@ mark for it only in the Family Editor's own drawing (`Family::samples`), so no p
 `visible` alone, one a way; a 2D or an adaptive family has none, and `Family::check_flip_arrows` refuses the rest.
 
 What an instance turns (`Family::flips`) is the ways of its family's arrows. A door's or a window's family with none turns both
-ways, as families made before arrows did or should have, with arrows of its own off the wall (`own_arrows`); its option
+ways, as families made before arrows did or should have, with the usual ones (`FlipArrow::usual`, the starters' and New Family's too); its option
 `flip_arrows: false` says it turns neither, which the Family Editor sets when the last arrow is taken out, and which a family
 with an arrow is refused. A door of a project type turns both ways (a sectional or a roller one, its face), a window its face.
-An opening turned a way its family has since lost can still be turned back (`Model::opening_flips`), and is no error.
+An opening turned a way its family has since lost can still be turned back (`Model::opening_flips`), and is no error. An arrow
+whose `visible` hides it for a type isn't shown on it, but the type still turns that way.
 
 An opening's flips are its `flip_hand` and `flip_facing`. A component's are its `mirrored`, which turns its front to its back,
 and half a turn: left to right is both (`flips::turn_component`), always about its insertion point, which stays where it is, so a
-family drawn from a corner jumps its width. One placed by adaptive points or lying tilted turns nothing over.
+family drawn from a corner jumps its width. One placed by adaptive points or lying tilted turns nothing over, and one on a wall's
+face left to right alone: front to back would put it through the wall.
 
 An arrow on the line it turns the family about (x 0 for `hand`, y 0 for `facing`) stays under the pointer when it is clicked: the
 starter doors and windows and the New Family templates place theirs so, clear of the wall by a formula over `Wall Thickness`, and
 the Family Editor's Annotate > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
-right (a double door, a fixed window) has the `facing` arrow alone.
+right (a double door, a fixed window) has the `facing` arrow alone. The first arrow placed in a door's or a window's family that
+turned both ways brings the other way's with it, so nothing is lost unsaid. The editor's plan shows each on the project's disc,
+which a click selects and a drag moves over the plane it stands on; a formula keeps its wall, what it moved by added to it. Copies
+leave arrows out, as a family takes one a way.
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
 and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots

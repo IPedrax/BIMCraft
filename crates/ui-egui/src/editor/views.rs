@@ -1478,6 +1478,15 @@ impl FamilyEditor {
         if self.flip_arrow(way).is_some() {
             return;
         }
+        // A door's or a window's family with none turns both ways, and goes by its arrows from its first: the other way's comes
+        // with it where it usually is, to keep, move or delete, so none is lost unsaid.
+        if !self.has_flip_arrows() && self.category.hosted() && self.options.flip_arrows {
+            let other = if way == FlipWay::Hand { FlipWay::Facing } else { FlipWay::Hand };
+            let door = self.category == bimcraft_core::family::Category::Door;
+            let origin = self.family().map_or([0.0; 3], |f| f.origin());
+            let flip = Some(FlipArrow::usual(other, door, origin));
+            self.symbols.push(super::SymbolText::of(&Symbol { flip, ..Default::default() }));
+        }
         let mut t = super::SymbolText::blank(Part::Flip(way));
         t.centre = [format!("{}", at.0), format!("{}", at.1)];
         self.symbols.push(t);
@@ -1620,21 +1629,25 @@ impl FamilyEditor {
                 }
             }
         }
-        // Its flip arrows over the picture, which leaves them out where the plan's cut passes over or under the family.
+        // Its flip arrows as a project shows them, over the picture, which leaves them out where the plan's cut passes over or
+        // under the family; each by its disc, which a click selects and a drag moves, over the plane it stands on.
+        let mut arrows: Vec<(usize, egui::Pos2)> = Vec::new();
         if editable
             && which == Which::Plan
             && self.symbols.iter().any(|y| matches!(y.part, super::Part::Flip(_)))
             && let Ok(f) = self.shown_family()
         {
             let values = self.values();
-            let [r, g, b] = bimcraft_core::flips::INK;
-            for i in (0..f.symbols.len()).filter(|i| f.symbols[*i].flip.is_some()) {
-                if let Ok(Some(bimcraft_core::family::Mark::Line(pts))) = f.symbol_mark(i, &values, None) {
-                    let line: Vec<egui::Pos2> = pts.iter().map(|p| screen(*p)).collect();
-                    painter.add(egui::Shape::line(line, Stroke::new(1.0, Color32::from_rgb(r, g, b))));
-                }
+            for arrow in f.placed_arrows(&values) {
+                let Some(i) = self.flip_arrow(arrow.way) else { continue };
+                let (at, along) = (screen(arrow.at), vec2(arrow.along.0 as f32, -arrow.along.1 as f32));
+                let picked = self.selection.contains(Picked::Symbol(i));
+                crate::flips::arrow_disc(&painter, at, along, if picked { PICKED } else { pal().border }, pal().accent);
+                arrows.push((i, at));
             }
         }
+        // The last drawn is on top.
+        let arrow_on = |p: egui::Pos2| arrows.iter().rev().find(|(_, at)| at.distance(p) <= crate::flips::DISC).map(|(i, _)| *i);
         // The planes under the pointer, and Tab stepping through them where several lie on one another (F10c); the
         // reference lines there first, their tangent chain lighting all of it, then the planes' traces.
         let under =
@@ -2722,6 +2735,8 @@ impl FamilyEditor {
                 on_dims = Some((hit, lengths));
             } else if annotation && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
                 select = Some(Some(Picked::Symbol(i)));
+            } else if let Some(i) = arrow_on(p) {
+                select = Some(Some(Picked::Symbol(i)));
             } else if let Some(i) = super::connector_marks::pick(&connector_marks, &project, p) {
                 select = Some(Some(Picked::Connector(i)));
             } else if let Some(i) = scene.as_ref().and_then(|s| s.nested_face(q)) {
@@ -2796,6 +2811,9 @@ impl FamilyEditor {
                 Some(Clicked::Select(g)) => return pickable(Picked::Dimension(g)).then_some(Picked::Dimension(g)),
                 Some(_) => return None,
                 None => {}
+            }
+            if let Some(hit) = arrow_on(p).map(Picked::Symbol) {
+                return pickable(hit).then_some(hit);
             }
             let s = scene.as_ref()?;
             let hit = s.hit(p, pick_plane(p), &chosen)?;

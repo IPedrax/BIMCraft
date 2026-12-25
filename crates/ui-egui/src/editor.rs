@@ -2018,13 +2018,17 @@ impl FamilyEditor {
         self.symbols.iter().position(|y| y.part == Part::Flip(way))
     }
 
+    /// Whether it has a flip arrow placed.
+    pub(crate) fn has_flip_arrows(&self) -> bool {
+        self.symbols.iter().any(|y| matches!(y.part, Part::Flip(_)))
+    }
+
     /// Symbol `i` taken away. A door's or a window's last flip arrow taken out, it turns over neither way: with none placed
     /// and nothing said, it would turn both.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
             let gone = self.symbols.remove(i);
-            if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.symbols.iter().any(|y| matches!(y.part, Part::Flip(_)))
-            {
+            if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.has_flip_arrows() {
                 self.options.flip_arrows = false;
             }
             self.selection.taken_out(select_box::Picked::Symbol(i));
