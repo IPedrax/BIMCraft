@@ -181,6 +181,24 @@ pub const SWEEP: u32 = 1 << 7;
 /// A roof's fascia's piece ([`crate::fascia`]): a sweep that Roofs > Fascias shows and hides.
 pub const FASCIA: u32 = SWEEP | ROOF;
 
+/// Not a form's settings but a low-poly plant's facets ([`crate::plants::lowpoly`]), which carry no [`SET`]: drawn everywhere,
+/// and never outlined ([`crate::view3d`]'s soft planes). With them, which plant of its element it is ([`soft`]).
+const SOFT: u32 = FLOOR | ROOF;
+
+/// How many plants of an element are told apart, so Hidden Line outlines one before another: one after another in a hedge always
+/// are, and the scene still holds what a type's copies share a few times and not once for each of a bed's thousands.
+const TOLD_APART: usize = 7;
+
+/// The bits of the facets of plant `n` of its element, which is never outlined.
+pub fn soft(n: usize) -> u32 {
+    SOFT | (((n % TOLD_APART) as u32) << ANGLE_SHIFT)
+}
+
+/// Which plant of its element a piece packed as `bits` is of, where it is never outlined.
+pub fn softness(bits: u32) -> Option<u32> {
+    (bits & (SET | MEMBER | FRAMED | SWEEP | SOFT) == SOFT).then_some((bits >> ANGLE_SHIFT) & 0xffff)
+}
+
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.
 const LAYER_SHIFT: u32 = 24;

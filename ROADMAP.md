@@ -366,7 +366,7 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting
   category, a type's plant and its parameters, the project's plant databases with search, import and export, and Manage >
   Plant Database; S-9c: the generic families and their plan symbols, growth with age, planting areas, the planting
-  schedule and the Plant List, Site > Planting; then ages, IFC and a season for planting areas, lighter shapes by detail level, New Plant and Duplicate):
+  schedule and the Plant List, Site > Planting; then ages, IFC and a season for planting areas, lighter shapes by detail level, New Plant and Duplicate; then a 3D view's plants as none, simple or low poly; left: outline, a flat picture turned to the camera, and high poly):
   a planting category with a database (botanical and common name, mature height and spread, growth rate, water
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a

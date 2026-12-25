@@ -218,6 +218,34 @@ impl BimApp {
         }
     }
 
+    /// Site > Plants: how the 3D view on screen draws its plants.
+    pub(crate) fn plants_in_3d_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Plants: how this 3D view draws its plants, planting areas and hedges. None leaves them out; Simple is their plain shapes; Low Poly is shapes of flat facets with no outlines, but in Hidden Line. Nothing in the project changes"
+        );
+        let view = if self.sheet == crate::Sheet::View3D { self.graphic_view() } else { None };
+        let now = self
+            .active_3d()
+            .and_then(|v| bimcraft_core::graphics::graphics_of(&self.session.model, v))
+            .map(|g| g.plants)
+            .unwrap_or_default();
+        let on = view.is_some() && !now.is_simple();
+        let r = ui.add_enabled_ui(view.is_some(), |ui| crate::stacked_button(ui, Icon::PlantsIn3d, "Plants", on, tip)).inner;
+        let r = r.on_disabled_hover_text(t("Open the 3D view first"));
+        let Some(view) = view else { return };
+        let mut picked = None;
+        ribbon::choices(ui, &r, false, |ui| {
+            for plants in bimcraft_core::graphics::Plants::ALL {
+                if ui.selectable_label(now == plants, t(plants.label())).clicked() {
+                    picked = Some(plants);
+                }
+            }
+        });
+        if let Some(plants) = picked {
+            self.run("graphics", json!({"view": view, "plants": plants.key()}));
+        }
+    }
+
     /// The plant a new planting area is planted with: the one picked on the Options Bar, else what Place Plant last placed,
     /// else the project's first plant type.
     fn area_plant(&self) -> Option<(String, String)> {

@@ -368,6 +368,28 @@ fn season_sets_the_month_of_the_view_on_screen() {
 }
 
 #[test]
+fn plants_in_3d_sets_how_the_3d_view_draws_its_plants_and_is_off_in_a_plan() {
+    let mut h = app(r#"component {"family": "Plant", "type": "Generic Tree", "at": [0, 0]}"#);
+    let plants = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        m.default_3d().and_then(|id| bimcraft_core::graphics::graphics_of(m, id)).map(|g| g.plants).unwrap_or_default()
+    };
+    press(&mut h, "Site");
+    press(&mut h, "Plants");
+    assert!(h.query_by_label("Low Poly").is_none(), "a plan has no such setting");
+    press(&mut h, "Default 3D View");
+    press(&mut h, "Site");
+    for (label, want) in [("Low Poly", "low_poly"), ("None", "none"), ("Simple", "simple")] {
+        press(&mut h, "Plants");
+        press(&mut h, label);
+        assert_eq!(plants(&h).key(), want, "{}", h.state().status.text);
+        h.run();
+        let drawn = h.state().orbit.scene.as_ref().map(|(_, s)| s.plants().key());
+        assert_eq!(drawn, Some(want), "the scene on screen is made again");
+    }
+}
+
+#[test]
 fn a_planting_areas_plants_take_an_age_in_properties() {
     let bed = json!({"boundary": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "density": 1,
                      "mix": [{"family": "Plant", "type": "Generic Tree"}]});
@@ -429,6 +451,11 @@ fn planting_tools_screenshots() {
         h.state_mut().run("graphics", json!({"view": "{3D}", "season": 5, "style": "shaded"})).unwrap();
         h.state_mut().open_sheet(crate::Sheet::View3D);
         save(&mut h, "3d");
+        press(&mut h, "Site");
+        press(&mut h, "Plants");
+        save(&mut h, "plants-in-3d");
+        press(&mut h, "Low Poly");
+        save(&mut h, "low-poly");
         h.state_mut().selection = ids(&h, "planting");
         save(&mut h, "properties");
     }

@@ -270,6 +270,30 @@ A plant of the plant family is three shapes in a 3D view, by its detail level: 3
 Coarse (`generic::LIGHTER`, `Model::component_shown_pieces`). 3D views are Fine unless set, so they look as they did.
 What is exported, measured, cut or drawn in a section is always the whole shape.
 
+## Low-poly plants
+
+`graphics {view, plants: "none" | "simple" | "low_poly" | null}` is how a 3D view draws its plants, planting areas and hedges
+(`Graphics::plants`). It is each 3D view's own: a template can't hold it, and a view that is no 3D view is refused.
+
+- **Simple**, as every view is until set: the plant family's own forms, with their lines.
+- **Low Poly**: a shape of 200 to 800 flat facets for each of the fourteen models (`plants/lowpoly.rs`), drawn in code and
+  original. It stands as tall and as wide as the plant is shown, in the colours of the type's Foliage and Bark materials and of
+  its plant's flower; where a material still has the colour the family came with, in the model's own palette. A season tints its
+  canopy as it does a simple plant's. A climber is a flat trellis along the plant's own x axis, so its angle lays it on a wall.
+- **None** leaves them out of the picture.
+
+A low-poly plant is never outlined in Shaded: no line between its facets, none round it, no silhouette, whatever the view's
+Graphic Display Options say. What stands round it keeps its lines: `family::visibility::soft` marks its triangles, a plane with
+`view3d::SOFT_PLANE` tells the pictures, and `line_between` (in `view3d.rs` and the same in the card's `gpu.wgsl`) draws a line
+only where a hard thing is the nearer. **Hidden Line** draws its outer outline, as it would be blank paper without, and
+**Wireframe** its facets. A selected plant is tinted as ever.
+
+Only 3D views (and their sheets) draw it. Plans, sections, elevations, quantities and every export keep the simple shapes. A
+plant with no such shape keeps its own look: another planting family than the plant family, or a plant a void cuts. A planting
+area of more than 2,000 plants stays one mass, as it is in every 3D view.
+
+To look at every model from five sides: `LOW_POLY_PICTURES=<folder> cargo test -p bimcraft-core --lib pictures_of_every_model -- --ignored`.
+
 ## The planting schedule
 
 A schedule of category `planting` (`plants/schedule.rs`) has a row for each placed plant and, for each planting area,
@@ -297,7 +321,7 @@ it in the database named. Its hardiness zone follows the coldest it bears. Use f
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 
-**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis, and Hedge and Season beside them (`site/planting.rs` of the desktop;
+**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis, and Hedge, Season and Plants beside them (`site/planting.rs` of the desktop;
 the tab has no width left for a panel of its own):
 
 - **Place Plant** lists the project's plant types, each with its plant's botanical name, and **From Database…**,
@@ -308,6 +332,7 @@ the tab has no width left for a panel of its own):
   the age or height of a plant that grows. It makes one hedge: selected, all of these are in Properties, and Modify > Hedge
   has **Edit Line** and **Bake**.
 - **Season** sets the month of the view on screen, or none.
+- **Plants** sets how the 3D view on screen draws its plants: None, Simple or Low Poly ([above](#low-poly-plants)).
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
   Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a
   toposolid selected, its plants stand on that ground. Properties shows its Density, Count and Seed, and a **Plants**

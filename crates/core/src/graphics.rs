@@ -792,6 +792,47 @@ pub struct Graphics {
     /// The month (1 to 12) its plants are drawn in: what blooms in it has its flowers' colour. None, all are in leaf.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season: Option<u8>,
+    /// How a 3D view draws its plants.
+    #[serde(default, skip_serializing_if = "Plants::is_simple")]
+    pub plants: Plants,
+}
+
+/// How a 3D view draws its plants: not at all, as the plant family's simple shapes, or as low-poly ones
+/// ([planting](../../../docs/areas/planting.md#low-poly-plants)), which no view but Hidden Line outlines. The model never
+/// changes, only the view; plans, sections, exports to IFC and every measure keep the simple shapes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Plants {
+    None,
+    #[default]
+    Simple,
+    LowPoly,
+}
+
+impl Plants {
+    pub const ALL: [Plants; 3] = [Plants::None, Plants::Simple, Plants::LowPoly];
+
+    pub fn is_simple(&self) -> bool {
+        *self == Plants::Simple
+    }
+
+    /// Its name on screen, in English.
+    pub fn label(self) -> &'static str {
+        match self {
+            Plants::None => bimcraft_i18n::ui_msg!("None"),
+            Plants::Simple => bimcraft_i18n::ui_msg!("Simple"),
+            Plants::LowPoly => bimcraft_i18n::ui_msg!("Low Poly"),
+        }
+    }
+
+    /// As a command takes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Plants::None => "none",
+            Plants::Simple => "simple",
+            Plants::LowPoly => "low_poly",
+        }
+    }
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active

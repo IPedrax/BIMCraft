@@ -430,6 +430,43 @@ fn gap(d0: f32, p0: u32, d1: f32, p1: u32) -> bool {
     return d0 > 0.0 && p0 != p1 && abs(d0 - d1) > 4.0 * worth(max(d0, d1));
 }
 
+// Whether a plane is a soft surface's, a low-poly plant's (the core's `SOFT_PLANE`), which has no line of its own.
+fn is_soft(p: u32) -> bool {
+    return p != DOT_PLANE && (p & SOFT_PLANE) != 0u;
+}
+
+// Whether two neighbouring pixels on different planes may have a line between them, as the core's `line_between`: always in
+// hidden line and between surfaces that aren't soft; never on a soft one's own outline; and where something stands in front of
+// a soft one, told by lying nearer than it by four pixels' worth and twice as much again as it slopes a pixel.
+fn line_between(a: vec2<i32>, b: vec2<i32>) -> bool {
+    let soft_a = is_soft(ids_at(a.x, a.y).x);
+    let soft_b = is_soft(ids_at(b.x, b.y).x);
+    if g.ground.w > 0.5 || !(soft_a || soft_b) {
+        return true;
+    }
+    if soft_a && soft_b {
+        return false;
+    }
+    var hard = a;
+    var leaf = b;
+    if soft_a {
+        hard = b;
+        leaf = a;
+    }
+    let front = depth_at(hard.x, hard.y);
+    let back = depth_at(leaf.x, leaf.y);
+    if front <= 0.0 || back <= 0.0 {
+        return false;
+    }
+    let past = 2 * hard - leaf;
+    let beyond = depth_at(past.x, past.y);
+    var slope = 0.0;
+    if beyond > 0.0 && ids_at(past.x, past.y).x == ids_at(hard.x, hard.y).x {
+        slope = abs(beyond - front);
+    }
+    return front - back > 4.0 * worth(front) + 2.0 * slope;
+}
+
 // Whether a pixel is in a silhouette as wide as the view says: whether the square one wider than it, from half its width before
 // the pixel, holds two neighbours with a silhouette between them, as the core's `outlines` finds.
 fn outlined(x: i32, y: i32) -> bool {
@@ -459,10 +496,10 @@ fn outlined(x: i32, y: i32) -> bool {
             if p == DOT_PLANE {
                 inside = false;
             }
-            if inside && left_in && gap(left_d, left_p, d, p) {
+            if inside && left_in && gap(left_d, left_p, d, p) && line_between(q - vec2<i32>(1, 0), q) {
                 return true;
             }
-            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) {
+            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) && line_between(q - vec2<i32>(0, 1), q) {
                 return true;
             }
             above_d[i] = d;
@@ -493,8 +530,10 @@ fn sliver(x: i32, y: i32, here: u32) -> bool {
         return false;
     }
     let size = vec2<i32>(g.size.xy);
-    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here) && plane_same(x + 1, y, here) && plane_differs(x + 2, y, here);
-    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here) && plane_same(x, y + 1, here) && plane_differs(x, y + 2, here);
+    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here) && plane_same(x + 1, y, here) && plane_differs(x + 2, y, here)
+        && line_between(vec2<i32>(x - 1, y), vec2<i32>(x, y)) && line_between(vec2<i32>(x + 1, y), vec2<i32>(x + 2, y));
+    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here) && plane_same(x, y + 1, here) && plane_differs(x, y + 2, here)
+        && line_between(vec2<i32>(x, y - 1), vec2<i32>(x, y)) && line_between(vec2<i32>(x, y + 1), vec2<i32>(x, y + 2));
     return across || down;
 }
 
@@ -522,7 +561,9 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     // the view says, as the processor's does.
     let on_dot = here.x == DOT_PLANE;
     let lines = g.ground.w > 0.5;
-    let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x) || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x);
+    let at = vec2<i32>(x, y);
+    let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x && line_between(at, at + vec2<i32>(1, 0)))
+        || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x && line_between(at, at + vec2<i32>(0, 1)));
     let edge = !on_dot && (((g.display.x > 0.5 || lines) && (differs || sliver(x, y, here.x))) || outlined(x, y));
     var rgb = select(g.ground.xyz, vec3<f32>(255.0), lines);
     if edge {
@@ -634,6 +675,8 @@ fn cs_near(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // The plane a pixel showing a scan's point holds: past any surface's.
 const DOT_PLANE: u32 = 0xffffffffu;
+// The bit of a soft surface's plane: the core's `SOFT_PLANE`.
+const SOFT_PLANE: u32 = 0x80000000u;
 
 struct DotIn {
     @location(0) at: vec3<f32>,

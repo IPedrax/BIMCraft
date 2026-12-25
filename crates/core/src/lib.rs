@@ -279,6 +279,8 @@ mod link_dims_tests;
 mod links_tests;
 pub mod loads;
 #[cfg(test)]
+mod low_poly_tests;
+#[cfg(test)]
 mod macro_files_tests;
 pub mod map;
 #[cfg(test)]

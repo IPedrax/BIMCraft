@@ -44,8 +44,14 @@ pub fn flower(m: &Model, f: &Family, ty: &str, month: u8) -> Option<Rgb> {
     let of = f.plants.get(ty)?;
     let entry = of.plant.and_then(|g| m.plant(g)).map(|(e, _)| e);
     let months = entry.and_then(|e| e.bloom.as_ref()).or(of.own.bloom.as_ref())?;
-    let colour = entry.and_then(|e| e.flower_color.as_deref()).or(of.own.flower_color.as_deref())?;
-    if months.contains(&month) { rgb(colour) } else { None }
+    if months.contains(&month) { petals(m, f, ty) } else { None }
+}
+
+/// The colour of the flowers of type `ty` of planting family `f`, whenever it blooms: its plant's, else its own; none, not said.
+pub(crate) fn petals(m: &Model, f: &Family, ty: &str) -> Option<Rgb> {
+    let of = f.plants.get(ty)?;
+    let entry = of.plant.and_then(|g| m.plant(g)).map(|(e, _)| e);
+    entry.and_then(|e| e.flower_color.as_deref()).or(of.own.flower_color.as_deref()).and_then(rgb)
 }
 
 /// Every canopy in bloom in month `month`, by its element and its part.

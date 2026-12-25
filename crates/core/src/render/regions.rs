@@ -360,7 +360,7 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         (None, Some(section)) => {
             #[cfg(test)]
             PICTURES.with(|n| n.set(n.get() + 1));
-            section_image(m, &Scene::new(m), section, d.view, &[]).map(|image| runs(&image, d.view)).unwrap_or_default()
+            section_image(m, &Scene::of_sections(m), section, d.view, &[]).map(|image| runs(&image, d.view)).unwrap_or_default()
         }
         (None, None) => (Vec::new(), false),
     };

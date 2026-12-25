@@ -4802,6 +4802,41 @@ floor {}"#,
         assert!(darker > 500 && lighter == 0, "{darker} pixels darker, {lighter} lighter");
     }
 
+    /// Low-poly plants, never outlined: before a wall and behind it, on the ground, in a bed and a hedge, with every setting of the
+    /// view's edges, in each style, selected, in perspective and from far enough off that boxes stand in for some.
+    #[test]
+    fn the_card_draws_low_poly_plants_without_outlines_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's low-poly plants are not compared");
+            return;
+        };
+        let mut s = Session::new();
+        let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+        run("floor", serde_json::json!({"boundary": [[-12000, -12000], [12000, -12000], [12000, 12000], [-12000, 12000]]}));
+        let tree = run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]}))["id"].as_u64().unwrap();
+        run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [7000, 6000], "angle": 40}));
+        run("wall", serde_json::json!({"points": [[-6000, -6000], [6000, -6000]], "height": 2400}));
+        let shrub = serde_json::json!({"family": "Plant", "type": "Generic Shrub"});
+        run("hedge", serde_json::json!({"line": [[-9000, -9000], [9000, -9000]], "plant": shrub, "spacing": 1200}));
+        run(
+            "planting_area",
+            serde_json::json!({"boundary": [[-11000, 2000], [-5000, 2000], [-5000, 10000], [-11000, 10000]], "density": 0.3, "mix": [shrub]}),
+        );
+        run("graphics", serde_json::json!({"view": "{3D}", "plants": "low_poly"}));
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, 15.0, 640, 480, &look);
+        for style in ["shaded", "hidden_line"] {
+            s.execute("visual_style", &serde_json::json!({"style": style})).unwrap();
+            for options in [serde_json::json!({"edges": true, "silhouette": 0}), serde_json::json!({"edges": true, "silhouette": 3})] {
+                s.execute("graphic_display_options", &options).unwrap();
+                draws_through(&mut gpu, &s, &[], cam);
+                draws_through(&mut gpu, &s, &[(tree, Rgb(40, 110, 220))], cam);
+                draws_through(&mut gpu, &s, &[], scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..cam }, &look));
+                draws_through(&mut gpu, &s, &[], Camera { scale: cam.scale / 12.0, ..cam });
+            }
+        }
+    }
+
     #[test]
     fn a_model_with_nothing_to_draw_draws_the_ground() {
         let Some(mut gpu) = headless() else { return };

@@ -780,7 +780,7 @@ msgstr ""
 msgid "A radius or a diameter measures a circle of the sketch."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:767
+#: crates/ui-egui/src/site/landscape.rs:768
 msgid "A railing along each top"
 msgstr ""
 
@@ -1230,7 +1230,7 @@ msgid "Add Parameter to Label"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:828
-#: crates/ui-egui/src/site/planting.rs:489
+#: crates/ui-egui/src/site/planting.rs:514
 msgid "Add Plant"
 msgstr ""
 
@@ -1541,12 +1541,12 @@ msgstr ""
 msgid "Age (years)"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:265
-#: crates/ui-egui/src/site/planting.rs:466
+#: crates/ui-egui/src/site/planting.rs:290
+#: crates/ui-egui/src/site/planting.rs:491
 msgid "Age (years):"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:374
+#: crates/ui-egui/src/site/planting.rs:399
 msgid "Age: `{}` is not a number of years"
 msgstr ""
 
@@ -1995,7 +1995,7 @@ msgstr ""
 msgid "An archive has its standard's version"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:380
+#: crates/ui-egui/src/site/landscape.rs:381
 msgid "An arrow down the slope across the ground: where rain runs"
 msgstr ""
 
@@ -2037,12 +2037,12 @@ msgstr "在前方物體周圍繪製輪廓，使其與後方物體區分開來"
 msgid "An underlay is shown under a plan: open one first."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:527
+#: crates/ui-egui/src/site/landscape.rs:528
 msgid "Analyse"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3056
-#: crates/ui-egui/src/site/landscape.rs:372
+#: crates/ui-egui/src/site/landscape.rs:373
 msgid "Analysis Legend"
 msgstr ""
 
@@ -2303,7 +2303,7 @@ msgstr ""
 msgid "Apply Overrides"
 msgstr "應用替換"
 
-#: crates/ui-egui/src/site/planting.rs:498
+#: crates/ui-egui/src/site/planting.rs:523
 msgid "Apply Plants"
 msgstr ""
 
@@ -2444,15 +2444,15 @@ msgstr ""
 msgid "Area and Volume Computations"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:505
+#: crates/ui-egui/src/site/landscape.rs:506
 msgid "Area graded"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:452
+#: crates/ui-egui/src/site/landscape.rs:453
 msgid "Area in plan"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:453
+#: crates/ui-egui/src/site/landscape.rs:454
 msgid "Area on the slope"
 msgstr ""
 
@@ -2649,7 +2649,7 @@ msgstr ""
 msgid "At least {} characters"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:588
+#: crates/ui-egui/src/site/landscape.rs:589
 msgid "At random"
 msgstr ""
 
@@ -2804,7 +2804,7 @@ msgstr "軸線"
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "軸線：輪廓繞其旋轉的線，單擊兩次繪製或拾取"
 
-#: crates/core/src/commands.rs:4922
+#: crates/core/src/commands.rs:4924
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/view_house.rs:1021
 #: crates/ui-rune/src/ui/topbar.rs:107
@@ -2966,7 +2966,7 @@ msgstr "返回類型"
 msgid "Back to {}"
 msgstr "返回 {}"
 
-#: crates/core/src/commands.rs:4954
+#: crates/core/src/commands.rs:4956
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:231
 #: crates/ui-egui/src/materials.rs:333
@@ -3008,7 +3008,7 @@ msgid "Backups kept for a plugin"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:176
-#: crates/ui-egui/src/site/planting.rs:502
+#: crates/ui-egui/src/site/planting.rs:527
 msgid "Bake"
 msgstr ""
 
@@ -3107,8 +3107,8 @@ msgstr "底部已附著"
 msgid "Base level and offset stay unchanged. Attached walls follow the resulting roof."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:775
-#: crates/ui-egui/src/site/landscape.rs:813
+#: crates/ui-egui/src/site/landscape.rs:776
+#: crates/ui-egui/src/site/landscape.rs:814
 msgid "Base under the ground"
 msgstr ""
 
@@ -3345,7 +3345,7 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:363
 #: crates/ui-egui/src/railingtype.rs:455
 #: crates/ui-egui/src/reinforce.rs:186
-#: crates/ui-egui/src/site/landscape.rs:769
+#: crates/ui-egui/src/site/landscape.rs:770
 #: crates/ui-egui/src/viewrange.rs:185
 #: crates/ui-rune/src/messages.rs:47
 msgid "Bottom"
@@ -3567,7 +3567,7 @@ msgid "Building Codes…"
 msgstr ""
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:5359
+#: crates/core/src/commands.rs:5361
 msgid "Building Demand"
 msgstr ""
 
@@ -3688,7 +3688,7 @@ msgstr "按視圖"
 msgid "By Wall"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:476
+#: crates/ui-egui/src/site/landscape.rs:477
 msgid "By height"
 msgstr ""
 
@@ -3712,7 +3712,7 @@ msgstr ""
 msgid "By percentage"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:475
+#: crates/ui-egui/src/site/landscape.rs:476
 msgid "By slope"
 msgstr ""
 
@@ -3834,7 +3834,7 @@ msgstr ""
 msgid "Came in: {}"
 msgstr "已導入：{}"
 
-#: crates/core/src/commands.rs:4973
+#: crates/core/src/commands.rs:4975
 #: crates/ui-egui/src/camera.rs:43
 #: crates/ui-egui/src/lib.rs:7248
 #: crates/ui-egui/src/properties.rs:502
@@ -3938,9 +3938,9 @@ msgstr "相機：單擊視點所在位置，再單擊其注視的目標：由該
 #: crates/ui-egui/src/shortcuts.rs:3894
 #: crates/ui-egui/src/site/contour_display.rs:135
 #: crates/ui-egui/src/site/excavate.rs:207
-#: crates/ui-egui/src/site/landscape.rs:615
-#: crates/ui-egui/src/site/landscape.rs:710
-#: crates/ui-egui/src/site/landscape.rs:800
+#: crates/ui-egui/src/site/landscape.rs:616
+#: crates/ui-egui/src/site/landscape.rs:711
+#: crates/ui-egui/src/site/landscape.rs:801
 #: crates/ui-egui/src/site/map.rs:278
 #: crates/ui-egui/src/site/mod.rs:394
 #: crates/ui-egui/src/site/mod.rs:583
@@ -4109,7 +4109,7 @@ msgstr "櫥櫃"
 msgid "Catchments"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:403
+#: crates/ui-egui/src/site/landscape.rs:404
 msgid "Catchments…"
 msgstr ""
 
@@ -4373,7 +4373,7 @@ msgstr ""
 msgid "Change the stair to this one. You can undo it."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:369
+#: crates/ui-egui/src/site/landscape.rs:370
 msgid "Change where each colour starts and ends"
 msgstr ""
 
@@ -4443,7 +4443,7 @@ msgstr ""
 msgid "Check All Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:5270
+#: crates/core/src/commands.rs:5272
 msgid "Check Bathroom Volumes"
 msgstr ""
 
@@ -4455,7 +4455,7 @@ msgstr ""
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:5498
+#: crates/core/src/commands.rs:5500
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -4471,7 +4471,7 @@ msgstr "全部不選"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "在選項欄中勾選“替代格式”，才能將部分文字設為粗體、斜體或下劃線。"
 
-#: crates/core/src/commands.rs:5250
+#: crates/core/src/commands.rs:5252
 msgid "Check Residual-Current Protection"
 msgstr ""
 
@@ -4479,7 +4479,7 @@ msgstr ""
 msgid "Check Stairs"
 msgstr ""
 
-#: crates/core/src/commands.rs:5294
+#: crates/core/src/commands.rs:5296
 msgid "Check Surge Protection"
 msgstr ""
 
@@ -4576,7 +4576,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "正在檢查更新…"
 
-#: crates/core/src/commands.rs:7418
+#: crates/core/src/commands.rs:7420
 #: crates/core/src/import.rs:5835
 msgid "Checking the model"
 msgstr ""
@@ -4681,7 +4681,7 @@ msgstr ""
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "圓：單擊圓心，然後單擊圓上一點（勾選半徑時只需單擊圓心）"
 
-#: crates/core/src/commands.rs:5119
+#: crates/core/src/commands.rs:5121
 msgid "Circuit"
 msgstr ""
 
@@ -4710,7 +4710,7 @@ msgstr "外接多邊形"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "外接多邊形：單擊中心，然後單擊一條邊的中點；邊數在選項欄中設置"
 
-#: crates/core/src/commands.rs:5555
+#: crates/core/src/commands.rs:5557
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr ""
@@ -5114,7 +5114,7 @@ msgstr "在弧所在一側單擊其凸出的距離。按 Esc 取消。"
 msgid "Click how far its other axis reaches. Esc cancels."
 msgstr "單擊另一條軸到達的位置。按 Esc 取消。"
 
-#: crates/ui-egui/src/site/landscape.rs:373
+#: crates/ui-egui/src/site/landscape.rs:374
 msgid "Click in the plan to place a legend of the colours"
 msgstr ""
 
@@ -5876,7 +5876,7 @@ msgstr ""
 #: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:711
 #: crates/ui-egui/src/shortcuts.rs:3633
-#: crates/ui-egui/src/site/landscape.rs:526
+#: crates/ui-egui/src/site/landscape.rs:527
 #: crates/ui-egui/src/site/mod.rs:614
 #: crates/ui-egui/src/site/stormwater.rs:336
 #: crates/ui-egui/src/site/stormwater.rs:397
@@ -6128,11 +6128,11 @@ msgstr "顏色"
 msgid "Colour on plans"
 msgstr "平面上的顏色"
 
-#: crates/ui-egui/src/site/landscape.rs:355
+#: crates/ui-egui/src/site/landscape.rs:356
 msgid "Colour the ground by:"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:367
+#: crates/ui-egui/src/site/landscape.rs:368
 msgid "Colour the ground first"
 msgstr ""
 
@@ -6309,7 +6309,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "線管 (CN)：單擊起點和終點；連續單擊可為每一段創建一根線管"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:5154
+#: crates/core/src/commands.rs:5156
 msgid "Conduit Fill"
 msgstr ""
 
@@ -6715,7 +6715,7 @@ msgstr "複製 ID"
 msgid "Copy IFC GlobalIds"
 msgstr "複製 IFC GlobalId"
 
-#: crates/core/src/commands.rs:5526
+#: crates/core/src/commands.rs:5528
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -7415,7 +7415,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:86
 #: crates/ui-egui/src/objectstyles.rs:99
 #: crates/ui-egui/src/properties.rs:378
-#: crates/ui-egui/src/site/landscape.rs:505
+#: crates/ui-egui/src/site/landscape.rs:506
 #: crates/ui-rune/src/messages.rs:98
 msgid "Cut"
 msgstr "剖切"
@@ -7547,7 +7547,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1652
 #: crates/core/src/site/colours.rs:54
-#: crates/ui-egui/src/site/landscape.rs:497
+#: crates/ui-egui/src/site/landscape.rs:498
 #: crates/ui-egui/src/site/surface.rs:25
 msgid "Cut and Fill"
 msgstr ""
@@ -7556,7 +7556,7 @@ msgstr ""
 msgid "Cut and Join require a model family with editable forms."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:518
+#: crates/ui-egui/src/site/landscape.rs:519
 msgid "Cut is earth dug out, fill is earth brought in; net is fill less cut, so a minus means earth to take away."
 msgstr ""
 
@@ -8048,7 +8048,7 @@ msgstr ""
 msgid "Demand Factors"
 msgstr ""
 
-#: crates/core/src/commands.rs:5316
+#: crates/core/src/commands.rs:5318
 msgid "Demand and Service Category"
 msgstr ""
 
@@ -8085,11 +8085,11 @@ msgstr ""
 msgid "Density (kg/m³)"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:313
+#: crates/ui-egui/src/site/planting.rs:338
 msgid "Density (plants/m²):"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:405
+#: crates/ui-egui/src/site/planting.rs:430
 msgid "Density: `{}` is not a number of plants a m²"
 msgstr ""
 
@@ -8097,7 +8097,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23258
+#: crates/core/src/commands.rs:23276
 msgid "Dependent"
 msgstr "相關"
 
@@ -8173,7 +8173,7 @@ msgstr ""
 msgid "Design Option"
 msgstr "設計選項"
 
-#: crates/core/src/commands.rs:5092
+#: crates/core/src/commands.rs:5094
 #: crates/core/src/shortcuts.rs:66
 #: crates/ui-egui/src/lib.rs:7659
 #: crates/ui-egui/src/phasing.rs:459
@@ -8203,7 +8203,7 @@ msgstr "分離頂部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23051
+#: crates/core/src/commands.rs:23069
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8390,12 +8390,12 @@ msgstr ""
 msgid "Dig only"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:697
-#: crates/ui-egui/src/site/landscape.rs:731
+#: crates/ui-egui/src/site/landscape.rs:698
+#: crates/ui-egui/src/site/landscape.rs:732
 msgid "Digits"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:700
+#: crates/ui-egui/src/site/landscape.rs:701
 msgid "Digits pads a number with zeros: 3 writes 001. Prefix, suffix and digits need a text parameter."
 msgstr ""
 
@@ -8858,7 +8858,7 @@ msgstr ""
 msgid "Drainage Check"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:406
+#: crates/ui-egui/src/site/landscape.rs:407
 msgid "Drainage Check…"
 msgstr ""
 
@@ -9172,7 +9172,7 @@ msgstr ""
 msgid "Each stair as its type's Floor Plan Display says"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:603
+#: crates/ui-egui/src/site/landscape.rs:604
 msgid "Each turned its own way"
 msgstr ""
 
@@ -9285,7 +9285,7 @@ msgstr "編輯背景網格"
 msgid "Edit Bands"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:368
+#: crates/ui-egui/src/site/landscape.rs:369
 msgid "Edit Bands…"
 msgstr ""
 
@@ -9677,7 +9677,7 @@ msgstr "90° 彎頭"
 msgid "Electrical"
 msgstr "電氣"
 
-#: crates/core/src/graphics.rs:1219
+#: crates/core/src/graphics.rs:1260
 msgid "Electrical Ceiling"
 msgstr ""
 
@@ -9690,11 +9690,11 @@ msgstr "電氣設備"
 msgid "Electrical Equipment (EE): a distribution board, where you click on the wall; Space turns it"
 msgstr "電氣設備 (EE)：在牆上單擊處放置配電箱；按空格鍵旋轉"
 
-#: crates/core/src/graphics.rs:1218
+#: crates/core/src/graphics.rs:1259
 msgid "Electrical Lighting"
 msgstr ""
 
-#: crates/core/src/graphics.rs:1217
+#: crates/core/src/graphics.rs:1258
 msgid "Electrical Power"
 msgstr ""
 
@@ -9712,7 +9712,7 @@ msgstr "電氣設置：迴路和配電箱所引用的電壓、配電系統和導
 msgid "Element {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:5480
+#: crates/core/src/commands.rs:5482
 msgid "Elements"
 msgstr "圖元"
 
@@ -10023,11 +10023,11 @@ msgstr ""
 msgid "Evaluation and host references"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:307
+#: crates/ui-egui/src/site/planting.rs:332
 msgid "Every other row half a place on"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:598
+#: crates/ui-egui/src/site/landscape.rs:599
 msgid "Every other row shifted half a place"
 msgstr ""
 
@@ -10035,7 +10035,7 @@ msgstr ""
 msgid "Every panel of this tab is hidden."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:490
+#: crates/ui-egui/src/site/planting.rs:515
 msgid "Every plant type is in the mix"
 msgstr ""
 
@@ -10205,7 +10205,7 @@ msgstr ""
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:5548
+#: crates/core/src/commands.rs:5550
 msgid "Export Clash Report"
 msgstr ""
 
@@ -10225,7 +10225,7 @@ msgstr ""
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5504
+#: crates/core/src/commands.rs:5506
 msgid "Export ODS Catalogue"
 msgstr ""
 
@@ -10429,7 +10429,7 @@ msgstr "平行線組：繪圖圖案以圖紙上的毫米計，在任何比例下
 #: crates/ui-egui/src/parameters.rs:1748
 #: crates/ui-egui/src/plants.rs:853
 #: crates/ui-egui/src/properties.rs:9066
-#: crates/ui-egui/src/site/landscape.rs:564
+#: crates/ui-egui/src/site/landscape.rs:565
 #: crates/ui-rune/src/finder.rs:93
 msgid "Family"
 msgstr "族"
@@ -10678,11 +10678,11 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:569
 #: crates/ui-egui/src/properties.rs:379
 #: crates/ui-egui/src/properties.rs:8192
-#: crates/ui-egui/src/site/landscape.rs:505
+#: crates/ui-egui/src/site/landscape.rs:506
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:5519
+#: crates/core/src/commands.rs:5521
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -10777,7 +10777,7 @@ msgstr "圓角弧：拾取兩條線，然後單擊確定圓弧大小（或設置
 msgid "Fills"
 msgstr ""
 
-#: crates/core/src/commands.rs:5470
+#: crates/core/src/commands.rs:5472
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2937
 #: crates/ui-egui/src/editor/selection.rs:200
@@ -11366,7 +11366,7 @@ msgid "Flow (L/min)"
 msgstr ""
 
 #: crates/core/src/graphics.rs:189
-#: crates/ui-egui/src/site/landscape.rs:380
+#: crates/ui-egui/src/site/landscape.rs:381
 msgid "Flow Arrows"
 msgstr ""
 
@@ -11374,7 +11374,7 @@ msgstr ""
 msgid "Flow Spacing"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:399
+#: crates/ui-egui/src/site/landscape.rs:400
 msgid "Flow Spacing…"
 msgstr ""
 
@@ -12060,7 +12060,7 @@ msgstr ""
 msgid "Graded at {} %"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:505
+#: crates/ui-egui/src/site/landscape.rs:506
 msgid "Graded region"
 msgstr ""
 
@@ -12068,7 +12068,7 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:4940
+#: crates/core/src/commands.rs:4942
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 #: crates/ui-egui/src/display.rs:67
@@ -12534,7 +12534,7 @@ msgstr "高度偏移："
 msgid "Height above floor"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:428
+#: crates/ui-egui/src/site/landscape.rs:429
 msgid "Height breaks ({})"
 msgstr ""
 
@@ -12564,7 +12564,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:1686
 #: crates/ui-egui/src/lib.rs:8649
-#: crates/ui-egui/src/site/planting.rs:468
+#: crates/ui-egui/src/site/planting.rs:493
 msgid "Height:"
 msgstr "高度："
 
@@ -12678,7 +12678,7 @@ msgstr "高對比度點云：以一種醒目的顏色繪製此視圖中的掃瞄
 msgid "High contrast colour"
 msgstr "高對比度顏色"
 
-#: crates/ui-egui/src/site/landscape.rs:455
+#: crates/ui-egui/src/site/landscape.rs:456
 msgid "Highest"
 msgstr ""
 
@@ -12843,11 +12843,11 @@ msgstr ""
 msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:399
+#: crates/ui-egui/src/site/landscape.rs:400
 msgid "How far apart the flow arrows are"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:298
+#: crates/ui-egui/src/site/planting.rs:323
 msgid "How far apart the plants stand along the line, and the rows from each other"
 msgstr ""
 
@@ -12895,8 +12895,8 @@ msgstr ""
 msgid "How it shows what is, in the view's phase:"
 msgstr "它如何顯示視圖階段中已有的內容："
 
-#: crates/ui-egui/src/site/landscape.rs:592
-#: crates/ui-egui/src/site/landscape.rs:632
+#: crates/ui-egui/src/site/landscape.rs:593
+#: crates/ui-egui/src/site/landscape.rs:633
 msgid "How many a square metre"
 msgstr ""
 
@@ -12934,7 +12934,7 @@ msgstr ""
 msgid "How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:267
+#: crates/ui-egui/src/site/planting.rs:292
 msgid "How old the plant is drawn: it grows to its full size over its years to maturity. Blank or 0 draws it full grown"
 msgstr ""
 
@@ -13025,7 +13025,7 @@ msgstr "ID"
 msgid "ID {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:5453
+#: crates/core/src/commands.rs:5455
 #: crates/ui-egui/src/editor/selection.rs:277
 #: crates/ui-egui/src/editor/selection.rs:367
 #: crates/ui-egui/src/inquiry.rs:168
@@ -13204,7 +13204,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:5511
+#: crates/core/src/commands.rs:5513
 msgid "Import ODS Catalogue"
 msgstr ""
 
@@ -13379,8 +13379,8 @@ msgstr ""
 msgid "In database {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:601
-#: crates/ui-egui/src/site/landscape.rs:627
+#: crates/ui-egui/src/site/landscape.rs:602
+#: crates/ui-egui/src/site/landscape.rs:628
 msgid "In from the edge"
 msgstr ""
 
@@ -13861,11 +13861,11 @@ msgstr "其原點位於項目原點，即檔案座標所放置的位置"
 msgid "Its outline is its room's: disconnect it in Properties to sketch it"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:503
+#: crates/ui-egui/src/site/planting.rs:528
 msgid "Its plants made single plants, each to be moved or changed by itself; the area goes"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:319
+#: crates/ui-egui/src/site/planting.rs:344
 msgid "Its plants stand on the selected toposolid."
 msgstr ""
 
@@ -13873,7 +13873,7 @@ msgstr ""
 msgid "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:455
+#: crates/ui-egui/src/site/planting.rs:480
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
 
@@ -14420,8 +14420,8 @@ msgstr "門扇厚度"
 msgid "Leaf retention:"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:593
-#: crates/ui-egui/src/site/landscape.rs:634
+#: crates/ui-egui/src/site/landscape.rs:594
+#: crates/ui-egui/src/site/landscape.rs:635
 msgid "Least distance apart"
 msgstr ""
 
@@ -14551,11 +14551,11 @@ msgstr "長度和尺寸以圖紙毫米計。中心線決定幾何和尺寸標注
 msgid "Lengths in mm, angles in degrees; the last line is the form."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:606
+#: crates/ui-egui/src/site/landscape.rs:607
 msgid "Lengths in {}. Each stands on the ground under it; together they are one model group."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:789
+#: crates/ui-egui/src/site/landscape.rs:790
 msgid "Lengths in {}. Each wall's top steps in level runs, each over the highest ground beside it; its bottom steps with them, or runs straight under its lowest ground. A wall footing goes under a straight bottom, or under each level run of a stepped one."
 msgstr ""
 
@@ -14686,7 +14686,7 @@ msgstr ""
 msgid "Levels"
 msgstr ""
 
-#: crates/core/src/commands.rs:5431
+#: crates/core/src/commands.rs:5433
 #: crates/ui-egui/src/plants.rs:793
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
@@ -15313,8 +15313,8 @@ msgstr ""
 msgid "Long Dash"
 msgstr "長劃線"
 
-#: crates/ui-egui/src/site/landscape.rs:764
-#: crates/ui-egui/src/site/landscape.rs:811
+#: crates/ui-egui/src/site/landscape.rs:765
+#: crates/ui-egui/src/site/landscape.rs:812
 msgid "Longest run"
 msgstr ""
 
@@ -15344,11 +15344,15 @@ msgstr "正在此網路中尋找工作階段…"
 msgid "Low"
 msgstr ""
 
+#: crates/core/src/graphics.rs:824
+msgid "Low Poly"
+msgstr ""
+
 #: crates/ui-egui/src/site/stormwater.rs:312
 msgid "Low point"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:454
+#: crates/ui-egui/src/site/landscape.rs:455
 msgid "Lowest"
 msgstr ""
 
@@ -15861,15 +15865,15 @@ msgstr "最大踢面高度"
 msgid "May"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:456
+#: crates/ui-egui/src/site/landscape.rs:457
 msgid "Mean height"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:457
+#: crates/ui-egui/src/site/landscape.rs:458
 msgid "Mean slope"
 msgstr ""
 
-#: crates/core/src/commands.rs:5108
+#: crates/core/src/commands.rs:5110
 #: crates/ui-egui/src/editor/document.rs:1211
 #: crates/ui-egui/src/editor/document.rs:1215
 #: crates/ui-egui/src/editor/document.rs:1219
@@ -16975,7 +16979,7 @@ msgstr ""
 msgid "Nested instance {} is placed on what would be {}: move it off first."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:505
+#: crates/ui-egui/src/site/landscape.rs:506
 msgid "Net"
 msgstr ""
 
@@ -17356,7 +17360,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:290
+#: crates/ui-egui/src/site/planting.rs:315
 msgid "No plant type: use Place Plant > From Database first"
 msgstr ""
 
@@ -17490,6 +17494,7 @@ msgstr "標稱值"
 msgid "Non-Normalized Curve Parameter"
 msgstr ""
 
+#: crates/core/src/graphics.rs:822
 #: crates/ui-egui/src/adaptive_editor.rs:271
 #: crates/ui-egui/src/background.rs:20
 #: crates/ui-egui/src/curtain.rs:330
@@ -17544,9 +17549,9 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:217
 #: crates/ui-egui/src/sectiontypes.rs:353
 #: crates/ui-egui/src/select_title_block.rs:71
-#: crates/ui-egui/src/site/landscape.rs:356
-#: crates/ui-egui/src/site/landscape.rs:778
-#: crates/ui-egui/src/site/landscape.rs:780
+#: crates/ui-egui/src/site/landscape.rs:357
+#: crates/ui-egui/src/site/landscape.rs:779
+#: crates/ui-egui/src/site/landscape.rs:781
 #: crates/ui-egui/src/spots.rs:96
 #: crates/ui-egui/src/spots.rs:295
 #: crates/ui-egui/src/spots.rs:342
@@ -17583,7 +17588,7 @@ msgstr ""
 msgid "None of these can be printed yet."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:500
+#: crates/ui-egui/src/site/landscape.rs:501
 msgid "None of these is a graded region. Graded Region makes a copy of the ground for you to reshape; the earth to dig out (cut) and to bring in (fill) is then shown here."
 msgstr ""
 
@@ -17946,7 +17951,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:833
 #: crates/ui-egui/src/parameters.rs:29
 #: crates/ui-egui/src/parameters.rs:46
-#: crates/ui-egui/src/site/landscape.rs:673
+#: crates/ui-egui/src/site/landscape.rs:674
 msgid "Number"
 msgstr "編號"
 
@@ -17969,11 +17974,11 @@ msgstr "極數"
 msgid "Number:"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:196
+#: crates/ui-egui/src/site/landscape.rs:197
 msgid "Number: number the selected elements, in the order they were selected, into a project parameter"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:740
+#: crates/ui-egui/src/site/landscape.rs:741
 msgid "Numbered {} elements."
 msgstr ""
 
@@ -17986,7 +17991,7 @@ msgstr ""
 msgid "Numbers for the project's location, taken from the code's maps. Write where each number comes from. Storm drain sizing uses the rainfall."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:415
+#: crates/ui-egui/src/site/landscape.rs:416
 msgid "Numbers of the Ground"
 msgstr ""
 
@@ -18048,9 +18053,9 @@ msgstr ""
 #: crates/ui-egui/src/scale.rs:208
 #: crates/ui-egui/src/select_title_block.rs:82
 #: crates/ui-egui/src/site/contour_display.rs:136
-#: crates/ui-egui/src/site/landscape.rs:616
-#: crates/ui-egui/src/site/landscape.rs:711
-#: crates/ui-egui/src/site/landscape.rs:801
+#: crates/ui-egui/src/site/landscape.rs:617
+#: crates/ui-egui/src/site/landscape.rs:712
+#: crates/ui-egui/src/site/landscape.rs:802
 #: crates/ui-egui/src/site/shell.rs:72
 #: crates/ui-egui/src/site/stormwater.rs:227
 #: crates/ui-egui/src/site/surface.rs:342
@@ -18328,7 +18333,7 @@ msgstr ""
 msgid "On Line"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:587
+#: crates/ui-egui/src/site/landscape.rs:588
 msgid "On a grid"
 msgstr ""
 
@@ -18445,7 +18450,7 @@ msgstr "開啟"
 msgid "Open Arrow"
 msgstr "開放箭頭"
 
-#: crates/core/src/commands.rs:5540
+#: crates/core/src/commands.rs:5542
 msgid "Open BCF Viewpoint"
 msgstr ""
 
@@ -18513,7 +18518,7 @@ msgstr "請開啟一個平面以拾取圖案的線：詳圖線繪製在平面中
 msgid "Open a plan to place a north arrow"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:351
+#: crates/ui-egui/src/site/landscape.rs:352
 msgid "Open a plan view to colour the ground or to show rain water."
 msgstr ""
 
@@ -18531,6 +18536,10 @@ msgstr "請開啟該類視圖（{}），以便由它創建樣板。"
 
 #: crates/ui-egui/src/lib.rs:7364
 msgid "Open publishing sets and export their print sets"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:231
+msgid "Open the 3D view first"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7207
@@ -18689,7 +18698,7 @@ msgstr ""
 msgid "Organization Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:4894
+#: crates/core/src/commands.rs:4896
 #: crates/ui-egui/src/view_house.rs:1037
 msgid "Orient to View"
 msgstr ""
@@ -19065,7 +19074,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:966
 #: crates/ui-egui/src/parameters.rs:1531
 #: crates/ui-egui/src/parameters.rs:1980
-#: crates/ui-egui/src/site/landscape.rs:684
+#: crates/ui-egui/src/site/landscape.rs:685
 #: crates/ui-egui/src/templates.rs:580
 #: crates/ui-egui/src/typeprops.rs:166
 #: crates/ui-rune/src/family/dialogs/types.rs:255
@@ -19413,7 +19422,7 @@ msgstr ""
 msgid "Persistent ID: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4909
+#: crates/core/src/commands.rs:4911
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/camera.rs:109
 #: crates/ui-egui/src/view_house.rs:1015
@@ -19447,7 +19456,7 @@ msgstr "創建的階段"
 msgid "Phase Demolished"
 msgstr "拆除的階段"
 
-#: crates/core/src/commands.rs:5080
+#: crates/core/src/commands.rs:5082
 #: crates/ui-egui/src/phasing.rs:579
 #: crates/ui-egui/src/templates.rs:716
 msgid "Phase Filter"
@@ -19482,7 +19491,7 @@ msgstr "相數"
 msgid "Phases, in order:"
 msgstr "階段（按順序）："
 
-#: crates/core/src/commands.rs:5044
+#: crates/core/src/commands.rs:5046
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:7653
 #: crates/ui-egui/src/orbit/sweep_edit.rs:626
@@ -20110,7 +20119,7 @@ msgstr "管件"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "管件 (PF)：在單擊處、管道的高度放置彎頭或三通；按空格鍵旋轉"
 
-#: crates/core/src/commands.rs:5208
+#: crates/core/src/commands.rs:5210
 msgid "Pipe Network"
 msgstr ""
 
@@ -20444,7 +20453,7 @@ msgstr ""
 msgid "Place:"
 msgstr "放置："
 
-#: crates/ui-egui/src/site/landscape.rs:656
+#: crates/ui-egui/src/site/landscape.rs:657
 msgid "Placed {} components in group {}."
 msgstr ""
 
@@ -20560,7 +20569,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8645
+#: crates/core/src/commands.rs:8647
 msgid "Plant List"
 msgstr ""
 
@@ -20577,11 +20586,11 @@ msgstr ""
 msgid "Plant library of {}: {} plants."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:449
+#: crates/ui-egui/src/site/planting.rs:474
 msgid "Plant {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:282
+#: crates/ui-egui/src/site/planting.rs:307
 msgid "Plant:"
 msgstr ""
 
@@ -20590,11 +20599,11 @@ msgstr ""
 msgid "Planted Height"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:269
+#: crates/ui-egui/src/site/planting.rs:294
 msgid "Planted Height:"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:384
+#: crates/ui-egui/src/site/planting.rs:409
 msgid "Planted Height: `{}` is not a length"
 msgstr ""
 
@@ -20609,6 +20618,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:130
 msgid "Planting Area: draw a boundary and it is planted with the plant picked for Place Plant, as many a square metre as the Options Bar says. Its plants are worked out, not placed one by one; Bake in Properties makes them single plants"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:224
+msgid "Plants: how this 3D view draws its plants, planting areas and hedges. None leaves them out; Simple is their plain shapes; Low Poly is shapes of flat facets with no outlines, but in Hidden Line. Nothing in the project changes"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:288
@@ -20856,7 +20869,7 @@ msgstr "多段線：一條線經過所有單擊的點；按 Enter 完成，再�
 msgid "Ponding"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:406
+#: crates/ui-egui/src/site/landscape.rs:407
 msgid "Ponding, water running at a wall, and paving too flat to drain"
 msgstr ""
 
@@ -20955,7 +20968,7 @@ msgstr "功率因數"
 #: crates/ui-egui/src/properties.rs:432
 #: crates/ui-egui/src/properties.rs:8032
 #: crates/ui-egui/src/sectiontypes.rs:67
-#: crates/ui-egui/src/site/landscape.rs:695
+#: crates/ui-egui/src/site/landscape.rs:696
 #: crates/ui-egui/src/spots.rs:353
 #: crates/ui-rune/src/props/table.rs:162
 msgid "Prefix"
@@ -21374,7 +21387,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14624
+#: crates/core/src/commands.rs:14642
 #: crates/ui-egui/src/site/toposolid.rs:114
 msgid "Property Line"
 msgstr ""
@@ -21625,7 +21638,7 @@ msgstr "欄杆扶手"
 msgid "Rails"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:378
+#: crates/ui-egui/src/site/landscape.rs:379
 msgid "Rain Water"
 msgstr ""
 
@@ -21708,7 +21721,7 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:5533
+#: crates/core/src/commands.rs:5535
 msgid "Read BCF Issues"
 msgstr ""
 
@@ -21724,7 +21737,7 @@ msgstr "讀取規則"
 msgid "Read a file of plants (XML, CSV or JSON) into a database of the project"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:420
+#: crates/ui-egui/src/site/landscape.rs:421
 msgid "Read from {} toposolid(s): the ones selected, or all of them when none is selected."
 msgstr ""
 
@@ -21800,8 +21813,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7350
-#: crates/core/src/commands.rs:7375
+#: crates/core/src/commands.rs:7352
+#: crates/core/src/commands.rs:7377
 msgid "Reading the file"
 msgstr ""
 
@@ -22485,7 +22498,7 @@ msgstr "重命名…"
 msgid "Render"
 msgstr ""
 
-#: crates/core/src/commands.rs:5063
+#: crates/core/src/commands.rs:5065
 #: crates/ui-egui/src/dock.rs:184
 #: crates/ui-egui/src/phasing.rs:222
 msgid "Renovation"
@@ -22739,7 +22752,7 @@ msgstr ""
 msgid "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept."
 msgstr ""
 
-#: crates/core/src/commands.rs:5226
+#: crates/core/src/commands.rs:5228
 msgid "Residential Load Points"
 msgstr ""
 
@@ -23349,8 +23362,8 @@ msgstr ""
 msgid "Round the walk line's corners where it turns, instead of turning them square."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:765
-#: crates/ui-egui/src/site/landscape.rs:814
+#: crates/ui-egui/src/site/landscape.rs:766
+#: crates/ui-egui/src/site/landscape.rs:815
 msgid "Round tops up to"
 msgstr ""
 
@@ -23400,7 +23413,7 @@ msgstr ""
 msgid "Rows"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:299
+#: crates/ui-egui/src/site/planting.rs:324
 #: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr ""
@@ -23794,11 +23807,11 @@ msgid "Scan"
 msgstr "掃瞄"
 
 #: crates/core/src/commands.rs:1348
-#: crates/ui-egui/src/site/landscape.rs:560
+#: crates/ui-egui/src/site/landscape.rs:561
 msgid "Scatter"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:164
+#: crates/ui-egui/src/site/landscape.rs:165
 msgid "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
 msgstr ""
 
@@ -24007,7 +24020,7 @@ msgstr "剖面 (CR)：單擊起點，再單擊終點；視線朝向這條線的�
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/commands.rs:4882
+#: crates/core/src/commands.rs:4884
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-egui/src/section_box.rs:73
 #: crates/ui-rune/src/ui/topbar.rs:120
@@ -24051,8 +24064,8 @@ msgid "Sections (Building Section)"
 msgstr "剖面（建築剖面）"
 
 #: crates/ui-egui/src/properties.rs:406
-#: crates/ui-egui/src/site/landscape.rs:594
-#: crates/ui-egui/src/site/landscape.rs:635
+#: crates/ui-egui/src/site/landscape.rs:595
+#: crates/ui-egui/src/site/landscape.rs:636
 msgid "Seed"
 msgstr ""
 
@@ -24137,7 +24150,7 @@ msgstr "選擇"
 msgid "Select All"
 msgstr ""
 
-#: crates/core/src/commands.rs:5461
+#: crates/core/src/commands.rs:5463
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1824
 #: crates/ui-egui/src/context.rs:26
@@ -24233,7 +24246,7 @@ msgstr "先選擇一個元素以符合其屬性"
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
-#: crates/core/src/commands.rs:5443
+#: crates/core/src/commands.rs:5445
 #: crates/ui-egui/src/editor/document.rs:2360
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
@@ -24303,7 +24316,7 @@ msgid "Select one stair to edit its type first."
 msgstr ""
 
 #: crates/ui-egui/src/site/excavate.rs:49
-#: crates/ui-egui/src/site/landscape.rs:169
+#: crates/ui-egui/src/site/landscape.rs:170
 #: crates/ui-egui/src/site/surface.rs:64
 #: crates/ui-egui/src/site/toposolid.rs:123
 msgid "Select one toposolid first"
@@ -24341,7 +24354,7 @@ msgstr ""
 msgid "Select the elements to filter first"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:201
+#: crates/ui-egui/src/site/landscape.rs:202
 msgid "Select the elements to number first, in order"
 msgstr ""
 
@@ -24377,7 +24390,7 @@ msgstr ""
 msgid "Select titleblocks:"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:218
+#: crates/ui-egui/src/site/landscape.rs:219
 msgid "Select walls over a toposolid first"
 msgstr ""
 
@@ -24907,7 +24920,7 @@ msgstr "顯示網格"
 msgid "Show in Player"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:347
+#: crates/ui-egui/src/site/landscape.rs:348
 msgid "Show in This View"
 msgstr ""
 
@@ -25074,6 +25087,10 @@ msgstr ""
 msgid "Sill: {}"
 msgstr ""
 
+#: crates/core/src/graphics.rs:823
+msgid "Simple"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:610
 msgid "Simple Lines"
 msgstr "簡單線條"
@@ -25112,7 +25129,7 @@ msgid "Single Value"
 msgstr ""
 
 #: crates/core/src/graphics.rs:191
-#: crates/ui-egui/src/site/landscape.rs:382
+#: crates/ui-egui/src/site/landscape.rs:383
 msgid "Sinks"
 msgstr ""
 
@@ -25140,27 +25157,27 @@ msgstr "尺寸"
 msgid "Size (mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:5385
+#: crates/core/src/commands.rs:5387
 msgid "Size Cold Water Pipes"
 msgstr ""
 
-#: crates/core/src/commands.rs:5192
+#: crates/core/src/commands.rs:5194
 msgid "Size Hydrants"
 msgstr ""
 
-#: crates/core/src/commands.rs:5400
+#: crates/core/src/commands.rs:5402
 msgid "Size Water Reservation"
 msgstr ""
 
-#: crates/core/src/commands.rs:5168
+#: crates/core/src/commands.rs:5170
 msgid "Size a Sanitary Drain"
 msgstr ""
 
-#: crates/core/src/commands.rs:5183
+#: crates/core/src/commands.rs:5185
 msgid "Size a Sanitary Vent"
 msgstr ""
 
-#: crates/core/src/commands.rs:5417
+#: crates/core/src/commands.rs:5419
 msgid "Size a Storm Drain"
 msgstr ""
 
@@ -25331,7 +25348,7 @@ msgstr "坡度箭頭"
 msgid "Slope Arrow: click its tail, then its head; the floor rises toward the head at the Options Bar's slope"
 msgstr "坡度箭頭：先單擊尾部，再單擊頭部；樓板按選項欄所設的坡度向頭部升高"
 
-#: crates/ui-egui/src/site/landscape.rs:425
+#: crates/ui-egui/src/site/landscape.rs:426
 msgid "Slope breaks (%)"
 msgstr ""
 
@@ -25666,9 +25683,9 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:168
 #: crates/ui-egui/src/reinforce.rs:172
 #: crates/ui-egui/src/reinforce.rs:176
-#: crates/ui-egui/src/site/landscape.rs:596
-#: crates/ui-egui/src/site/landscape.rs:638
-#: crates/ui-egui/src/site/planting.rs:346
+#: crates/ui-egui/src/site/landscape.rs:597
+#: crates/ui-egui/src/site/landscape.rs:639
+#: crates/ui-egui/src/site/planting.rs:371
 #: crates/ui-rune/src/discipline/framing_system.rs:143
 #: crates/ui-rune/src/discipline/framing_system.rs:253
 #: crates/ui-rune/src/messages.rs:342
@@ -25680,7 +25697,7 @@ msgid "Spacing (mm)"
 msgstr "間距（毫米）"
 
 #: crates/ui-egui/src/lib.rs:8425
-#: crates/ui-egui/src/site/planting.rs:295
+#: crates/ui-egui/src/site/planting.rs:320
 msgid "Spacing:"
 msgstr "間距："
 
@@ -25889,7 +25906,7 @@ msgid "Square millimetres"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:223
-#: crates/ui-egui/src/site/planting.rs:306
+#: crates/ui-egui/src/site/planting.rs:331
 msgid "Stagger"
 msgstr ""
 
@@ -26042,8 +26059,8 @@ msgstr ""
 msgid "Start a project or open one"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:693
-#: crates/ui-egui/src/site/landscape.rs:721
+#: crates/ui-egui/src/site/landscape.rs:694
+#: crates/ui-egui/src/site/landscape.rs:722
 msgid "Start at"
 msgstr ""
 
@@ -26139,7 +26156,7 @@ msgstr "鋼材：鋼種"
 msgid "Steel: Stirrup grade"
 msgstr "鋼材：箍筋鋼種"
 
-#: crates/ui-egui/src/site/landscape.rs:458
+#: crates/ui-egui/src/site/landscape.rs:459
 msgid "Steepest slope"
 msgstr ""
 
@@ -26180,16 +26197,16 @@ msgstr ""
 msgid "Step Profile"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:759
+#: crates/ui-egui/src/site/landscape.rs:760
 msgid "Step Walls"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:215
+#: crates/ui-egui/src/site/landscape.rs:216
 msgid "Step Walls: shape the selected walls so their tops and bottoms step in level runs with the ground under them"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:694
-#: crates/ui-egui/src/site/landscape.rs:722
+#: crates/ui-egui/src/site/landscape.rs:695
+#: crates/ui-egui/src/site/landscape.rs:723
 msgid "Step by"
 msgstr ""
 
@@ -26203,11 +26220,11 @@ msgstr "內縮量"
 msgid "Step {} of {} - {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:829
+#: crates/ui-egui/src/site/landscape.rs:830
 msgid "Stepped the walls in {} runs."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:771
+#: crates/ui-egui/src/site/landscape.rs:772
 msgid "Stepped with the top"
 msgstr ""
 
@@ -26308,7 +26325,7 @@ msgstr ""
 msgid "Straight down"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:772
+#: crates/ui-egui/src/site/landscape.rs:773
 msgid "Straight, under the lowest ground"
 msgstr ""
 
@@ -26460,7 +26477,7 @@ msgstr "基層"
 #: crates/ui-egui/src/properties.rs:433
 #: crates/ui-egui/src/properties.rs:8042
 #: crates/ui-egui/src/sectiontypes.rs:68
-#: crates/ui-egui/src/site/landscape.rs:696
+#: crates/ui-egui/src/site/landscape.rs:697
 #: crates/ui-egui/src/spots.rs:353
 #: crates/ui-rune/src/props/table.rs:163
 msgid "Suffix"
@@ -26475,7 +26492,7 @@ msgstr "後綴："
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:5561
+#: crates/core/src/commands.rs:5563
 msgid "Sun Position"
 msgstr ""
 
@@ -26942,7 +26959,7 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:457
+#: crates/ui-egui/src/site/planting.rs:482
 msgid "Take this plant out of the mix"
 msgstr ""
 
@@ -27087,8 +27104,8 @@ msgid "Terrace"
 msgstr ""
 
 #: crates/core/src/commands.rs:1090
-#: crates/ui-egui/src/site/landscape.rs:247
-#: crates/ui-egui/src/site/landscape.rs:334
+#: crates/ui-egui/src/site/landscape.rs:248
+#: crates/ui-egui/src/site/landscape.rs:335
 msgid "Terrain Analysis"
 msgstr ""
 
@@ -27433,7 +27450,7 @@ msgstr ""
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "圓弧放不下：請拾取兩條以一定角度相交、且足夠長的直線。"
 
-#: crates/ui-egui/src/site/planting.rs:499
+#: crates/ui-egui/src/site/planting.rs:524
 msgid "The area planted with these plants; shares left empty split what is left"
 msgstr ""
 
@@ -27689,7 +27706,7 @@ msgstr ""
 msgid "The drawing's own"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:381
+#: crates/ui-egui/src/site/landscape.rs:382
 msgid "The edges water gathers along, a heavier line"
 msgstr ""
 
@@ -27845,7 +27862,7 @@ msgstr ""
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
 msgstr "功能區、面板、工具欄和對話框的底色；其色帶和按鈕與之相差一個色階"
 
-#: crates/ui-egui/src/site/landscape.rs:402
+#: crates/ui-egui/src/site/landscape.rs:403
 msgid "The ground that drains to each drain, low point and edge, and the water a storm sends there"
 msgstr ""
 
@@ -27861,8 +27878,8 @@ msgstr ""
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:272
-#: crates/ui-egui/src/site/planting.rs:471
+#: crates/ui-egui/src/site/planting.rs:297
+#: crates/ui-egui/src/site/planting.rs:496
 msgid "The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"
 msgstr ""
 
@@ -27935,7 +27952,7 @@ msgstr ""
 msgid "The loop is open: {} line ends don't meet another line."
 msgstr "環未閉合：有 {} 個線端沒有與其他線相接。"
 
-#: crates/ui-egui/src/site/landscape.rs:382
+#: crates/ui-egui/src/site/landscape.rs:383
 msgid "The low points water stays at, with the area that stands under water"
 msgstr ""
 
@@ -28235,7 +28252,7 @@ msgstr ""
 msgid "The project has no print sets yet: Print Sets… makes one"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:680
+#: crates/ui-egui/src/site/landscape.rs:681
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
 
@@ -28780,8 +28797,8 @@ msgstr ""
 msgid "There is no family."
 msgstr ""
 
-#: crates/ui-egui/src/site/planting.rs:333
-#: crates/ui-egui/src/site/planting.rs:396
+#: crates/ui-egui/src/site/planting.rs:358
+#: crates/ui-egui/src/site/planting.rs:421
 msgid "There is no plant type to plant it with: use Place Plant > From Database first."
 msgstr ""
 
@@ -28797,7 +28814,7 @@ msgstr ""
 msgid "There is no such type"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:417
+#: crates/ui-egui/src/site/landscape.rs:418
 msgid "There is no toposolid yet. Make one with Site > Toposolid."
 msgstr ""
 
@@ -28834,7 +28851,7 @@ msgstr ""
 msgid "These are part of the electrical code: the code chosen brings its own. A change is saved to the amendment marked \"save changes here\", or else to this project's changes. Circuits and panels use them. OK or Apply saves them as one step that you can undo."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:349
+#: crates/ui-egui/src/site/landscape.rs:350
 msgid "These change how the ground looks in the plan that is open. They do not change the ground itself."
 msgstr ""
 
@@ -29515,8 +29532,8 @@ msgstr ""
 msgid "Top offset"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:763
-#: crates/ui-egui/src/site/landscape.rs:810
+#: crates/ui-egui/src/site/landscape.rs:764
+#: crates/ui-egui/src/site/landscape.rs:811
 msgid "Top over the ground"
 msgstr ""
 
@@ -29551,7 +29568,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14707
+#: crates/core/src/commands.rs:14725
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29896,7 +29913,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1767
 #: crates/ui-egui/src/properties.rs:7339
 #: crates/ui-egui/src/properties.rs:9066
-#: crates/ui-egui/src/site/landscape.rs:577
+#: crates/ui-egui/src/site/landscape.rs:578
 #: crates/ui-rune/src/ui/family/dims.rs:348
 #: crates/ui-rune/src/ui/types.rs:28
 #: crates/ui-rune/src/ui/types.rs:39
@@ -30018,7 +30035,7 @@ msgstr ""
 msgid "Type the letters one after the other:"
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:432
+#: crates/ui-egui/src/site/landscape.rs:433
 msgid "Type the limits between bands, or leave blank for round bands that fit the ground. Then press Analyse."
 msgstr ""
 
@@ -30378,11 +30395,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解鎖對齊"
 
-#: crates/core/src/commands.rs:23631
+#: crates/core/src/commands.rs:23649
 msgid "Unnamed"
 msgstr "未命名"
 
-#: crates/core/src/commands.rs:7392
+#: crates/core/src/commands.rs:7394
 msgid "Unpacking the project"
 msgstr ""
 
@@ -30620,7 +30637,7 @@ msgid "VA"
 msgstr ""
 
 #: crates/core/src/graphics.rs:190
-#: crates/ui-egui/src/site/landscape.rs:381
+#: crates/ui-egui/src/site/landscape.rs:382
 msgid "Valleys"
 msgstr ""
 
@@ -30767,7 +30784,7 @@ msgstr "視圖"
 msgid "View Depth"
 msgstr "視圖深度"
 
-#: crates/core/src/commands.rs:5008
+#: crates/core/src/commands.rs:5010
 msgid "View Filter"
 msgstr ""
 
@@ -30826,7 +30843,7 @@ msgstr "視圖比例（1 : n）"
 msgid "View Specific Display"
 msgstr "視圖專用顯示"
 
-#: crates/core/src/commands.rs:5021
+#: crates/core/src/commands.rs:5023
 #: crates/ui-egui/src/graphics.rs:808
 #: crates/ui-egui/src/graphics.rs:812
 msgid "View Template"
@@ -31246,7 +31263,7 @@ msgstr "面牆"
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr "面牆 (WB)：在所選體量底面輪廓的每條邊上創建一面牆"
 
-#: crates/ui-egui/src/site/landscape.rs:777
+#: crates/ui-egui/src/site/landscape.rs:778
 msgid "Wall footing"
 msgstr ""
 
@@ -31846,7 +31863,7 @@ msgstr ""
 msgid "Work Out"
 msgstr ""
 
-#: crates/core/src/commands.rs:4989
+#: crates/core/src/commands.rs:4991
 #: crates/ui-egui/src/adaptive_editor.rs:594
 #: crates/ui-egui/src/editor/document.rs:3110
 #: crates/ui-egui/src/editor/document.rs:3128
@@ -32591,7 +32608,7 @@ msgid "by"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:231
-#: crates/ui-egui/src/site/planting.rs:469
+#: crates/ui-egui/src/site/planting.rs:494
 msgid "by age"
 msgstr ""
 
@@ -32752,7 +32769,7 @@ msgstr "結尾是"
 msgid "equals"
 msgstr "等於"
 
-#: crates/ui-egui/src/site/planting.rs:454
+#: crates/ui-egui/src/site/planting.rs:479
 msgid "even"
 msgstr ""
 
@@ -32849,8 +32866,8 @@ msgid "group {}"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:230
-#: crates/ui-egui/src/site/planting.rs:266
-#: crates/ui-egui/src/site/planting.rs:467
+#: crates/ui-egui/src/site/planting.rs:291
+#: crates/ui-egui/src/site/planting.rs:492
 msgid "grown"
 msgstr ""
 
@@ -33431,11 +33448,11 @@ msgstr ""
 msgid "value"
 msgstr ""
 
-#: crates/core/src/graphics.rs:1242
+#: crates/core/src/graphics.rs:1283
 msgid "view filter"
 msgstr "視圖過濾器"
 
-#: crates/core/src/graphics.rs:1246
+#: crates/core/src/graphics.rs:1287
 msgid "view template"
 msgstr "視圖樣板"
 
@@ -33802,7 +33819,7 @@ msgstr ""
 msgid "{} elements to the clipboard; {} left out (levels, views and sheets aren't copied)."
 msgstr ""
 
-#: crates/ui-egui/src/site/landscape.rs:676
+#: crates/ui-egui/src/site/landscape.rs:677
 msgid "{} elements, numbered in the order they were selected."
 msgstr ""
 
@@ -34633,7 +34650,7 @@ msgstr "{}：`{}` 不是有效的高度"
 #: crates/ui-egui/src/railingtype.rs:876
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/hardscape.rs:69
-#: crates/ui-egui/src/site/planting.rs:346
+#: crates/ui-egui/src/site/planting.rs:371
 #: crates/ui-rune/src/discipline/framing_system.rs:137
 #: crates/ui-rune/src/discipline/stairtype.rs:278
 msgid "{}: `{}` is not a length"
@@ -34645,7 +34662,7 @@ msgstr "{}：`{}` 不是有效的長度"
 #: crates/ui-egui/src/properties.rs:5211
 #: crates/ui-egui/src/properties.rs:6377
 #: crates/ui-egui/src/properties.rs:6380
-#: crates/ui-egui/src/site/landscape.rs:632
+#: crates/ui-egui/src/site/landscape.rs:633
 #: crates/ui-egui/src/site/mod.rs:191
 #: crates/ui-egui/src/stairtype.rs:236
 #: crates/ui-rune/src/discipline/stairtype.rs:289

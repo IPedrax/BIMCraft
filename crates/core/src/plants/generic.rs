@@ -299,6 +299,11 @@ pub fn foliage<'a>(f: &'a Family, ty: &str) -> Option<&'a str> {
     if f.category == Category::Planting { text(f, ty, FOLIAGE).map(str::trim).filter(|n| !n.is_empty()) } else { None }
 }
 
+/// The material of the bark of type `ty` of planting family `f`.
+pub fn bark<'a>(f: &'a Family, ty: &str) -> Option<&'a str> {
+    if f.category == Category::Planting { text(f, ty, BARK).map(str::trim).filter(|n| !n.is_empty()) } else { None }
+}
+
 /// Whether family `f`'s plants are sized by their plant and their age: a planting family whose `Height` and `Spread` are
 /// lengths no formula works out. The plant family's are; one of the user's own that names its parameters so is too.
 pub fn grows(f: &Family) -> bool {

@@ -4832,7 +4832,9 @@ pub static ALL: &[Command] = &[
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
          subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), season?: 1..12 | null (the month \
          the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
-         in a plan), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         in a plan), plants?: none | simple | low_poly | null (how a 3D view draws its plants, planting areas and hedges: not at all, as the plant \
+         family's simple shapes, or as low-poly ones of flat facets, which only Hidden Line outlines; a plan, a section and IFC keep the simple \
+         ones), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -9141,6 +9143,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         "surface_analysis",
         "flow",
         "season",
+        "plants",
     ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
@@ -9195,6 +9198,15 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(v) => match v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=12).contains(n)) {
             Some(n) => g.season = Some(n),
             None => return Err(bad(c, format!("`season` is a month, 1 to 12, or null for none, not {v}"))),
+        },
+    }
+    // How its plants are drawn, or null for as ever.
+    match p.get("plants") {
+        None => {}
+        Some(Value::Null) => g.plants = Default::default(),
+        Some(v) => match crate::graphics::Plants::ALL.into_iter().find(|x| v.as_str() == Some(x.key())) {
+            Some(plants) => g.plants = plants,
+            None => return Err(bad(c, format!("`plants` is none, simple or low_poly, or null for simple, not {v}"))),
         },
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
@@ -9445,6 +9457,11 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("{} isn't a plan, a section, an elevation or a 3D view", view_title(m, v))))?,
         None => Graphics::default(),
     };
+    if p.get("plants").is_some_and(|v| !v.is_null())
+        && let Some(v) = view.filter(|v| !matches!(m.elements.get(*v), Some(Element::View3D(_))))
+    {
+        return Err(bad(c, format!("`plants` is how a 3D view draws its plants, and {} is no 3D view", view_title(m, v))));
+    }
     let mut g = was.clone();
     edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
@@ -9478,6 +9495,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
     reply["season"] = json!(g.season);
+    reply["plants"] = json!(g.plants);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view

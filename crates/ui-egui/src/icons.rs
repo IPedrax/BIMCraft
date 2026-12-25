@@ -297,6 +297,7 @@ icon_names! {
     PlantingArea,
     Hedge,
     Season,
+    PlantsIn3d,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1550,6 +1551,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             }
             g.line(&[(12.0, 14.4), (12.0, 21.5)]);
             g.line(&[(12.0, 19.5), (15.0, 16.6), (17.5, 16.6), (15.5, 19.0), (12.0, 19.5)]);
+        }
+        Icon::PlantsIn3d => {
+            // A cut gem of a tree: a crown of flat facets on its trunk.
+            g.closed(&[(12.0, 2.5), (19.0, 7.0), (18.0, 13.5), (12.0, 16.5), (6.0, 13.5), (5.0, 7.0)]);
+            g.line(&[(12.0, 16.5), (12.0, 21.5)]);
+            if !compact {
+                g.line(&[(5.0, 7.0), (11.0, 9.5), (19.0, 7.0)]);
+                g.line(&[(12.0, 2.5), (11.0, 9.5), (12.0, 16.5)]);
+            }
         }
         Icon::Scatter => {
             // The Family Editor's point three times over, in a triangle on a plane: things scattered.
