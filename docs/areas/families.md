@@ -1493,8 +1493,8 @@ and Load Profile (Profile families, below); a Swept Blend's the same with Profil
 made a mode inside a mode (`FormSketch::nested`): Create > Sweep opens "Modify | Sweep" (or
 "Modify | Swept Blend"), which draws nothing itself (no Draw, Modify, Dimension or Work Plane panel; a click in the view adds
 nothing, and Find leaves out Delete, the dimension tools and the Modify panel's tools); Sketch Path and Pick Path open "Modify | Sweep > Sketch Path", Edit Profile (Profile 1, Profile 2) "… > Edit
-Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to be one line
-or one arc; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
+Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to have
+two ends; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
 Ctrl+Z inside one never goes back past where it began. The sweep's own Finish makes the form, one step of the history; a part
 at fault is opened in its own mode. A profile can't be edited before the path chains (said in the status bar); its plane
 faces along the path, so where the view shown doesn't see it flat Go To View is asked (`enter_part`, `work_plane::Then::Part`),
@@ -1529,12 +1529,18 @@ reference line (`line`), or a line, an arc or a circle drawn on a plane of its o
 - Moving or copying a sweep alone leaves it on the edges it follows; copied with them, its copy follows theirs.
 - **In the window** (`editor/path_edges.rs`), Pick Edges on Modify | Sweep and Modify | Swept Blend opens a mode of its own in
   {3D}: the edge under the pointer lit, a click adds it or lets it go, Tab takes the whole edge of one of its faces, then of
-  the other (a Swept Blend takes one edge). Reference lines are picked the same way, so one drawn on each of several work
+  the other. Reference lines are picked the same way, so one drawn on each of several work
   planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
-  changes to the other, a Swept Blend's profiles changing places since its path then runs the other way. Lines drawn for the
+  changes to the other. Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
+  path then runs the other way. Lines drawn for the
   path go once an edge is picked. The Options Bar counts the edges and says how far the profile leans; the status bar says when
   Other Face lays it flat. A form or a reference line a sweep follows can't be deleted without it. The edges and the
   path are worked out once a change (`refresh_path`): the pointer and the camera only read them.
+
+A **Swept Blend's** path is any open chain, drawn or followed: its profile changes evenly along the whole length
+(`Run::parts`), mitred at each bend at the size it has there, which is also the size checked against folding. A closed path is
+refused, having no ends for two profiles. A side only the second profile makes has one key along the whole path
+(`FormFace::TopSide`), so it is painted whole and no path can follow the corner between two stretches of it.
 
 FORMAT 22 holds them. Tests: `family_route_tests.rs`, and the window's `tests/family_path_edges.rs`.
 

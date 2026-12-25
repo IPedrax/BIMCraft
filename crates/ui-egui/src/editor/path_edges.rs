@@ -181,8 +181,21 @@ impl Follow {
         ways.swap_remove(tabs % n)
     }
 
-    /// `picks` added to the path, or let go where it follows them all already; with `one`, in place of what it followed.
-    fn click(&mut self, picks: Vec<Along>, one: bool) {
+    /// Whether the path runs the other way along a leg than `was`, the legs' ids and the path before, had it.
+    fn turned_from(&self, was: &(Vec<Guid>, Route)) -> bool {
+        let Some(now) = self.route() else { return false };
+        let way = |r: &Route, leg: usize| {
+            let i = r.legs.iter().position(|l| *l == leg)?;
+            let (a, b) = (r.points.get(i)?, r.points.get((i + 1) % r.points.len())?);
+            Some([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+        };
+        let both = self.legs.iter().enumerate().find_map(|(k, l)| Some((k, was.0.iter().position(|g| *g == l.guid)?)));
+        both.and_then(|(k, old)| Some((way(now, k)?, way(&was.1, old)?)))
+            .is_some_and(|(a, b)| a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.0)
+    }
+
+    /// `picks` added to the path, or let go where it follows them all already.
+    fn click(&mut self, picks: Vec<Along>) {
         let first = self.legs.first().map(|l| l.guid);
         let places: Vec<Option<usize>> = picks.iter().map(|p| self.leg_of(p)).collect();
         if places.iter().all(Option::is_some) {
@@ -193,10 +206,7 @@ impl Follow {
                 !gone.contains(&(i - 1))
             });
         } else {
-            if one {
-                self.legs.clear();
-            }
-            let new = picks.into_iter().zip(places).filter(|(_, at)| at.is_none() || one).map(|(p, _)| p);
+            let new = picks.into_iter().zip(places).filter(|(_, at)| at.is_none()).map(|(p, _)| p);
             self.legs.extend(new.map(|p| PathLeg { guid: Guid::new(), ..PathLeg::new(p) }));
         }
         // Another edge first: the profile stands on the face that is named first.
@@ -304,11 +314,7 @@ impl FamilyEditor {
         let Some(Along::Edge(e)) = s.follow.legs.first().map(|l| &l.along) else { return };
         let [a, b] = &e.between;
         s.follow.on_face = Some(if s.follow.on_face.as_ref() == Some(b) { a.clone() } else { b.clone() });
-        if s.kind == FormKind::SweptBlend {
-            s.profiles.swap(0, 1);
-            s.outlines.swap(0, 1);
-            s.parts.swap(Part::Profile as usize, Part::End as usize);
-        }
+        s.swap_ends();
         self.refresh_path();
     }
 
@@ -326,8 +332,7 @@ impl FamilyEditor {
             let was = s.follow.over.take();
             let taken = over.map(|what| {
                 let tabs = was.filter(|(w, _)| *w == what).map_or(0, |(_, n)| n) + usize::from(tab);
-                // A Swept Blend's path is one edge.
-                let taken = if s.kind == FormKind::SweptBlend { vec![what.clone()] } else { s.follow.taken(&what, tabs) };
+                let taken = s.follow.taken(&what, tabs);
                 s.follow.over = Some((what, tabs));
                 taken
             });
@@ -335,9 +340,19 @@ impl FamilyEditor {
                 draw(painter, points, closed, shown, Stroke::new(5.0, look.hover));
             }
             if let Some(taken) = taken.filter(|_| response.clicked()) {
+                let was = s.follow.route().map(|r| (s.follow.legs.iter().map(|l| l.guid).collect(), r.clone()));
                 s.take_edges(taken);
+                self.refresh_path();
+                // Its first edge let go, the next sets the way: each profile stays at the end it was at.
+                if let Some(s) = self.sketch.as_mut()
+                    && was.is_some_and(|w| s.follow.turned_from(&w))
+                {
+                    s.swap_ends();
+                }
             }
-            s.track();
+            if let Some(s) = self.sketch.as_mut() {
+                s.track();
+            }
             self.refresh_path();
         }
         let Some(s) = self.sketch.as_ref() else { return picking };
@@ -391,9 +406,18 @@ impl FamilyEditor {
 }
 
 impl FormSketch {
+    /// A Swept Blend's two profiles in each other's place, its path running the other way round.
+    fn swap_ends(&mut self) {
+        if self.kind == FormKind::SweptBlend {
+            self.profiles.swap(0, 1);
+            self.outlines.swap(0, 1);
+            self.parts.swap(Part::Profile as usize, Part::End as usize);
+        }
+    }
+
     /// A click on `picks`: the path follows them, in place of any lines drawn for it.
     fn take_edges(&mut self, picks: Vec<Along>) {
-        self.follow.click(picks, self.kind == FormKind::SweptBlend);
+        self.follow.click(picks);
         if self.follow.follows() && self.part == Part::Main && !self.sketch.lines.is_empty() {
             self.sketch.lines.clear();
             self.sketch.changed();

@@ -502,12 +502,18 @@ fn a_swept_blend_takes_both_profiles_from_a_family_paired_line_to_line() {
     add(&mut s, json!({"sketch": sketch, "sweep": {"profile": square(), "end_family": sweep["end_family"]}}));
     assert_eq!(family(&s).forms[3].kind(), FormKind::SweptBlend);
     solid(family(&s), "A", 3);
-    // Two second profiles, or a path of two legs, are refused.
+    // Two second profiles are refused.
     let e = added(&mut s, json!({"sketch": sketch, "sweep": {"profile": square(), "end": square(), "end_family": sweep["end_family"]}}));
     assert!(e.unwrap_err().contains("one of them"));
+    // Along two edges round a corner of the box, small where the first starts and large where the last ends; all four close.
     let mut two = sweep.clone();
     two["path"] = json!(round_the_top(family(&s))[..2]);
-    assert!(added(&mut s, json!({"sweep": two})).unwrap_err().contains("one line or one arc"));
+    let before = family(&s).forms.len();
+    add(&mut s, json!({"sweep": two}));
+    assert!(solid(family(&s), "A", before).1 > 0.0);
+    let mut four = sweep.clone();
+    four["path"] = json!(round_the_top(family(&s)));
+    assert!(added(&mut s, json!({"sweep": four})).unwrap_err().contains("needs two ends"));
     // The family it nests is held by both ends.
     let mut gone = sweep;
     gone["end_family"]["type"] = json!("Huge");

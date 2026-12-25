@@ -3277,8 +3277,8 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; or `family`, a profile family it nests (`nest`) in place of `profile`: \
          its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
-         across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
-         and `end` (or `end_family`, a profile family again) at its end, one loop each; `path`, in place of `sketch`, a path that \
+         across its y axis first; with `end`, a Swept Blend: an open path, `profile` at its start \
+         and `end` (or `end_family`, a profile family again) at its end, one loop each, changing evenly along it; `path`, in place of `sketch`, a path that \
          may leave its plane, its legs end to end: the edge of another form where two of its faces meet (faces as `paint` names \
          them: `start`, `end`, {side: a sketch line's guid}, …; `after`, the face before it round the first, where they meet twice), \
          followed as that form is resized, shown or not, a reference line, or lines drawn on planes of their own; on an edge the \

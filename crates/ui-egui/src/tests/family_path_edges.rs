@@ -1,6 +1,6 @@
 //! Pick Edges in the family document: a sweep's path taken from edges of another form, which it follows from then on. The edge
 //! under the pointer is lit, Tab takes the whole edge of a face, a click adds or lets go, Other Face stands the profile on the
-//! other face; a Swept Blend takes one edge and a profile family for each end.
+//! other face; a Swept Blend takes a profile family for each end.
 use super::family_views::{editor, view};
 use super::*;
 use bimcraft_core::family::faces::FormFace;
@@ -189,10 +189,6 @@ fn other_face_stands_the_profile_on_the_side_and_cancel_puts_the_path_back() {
 fn a_swept_blend_runs_along_an_edge_between_two_profile_families() {
     let mut h = open("Swept Blend");
     click(&mut h, TOP[0]);
-    // One edge: another takes its place.
-    click(&mut h, TOP[1]);
-    click(&mut h, TOP[0]);
-    assert_eq!(legs(&h), 1);
     button(&mut h, "Finish Edit Mode");
     pick(&mut h, "Select Profile 1", "Board : Small");
     pick(&mut h, "Select Profile 2", "Board : Large");
@@ -211,6 +207,46 @@ fn a_swept_blend_runs_along_an_edge_between_two_profile_families() {
     button(&mut h, "Other Face");
     let s = editor(&h).sketch.as_ref().unwrap();
     assert_eq!(s.profiles[0].as_ref().unwrap().used.type_name, "Large");
+}
+
+#[test]
+fn a_swept_blend_goes_round_corners_each_profile_kept_at_its_end() {
+    let mut h = open("Swept Blend");
+    // All four close: it needs two ends.
+    for p in TOP {
+        click(&mut h, p);
+    }
+    button(&mut h, "Finish Edit Mode");
+    assert!(status(&h).contains("two ends"), "{}", status(&h));
+    click(&mut h, TOP[3]);
+    assert_eq!(legs(&h), 3);
+    button(&mut h, "Finish Edit Mode");
+    pick(&mut h, "Select Profile 1", "Board : Small");
+    pick(&mut h, "Select Profile 2", "Board : Large");
+    // Where the small profile stands, whichever end is called the first.
+    let small = |h: &Harness<BimApp>| {
+        let s = editor(h).sketch.as_ref().unwrap();
+        let end = s.profiles.iter().position(|p| p.as_ref().unwrap().used.type_name == "Small").unwrap();
+        editor(h).profile_planes()[end].origin
+    };
+    let large = |h: &Harness<BimApp>| {
+        let s = editor(h).sketch.as_ref().unwrap();
+        let end = s.profiles.iter().position(|p| p.as_ref().unwrap().used.type_name == "Large").unwrap();
+        editor(h).profile_planes()[end].origin
+    };
+    let (small_at, large_at) = (small(&h), large(&h));
+    button(&mut h, "Other Face");
+    assert_eq!((small(&h), large(&h)), (small_at, large_at));
+    // The first edge let go: the far end keeps its profile.
+    button(&mut h, "Pick Edges");
+    click(&mut h, TOP[0]);
+    assert_eq!(legs(&h), 2);
+    let at = [small(&h), large(&h)];
+    assert!(at[0] == small_at && at[1] != large_at || at[1] == large_at && at[0] != small_at, "{at:?} {small_at:?} {large_at:?}");
+    button(&mut h, "Finish Edit Mode");
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", status(&h));
+    assert_eq!(editor(&h).draft_family().unwrap().forms[1].legs().len(), 2);
 }
 
 #[test]
@@ -337,6 +373,18 @@ fn path_edges_screenshots() {
         button(&mut h, "Other Face");
         button(&mut h, "Finish Edit Mode");
         save(&mut h, "8-gable-made");
+        // A swept blend round two corners.
+        let mut h = open("Swept Blend");
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        for p in [TOP[3], TOP[0], TOP[1]] {
+            click(&mut h, p);
+        }
+        button(&mut h, "Finish Edit Mode");
+        pick(&mut h, "Select Profile 1", "Board : Small");
+        pick(&mut h, "Select Profile 2", "Board : Large");
+        save(&mut h, "10-blend-corners");
+        button(&mut h, "Finish Edit Mode");
+        save(&mut h, "11-blend-corners-made");
         // The other layout, a swept blend's own mode.
         let mut h = open_in(bimcraft(&format!("{BOARD}\n{BOX}")), "Swept Blend");
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
