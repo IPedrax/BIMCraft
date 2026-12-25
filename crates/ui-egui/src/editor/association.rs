@@ -79,7 +79,7 @@ impl Rows<'_> {
                     Slot::Material => Some(&mut f.material),
                     Slot::Centre(k) => f.circle.get_mut(k),
                     Slot::Radius => f.circle.get_mut(2),
-                    Slot::Rotation => None,
+                    Slot::Rotation | Slot::Number(_) => None,
                 }
             }
             Field::Symbol(slot) => {
@@ -91,6 +91,7 @@ impl Rows<'_> {
                     Slot::Centre(k) => y.centre.get_mut(k),
                     Slot::Radius => Some(&mut y.radius),
                     Slot::Rotation => Some(&mut y.angle),
+                    Slot::Number(k) => y.nums.get_mut(k),
                     Slot::Material => None,
                 }
             }

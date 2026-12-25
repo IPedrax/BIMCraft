@@ -348,7 +348,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a line of a form's or a profile family's sketch may be an ellipse, whole or part of one (`radii`, `angle`, `span`),
 /// or a spline (`control` and `knots`, or `fit` and its end tangents), and a dimension may measure to the ends of an ellipse's
-/// axes (`q0` to `q270`). An earlier build of 22 refuses them; a file without them needs no step.
+/// axes (`q0` to `q270`); a family's symbol may be such a curve (`Symbol.curve`). An earlier build of 22 refuses them; a file
+/// without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

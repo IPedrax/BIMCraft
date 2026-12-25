@@ -7,7 +7,7 @@ use super::*;
 use bimcraft_core::curves::Curve;
 use bimcraft_core::family::sketch::FormCurve;
 use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{DimRef, Spot};
+use bimcraft_core::family::{DimRef, Expr, Spot};
 
 fn curves(h: &Harness<BimApp>) -> Vec<Curve> {
     editor(h).sketch.as_ref().unwrap().sketch.lines.iter().map(|l| l.curve.clone()).collect()
@@ -137,6 +137,181 @@ fn oval(h: &Harness<BimApp>, t: &str) -> (f64, f64) {
     ((centre.0 - radii[0]).round(), (centre.0 + radii[0]).round())
 }
 
+/// An arched panel on Ref. Level: a sill, two jambs and half an ellipse over them, 1000 by 600.
+const PANEL: &str = r#"family {"name": "Arch", "category": "generic", "types": {"T": {}}, "forms": [{"guid": "33333333-3333-4333-8333-000000000001", "sketch": [{"start": [-500, -300], "end": [500, -300]}, {"start": [500, -300], "end": [500, 100]}, {"centre": [0, 100], "radii": [500, 200], "span": [0, 180]}, {"start": [-500, 100], "end": [-500, -300]}], "from": 0, "to": 100}]}"#;
+
+/// From family point `a` to `b` on Ref. Level, dragged.
+fn drag_plane(h: &mut Harness<BimApp>, a: [f64; 2], b: [f64; 2]) {
+    let at = |h: &Harness<BimApp>, p: [f64; 2]| editor(h).views.screen_of([p[0], p[1], 0.0]).unwrap();
+    let (a, b) = (at(h, a), at(h, b));
+    drag_screen(h, a, b, PointerButton::Primary);
+}
+
+fn arch(h: &Harness<BimApp>) -> (P2, [f64; 2]) {
+    let f = editor(h).draft_family().unwrap();
+    let c = f.forms[0].sketch[2].curve(&mut |e| Ok(crate::adaptive_editor::worth(e, &Default::default()).unwrap())).unwrap().curve;
+    let Curve::Ellipse { centre, radii, .. } = c else { panic!("{c:?}") };
+    (centre, radii)
+}
+
+#[test]
+fn an_arch_drags_by_its_crown_and_undo_takes_it_back() {
+    let (mut h, _) = super::family_views::open(PANEL, "Arch");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    super::family_views::select_form(&mut h, 1);
+    let crown = editor(&h).views.shapes_shown.iter().find(|(_, s)| s.side.line == 2).cloned().expect("a handle at the crown");
+    assert_eq!((crown.1.side.spot, crown.1.at.0.round(), crown.1.blocked), (Some(1), 0.0, None));
+    drag_plane(&mut h, [0.0, 300.0], [40.0, 450.0]);
+    let (centre, radii) = arch(&h);
+    assert!(
+        centre.dist(P2(0.0, 100.0)) < 1e-6 && radii[0] == 500.0 && (radii[1] - 350.0).abs() < 8.0,
+        "{centre:?} {radii:?} {}",
+        status(&h)
+    );
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(arch(&h), (P2(0.0, 100.0), [500.0, 200.0]));
+}
+
+#[test]
+fn in_a_sketch_an_arch_widens_from_its_springing_point_and_its_jamb_goes_with_it() {
+    let (mut h, _) = super::family_views::open(PANEL, "Arch");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    editor_mut(&mut h).edit_form_sketch(0).unwrap();
+    h.run();
+    editor_mut(&mut h).sketch.as_mut().unwrap().set_tool(None, false);
+    h.run();
+    click_family(&mut h, [0.0, 300.0, 0.0]);
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().sketch.picked.iter().copied().collect::<Vec<_>>(), [2]);
+    drag_plane(&mut h, [500.0, 100.0], [700.0, 130.0]);
+    let c = curves(&h);
+    assert!((c[2].start().0 - 700.0).abs() < 8.0 && (c[2].start().1 - 100.0).abs() < 1e-6, "level still: {:?}", c[2]);
+    assert!(c[1].end().dist(c[2].start()) < 1e-6 && c[3].start().dist(P2(-500.0, 100.0)) < 1e-6, "{c:?}");
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", status(&h));
+}
+
+#[test]
+fn trim_extend_cuts_an_arch_at_a_line_and_says_why_a_whole_ellipse_isnt_trimmed() {
+    use crate::editor::modify::Tool as M;
+    let (mut h, _) = super::family_views::open(PANEL, "Arch");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    editor_mut(&mut h).edit_form_sketch(0).unwrap();
+    let line = |c: Curve| bimcraft_core::sketch::SketchLine::from(c);
+    {
+        let sk = &mut editor_mut(&mut h).sketch.as_mut().unwrap().sketch;
+        sk.lines.push(line(Curve::line(P2(300.0, -200.0), P2(300.0, 500.0))));
+        sk.lines.push(line(Curve::Ellipse { centre: P2(-900.0, 0.0), radii: [200.0, 100.0], angle: 0.0, span: None }));
+    }
+    h.run();
+    editor_mut(&mut h).modify_tool_on(M::TrimTo { boundary: None, many: true }).unwrap();
+    h.run();
+    click_family(&mut h, [300.0, 400.0, 0.0]);
+    click_family(&mut h, [-900.0, 100.0, 0.0]);
+    assert!(status(&h).contains("no end to trim"), "{}", status(&h));
+    click_family(&mut h, [0.0, 300.0, 0.0]);
+    let c = &curves(&h)[2];
+    assert!(c.start().dist(P2(300.0, 260.0)) < 1e-6 && c.end().dist(P2(-500.0, 100.0)) < 1e-6, "{c:?} {}", status(&h));
+}
+
+/// A component family with a line whose length is a parameter, an arc and half an ellipse as symbolic lines.
+const MARKS: &str = r#"family {"name": "Marks", "category": "generic", "parameters": [{"name": "Width", "value": 800}], "types": {"T": {}}, "symbols": [{"line": [[0, 0], ["Width", 0]], "color": [200, 0, 0]}, {"arc": {"centre": [0, 0], "radius": 300, "from": 0, "to": 90}}, {"curve": {"centre": [0, -600], "radii": ["Width / 2", 200], "span": [0, 180]}}]}"#;
+
+#[test]
+fn linework_draws_an_ellipse_and_a_spline_beside_plain_lines() {
+    let (mut h, _) = super::family_views::open(MARKS, "Marks");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Symbolic Line");
+    button(&mut h, "Ellipse");
+    assert!(editor(&h).sketching() && h.query_all_by_label("Modify | Symbolic Lines").next().is_some(), "{}", status(&h));
+    for p in [P2(-1300.0, 500.0), P2(-900.0, 500.0), P2(-1300.0, 750.0)] {
+        click_plane(&mut h, p);
+    }
+    button(&mut h, "Spline Through Points");
+    for p in [P2(-1500.0, -900.0), P2(-1200.0, -600.0), P2(-900.0, -900.0)] {
+        click_plane(&mut h, p);
+    }
+    // Finish ends the spline; nothing has to close.
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", status(&h));
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.symbols.len(), 5);
+    assert!(matches!(f.symbols[3].curve.as_ref().unwrap().shape(), FormCurve::Ellipse { span: None, .. }));
+    assert!(matches!(f.symbols[4].curve.as_ref().unwrap().shape(), FormCurve::Fit { points, .. } if points.len() == 3));
+    assert_eq!(editor(&h).steps(), 1, "one step");
+    assert_eq!(editor(&h).selected_linework(), [3, 4]);
+    // Nothing drawn is refused, saying so, and Cancel leaves the family as it was.
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Symbolic Line");
+    button(&mut h, "Spline");
+    button(&mut h, "Finish Edit Mode");
+    assert!(editor(&h).sketching() && status(&h).contains("Nothing is drawn"), "{}", status(&h));
+    button(&mut h, "Cancel Edit Mode");
+    assert_eq!(editor(&h).draft_family().unwrap().symbols, f.symbols);
+}
+
+#[test]
+fn edit_lines_changes_what_moved_and_keeps_the_formulas_of_what_didnt() {
+    use super::super::editor::select_box::{How, Picked};
+    let (mut h, _) = super::family_views::open(MARKS, "Marks");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    let was = editor(&h).draft_family().unwrap().symbols;
+    editor_mut(&mut h).selection.apply(&[Picked::Symbol(0), Picked::Symbol(1), Picked::Symbol(2)], How::Replace);
+    h.run();
+    button(&mut h, "Edit Lines");
+    assert_eq!(curves(&h).len(), 3, "{}", status(&h));
+    // Finished as opened, every symbol is as it was.
+    button(&mut h, "Finish Edit Mode");
+    assert_eq!(editor(&h).draft_family().unwrap().symbols, was);
+    button(&mut h, "Edit Lines");
+    // The half ellipse picked and its crown dragged up; the arc taken out; a line drawn.
+    click_family(&mut h, [0.0, -400.0, 0.0]);
+    drag_plane(&mut h, [0.0, -400.0], [0.0, -300.0]);
+    {
+        let sk = &mut editor_mut(&mut h).sketch.as_mut().unwrap().sketch;
+        sk.lines.remove(1);
+        sk.lines.push(bimcraft_core::sketch::SketchLine::from(Curve::line(P2(0.0, 0.0), P2(0.0, 400.0))));
+    }
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", status(&h));
+    let now = editor(&h).draft_family().unwrap().symbols;
+    assert_eq!((now.len(), &now[0]), (3, &was[0]), "its formula kept");
+    let FormCurve::Ellipse { radii: [_, Expr::Number(b)], .. } = now[1].curve.as_ref().unwrap().shape() else { panic!("{:?}", now[1]) };
+    assert!((b - 300.0).abs() < 8.0 && now[1].guid == was[2].guid, "{b}");
+    assert_eq!((now[2].line.len(), now[2].color), (2, Some([200, 0, 0])), "drawn as the first is");
+}
+
+#[test]
+fn an_annotation_familys_ellipse_is_sketched_and_drags_by_its_grips() {
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().new_family(bimcraft_core::family::Category::Annotation);
+    h.run();
+    press(&mut h, "Annotate");
+    button(&mut h, "Curve");
+    button(&mut h, "Ellipse");
+    for p in [[20.0, 10.0, 0.0], [50.0, 10.0, 0.0], [20.0, 25.0, 0.0]] {
+        click_family(&mut h, p);
+    }
+    button(&mut h, "Finish Edit Mode");
+    let radii = |h: &Harness<BimApp>| {
+        let f = editor(h).draft_family().unwrap();
+        let FormCurve::Ellipse { radii: [Expr::Number(a), Expr::Number(b)], .. } = f.symbols[0].curve.as_ref().unwrap().shape() else {
+            panic!("{:?}", f.symbols[0])
+        };
+        [*a, *b]
+    };
+    let [a, b] = radii(&h);
+    assert!((a - 30.0).abs() < 1.0 && (b - 15.0).abs() < 1.0, "{a} {b} {}", status(&h));
+    drag_plane(&mut h, [20.0, 25.0], [20.0, 35.0]);
+    let [c, d] = radii(&h);
+    assert!((c - a).abs() < 1e-6 && (d - 25.0).abs() < 1.0, "{c} {d}");
+    // Its numbers are its Properties'.
+    type_into(&mut h, "First Radius 1", "40");
+    assert_eq!(radii(&h)[0], 40.0);
+}
+
 /// The families of the pictures: an oval window, a cased opening with an elliptical arch, a scrolled bracket.
 const WINDOW: &str = r#"family {"name": "Oval Window", "category": "generic", "parameters": [{"name": "Width", "value": 600}, {"name": "Height", "value": 900}, {"name": "Frame", "value": 60}], "types": {"T": {}, "Wide": {"Width": 1100}}, "forms": [
  {"host": {"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2"}, "sketch": [{"centre": [0, "Height / 2"], "radii": ["Width / 2", "Height / 2"]}, {"centre": [0, "Height / 2"], "radii": ["Width / 2 - Frame", "Height / 2 - Frame"]}], "from": -50, "to": 50},
@@ -203,4 +378,41 @@ fn family_curve_shots() {
             save(&mut h, "spline-drawing");
         }
     }
+    // An arched panel selected: its handles, the crown's among them; and the linework sketch, each in every look.
+    for (look, dark, profile) in [
+        ("light", false, crate::style::Profile::Rev),
+        ("dark", true, crate::style::Profile::Rev),
+        ("palette", false, crate::style::Profile::BimCraft),
+        ("palette-dark", true, crate::style::Profile::BimCraft),
+    ] {
+        let opened = |script: &str, name: &str| {
+            let mut h = super::harness(&script.replace('\n', ""), 0.25, profile);
+            h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+            h.set_size(vec2(1600.0, 1000.0));
+            h.state_mut().edit_family(name);
+            h.run();
+            super::family_views::view(&mut h, Some(Which::Plan));
+            h
+        };
+        let mut h = opened(PANEL, "Arch");
+        editor_mut(&mut h).select_form(0);
+        save(&mut h, &format!("arch-handles-{look}"));
+        let mut h = opened(SINK, "Oval Basin");
+        save(&mut h, &format!("linework-{look}"));
+        editor_mut(&mut h).select_symbol(0);
+        save(&mut h, &format!("linework-properties-{look}"));
+        editor_mut(&mut h)
+            .selection
+            .apply(&[0, 1, 2, 3].map(crate::editor::select_box::Picked::Symbol), crate::editor::select_box::How::Replace);
+        editor_mut(&mut h).edit_linework().unwrap();
+        editor_mut(&mut h).sketch.as_mut().unwrap().sketch.picked = [3].into();
+        save(&mut h, &format!("linework-sketch-{look}"));
+    }
 }
+
+/// A basin drawn by its linework: two ovals, a back edge and a spline along its front.
+const SINK: &str = r#"family {"name": "Oval Basin", "category": "generic", "parameters": [{"name": "Width", "value": 600}], "types": {"T": {}}, "symbols": [
+ {"curve": {"centre": [0, 0], "radii": ["Width / 2", 200]}},
+ {"curve": {"centre": [0, 0], "radii": ["Width / 2 - 40", 160]}},
+ {"line": [[-450, 260], [450, 260]]},
+ {"curve": {"fit": [[-450, 260], [-380, -120], [0, -280], [380, -120], [450, 260]]}}]}"#;

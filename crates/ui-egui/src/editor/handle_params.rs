@@ -27,10 +27,10 @@ use bimcraft_core::family::{Form, Kind, Val};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 
-/// What a handle's drag moves: a side of the profile (its line, the way out in the plane's axes), or the End (true) or the Start.
+/// What a handle's drag moves: a side of the profile (which, the way out in the plane's axes), or the End (true) or the Start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {
-    Edge(usize, P2),
+    Edge(hs::Side, P2),
     End(bool),
 }
 
@@ -44,11 +44,18 @@ pub(crate) enum Drive {
     Hidden,
 }
 
-/// The drives worked out for the draft as it was (`key`), by form and side (a line, or the End and Start as -1 and -2).
+/// A side or an end, whichever way it points: what its drive is kept by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Which {
+    Side(hs::Side),
+    End(bool),
+}
+
+/// The drives worked out for the draft as it was (`key`), by form and side.
 #[derive(Default)]
 pub(crate) struct Drives {
     key: u64,
-    by: std::collections::HashMap<(usize, i64), Drive>,
+    by: std::collections::HashMap<(usize, Which), Drive>,
 }
 
 /// Where a side or an end stands along its handle's way (`m`), the far side of the form that way (`far`), and the profile's
@@ -213,9 +220,8 @@ impl FamilyEditor {
         let side = (
             i,
             match target {
-                Target::Edge(k, _) => k as i64,
-                Target::End(true) => -1,
-                Target::End(false) => -2,
+                Target::Edge(side, _) => Which::Side(side),
+                Target::End(end) => Which::End(end),
             },
         );
         let busy = self.views.param_drag.is_some()
@@ -242,10 +248,10 @@ impl FamilyEditor {
     fn drive_now(&self, drawn: &Family, i: usize, target: Target) -> Drive {
         let Some(form) = drawn.forms.get(i) else { return Drive::Hidden };
         let (held, exprs): (Option<Held>, Vec<&Expr>) = match target {
-            Target::Edge(k, _) => {
-                let Some(line) = form.sketch.get(k) else { return Drive::Hidden };
+            Target::Edge(side, _) => {
+                let Some(line) = form.sketch.get(side.line) else { return Drive::Hidden };
                 // No label, lock or EQ on it: the side moves alone, a formula of its own kept with the move added.
-                let held = if form.guid.is_nil() { None } else { drawn.edge_held(form.guid, line.guid) };
+                let held = if form.guid.is_nil() { None } else { drawn.side_held(form.guid, line, side.spot) };
                 if held.is_none() {
                     return Drive::Free;
                 }
@@ -305,11 +311,11 @@ impl FamilyEditor {
         let x = form_of(&flexed, form)?;
         let mut num = reader(&values);
         let p = match target {
-            Target::Edge(k, out) => {
+            Target::Edge(side, out) => {
                 x.loops(&mut num).ok()?;
-                let h = hs::edge_handles(&x.sketch, &mut num).into_iter().find(|h| h.line == k)?;
+                let h = hs::edge_handles(&x.sketch, &mut num).into_iter().find(|h| h.side() == side)?;
                 let along = |q: P2| q.0 * out.0 + q.1 * out.1;
-                let far = points(&x.sketch, Some(k), &mut num)?.into_iter().map(along).fold(f64::INFINITY, f64::min);
+                let far = points(&x.sketch, Some(side.line), &mut num)?.into_iter().map(along).fold(f64::INFINITY, f64::min);
                 Probe { m: along(h.at), far: if far.is_finite() { far } else { 0.0 }, body: swept(&x.sketch, &mut num)? }
             }
             Target::End(end) => {

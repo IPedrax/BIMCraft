@@ -61,16 +61,7 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
     let mut out = Vec::new();
     for (i, sym) in family.symbols.iter().enumerate() {
         let said = |e: String| format!("symbol {}: {e}", i + 1);
-        let ways = usize::from(!sym.line.is_empty())
-            + usize::from(sym.arc.is_some())
-            + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
-        if ways != 1 || sym.line.len() > MAX_PROFILE {
-            return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
-            )));
-        }
+        sym.check_kind().map_err(said)?;
         if let Some(v) = &sym.visible
             && number(v, values, &mut read).map_err(said)? == 0.0
         {
@@ -137,6 +128,7 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
                 P2(centre.0 + radius * c, centre.1 + radius * s)
             }));
         }
+        pts.extend(sym.curve_points(&mut n).map_err(|e| if e.starts_with("symbol ") { e } else { said(e) })?);
         out.push((i, PaperMark::Line { pts, style: sym.style.clone() }));
     }
     Ok(out)
@@ -196,14 +188,7 @@ pub fn check(family: &Family) -> Result<(), String> {
     let long = |f: &str| f.chars().count() > MAX_FORMULA;
     for (i, sym) in family.symbols.iter().enumerate() {
         let said = |e: String| format!("symbol {}: {e}", i + 1);
-        let ways = usize::from(!sym.line.is_empty())
-            + usize::from(sym.arc.is_some())
-            + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
-        if ways != 1 {
-            return Err(said("it takes a `line` of up to 64 points, an `arc`, a `text`, a `dot` or a `fill`, one of them".into()));
-        }
+        sym.check_kind().map_err(said)?;
         if let Some(f) = &sym.fill {
             if f.rings.is_empty() || f.rings.len() > MAX_RINGS {
                 return Err(said(format!("a fill takes 1 to {MAX_RINGS} rings")));

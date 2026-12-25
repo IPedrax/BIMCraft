@@ -43,8 +43,8 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
 
 ## Symbols
 
-- `line`, `arc` — the project's line style in `style` (`Thin Lines` by default); a circle is an `arc`
-  from 0 to 360°.
+- `line`, `arc`, `curve` (an ellipse or a spline, [its fields](families.md#ellipses-and-splines)) — the project's line
+  style in `style` (`Thin Lines` by default); a circle is an `arc` from 0 to 360°.
 - `fill` — closed `rings` (a ring inside a ring is a hole), the project's fill type in `type`
   (`Masking`, `Solid Black`, a hatch). A mask hides the model under it, not other annotations.
 - `text` — a `{Parameter}` label; `text_type` is one of the family's text types (below), `align` (`left`, `center`,
@@ -125,6 +125,8 @@ In Annotate:
   whole visit one step of the family's Undo. A text in one of the family's types has no Height of its own. Opened, a family
   takes in as its own the project's text types its texts name, and a family with none the project's default text type, so
   a new Generic Annotation family starts with the type the project's notes are written in.
+- **Curve** — an ellipse, part of one or a spline, sketched ([linework](families.md#ellipses-and-splines)); Finish Edit Mode
+  keeps it.
 - **Dot** — a click places a dot; it is drawn as a disc (1 mm radius by default).
 - **Filled Region** — click the contour's corners; the first corner again or Enter closes the fill.
 - **Masking Region** — the same with the `Masking` type: it hides the model under it.
@@ -145,7 +147,7 @@ free points to the chosen step.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
 grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
-the start, middle and end of an arc. Drag a grip to change only it, or the symbol as a whole to move
+the start, middle and end of an arc, and the handles of an ellipse or a spline. Drag a grip to change only it, or the symbol as a whole to move
 all its grips. The selected symbol's Properties are shown in Properties. A label naming a parameter
 the family does not have no longer blanks the view: it draws `{Parameter}` as a placeholder, and
 Properties shows a red message listing the parameters that exist, under the Text field.
@@ -181,7 +183,7 @@ A family carries its own line styles, line patterns, fill patterns and filled re
 - **Loaded**, the ones its symbols use come into the project, with the patterns those name. A name the project has
   already keeps the project's, which the family is then drawn in; where the family's own differs, the command's
   `warnings` say so. What nothing of it uses stays in the family.
-- **In the Family Editor**, Properties picks a line's or an arc's Line Style and a fill's Fill Type in drop-downs of the
+- **In the Family Editor**, Properties picks a line's, an arc's or a curve's Line Style and a fill's Fill Type in drop-downs of the
   family's own and the project's. Save, Favorites and Load into Project keep a copy of each of the project's it uses
   (`styles::keep_used`), so the family takes them to another project. Its canvas draws it in its own, over the
   project's of the same name (`styles::lay_over`).

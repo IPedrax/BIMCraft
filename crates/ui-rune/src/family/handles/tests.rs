@@ -87,12 +87,12 @@ fn near(a: [f64; 4], b: [f64; 4]) -> bool {
 fn a_locked_edge_has_no_handle_a_labelled_one_drags_its_label_and_a_free_one_moves_alone() {
     let doc = ell();
     let f = family(&doc);
-    assert_eq!(drive(f, "T", 0, Target::Edge(5, P2(-1.0, 0.0))), Drive::Hidden, "the west side is locked to West");
-    assert_eq!(drive(f, "T", 0, Target::Edge(1, P2(1.0, 0.0))), Drive::Param(vec!["Len".to_string()]), "the east side's place is Len's");
-    assert_eq!(drive(f, "T", 0, Target::Edge(2, P2(0.0, 1.0))), Drive::Free);
+    assert_eq!(drive(f, "T", 0, Target::Edge(5.into(), P2(-1.0, 0.0))), Drive::Hidden, "the west side is locked to West");
+    assert_eq!(drive(f, "T", 0, Target::Edge(1.into(), P2(1.0, 0.0))), Drive::Param(vec!["Len".to_string()]), "the east side's place is Len's");
+    assert_eq!(drive(f, "T", 0, Target::Edge(2.into(), P2(0.0, 1.0))), Drive::Free);
     // An End that is a number is free; the family has no type to set a parameter of, where it has none.
     assert_eq!(drive(f, "T", 0, Target::End(true)), Drive::Free);
-    assert!(matches!(drive(f, "Nowhere", 0, Target::Edge(1, P2(1.0, 0.0))), Drive::Refused(_)));
+    assert!(matches!(drive(f, "Nowhere", 0, Target::Edge(1.into(), P2(1.0, 0.0))), Drive::Refused(_)));
 }
 
 #[test]
@@ -102,14 +102,14 @@ fn an_edge_offset_moves_its_neighbours_with_it_and_a_drag_that_leaves_no_profile
     let values = f.values("T", &BTreeMap::new()).expect("values");
     let shown = f.flexed(&values).expect("flexed").into_owned();
     // The notch's floor (y 500) up 200: the east side runs to 700, the notch's wall starts there.
-    let after = shape::edge_to(f, &shown, "T", 0, 2, P2(0.0, 1.0), 200.0).expect("offset");
+    let after = shape::edge_to(f, &shown, "T", 0, 2.into(), P2(0.0, 1.0), 200.0).expect("offset");
     let e = ends(&after, 0);
     assert!(near(e[2], [1000.0, 700.0, 500.0, 700.0]), "{e:?}");
     assert!(near(e[1], [1000.0, 0.0, 1000.0, 700.0]) && near(e[3], [500.0, 700.0, 500.0, 1000.0]), "{e:?}");
     let before = ends(f, 0);
     assert_eq!([e[0], e[4], e[5]], [before[0], before[4], before[5]], "the others stay");
     // The notch's wall (x 500) right past the east side: the floor would turn back on itself.
-    let refused = shape::edge_to(f, &shown, "T", 0, 3, P2(1.0, 0.0), 800.0).expect_err("no profile");
+    let refused = shape::edge_to(f, &shown, "T", 0, 3.into(), P2(1.0, 0.0), 800.0).expect_err("no profile");
     assert!(refused.contains("can't take"), "{refused}");
 }
 
@@ -157,7 +157,7 @@ fn a_parameter_drag_let_go_after_a_refused_frame_writes_nothing_not_a_plain_edit
     let edge = shape::ShapeHandle {
         at: P2(1000.0, 250.0),
         way: [1.0, 0.0, 0.0],
-        line: 1,
+        side: 1.into(),
         out: P2(1.0, 0.0),
         blocked: None,
         param: Some(vec!["Len".to_string()]),

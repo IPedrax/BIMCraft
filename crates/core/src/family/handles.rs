@@ -4,6 +4,9 @@
 //! moved edge (one running on in line with it has its shared end moved with the edge); an arc there still runs through its
 //! middle as drawn and through its ends where they now are, so a D's arc grows with its flat side. An arc's handle changes its
 //! radius about its centre (its ends go out along their radii and the lines at them follow); a whole circle's, its radius.
+//! An ellipse has one at each end of its axes that is drawn and is no corner of the profile, which changes that radius (an
+//! arch's crown goes up, its springing points where they are), and a spline one at each of its points between its ends, which
+//! goes out square to it.
 //!
 //! This is the geometry alone, in the host plane's own axes ([`edge_handles`], [`offset_lines`], [`offset_edge`]), and what
 //! constraint holds an edge or an end ([`Family::edge_held`], [`Family::end_held`]); the family document draws the handles and
@@ -17,7 +20,8 @@
 use std::collections::BTreeMap;
 
 use super::sketch::{FormCurve, FormLine, outline};
-use super::{DimRef, Expr, Extent, Family, FamilyDimension, Val, constraints};
+use super::{DimRef, Expr, Extent, Family, FamilyDimension, Form, Spot, Val, constraints};
+use crate::curves::Curve;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::TOL;
@@ -26,14 +30,39 @@ use crate::walls::Axis;
 /// How far, mm, a number must move to be written: less, and it keeps what it was (a formula too).
 const MOVED: f64 = 1e-6;
 
+/// How many points a spline may have for each to show a handle: with more they'd lie on one another, and its sketch is
+/// where to change it.
+const SPOTS: usize = 32;
+
 /// A handle on an edge of a profile: the line's place in the sketch, where the handle is (the middle of a line or an arc, a
-/// circle's point at 0°), the way out of the solid there (a unit vector), and whether dragging it changes a radius.
+/// circle's point at 0°), the way out of the solid there (a unit vector), and whether it is on a curve. An ellipse or a
+/// spline has several: `spot` is which, the quarter of the ellipse ([`Spot::QUARTERS`]) or the spline's point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EdgeHandle {
     pub line: usize,
+    pub spot: Option<usize>,
     pub at: P2,
     pub out: P2,
     pub round: bool,
+}
+
+/// Which handle of a profile: the line's place in the sketch and, on an ellipse or a spline, which of its spots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Side {
+    pub line: usize,
+    pub spot: Option<usize>,
+}
+
+impl From<usize> for Side {
+    fn from(line: usize) -> Side {
+        Side { line, spot: None }
+    }
+}
+
+impl EdgeHandle {
+    pub fn side(&self) -> Side {
+        Side { line: self.line, spot: self.spot }
+    }
 }
 
 /// Why an edge can't be moved so.
@@ -66,7 +95,7 @@ enum Seg {
         r: f64,
     },
     /// Part of an ellipse or a spline from `a` to `b`, or a whole ellipse (`whole`): it follows its ends
-    /// ([`super::sketch::stretched`]) and has no handle of its own.
+    /// ([`super::sketch::stretched`]), and its handles are at its spots ([`spots`]).
     Bent {
         a: P2,
         b: P2,
@@ -155,8 +184,24 @@ pub fn edge_handles(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64
     let Some((chords, rings)) = rings(lines, num) else { return Vec::new() };
     let mut out = Vec::new();
     for (i, seg) in segs.iter().enumerate() {
-        let Some(seg) = seg.as_ref().filter(|s| !matches!(s, Seg::Bent { .. })) else { continue };
+        let Some(seg) = seg.as_ref() else { continue };
         let Some((_, pts)) = chords.iter().find(|(k, _)| *k == i) else { continue };
+        if let Seg::Bent { .. } = seg {
+            let Ok(l) = lines[i].curve(&mut |e| num(e)) else { continue };
+            for (spot, at, across) in spots(&l.curve) {
+                // The chord nearest it, and which side of that the solid is.
+                let near = pts
+                    .windows(2)
+                    .min_by(|a, b| crate::geom::dist_to_segment(at, a[0], a[1]).total_cmp(&crate::geom::dist_to_segment(at, b[0], b[1])));
+                let Some([p, q]) = near else { continue };
+                let n = (*q - *p).unit().perp();
+                let eps = (p.dist(*q) * 1e-4).clamp(1e-6, 1e-2);
+                let n = if inside(&rings, (*p + *q) * 0.5 + n * eps) { n * -1.0 } else { n };
+                let out_of = if across.dot(n) < 0.0 { across * -1.0 } else { across };
+                out.push(EdgeHandle { line: i, spot: Some(spot), at, out: out_of, round: true });
+            }
+            continue;
+        }
         // The chord nearest the handle (as the profile is built), and the way across it to test which side the solid is.
         let m = (pts.len().saturating_sub(1)) / 2;
         let (p, q) = match (pts.get(m), pts.get(m + 1)) {
@@ -186,9 +231,71 @@ pub fn edge_handles(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64
         };
         let eps = (p.dist(q) * 1e-4).clamp(1e-6, 1e-2);
         let sign = if inside(&rings, chord_mid + way * eps) { -1.0 } else { 1.0 };
-        out.push(EdgeHandle { line: i, at, out: across * sign, round });
+        out.push(EdgeHandle { line: i, spot: None, at, out: across * sign, round });
     }
     out
+}
+
+/// Where an ellipse or a spline shows handles: which spot, where, and the way across the curve there. An ellipse's are the
+/// ends of its axes that are drawn and aren't its own ends (there the lines beside it have theirs), a spline's its points
+/// between its ends.
+fn spots(c: &Curve) -> Vec<(usize, P2, P2)> {
+    match c {
+        Curve::Ellipse { centre, radii, angle, .. } => {
+            let ends = (!c.is_closed()).then(|| [c.start(), c.end()]);
+            constraints::spots(c)
+                .into_iter()
+                .filter_map(|(s, p)| Some((Spot::QUARTERS.iter().position(|q| *q == s)?, p)))
+                .filter(|(_, p)| ends.is_none_or(|e| e.iter().all(|e| e.dist(*p) > TOL)))
+                .map(|(i, p)| (i, p, quarter(radii, *angle, i)))
+                .filter(|(_, p, w)| (*p - *centre).dot(*w) > 0.0)
+                .collect()
+        }
+        Curve::Spline { control: points, .. } | Curve::Fit { points, .. } if points.len() <= SPOTS => {
+            let inner = points.iter().enumerate().take(points.len().saturating_sub(1)).skip(1);
+            inner.map(|(i, p)| (i, *p, c.tangent(c.nearest(*p).0).perp())).filter(|(.., w)| w.length() > 0.5).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The way from an ellipse's centre to its `i`-th quarter: 0°, 90°, 180°, 270° along its own axes.
+fn quarter(radii: &[f64; 2], angle: f64, i: usize) -> P2 {
+    let t = angle.to_radians();
+    let axis = if i % 2 == 0 { P2(t.cos(), t.sin()) } else { P2(-t.sin(), t.cos()) };
+    axis * (radii[i % 2].signum() * if i < 2 { 1.0 } else { -1.0 })
+}
+
+/// Ellipse or spline `c` with its handle at `spot` ([`spots`]) taken `d` mm along `out`. A quarter of an ellipse changes that
+/// radius: about the centre, or, where the part drawn ends level with itself across that axis (an arch on its springing
+/// points), with those ends where they are. None where it can't.
+fn spot_moved(c: &Curve, spot: usize, out: P2, d: f64) -> Option<Curve> {
+    let mut now = c.clone();
+    match &mut now {
+        Curve::Ellipse { centre, radii, angle, span } => {
+            let way = quarter(radii, *angle, spot);
+            let grow = if out.dot(way) >= 0.0 { d } else { -d };
+            let i = spot % 2;
+            let along = |t: f64| (if i == 0 { t.to_radians().cos() } else { t.to_radians().sin() }) * if spot < 2 { 1.0 } else { -1.0 };
+            let (grow, shift) = match span.map(|[a, b]| (along(a), along(b))) {
+                Some((a, b)) if (a - b).abs() <= 1e-6 && 1.0 - a > 1e-6 => (grow / (1.0 - a), -a * grow / (1.0 - a)),
+                _ => (grow, 0.0),
+            };
+            let r = radii[i].abs() + grow;
+            if r.is_nan() || r <= TOL {
+                return None;
+            }
+            radii[i] = r * radii[i].signum();
+            *centre = *centre + way * shift;
+        }
+        Curve::Spline { control: points, .. } | Curve::Fit { points, .. } => {
+            let last = points.len().checked_sub(1)?;
+            let p = points.get_mut(spot).filter(|_| spot > 0 && spot < last)?;
+            *p = *p + out * d;
+        }
+        _ => return None,
+    }
+    now.check("").is_ok().then_some(now)
 }
 
 /// Whether edge handle `h` of `lines` is in sight from far off along `toward` (a unit vector in the plane's axes, the way
@@ -301,6 +408,15 @@ pub fn shifted(s: &str, d: f64) -> Expr {
     }
 }
 
+/// Number `e` with `d` added: a number as one, a formula as itself with the move added ([`shifted`]); unmoved within [`MOVED`].
+pub(super) fn moved(e: &Expr, d: f64) -> Expr {
+    match e {
+        _ if d.abs() <= MOVED => e.clone(),
+        Expr::Number(x) => Expr::Number(x + d),
+        Expr::Formula(s) => shifted(s, d),
+    }
+}
+
 /// Number `e`, `old` now, made `new`: unchanged within [`MOVED`] (a formula kept), else written as a number, a formula as
 /// itself with the move added ([`shifted`]).
 fn put(e: &mut Expr, old: f64, new: f64) -> Result<(), Refused> {
@@ -408,23 +524,40 @@ fn moves(segs: &[Option<Seg>], k: usize, out: P2, d: f64) -> Result<Moves, Refus
     Ok((out_moves, radius, turns))
 }
 
-/// `lines` (a form's sketch, its numbers read by `num`) with line `k` moved `d` mm out of the solid (`out`, its handle's way):
+/// `lines` (a form's sketch, its numbers read by `num`) with `side` moved `d` mm out of the solid (`out`, its handle's way):
 /// a straight edge offset along its normal, the lines at its ends following; an arc's or a circle's radius changed. Only the
-/// numbers that move are written; one that is a formula keeps it, with the move added ([`shifted`]). The profile left isn't
-/// checked: that is [`offset_edge`]'s.
+/// numbers that move are written; one that is a formula keeps it, with the move added ([`shifted`]). An ellipse's or a
+/// spline's handle is one of several, at `spot`. The profile left isn't checked: that is [`offset_edge`]'s.
 pub fn offset_lines(
     lines: &[FormLine],
-    k: usize,
+    side: impl Into<Side>,
     out: P2,
     d: f64,
     num: &mut dyn FnMut(&Expr) -> Result<f64, String>,
 ) -> Result<Vec<FormLine>, Refused> {
+    let Side { line: k, spot } = side.into();
     if !d.is_finite() {
         return Err(Refused::Invalid);
     }
     let segs = read_all(lines, num).ok_or(Refused::Invalid)?;
-    let (moved, radius, turns) = moves(&segs, k, out, d)?;
     let mut new = lines.to_vec();
+    let (moved, radius, turns) = match (segs.get(k), spot) {
+        (Some(Some(Seg::Bent { a, b, whole })), Some(spot)) => {
+            let was = lines[k].curve(&mut |e| num(e)).map_err(|_| Refused::Invalid)?.curve;
+            let now = spot_moved(&was, spot, out, d).ok_or(Refused::Invalid)?;
+            super::sketch::rewrite(&mut new[k].curve, &was, &now, &mut put)?;
+            // The lines at its ends go where they went, if they did.
+            let mut at_ends = Vec::new();
+            for (was, now) in [(*a, now.start()), (*b, now.end())] {
+                if !whole && was.dist(now) > MOVED {
+                    let (j, end) = neighbour(&segs, k, was).ok_or(Refused::Invalid)?;
+                    at_ends.push((j, end, was, now));
+                }
+            }
+            (at_ends, None, Vec::new())
+        }
+        _ => moves(&segs, k, out, d)?,
+    };
     let mut bent: BTreeMap<usize, [P2; 2]> = BTreeMap::new();
     for (j, end, from, to) in moved {
         if let Some(Seg::Bent { a, b, .. }) = segs[j] {
@@ -458,12 +591,12 @@ pub fn offset_lines(
 /// a loop not closed).
 pub fn offset_edge(
     lines: &[FormLine],
-    k: usize,
+    side: impl Into<Side>,
     out: P2,
     d: f64,
     num: &mut dyn FnMut(&Expr) -> Result<f64, String>,
 ) -> Result<Vec<FormLine>, Refused> {
-    let new = offset_lines(lines, k, out, d, num)?;
+    let new = offset_lines(lines, side, out, d, num)?;
     let (before, after) = (read_all(lines, num).ok_or(Refused::Invalid)?, read_all(&new, num).ok_or(Refused::Invalid)?);
     for (was, now) in before.iter().zip(&after) {
         if let (Some(Seg::Line { a, b, turn }), Some(Seg::Line { a: a2, b: b2, .. })) = (was, now)
@@ -556,6 +689,19 @@ fn same_curve(a: &crate::curves::Curve, b: &crate::curves::Curve, tol: f64) -> b
     std::mem::discriminant(a) == std::mem::discriminant(b) && near(&p, &q) && near(&quarters(a), &quarters(b))
 }
 
+impl Form {
+    /// What a dimension or Align takes a side of its profile by: the line, or the quarter of an ellipse a handle is at. None
+    /// for a line nothing refers to yet, and for a spline's point.
+    pub fn side_ref(&self, side: Side) -> Option<DimRef> {
+        let l = self.sketch.get(side.line).filter(|l| !l.guid.is_nil() && !self.guid.is_nil())?;
+        match (side.spot, &l.curve) {
+            (None, _) => Some(DimRef::Sketch(self.guid, l.guid)),
+            (Some(q), FormCurve::Ellipse { .. }) => Some(DimRef::Point(self.guid, l.guid, *Spot::QUARTERS.get(q)?)),
+            _ => None,
+        }
+    }
+}
+
 impl FormLine {
     /// Whether it is an ellipse or a spline.
     pub fn bent(&self) -> bool {
@@ -596,6 +742,19 @@ impl Family {
             })?;
             d.holds(r, &reporting)
         }))
+    }
+
+    /// What holds a side of form `form`'s profile where it is: [`Family::edge_held`] for a line's one handle, and for the one at
+    /// `spot` of an ellipse or a spline, a dimension measuring to that
+    /// quarter of it. What holds its other points leaves it free: the drag is checked against the constraints as it goes.
+    pub fn side_held(&self, form: Guid, line: &FormLine, spot: Option<usize>) -> Option<Held> {
+        let Some(spot) = spot else { return self.edge_held(form, line.guid) };
+        let quarter = DimRef::Point(form, line.guid, *Spot::QUARTERS.get(spot)?);
+        if !matches!(line.curve, FormCurve::Ellipse { .. }) {
+            return None;
+        }
+        let reporting = |l: &str| self.parameters.iter().any(|p| p.name == l && p.reporting);
+        labelled_first(self.dimensions.iter().filter_map(|d| d.holds(d.refs.iter().position(|r| *r == quarter)?, &reporting)))
     }
 
     /// What holds form `form`'s Start or End (`end`) where it is, as [`Family::edge_held`] says for a line.

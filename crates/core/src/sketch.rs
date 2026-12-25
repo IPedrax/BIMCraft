@@ -900,7 +900,7 @@ impl Welder {
 
 /// Boxes `[x0, y0, x1, y1]` in a tree (halved again and again along their longer side, a few to a leaf), to find which
 /// overlap which, and which hold a point, without trying them all.
-struct Boxes {
+pub(crate) struct Boxes {
     /// The boxes in the order the leaves hold them, so that looking through a leaf is looking through a stretch of memory.
     packed: Vec<[f64; 4]>,
     /// Each packed box's place in the boxes given.
@@ -924,7 +924,7 @@ fn overlap(a: &[f64; 4], b: &[f64; 4]) -> bool {
 }
 
 impl Boxes {
-    fn new(boxes: Vec<[f64; 4]>) -> Boxes {
+    pub(crate) fn new(boxes: Vec<[f64; 4]>) -> Boxes {
         let mut order: Vec<usize> = (0..boxes.len()).collect();
         let mut nodes = Vec::new();
         if !boxes.is_empty() {
@@ -956,7 +956,7 @@ impl Boxes {
 
     /// Calls `f(i, j)` for each pair of boxes that overlap, once, until it says `false`. Ok(true) when all were looked at,
     /// Ok(false) when `f` stopped it; Err when it took more than [`MAX_WORK`] steps, `work` counting them.
-    fn pairs(&self, work: &mut usize, mut f: impl FnMut(usize, usize) -> bool) -> Result<bool, ()> {
+    pub(crate) fn pairs(&self, work: &mut usize, mut f: impl FnMut(usize, usize) -> bool) -> Result<bool, ()> {
         let mut stack = if self.nodes.is_empty() { Vec::new() } else { vec![(0, 0)] };
         while let Some((a, b)) = stack.pop() {
             *work += 1;

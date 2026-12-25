@@ -108,6 +108,10 @@ impl FamilyEditor {
             },
             Picked::Symbol(i) => {
                 let part = self.symbols.get(i).map(|s| s.part).ok_or_else(|| t("the symbol is gone").to_string())?;
+                if part == super::Part::Curve {
+                    let shape = if self.symbols[i].spline() { crate::draw::Shape::FitSpline } else { crate::draw::Shape::Ellipse };
+                    return self.draw_linework(shape);
+                }
                 self.add_symbol(part);
             }
             Picked::Connector(i) => {

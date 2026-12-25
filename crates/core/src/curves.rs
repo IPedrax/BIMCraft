@@ -762,6 +762,43 @@ impl Curve {
         }
     }
 
+    /// A spline run on straight from its end to `x`, which lies on the way it ends: up to there the curve it was (a spline
+    /// through points within [`FIT_TOL`] of it). None for any other curve.
+    pub(crate) fn run_on(&self, x: P2) -> Option<Curve> {
+        let end = self.end();
+        let far = end.dist(x);
+        if far <= 0.0 {
+            return None;
+        }
+        match self {
+            Curve::Spline { control, knots } => {
+                // One more span, its control points evenly along the line, the knot at the old end once less than its
+                // ends have; as long in the parameter as keeps the pace it ended at.
+                let mut u = knot_vector(control.len(), knots.as_deref());
+                let p = degree_of(control.len(), &u);
+                let last = *u.last()?;
+                let n = control.len();
+                let pace = control[n - 1].dist(*control.get(n.checked_sub(2)?)?) * p as f64 / (last - u.get(n - 1)?).max(1e-12);
+                let first = u.first().copied().unwrap_or(0.0);
+                let span = if pace > 0.0 { far / pace } else { 1.0 }.clamp((last - first) * 1e-3, (last - first) * 1e3);
+                u.pop();
+                u.extend(std::iter::repeat_n(last + span, p + 1));
+                let mut q = control.clone();
+                q.extend((1..=p).map(|i| if i == p { x } else { end + (x - end) * (i as f64 / p as f64) }));
+                Some(Curve::Spline { control: q, knots: Some(u) })
+            }
+            Curve::Fit { points, tangents } => {
+                let c = Cubic::through(points, *tangents)?;
+                let to = *c.t.last()?;
+                let truth = |s: f64| if s <= to { c.at(s) } else { end + (x - end) * ((s - to) / far) };
+                let points: Vec<P2> = points.iter().copied().chain([x]).collect();
+                let along: Vec<f64> = c.t.iter().copied().chain([to + far]).collect();
+                Some(refit_with(&truth, (0.0, to + far), points, along, [tangents[0], Some(x - end)]))
+            }
+            _ => None,
+        }
+    }
+
     /// With a vertex where it passes nearest `at`: a polyline's segment cut there (an arc's turn shared out); a control
     /// point added by inserting a knot there, the curve exactly as it was; a point to pass through added there. None for a
     /// circle or an ellipse, or at an end.
@@ -1387,11 +1424,12 @@ fn refit_with(truth: &dyn Fn(f64) -> P2, range: (f64, f64), mut points: Vec<P2>,
     let samples: Vec<(f64, P2)> = (0..=k).map(|i| lo + (hi - lo) * i as f64 / k as f64).map(|s| (s, truth(s))).collect();
     for _ in 0..64 {
         let fit = Curve::Fit { points: points.clone(), tangents };
-        let drawn = fit.points();
+        let drawn = fit.samples();
+        let cubic = Cubic::through(&points, tangents);
         // A sample is off the fit by how far it is from the chords drawn near it: those of its own span of the fit and the
         // two either side (all of them, for each sample, was the cost of this: 64 passes of 257 samples over every chord).
         // `first[i]` is where the i-th point of the fit falls among the points drawn, a span having the chords it needs.
-        let chords = Cubic::through(&points, tangents).map_or_else(|| vec![1; points.len().saturating_sub(1)], |c| c.chords());
+        let chords = cubic.as_ref().map_or_else(|| vec![1; points.len().saturating_sub(1)], |c| c.chords());
         let first: Vec<usize> = std::iter::once(0)
             .chain(chords.iter().scan(0, |at, n| {
                 *at += n;
@@ -1403,7 +1441,20 @@ fn refit_with(truth: &dyn Fn(f64) -> P2, range: (f64, f64), mut points: Vec<P2>,
             let span = along.partition_point(|a| *a <= s).clamp(1, points.len().max(2) - 1) - 1;
             let (from, to) =
                 (first.get(span.saturating_sub(2)).copied().unwrap_or(0), first.get(span + 3).copied().unwrap_or(last).min(last));
-            drawn.get(from..=to).unwrap_or_default().windows(2).map(|w| geom::dist_to_segment(q, w[0], w[1])).fold(f64::INFINITY, f64::min)
+            let near = drawn.get(from..=to).unwrap_or_default().windows(2).map(|w| {
+                let k = geom::param_on_segment(q, w[0].1, w[1].1).clamp(0.0, 1.0);
+                (w[0].0 + (w[1].0 - w[0].0) * k, q.dist(w[0].1 + (w[1].1 - w[0].1) * k))
+            });
+            let (mut t, chord) = near.min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0.0, f64::INFINITY));
+            // From the chord to the fit itself: a chord lies up to FLAT from it, more than FIT_TOL.
+            let Some(c) = &cubic else { return chord };
+            let (mut least, end) = (chord.min(q.dist(c.at(t))), c.t.last().copied().unwrap_or(0.0));
+            for _ in 0..2 {
+                let way = c.slope(t);
+                t = (t + (q - c.at(t)).dot(way) / way.dot(way).max(1e-12)).clamp(0.0, end);
+                least = least.min(q.dist(c.at(t)));
+            }
+            least
         };
         let Some((s, q, d)) = samples.iter().map(|(s, q)| (*s, *q, off(*s, *q))).max_by(|a, b| a.2.total_cmp(&b.2)) else { break };
         if d <= FIT_TOL || points.len() >= MAX_POINTS {

@@ -372,6 +372,9 @@ pub fn move_picked(work: &mut Family, values: &BTreeMap<String, Val>, items: &[P
                 if let Some(c) = y.arc.as_mut() {
                     ok &= by(&mut c.centre);
                 }
+                if let Some(c) = y.curve.as_mut() {
+                    ok &= c.points_mut().into_iter().all(by);
+                }
                 if let Some(l) = y.text.as_mut() {
                     ok &= by(&mut l.at);
                 }
