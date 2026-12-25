@@ -15,6 +15,7 @@ use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
+use bimcraft_core::flips::FlipWay;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Flips, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter,
@@ -3940,7 +3941,11 @@ impl BimApp {
                         }
                         Flag => {
                             let mut on = val.as_bool().unwrap_or(false);
-                            let r = ui.checkbox(&mut on, "");
+                            // A flip its family has no arrow for can be taken off, not made.
+                            let way = [FlipWay::Hand, FlipWay::Facing].into_iter().find(|w| key.strip_prefix("flip_") == Some(w.key()));
+                            let can = |w| ids.iter().filter_map(|id| model.elements.get(*id)).all(|e| model.flips(e).can(w));
+                            let r = ui.add_enabled(on || way.is_none_or(can), Checkbox::without_text(&mut on));
+                            let r = r.on_disabled_hover_text(t("Its family has no flip arrow for this way."));
                             // A checkbox without text names itself "" for screen readers: give it its row's name.
                             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label));
                             if r.labelled_by(name.id).changed() {

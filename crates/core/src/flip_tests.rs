@@ -238,6 +238,10 @@ fn an_older_window_family_with_no_arrow_turns_both_ways_and_one_that_says_none_d
     assert_eq!(flips_of(&s, id), (false, false));
     let e = fails(&mut s, "flip", json!({"ids": [id], "hand": true}));
     assert!(e.contains("can't flip `hand`") && e.contains("nothing"), "{e}");
+    let steps = s.history().len();
+    let e = fails(&mut s, "flip", json!({"ids": [id], "cycle": "auto"}));
+    assert!(e.contains("turns nothing over"), "{e}");
+    assert_eq!(s.history().len(), steps, "no empty Undo step");
 }
 
 #[test]
@@ -274,6 +278,25 @@ fn a_component_turns_over_about_its_insertion_point_as_its_arrows_say() {
     assert!(e.contains("no flip arrow"), "{e}");
     let e = fails(&mut s, "flip", json!({"ids": [chair], "facing": true}));
     assert!(e.contains("can flip nothing"), "{e}");
+}
+
+#[test]
+fn a_component_on_a_wall_s_face_turns_left_to_right_alone() {
+    let mut s = Session::new();
+    let w = wall(&mut s);
+    let symbols = json!([arrow("hand", [0.0, -300.0]), arrow("facing", [600.0, 0.0])]);
+    family(&mut s, "Shelf", "casework", symbols);
+    run(&mut s, "family", json!({"name": "Shelf", "options": {"work_plane_based": true}}));
+    let host = json!({"face": {"element": w, "face": "exterior"}});
+    let id = run(&mut s, "component", json!({"family": "Shelf", "at": [2000, 100, 1000], "host": host}))["id"].as_u64().unwrap();
+    assert_eq!(arrows(&s, id).iter().map(|(way, _)| *way).collect::<Vec<_>>(), [FlipWay::Hand]);
+    // Front to back would put it through the wall.
+    let e = fails(&mut s, "flip", json!({"ids": [id], "facing": true}));
+    assert!(e.contains("can flip `hand`"), "{e}");
+    let side = |s: &Session| mark(s, id)[0][1] > 0;
+    let before = side(&s);
+    run(&mut s, "flip", json!({"ids": [id], "cycle": "auto"}));
+    assert_eq!(side(&s), before, "on its side of the wall still");
 }
 
 #[test]

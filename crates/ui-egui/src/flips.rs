@@ -16,7 +16,9 @@ use crate::{BimApp, Tool};
 
 /// Half an arrow's length on the screen, and the radius of the disc it stands on, which takes the click.
 const HALF: f32 = 9.0;
-const DISC: f32 = 12.0;
+pub(crate) const DISC: f32 = 12.0;
+/// How long an element is on the screen to show its arrows: half as much again as a disc, so there is some of it left to drag.
+const SHOWN: f32 = 3.0 * DISC;
 
 /// What a click on an arrow does to `e`, in words.
 fn tip(e: &Element, way: FlipWay) -> &'static str {
@@ -38,6 +40,12 @@ pub(crate) fn double_arrow(p: &Painter, c: Pos2, u: Vec2, ink: egui::Color32) {
     }
 }
 
+/// An arrow on the disc that takes its click, middle at `c`.
+pub(crate) fn arrow_disc(p: &Painter, c: Pos2, along: Vec2, rim: egui::Color32, ink: egui::Color32) {
+    p.circle(c, DISC, pal().surface.gamma_multiply(0.92), Stroke::new(1.0, rim));
+    double_arrow(p, c, along, ink);
+}
+
 impl BimApp {
     /// The flip arrows of the selection, drawn and clicked. Only of one element alone, with Modify, that this drawing shows and
     /// that isn't pinned.
@@ -48,7 +56,8 @@ impl BimApp {
         }
         let Some(e) = m.elements.get(id) else { return };
         let arrows = m.flip_arrows(id);
-        if arrows.is_empty() || !d.owners.contains(&Some(id)) {
+        // Zoomed out they would cover it, and take the drag that moves it: Space still turns it.
+        if arrows.is_empty() || d.span(id) < SHOWN {
             return;
         }
         let screen = |q: P2| {
@@ -79,8 +88,8 @@ impl BimApp {
             if over {
                 self.over_dimension_control = true;
             }
-            p.circle(c, DISC, pal().surface.gamma_multiply(0.92), Stroke::new(1.0, if over { pal().hover } else { pal().border }));
-            double_arrow(&p, c, along, if over { pal().hover } else { pal().accent });
+            let (rim, ink) = if over { (pal().hover, pal().hover) } else { (pal().border, pal().accent) };
+            arrow_disc(&p, c, along, rim, ink);
             if r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(words).clicked() {
                 clicked = Some(arrow.way);
             }

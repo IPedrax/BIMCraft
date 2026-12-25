@@ -4872,6 +4872,13 @@ impl BimApp {
             && self.selection.iter().all(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| flips.any()))
     }
 
+    /// Whether the selection is one component with flip arrows.
+    fn component_arrows(&self) -> bool {
+        let m = &self.session.model;
+        let [id] = self.selection.as_slice() else { return false };
+        matches!(m.elements.get(*id), Some(Element::Component(c)) if m.component_flips(c).any())
+    }
+
     /// Whether the selection is only doors and windows whose families turn nothing over, so Space has nothing to do.
     fn selection_flips_nothing(&self) -> bool {
         let m = &self.session.model;
@@ -9135,6 +9142,9 @@ impl BimApp {
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
                 msg!("Click a flip arrow, or press Space, to turn it left/right or inside/outside.")
+            }
+            Tool::Modify if self.component_arrows() => {
+                msg!("Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round.")
             }
             Tool::Modify if self.selection_flips_nothing() => msg!("Its family has no flip arrows, so it turns over neither way."),
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),

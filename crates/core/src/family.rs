@@ -4688,10 +4688,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
     let sizes = |names: &[(&str, f64, f64)]| -> Value {
         names.iter().map(|(n, wd, h)| (n.to_string(), json!({width: wd, height: h}))).collect::<serde_json::Map<String, Value>>().into()
     };
-    // Flip arrows, each on the line it turns the family about, so it stays where it was clicked: left/right off the wall's face,
-    // on the side a door opens to (`side`, `1`) and inside a window (`-1`), away from its tag; front/back in the opening.
-    let hand_arrow = |side: &str| json!({"flip": {"way": "hand", "at": [0, format!("{side} * ({wall} / 2 + 150)")]}});
-    let facing_arrow = json!({"flip": {"way": "facing", "at": [format!("{width} / 4"), 0]}});
+    // Flip arrows, a door's and a window's usual ones.
+    let arrow = |way, door| json!({"flip": crate::flips::FlipArrow::usual(way, door, [0.0; 3])});
+    let facing_arrow = arrow(crate::flips::FlipWay::Facing, true);
     let mut out = Vec::new();
 
     // A single door, hinged on the jamb toward the wall's start and swinging to its exterior.
@@ -4710,7 +4709,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "symbols": [
                 {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {run}")]], "subcategory": OPENING},
                 {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING},
-                hand_arrow("1"),
+                arrow(crate::flips::FlipWay::Hand, true),
                 facing_arrow
             ]
         }),
@@ -4763,7 +4762,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "symbols": [
                 {"line": [[&left, &inner_y], [past_l, &inner_y]], "subcategory": OPENING},
                 {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING},
-                hand_arrow("1"),
+                arrow(crate::flips::FlipWay::Hand, true),
                 facing_arrow
             ]
         }),
@@ -4864,7 +4863,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "symbols": [
                 {"line": [[&inner_l, &in_y], ["20", &in_y]], "subcategory": OPENING},
                 {"line": [["-20", &out_y], [&inner_r, &out_y]], "subcategory": OPENING},
-                hand_arrow("-1"),
+                arrow(crate::flips::FlipWay::Hand, false),
                 facing_arrow
             ]
         }),

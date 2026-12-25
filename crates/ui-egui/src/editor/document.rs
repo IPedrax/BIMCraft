@@ -2959,7 +2959,8 @@ fn category_body(ed: &mut FamilyEditor, ui: &mut Ui, units: Units) {
         ui.label(RichText::new(t("Parameter")).strong());
         ui.label(RichText::new(t("Value")).strong());
         ui.end_row();
-        super::options::rows(ui, &mut ed.options, ed.category, units, "family-category-dialog", value_w);
+        let arrows = ed.has_flip_arrows();
+        super::options::rows(ui, &mut ed.options, ed.category, arrows, units, "family-category-dialog", value_w);
         if ed.category.hosted() {
             let l = ui.label(t("Operation"));
             let shown = ed.operation.map_or(t("(none)"), |op| t(op.label()));
@@ -3185,7 +3186,8 @@ fn identity(ui: &mut Ui, name: &mut String, category: &str) {
 fn other(ui: &mut Ui, ed: &mut FamilyEditor, units: Units) {
     let category = ed.category;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
-    group(ui, msg!("Other"), |ui| super::options::rows(ui, &mut ed.options, category, units, "family-properties-other", w));
+    let arrows = ed.has_flip_arrows();
+    group(ui, msg!("Other"), |ui| super::options::rows(ui, &mut ed.options, category, arrows, units, "family-properties-other", w));
 }
 
 /// Where Properties names what it shows, as Revit's type selector does: an icon and the name, on a box of its own.
