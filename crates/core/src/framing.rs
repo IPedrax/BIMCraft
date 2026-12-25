@@ -1005,6 +1005,8 @@ fn edited(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fram
         && let Some((_, layer)) = structure(m, w)
     {
         edit::apply(f, &w.framing_edits, layer);
+        #[cfg(model_provider)]
+        provider::finish_wall(f, &w.framing_edits);
     }
     Ok(f)
 }
