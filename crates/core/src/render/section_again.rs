@@ -120,7 +120,9 @@ impl SectionWork {
         }
         // Its twin, which tests hold it to: the work made of the whole model.
         #[cfg(test)]
-        self.same_as(&self.phase_view.map_or_else(|| SectionWork::new(after), |view| SectionWork::new_for_view(after, view)), after);
+        let whole = self.made_for.clone().and_then(|made_for| SectionWork::made_for_cancellable(after, made_for, &|| false));
+        #[cfg(test)]
+        self.same_as(&whole.unwrap_or_else(|| SectionWork::new(after)), after);
         Some(true)
     }
 
@@ -129,8 +131,8 @@ impl SectionWork {
         match self.update_in_place(before, after, &|| false) {
             Some(true) => self,
             _ => self
-                .phase_view
-                .and_then(|view| SectionWork::new_deferred_for_view_cancellable(after, view, &|| false))
+                .made_for
+                .and_then(|made_for| SectionWork::deferred_for_cancellable(after, made_for, &|| false))
                 .unwrap_or_else(|| SectionWork::new_deferred(after)),
         }
     }
@@ -407,15 +409,16 @@ impl Kept for SectionWork {
     }
 
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
-        let own = self.phase_view.and_then(|view| crate::graphics::graphics_of(m, view));
-        let shafts_not_cutting = own.map(|g| crate::graphics::shafts_not_cutting(m, g));
-        // A floor's composition is the phase the section shows, as in the work it updates.
-        let phase = own.and_then(|g| crate::graphics::phase_of(m, g));
-        let omitting = (!self.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&self.omitted)));
+        // A view's work makes its elements again as it made them: what it leaves out has no geometry and cuts none of the
+        // others, and its shafts and floors are as its phase has them.
+        let Some(made_for) = &self.made_for else {
+            let made = view3d::element_solids(m, elements, index);
+            return made.into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect();
+        };
+        let omitting = (!made_for.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&made_for.omitted)));
         let index = omitting.as_ref().unwrap_or(index);
-        // What the view leaves out has no geometry in its work.
-        let (left_out, shown): (Vec<_>, Vec<_>) = elements.iter().copied().partition(|(id, _)| self.omitted.contains(id));
-        view3d::element_solids_omitting(m, &shown, index, shafts_not_cutting.as_ref(), phase)
+        let (left_out, shown): (Vec<_>, Vec<_>) = elements.iter().copied().partition(|(id, _)| made_for.omitted.contains(id));
+        view3d::element_solids_omitting(m, &shown, index, Some(&made_for.shafts_not_cutting), made_for.phase.as_deref())
             .into_iter()
             .chain(left_out.into_iter().map(|(id, _)| (id, (Vec::new(), None))))
             .map(|(id, (solids, points))| (id, Entry { solids, points }))

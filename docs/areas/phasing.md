@@ -68,8 +68,8 @@ A view leaves out of its geometry, not only of its picture, what its phase or it
 (`graphics::omitted_by_phase`): a door or window that isn't made yet, is gone or is filtered out cuts no hole, so its wall is
 whole there in plans, sections, elevations and 3D, and a framed wall's members are laid out round the openings the view has
 (`framing::wall_omitting`). Hiding doors or windows in Visibility/Graphics keeps their openings. A section's work
-(`render::SectionWork`) is made for what a view leaves out, and `serves` says whether it is the one a view asks: views that leave
-out the same elements share it, as every view does in a project with no phases. In the phase a door or window is taken down in, a
+(`render::SectionWork`) is made for what a view leaves out and for its shafts and floor phase (`view3d::ViewGeometry`), and
+`serves` says whether it is the one a view asks: views alike in all of it share it, as every view does in a project with no phases. In the phase a door or window is taken down in, a
 plan whose filter hides it draws what fills its opening as new, over the wall and in its cut fill (`stage::INFILL`,
 `render::infill`): in the layers the view shows, but not in a layer drawn as its framing. Sections and 3D views draw that wall
 whole, the filling not told apart. A wall's members at its ends are still laid out against every wall it joins, whatever their

@@ -2501,7 +2501,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
         let projection = if traced && matches!(m.elements.get(vp.view), Some(Element::Section(_) | Element::Elevation(_))) {
-            render::section_trace(m, work.get_or_init(|| render::SectionWork::new(m)), vp, view).map_err(|_| vid)?
+            render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)?
         } else {
             None
         };

@@ -1547,11 +1547,6 @@ pub(crate) fn phase_at(m: &Model, own: &Graphics) -> usize {
     Each::of(m, &own.resolved(m)).at
 }
 
-/// What view `view`'s phase and phase filter leave out ([`omitted_by_phase`]).
-pub(crate) fn omitted_in(m: &Model, view: impl Key) -> BTreeSet<Id> {
-    graphics_of(m, view).map_or_else(|| omitted_by_phase(m, &Graphics::default()), |own| omitted_by_phase(m, own))
-}
-
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
 /// model ([`crate::derived::Derived::look`]) and brought up to date by what an edit changed.
 #[derive(Clone, PartialEq)]

@@ -2884,12 +2884,8 @@ pub struct PreparationStats {
 pub struct SectionWork {
     /// Elements and geometry-definition identities; stale work is rebuilt even after a library-only edit.
     of: GeometryKey,
-    /// `None` is the complete model; `Some(view)` is geometry prepared after that
-    /// view's phase omissions and host-opening consequences have been applied.
-    phase_view: Option<Id>,
-    /// The elements that view's phase leaves out: they cut none of the others. Empty for the complete model and for a view
-    /// that shows every element's phase.
-    omitted: std::collections::BTreeSet<Id>,
+    /// `None` is the complete model; else what the geometry is made for: a view's phase omissions, and its shafts and floors.
+    made_for: Option<view3d::ViewGeometry>,
     solids: view3d::PreparedSolids,
     ranges: std::collections::HashMap<Id, std::ops::Range<usize>>,
     placed: Vec<(Id, Vec<[f64; 3]>)>,
@@ -2931,8 +2927,7 @@ impl SectionWork {
         }
         SectionWork {
             of: GeometryKey::of(m),
-            phase_view: None,
-            omitted: Default::default(),
+            made_for: None,
             solids,
             ranges,
             placed,
@@ -2960,34 +2955,29 @@ impl SectionWork {
         Self::new_for_view_cancellable(m, view, &|| false).unwrap_or_else(|| Self::new(m))
     }
 
-    /// Cancellable phase-aware section preparation. A view-specific work is never
-    /// interchangeable with the full-model work or with another view's work.
+    /// Cancellable phase-aware section preparation.
     pub fn new_for_view_cancellable(m: &Model, view: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let view = m.elements.id(view)?;
-        let (solids, placed, boxes) = view3d::solids_and_extremes_for_view_cancellable(m, view, cancelled)?;
-        let work = Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
-        work.of_view(m, view, cancelled)
+        Self::made_for_cancellable(m, view3d::ViewGeometry::of(m, m.elements.id(view)?), cancelled)
     }
 
-    /// This work, made of what view `view` shows, as its own.
-    fn of_view(mut self, m: &Model, view: Id, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        self.phase_view = Some(view);
-        self.omitted = crate::graphics::omitted_in(m, view);
-        (!cancelled()).then_some(self)
+    fn made_for_cancellable(m: &Model, made_for: view3d::ViewGeometry, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let (solids, placed, boxes) = view3d::solids_and_extremes_of_view_cancellable(m, &made_for, cancelled)?;
+        let mut work = Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
+        work.made_for = Some(made_for);
+        (!cancelled()).then_some(work)
+    }
+
+    /// Whether this is the work of `m` that view `view` is drawn from: views alike in what their geometry is made for share
+    /// one, as every view does in a project with no phases.
+    pub fn serves(&self, m: &Model, view: impl Key) -> bool {
+        let Some(view) = m.elements.id(view) else { return false };
+        self.is_of(m) && self.made_for.as_ref() == Some(&view3d::ViewGeometry::of(m, view))
     }
 
     /// Every solid of `m` this work is held to by its twins.
     #[cfg(test)]
     fn twin_solids(&self, m: &Model) -> Vec<view3d::Solid> {
-        match self.phase_view {
-            Some(view) => view3d::solids_cancellable_for_view(m, Some(view), &|| false).unwrap_or_default(),
-            None => view3d::solids_omitting(m, &self.omitted),
-        }
-    }
-
-    /// Whether this is the work of `m` that view `view` is drawn from: made for it, leaving out what it still leaves out.
-    pub fn serves(&self, m: &Model, view: impl Key) -> bool {
-        self.is_of(m) && self.phase_view == m.elements.id(view) && self.omitted == crate::graphics::omitted_in(m, view)
+        self.made_for.as_ref().map_or_else(|| view3d::solids(m), |made_for| view3d::solids_of_view(m, made_for))
     }
 
     /// Opt-in envelope preparation. Exact extrema are resolved only when a fitting
@@ -3005,9 +2995,14 @@ impl SectionWork {
 
     /// [`Self::new_deferred_cancellable`], of what section or elevation `view` is drawn from ([`Self::new_for_view`]).
     pub fn new_deferred_for_view_cancellable(m: &Model, view: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let view = m.elements.id(view)?;
-        let made = view3d::solids_and_extremes_deferred_for_view(m, view, cancelled)?;
-        Self::deferred_from(m, made, cancelled)?.of_view(m, view, cancelled)
+        Self::deferred_for_cancellable(m, view3d::ViewGeometry::of(m, m.elements.id(view)?), cancelled)
+    }
+
+    fn deferred_for_cancellable(m: &Model, made_for: view3d::ViewGeometry, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let made = view3d::solids_and_extremes_deferred_of_view(m, &made_for, cancelled)?;
+        let mut work = Self::deferred_from(m, made, cancelled)?;
+        work.made_for = Some(made_for);
+        (!cancelled()).then_some(work)
     }
 
     fn deferred_from(
@@ -3064,8 +3059,7 @@ impl SectionWork {
         }
         Some(SectionWork {
             of: GeometryKey::of(m),
-            phase_view: None,
-            omitted: Default::default(),
+            made_for: None,
             solids,
             ranges,
             placed,
@@ -3222,7 +3216,7 @@ impl SectionWork {
         }
         // Each box's lowest and highest corners in plan: the least and most of its points either way.
         // A view's work holds only what its phase shows; the extent is the model's, whole.
-        let extent = if self.phase_view.is_some() {
+        let extent = if self.made_for.is_some() {
             m.model_extent()
         } else if self.deferred.is_empty() {
             m.model_extent_of(self.boxes.iter().flatten().flat_map(|[lo, hi]| [P2(lo[0], lo[1]), P2(hi[0], hi[1])]))
@@ -3234,7 +3228,7 @@ impl SectionWork {
         };
         // Its twin, which tests hold it to: of every solid's corners.
         #[cfg(test)]
-        if twins() && self.omitted.is_empty() {
+        if twins() && self.made_for.is_none() {
             assert_eq!(extent, m.model_extent(), "the model's extent from the components' farthest points");
         }
         Some(*self.extent.get_or_init(|| extent))
@@ -3636,7 +3630,7 @@ pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at:
 /// [`section_pick_all`] for a high-density picture of a section drawn through `view`.
 pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
     let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view(m, id);
         return section_pick_all_of(m, &fresh, id, view, pixels, at);
     }
@@ -3677,7 +3671,7 @@ pub fn section_picture_and_over_with(
     tints: &[(Id, Rgb)],
 ) -> (Option<Image>, Drawing) {
     let fresh;
-    let w = if work.is_for_view(m, id) {
+    let w = if work.serves(m, id) {
         work
     } else {
         fresh = SectionWork::new_for_view(m, id);
@@ -3690,7 +3684,7 @@ pub fn section_picture_and_over_with(
 
 /// A section picture using work retained with the supplied model snapshot.
 pub fn section_picture_with(m: &Model, work: &SectionWork, id: Id, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    if work.is_for_view(m, id) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
+    if work.serves(m, id) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
 }
 
 /// What a section's picture was made of, kept to make the same picture again after an edit from it: the triangles of its scene,
@@ -3753,7 +3747,7 @@ pub fn section_picture_kept_of_cancellable(
     // up to date by, and its generation, carry over, so the scene is still made again
     // from the one before where the edit allows it.
     let fresh;
-    let work = if work.is_for_view(m, id) {
+    let work = if work.serves(m, id) {
         work
     } else {
         fresh = {
@@ -3870,7 +3864,7 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
     if cancelled() || m.clouds.values().any(|c| c.indexed().is_some()) {
         return None;
     }
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_card_cancellable(m, &fresh, id, cancelled);
     }
@@ -3917,7 +3911,7 @@ pub fn section_picture_of_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled);
     }
@@ -3979,7 +3973,7 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    if !w.is_for_view(m, id) {
+    if !w.serves(m, id) {
         let fresh = SectionWork::new_for_view(m, id);
         return section_picture_of_in(m, &fresh, id, view, pixels, tints);
     }
@@ -4077,7 +4071,7 @@ pub fn section_at_over(m: &Model, id: impl Key, view: View, k: f32, picture: &Im
 /// [`section_at_over`], of `w`'s solids and points.
 pub(crate) fn section_at_over_in(m: &Model, w: &SectionWork, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
     let fresh;
-    let w = if w.is_for_view(m, id) {
+    let w = if w.serves(m, id) {
         w
     } else {
         fresh = SectionWork::new_for_view(m, id);
@@ -4101,7 +4095,7 @@ impl SectionOverlay {
         // The cut base is the view's phase geometry; the datum ends are framing, read from
         // the generic work the caller keeps, whose deferred extrema resolve there.
         let fresh;
-        let base_work = if work.is_for_view(m, id) {
+        let base_work = if work.serves(m, id) {
             work
         } else {
             fresh = SectionWork::new_for_view(m, id);
@@ -4122,7 +4116,7 @@ impl SectionOverlay {
 
     pub fn new_cancellable(m: &Model, work: &SectionWork, id: Id, view: View, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
         let fresh;
-        let base_work = if work.is_for_view(m, id) {
+        let base_work = if work.serves(m, id) {
             work
         } else {
             fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
@@ -4243,7 +4237,7 @@ fn shown_interfaces<'a>(geometry: &'a walls::LayerGeometry, layers: &'a [Layer],
 }
 
 fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64, picture: Option<&Image>) -> Drawing {
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view(m, id);
         return section_in(m, &fresh, id, view, k, n, picture);
     }

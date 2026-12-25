@@ -934,7 +934,6 @@ impl Solid {
     }
 
     /// Its triangles, as the scene would take them.
-    #[cfg(test)]
     pub(crate) fn triangles(&self) -> Vec<[P3; 3]> {
         let mut made = Vec::new();
         self.tris(&mut made);
@@ -1629,11 +1628,12 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
     solids_among_cancellable(m, None, cancelled)
 }
 
-/// [`solids`] but the elements `omitted` names, which cut none of the others: what tests hold a section's work to.
+/// [`solids`] of what a view shows: what tests hold a section's work to.
 #[cfg(test)]
-pub(crate) fn solids_omitting(m: &Model, omitted: &BTreeSet<Id>) -> Vec<Solid> {
+pub(crate) fn solids_of_view(m: &Model, made_for: &ViewGeometry) -> Vec<Solid> {
+    let ViewGeometry { omitted, shafts_not_cutting, phase } = made_for;
     let mut out = Vec::new();
-    let _ = solids_by_batch(m, None, &|| false, Some(omitted), None, None, |batch| out.extend(batch));
+    let _ = solids_by_batch(m, None, &|| false, Some(omitted), Some(shafts_not_cutting), phase.as_deref(), |batch| out.extend(batch));
     out
 }
 
@@ -1742,7 +1742,6 @@ pub(crate) fn extremes(points: impl Iterator<Item = P3>) -> Vec<P3> {
 /// [`solids`] but the components', and each element's [`extremes`] (a component's from
 /// [`crate::component_geometry::Components::extremes`], placed): the points that may be farthest any way. What a section's
 /// frame and cut ask of the model, without the components' triangles (a section that cuts one makes its pieces then).
-#[cfg(test)]
 pub(crate) fn solids_and_extremes(m: &Model) -> Made {
     solids_and_extremes_cancellable(m, &|| false).unwrap_or_default()
 }
@@ -1751,15 +1750,37 @@ pub(crate) fn solids_and_extremes_cancellable(m: &Model, cancelled: &(dyn Fn() -
     solids_and_extremes_among(m, None, cancelled, None)
 }
 
-/// Section geometry with the view's phase omissions. Elements absent from the view are
-/// removed before building the wall index; shaft voids separately begin only in their
-/// creation phase and remain historical cutters after demolition.
-pub(crate) fn solids_and_extremes_for_view_cancellable(m: &Model, view: Id, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
-    let own = crate::graphics::graphics_of(m, view).cloned().unwrap_or_default();
-    let omitted = crate::graphics::omitted_by_phase(m, &own);
-    let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
-    let phase = crate::graphics::phase_of(m, &own);
-    solids_and_extremes_among_omitting(m, None, Some(&omitted), (Some(&shafts_not_cutting), phase), cancelled, None)
+/// What a section's or an elevation's geometry is made for: two views alike in all of it are drawn from one work.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ViewGeometry {
+    /// The elements its phase leaves out: they have no geometry and cut none of the others.
+    pub omitted: BTreeSet<Id>,
+    /// The shafts that cut nothing in it. A shaft begins to cut in the phase that makes it and goes on cutting after it is
+    /// taken down.
+    pub shafts_not_cutting: BTreeSet<Id>,
+    /// The phase its floors are composed for.
+    pub phase: Option<String>,
+}
+
+impl ViewGeometry {
+    pub(crate) fn of(m: &Model, view: Id) -> Self {
+        let own = crate::graphics::graphics_of(m, view).cloned().unwrap_or_default();
+        ViewGeometry {
+            omitted: crate::graphics::omitted_by_phase(m, &own),
+            shafts_not_cutting: crate::graphics::shafts_not_cutting(m, &own),
+            phase: crate::graphics::phase_of(m, &own).map(str::to_string),
+        }
+    }
+}
+
+/// [`solids_and_extremes`] of what a view shows.
+pub(crate) fn solids_and_extremes_of_view_cancellable(
+    m: &Model,
+    made_for: &ViewGeometry,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Made> {
+    let ViewGeometry { omitted, shafts_not_cutting, phase } = made_for;
+    solids_and_extremes_among_omitting(m, None, Some(omitted), (Some(shafts_not_cutting), phase.as_deref()), cancelled, None)
 }
 
 /// The internal-coordinate boxes of the named elements' 3D geometry. Elements without geometry have no entry.
@@ -1886,17 +1907,14 @@ pub(crate) fn solids_and_extremes_deferred(m: &Model, cancelled: &(dyn Fn() -> b
     deferred_omitting(m, None, (None, None), cancelled)
 }
 
-/// [`solids_and_extremes_deferred`] of what view `view` shows ([`solids_and_extremes_for_view_cancellable`]).
-pub(crate) fn solids_and_extremes_deferred_for_view(
+/// [`solids_and_extremes_deferred`] of what a view shows.
+pub(crate) fn solids_and_extremes_deferred_of_view(
     m: &Model,
-    view: Id,
+    made_for: &ViewGeometry,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<(Made, Vec<bool>)> {
-    let own = crate::graphics::graphics_of(m, view).cloned().unwrap_or_default();
-    let omitted = crate::graphics::omitted_by_phase(m, &own);
-    let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
-    let phase = crate::graphics::phase_of(m, &own);
-    deferred_omitting(m, Some(&omitted), (Some(&shafts_not_cutting), phase), cancelled)
+    let ViewGeometry { omitted, shafts_not_cutting, phase } = made_for;
+    deferred_omitting(m, Some(omitted), (Some(shafts_not_cutting), phase.as_deref()), cancelled)
 }
 
 fn deferred_omitting(
