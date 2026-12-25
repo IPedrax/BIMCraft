@@ -367,7 +367,7 @@ msgid "Copper"
 msgstr "Đồng"
 
 #: crates/core/src/commands.rs:4700
-#: crates/core/src/commands.rs:27862
+#: crates/core/src/commands.rs:27871
 msgid "Copy"
 msgstr "Sao chép"
 
@@ -453,7 +453,7 @@ msgstr "Phá dỡ"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27708
+#: crates/core/src/commands.rs:27717
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -477,7 +477,7 @@ msgid "Desk"
 msgstr "Bàn làm việc"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27327
+#: crates/core/src/commands.rs:27336
 msgid "Detail"
 msgstr "Chi tiết"
 
@@ -514,7 +514,7 @@ msgstr "Tủ điện phân phối"
 msgid "Distribution System"
 msgstr "Hệ thống phân phối"
 
-#: crates/core/src/commands.rs:22722
+#: crates/core/src/commands.rs:22731
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 msgid "Door"
@@ -548,7 +548,7 @@ msgstr "Mở quay hai chiều"
 msgid "Down Conductor"
 msgstr "Dây dẫn sét xuống"
 
-#: crates/core/src/commands.rs:27398
+#: crates/core/src/commands.rs:27407
 msgid "Drafting"
 msgstr ""
 
@@ -596,9 +596,9 @@ msgstr "Điện chiếu sáng"
 msgid "Electrical Power"
 msgstr "Điện động lực"
 
-#: crates/core/src/commands.rs:27041
-#: crates/core/src/commands.rs:27071
-#: crates/core/src/commands.rs:35178
+#: crates/core/src/commands.rs:27050
+#: crates/core/src/commands.rs:27080
+#: crates/core/src/commands.rs:35187
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Mặt đứng"
@@ -736,14 +736,14 @@ msgstr "Kính"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:22592
-#: crates/core/src/commands.rs:22617
-#: crates/core/src/commands.rs:22620
+#: crates/core/src/commands.rs:22601
+#: crates/core/src/commands.rs:22626
+#: crates/core/src/commands.rs:22629
 #: crates/core/src/table.rs:500
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:22723
+#: crates/core/src/commands.rs:22732
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1114,7 +1114,7 @@ msgid "Membrane"
 msgstr "Màng"
 
 #: crates/core/src/commands.rs:8033
-#: crates/core/src/commands.rs:32715
+#: crates/core/src/commands.rs:32724
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5241
 #: crates/core/src/model.rs:11407
@@ -1764,8 +1764,8 @@ msgstr "Lớp vữa láng"
 msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
-#: crates/core/src/commands.rs:26927
-#: crates/core/src/commands.rs:35177
+#: crates/core/src/commands.rs:26936
+#: crates/core/src/commands.rs:35186
 #: crates/core/src/schedule.rs:1732
 #: crates/core/src/schedule.rs:1760
 msgid "Section"
@@ -2152,7 +2152,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:28256
+#: crates/core/src/commands.rs:28265
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -2294,7 +2294,7 @@ msgstr "Chiều rộng"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22722
+#: crates/core/src/commands.rs:22731
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 msgid "Window"
