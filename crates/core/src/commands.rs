@@ -3316,13 +3316,13 @@ pub static ALL: &[Command] = &[
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols?: [guid, …], \
          forms?: [guid, …], instances?: [guid, …]}] (Create Group: symbols by GUID, groups of one name one type; or 3D parts, \
          forms and nested instances, under a name of their own), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, \
-         count, rows?, fit?: second|last|last_space|between, to?: [x, y], to2?: [x, y], centre?: [x, y], angle?, host?}] (a \
+         count | spacing, rows?, fit?: second|last|last_space|between, to?: [x, y], to2?: [x, y], centre?: [x, y], angle?, host?}] (a \
          group repeated, its first item the group: count, rows, to, to2, centre and angle numbers or formulas of its \
          parameters, the items laid out as the `array` command's. Of 3D parts: `host` {plane: guid} the plane whose axes to, to2 \
          and centre are in and whose normal it turns round (Ref. Level unless said; Center (Front/Back) goes up), `fit` between \
-         spaces the items evenly over the reach with neither end taken, from where the parts are drawn, the count may be 0, and \
-         the count `roundup(Length / Spacing) + 1` with `fit` last, or `roundup(Length / Spacing) - 1` with between, keeps them \
-         that far apart at most, centre to centre), \
+         spaces the items evenly over the reach with neither end taken, from where the parts are drawn, the count may be 0. \
+         A linear one may give `spacing` {most: length} (as few as stand no more than it apart, centre to centre) or {least: \
+         length} in place of `count`, with `fit` last, last_space or between: how many then follows the reach), \
          symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
          (\"start\", \"end\", \"all\", {\"side\": line GUID}, {\"side\": L, \"along\": path line}, {\"top_side\": T}, {\"edge\": i}, \
@@ -3465,7 +3465,7 @@ pub static ALL: &[Command] = &[
          `Width` and `Height` (the opening it makes; `Sill Height` is an opening's default sill), and its formulas read \
          `Wall Thickness`, the wall's. Sizes are mm, or \
          formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, with + - * / ^, < > = <= >=, if, \
-         and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan (degrees). A parameter is each type's, or \
+         and, or, not, min, max, abs, sqrt, round, roundup, rounddown (a number within a billionth of a whole one is that one), sin, cos, tan (degrees). A parameter is each type's, or \
          with `instance` each component's. `types` merges into its types (a null takes one away); `parameters` and `forms` \
          replace its own; `material` is a material's name or a material parameter's; `visible` a yes/no parameter or formula. \
          `inspect` lists the families. A device's `connectors` say what it draws: one `power` connector at most (a second is \

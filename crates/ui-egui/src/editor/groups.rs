@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_core::array::{Fit, Kind, MAX_ITEMS, Rigid};
 use bimcraft_core::family::annotation::PaperMark;
-use bimcraft_core::family::groups::{Group, GroupArray, Spaced, moved};
+use bimcraft_core::family::groups::{Group, GroupArray, Spacing, moved};
 use bimcraft_core::family::views::{self as fv, Staged, Which};
 use bimcraft_core::family::{Expr, Family, Symbol, Val};
 use bimcraft_core::geom::P2;
@@ -550,6 +550,29 @@ impl FamilyEditor {
     }
 }
 
+/// Which way a spacing sets an array's count, as Count By offers it.
+#[derive(Clone, Copy, PartialEq)]
+enum CountBy {
+    Most,
+    Least,
+}
+
+impl CountBy {
+    fn of(s: &Spacing) -> CountBy {
+        match s {
+            Spacing::Most(_) => CountBy::Most,
+            Spacing::Least(_) => CountBy::Least,
+        }
+    }
+
+    fn at(self, apart: Expr) -> Spacing {
+        match self {
+            CountBy::Most => Spacing::Most(apart),
+            CountBy::Least => Spacing::Least(apart),
+        }
+    }
+}
+
 impl FamilyEditor {
     /// The rows of an array's Layout and Move To; of 3D parts (`solid`) its Method, as the dialog names them.
     fn layout_rows(&mut self, ui: &mut Ui, g: Guid, solid: bool) {
@@ -582,17 +605,17 @@ impl FamilyEditor {
     /// and how many it makes. Whether a spacing does.
     fn spaced_rows(&mut self, ui: &mut Ui, g: Guid, format: &Format, said: &mut Option<String>) -> bool {
         let Some(k) = self.array_of(g).filter(|k| self.arrays[*k].kind == Kind::Linear) else { return false };
-        let now = self.arrays[k].spacing();
-        let by = now.as_ref().map(|(by, _)| *by);
-        let name = |by: Option<Spaced>| match by {
+        let now = self.arrays[k].spacing.clone();
+        let by = now.as_ref().map(CountBy::of);
+        let name = |by: Option<CountBy>| match by {
             None => t(msg!("Number")),
-            Some(Spaced::Most) => t(msg!("Max Spacing")),
-            Some(Spaced::Least) => t(msg!("Min Spacing")),
+            Some(CountBy::Most) => t(msg!("Max Spacing")),
+            Some(CountBy::Least) => t(msg!("Min Spacing")),
         };
         ui.label(t(msg!("Count By")));
         let mut picked = by;
         let c = egui::ComboBox::from_id_salt(("family-array-by", g)).selected_text(name(by)).show_ui(ui, |ui| {
-            for x in [None, Some(Spaced::Most), Some(Spaced::Least)] {
+            for x in [None, Some(CountBy::Most), Some(CountBy::Least)] {
                 ui.selectable_value(&mut picked, x, name(x));
             }
         });
@@ -609,7 +632,7 @@ impl FamilyEditor {
             }
             return picked.is_some();
         }
-        let Some((by, s)) = now else {
+        let (Some(by), Some(s)) = (by, now) else {
             // A number typed: the spacing it comes to, where the one typed would be.
             let step = self.arrays[k].layout_from(0, &self.values()).map_or(0.0, |a| a.step().length());
             let l = ui.label(t(msg!("Spacing")));
@@ -625,11 +648,12 @@ impl FamilyEditor {
             ui.end_row();
             return false;
         };
-        let label = msg!("Spacing");
-        if let Some(e) = self.length_row(ui, ("family-array-spacing", g), label, &s, format, said)
-            && let Err(e) = self.arrays[k].set_spacing(by, &e)
-        {
-            *said = Some(e);
+        if let Some(e) = self.length_row(ui, ("family-array-spacing", g), msg!("Spacing"), s.length(), format, said) {
+            if crate::adaptive_editor::worth(&e, &self.values()).is_some_and(|x| x > 0.0) {
+                self.arrays[k].spacing = Some(by.at(e));
+            } else {
+                *said = Some(t(msg!("The spacing is more than 0.")).to_string());
+            }
         }
         let l = ui.label(t(msg!("Items")));
         ui.label(items.to_string()).labelled_by(l.id);
@@ -639,19 +663,20 @@ impl FamilyEditor {
 
     /// Array `k`'s count set by `by` from now on, its `items` kept: a number, or the spacing they stand at. Its reach becomes
     /// the whole one, to the last item, where it was to the second.
-    fn count_by(&mut self, k: usize, by: Option<Spaced>, items: usize) -> Result<(), String> {
+    fn count_by(&mut self, k: usize, by: Option<CountBy>, items: usize) -> Result<(), String> {
         let Some(by) = by else {
-            self.arrays[k].count = number(items as f64);
+            (self.arrays[k].count, self.arrays[k].spacing) = (number(items as f64), None);
             return Ok(());
         };
         if self.arrays[k].fit == Fit::Second {
             self.set_array_fit(Fit::Last);
         }
-        let step = match self.arrays[k].spacing() {
-            Some((_, s)) => s,
+        let apart = match &self.arrays[k].spacing {
+            Some(s) => s.length().clone(),
             None => number(self.arrays[k].layout_from(0, &self.values())?.step().length()),
         };
-        self.arrays[k].set_spacing(by, &step)
+        self.arrays[k].spacing = Some(by.at(apart));
+        Ok(())
     }
 
     /// The rows of how far an array of 3D parts reaches: along its plane's two axes, a matrix's rows too, a radial one's
@@ -684,12 +709,6 @@ impl FamilyEditor {
             now.angle = Some(e);
         }
         if now != was {
-            // A spacing that sets the count is read over the reach it now has.
-            if let Some((by, s)) = was.spacing()
-                && let Err(e) = now.set_spacing(by, &s)
-            {
-                *said = Some(e);
-            }
             self.arrays[k] = now;
         }
     }
@@ -940,16 +959,14 @@ impl FamilyEditor {
     pub(crate) fn set_array_fit(&mut self, fit: Fit) {
         let Some(k) = self.picked_group().and_then(|g| self.array_of(g)) else { return };
         let values = self.values();
-        let spacing = self.arrays[k].spacing();
-        // Between the ends, or no longer: the same reach, taken otherwise. A spacing that sets the count goes on setting it.
-        if self.arrays[k].fit == Fit::Between || fit == Fit::Between || spacing.is_some() {
-            let a = &mut self.arrays[k];
-            a.fit = fit;
-            if let Some((by, s)) = spacing
-                && a.set_spacing(by, &s).is_err()
-            {
-                a.count = number(a.item_motions(&values).map_or(2, |m| m.len().max(2)) as f64);
-            }
+        // Between the ends, or no longer: the same reach, taken otherwise. A spacing that sets the count goes on setting it,
+        // but to the second item, whose reach is the spacing: as many items as it had.
+        if self.arrays[k].spacing.is_some() && fit == Fit::Second {
+            let items = self.arrays[k].item_motions(&values).map_or(2, |m| m.len());
+            (self.arrays[k].count, self.arrays[k].spacing) = (number(items as f64), None);
+        }
+        if self.arrays[k].fit == Fit::Between || fit == Fit::Between || self.arrays[k].spacing.is_some() {
+            self.arrays[k].fit = fit;
             return;
         }
         let a = &self.arrays[k];
@@ -1057,8 +1074,14 @@ impl BimApp {
             if big_button(ui, Icon::EditGroup, msg!("Edit Group"), false, tip).clicked() {
                 ed.edit_group();
             }
-            let tip = msg!("Ungroup (UG): what it holds on its own again, where it is drawn");
-            if big_button(ui, Icon::Ungroup, "Ungroup", false, tip).clicked() {
+            // An array of 3D parts goes with its items: said by its name, before it is done.
+            let array = ed.picked_solid() && ed.picked_group().is_some_and(|g| ed.array_of(g).is_some());
+            let (name, tip) = if array {
+                (msg!("Remove Array"), msg!("Remove Array (UG): its copies go, and the part you drew stays where it is drawn"))
+            } else {
+                (msg!("Ungroup"), msg!("Ungroup (UG): what it holds on its own again, where it is drawn"))
+            };
+            if big_button(ui, Icon::Ungroup, name, false, tip).clicked() {
                 ed.ungroup();
             }
         });

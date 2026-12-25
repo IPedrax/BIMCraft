@@ -277,6 +277,8 @@ fn a_form_is_arrayed_between_two_clicks_in_an_elevation_and_follows_a_parameter(
     enter(&mut h, "Spacing", "400");
     assert_eq!(along(&h, "Narrow"), [300, 600]);
     assert_eq!(along(&h, "Wide"), [360, 720, 1080, 1440], "360 apart, no more than 400");
+    enter(&mut h, "Spacing", "0");
+    assert_eq!(along(&h, "Wide"), [360, 720, 1080, 1440], "a spacing of 0 is refused where it is typed");
     choose(&mut h, "Count By", "Min Spacing");
     assert_eq!(along(&h, "Wide"), [450, 900, 1350], "450 apart, no less than 400");
     // Between or to the last item: the same reach, the spacing kept.
@@ -298,7 +300,8 @@ fn a_click_on_any_item_selects_the_array_and_its_part_is_edited_in_place() {
     assert_eq!(picked(&h), [Picked::Form(0)]);
     assert!(painted_text(&h).contains(&"Array Group: Group 1".to_string()));
     assert!(h.query_all_by_label("Modify | Groups").count() > 0);
-    // Ungrouped, the bar alone where it is drawn.
+    // Its Ungroup is named for what it does to 3D parts: the bar alone where it is drawn.
+    assert!(h.query_all_by_label("Remove Array").count() > 0 && h.query_all_by_label("Ungroup").count() == 0);
     shortcut(&mut h, "UG");
     assert!(editor(&h).arrays.is_empty() && editor(&h).groups.is_empty());
     assert_eq!(along(&h, "Narrow"), [0]);

@@ -73,8 +73,12 @@ pub struct GroupArray {
     pub group: Guid,
     #[serde(default)]
     pub kind: Kind,
-    /// Items along it, the first among them (a matrix's columns).
+    /// Items along it, the first among them (a matrix's columns). Not read while a `spacing` sets how many.
+    #[serde(default = "two")]
     pub count: Expr,
+    /// A linear array over its whole reach: the spacing that sets how many items it has, in place of `count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<Spacing>,
     /// A matrix's rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<Expr>,
@@ -104,7 +108,8 @@ impl Default for GroupArray {
             guid: Guid::default(),
             group: Guid::default(),
             kind: Kind::Linear,
-            count: Expr::Number(2.0),
+            count: two(),
+            spacing: None,
             rows: None,
             fit: Fit::Second,
             to: None,
@@ -112,6 +117,44 @@ impl Default for GroupArray {
             centre: None,
             angle: None,
             host: None,
+        }
+    }
+}
+
+fn two() -> Expr {
+    Expr::Number(2.0)
+}
+
+/// A spacing, center to center, that sets how many items an array's reach takes: a number, mm, or a formula.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Spacing {
+    /// The fewest items that stand no more than it apart.
+    Most(Expr),
+    /// The most items that stand no less than it apart.
+    Least(Expr),
+}
+
+impl Spacing {
+    pub fn length(&self) -> &Expr {
+        match self {
+            Spacing::Most(e) | Spacing::Least(e) => e,
+        }
+    }
+
+    fn length_mut(&mut self) -> &mut Expr {
+        match self {
+            Spacing::Most(e) | Spacing::Least(e) => e,
+        }
+    }
+
+    /// How many items `reach` takes, `apart` its length worked out, laid out by `fit`.
+    fn items(&self, reach: f64, apart: f64, fit: Fit) -> f64 {
+        let spaces = super::rounded(reach / apart, if matches!(self, Spacing::Most(_)) { f64::ceil } else { f64::floor });
+        match fit {
+            Fit::Last | Fit::Second => spaces + 1.0,
+            Fit::LastSpace => spaces,
+            Fit::Between => (spaces - 1.0).max(0.0),
         }
     }
 }
@@ -124,12 +167,16 @@ impl GroupArray {
     /// Every number or formula it holds.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         let pairs = self.to.iter().chain(&self.to2).chain(&self.centre).flatten();
-        std::iter::once(&self.count).chain(&self.rows).chain(pairs).chain(&self.angle)
+        std::iter::once(&self.count).chain(&self.rows).chain(pairs).chain(&self.angle).chain(self.spacing.as_ref().map(Spacing::length))
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
         let pairs = self.to.iter_mut().chain(&mut self.to2).chain(&mut self.centre).flatten();
-        std::iter::once(&mut self.count).chain(&mut self.rows).chain(pairs).chain(&mut self.angle)
+        std::iter::once(&mut self.count)
+            .chain(&mut self.rows)
+            .chain(pairs)
+            .chain(&mut self.angle)
+            .chain(self.spacing.as_mut().map(Spacing::length_mut))
     }
 
     /// Its layout for `values`: the project's array of its numbers worked out, the first item at the origin.
@@ -147,7 +194,6 @@ impl GroupArray {
             }
             Ok(k as usize)
         };
-        let count = whole(n(&self.count)?, "count")?;
         let rows = match &self.rows {
             Some(r) if self.kind == Kind::Matrix => whole(n(r)?, "rows")?,
             _ => 1,
@@ -159,6 +205,16 @@ impl GroupArray {
             }
         };
         let (to, to2, centre) = (pair(&self.to)?, pair(&self.to2)?, pair(&self.centre)?);
+        let count = match &self.spacing {
+            Some(s) => {
+                let apart = n(s.length())?;
+                if !(apart.is_finite() && apart > 0.0) {
+                    return Err(format!("its spacing comes to {apart}; it takes more than 0"));
+                }
+                whole(s.items(to.length(), apart, self.fit), "count")?
+            }
+            None => whole(n(&self.count)?, "count")?,
+        };
         let angle = match &self.angle {
             Some(a) => n(a)?,
             None => 0.0,
@@ -206,58 +262,11 @@ impl GroupArray {
         Ok(motions.into_iter().map(|(row, column, r)| Item { row, column, place: Placed::moved(frame, &r) }).collect())
     }
 
-    /// How far a linear array reaches, as a formula writes it: the length of `to`.
-    fn reach(&self) -> Option<String> {
-        let [x, y] = self.to.as_ref().filter(|_| self.kind == Kind::Linear)?;
-        let none = |e: &Expr| *e == Expr::Number(0.0);
-        Some(match (x, y) {
-            (Expr::Number(x), Expr::Number(y)) => ((x.hypot(*y) * 1e6).round() / 1e6).to_string(),
-            (x, y) if none(y) => length_term(x),
-            (x, y) if none(x) => length_term(y),
-            (x, y) => {
-                let (x, y) = (length_term(x), length_term(y));
-                format!("sqrt({x} * {x} + {y} * {y})")
-            }
-        })
-    }
-
-    /// What its count is written round when a spacing sets it: before the spacing, and after.
-    fn spaced(&self, by: Spaced) -> Option<(String, &'static str)> {
-        let more = match self.fit {
-            Fit::Second => return None,
-            Fit::Last => " + 1)",
-            Fit::LastSpace => ")",
-            Fit::Between => " - 1)",
-        };
-        Some((format!("max(0, {}({} / (", by.function(), self.reach()?), more))
-    }
-
-    /// The spacing its count follows, if [`GroupArray::set_spacing`] made it: which way, and the spacing.
-    pub fn spacing(&self) -> Option<(Spaced, Expr)> {
-        let Expr::Formula(f) = &self.count else { return None };
-        [Spaced::Most, Spaced::Least].into_iter().find_map(|by| {
-            let (before, more) = self.spaced(by)?;
-            let s = f.strip_prefix(&before)?.strip_suffix(more)?.strip_suffix("))")?;
-            Some((by, s.parse::<f64>().map_or_else(|_| Expr::Formula(s.to_string()), Expr::Number)))
-        })
-    }
-
-    /// Its count made to follow spacing `s` over its reach: as few items as keep them no more than `s` apart, or as many as
-    /// keep them no less. For a linear array whose reach is to its last item, a space past it, or between its ends.
-    pub fn set_spacing(&mut self, by: Spaced, s: &Expr) -> Result<(), String> {
-        let (before, more) = self
-            .spaced(by)
-            .ok_or("a spacing sets how many items a linear array has over its whole reach: `fit` last, last_space or between")?;
-        let s = match s {
-            Expr::Number(x) => x.to_string(),
-            Expr::Formula(f) => f.clone(),
-        };
-        self.count = Expr::Formula(format!("{before}{s})){more}"));
-        Ok(())
-    }
-
     /// Whether it is sound as numbers go, whatever the values: a kind a family arrays by, each place it needs given.
     fn check(&self) -> Result<(), String> {
+        if self.spacing.is_some() && (self.kind != Kind::Linear || self.fit == Fit::Second) {
+            return Err("a `spacing` sets how many items a linear array has over its whole reach: `fit` last, last_space or between".into());
+        }
         match self.kind {
             Kind::Linear if self.to.is_none() => Err("a linear array needs `to`, where its items reach".into()),
             Kind::Matrix if self.to.is_none() || self.to2.is_none() || self.rows.is_none() => {
@@ -269,32 +278,6 @@ impl GroupArray {
             Kind::Path => Err("a family's array is linear, radial or a matrix: it follows no path".into()),
             _ => Ok(()),
         }
-    }
-}
-
-/// How a spacing sets an array's count: center to center, no more than it, or no less.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spaced {
-    Most,
-    Least,
-}
-
-impl Spaced {
-    /// The formulas' function that rounds the reach over the spacing its way.
-    fn function(self) -> &'static str {
-        match self {
-            Spaced::Most => "roundup",
-            Spaced::Least => "rounddown",
-        }
-    }
-}
-
-/// `e` as a term of a formula, its size whatever its sign.
-fn length_term(e: &Expr) -> String {
-    match e {
-        Expr::Number(x) => x.abs().to_string(),
-        Expr::Formula(f) if f.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '_') => f.clone(),
-        Expr::Formula(f) => format!("abs({f})"),
     }
 }
 
@@ -389,10 +372,16 @@ impl Family {
             return None;
         }
         self.nested_instances.iter().position(|i| i.guid == g).or_else(|| {
-            let arrayed = self.arrays.iter().filter_map(|a| self.groups.iter().find(|x| x.guid == a.group)).flat_map(|x| &x.instances);
-            // Every row and column an array may have: no more items than MAX_ITEMS, whichever way they go.
-            let named = |of: Guid| (0..MAX_ITEMS).any(|r| (0..MAX_ITEMS / (r + 1)).any(|c| item_guid(of, r, c) == g));
-            let of = arrayed.copied().find(|of| named(*of))?;
+            let parts = |a: &GroupArray| self.groups.iter().find(|x| x.guid == a.group).map(|x| x.instances.as_slice()).unwrap_or_default();
+            // The first row of each, all a linear or a radial array has, its first items first in every array, so that one of
+            // many arrays is found in a few tries; then the rows a matrix may have: no more items than MAX_ITEMS either way.
+            let arrayed: Vec<Guid> = self.arrays.iter().flat_map(parts).copied().collect();
+            let first = (0..MAX_ITEMS).find_map(|c| arrayed.iter().find(|of| item_guid(**of, 0, c) == g));
+            let in_row = |of: Guid, r: usize| (0..MAX_ITEMS / (r + 1)).any(|c| item_guid(of, r, c) == g);
+            let of = *first.or_else(|| {
+                let matrices = self.arrays.iter().filter(|a| a.kind == Kind::Matrix);
+                matrices.flat_map(parts).find(|of| (1..MAX_ITEMS).any(|r| in_row(**of, r)))
+            })?;
             self.nested_instances.iter().position(|i| i.guid == of)
         })
     }
