@@ -104,6 +104,7 @@ impl BimApp {
                     self.open_toposolid_import();
                 }
                 self.import_toposurface_button(ui);
+                self.flat_contours_button(ui);
             });
         });
         let toposolid = self.selected_toposolid();
@@ -384,7 +385,7 @@ impl BimApp {
             .collect();
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let Some(b) = self.site.import.as_mut() else { return };
-        let (mut ok, mut close, mut browse) = (false, false, false);
+        let (mut ok, mut close, mut browse, mut flat) = (false, false, false, false);
         let r = Modal::new(UiId::unique("site-toposolid-import"), t("Create from Import")).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
@@ -442,6 +443,12 @@ impl BimApp {
                             ui.add_sized([300.0, 20.0], TextEdit::singleline(&mut b.layers).hint_text(t("All, or names with commas")))
                                 .labelled_by(l.id);
                             ui.end_row();
+                            ui.label("");
+                            flat = ui
+                                .link(t("Its contours are flat? Give them heights…"))
+                                .on_hover_text(t("Flat Contours: a line across the contours gives each its height"))
+                                .clicked();
+                            ui.end_row();
                         }
                     }
                     let l = ui.label(t("Simplify within"));
@@ -481,7 +488,11 @@ impl BimApp {
                 });
             });
         });
-        if browse {
+        if flat {
+            let cad = b.cad;
+            self.site.import = None;
+            self.open_flat_contours(cad);
+        } else if browse {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Points"), &["csv", "txt", "xyz", "pts"]);
             self.ask_file(ctx, dialog, false, |app, path| {
                 if let Some(b) = app.site.import.as_mut() {

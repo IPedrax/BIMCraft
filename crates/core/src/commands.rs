@@ -1110,6 +1110,24 @@ pub static ALL: &[Command] = &[
         crate::site::analysis::terrain_analysis,
     ),
     other(
+        "flat_contours",
+        ui_msg!("Flat Contours"),
+        "{import: id, interval, lines?: [{line: [[x, y],…], start, falls?},…], layers?: [name,…], major_layers?: [name,…], \
+         major_every?, gap?, zero?} the heights of the contours of placed drawing `import` (a cadimport) that is flat: every \
+         line drawn at 0, as many surveys come. Each of `lines` is drawn across contours, in the project's coordinates: the \
+         first it crosses is at `start` (mm, the survey's height), and each after it `interval` mm higher, or lower with \
+         `falls: true`. Where it crosses one contour twice running, or comes to one it or another line knows, it went over a \
+         top or through a bottom, and goes on the other way; where a slope turns between two different contours of one height \
+         (a pass, a valley), end the line there and draw another. `layers` hold the contours (every layer unless given) and \
+         `major_layers` the main ones, every `major_every`th (5): they are checked to stand at whole multiples. Pieces of a \
+         layer that touch, or face each other across up to `gap` mm (5000: a height written in the line), are one contour. \
+         Changes nothing. Returns contours, major, set, unset, unset_at: [[x, y],…], heights: [{z, contours, major}], shift \
+         (what every start seems to be off by, by the main contours, or null), issue_count and issues: [{at, message}]. Then \
+         `toposolid_import {import, layers, flat: {interval, lines, …}}` makes the ground, the survey's height `zero` (mm, 0) \
+         at the project's zero",
+        crate::site::flat::flat_contours,
+    ),
+    other(
         "site_check",
         ui_msg!("Site Check"),
         "{property_line?: id, ignore?: [id | category, …]} what is built on each property line (or on one) against what may be: \
@@ -1533,14 +1551,16 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create from Import"),
         &[],
         "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
-         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, \
-         name?} Revit's Toposolid > \
+         import?, layers?: [name,…], flat?: {interval, lines, major_layers?, major_every?, gap?, zero?}, boundary?: [[x,y],…], \
+         simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, name?} Revit's Toposolid > \
          Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
          spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
          in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
          `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
-         breaklines, of `layers` only when given: where the drawing is placed. A points file's `position`: center (the default: \
+         breaklines, of `layers` only when given: where the drawing is placed. A drawing whose contours are all flat at 0 takes \
+         `flat`, their heights as `flat_contours` works them out (try it there first); a contour no line reaches is left out, \
+         and the reply's `flat` says what `flat_contours` would. A points file's `position`: center (the default: \
          its middle on `at`, the origin unless given, and its lowest point on `level`, its shape kept), origin (its coordinates \
          the project's, moved by `at`) or shared (its coordinates the site's, a survey's: it goes where the active location puts \
          them, turned to match, whichever `level` hosts it; `acquire: true` first sets the location from it, so its middle lands \

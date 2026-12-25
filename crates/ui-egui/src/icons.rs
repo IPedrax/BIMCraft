@@ -303,6 +303,7 @@ icon_names! {
     NumberElements,
     StepWalls,
     LabelContours,
+    FlatContours,
     Excavate,
     Hardscape,
     Curb,
@@ -1686,6 +1687,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(6.2, 9.6), (7.8, 8.4), (7.8, 15.6)]);
             g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
             g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
+        }
+        Icon::FlatContours => {
+            // Contours seen from above, and a line across them with a height given at its start.
+            g.line(&[(3.0, 19.5), (6.5, 14.0), (13.5, 12.5), (21.0, 14.5)]);
+            g.line(&[(3.0, 13.5), (7.0, 8.5), (14.0, 7.0), (21.0, 9.0)]);
+            g.line(&[(13.0, 20.5), (13.0, 4.0)]);
+            g.line(&[(10.6, 6.6), (13.0, 3.6), (15.4, 6.6)]);
         }
         Icon::ToposolidPoints => {
             // A block of ground seen from above, marked with survey points: small crosses, two ringed.

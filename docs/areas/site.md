@@ -15,6 +15,7 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
   shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
   hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
+  [Flat Contours](#ground-from-flat-contours) (a drawing's contours that have no heights), and
   Import Toposurface > From LandXML…, From Point Cloud… or From Elevation Data… ([toposurfaces](#toposurfaces),
   [LandXML](landxml.md), [a point cloud's ground](#ground-from-a-point-cloud), [elevation data](#terrain-from-elevation-data)).
 - **Modify Site**: Property Line, [Site Check](#what-may-be-built-on-a-property), Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
@@ -717,6 +718,30 @@ numbers are statistics' settings, not a standard's values. The reply lists what 
 dropped: [{at, z, median}]}`). Left out, or null, every point is kept, so a script written before the filter imports
 what it did. On the desktop Create from Import has Drop outliers, ticked as it comes, and says afterwards how many it
 left out and where the first of them stood.
+
+## Ground from flat contours
+
+Most surveys come as a drawing whose contours are all drawn at 0, the main ones on one layer and those between on another, the
+main ones broken where their height is written. `flat_contours` (`site/flat.rs`) gives them heights by lines drawn across them:
+the first contour a line crosses is at its `start`, and each after it one `interval` higher, or lower with `falls`.
+
+- **Which lines are one contour**: pieces of a layer that touch end to end, and two that face each other across up to `gap` mm
+  (5,000), what a height written in the line takes.
+- **Tops and bottoms**: where a line crosses one contour twice running, or comes to one whose height is known, it went over a top
+  or through a bottom, and counts the other way. Two different contours of one height with none between (a pass, a valley between
+  two hills) can't be told from a slope: end the line there and draw another.
+- **Checks**: the main contours stand at whole multiples of `major_every` intervals. Where all are off by as much, `shift` says
+  how much every start is off; where one is, a contour is missing beside it. Lines that disagree are `issues`, with the place.
+- **Ground**: `toposolid_import {import, layers, flat: {interval, major_layers, lines, zero}}` makes it. `zero` is the survey's
+  height that the project's zero stands at. A contour no line reached is left out, and the reply says how many.
+
+In the window (`ui-egui/src/site/flat.rs`): **Site > Model Site > Flat Contours**, or the link in Create from Import. It guesses
+the layers from their names (`flat::guess`: major, main, index; minor, sub, intermediate), draws the contours in the box, and a
+line dragged across them colours each by its height at once. Those left grey have none. A line that starts on a contour with a
+height starts at that height.
+
+`tools/contours/flat_contours.py` makes the drawing the tests read (`crates/core/tests/files/flat-contours.dxf`): made-up ground,
+in metres, its layers and breaks as offices draw them. The tests hold the ground made to the ground it was drawn from.
 
 ## Edit Boundary and Smooth Shading
 

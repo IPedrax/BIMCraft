@@ -392,8 +392,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   group; rows along a line~~ (#916: `scatter`, `hedge`); and Site > Hedge in the desktop; left: a
   component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval
-  along a line across them, then Create from Import; and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
+  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
+  written in the drawing read from its text, and a ground from the edges of the elements round it.
 
 ---
 

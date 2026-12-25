@@ -9,6 +9,7 @@ pub mod curb;
 pub mod cutfill;
 pub mod drape;
 pub mod excavate;
+pub mod flat;
 pub mod flow;
 pub mod grade;
 pub mod graded;
