@@ -332,3 +332,65 @@ fn what_an_elevation_draws_stays_in_sight_while_the_line_tool_draws_more() {
     });
     assert!(dark, "the rectangle's side");
 }
+
+/// A chain drawn past the family's edge in an elevation: the view holds under the pointer, and each line starts where the last
+/// one ended, though the family grows and with it where the elevation measures from.
+#[test]
+fn a_chain_past_the_familys_edge_joins_and_the_elevation_holds_still() {
+    for (side, out) in [(Side::Front, -1.0), (Side::Back, 1.0)] {
+        for model in [false, true] {
+            let mut h = family(Category::Generic);
+            view(&mut h, Some(Which::Elevation(side)));
+            let ed = h.state_mut().active_family_mut().unwrap();
+            if model {
+                ed.start_model_line_tool()
+            } else {
+                ed.start_line_tool()
+            }
+            h.run();
+            shape(&mut h, "Line");
+            click_family(&mut h, [out * 300.0, 0.0, 200.0]);
+            let edge = [out * 1700.0, 0.0, 600.0];
+            let at = editor(&h).views.screen_of(edge).unwrap();
+            click_family(&mut h, edge);
+            h.run();
+            let now = editor(&h).views.screen_of(edge).unwrap();
+            assert!(at.distance(now) < 1.0, "{side:?} {model}: held under the pointer, {at:?} {now:?}");
+            click_family(&mut h, [out * 1700.0, 0.0, 1100.0]);
+            click_family(&mut h, [out * 900.0, 0.0, 1300.0]);
+            let f = editor(&h).draft_family().unwrap();
+            let lines: Vec<[[f64; 3]; 2]> = if model {
+                f.model_lines.iter().map(|l| [l.start, l.end]).collect()
+            } else {
+                f.own_facing_lines(&editor(&h).values(), &|_| false).iter().map(|(_, l)| l.ends).collect()
+            };
+            assert_eq!(lines.len(), 3, "{side:?} {model}");
+            for w in lines.windows(2) {
+                assert!(w[0][1].iter().zip(w[1][0]).all(|(a, b)| (a - b).abs() < 0.01), "{side:?} {model}: {w:?}");
+            }
+            assert!((lines[0][1][0] - edge[0]).abs() < 15.0, "{side:?} {model}: {:?}", lines[0]);
+        }
+    }
+}
+
+/// Another tool picked while lines are drawn puts the line tool down, and the line tool puts a Modify tool down.
+#[test]
+fn the_line_tool_and_the_other_tools_put_each_other_down() {
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    line_tool(&mut h, "Symbolic Line");
+    let ed = h.state_mut().active_family_mut().unwrap();
+    ed.align_tool();
+    assert!(!ed.drawing_lines(), "Align");
+    ed.start_model_line_tool();
+    assert!(ed.views.aligning.is_none());
+    ed.measure_tool();
+    assert!(!ed.drawing_lines() && ed.measuring(), "Measure");
+    ed.start_line_tool();
+    assert!(ed.drawing_lines() && !ed.measuring());
+    ed.select_only(crate::editor::select_box::Picked::Form(0));
+    ed.modify_tool_on(crate::editor::modify::Tool::Move { copy: false, from: None }).unwrap();
+    assert!(!ed.drawing_lines() && ed.views.modify.is_some(), "Move");
+    ed.start_line_tool();
+    assert!(ed.drawing_lines() && ed.views.modify.is_none());
+}
