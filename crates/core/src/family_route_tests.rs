@@ -103,9 +103,9 @@ fn solid(f: &Family, t: &str, i: usize) -> (Vec<[P3; 3]>, f64) {
 fn extent(tris: &[[P3; 3]]) -> ([f64; 3], [f64; 3]) {
     let mut out = ([f64::MAX; 3], [f64::MIN; 3]);
     for p in tris.iter().flatten() {
-        for k in 0..3 {
-            out.0[k] = out.0[k].min(p[k]);
-            out.1[k] = out.1[k].max(p[k]);
+        for (k, x) in p.iter().enumerate() {
+            out.0[k] = out.0[k].min(*x);
+            out.1[k] = out.1[k].max(*x);
         }
     }
     out

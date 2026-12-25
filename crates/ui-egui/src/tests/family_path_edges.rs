@@ -18,7 +18,10 @@ fn open(tool: &str) -> Harness<'static, BimApp> {
 }
 
 fn open_on(family: &str, tool: &str) -> Harness<'static, BimApp> {
-    let mut h = app(&format!("{BOARD}\n{family}"));
+    open_in(app(&format!("{BOARD}\n{family}")), tool)
+}
+
+fn open_in(mut h: Harness<'static, BimApp>, tool: &str) -> Harness<'static, BimApp> {
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Box");
     for _ in 0..3 {
@@ -249,7 +252,7 @@ fn turning_the_camera_and_moving_the_pointer_work_nothing_out() {
 /// The middles of the east eave and of the front's two rakes.
 fn gable_ends(h: &Harness<BimApp>) -> [[f64; 3]; 3] {
     let f = editor(h).draft_family().unwrap();
-    let ys = f.shapes(&f.values("T", &Default::default()).unwrap())[0].clone();
+    let ys = f.shapes(&f.values("T", &Default::default()).unwrap())[0];
     let (south, middle) = (ys.min[1], (ys.min[1] + ys.max[1]) / 2.0);
     [[500.0, middle, 400.0], [250.0, south, 550.0], [-250.0, south, 550.0]]
 }
@@ -265,7 +268,26 @@ fn up_a_gable_the_slope_is_the_face_it_lies_flat_on() {
     assert!(route(&h).leans().is_empty(), "the upper face, the slope, is where it stands first");
     button(&mut h, "Other Face");
     assert!(!route(&h).leans().is_empty() && route(&h).other_face_lies_flat());
-    assert!(h.query_by_label("Other Face lays it flat").is_some());
+    assert!(h.query_by_label_contains("Profile turned up to").is_some());
+    assert!(h.query_by_label_contains("Other Face lays it flat all the way").is_some(), "the status bar says what cures it");
+}
+
+#[test]
+fn the_path_panel_is_there_from_the_start_and_wakes_with_the_first_edge() {
+    let mut h = open("Swept Blend");
+    let greyed = |h: &Harness<BimApp>| h.get_by_label("Other Face").accesskit_node().is_disabled();
+    let place = |h: &Harness<BimApp>| h.get_by_label("Other Face").rect();
+    assert!(greyed(&h));
+    let before = place(&h);
+    click(&mut h, TOP[0]);
+    assert!(!greyed(&h));
+    assert_eq!(place(&h), before, "nothing on the ribbon moved");
+    assert!(h.query_by_label("Edges: 1").is_some(), "the Options Bar counts them");
+    button(&mut h, "Finish Edit Mode");
+    pick(&mut h, "Select Profile 2", "Board : Large");
+    button(&mut h, "Flip Profile 2");
+    let s = editor(&h).sketch.as_ref().unwrap();
+    assert!(s.profiles[1].as_ref().unwrap().used.flip && s.profiles[0].is_none());
 }
 
 /// Pick Edges step by step, light and dark, saved where `BIMCRAFT_PATH_EDGES_DUMP` says (only then).
@@ -315,5 +337,12 @@ fn path_edges_screenshots() {
         button(&mut h, "Other Face");
         button(&mut h, "Finish Edit Mode");
         save(&mut h, "8-gable-made");
+        // The other layout, a swept blend's own mode.
+        let mut h = open_in(bimcraft(&format!("{BOARD}\n{BOX}")), "Swept Blend");
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        click(&mut h, TOP[0]);
+        button(&mut h, "Finish Edit Mode");
+        pick(&mut h, "Select Profile 1", "Board : Small");
+        save(&mut h, "9-blend-bimcraft");
     }
 }

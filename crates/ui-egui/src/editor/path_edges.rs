@@ -129,6 +129,27 @@ impl Follow {
         matches!(self.legs.first(), Some(PathLeg { along: Along::Edge(_), .. }))
     }
 
+    /// Whether the profile leans off the faces further along, and standing it on the first edge's other face would lay it flat.
+    pub(super) fn cured(&self) -> bool {
+        self.route().is_some_and(Route::other_face_lies_flat)
+    }
+
+    /// The Options Bar of a sweep: how many edges its path follows, and how far the profile leans off them.
+    pub(super) fn options(&self, ui: &mut Ui) {
+        if !self.follows() {
+            return;
+        }
+        ui.label(tf("Edges: {}", &[&self.legs.len().to_string()]));
+        let leans = self.route().map(Route::leans).unwrap_or_default();
+        if let Some((_, turn)) = leans.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
+            ui.separator();
+            let tip = t(
+                "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting.",
+            );
+            ui.label(tf("Profile turned up to {}°", &[&format!("{turn:.0}")])).on_hover_text(tip);
+        }
+    }
+
     /// Which leg follows `what`, whichever way round it names an edge's faces.
     fn leg_of(&self, what: &Along) -> Option<usize> {
         let other = match what {
@@ -381,32 +402,16 @@ impl FormSketch {
 }
 
 impl BimApp {
-    /// The Path panel of a sweep that follows edges: Other Face, how many it follows, and where the profile leans off them.
+    /// The Path panel of a sweep: Other Face, there from the start and greyed until the path runs along an edge.
     pub(super) fn path_edges_panel(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
-        let Some((n, lean, cured)) = ed.sketch.as_ref().map(|s| {
-            let leans = s.follow.route().map(Route::leans).unwrap_or_default();
-            let cured = s.follow.route().is_some_and(Route::other_face_lies_flat);
-            (s.follow.legs.len(), leans.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)), cured)
-        }) else {
-            return;
-        };
+        let on = ed.sketch.as_ref().is_some_and(|s| s.follow.on_an_edge());
         let mut other = false;
         ribbon::panel(ui, msg!("Path"), |ui| {
             let tip = msg!("Other Face: stand the profile on the other face that meets along the first edge picked");
-            ui.add_enabled_ui(ed.sketch.as_ref().is_some_and(|s| s.follow.on_an_edge()), |ui| {
-                other = crate::big_button(ui, Icon::Flip, msg!("Other Face"), false, tip).clicked();
-            });
-            crate::stacked(ui, |ui| {
-                ui.label(tf("Edges picked: {}", &[&n.to_string()]));
-                if let Some((_, turn)) = lean {
-                    let tip = t(
-                        "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting.",
-                    );
-                    ui.label(tf("Profile turned up to {}°", &[&format!("{turn:.0}")])).on_hover_text(tip);
-                }
-                if cured {
-                    ui.label(t("Other Face lays it flat"));
-                }
+            ui.add_enabled_ui(on, |ui| {
+                other = crate::big_button(ui, Icon::OtherFace, msg!("Other Face"), false, tip)
+                    .on_disabled_hover_text(t("Other Face: for a path that starts along a form's edge. Pick Edges first."))
+                    .clicked();
             });
         });
         if other {
