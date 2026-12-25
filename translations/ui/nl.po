@@ -34170,6 +34170,7 @@ msgstr "{} leent de AI-sleutel niet uit"
 
 #: crates/ui-egui/src/editor/modify.rs:694
 #: crates/ui-egui/src/editor/modify.rs:1326
+#: crates/ui-rune/src/family/tools/edit.rs:539
 msgid "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them."
 msgstr ""
 
@@ -34767,7 +34768,7 @@ msgstr "{} stopte de assistent"
 msgid "{} surfaces, {} triangles"
 msgstr ""
 
-#: crates/ui-rune/src/family/tools/edit.rs:547
+#: crates/ui-rune/src/family/tools/edit.rs:553
 msgid "{} takes forms, reference planes and reference lines, and none selected is shown in this view."
 msgstr "{} neemt vormen, referentievlakken en referentielijnen, en geen enkele geselecteerde wordt in deze weergave getoond."
 
@@ -34776,7 +34777,7 @@ msgstr "{} neemt vormen, referentievlakken en referentielijnen, en geen enkele g
 msgid "{} takes forms, reference planes and reference lines: a dimension goes with what it measures."
 msgstr "{} neemt vormen, referentievlakken en referentielijnen: een maat gaat mee met wat hij meet."
 
-#: crates/ui-rune/src/family/tools/edit.rs:539
+#: crates/ui-rune/src/family/tools/edit.rs:545
 #: crates/ui-rune/src/family/tools/modify.rs:333
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr "{} neemt vormen, referentievlakken, referentielijnen en maten: haal symbolen, connectoren en geneste instanties uit de selectie, of verplaats ze."
