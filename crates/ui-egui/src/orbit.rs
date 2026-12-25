@@ -3574,9 +3574,9 @@ impl BimApp {
             Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
         };
         if let Some(f) = &shaping {
-            let kept = single.map(|id| self.shape_cache.marks(&model, id, f));
+            let kept = shaped.map(|id| self.shape_cache.marks(&model, id, f));
             // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
-            if let (Some(id), Some(now), Some(held)) = (single, &kept, &preview) {
+            if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
                 let kept = self.shape_cache.change(&model, id, now, held);
                 let seen = |[a, b]: &[P3; 2]| Some([screen(*a), screen(*b)]).filter(|[a, b]| a.is_finite() && b.is_finite());
                 for e in kept.change.creases.iter().filter_map(seen) {

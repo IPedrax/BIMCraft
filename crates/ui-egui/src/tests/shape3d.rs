@@ -334,3 +334,65 @@ fn under_modify_sub_elements_the_edge_under_the_cursor_is_what_a_click_would_pic
     click(&mut h, P2(2030.0, 1480.0));
     assert!(matches!(h.state().shape_picked.as_slice(), [crate::shape::Sub::Edge(..)]));
 }
+
+/// The dots (their radius) and lines (their width and colour) the last frame painted.
+fn inked(h: &Harness<BimApp>) -> (Vec<(egui::Pos2, f32)>, Vec<(f32, egui::Color32)>) {
+    fn walk(s: &egui::Shape, dots: &mut Vec<(egui::Pos2, f32)>, lines: &mut Vec<(f32, egui::Color32)>) {
+        match s {
+            egui::Shape::Circle(c) => dots.push((c.center, c.radius)),
+            egui::Shape::LineSegment { stroke, .. } => lines.push((stroke.width, stroke.color)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, dots, lines)),
+            _ => {}
+        }
+    }
+    let (mut dots, mut lines) = (Vec::new(), Vec::new());
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut dots, &mut lines));
+    (dots, lines)
+}
+
+/// In the 3D view a toposolid's points and edges are drawn while Modify Sub Elements is on, the one under the cursor lit, and
+/// a drag held shows where its creases go.
+#[test]
+fn in_3d_a_toposolids_points_and_edges_light_up_and_a_held_drag_is_shown() {
+    let ground = json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "points": [[4000, 3000, 300]]});
+    let mut h = app(&format!("toposolid {ground}"));
+    let id = ids(&h, "toposolid")[0];
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection = vec![id];
+    h.run();
+    topmost(&mut h, "Modify | Toposolids");
+    press(&mut h, "Modify Sub Elements");
+    let dot =
+        |h: &Harness<BimApp>, at: egui::Pos2| inked(h).0.iter().filter(|(c, _)| c.distance(at) < 1.0).map(|d| d.1).fold(0.0, f32::max);
+    let thick = |h: &Harness<BimApp>| inked(h).1.iter().any(|l| *l == (3.0, crate::style::pal().hover));
+    // Its corner and its point, each a dot where it is; the one under the cursor larger.
+    let (corner, top) = (h.state().screen3([8000.0, 0.0, 0.0]), h.state().screen3([4000.0, 3000.0, 300.0]));
+    h.hover_at(egui::pos2(corner.x + 200.0, corner.y + 200.0));
+    h.run();
+    assert_eq!((dot(&h, corner), dot(&h, top)), (3.0, 3.0));
+    h.hover_at(top);
+    h.run();
+    assert_eq!((dot(&h, corner), dot(&h, top)), (3.0, 5.0));
+    // An edge under the cursor, thick in the hover colour.
+    assert!(!thick(&h));
+    let middle = h.state().screen3([4000.0, 0.0, 0.0]);
+    h.hover_at(middle);
+    h.run();
+    assert!(thick(&h), "the edge under the cursor is lit");
+    // The point held 400 mm up: its creases dashed to where it would be, in the accent.
+    let accent = crate::style::pal().accent;
+    let dashes = |h: &Harness<BimApp>| inked(h).1.iter().filter(|l| **l == (1.5, accent)).count();
+    let before = dashes(&h);
+    let to = h.state().screen3([4000.0, 3000.0, 700.0]);
+    h.hover_at(top);
+    h.run();
+    h.event(Event::PointerButton { pos: top, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    for t in [0.5, 1.0] {
+        h.hover_at(top + (to - top) * t);
+        h.run();
+    }
+    assert!(dashes(&h) > before + 8, "{} dashes, {before} before", dashes(&h));
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+}
