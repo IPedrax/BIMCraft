@@ -643,7 +643,7 @@ toposolids come with their own setting, so a smooth one is smooth in the host's 
 
 What a landscape plugin adds to Revit, as commands of the core (`site/analysis.rs`, `ground.rs`, `scatter.rs`,
 `numbering.rs`, `retaining.rs`; tests in `landscape_tests.rs`). Each is made of what the project already has, so what it
-makes are ordinary components, groups, walls and railings, and each call is one Undo step. `ground_at`, `scatter`,
+makes are ordinary components, groups, walls and railings (a hedge is an element of its own), and each call is one Undo step. `ground_at`, `scatter`,
 `hedge` and `retaining_wall` are the site plan's commands (its WP17, WP26 and WP22), with what each adds to its contract
 said below.
 
@@ -652,8 +652,8 @@ selected: Terrain Analysis over the toposolids selected, or every ground with no
 box: on the left what colours the plan and shows rain water, the old Analysis list; on the right the ground's totals,
 both tables side by side, read again with the breaks typed, and the cut and fill of a graded region),
 Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
-Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at`, `hedge`
-and numbering `along` a line are the commands' alone so far.
+Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at` and
+numbering `along` a line are the commands' alone so far.
 
 ### Terrain analysis
 
@@ -691,12 +691,25 @@ refused before it is counted.
 
 ### Hedge
 
-`hedge {line, plant, spacing | density, rows?, stagger?, rotate?}` places components in rows along a line: a hedge, a
-road's trees, lamps down a path. One every `spacing`, or `density` of them a metre, from the line's start to its end (a
-place on a corner takes the leg that reaches it); up to three `rows` a spacing apart with the middle of them on the
-line, every other one half a place on with `stagger`; `rotate: along` turns each the way the line runs there. They are
-one model group named `Hedge – <plant>`. Until the Planting category is there (the plan's WP23), `plant` is a family's
-name or `{family, type}`.
+`hedge {line, plant, spacing | density, rows?, stagger?, rotate?, age?, planted_height?, …}` makes a hedge
+(`Element::Hedge`, `site/hedge.rs`): one element, a line planted in rows. A plant every `spacing`, or `density` of them a
+metre, from the line's start to its end (a place on a corner takes the leg that reaches it; a line that comes back to its
+start has one plant there); up to three `rows` a spacing apart with the middle of them on the line, every other one half
+a place on with `stagger`; `rotate: along` turns each the way the line runs there, `random` each its own way by `seed`.
+
+Its plants are not elements. As a planting area's, they are worked out from the hedge's own values each time
+(`hedge::bed`, a `planting::Bed`, which is what plans, 3D views, IFC, the season and the planting schedule read of either),
+so changing its line, plant, spacing or rows, by `hedge {id, …}` or `modify`, moves them all. They stand on `host`, the
+toposolid its line is over unless told otherwise (`ground: false`, on the level; `ground: true` with an `id`, the one under
+it now), and follow it when it is reshaped. A hedge holds 2,000 plants at most. `hedge {id, bake: true}` makes them
+components in one model group named as the hedge, or `Hedge – <family> <type>`, and removes it. In IFC it is an
+`IfcGeographicElement` (`Hedge`, set `BIMCraft_Hedge`) made of its plants.
+
+On the desktop Site > Hedge sketches one. Selected, Properties has its plant, spacing, rows, stagger, rotation, age and
+planted height, and Modify's Hedge panel has **Edit Line** (its line redrawn, as a railing's path) and **Bake**.
+
+What is no plant in rows (a road's lamps: `plant` a family of another category) is placed as single components in one model
+group named `Hedge – <family>`, as `scatter` places them. Hedges of projects made before are such groups and stay so.
 
 ### Numbering
 

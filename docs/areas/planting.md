@@ -229,25 +229,51 @@ with a mix of planting types (`site/planting.rs`, `Element::PlantingArea`, categ
   (`planting::places`): as many as its area times its density, placed at random with no two nearer than 0.7 of the
   mean spacing and none nearer the edge than half that (where the area has no room left for one, the roomiest
   place there is), each of a plant of the mix. The same project always gives the same places.
-- **The mix** is `[{family, type?, share?}]`, shares in percent, 100 together to within 0.01; shares left out split
+- **The mix** is `[{family, type?, share?, age?, planted_height?}]`, shares in percent, 100 together to within 0.01; shares left out split
   what the others leave. Each plant gets its share of the count to within one plant (largest remainders).
+- **How old they stand.** `age` (years) or `planted_height` (mm, which wins) in the mix sizes that plant as a placed one's
+  does, so one type may be there at several ages, each with its share; said of the area, it is every plant's whose mix says
+  neither, and `planting_area {id, age: null}` makes them full grown again. Plans, 3D views, the schedule and Bake follow
+  (`planting::one`, `planting::size`).
 - **On a toposolid** (`host`) the plants stand on its top; else at `offset` over the level.
 - **Drawn:** a plan draws the dashed edge and each plant's symbol (the simple one for every plant over 400 plants,
   and over 5,000 each plant's centre mark alone).
   A 3D view draws each plant as a shared copy of its type's shape, and over 2,000 plants one mass as tall as the
   plants.
-- **Checked:** density 0.01 to 100 a m²; shares; a mix of planting families' types, each once; and at most 50,000
+- **Checked:** density 0.01 to 100 a m²; shares; a mix of planting families' types, each once at an age; and at most 50,000
   plants ("would hold N plants: lower its density or split it").
 - **`planting_area {id, bake: true}`** makes the plants components in one model group and removes the area, for
   editing them one by one. Up to 10,000 at a time.
 - A renamed family or type is followed; one in a mix cannot be deleted.
 
-Hedges and scattered components are `hedge` and `scatter` ([site](site.md)): they make components at once.
+A hedge (`hedge`, [site](site.md#hedge)) is an element of the same kind, along a line: its plants worked out, drawn, counted
+and exported as an area's are (`planting::Bed` is what both give the rest of the program). `scatter` makes single components.
+
+**In IFC** an area is an `IfcGeographicElement` (`USERDEFINED`, object type `PlantingArea`) with its own GlobalId and the set
+`BIMCraft_PlantingArea` (PlantCount, PlantsPerSquareMetre, AreaInSquareMetres), and each of its plants another, aggregated
+under it, as a placed plant is written. A plant's GlobalId is made of the area's GUID and its place (`planting::seed_of`), so
+it is the same in every export. A type's shape at an age is written once (`IfcRepresentationMap`) and each plant's is that,
+placed (`IfcMappedItem`); its material and its `BIMCraft_Planting` set are said once of all of its share. IFC2x3 has them as
+proxies, as it has a placed plant.
+
+## Season
+
+`graphics {view, season: 1..12 | null}` is the month a view's plants are drawn in (`Graphics::season`, `site/season.rs`). A
+plant that blooms then, by its database entry or by what its type says where the entry gives nothing, has its canopy in its
+flowers' colour: in 3D the triangles of its `Foliage` material (two parts flowers to one of leaves), and in a plan a pale round under its symbol, in the Canopy
+subcategory. The rest stay as they are, and nothing of the model changes. A view's own colour override wins. Each canopy is a
+part of its element in the 3D scene (`season::CANOPY` and its place in the mix), so a season changes colours alone.
+
+## Shapes by detail level
+
+A plant of the plant family is three shapes in a 3D view, by its detail level: 32 sides a turn at Fine, 16 at Medium and 8 at
+Coarse (`generic::LIGHTER`, `Model::component_shown_pieces`). 3D views are Fine unless set, so they look as they did.
+What is exported, measured, cut or drawn in a section is always the whole shape.
 
 ## The planting schedule
 
 A schedule of category `planting` (`plants/schedule.rs`) has a row for each placed plant and, for each planting area,
-a row for each plant of its mix that counts as many as the area holds of it. Its fields are the plant's database
+a row for each plant of its mix that counts as many as the area holds of it, and for each hedge a row that counts its plants. Its fields are the plant's database
 values (Botanical Name, Common Name, Plant Family, Habit, Growth Rate, Light, Soil pH…), each plant's own (Count, Age,
 Planted Height, Shown Height, Shown Spread, Mature Height, Family, Type, Level), an area's (Area, Share, Density) and
 **Water Need Total**, litres a week: the plant's millimetres a week over its canopy, or over its share of an area.
@@ -264,21 +290,28 @@ and the plant picked on the right, each value with its source on hover. A row is
 it is pointed at. Under the plant's soil, **Show a picture** (off until ticked) shows a picture found by the botanical
 name, from Wikipedia or else DuckDuckGo, with a line saying it may not be of this plant
 ([geofetch](geofetch.md#a-plants-picture)). A library plant
-is read-only, with Copy to Project to Edit; a project's has its common name and mature height to change. Use for Type
+is read-only, with Copy to Project to Edit; a project's is shown in a form of every field, which **Change Plant** gives it
+(only what was typed over, whose source is dropped: it is from none now), and **Delete Plant** takes it out. **New Plant…**
+(under the sources) opens the same form blank and **Duplicate…** filled as the picked plant is, for a cultivar; Add Plant puts
+it in the database named. Its hardiness zone follows the coldest it bears. Use for Type
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 
-**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis (`site/planting.rs` of the desktop;
+**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis, and Hedge and Season beside them (`site/planting.rs` of the desktop;
 the tab has no width left for a panel of its own):
 
 - **Place Plant** lists the project's plant types, each with its plant's botanical name, and **From Database…**,
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
+- **Hedge** sketches a line, planted as the Options Bar says: its plant, its **Spacing**, 1 to 3 **Rows**, **Stagger**, and
+  the age or height of a plant that grows. It makes one hedge: selected, all of these are in Properties, and Modify > Hedge
+  has **Edit Line** and **Bake**.
+- **Season** sets the month of the view on screen, or none.
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
   Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a
   toposolid selected, its plants stand on that ground. Properties shows its Density, Count and Seed, and a **Plants**
-  section: each plant of its mix with its type and its share (blank, an even split), **Add Plant**, **Apply Plants**,
+  section: each plant of its mix with its type, its share (blank, an even split) and its age or height, **Add Plant**, **Apply Plants**,
   and **Bake**.
 - **Type Properties** of a plant type picks its **3D Model** and **Plan Symbol** from lists, each entry with its
   picture (drawn from the same shapes and marks the views draw: `plant_pick.rs`), its **Plan Line Style** from the
@@ -291,10 +324,6 @@ the tab has no width left for a panel of its own):
 
 ## Not yet
 
-- A view's Season (a month) tinting canopies with the flower colour in bloom months.
-- A lighter 3D shape by detail level: a canopy is one shape of 32 sides at every level.
 - The type's own plan and 3D in the family editor show its first model: `Model Index` is given only to placed plants.
-- A planting area's plants in IFC (the area is not exported) and an age for an area's plants (they are mature).
-- The left of the dialog grouped by habit and then family; New Plant and Duplicate there (`plant_database {add}` makes
-  one); every field of a project's plant changed in the dialog (`plant_database {set}` changes any).
+- The left of the dialog grouped by habit and then family.
 - IFC 4.3's `VEGETATION`, and plants read back from IFC as planting.

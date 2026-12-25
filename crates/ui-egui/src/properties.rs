@@ -121,6 +121,11 @@ enum Kind {
     Choice(&'static [(&'static str, &'static str)]),
     /// A wall's, a floor's or a roof's framing type: None or one of the project's, a drop-down, and beside it its Type Properties.
     Framing,
+    /// A planting family and the type of it a hedge is planted with (its `family` goes with the `type`): a drop-down of the
+    /// project's plant types.
+    PlantType,
+    /// A hedge's rows: a drop-down of 1 to 3.
+    HedgeRows,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
     /// A sheet's paper: a drop-down of named sizes, and Width and Height for a custom one.
@@ -205,6 +210,28 @@ const SUBDIVISION: &[Row] = &[
     ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
     ("Identity Data", "name", "Name", Text),
     ("Other", "host", msg!("Toposolid"), Link),
+];
+
+/// A hedge: its plants are worked out from these and its line, never kept.
+const HEDGE: &[Row] = &[
+    ("Constraints", "level", "Level", Level),
+    ("Constraints", "host", msg!("Toposolid"), Link),
+    ("Constraints", "offset", msg!("Offset"), Length),
+    (msg!("Planting"), "type", msg!("Plant"), PlantType),
+    ("Planting", "spacing", msg!("Spacing"), Length),
+    ("Planting", "rows", msg!("Rows"), HedgeRows),
+    ("Planting", "stagger", msg!("Stagger"), Flag),
+    (
+        "Planting",
+        "rotate",
+        msg!("Rotation"),
+        Choice(&[("none", msg!("None")), ("random", msg!("Random")), ("along", msg!("Along the Line"))]),
+    ),
+    ("Planting", "age", msg!("Age (years)"), NumberOr(msg!("grown"))),
+    ("Planting", "planted_height", msg!("Planted Height"), Limit(msg!("by age"))),
+    ("Dimensions", "length", "Length", LengthShown),
+    ("Dimensions", "count", msg!("Count"), Shown),
+    ("Identity Data", "name", "Name", Text),
 ];
 
 fn rows(category: &str) -> &'static [Row] {
@@ -3020,6 +3047,7 @@ impl BimApp {
                     match e {
                         _ if camera_view => &[][..],
                         Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        Element::Hedge(_) => HEDGE,
                         _ => rows(e.category()),
                     },
                 ),
@@ -3027,7 +3055,8 @@ impl BimApp {
             },
             Subject::Elements(category) => {
                 let ids = self.palette_ids();
-                (format!("{} ({})", lang::category(category, true), ids.len()), ids, rows(category))
+                let hedges = ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Hedge(_))));
+                (format!("{} ({})", lang::category(category, true), ids.len()), ids, if hedges { HEDGE } else { rows(category) })
             }
             Subject::Mixed(n) => (tf("Multiple Categories ({})", &[&n.to_string()]), Vec::new(), &[][..]),
             Subject::New(category) => (tf("New {}", &[&lang::category(category, true)]), Vec::new(), &[][..]),
@@ -3767,7 +3796,7 @@ impl BimApp {
         let v: serde_json::Map<String, Value> = rows
             .iter()
             .map(|r| (r.1, r.3))
-            .chain([("top_level", Shown), ("enclosed", Shown), ("host", Shown)])
+            .chain([("top_level", Shown), ("enclosed", Shown), ("host", Shown), ("family", Shown)])
             .map(|(k, kind)| {
                 let one = field_of(&first, k, kind);
                 let shared = all.iter().all(|e| field_of(e, k, kind) == one);
@@ -3844,10 +3873,12 @@ impl BimApp {
                     if ids.len() == 1 && !relevant(&first, key) {
                         continue;
                     }
+                    // A sub-division's offset is its own, and so is what a hedge or a planting area stands over its ground.
+                    let own_offset = matches!(first["category"].as_str(), Some("toposolid" | "hedge" | "plantingarea"));
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
-                        // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
-                        Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
+                        // A hosted element's offset is its host's to set, but for these.
+                        Length if key == "offset" && !v["host"].is_null() && !own_offset => LengthShown,
                         Point if paper => PaperPoint,
                         Length if followed && key == "offset" => LengthShown,
                         kind => kind,
@@ -4071,6 +4102,25 @@ impl BimApp {
                                 && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == j)
                             {
                                 change = Some((key, Ok(json!(k))));
+                            }
+                        }
+                        PlantType => {
+                            let types = self.plant_types();
+                            let of = |f: &str, ty: &str| (v["family"].as_str(), val.as_str()) == (Some(f), Some(ty));
+                            let now = types.iter().find(|(f, ty, _)| of(f, ty)).map_or("", |(_, _, shown)| shown);
+                            let options: Vec<String> = types.iter().map(|(_, _, shown)| shown.clone()).collect();
+                            if let Some((f, ty, _)) =
+                                combo(ui, (id, key), name.id, now, &options).and_then(|j| types.iter().find(|(_, _, shown)| *shown == j))
+                            {
+                                change = Some((key, Ok(json!(ty))));
+                                also = Some(("family", json!(f)));
+                            }
+                        }
+                        HedgeRows => {
+                            let options: Vec<String> = (1..=3u8).map(|n| n.to_string()).collect();
+                            let now = val.as_u64().map(|n| n.to_string()).unwrap_or_default();
+                            if let Some(n) = combo(ui, (id, key), name.id, &now, &options).and_then(|j| j.parse::<u64>().ok()) {
+                                change = Some((key, Ok(json!(n))));
                             }
                         }
                         // A floor's or a roof's framing (a wall's is its type's, in Type Properties).

@@ -509,9 +509,9 @@ fn copies_of(
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
     }
-    // A planting area's plants, one after another: each a copy of its type's shape at its size.
-    if let Element::PlantingArea(a) = e {
-        let plants = crate::site::planting::plants(m, a);
+    // A planting area's plants or a hedge's, one after another: each a copy of its type's shape at its size.
+    if let Some(bed) = crate::site::planting::Bed::of(e) {
+        let plants = crate::site::planting::plants(m, &bed);
         if plants.len() > crate::site::planting::MAX_SHAPES {
             return Vec::new();
         }
@@ -522,7 +522,7 @@ fn copies_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -551,7 +551,7 @@ fn copy_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }

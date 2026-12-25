@@ -287,7 +287,11 @@ impl Tri {
 
     /// The colour `look` shades it in.
     fn surface(&self, look: &Look) -> Rgb {
-        look.surface_of(self.curtain_part(), self.owner, self.color)
+        look.surface_of(
+            self.curtain_part(),
+            self.owner,
+            look.bloom_of(self.owner, self.part).map_or(self.color, |f| crate::site::season::tint(self.color, f)),
+        )
     }
 
     /// The colour of its edges in `look`.
@@ -3008,13 +3012,14 @@ fn solids_in_with(
                 });
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
-            // A planting area's plants, each as the component it would be; a bed of more than a 3D view shows one by one
+            // A hedge's plants and a planting area's, each as the component it would be; a bed of more than a 3D view shows one by one
             // is one mass, as tall as its plants and in the first one's foliage.
-            Element::PlantingArea(a) => {
-                let plants = crate::site::planting::plants(m, a);
-                if plants.len() > crate::site::planting::MAX_SHAPES {
+            Element::PlantingArea(_) | Element::Hedge(_) => {
+                let Some(bed) = crate::site::planting::Bed::of(e) else { continue };
+                let plants = crate::site::planting::plants(m, &bed);
+                if let (true, Element::PlantingArea(a)) = (plants.len() > crate::site::planting::MAX_SHAPES, e) {
                     let first = a.mix.first().and_then(|s| Some((m.families.get(&s.family)?, s)));
-                    let height = first.map_or(300.0, |(f, s)| crate::plants::generic::mature(m, f, &s.type_name).0.0);
+                    let height = first.and_then(|(_, s)| crate::site::planting::size(m, a.level, s)).map_or(300.0, |s| s.0);
                     let foliage = first
                         .and_then(|(f, s)| f.types.get(&s.type_name)?.get(crate::plants::generic::FOLIAGE)?.as_str().map(str::to_string));
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -3022,9 +3027,11 @@ fn solids_in_with(
                     let base = m.elevation(a.level);
                     out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
-                    for c in &plants {
+                    for (c, place) in plants.iter().zip(bed.places.iter()) {
                         let x = m.component_placement(c).axes[0];
+                        let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                         for piece in components.solids(c) {
+                            let part = crate::site::season::part(foliage, &piece.material, place.of);
                             let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                             out.push(Solid::Mesh {
                                 owner: id,
@@ -3036,7 +3043,7 @@ fn solids_in_with(
                                 shared: false,
                                 cut: false,
                                 vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                                part: 0,
+                                part,
                                 flat_top: false,
                                 details: None,
                             });
@@ -3048,7 +3055,9 @@ fn solids_in_with(
             Element::Component(c) => {
                 let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
                 let x = m.component_placement(c).axes[0];
+                let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                 for piece in components.solids(c) {
+                    let part = crate::site::season::part(foliage, &piece.material, 0);
                     let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let tex = skin(m, &piece.material);
                     let skins = component_skins(m, c, &piece, (color, tex));
@@ -3062,7 +3071,7 @@ fn solids_in_with(
                         shared: false,
                         cut,
                         vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                        part: 0,
+                        part,
                         flat_top: false,
                         details: skins,
                     });
@@ -3682,6 +3691,14 @@ pub(crate) fn coloured(m: &Model, id: Id) -> Vec<([P3; 3], Rgb)> {
         solid.tris(&mut tris);
     }
     tris.into_iter().map(|t| (t.p, t.color)).collect()
+}
+
+#[cfg(test)]
+impl Scene {
+    /// The colour each triangle of element `id` that `look` draws is shaded in.
+    pub(crate) fn shaded_of(&self, id: Id, look: &Look) -> Vec<Rgb> {
+        self.tris.iter().filter(|t| t.owner == id && t.seen_in(look)).map(|t| t.surface(look)).collect()
+    }
 }
 
 /// The model's solids split into their material layers, used by the layer oracle tests.

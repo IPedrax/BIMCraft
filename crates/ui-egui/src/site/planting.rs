@@ -14,6 +14,9 @@ use crate::sketch::Of;
 use crate::style::pal;
 use crate::{BimApp, Icon, Status, Tool, ribbon};
 
+/// How far apart a new hedge's plants stand unless the Options Bar says, mm.
+const HEDGE_SPACING: f64 = 500.0;
+
 /// What a new plant or planting area takes from the Options Bar, as typed.
 #[derive(Default)]
 pub(crate) struct PlantingOptions {
@@ -27,10 +30,38 @@ pub(crate) struct PlantingOptions {
     pub(crate) area_type: Option<(String, String)>,
     /// A planting area's mix as Properties edits it: the area, and each plant's family, type and share as typed.
     pub(crate) mix: Option<(Id, Vec<MixRow>)>,
+    /// A new hedge's plants: how far apart, how many rows (0 as 1), and whether every other row is half a place on.
+    pub(crate) spacing: String,
+    pub(crate) rows: u8,
+    pub(crate) stagger: bool,
 }
 
-/// One plant of a planting area's mix as Properties edits it: its family, its type and its share as typed.
-pub(crate) type MixRow = (String, String, String);
+/// One plant of a planting area's mix as Properties edits it: its family, its type, and its share, its age and its planted
+/// height as typed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct MixRow {
+    pub(crate) family: String,
+    pub(crate) ty: String,
+    pub(crate) share: String,
+    pub(crate) age: String,
+    pub(crate) height: String,
+}
+
+/// The months, as a view's season names them.
+pub(crate) const MONTHS: [&str; 12] = [
+    msg!("January"),
+    msg!("February"),
+    msg!("March"),
+    msg!("April"),
+    msg!("May"),
+    msg!("June"),
+    msg!("July"),
+    msg!("August"),
+    msg!("September"),
+    msg!("October"),
+    msg!("November"),
+    msg!("December"),
+];
 
 impl BimApp {
     /// The project's plant types, each as (family, type, what the list shows): its type, and its plant's botanical name
@@ -110,6 +141,83 @@ impl BimApp {
         }
     }
 
+    /// Site > Hedge: a line drawn and planted in rows with the plant picked on the Options Bar.
+    pub(crate) fn hedge_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says, on the ground under it. It is one element: select it to change its plant, its spacing and its rows in Properties, or to draw its line again"
+        );
+        let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Hedge(_)));
+        let level = self.site_level();
+        let r = ui.add_enabled_ui(level.is_some(), |ui| crate::stacked_button(ui, Icon::Hedge, "Hedge", on, tip)).inner;
+        if r.on_disabled_hover_text(t("Open a plan or the 3D view first")).clicked()
+            && let Some(level) = level
+        {
+            self.start_site_sketch(Of::Hedge(level));
+        }
+    }
+
+    /// The one hedge selected.
+    fn hedge_selected(&self) -> Option<Id> {
+        match self.selection.as_slice() {
+            [id] if matches!(self.session.model.elements.get(*id), Some(Element::Hedge(_))) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// The Modify tab's Hedge panel, for the one hedge selected: Edit Line, and Bake.
+    pub(crate) fn hedge_panel(&mut self, ui: &mut Ui) {
+        let Some(id) = self.hedge_selected() else { return };
+        ribbon::panel(ui, msg!("Hedge"), |ui| {
+            let tip = msg!("Edit Line: draw the line the hedge runs along again; its plants follow");
+            if crate::big_button(ui, Icon::Hedge, msg!("Edit Line"), false, tip).clicked() {
+                self.edit_hedge_line(id);
+            }
+            let tip = msg!("Bake: its plants made single plants in one group, each to be moved or changed by itself; the hedge goes");
+            if crate::big_button(ui, Icon::Tree, "Bake", false, tip).clicked()
+                && let Some(made) = self.run("hedge", json!({"id": id, "bake": true}))
+            {
+                self.selection = made["group"].as_u64().into_iter().collect();
+            }
+        });
+    }
+
+    /// The level plane Edit Line draws a hedge's line on in the 3D view: as high as its first plant stands.
+    pub(crate) fn hedge_plane(&self, id: Id) -> Option<bimcraft_core::walls::Plane> {
+        let m = &self.session.model;
+        let e = m.elements.get(id)?;
+        let bed = bimcraft_core::site::planting::Bed::of(e)?;
+        let first = bimcraft_core::site::planting::plants(m, &bed).first().map_or(bed.offset, |c| c.offset);
+        Some(bimcraft_core::walls::Plane::flat(m.elevation(bed.level) + first))
+    }
+
+    /// Site > Season: the month the open view's plants are drawn in, or none.
+    pub(crate) fn season_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Season: the month this view's plants are drawn in. Those that bloom then have their canopy in the colour of their flowers, as the plant database gives them; nothing in the project changes"
+        );
+        // A plan, a section or an elevation, or the 3D view, whose settings are there once it has any.
+        let view = self.graphic_view();
+        let now = self.active_view_id().and_then(|v| bimcraft_core::graphics::graphics_of(&self.session.model, v)).and_then(|g| g.season);
+        let r = ui.add_enabled_ui(view.is_some(), |ui| crate::stacked_button(ui, Icon::Season, "Season", now.is_some(), tip)).inner;
+        let r = r.on_disabled_hover_text(t("Open a plan or the 3D view first"));
+        let Some(view) = view else { return };
+        let mut picked = None;
+        ribbon::choices(ui, &r, false, |ui| {
+            if ui.selectable_label(now.is_none(), t("None: in leaf")).clicked() {
+                picked = Some(Value::Null);
+            }
+            ui.separator();
+            for (name, month) in MONTHS.iter().zip(1u8..) {
+                if ui.selectable_label(now == Some(month), t(name)).clicked() {
+                    picked = Some(json!(month));
+                }
+            }
+        });
+        if let Some(season) = picked {
+            self.run("graphics", json!({"view": view, "season": season}));
+        }
+    }
+
     /// The plant a new planting area is planted with: the one picked on the Options Bar, else what Place Plant last placed,
     /// else the project's first plant type.
     fn area_plant(&self) -> Option<(String, String)> {
@@ -150,31 +258,9 @@ impl BimApp {
         picked
     }
 
-    /// The Options Bar while a plant is placed (Age, Planted Height) or a planting area sketched (its plant, Density).
-    pub(crate) fn planting_options(&mut self, ui: &mut Ui) {
+    /// The Options Bar's Age and Planted Height, for the plants to come.
+    fn plant_sizes(&mut self, ui: &mut Ui) {
         let units = self.session.model.units;
-        if matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_))) {
-            let l = ui.label(t("Plant:"));
-            match self.area_plant() {
-                Some(now) => {
-                    if let Some(picked) = self.plant_type_combo(ui, "area", l.id, &now) {
-                        self.site.planting.area_type = Some(picked);
-                    }
-                }
-                None => {
-                    ui.label(t("No plant type: use Place Plant > From Database first"));
-                }
-            }
-            let l = ui.label(t("Density (plants/m²):"));
-            ui.add(TextEdit::singleline(&mut self.site.planting.density).desired_width(48.0).hint_text("1")).labelled_by(l.id);
-            if self.site.planting.ground.is_some() {
-                ui.label(RichText::new(t("Its plants stand on the selected toposolid.")).color(pal().muted));
-            }
-            return;
-        }
-        if !self.placing_plant() {
-            return;
-        }
         let o = &mut self.site.planting;
         let l = ui.label(t("Age (years):"));
         ui.add(TextEdit::singleline(&mut o.age).desired_width(40.0).hint_text(t("grown"))).labelled_by(l.id).on_hover_text(t(
@@ -186,12 +272,97 @@ impl BimApp {
             .on_hover_text(t("The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"));
     }
 
+    /// The Options Bar while a plant is placed (Age, Planted Height), a planting area sketched (its plant, Density) or a
+    /// hedge drawn (its plant, Spacing, Rows, Stagger); the last two with the sizes too, where their plant grows.
+    pub(crate) fn planting_options(&mut self, ui: &mut Ui) {
+        let units = self.session.model.units;
+        let hedge = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Hedge(_)));
+        if hedge || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_))) {
+            let grows = self.area_plant().is_some_and(|(f, _)| self.session.model.families.get(&f).is_some_and(generic::grows));
+            let l = ui.label(t("Plant:"));
+            match self.area_plant() {
+                Some(now) => {
+                    if let Some(picked) = self.plant_type_combo(ui, "area", l.id, &now) {
+                        self.site.planting.area_type = Some(picked);
+                    }
+                }
+                None => {
+                    ui.label(t("No plant type: use Place Plant > From Database first"));
+                }
+            }
+            if hedge {
+                let o = &mut self.site.planting;
+                let l = ui.label(t("Spacing:"));
+                ui.add(TextEdit::singleline(&mut o.spacing).desired_width(56.0).hint_text(units.length(HEDGE_SPACING)))
+                    .labelled_by(l.id)
+                    .on_hover_text(t("How far apart the plants stand along the line, and the rows from each other"));
+                let l = ui.label(t("Rows:"));
+                let r = egui::ComboBox::from_id_salt("hedge-rows").width(40.0).selected_text(o.rows.max(1).to_string()).show_ui(ui, |ui| {
+                    for n in 1..=3u8 {
+                        ui.selectable_value(&mut o.rows, n, n.to_string());
+                    }
+                });
+                r.response.labelled_by(l.id);
+                ui.add_enabled(o.rows > 1, egui::Checkbox::new(&mut o.stagger, t("Stagger")))
+                    .on_hover_text(t("Every other row half a place on"));
+                if grows {
+                    self.plant_sizes(ui);
+                }
+                return;
+            }
+            let l = ui.label(t("Density (plants/m²):"));
+            ui.add(TextEdit::singleline(&mut self.site.planting.density).desired_width(48.0).hint_text("1")).labelled_by(l.id);
+            if grows {
+                self.plant_sizes(ui);
+            }
+            if self.site.planting.ground.is_some() {
+                ui.label(RichText::new(t("Its plants stand on the selected toposolid.")).color(pal().muted));
+            }
+            return;
+        }
+        if !self.placing_plant() {
+            return;
+        }
+        self.plant_sizes(ui);
+    }
+
+    /// What Finish gives `hedge` for a line drawn on `level`. None, with the status saying why.
+    pub(crate) fn hedge_params(&mut self, level: Id, line: Vec<bimcraft_core::geom::P2>) -> Option<Value> {
+        let Some((family, ty)) = self.area_plant() else {
+            self.status = Status {
+                text: t("There is no plant type to plant it with: use Place Plant > From Database first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
+            return None;
+        };
+        let typed = self.site.planting.spacing.trim().to_string();
+        let spacing = if typed.is_empty() {
+            Some(HEDGE_SPACING)
+        } else {
+            self.session.model.units.parse(&typed).filter(|x| x.is_finite() && *x > 0.0)
+        };
+        let Some(spacing) = spacing else {
+            self.status = Status { text: tf("{}: `{}` is not a length", &[t("Spacing"), &typed]), error: true, folders: Vec::new() };
+            return None;
+        };
+        let o = &self.site.planting;
+        let p = json!({"line": line, "plant": {"family": family, "type": ty}, "spacing": spacing, "rows": o.rows.max(1),
+                       "stagger": o.stagger && o.rows > 1, "rotate": "random", "level": level});
+        self.sized(p, &family)
+    }
+
     /// `params` of a `component` being placed, with the Age and Planted Height typed for a plant that grows. None, with
     /// the status saying so, when one of them is no number.
-    pub(crate) fn plant_params(&mut self, mut params: Value) -> Option<Value> {
+    pub(crate) fn plant_params(&mut self, params: Value) -> Option<Value> {
+        let family = params["family"].as_str().unwrap_or_default().to_string();
+        self.sized(params, &family)
+    }
+
+    /// `params` of a command that plants family `family`, with the Age and Planted Height typed where it grows.
+    fn sized(&mut self, mut params: Value, family: &str) -> Option<Value> {
         let m = &self.session.model;
-        let grows = params["family"].as_str().and_then(|f| m.families.get(f)).is_some_and(generic::grows);
-        if !grows {
+        if !m.families.get(family).is_some_and(generic::grows) {
             return Some(params);
         }
         let (age, height) = (self.site.planting.age.trim().to_string(), self.site.planting.planted_height.trim().to_string());
@@ -239,7 +410,7 @@ impl BimApp {
             Some(ground) => p["host"] = json!(ground),
             None => p["level"] = json!(level),
         }
-        Some(p)
+        self.sized(p, &family)
     }
 
     /// A planting area's Plants, in Properties: each plant of its mix, its type and its share, and Add Plant; Apply runs
@@ -257,13 +428,24 @@ impl BimApp {
         }
         // The mix as the area has it, until edited.
         if self.site.planting.mix.as_ref().is_none_or(|(of, _)| of != id) {
-            let rows = a.mix.iter().map(|s| (s.family.clone(), s.type_name.clone(), format!("{}", s.share))).collect();
+            let units = model.units;
+            let rows = a
+                .mix
+                .iter()
+                .map(|s| MixRow {
+                    family: s.family.clone(),
+                    ty: s.type_name.clone(),
+                    share: format!("{}", s.share),
+                    age: s.age.map(|a| a.to_string()).unwrap_or_default(),
+                    height: s.planted_height.map(|h| units.length(h)).unwrap_or_default(),
+                })
+                .collect();
             self.site.planting.mix = Some((*id, rows));
         }
         let Some((_, mut rows)) = self.site.planting.mix.take() else { return };
         let mut gone = None;
         egui::Grid::new(("planting-mix", *id)).num_columns(3).spacing([6.0, 4.0]).show(ui, |ui| {
-            for (i, (family, ty, share)) in rows.iter_mut().enumerate() {
+            for (i, MixRow { family, ty, share, age, height }) in rows.iter_mut().enumerate() {
                 let l = ui.label(tf("Plant {}", &[&(i + 1).to_string()]));
                 if let Some((f, t)) = self.plant_type_combo(ui, ("mix", i), l.id, &(family.clone(), ty.clone())) {
                     (*family, *ty) = (f, t);
@@ -277,10 +459,23 @@ impl BimApp {
                     }
                 });
                 ui.end_row();
+                // How old or how high this plant stands, on a line of its own under it.
+                if model.families.get(family.as_str()).is_some_and(generic::grows) {
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        let l = ui.label(RichText::new(t("Age (years):")).color(pal().muted));
+                        ui.add(TextEdit::singleline(age).desired_width(34.0).hint_text(t("grown"))).labelled_by(l.id);
+                        let l = ui.label(RichText::new(t("Height:")).color(pal().muted));
+                        ui.add(TextEdit::singleline(height).desired_width(48.0).hint_text(t("by age")))
+                            .labelled_by(l.id)
+                            .on_hover_text(t("The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"));
+                    });
+                    ui.end_row();
+                }
             }
         });
         // A plant taken out or added: the shares split evenly again, each blank, which the command splits evenly.
-        let even = |rows: &mut Vec<MixRow>| rows.iter_mut().for_each(|r| r.2.clear());
+        let even = |rows: &mut Vec<MixRow>| rows.iter_mut().for_each(|r| r.share.clear());
         if let Some(i) = gone.filter(|_| rows.len() > 1) {
             rows.remove(i);
             even(&mut rows);
@@ -289,14 +484,14 @@ impl BimApp {
         let mut bake = false;
         ui.horizontal(|ui| {
             // The first plant type the mix has not got yet.
-            let next = self.plant_types().into_iter().find(|(f, ty, _)| !rows.iter().any(|r| (&r.0, &r.1) == (f, ty)));
+            let next = self.plant_types().into_iter().find(|(f, ty, _)| !rows.iter().any(|r| (&r.family, &r.ty) == (f, ty)));
             if ui
                 .add_enabled(next.is_some(), egui::Button::new(t("Add Plant")))
                 .on_disabled_hover_text(t("Every plant type is in the mix"))
                 .clicked()
                 && let Some((f, ty, _)) = next
             {
-                rows.push((f, ty, String::new()));
+                rows.push(MixRow { family: f, ty, ..MixRow::default() });
                 even(&mut rows);
             }
             apply = ui
@@ -308,14 +503,24 @@ impl BimApp {
                 .on_hover_text(t("Its plants made single plants, each to be moved or changed by itself; the area goes"))
                 .clicked();
         });
+        // What is typed that is no number goes as it is typed, and the command says what is wrong with it.
+        let number = |typed: &str| match typed.trim() {
+            "" => Value::Null,
+            t => t.replace(',', ".").parse::<f64>().map_or_else(|_| json!(t), |x| json!(x)),
+        };
         let mix: Vec<Value> = rows
             .iter()
-            .map(|(f, ty, share)| {
-                let typed = share.trim().replace(',', ".");
-                match typed.parse::<f64>() {
-                    Ok(x) => json!({"family": f, "type": ty, "share": x}),
-                    Err(_) => json!({"family": f, "type": ty}),
+            .map(|r| {
+                let mut one = json!({"family": r.family, "type": r.ty, "share": number(&r.share)});
+                if model.families.get(&r.family).is_some_and(generic::grows) {
+                    one["age"] = number(&r.age);
+                    let typed = r.height.trim();
+                    one["planted_height"] = match typed {
+                        "" => Value::Null,
+                        typed => model.units.parse(typed).map_or_else(|| json!(typed), |h| json!(h)),
+                    };
                 }
+                one
             })
             .collect();
         self.site.planting.mix = Some((*id, rows));

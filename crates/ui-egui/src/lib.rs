@@ -7721,6 +7721,7 @@ impl BimApp {
         self.group_panels(ui);
         // A railing selected: Edit Hosts, and while it's on, Add, Remove and Finish.
         self.railing_panel(ui);
+        self.hedge_panel(ui);
         // A dimension selected: its references are picked again from the Modify tab, as from its right-click menu.
         let dimension = matches!(self.selection.as_slice(), [id]
             if matches!(self.session.model.elements.get(*id), Some(Element::Dimension(d)) if !d.alignment));

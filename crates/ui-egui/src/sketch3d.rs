@@ -152,6 +152,7 @@ impl BimApp {
             _ if sheet != Sheet::View3D => None,
             Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan),
             Of::RailingPath(id) => crate::railingtype::path_plane(&self.session.model, id).map(Surface::Plan),
+            Of::HedgeLine(id) => self.hedge_plane(id).map(Surface::Plan),
             Of::RoofProfile(id) => workplane::roof_profile(&self.session.model, id).map(Surface::Profile),
             _ => sk.surface.map(Surface::Plan),
         }
@@ -185,11 +186,16 @@ impl BimApp {
             return snap::snap_with(m, view, raw, reach, from, square, &self.snaps_now(), &under).at;
         }
         let (level, editing) = match sk.of {
-            Of::Edit(id) | Of::RailingPath(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
-            Of::Contour(draft) => (draft.target.level(), None),
-            Of::Ramp(level) | Of::PropertyLine(level) | Of::Toposolid(level) | Of::Hardscape(level) | Of::PlantingArea(level) => {
-                (Some(level), None)
+            Of::Edit(id) | Of::RailingPath(id) | Of::HedgeLine(id) => {
+                (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id))
             }
+            Of::Contour(draft) => (draft.target.level(), None),
+            Of::Ramp(level)
+            | Of::PropertyLine(level)
+            | Of::Toposolid(level)
+            | Of::Hardscape(level)
+            | Of::PlantingArea(level)
+            | Of::Hedge(level) => (Some(level), None),
             Of::Subdivide(id) | Of::SplitToposolid(id) | Of::FloorOnGround(id) | Of::HardscapeCentreline(id) | Of::HardscapeArea(id) => {
                 (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), None)
             }
