@@ -278,6 +278,9 @@ impl Table<'_> {
                 .layout(Layout::left_to_right(Align::Center)),
         );
         child.spacing_mut().item_spacing = vec2(4.0, 0.0);
+        // A field as tall as its cell, so the fields of two rows never touch.
+        child.spacing_mut().interact_size.y = value_rect.height();
+        child.spacing_mut().button_padding.y = 4.0;
         if !self.enabled {
             child.disable();
         }

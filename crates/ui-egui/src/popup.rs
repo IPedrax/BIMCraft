@@ -149,6 +149,7 @@ impl Modal {
                 delta = drag.drag_delta();
             }
             let result = content(ui);
+            self.keep_width(ui);
             self.grip(ui, room.y);
             result
         });
@@ -211,11 +212,24 @@ impl Modal {
         }
     }
 
+    /// Keeps how wide the content came out, for the next frame's title bar: a table, or a longer language, may be wider than the
+    /// dialog asked to be, and the dialog then grows to hold it.
+    fn keep_width(&self, ui: &Ui) {
+        let id = self.id.with("content-width");
+        let width = ui.min_rect().width();
+        if ui.data(|d| d.get_temp::<f32>(id)).is_none_or(|last| (last - width).abs() > 0.5) {
+            ui.data_mut(|d| d.insert_temp(id, width));
+            ui.ctx().request_repaint();
+        }
+    }
+
     /// The title bar, as the Studio dialogs set it: the icon in its tinted square, the title from the left, the corner's close
     /// button and a hairline under them out to the window's edges. Whether the button was clicked, and the title's response.
     fn title_bar(&self, ui: &mut Ui) -> (bool, egui::Response) {
         let ctx = ui.ctx().clone();
-        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(&ctx)), Sense::hover());
+        let (mut bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(&ctx)), Sense::hover());
+        // Out to the content's edge where that is wider, without taking the room, or a dialog once wide would stay wide.
+        bar.set_width(bar.width().max(ui.data(|d| d.get_temp::<f32>(self.id.with("content-width"))).unwrap_or(0.0)));
         let close_rect = Rect::from_min_max(egui::pos2(bar.right() - title_height(&ctx), bar.top()), bar.right_bottom());
         let title_rect = Rect::from_min_max(bar.left_top(), close_rect.left_bottom());
         let drag = ui.interact(title_rect, self.id.with("title"), Sense::drag()).on_hover_cursor(CursorIcon::Grab);
@@ -250,7 +264,7 @@ impl Modal {
         r.widget_info(|| WidgetInfo::labeled(Role::Button, self.closable, label));
         let close = r.on_hover_text(t("Close")).clicked();
         // A hairline under the title, out to the window's edges, as the Studio dialogs set their header apart.
-        let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
+        let (left, right) = (bar.left() - PAD, bar.right() + PAD);
         ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TITLE_LINE), bar.bottom()));
         ui.add_space(gap(&ctx));
@@ -271,6 +285,7 @@ impl Modal {
                 let (shut, _) = self.title_bar(ui);
                 close = shut;
                 content(ui);
+                self.keep_width(ui);
             })
         });
         (close, shown.inner.response.rect)

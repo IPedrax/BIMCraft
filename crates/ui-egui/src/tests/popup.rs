@@ -228,3 +228,28 @@ fn every_dialog_keeps_its_size_from_frame_to_frame_with_its_buttons_at_the_botto
         check(&mut h, id, &format!("{which:?}"));
     }
 }
+
+/// The gap between a dialog's right edge and its close button, whatever its content's width.
+fn corner_gap(h: &Harness<BimApp>, id: &str) -> f32 {
+    let r = area(h, id);
+    let label = crate::lang::t("Close dialog");
+    let button = h.get_all_by_role_and_label(Role::Button, label).find(|n| r.contains_rect(n.rect())).expect("close button");
+    r.right() - button.rect().right()
+}
+
+#[test]
+fn the_close_button_stays_in_the_corner_of_a_dialog_its_content_widens() {
+    let gap_of = |script: &str| {
+        let mut h = app(script);
+        let floor = ids(&h, "floor");
+        h.state_mut().selection = if floor.is_empty() { vec![ids(&h, "wall")[0]] } else { vec![floor[0]] };
+        h.state_mut().edit_type();
+        h.run();
+        (corner_gap(&h, "type-properties"), area(&h, "type-properties").width())
+    };
+    // A floor type's layers are wider than the dialog asks to be; a wall type's are not, or less.
+    let (wall, narrow) = gap_of(BOX);
+    let (floor, wide) = gap_of(&format!("{BOX}\nfloor {{\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]]}}"));
+    assert!(wide > narrow + 10.0, "the floor's dialog is the wider: {wide}, {narrow}");
+    assert!((wall - floor).abs() < 1.0, "the close button is as far from the edge in both: {wall}, {floor}");
+}
