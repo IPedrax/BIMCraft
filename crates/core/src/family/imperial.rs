@@ -32,7 +32,19 @@ pub(super) fn mark(chars: &[char], at: usize) -> Option<(f64, usize)> {
 
 /// The number at `at` where it is in feet, inches or both, or a whole one and a fraction (`3 1/2`), which no other reading of a
 /// formula has. A dash with no space before it joins what it stands between, as in `2'-6"` and `6-1/2"`; with one it takes away.
-pub(super) fn quantity(chars: &[char], at: usize) -> Option<Quantity> {
+///
+/// Straight after a `*`, `/` or `^`, `2-1/2"` could be meant either way, so it is refused.
+pub(super) fn quantity(chars: &[char], at: usize) -> Result<Option<Quantity>, String> {
+    let q = read(chars, at);
+    let dashed = q.as_ref().is_some_and(|q| q.length) && matches!(amount(chars, at), Some((_, _, Joined::Dash)));
+    let before = chars.get(..at).unwrap_or_default().iter().rev().find(|c| !c.is_whitespace());
+    if let Some(op) = before.filter(|c| dashed && matches!(c, '*' | '/' | '^')) {
+        return Err(format!("a dash after a number `{op}` works on may join a fraction or take it away: write `2 1/2\"` or `2 - 1/2\"`"));
+    }
+    Ok(q)
+}
+
+fn read(chars: &[char], at: usize) -> Option<Quantity> {
     let (x, end, joined) = amount(chars, at)?;
     let Some((unit, end)) = mark(chars, end) else {
         // `3-1/2` alone is a difference, and `1/2` a quotient.
@@ -104,22 +116,71 @@ fn amount(chars: &[char], at: usize) -> Option<(f64, usize, Joined)> {
 }
 
 /// `formula`, which works out a `kind`, with `unit` after each bare number that is a length by what it stands with: added to
-/// one, compared with one, or one of what the formula comes to. `Width / 2 - 3` said in feet is `Width / 2 - 3'`. `of` is what
-/// each parameter holds. One that doesn't read, or would grow too long, is as it was.
+/// one, compared with one, or what makes a product come to what is wanted of it. `Width / 2 - 3` in a length said in feet is
+/// `Width / 2 - 3'`, and `rounddown(Width / 16) + 1` in a number, said in inches, `rounddown(Width / 16") + 1`. `of` is what each
+/// parameter holds. One that doesn't read, or would read as anything but itself with those units, is as it was.
 pub fn say_lengths(formula: &str, kind: Kind, of: &dyn Fn(&str) -> Option<Kind>, unit: &str) -> String {
+    let as_it_was = || formula.to_string();
     if formula.chars().count() > MAX_FORMULA {
-        return formula.to_string();
+        return as_it_was();
     }
     let mut r = Reader::new(formula);
-    let Ok(node) = r.whole() else { return formula.to_string() };
-    let mut say = Say { chars: &r.chars, numbers: &r.numbers, next: 0, of, marks: !unit.contains(char::is_alphabetic), at: Vec::new() };
+    let Ok(mut node) = r.whole() else { return as_it_was() };
+    let mut say = Say { numbers: &r.numbers, next: 0, of, lengths: Vec::new() };
     say.walk(&node, power(kind));
-    let mut chars = r.chars.clone();
-    for at in say.at.iter().rev() {
-        chars.splice(*at..*at, unit.chars());
+    let lengths = say.lengths;
+    let Ok(Node::Number(mm, 1)) = parse(&format!("1{unit}")) else { return as_it_was() };
+    // A mark goes after the whole of a fraction: `3/4"`.
+    let fractions = !unit.contains(char::is_alphabetic);
+    let mut wanted =
+        Wanted { chars: &r.chars, numbers: &r.numbers, next: 0, lengths: &lengths, fractions, mm, at: Vec::new(), slashes: Vec::new() };
+    wanted.give(&mut node);
+    let (at, slashes) = (wanted.at, wanted.slashes);
+    // As it is typed; else, where a mark would join what it stands against (`Width/2-1/2"` is Width over 2 1/2"), with spaces
+    // round the dashes and slashes after its bare numbers.
+    [false, true]
+        .into_iter()
+        .map(|apart| written(&r, (&at, &slashes), unit, apart))
+        .find(|said| said.chars().count() <= MAX_FORMULA && parse(said).is_ok_and(|n| same(&n, &node)))
+        .unwrap_or_else(as_it_was)
+}
+
+/// The formula read by `r` with `unit` at each place of `at`, `apart` with spaces round a dash or a slash tight after a bare number
+/// (but for a fraction's own, `slashes`).
+fn written(r: &Reader, (at, slashes): (&[usize], &[usize]), unit: &str, apart: bool) -> String {
+    let mut out = String::new();
+    for (i, c) in r.chars.iter().enumerate() {
+        if at.contains(&i) {
+            out.push_str(unit);
+        }
+        if apart && matches!(c, '-' | '/') && r.numbers.contains(&Some(i)) && !slashes.contains(&i) {
+            out.extend([' ', *c]);
+            if r.chars.get(i + 1).is_some_and(|c| !c.is_whitespace()) {
+                out.push(' ');
+            }
+        } else {
+            out.push(*c);
+        }
     }
-    let said: String = chars.iter().collect();
-    if chars.len() <= MAX_FORMULA && parse(&said).is_ok() { said } else { formula.to_string() }
+    if at.contains(&r.chars.len()) {
+        out.push_str(unit);
+    }
+    out
+}
+
+/// Whether two formulas read alike, their numbers to a rounding.
+fn same(a: &Node, b: &Node) -> bool {
+    match (a, b) {
+        (Node::Number(x, d), Node::Number(y, e)) => d == e && (x - y).abs() <= 1e-9 * x.abs().max(y.abs()),
+        (Node::Name(a), Node::Name(b)) => a == b,
+        (Node::Minus(a), Node::Minus(b)) => same(a, b),
+        (Node::Chain(a, x), Node::Chain(b, y)) => {
+            same(a, b) && x.len() == y.len() && x.iter().zip(y).all(|((p, a), (q, b))| p == q && same(a, b))
+        }
+        (Node::Op(p, a, x), Node::Op(q, b, y)) => p == q && same(a, b) && same(x, y),
+        (Node::Call(f, x), Node::Call(g, y)) => f == g && x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b)),
+        _ => false,
+    }
 }
 
 /// How many lengths multiplied a parameter of `kind` holds: 0 for what is no size.
@@ -132,41 +193,34 @@ fn power(kind: Kind) -> i32 {
     }
 }
 
+/// Which bare numbers are lengths.
 struct Say<'a> {
-    chars: &'a [char],
     /// Where each number ends in the order read, none for one that says its unit.
     numbers: &'a [Option<usize>],
     /// The number the walk comes to next.
     next: usize,
     of: &'a dyn Fn(&str) -> Option<Kind>,
-    /// Whether the unit is a mark, which a fraction takes after it: `3/4"`.
-    marks: bool,
-    /// Where a unit goes.
-    at: Vec<usize>,
+    /// The numbers that are, by their place in `numbers`.
+    lengths: Vec<usize>,
 }
 
 impl Say<'_> {
-    /// How many lengths multiplied `n` is, by what it reads; none where bare numbers alone decide it.
+    /// How many lengths multiplied `n` is, by what it reads; none where a bare number in it could make it another.
     fn power(&self, n: &Node) -> Option<i32> {
         match n {
             Node::Number(_, 0) => None,
             Node::Number(_, d) => Some(i32::from(*d)),
             Node::Name(name) => (self.of)(name).map(power),
             Node::Minus(a) => self.power(a),
-            Node::Chain(first, rest) if sums(rest) => self.shared(std::iter::once(&**first).chain(rest.iter().map(|(_, n)| n))),
+            Node::Chain(first, rest) if sums(rest) => shared(terms(first, rest).map(|(_, n)| self.power(n))),
             Node::Chain(first, rest) => {
-                let (known, free) = self.product(first, rest);
-                if known == 0 && free.is_some() { None } else { Some(known) }
+                terms(first, rest).try_fold(0i32, |sum, (op, n)| self.power(n).map(|p| sum.saturating_add(signed(op, p))))
             }
-            Node::Op('^', a, b) => match (self.power(a)?, &**b) {
-                (0, _) => Some(0),
-                (p, Node::Number(x, 0)) if x.abs() <= 3.0 => Some((f64::from(p) * x).round() as i32),
-                _ => Some(0),
-            },
+            Node::Op('^', a, b) => raised(self.power(a)?, b),
             Node::Op(..) => Some(0),
             Node::Call(f, args) => match (f.to_lowercase().as_str(), args.as_slice()) {
-                ("if", [_, a, b]) => self.shared([a, b].into_iter()),
-                ("min" | "max", args) => self.shared(args.iter()),
+                ("if", [_, a, b]) => shared([self.power(a), self.power(b)].into_iter()),
+                ("min" | "max", args) => shared(args.iter().map(|a| self.power(a))),
                 ("abs" | "round" | "roundup" | "rounddown", [a]) => self.power(a),
                 ("sqrt", [a]) => self.power(a).map(|p| p / 2),
                 _ => Some(0),
@@ -174,56 +228,90 @@ impl Say<'_> {
         }
     }
 
-    /// What `terms`, added or compared, all are: a size where one is.
-    fn shared<'n>(&self, terms: impl Iterator<Item = &'n Node>) -> Option<i32> {
-        terms.filter_map(|n| self.power(n)).reduce(|a, b| if a == 0 { b } else { a })
-    }
-
-    /// How many lengths the known factors of a product multiply to, and the last factor that is bare numbers and no divisor.
-    fn product(&self, first: &Node, rest: &[(char, Node)]) -> (i32, Option<usize>) {
-        let (mut known, mut free) = (0i32, None);
-        for (i, (op, n)) in std::iter::once((&'*', first)).chain(rest.iter().map(|(op, n)| (op, n))).enumerate() {
-            match (self.power(n), op) {
-                (Some(p), '*') => known = known.saturating_add(p),
-                (Some(p), _) => known = known.saturating_sub(p),
-                (None, '*') => free = Some(i),
-                (None, _) => {}
-            }
+    /// What `n` most likely is where nothing beside it says: its bare factors numbers (`Width / 2` a length), but in a rounding,
+    /// which counts, a bare divisor a length (`rounddown(Width / 16)` a number); none where it is bare numbers alone.
+    fn likely(&self, n: &Node) -> Option<i32> {
+        if let Some(p) = self.power(n) {
+            return Some(p);
         }
-        (known, free)
+        match n {
+            Node::Minus(a) => self.likely(a),
+            Node::Chain(first, rest) if sums(rest) => shared(terms(first, rest).map(|(_, n)| self.likely(n))),
+            Node::Chain(first, rest) => {
+                terms(first, rest).filter_map(|(op, n)| self.likely(n).map(|p| signed(op, p))).reduce(|a, b| a.saturating_add(b))
+            }
+            Node::Op('^', a, b) => raised(self.likely(a)?, b),
+            Node::Call(f, args) => match (f.to_lowercase().as_str(), args.as_slice()) {
+                ("if", [_, a, b]) => shared([self.likely(a), self.likely(b)].into_iter()),
+                ("min" | "max", args) => shared(args.iter().map(|a| self.likely(a))),
+                ("round" | "roundup" | "rounddown", [a]) => {
+                    let p = self.likely(a)?;
+                    let counts = matches!(a, Node::Chain(first, rest) if p == 1 && !sums(rest)
+                        && terms(first, rest).any(|(op, n)| op == '/' && self.likely(n).is_none()));
+                    Some(if counts { 0 } else { p })
+                }
+                ("abs", [a]) => self.likely(a),
+                ("sqrt", [a]) => self.likely(a).map(|p| p / 2),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// Goes through `n`, wanted as `want` lengths multiplied, in the order it was read.
     fn walk(&mut self, n: &Node, want: i32) {
         match n {
             Node::Number(x, _) => {
-                let end = self.numbers.get(self.next).copied().flatten();
-                self.next += 1;
-                if let Some(end) = end.filter(|_| want == 1 && *x != 0.0) {
-                    self.at.push(self.after_fraction(end));
+                if want == 1 && *x != 0.0 && self.numbers.get(self.next).is_some_and(Option::is_some) {
+                    self.lengths.push(self.next);
                 }
+                self.next += 1;
             }
             Node::Name(_) => {}
             Node::Minus(a) => self.walk(a, want),
             Node::Chain(first, rest) if sums(rest) => {
                 let want = self.power(n).unwrap_or(want);
-                self.walk(first, want);
-                rest.iter().for_each(|(_, n)| self.walk(n, want));
+                for (_, n) in terms(first, rest) {
+                    self.walk(n, want);
+                }
             }
             Node::Chain(first, rest) => {
-                let (known, free) = self.product(first, rest);
-                for (i, n) in std::iter::once(&**first).chain(rest.iter().map(|(_, n)| n)).enumerate() {
-                    let own = self.power(n).unwrap_or(if free == Some(i) { want.saturating_sub(known) } else { 0 });
+                let mut own: Vec<i32> = Vec::new();
+                let (mut short, mut top, mut bottom, mut other) = (want, None, None, None);
+                for (i, (op, n)) in terms(first, rest).enumerate() {
+                    let p = self.likely(n);
+                    own.push(p.unwrap_or(0));
+                    short = short.saturating_sub(signed(op, p.unwrap_or(0)));
+                    match (p, op) {
+                        (None, '*') => top = Some(i),
+                        (None, _) => bottom = Some(i),
+                        _ if self.power(n).is_none() => other = Some((i, op)),
+                        _ => {}
+                    }
+                }
+                // What it is short of, or has too many of, is a bare factor's; or one's that could be either.
+                let bare = if short > 0 { top } else { bottom };
+                match (bare, other) {
+                    (Some(i), _) if short != 0 => own[i] = short.saturating_abs(),
+                    (None, Some((i, op))) => own[i] = own[i].saturating_add(signed(op, short)),
+                    _ => {}
+                }
+                for ((_, n), own) in terms(first, rest).zip(own) {
                     self.walk(n, own);
                 }
             }
             Node::Op('^', a, b) => {
-                let base = self.power(a).unwrap_or(0);
+                let root = match **b {
+                    Node::Number(x, 0) if x >= 1.0 && x <= 3.0 && x.fract() == 0.0 && want % x as i32 == 0 => want / x as i32,
+                    _ => 0,
+                };
+                let base = self.power(a).unwrap_or(root);
                 self.walk(a, base);
                 self.walk(b, 0);
             }
             Node::Op(_, a, b) => {
-                let want = self.shared([&**a, &**b].into_iter()).unwrap_or(0);
+                let known = shared([self.power(a), self.power(b)].into_iter());
+                let want = known.or_else(|| shared([self.likely(a), self.likely(b)].into_iter())).unwrap_or(0);
                 self.walk(a, want);
                 self.walk(b, want);
             }
@@ -238,32 +326,120 @@ impl Say<'_> {
                     let want = self.power(n).unwrap_or(want);
                     args.iter().for_each(|a| self.walk(a, want));
                 }
-                (_, args) => {
-                    for a in args {
-                        let own = self.power(a).unwrap_or(0);
-                        self.walk(a, own);
-                    }
+                ("sqrt", [a]) => {
+                    let want = self.power(a).unwrap_or(want.saturating_mul(2));
+                    self.walk(a, want);
                 }
+                (_, args) => args.iter().for_each(|a| self.walk(a, 0)),
             },
         }
     }
+}
 
-    /// Past the `/4` of a fraction written `3/4` whose top ends at `end`, where a mark goes; else `end`.
-    fn after_fraction(&self, end: usize) -> usize {
-        let whole = |from: usize| self.chars.iter().skip(from).take_while(|c| c.is_ascii_digit()).count();
-        let bottom = whole(end + 1);
-        // The top is digits alone, as a fraction's is.
-        let top = self.chars.get(..end).unwrap_or_default().iter().rev().take_while(|c| c.is_ascii_digit()).count();
+/// A chain's terms, each with the operator before it: the first's, `*` (or `+`, which nothing asks).
+fn terms<'n>(first: &'n Node, rest: &'n [(char, Node)]) -> impl Iterator<Item = (char, &'n Node)> {
+    std::iter::once(('*', first)).chain(rest.iter().map(|(op, n)| (*op, n)))
+}
+
+/// What a factor of `p` lengths brings after `op`.
+fn signed(op: char, p: i32) -> i32 {
+    if op == '/' { p.saturating_neg() } else { p }
+}
+
+/// What terms added or compared all are: a size where one is.
+fn shared(powers: impl Iterator<Item = Option<i32>>) -> Option<i32> {
+    powers.flatten().reduce(|a, b| if a == 0 { b } else { a })
+}
+
+/// What `p` lengths multiplied come to raised to `by`, where that is a number written there.
+fn raised(p: i32, by: &Node) -> Option<i32> {
+    match by {
+        Node::Number(x, 0) if x.abs() <= 3.0 => Some((f64::from(p) * x).round() as i32),
+        _ => Some(0),
+    }
+}
+
+/// Gives the numbers that are lengths their unit, in the formula read, and finds where each unit is written.
+struct Wanted<'a> {
+    chars: &'a [char],
+    numbers: &'a [Option<usize>],
+    next: usize,
+    lengths: &'a [usize],
+    /// Whether a fraction takes its unit after it.
+    fractions: bool,
+    mm: f64,
+    /// Where each unit goes, and the slash of each fraction that takes one.
+    at: Vec<usize>,
+    slashes: Vec<usize>,
+}
+
+impl Wanted<'_> {
+    fn give(&mut self, n: &mut Node) {
+        match n {
+            Node::Number(x, d) => {
+                if self.lengths.contains(&self.next)
+                    && let Some(Some(end)) = self.numbers.get(self.next)
+                {
+                    self.at.push(*end);
+                    (*x, *d) = (*x * self.mm, 1);
+                }
+                self.next += 1;
+            }
+            Node::Name(_) => {}
+            Node::Minus(a) => self.give(a),
+            Node::Chain(first, rest) => {
+                self.give(first);
+                let mut k = 0;
+                while k < rest.len() {
+                    // The number a fraction's top is, with its unit already; the fraction is one number.
+                    let bottom = (self.fractions && rest[k].0 == '/').then(|| self.fraction(&rest[k].1)).flatten();
+                    let top = if k == 0 { &mut **first } else { &mut rest[k - 1].1 };
+                    if let (Some((bottom, end)), Some(x)) = (bottom, bare(top)) {
+                        *x /= bottom;
+                        if let Some(at) = self.at.last_mut() {
+                            self.slashes.push(*at);
+                            *at = end;
+                        }
+                        self.next += 1;
+                        rest.remove(k);
+                        continue;
+                    }
+                    self.give(&mut rest[k].1);
+                    k += 1;
+                }
+                if rest.is_empty() {
+                    let only = std::mem::replace(&mut **first, Node::Number(0.0, 0));
+                    *n = only;
+                }
+            }
+            Node::Op(_, a, b) => {
+                self.give(a);
+                self.give(b);
+            }
+            Node::Call(_, args) => args.iter_mut().for_each(|a| self.give(a)),
+        }
+    }
+
+    /// `n` as the bottom of the fraction whose top was just given its unit (`3/4`, whole numbers with nothing between them): how
+    /// much it is and where it ends.
+    fn fraction(&self, n: &Node) -> Option<(f64, usize)> {
+        let Node::Number(bottom, 0) = n else { return None };
+        let end = self.at.last().copied().filter(|end| self.next > 0 && self.numbers.get(self.next - 1) == Some(&Some(*end)))?;
+        let to = self.numbers.get(self.next).copied().flatten().filter(|_| !self.lengths.contains(&self.next))?;
+        let digits = |cs: &[char]| !cs.is_empty() && cs.iter().all(char::is_ascii_digit);
+        let top = self.chars.get(..end)?.iter().rev().take_while(|c| c.is_ascii_digit()).count();
         let before = end.checked_sub(top + 1).and_then(|at| self.chars.get(at));
-        let after = self.chars.get(end + 1 + bottom);
-        let fraction = self.marks
-            && self.chars.get(end) == Some(&'/')
-            && top > 0
-            && bottom > 0
-            && !before.is_some_and(|c| matches!(c, '.' | '/' | 'e' | 'E'))
-            && !after.is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | '^'))
-            && self.numbers.contains(&Some(end + 1 + bottom));
-        if fraction { end + 1 + bottom } else { end }
+        let whole = top > 0 && !before.is_some_and(|c| matches!(c, '.' | 'e' | 'E'));
+        (whole && self.chars.get(end) == Some(&'/') && digits(self.chars.get(end + 1..to)?) && *bottom != 0.0).then_some((*bottom, to))
+    }
+}
+
+/// The number `n` is, or takes away from nothing.
+fn bare(n: &mut Node) -> Option<&mut f64> {
+    match n {
+        Node::Number(x, 1) => Some(x),
+        Node::Minus(a) => bare(a),
+        _ => None,
     }
 }
 

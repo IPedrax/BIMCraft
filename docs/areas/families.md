@@ -370,11 +370,13 @@ family's own (mm, mm², mm³, degrees), so `if(Swing Angle = 90°, …)` and `if
 in a comparison or a result. Feet and inches read as drawings write them (`family/imperial.rs`): `in`, `ft`, `in²`, `ft²`, `in³`,
 `ft³`, or the marks `'` and `"` (a phone's curly ones too): `3 1/2"`, `6-1/2"`, `3/4"`, `2'-6"`, `2' 6 1/2"`, `2 ft 6 in`, and
 after feet the inch mark may be left out (`2'-6`). A dash with no space before it joins, one with a space takes away, so
-`3'-6"` is 42 inches and `3' - 6"` is 30. A whole number and a fraction (`3 1/2`) are one number with any unit or none. A word
+`3'-6"` is 42 inches and `3' - 6"` is 30; right after a `*`, `/` or `^`, where `Width/2-1/2"` could mean either, it is refused. A whole number and a fraction (`3 1/2`) are one number with any unit or none. A word
 after a number is a unit or refused, naming it and the units there are; no units are
 checked against each other (Revit's "inconsistent units" is not asked). A bare length is in mm in the file and in every command, whatever the project's
 units. In a feet or inches project the window never leaves one unsaid (`editor::Formulas`, the core's `say_lengths`, which
-works out which bare numbers are lengths by what they stand with): one in a formula already is shown as `50 mm`, and one typed is
+works out which bare numbers are lengths by what they stand with and what the parameter holds: in a whole number
+`rounddown(Width / 16) + 1` the 16 is one, in a length's `Width / 2` the 2 is none; what it writes is read back and kept only if it
+is the same formula): one in a formula already is shown as `50 mm`, and one typed is
 stored with the mark a bare length has in the project's other fields (`Width - 2` as `Width - 2'`; in inches, `Width - 2"`). A
 formula only looked at is never rewritten. A metric project's formulas show and read as they are written.
 `renamed_in_formula` leaves a unit alone, so a parameter named `m` renamed keeps `2 m` as it was.
