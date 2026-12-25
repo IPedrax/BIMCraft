@@ -90,7 +90,17 @@ impl Method {
     /// What an array of a family's 3D parts offers.
     pub const SOLID: [Method; 5] = [Method::Increment, Method::Distribute, Method::DistributeLess, Method::Between, Method::Spread];
 
-    fn label(self) -> &'static str {
+    /// The method an array of this fit was made by.
+    pub(crate) fn of(fit: Fit) -> Method {
+        match fit {
+            Fit::Second => Method::Increment,
+            Fit::Last => Method::Distribute,
+            Fit::LastSpace => Method::DistributeLess,
+            Fit::Between => Method::Between,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Method::Increment => msg!("Increment"),
             Method::Distribute => msg!("Distribute"),
@@ -1052,7 +1062,9 @@ fn tile(
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
     let label = label.into();
-    let (r, response) = ui.allocate_exact_size(vec2(84.0, 86.0), Sense::click());
+    // A method's has two lines of words, a little wider.
+    let width = if art.x > 60.0 { 92.0 } else { 84.0 };
+    let (r, response) = ui.allocate_exact_size(vec2(width, 86.0), Sense::click());
     let name = label.lines().next().unwrap_or_default().to_string();
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name.clone()));
     let p = ui.painter_at(r);

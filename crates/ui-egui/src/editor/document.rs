@@ -1616,12 +1616,27 @@ impl BimApp {
             if let Some(e) = ui.push_id("family-group", |ui| ed.group_properties(ui, g, &format)).inner {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }
-            // One 3D part arrayed alone: its own rows under the array's.
-            if ed.selected_form().is_none() && ed.selected_nested().is_none() {
-                self.put_family(ed);
-                return;
+            // One 3D part arrayed alone: its own rows too, under a header closed to begin with.
+            let part = match (ed.selected_form(), ed.selected_nested()) {
+                (Some(i), _) => ed.forms.get(i).map(|f| f.describe()),
+                (_, Some(i)) => ed.nested_instances.get(i).map(|n| n.family.clone()),
+                _ => None,
+            };
+            if let Some(name) = part {
+                ui.add_space(6.0);
+                let id = UiId::unique("family-array-part");
+                let open = ui.ctx().data(|w| w.get_temp::<bool>(id)).unwrap_or(false);
+                if group_header(ui, &tf("Part: {}", &[&name]), open) {
+                    ui.ctx().data_mut(|w| w.insert_temp(id, !open));
+                }
+                if open && let Some(i) = ed.selected_form() {
+                    self.form_properties(ui, &mut ed, i);
+                } else if open && let Some(i) = ed.selected_nested() {
+                    self.nested_properties(ui, &mut ed, i);
+                }
             }
-            ui.add_space(8.0);
+            self.put_family(ed);
+            return;
         }
         // Several selected (FE-1): how many, and none of their rows.
         if ed.adaptive.is_none() && ed.selection.len() > 1 {

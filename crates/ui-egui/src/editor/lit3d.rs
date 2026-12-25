@@ -26,11 +26,16 @@ pub(crate) enum Lit {
 /// The material a selected void is drawn in: see-through, the selection's tint over it. The scratch project's own.
 const VOID: &str = "(selected void)";
 
+/// The material of the forms drawn where no item of their array stands: near the canvas's own colour, light or dark.
+const DRAWN: &str = "(drawn part)";
+
 /// The family's {3D} staged: the scratch model its scene is made of, each part of the family placed in it as a family of its
 /// own, and which part each element is; built again only when what it shows changes (`key`).
 pub(crate) struct FamilyScene {
     pub(crate) model: Arc<Model>,
     pub(crate) part: BTreeMap<Id, Part>,
+    /// The parts drawn where no item of their array stands, placed as one element: never tinted, so it stays a ghost.
+    pub(crate) ghost: Option<Id>,
     pub(crate) key: u64,
 }
 
@@ -40,7 +45,7 @@ impl FamilyScene {
         let mut out = Vec::new();
         for (l, c) in lit {
             if let Lit::Part(p) = l {
-                out.extend(self.part.iter().filter(|(_, q)| *q == p).map(|(id, _)| (*id, *c)));
+                out.extend(self.part.iter().filter(|(id, q)| *q == p && Some(**id) != self.ghost).map(|(id, _)| (*id, *c)));
             }
         }
         out
@@ -127,7 +132,7 @@ impl FamilyEditor {
                     self.views.kept.key(None),
                 )
                     .hash(&mut h);
-                (base.materials.len(), base.images.len()).hash(&mut h);
+                (base.materials.len(), base.images.len(), crate::style::canvas_dark()).hash(&mut h);
                 h.finish()
             };
             if self.scene3d.as_ref().is_some_and(|s| s.key == key) {
@@ -199,10 +204,16 @@ impl FamilyEditor {
                 part.insert(id, p);
             }
         }
-        // The parts drawn where no item of their array stands, in halftone; a click there takes them as any.
+        // The parts drawn where no item of their array stands, near the canvas's colour; a click there takes them as any.
         let drawn = (!self.document.preview_visibility).then(|| drawn_apart(&shown, &values, part.len() as u64 + 1)).flatten();
-        let mut faint = None;
-        if let Some(g) = drawn {
+        let mut ghost = None;
+        if let Some(mut g) = drawn {
+            for form in &mut g.forms {
+                form.material = DRAWN.into();
+                form.paint.clear();
+            }
+            let color = if crate::style::canvas_dark() { [62, 68, 78] } else { [222, 226, 232] };
+            s.model_mut().materials.insert(DRAWN.into(), bimcraft_core::model::Material { color, ..Default::default() });
             let own = format!("{name} (drawn)");
             s.model_mut().families.insert(own.clone(), g);
             let mut at = place.clone();
@@ -212,12 +223,12 @@ impl FamilyEditor {
             let of = forms.first().map(|i| Part::Form(*i)).or(instances.first().map(|i| Part::Nested(*i)));
             if let (Some(id), Some(p)) = (id, of) {
                 part.insert(id, p);
-                faint = s.model.elements.guid(id);
+                ghost = Some(id);
             }
         }
         // A part {3D} overrides, or reveals in magenta, drawn so.
         let apart = self.apart_forms(None, f, &values, &by_view);
-        let mut parted: Vec<(bimcraft_core::ids::Guid, bimcraft_core::graphics::Override)> = part
+        let parted: Vec<(bimcraft_core::ids::Guid, bimcraft_core::graphics::Override)> = part
             .iter()
             .filter_map(|(id, p)| {
                 let Part::Form(i) = p else { return None };
@@ -225,7 +236,6 @@ impl FamilyEditor {
                 Some((s.model.elements.guid(*id)?, o))
             })
             .collect();
-        parted.extend(faint.map(|g| (g, bimcraft_core::graphics::Override { halftone: true, transparency: 60, ..Default::default() })));
         let m = s.model_mut();
         // The view it is seen in: the document's Detail Level, the scratch project's levels hidden, and the door's or the window's
         // wall while Temporary Hide/Isolate hides it.
@@ -265,7 +275,7 @@ impl FamilyEditor {
             background: Default::default(),
             scope_box: None,
         }));
-        Ok(FamilyScene { model: Arc::clone(&s.model), part, key })
+        Ok(FamilyScene { model: Arc::clone(&s.model), part, ghost, key })
     }
 
     /// What {3D} lays over its picture through `cam`: Work Plane > Show's plane, and the reference plane or line selected.
@@ -334,7 +344,7 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
 }
 
 /// What arrays of `f` leave drawn where no item of them stands ([`Family::drawn_apart`]), as a family of its own: placed
-/// beside the family in halftone, so it is seen and edited and never taken for an item.
+/// beside the family as a ghost, so it is seen and edited and never taken for an item.
 pub(super) fn drawn_apart(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>, salt: u64) -> Option<Family> {
     let (forms, instances) = f.drawn_apart(values);
     if instances.is_empty() && !forms.iter().any(|i| !f.forms[*i].void) {

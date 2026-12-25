@@ -280,10 +280,10 @@ fn a_form_is_arrayed_between_two_clicks_in_an_elevation_and_follows_a_parameter(
     choose(&mut h, "Count By", "Min Spacing");
     assert_eq!(along(&h, "Wide"), [450, 900, 1350], "450 apart, no less than 400");
     // Between or to the last item: the same reach, the spacing kept.
-    choose(&mut h, "Move To", "Last");
+    choose(&mut h, "Method", "Distribute");
     assert_eq!(along(&h, "Narrow"), [0, 450, 900]);
     choose(&mut h, "Count By", "Number");
-    enter(&mut h, "Number", "4");
+    enter(&mut h, "Items", "4");
     assert_eq!(along(&h, "Narrow"), [0, 300, 600, 900]);
 }
 

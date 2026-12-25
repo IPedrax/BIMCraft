@@ -39,8 +39,8 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/connectors.rs:272
 #: crates/ui-egui/src/editor/connectors.rs:275
-#: crates/ui-egui/src/editor/document.rs:3136
-#: crates/ui-egui/src/editor/document.rs:3138
+#: crates/ui-egui/src/editor/document.rs:3151
+#: crates/ui-egui/src/editor/document.rs:3153
 #: crates/ui-egui/src/editor/extrusion.rs:254
 #: crates/ui-egui/src/editor/extrusion.rs:257
 #: crates/ui-egui/src/editor/sketch.rs:2409
@@ -166,7 +166,7 @@ msgstr "2. Crea i suoi parametri nel progetto."
 msgid "2. Over what digs"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1038
+#: crates/ui-egui/src/array.rs:1048
 msgid "2nd"
 msgstr ""
 
@@ -215,7 +215,7 @@ msgstr "Vista 3D: {}"
 
 #: crates/core/src/orient.rs:43
 #: crates/ui-egui/src/browser.rs:1567
-#: crates/ui-egui/src/editor/document.rs:1877
+#: crates/ui-egui/src/editor/document.rs:1892
 #: crates/ui-egui/src/properties.rs:3208
 #: crates/ui-rune/src/views.rs:526
 msgid "3D Views"
@@ -591,7 +591,7 @@ msgstr "Un pianerottolo della rampa è troppo corto. Allungalo."
 msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:711
+#: crates/ui-egui/src/editor/groups.rs:730
 msgid "A length or a number, or a parameter's name or formula"
 msgstr ""
 
@@ -724,7 +724,7 @@ msgstr ""
 msgid "A number of {} the move would change is worked out by a formula: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:597
+#: crates/ui-egui/src/editor/groups.rs:601
 msgid "A number you type or a parameter's; or a spacing, center to center, that sets how many the reach takes: the fewest that stay within a maximum, or the most that keep a minimum"
 msgstr ""
 
@@ -1138,7 +1138,7 @@ msgstr "Adatta unità di progetto"
 msgid "Adaptive Component"
 msgstr "Componente adattivo"
 
-#: crates/ui-egui/src/editor/document.rs:1744
+#: crates/ui-egui/src/editor/document.rs:1759
 msgid "Adaptive Point"
 msgstr "Punto adattivo"
 
@@ -1800,7 +1800,7 @@ msgstr "Tutto"
 msgid "All categories"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:1803
+#: crates/ui-egui/src/editor/document.rs:1818
 msgid "All elements and the test placement"
 msgstr "Tutti gli elementi e l'inserimento di prova"
 
@@ -1865,11 +1865,11 @@ msgid "Allowed Extra Height"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:46
-#: crates/ui-egui/src/array.rs:934
+#: crates/ui-egui/src/array.rs:944
 msgid "Along Path"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:797
+#: crates/ui-egui/src/array.rs:807
 msgid "Along Path follows a line in plan: pick it in a plan or in the 3D view"
 msgstr ""
 
@@ -1993,7 +1993,7 @@ msgstr ""
 msgid "An adaptive family's clipboard isn't there yet."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2428
+#: crates/ui-egui/src/editor/document.rs:2443
 msgid "An adaptive family's plans and elevations show its test placement; model it in {3D}."
 msgstr "Le piante e i prospetti di una famiglia adattiva mostrano il suo posizionamento di prova; modellala in {3D}."
 
@@ -2087,7 +2087,7 @@ msgstr "E:"
 #: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
-#: crates/ui-egui/src/editor/groups.rs:663
+#: crates/ui-egui/src/editor/groups.rs:682
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:326
 #: crates/ui-egui/src/parameters.rs:34
@@ -2102,7 +2102,7 @@ msgstr "Angolo"
 msgid "Angle (degrees)"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:977
+#: crates/ui-egui/src/array.rs:987
 msgid "Angle Between"
 msgstr ""
 
@@ -2114,11 +2114,11 @@ msgstr ""
 msgid "Angle From Vertical (°)"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:299
+#: crates/ui-egui/src/array.rs:309
 msgid "Angle between:"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:300
+#: crates/ui-egui/src/array.rs:310
 msgid "Angle in all:"
 msgstr ""
 
@@ -2292,7 +2292,7 @@ msgstr "Vale per tutte le viste; aggancia alla griglia principale o secondaria a
 #: crates/ui-egui/src/codes.rs:1752
 #: crates/ui-egui/src/coordinates.rs:1273
 #: crates/ui-egui/src/display.rs:98
-#: crates/ui-egui/src/editor/document.rs:3048
+#: crates/ui-egui/src/editor/document.rs:3063
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
 #: crates/ui-egui/src/linestyles.rs:398
@@ -2496,11 +2496,11 @@ msgid "Arrange"
 msgstr ""
 
 #: crates/core/src/commands.rs:3836
-#: crates/ui-egui/src/array.rs:511
-#: crates/ui-egui/src/array.rs:919
+#: crates/ui-egui/src/array.rs:521
+#: crates/ui-egui/src/array.rs:929
 #: crates/ui-egui/src/editor/document.rs:1163
 #: crates/ui-egui/src/editor/groups.rs:513
-#: crates/ui-egui/src/editor/groups.rs:984
+#: crates/ui-egui/src/editor/groups.rs:1003
 msgid "Array"
 msgstr ""
 
@@ -2516,11 +2516,11 @@ msgstr ""
 msgid "Array Group"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1214
+#: crates/ui-egui/src/array.rs:1226
 msgid "Array count {}"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1219
+#: crates/ui-egui/src/array.rs:1231
 msgid "Array rows {}"
 msgstr ""
 
@@ -2528,11 +2528,11 @@ msgstr ""
 msgid "Array takes symbols or 3D parts, not both at once yet."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:464
+#: crates/ui-egui/src/array.rs:474
 msgid "Array works in plans, ceiling plans, sections, elevations and the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:839
+#: crates/ui-egui/src/array.rs:849
 msgid "Array: choose the layout and the method, then OK."
 msgstr ""
 
@@ -2729,7 +2729,7 @@ msgstr ""
 msgid "At least {} characters"
 msgstr "Almeno {} caratteri"
 
-#: crates/ui-egui/src/array.rs:236
+#: crates/ui-egui/src/array.rs:246
 msgid "At most {} items in all."
 msgstr ""
 
@@ -3287,11 +3287,11 @@ msgstr ""
 msgid "Beside each project"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:98
+#: crates/ui-egui/src/array.rs:108
 msgid "Between"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1041
+#: crates/ui-egui/src/array.rs:1051
 msgid "Between Ends"
 msgstr ""
 
@@ -3615,7 +3615,7 @@ msgstr ""
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3419
+#: crates/ui-egui/src/editor/document.rs:3434
 #: crates/ui-egui/src/orbit.rs:2619
 msgid "Building 3D view…"
 msgstr "Costruzione della vista 3D…"
@@ -3937,7 +3937,7 @@ msgid "Camera: click where its eye stands, then what it looks at: a 3D view in p
 msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vista 3D in prospettiva da lì"
 
 #: crates/ui-egui/src/adaptive_editor.rs:766
-#: crates/ui-egui/src/array.rs:515
+#: crates/ui-egui/src/array.rs:525
 #: crates/ui-egui/src/background.rs:332
 #: crates/ui-egui/src/background_grid.rs:111
 #: crates/ui-egui/src/cad.rs:140
@@ -3958,12 +3958,12 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/editor/clipboard.rs:446
 #: crates/ui-egui/src/editor/dimensions.rs:1148
 #: crates/ui-egui/src/editor/dimensions.rs:1212
-#: crates/ui-egui/src/editor/document.rs:3047
+#: crates/ui-egui/src/editor/document.rs:3062
 #: crates/ui-egui/src/editor/edit_label.rs:252
 #: crates/ui-egui/src/editor/edit_label.rs:464
 #: crates/ui-egui/src/editor/exists.rs:405
 #: crates/ui-egui/src/editor/exists.rs:497
-#: crates/ui-egui/src/editor/groups.rs:988
+#: crates/ui-egui/src/editor/groups.rs:1007
 #: crates/ui-egui/src/editor/purge.rs:75
 #: crates/ui-egui/src/editor/selection.rs:207
 #: crates/ui-egui/src/editor/selection.rs:248
@@ -4083,7 +4083,7 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 msgid "Cancel"
 msgstr "Annulla"
 
-#: crates/ui-egui/src/editor/groups.rs:1019
+#: crates/ui-egui/src/editor/groups.rs:1038
 #: crates/ui-egui/src/groups.rs:355
 #: crates/ui-rune/src/messages.rs:55
 msgid "Cancel Edit Group"
@@ -4126,7 +4126,7 @@ msgstr "Annulla motivo"
 msgid "Cancel pitch edit"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:1018
+#: crates/ui-egui/src/editor/groups.rs:1037
 #: crates/ui-egui/src/groups.rs:354
 msgid "Cancel: the group and everything else as it was when the edit began"
 msgstr "Annulla: il gruppo e tutto il resto tornano com'erano all'inizio della modifica"
@@ -4242,7 +4242,7 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:934
 #: crates/core/src/takeoff.rs:317
-#: crates/ui-egui/src/editor/document.rs:3324
+#: crates/ui-egui/src/editor/document.rs:3339
 #: crates/ui-egui/src/editor/selection.rs:203
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:5469
@@ -4318,7 +4318,7 @@ msgstr "Pianta dei controsoffitti: {}"
 
 #: crates/core/src/orient.rs:40
 #: crates/ui-egui/src/browser.rs:1566
-#: crates/ui-egui/src/editor/document.rs:1876
+#: crates/ui-egui/src/editor/document.rs:1891
 #: crates/ui-egui/src/properties.rs:3196
 #: crates/ui-egui/src/properties.rs:3197
 #: crates/ui-egui/src/properties.rs:3198
@@ -4366,7 +4366,7 @@ msgid "Center Marks"
 msgstr "Segni di centro"
 
 #: crates/core/src/draw.rs:110
-#: crates/ui-egui/src/editor/document.rs:3265
+#: crates/ui-egui/src/editor/document.rs:3280
 msgid "Center-ends Arc"
 msgstr "Arco centro-estremi"
 
@@ -4904,7 +4904,7 @@ msgstr "Clicca una faccia di un volume: su di essa si posa un muro."
 msgid "Click a face of the model for the work plane. Esc goes back to the dialog."
 msgstr "Clicca una faccia del modello per il piano di lavoro. Esc torna alla finestra."
 
-#: crates/ui-egui/src/editor/document.rs:2420
+#: crates/ui-egui/src/editor/document.rs:2435
 #: crates/ui-egui/src/lib.rs:9397
 msgid "Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."
 msgstr "Clicca una faccia per dipingerla con il materiale indicato nella Barra delle opzioni; la vista 3D si può orbitare come sempre."
@@ -4921,11 +4921,11 @@ msgstr "Clicca un solaio o una copertura: la pendenza puntuale indica quanto sce
 msgid "Click a floor, a roof, a stair or a wall: the spot elevation reads the height of its top there."
 msgstr "Clicca un solaio, una copertura, una scala o un muro: la quota altimetrica legge l'altezza della sua sommità in quel punto."
 
-#: crates/ui-egui/src/editor/document.rs:2477
+#: crates/ui-egui/src/editor/document.rs:2492
 msgid "Click a form or a nested instance to select it. A drag or Shift and the middle button orbit, the middle button pans, the wheel zooms."
 msgstr "Clicca una forma o un'istanza annidata per selezionarla. Il trascinamento o Maiusc e il tasto centrale fanno orbitare la vista, il tasto centrale sposta la vista, la rotellina fa lo zoom."
 
-#: crates/ui-egui/src/editor/document.rs:2473
+#: crates/ui-egui/src/editor/document.rs:2488
 msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing); drag a selected plane to move it, a grip to turn or stretch."
 msgstr ""
 
@@ -4962,11 +4962,11 @@ msgstr "Clicca un modello collegato o un disegno CAD: questo progetto ne acquisi
 msgid "Click a member to see what sets it"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2407
+#: crates/ui-egui/src/editor/document.rs:2422
 msgid "Click a padlock to lock or unlock its length, EQ to make a string's lengths equal; the Options Bar gives its Label and Value; Delete takes it away."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2418
+#: crates/ui-egui/src/editor/document.rs:2433
 #: crates/ui-egui/src/lib.rs:9398
 msgid "Click a painted face to take its paint off."
 msgstr "Clicca una faccia dipinta per togliere il materiale."
@@ -5015,11 +5015,11 @@ msgstr "Clicca una polilinea o una spline dove va un vertice."
 msgid "Click a polyline's corner or a spline's point to take it out."
 msgstr "Clicca un angolo di una polilinea o un punto di una spline per eliminarlo."
 
-#: crates/ui-egui/src/editor/document.rs:2430
+#: crates/ui-egui/src/editor/document.rs:2445
 msgid "Click a reference line: the work plane it was sketched in. Esc goes back to the dialog."
 msgstr "Clicca una linea di riferimento: il piano di lavoro su cui è stata disegnata. Esc torna alla finestra di dialogo."
 
-#: crates/ui-egui/src/editor/document.rs:2433
+#: crates/ui-egui/src/editor/document.rs:2448
 msgid "Click a reference plane or a datum for the work plane. Esc goes back to the dialog."
 msgstr "Clicca un piano di riferimento o un elemento di riferimento per il piano di lavoro. Esc torna alla finestra di dialogo."
 
@@ -5107,11 +5107,11 @@ msgstr ""
 msgid "Click a wall, a beam, a pipe or another element drawn along a line: its level is the work plane. Esc goes back to the dialog."
 msgstr "Clicca un muro, una trave, una tubazione o un altro elemento disegnato lungo una linea: il suo piano è il piano di lavoro. Esc torna alla finestra di dialogo."
 
-#: crates/ui-egui/src/array.rs:811
+#: crates/ui-egui/src/array.rs:821
 msgid "Click a wall, a grid, a reference plane, a line (a polyline, an arc or a spline) or a run to follow"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:850
+#: crates/ui-egui/src/array.rs:860
 msgid "Click a wall, a grid, a reference plane, a line (a polyline, an arc or a spline) or a run to follow. Esc cancels."
 msgstr ""
 
@@ -5123,7 +5123,7 @@ msgstr ""
 msgid "Click along the line, not at its end."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:843
+#: crates/ui-egui/src/array.rs:853
 msgid "Click along the rows: how far apart they are. Esc cancels."
 msgstr ""
 
@@ -5217,7 +5217,7 @@ msgstr "Clicca quanto si incurva, dal lato verso cui va. Esc annulla."
 msgid "Click how far its other axis reaches. Esc cancels."
 msgstr "Clicca fin dove arriva l'altro asse. Esc annulla."
 
-#: crates/ui-egui/src/array.rs:846
+#: crates/ui-egui/src/array.rs:856
 msgid "Click how far the items reach: as many go as fit. Esc cancels."
 msgstr ""
 
@@ -5374,7 +5374,7 @@ msgstr ""
 msgid "Click the centre of rotation."
 msgstr "Clicca il centro di rotazione."
 
-#: crates/ui-egui/src/array.rs:840
+#: crates/ui-egui/src/array.rs:850
 msgid "Click the centre the items turn round. Esc cancels."
 msgstr ""
 
@@ -5411,7 +5411,7 @@ msgstr "Clicca la fine del primo asse."
 msgid "Click the end of the angle. Esc cancels."
 msgstr "Clicca la fine dell'angolo. Esc annulla."
 
-#: crates/ui-egui/src/array.rs:842
+#: crates/ui-egui/src/array.rs:852
 msgid "Click the end of the angle: the items turn that far. Esc cancels."
 msgstr ""
 
@@ -5472,7 +5472,7 @@ msgstr ""
 msgid "Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels."
 msgstr "Clicca l'estremo sinistro dell'alzata successiva, salendo. Invio crea la scala con le alzate disegnate; Esc annulla."
 
-#: crates/ui-egui/src/editor/document.rs:2397
+#: crates/ui-egui/src/editor/document.rs:2412
 msgid "Click the line of the sketch that moves onto it; its padlock locks them."
 msgstr "Clicca la linea dello schizzo che vi si sposta sopra; il suo lucchetto li blocca."
 
@@ -5508,7 +5508,7 @@ msgstr "Clicca l'angolo successivo; Invio, o di nuovo il primo angolo, completa 
 msgid "Click the next point it passes through; Enter finishes it. Esc cancels."
 msgstr "Clicca il punto successivo per cui passa; Invio termina. Esc annulla."
 
-#: crates/ui-egui/src/array.rs:848
+#: crates/ui-egui/src/array.rs:858
 msgid "Click the next point. Esc cancels."
 msgstr ""
 
@@ -5545,7 +5545,7 @@ msgstr "Clicca l'altro estremo."
 msgid "Click the path's next point. Enter finishes, Esc cancels."
 msgstr "Clicca il punto successivo del percorso. Invio termina, Esc annulla."
 
-#: crates/ui-egui/src/editor/document.rs:2450
+#: crates/ui-egui/src/editor/document.rs:2465
 msgid "Click the point it turns about: where two planes cross, a line's end, a point of a sketch, or anywhere."
 msgstr "Clicca il punto attorno a cui ruota: dove si incrociano due piani, l'estremità di una linea, un punto di uno schizzo, o in qualsiasi punto."
 
@@ -5570,11 +5570,11 @@ msgstr "Clicca il punto di cui leggere la coordinata puntuale; si aggancia."
 msgid "Click the points of the shape; Finish Edit Mode when the lines close into loops."
 msgstr "Clicca i punti della forma; Fine modalità di modifica quando le linee si chiudono in contorni."
 
-#: crates/ui-egui/src/editor/document.rs:2442
+#: crates/ui-egui/src/editor/document.rs:2457
 msgid "Click the reference to align to."
 msgstr "Clicca il riferimento a cui allineare."
 
-#: crates/ui-egui/src/editor/document.rs:2396
+#: crates/ui-egui/src/editor/document.rs:2411
 msgid "Click the reference to align to: a reference plane, a reference line or a line."
 msgstr "Clicca il riferimento a cui allineare: un piano di riferimento, una linea di riferimento o una linea."
 
@@ -5623,7 +5623,7 @@ msgstr ""
 msgid "Click the start of the angle, or type an angle and press Enter."
 msgstr "Clicca l'inizio dell'angolo, oppure scrivi un angolo e premi Invio."
 
-#: crates/ui-egui/src/array.rs:841
+#: crates/ui-egui/src/array.rs:851
 msgid "Click the start of the angle. Esc cancels."
 msgstr ""
 
@@ -5640,7 +5640,7 @@ msgstr "Clicca l'inizio dell'asse di specchiatura."
 msgid "Click the start of the run: a chain of clicks makes one for each step, Esc ends it."
 msgstr "Clicca l'inizio del tratto: una serie di clic ne crea uno per ogni tratto, Esc termina."
 
-#: crates/ui-egui/src/array.rs:844
+#: crates/ui-egui/src/array.rs:854
 msgid "Click the start point. Esc cancels."
 msgstr ""
 
@@ -5725,11 +5725,11 @@ msgstr "Clicca per dimensionare l'arco. Esc annulla."
 msgid "Click two lines that meet: they are rounded by an arc of the Options Bar's radius."
 msgstr "Clicca due linee che si incontrano: vengono raccordate da un arco con il raggio indicato nella Barra delle opzioni."
 
-#: crates/ui-egui/src/editor/document.rs:2436
+#: crates/ui-egui/src/editor/document.rs:2451
 msgid "Click two points: a reference line between them, on the view's work plane."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2438
+#: crates/ui-egui/src/editor/document.rs:2453
 msgid "Click two points: a reference plane through them."
 msgstr "Clicca due punti: un piano di riferimento che passa per essi."
 
@@ -5746,7 +5746,7 @@ msgstr ""
 msgid "Click walls in the view to pick them: DRAW follows just those, or every wall when none is picked"
 msgstr "Clicca i muri nella vista per sceglierli: DISEGNA segue solo quelli, o tutti i muri quando non ne è scelto nessuno"
 
-#: crates/ui-egui/src/editor/document.rs:2443
+#: crates/ui-egui/src/editor/document.rs:2458
 msgid "Click what moves onto it."
 msgstr "Clicca cosa vi si sposta sopra."
 
@@ -5825,7 +5825,7 @@ msgstr ""
 msgid "Click where the camera's eye stands: it looks at the point you click next."
 msgstr "Clicca dove sta il punto di vista della camera: guarderà il punto che clicchi dopo."
 
-#: crates/ui-egui/src/editor/document.rs:2444
+#: crates/ui-egui/src/editor/document.rs:2459
 msgid "Click where the component goes, on the view's work plane."
 msgstr "Clicca dove va il componente, sul piano di lavoro della vista."
 
@@ -5876,7 +5876,7 @@ msgstr "Clicca dove va l'origine del gruppo."
 msgid "Click where the label line starts, on one side of the contours to label."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:847
+#: crates/ui-egui/src/array.rs:857
 msgid "Click where the last item goes. Esc cancels."
 msgstr ""
 
@@ -5934,11 +5934,11 @@ msgstr "Clicca dove inizia la rampa: il centro del piede."
 msgid "Click where the repeating detail starts."
 msgstr "Clicca dove inizia il dettaglio ripetuto."
 
-#: crates/ui-egui/src/array.rs:852
+#: crates/ui-egui/src/array.rs:862
 msgid "Click where the second item goes along the path. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:845
+#: crates/ui-egui/src/array.rs:855
 msgid "Click where the second item goes. Esc cancels."
 msgstr ""
 
@@ -6486,7 +6486,7 @@ msgid "Connections"
 msgstr ""
 
 #: crates/ui-egui/src/editor/connectors.rs:176
-#: crates/ui-egui/src/editor/document.rs:3225
+#: crates/ui-egui/src/editor/document.rs:3240
 #: crates/ui-rune/src/messages.rs:88
 msgid "Connector"
 msgstr "Connettore"
@@ -6539,13 +6539,13 @@ msgstr "Sistema connettore"
 msgid "Connector Voltage"
 msgstr "Tensione connettore"
 
-#: crates/ui-egui/src/editor/document.rs:3224
+#: crates/ui-egui/src/editor/document.rs:3239
 msgid "Connector: a pipe, power, switch, data or earthing connector, where the family joins a system"
 msgstr "Connettore: un connettore tubazione, alimentazione, interruttore, dati o messa a terra, dove la famiglia si collega a un sistema"
 
 #: crates/core/src/family/select.rs:97
-#: crates/ui-egui/src/editor/document.rs:1961
-#: crates/ui-egui/src/editor/document.rs:3223
+#: crates/ui-egui/src/editor/document.rs:1976
+#: crates/ui-egui/src/editor/document.rs:3238
 msgid "Connectors"
 msgstr "Connettori"
 
@@ -6944,7 +6944,7 @@ msgstr ""
 msgid "Copying the index of {} was cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2453
+#: crates/ui-egui/src/editor/document.rs:2468
 msgid "Copying the selection: let go to put the copies there, Ctrl let go first to move it instead; Esc gives it up."
 msgstr ""
 
@@ -6985,7 +6985,7 @@ msgstr ""
 msgid "Cost"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3423
+#: crates/ui-egui/src/editor/document.rs:3438
 #: crates/ui-egui/src/orbit.rs:2623
 msgid "Could not fit the 3D view: {}"
 msgstr "Impossibile adattare la vista 3D: {}"
@@ -7103,8 +7103,8 @@ msgstr ""
 msgid "Count"
 msgstr "Numero"
 
-#: crates/ui-egui/src/editor/groups.rs:588
-#: crates/ui-egui/src/editor/groups.rs:595
+#: crates/ui-egui/src/editor/groups.rs:592
+#: crates/ui-egui/src/editor/groups.rs:599
 msgid "Count By"
 msgstr ""
 
@@ -7149,7 +7149,7 @@ msgstr "Sporgenza laterale del rivestimento"
 
 #: crates/ui-egui/src/editor/document.rs:741
 #: crates/ui-egui/src/editor/edit_label.rs:461
-#: crates/ui-egui/src/editor/groups.rs:1025
+#: crates/ui-egui/src/editor/groups.rs:1044
 #: crates/ui-egui/src/groups.rs:369
 #: crates/ui-egui/src/lib.rs:9067
 #: crates/ui-egui/src/printsets.rs:147
@@ -7215,7 +7215,7 @@ msgstr "Crea forma: un solido o un vuoto dalle linee selezionate: un profilo chi
 #: crates/core/src/commands.rs:4121
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:124
-#: crates/ui-egui/src/editor/groups.rs:1027
+#: crates/ui-egui/src/editor/groups.rs:1046
 #: crates/ui-egui/src/groups.rs:132
 #: crates/ui-egui/src/groups.rs:379
 msgid "Create Group"
@@ -7237,7 +7237,7 @@ msgstr "Crea gruppo (GP): le linee, i retini, le note e le quote selezionati div
 msgid "Create Group (GP): the selected model elements made one model group"
 msgstr "Crea gruppo (GP): gli elementi del modello selezionati diventano un gruppo di modello"
 
-#: crates/ui-egui/src/editor/groups.rs:1026
+#: crates/ui-egui/src/editor/groups.rs:1045
 msgid "Create Group (GP): the selected symbols, or forms and nested families, made one group"
 msgstr ""
 
@@ -7924,8 +7924,8 @@ msgstr "Spessore predefinito"
 msgid "Default Units"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:1671
-#: crates/ui-egui/src/editor/document.rs:1674
+#: crates/ui-egui/src/editor/document.rs:1686
+#: crates/ui-egui/src/editor/document.rs:1689
 #: crates/ui-rune/src/messages.rs:108
 msgid "Defines Origin"
 msgstr "Definisce l'origine"
@@ -7975,9 +7975,9 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:648
 #: crates/ui-egui/src/editor/document.rs:1193
 #: crates/ui-egui/src/editor/document.rs:1259
-#: crates/ui-egui/src/editor/document.rs:1918
-#: crates/ui-egui/src/editor/document.rs:1945
-#: crates/ui-egui/src/editor/document.rs:1971
+#: crates/ui-egui/src/editor/document.rs:1933
+#: crates/ui-egui/src/editor/document.rs:1960
+#: crates/ui-egui/src/editor/document.rs:1986
 #: crates/ui-egui/src/editor/nested.rs:401
 #: crates/ui-egui/src/editor/sketch.rs:2270
 #: crates/ui-egui/src/electrical.rs:277
@@ -8290,7 +8290,7 @@ msgstr "Profondità"
 msgid "Depth (along)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2346
+#: crates/ui-egui/src/editor/document.rs:2361
 #: crates/ui-rune/src/ui/family/adaptive.rs:561
 #: crates/ui-rune/src/ui/family/adaptive.rs:562
 msgid "Depth (mm)"
@@ -8415,7 +8415,7 @@ msgstr "Livello di dettaglio: Basso disegna ciò che è tagliato con un'unica ca
 msgid "Detail Level: the family forms the 3D view draws, as their Visibility Settings say"
 msgstr "Livello di dettaglio: le forme della famiglia che la vista 3D disegna, secondo le loro impostazioni di visibilità"
 
-#: crates/ui-egui/src/editor/document.rs:2167
+#: crates/ui-egui/src/editor/document.rs:2182
 msgid "Detail Level: the forms and symbols each view of the family draws, as their Visibility Settings say"
 msgstr "Livello di dettaglio: le forme e i simboli che ogni vista della famiglia disegna, secondo le loro impostazioni di visibilità"
 
@@ -8770,12 +8770,12 @@ msgstr "Dissocia: solo un piano di lavoro su un piano di riferimento lo segue; q
 msgid "Dissociate: the work plane left where its reference plane is now, no longer following it"
 msgstr "Dissocia: il piano di lavoro resta dove si trova ora il suo piano di riferimento, senza più seguirlo"
 
-#: crates/ui-egui/src/array.rs:1022
-#: crates/ui-egui/src/editor/groups.rs:543
+#: crates/ui-egui/src/array.rs:1032
+#: crates/ui-egui/src/editor/groups.rs:544
 msgid "Dissolve Array"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:542
+#: crates/ui-egui/src/editor/groups.rs:543
 msgid "Dissolve Array: the array let go, each item another group of this one's name where it stands"
 msgstr ""
 
@@ -8783,11 +8783,11 @@ msgstr ""
 msgid "Distance Along Wall"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:96
+#: crates/ui-egui/src/array.rs:106
 msgid "Distribute"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:97
+#: crates/ui-egui/src/array.rs:107
 msgid "Distribute −1"
 msgstr ""
 
@@ -8998,7 +8998,7 @@ msgstr "Scarica e verifica l'aggiornamento; poi BIMCraft si chiude, si aggiorna 
 msgid "Drafting"
 msgstr "Disegno 2D"
 
-#: crates/ui-egui/src/editor/document.rs:2532
+#: crates/ui-egui/src/editor/document.rs:2547
 msgid "Drag Elements on Selection"
 msgstr ""
 
@@ -9014,15 +9014,15 @@ msgstr ""
 msgid "Drag a box over the area to fetch."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2464
+#: crates/ui-egui/src/editor/document.rs:2479
 msgid "Drag a face to move what it is of, a selected form's arrows to move its sides and ends, from nothing to box; click to select, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2467
+#: crates/ui-egui/src/editor/document.rs:2482
 msgid "Drag a face to move what it is of, from nothing to box; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2470
+#: crates/ui-egui/src/editor/document.rs:2485
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr ""
 
@@ -9030,7 +9030,7 @@ msgstr ""
 msgid "Drag to change the order"
 msgstr "Trascina per cambiare l'ordine"
 
-#: crates/ui-egui/src/editor/document.rs:2460
+#: crates/ui-egui/src/editor/document.rs:2475
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr ""
 
@@ -9042,7 +9042,7 @@ msgstr ""
 msgid "Drag to turn it; double-click to set it straight"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2457
+#: crates/ui-egui/src/editor/document.rs:2472
 msgid "Drag with Ctrl to copy what is selected, the copies selected after (a lock to what isn't copied is dropped); let Ctrl go to move it instead."
 msgstr ""
 
@@ -9064,7 +9064,7 @@ msgid "Drains To"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:391
-#: crates/ui-egui/src/editor/document.rs:3244
+#: crates/ui-egui/src/editor/document.rs:3259
 #: crates/ui-egui/src/editor/line_tool.rs:256
 #: crates/ui-egui/src/editor/sketch.rs:2212
 #: crates/ui-egui/src/lib.rs:7948
@@ -9312,7 +9312,7 @@ msgstr "Portate di progetto, peso, unità di carico e scarico minimo di ogni app
 msgid "Each is a length, and Top may be left empty for the level above."
 msgstr "Ognuno è una lunghezza, e Superiore si può lasciare vuoto per il piano superiore."
 
-#: crates/ui-egui/src/array.rs:315
+#: crates/ui-egui/src/array.rs:325
 msgid "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
 msgstr ""
 
@@ -9529,7 +9529,7 @@ msgstr "Modifica riferimenti della quota"
 msgid "Edit Dimension References: click a picked reference to take it out, another element to add it; click away places the line. Enter confirms, Esc cancels"
 msgstr "Modifica riferimenti della quota: clicca un riferimento scelto per toglierlo, un altro elemento per aggiungerlo; un clic altrove posiziona la linea. Invio conferma, Esc annulla"
 
-#: crates/ui-egui/src/editor/document.rs:1849
+#: crates/ui-egui/src/editor/document.rs:1864
 #: crates/ui-egui/src/editor/extrusion.rs:378
 #: crates/ui-egui/src/editor/sketch.rs:2355
 #: crates/ui-rune/src/messages.rs:123
@@ -9568,8 +9568,8 @@ msgstr ""
 #: crates/core/src/commands.rs:4203
 #: crates/ui-egui/src/context.rs:126
 #: crates/ui-egui/src/editor/document.rs:547
-#: crates/ui-egui/src/editor/groups.rs:1011
-#: crates/ui-egui/src/editor/groups.rs:1038
+#: crates/ui-egui/src/editor/groups.rs:1030
+#: crates/ui-egui/src/editor/groups.rs:1057
 #: crates/ui-egui/src/groups.rs:330
 #: crates/ui-egui/src/groups.rs:399
 msgid "Edit Group"
@@ -9579,7 +9579,7 @@ msgstr "Modifica gruppo"
 msgid "Edit Group: change its members; Finish changes every group of its type"
 msgstr "Modifica gruppo: cambia i suoi membri; Termina cambia ogni gruppo del suo tipo"
 
-#: crates/ui-egui/src/editor/groups.rs:1037
+#: crates/ui-egui/src/editor/groups.rs:1056
 msgid "Edit Group: change what it holds; Finish changes every group of its type"
 msgstr ""
 
@@ -9985,7 +9985,7 @@ msgid "Elevation: {}"
 msgstr "Prospetto: {}"
 
 #: crates/core/src/orient.rs:41
-#: crates/ui-egui/src/editor/document.rs:1878
+#: crates/ui-egui/src/editor/document.rs:1893
 #: crates/ui-egui/src/properties.rs:3202
 #: crates/ui-egui/src/sectiontypes.rs:338
 #: crates/ui-rune/src/messages.rs:130
@@ -10117,7 +10117,7 @@ msgstr "Punto finale"
 msgid "Ends"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:108
+#: crates/ui-egui/src/array.rs:118
 msgid "Ends left clear"
 msgstr ""
 
@@ -10631,7 +10631,7 @@ msgstr "Famiglia"
 msgid "Family Already Exists"
 msgstr "Famiglia già esistente"
 
-#: crates/ui-egui/src/editor/document.rs:3110
+#: crates/ui-egui/src/editor/document.rs:3125
 #: crates/ui-rune/src/family/dialogs/category.rs:261
 #: crates/ui-rune/src/family/dialogs/category.rs:303
 #: crates/ui-rune/src/family/dialogs/category.rs:319
@@ -10639,7 +10639,7 @@ msgid "Family Category"
 msgstr "Categoria di famiglia"
 
 #: crates/ui-egui/src/editor/document.rs:1487
-#: crates/ui-egui/src/editor/document.rs:3033
+#: crates/ui-egui/src/editor/document.rs:3048
 #: crates/ui-rune/src/family/dialogs/category.rs:248
 msgid "Family Category and Parameters"
 msgstr "Categoria e parametri della famiglia"
@@ -10679,7 +10679,7 @@ msgstr ""
 msgid "Family Parameter"
 msgstr "Parametro di famiglia"
 
-#: crates/ui-egui/src/editor/document.rs:3125
+#: crates/ui-egui/src/editor/document.rs:3140
 #: crates/ui-egui/src/editor/edit_label.rs:399
 #: crates/ui-egui/src/editor/edit_label.rs:405
 #: crates/ui-rune/src/family/dialogs/category.rs:303
@@ -10693,7 +10693,7 @@ msgid "Family Type"
 msgstr "Tipo di famiglia"
 
 #: crates/ui-egui/src/editor/document.rs:1493
-#: crates/ui-egui/src/editor/document.rs:3032
+#: crates/ui-egui/src/editor/document.rs:3047
 #: crates/ui-rune/src/family/dialogs/types.rs:575
 msgid "Family Types"
 msgstr "Tipi di famiglia"
@@ -10710,8 +10710,8 @@ msgstr "Documento famiglia: {}"
 msgid "Family lettering"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3105
-#: crates/ui-egui/src/editor/document.rs:3321
+#: crates/ui-egui/src/editor/document.rs:3120
+#: crates/ui-egui/src/editor/document.rs:3336
 #: crates/ui-rune/src/family/dialogs/category.rs:258
 msgid "Family name"
 msgstr "Nome famiglia"
@@ -10731,8 +10731,8 @@ msgstr "Parametro della famiglia: {}"
 msgid "Family:"
 msgstr "Famiglia:"
 
-#: crates/ui-egui/src/editor/document.rs:1731
-#: crates/ui-egui/src/editor/document.rs:1742
+#: crates/ui-egui/src/editor/document.rs:1746
+#: crates/ui-egui/src/editor/document.rs:1757
 #: crates/ui-rune/src/family/props/own.rs:57
 msgid "Family: {}"
 msgstr "Famiglia: {}"
@@ -10968,7 +10968,7 @@ msgstr "Campiture"
 
 #: crates/core/src/commands.rs:5533
 #: crates/ui-egui/src/assistant.rs:590
-#: crates/ui-egui/src/editor/document.rs:3112
+#: crates/ui-egui/src/editor/document.rs:3127
 #: crates/ui-egui/src/editor/selection.rs:200
 #: crates/ui-egui/src/editor/selection.rs:349
 #: crates/ui-egui/src/filter.rs:99
@@ -10985,7 +10985,7 @@ msgstr "Filtro"
 msgid "Filter Rules"
 msgstr "Regole del filtro"
 
-#: crates/ui-egui/src/editor/document.rs:2526
+#: crates/ui-egui/src/editor/document.rs:2541
 #: crates/ui-egui/src/lib.rs:9570
 #: crates/ui-egui/src/lib.rs:9571
 msgid "Filter Selection"
@@ -11141,7 +11141,7 @@ msgstr "Termina disegno"
 msgid "Finish Edge Profile"
 msgstr "Profilo del bordo della finitura"
 
-#: crates/ui-egui/src/editor/groups.rs:1013
+#: crates/ui-egui/src/editor/groups.rs:1032
 #: crates/ui-egui/src/groups.rs:350
 #: crates/ui-rune/src/messages.rs:145
 msgid "Finish Edit Group"
@@ -11236,7 +11236,7 @@ msgstr "Termina con un'alzata sul solaio superiore. Se disattivato, l'ultima ped
 msgid "Finish: stop editing the hosts"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:1012
+#: crates/ui-egui/src/editor/groups.rs:1031
 #: crates/ui-egui/src/groups.rs:349
 msgid "Finish: the group's type becomes what it now is, and every group of it changes with it"
 msgstr "Termina: il tipo del gruppo diventa com'è ora, e ogni gruppo di quel tipo cambia con esso"
@@ -11481,8 +11481,8 @@ msgstr "Pianta: {}"
 
 #: crates/core/src/orient.rs:39
 #: crates/ui-egui/src/browser.rs:1565
-#: crates/ui-egui/src/editor/document.rs:1872
-#: crates/ui-egui/src/editor/document.rs:1875
+#: crates/ui-egui/src/editor/document.rs:1887
+#: crates/ui-egui/src/editor/document.rs:1890
 #: crates/ui-egui/src/properties.rs:3188
 #: crates/ui-egui/src/properties.rs:3189
 #: crates/ui-egui/src/properties.rs:3190
@@ -11708,7 +11708,7 @@ msgid "Forget the saved key"
 msgstr "Dimentica la chiave salvata"
 
 #: crates/ui-egui/src/editor/document.rs:1536
-#: crates/ui-egui/src/editor/document.rs:1747
+#: crates/ui-egui/src/editor/document.rs:1762
 #: crates/ui-rune/src/messages.rs:154
 msgid "Form"
 msgstr "Forma"
@@ -11736,7 +11736,7 @@ msgid "Formatting"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:814
-#: crates/ui-egui/src/editor/document.rs:1896
+#: crates/ui-egui/src/editor/document.rs:1911
 #: crates/ui-egui/src/editor/extrusion.rs:289
 #: crates/ui-rune/src/family/props/form.rs:145
 msgid "Forms"
@@ -12257,7 +12257,7 @@ msgstr ""
 msgid "Graphic Display Options"
 msgstr "Opzioni di visualizzazione grafica"
 
-#: crates/ui-egui/src/editor/document.rs:2191
+#: crates/ui-egui/src/editor/document.rs:2206
 #: crates/ui-egui/src/footer.rs:402
 msgid "Graphic Display Options..."
 msgstr "Opzioni di visualizzazione grafica..."
@@ -12422,7 +12422,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:179
 #: crates/ui-egui/src/editor/groups.rs:494
-#: crates/ui-egui/src/editor/groups.rs:1036
+#: crates/ui-egui/src/editor/groups.rs:1055
 #: crates/ui-egui/src/groups.rs:395
 #: crates/ui-egui/src/groups.rs:460
 #: crates/ui-rune/src/messages.rs:165
@@ -12449,7 +12449,7 @@ msgstr "Raggruppa sotto"
 msgid "Group Values"
 msgstr "Valori nei gruppi"
 
-#: crates/ui-egui/src/array.rs:314
+#: crates/ui-egui/src/array.rs:324
 msgid "Group and Associate"
 msgstr ""
 
@@ -13079,7 +13079,7 @@ msgstr "Quante barre, di che diametro e a che distanza lo decidi tu; un campo la
 msgid "How many fixture units branches, stacks and building drains can carry by size and slope, and vents and trap distances."
 msgstr "Quante unità di carico possono portare diramazioni, colonne e collettori per diametro e pendenza, e ventilazioni e distanze dai sifoni."
 
-#: crates/ui-egui/src/editor/groups.rs:520
+#: crates/ui-egui/src/editor/groups.rs:521
 msgid "How many items, the group among them: a number, or a parameter's name or formula"
 msgstr ""
 
@@ -13255,8 +13255,8 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:575
 #: crates/ui-egui/src/adaptive_editor.rs:671
 #: crates/ui-egui/src/editor/connectors.rs:236
-#: crates/ui-egui/src/editor/document.rs:1649
-#: crates/ui-egui/src/editor/document.rs:3320
+#: crates/ui-egui/src/editor/document.rs:1664
+#: crates/ui-egui/src/editor/document.rs:3335
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/groups.rs:498
 #: crates/ui-egui/src/editor/sketch.rs:2420
@@ -13622,7 +13622,7 @@ msgstr ""
 msgid "Included"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:95
+#: crates/ui-egui/src/array.rs:105
 msgid "Increment"
 msgstr ""
 
@@ -13641,7 +13641,7 @@ msgid "Inquiry"
 msgstr "Interroga"
 
 #: crates/core/src/draw.rs:106
-#: crates/ui-egui/src/editor/document.rs:3261
+#: crates/ui-egui/src/editor/document.rs:3276
 msgid "Inscribed Polygon"
 msgstr "Poligono inscritto"
 
@@ -13987,7 +13987,8 @@ msgstr "Corsivo (Ctrl+I)"
 msgid "Itemize every instance"
 msgstr "Elenca ogni istanza"
 
-#: crates/ui-egui/src/editor/groups.rs:615
+#: crates/ui-egui/src/editor/groups.rs:519
+#: crates/ui-egui/src/editor/groups.rs:634
 msgid "Items"
 msgstr ""
 
@@ -14475,7 +14476,7 @@ msgstr "Lingua"
 msgid "Lap at Supports"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1039
+#: crates/ui-egui/src/array.rs:1049
 msgid "Last"
 msgstr ""
 
@@ -14492,7 +14493,7 @@ msgstr "Ultima specifica al punto interno {}"
 msgid "Last update: {} → {} · {}"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1040
+#: crates/ui-egui/src/array.rs:1050
 msgid "Last −1"
 msgstr ""
 
@@ -14543,9 +14544,9 @@ msgstr "Layer di ogni disegno mostrati da questa vista"
 msgid "Layers, top down"
 msgstr "Strati, dall'alto in basso"
 
-#: crates/ui-egui/src/array.rs:244
-#: crates/ui-egui/src/array.rs:929
-#: crates/ui-egui/src/editor/groups.rs:556
+#: crates/ui-egui/src/array.rs:254
+#: crates/ui-egui/src/array.rs:939
+#: crates/ui-egui/src/editor/groups.rs:560
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/properties.rs:1976
 #: crates/ui-egui/src/properties.rs:5687
@@ -14919,13 +14920,13 @@ msgid "Limit Offset"
 msgstr "Offset del limite"
 
 #: crates/ui-egui/src/editor/document.rs:1566
-#: crates/ui-egui/src/editor/document.rs:3256
+#: crates/ui-egui/src/editor/document.rs:3271
 #: crates/ui-egui/src/properties.rs:646
 #: crates/ui-rune/src/messages.rs:199
 msgid "Line"
 msgstr "Linea"
 
-#: crates/ui-egui/src/editor/document.rs:3255
+#: crates/ui-egui/src/editor/document.rs:3270
 msgid "Line (LI): click points, or the work plane, in turn; the first again closes a profile"
 msgstr "Linea (LI): clicca dei punti, o il piano di lavoro, uno dopo l'altro; di nuovo il primo chiude un profilo"
 
@@ -15056,8 +15057,8 @@ msgid "Line: lines and arcs drawn with the Draw panel's shapes, in the Line Styl
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:43
-#: crates/ui-egui/src/array.rs:931
-#: crates/ui-egui/src/editor/groups.rs:915
+#: crates/ui-egui/src/array.rs:941
+#: crates/ui-egui/src/editor/groups.rs:934
 #: crates/ui-egui/src/lib.rs:7015
 msgid "Linear"
 msgstr "Lineare"
@@ -15347,7 +15348,7 @@ msgstr ""
 msgid "Loaded. Nothing imported yet."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3659
+#: crates/ui-egui/src/editor/document.rs:3674
 #: crates/ui-egui/src/orbit.rs:2948
 msgid "Loading 3D view onto the card…"
 msgstr "Caricamento della vista 3D sulla scheda grafica…"
@@ -15968,7 +15969,7 @@ msgstr ""
 msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2303
+#: crates/ui-egui/src/editor/document.rs:2318
 #: crates/ui-egui/src/electrical.rs:423
 #: crates/ui-egui/src/lib.rs:8513
 #: crates/ui-rune/src/messages.rs:209
@@ -16012,8 +16013,8 @@ msgid "Materials: the project's materials, which the family's forms and paramete
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:45
-#: crates/ui-egui/src/array.rs:933
-#: crates/ui-egui/src/editor/groups.rs:914
+#: crates/ui-egui/src/array.rs:943
+#: crates/ui-egui/src/editor/groups.rs:933
 msgid "Matrix"
 msgstr ""
 
@@ -16037,7 +16038,7 @@ msgstr "Massimo di interruttori unipolari"
 msgid "Max Ridge Height"
 msgstr "Altezza massima del colmo"
 
-#: crates/ui-egui/src/editor/groups.rs:585
+#: crates/ui-egui/src/editor/groups.rs:589
 msgid "Max Spacing"
 msgstr ""
 
@@ -16083,11 +16084,11 @@ msgstr "Misura (ME): clicca due punti; accanto al righello tra di essi compaiono
 msgid "Measure works in a plan or an elevation, not while a form is sketched."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2448
+#: crates/ui-egui/src/editor/document.rs:2463
 msgid "Measure: click the first point (Shift keeps the second square)."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2446
+#: crates/ui-egui/src/editor/document.rs:2461
 msgid "Measure: click the second point; Esc lets the first go."
 msgstr ""
 
@@ -16196,7 +16197,8 @@ msgstr ""
 msgid "Metal"
 msgstr "Metallo"
 
-#: crates/ui-egui/src/array.rs:259
+#: crates/ui-egui/src/array.rs:269
+#: crates/ui-egui/src/editor/groups.rs:558
 msgid "Method"
 msgstr ""
 
@@ -16243,7 +16245,7 @@ msgstr ""
 msgid "Millimetres"
 msgstr "Millimetri"
 
-#: crates/ui-egui/src/editor/groups.rs:586
+#: crates/ui-egui/src/editor/groups.rs:590
 msgid "Min Spacing"
 msgstr ""
 
@@ -16420,7 +16422,7 @@ msgstr "Modalità"
 #: crates/core/src/materials.rs:27
 #: crates/ui-egui/src/assistant.rs:544
 #: crates/ui-egui/src/editor/document.rs:874
-#: crates/ui-egui/src/editor/document.rs:3246
+#: crates/ui-egui/src/editor/document.rs:3261
 #: crates/ui-egui/src/export/mod.rs:156
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:8757
@@ -16484,7 +16486,7 @@ msgstr "Solo elementi del modello ({})"
 msgid "Model elements onto each level picked from a list, at the same place in plan"
 msgstr "Gli elementi del modello su ogni piano scelto da un elenco, nella stessa posizione in pianta"
 
-#: crates/ui-egui/src/editor/document.rs:3246
+#: crates/ui-egui/src/editor/document.rs:3261
 msgid "Model: lines drawn are model lines"
 msgstr "Modello: le linee disegnate sono linee di modello"
 
@@ -16855,7 +16857,7 @@ msgstr "Sposta (MV): ciò che è selezionato, da un punto cliccato a un altro"
 msgid "Move Adaptive Point"
 msgstr "Sposta punto adattivo"
 
-#: crates/ui-egui/src/editor/document.rs:1914
+#: crates/ui-egui/src/editor/document.rs:1929
 #: crates/ui-egui/src/editor/edit_label.rs:543
 #: crates/ui-egui/src/editor/types_dialog.rs:490
 #: crates/ui-egui/src/project_templates.rs:332
@@ -16865,9 +16867,8 @@ msgstr "Sposta punto adattivo"
 msgid "Move Down"
 msgstr "Sposta giù"
 
-#: crates/ui-egui/src/array.rs:951
-#: crates/ui-egui/src/editor/groups.rs:562
-#: crates/ui-egui/src/editor/groups.rs:570
+#: crates/ui-egui/src/array.rs:961
+#: crates/ui-egui/src/editor/groups.rs:558
 msgid "Move To"
 msgstr ""
 
@@ -16879,7 +16880,7 @@ msgstr "Sposta vista sottostante: clicca il punto da cui spostarla (Esc per term
 msgid "Move Underlay: click where that point goes"
 msgstr "Sposta vista sottostante: clicca dove va quel punto"
 
-#: crates/ui-egui/src/editor/document.rs:1911
+#: crates/ui-egui/src/editor/document.rs:1926
 #: crates/ui-egui/src/editor/edit_label.rs:536
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:332
@@ -16919,11 +16920,11 @@ msgstr "Sposta con esso le coordinate condivise"
 msgid "Move the underlay by two points picked in the view"
 msgstr "Sposta la vista sottostante con due punti scelti nella vista"
 
-#: crates/ui-egui/src/array.rs:105
+#: crates/ui-egui/src/array.rs:115
 msgid "Move to 2nd"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:106
+#: crates/ui-egui/src/array.rs:116
 msgid "Move to Last"
 msgstr ""
 
@@ -16975,7 +16976,7 @@ msgstr ""
 msgid "Moving the index of {} was cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2455
+#: crates/ui-egui/src/editor/document.rs:2470
 msgid "Moving the selection: let go to put it there; Esc gives the move up."
 msgstr ""
 
@@ -16997,8 +16998,8 @@ msgstr "Montanti"
 msgid "Multi-Select"
 msgstr "Selezione multipla"
 
-#: crates/ui-egui/src/editor/document.rs:1628
-#: crates/ui-egui/src/editor/document.rs:1750
+#: crates/ui-egui/src/editor/document.rs:1643
+#: crates/ui-egui/src/editor/document.rs:1765
 #: crates/ui-rune/src/family/props.rs:294
 msgid "Multi-Select ({})"
 msgstr "Selezione multipla ({})"
@@ -17058,7 +17059,7 @@ msgstr "NON CHIUSA"
 #: crates/ui-egui/src/coordinates.rs:621
 #: crates/ui-egui/src/editor/connectors.rs:237
 #: crates/ui-egui/src/editor/dimensions.rs:1193
-#: crates/ui-egui/src/editor/document.rs:1650
+#: crates/ui-egui/src/editor/document.rs:1665
 #: crates/ui-egui/src/editor/edit_label.rs:446
 #: crates/ui-egui/src/editor/groups.rs:499
 #: crates/ui-egui/src/editor/selection.rs:282
@@ -17932,11 +17933,11 @@ msgstr "Non chiusa: i muri attorno non si chiudono."
 msgid "Not found"
 msgstr "Non trovato"
 
-#: crates/ui-egui/src/editor/document.rs:3208
-#: crates/ui-egui/src/editor/document.rs:3239
-#: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/editor/document.rs:3250
-#: crates/ui-egui/src/editor/document.rs:3295
+#: crates/ui-egui/src/editor/document.rs:3223
+#: crates/ui-egui/src/editor/document.rs:3254
+#: crates/ui-egui/src/editor/document.rs:3263
+#: crates/ui-egui/src/editor/document.rs:3265
+#: crates/ui-egui/src/editor/document.rs:3310
 msgid "Not in BIMCraft yet"
 msgstr "Non ancora in BIMCraft"
 
@@ -18077,7 +18078,7 @@ msgid "Nothing is unused."
 msgstr "Niente di inutilizzato."
 
 #: crates/ui-egui/src/browser.rs:607
-#: crates/ui-egui/src/editor/document.rs:3182
+#: crates/ui-egui/src/editor/document.rs:3197
 #: crates/ui-egui/src/editor/types_dialog.rs:303
 #: crates/ui-rune/src/family/dialogs/category.rs:264
 #: crates/ui-rune/src/family/dialogs/types.rs:284
@@ -18163,9 +18164,9 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:967
 #: crates/ui-egui/src/adaptive_editor.rs:634
-#: crates/ui-egui/src/array.rs:938
-#: crates/ui-egui/src/editor/groups.rs:518
-#: crates/ui-egui/src/editor/groups.rs:584
+#: crates/ui-egui/src/array.rs:948
+#: crates/ui-egui/src/editor/groups.rs:519
+#: crates/ui-egui/src/editor/groups.rs:588
 #: crates/ui-egui/src/materials.rs:833
 #: crates/ui-egui/src/parameters.rs:29
 #: crates/ui-egui/src/parameters.rs:46
@@ -18188,7 +18189,7 @@ msgstr "Numera ogni pedata in pianta, dal basso verso l'alto."
 msgid "Number of Poles"
 msgstr "Numero di poli"
 
-#: crates/ui-egui/src/array.rs:277
+#: crates/ui-egui/src/array.rs:287
 #: crates/ui-egui/src/lib.rs:8778
 msgid "Number:"
 msgstr ""
@@ -18220,7 +18221,7 @@ msgid "Numerical"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:767
-#: crates/ui-egui/src/array.rs:516
+#: crates/ui-egui/src/array.rs:526
 #: crates/ui-egui/src/background.rs:333
 #: crates/ui-egui/src/background_grid.rs:113
 #: crates/ui-egui/src/cad.rs:141
@@ -18233,9 +18234,9 @@ msgstr ""
 #: crates/ui-egui/src/display.rs:100
 #: crates/ui-egui/src/editor/clipboard.rs:448
 #: crates/ui-egui/src/editor/dimensions.rs:1213
-#: crates/ui-egui/src/editor/document.rs:3046
+#: crates/ui-egui/src/editor/document.rs:3061
 #: crates/ui-egui/src/editor/edit_label.rs:253
-#: crates/ui-egui/src/editor/groups.rs:989
+#: crates/ui-egui/src/editor/groups.rs:1008
 #: crates/ui-egui/src/editor/purge.rs:76
 #: crates/ui-egui/src/editor/selection.rs:208
 #: crates/ui-egui/src/editor/selection.rs:249
@@ -18317,7 +18318,7 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/ui-egui/src/array.rs:322
+#: crates/ui-egui/src/array.rs:332
 msgid "OK makes the copies at once, each the rise above the one before."
 msgstr ""
 
@@ -18590,7 +18591,7 @@ msgstr ""
 msgid "One row per member; a blank key is left out."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:107
+#: crates/ui-egui/src/array.rs:117
 msgid "One space past"
 msgstr ""
 
@@ -18868,7 +18869,7 @@ msgid "Open…"
 msgstr "Apri…"
 
 #: crates/core/src/schedule.rs:894
-#: crates/ui-egui/src/editor/document.rs:3135
+#: crates/ui-egui/src/editor/document.rs:3150
 #: crates/ui-rune/src/family/dialogs/category.rs:301
 #: crates/ui-rune/src/family/dialogs/category.rs:329
 msgid "Operation"
@@ -18960,8 +18961,8 @@ msgid "Orthogonal Guides"
 msgstr "Guide ortogonali"
 
 #: crates/core/src/family.rs:480
-#: crates/ui-egui/src/editor/document.rs:1670
-#: crates/ui-egui/src/editor/document.rs:3335
+#: crates/ui-egui/src/editor/document.rs:1685
+#: crates/ui-egui/src/editor/document.rs:3350
 #: crates/ui-egui/src/orbit/sweep_edit.rs:637
 #: crates/ui-egui/src/properties.rs:224
 #: crates/ui-rune/src/props/table.rs:32
@@ -19032,7 +19033,7 @@ msgstr "Prese"
 msgid "Outlets & Equipment"
 msgstr "Prese e apparecchiature"
 
-#: crates/ui-egui/src/editor/document.rs:1852
+#: crates/ui-egui/src/editor/document.rs:1867
 msgid "Outline"
 msgstr ""
 
@@ -19284,7 +19285,7 @@ msgstr "Linee parallele con un angolo e un interasse, incrociate o no"
 msgid "Parallel to Ground"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3130
+#: crates/ui-egui/src/editor/document.rs:3145
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:966
 #: crates/ui-egui/src/parameters.rs:1531
@@ -19356,7 +19357,7 @@ msgstr "Tipo di parametro: {}"
 msgid "Parameter:"
 msgstr "Parametro:"
 
-#: crates/ui-egui/src/editor/document.rs:3006
+#: crates/ui-egui/src/editor/document.rs:3021
 #: crates/ui-egui/src/editor/purge.rs:54
 #: crates/ui-egui/src/materials.rs:1080
 #: crates/ui-egui/src/parameters.rs:849
@@ -19410,6 +19411,10 @@ msgstr "Vista principale"
 
 #: crates/ui-egui/src/editor/edit_label.rs:505
 msgid "Part"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1629
+msgid "Part: {}"
 msgstr ""
 
 #: crates/core/src/draw.rs:116
@@ -19482,7 +19487,7 @@ msgstr "Incolla qui le righe"
 msgid "Paste the dimensions into these views:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2390
+#: crates/ui-egui/src/editor/document.rs:2405
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
@@ -19724,7 +19729,7 @@ msgid "Pick Again"
 msgstr "Scegli di nuovo"
 
 #: crates/core/src/draw.rs:119
-#: crates/ui-egui/src/editor/document.rs:3277
+#: crates/ui-egui/src/editor/document.rs:3292
 msgid "Pick Faces"
 msgstr "Scegli facce"
 
@@ -19737,7 +19742,7 @@ msgid "Pick Faces: click a face of a mass for a wall on it, as tall as the mass"
 msgstr "Scegli facce: clicca una faccia di un volume per un muro su di essa, alto quanto il volume"
 
 #: crates/core/src/draw.rs:118
-#: crates/ui-egui/src/editor/document.rs:3276
+#: crates/ui-egui/src/editor/document.rs:3291
 msgid "Pick Lines"
 msgstr "Scegli linee"
 
@@ -20292,7 +20297,7 @@ msgstr "Scegli funziona in una pianta o in un prospetto, dove sono disegnati i p
 msgid "Picked: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:3190
+#: crates/ui-egui/src/editor/document.rs:3205
 msgid "Pick…"
 msgstr "Scegli…"
 
@@ -20722,7 +20727,7 @@ msgstr ""
 msgid "Placement"
 msgstr "Posizione"
 
-#: crates/ui-egui/src/editor/document.rs:2326
+#: crates/ui-egui/src/editor/document.rs:2341
 #: crates/ui-rune/src/ui/family/adaptive.rs:552
 msgid "Placement Plane"
 msgstr "Piano di posizionamento"
@@ -20784,7 +20789,7 @@ msgstr "Superficie in pianta"
 msgid "Plan/RCP"
 msgstr "Pianta/Pianta dei controsoffitti"
 
-#: crates/ui-egui/src/editor/document.rs:3250
+#: crates/ui-egui/src/editor/document.rs:3265
 msgid "Plane"
 msgstr "Piano di lavoro"
 
@@ -20989,12 +20994,12 @@ msgstr ""
 msgid "Point Clouds"
 msgstr "Nuvole di punti"
 
-#: crates/ui-egui/src/editor/document.rs:3272
+#: crates/ui-egui/src/editor/document.rs:3287
 #: crates/ui-rune/src/messages.rs:290
 msgid "Point Element"
 msgstr "Elemento punto"
 
-#: crates/ui-egui/src/editor/document.rs:3271
+#: crates/ui-egui/src/editor/document.rs:3286
 msgid "Point Element: click the work plane for a reference point, or a line for one hosted on it"
 msgstr "Elemento punto: clicca il piano di lavoro per un punto di riferimento, o una linea per uno ospitato su di essa"
 
@@ -21014,7 +21019,7 @@ msgstr ""
 msgid "Point at the model, or at a level's plane, to take a point."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:763
+#: crates/ui-egui/src/array.rs:773
 msgid "Point at the work plane: Array takes its points on it"
 msgstr ""
 
@@ -21042,7 +21047,7 @@ msgstr "Quota del punto {}"
 msgid "Point of a sketch"
 msgstr "Punto di uno schizzo"
 
-#: crates/ui-egui/src/array.rs:896
+#: crates/ui-egui/src/array.rs:906
 msgid "Point the cursor the way the items go, then press Enter"
 msgstr ""
 
@@ -21303,7 +21308,7 @@ msgstr ""
 msgid "Preview"
 msgstr "Anteprima"
 
-#: crates/ui-egui/src/editor/document.rs:3187
+#: crates/ui-egui/src/editor/document.rs:3202
 #: crates/ui-rune/src/ui/family/controls.rs:39
 msgid "Preview Visibility"
 msgstr "Anteprima visibilità"
@@ -21320,7 +21325,7 @@ msgstr ""
 msgid "Preview: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2209
+#: crates/ui-egui/src/editor/document.rs:2224
 #: crates/ui-rune/src/ui/family/window.rs:148
 #: crates/ui-rune/src/ui/topbar.rs:102
 msgid "Previous Pan/Zoom"
@@ -21799,9 +21804,9 @@ msgid "Racks"
 msgstr "Armadi rack"
 
 #: crates/ui-egui/src/array.rs:44
-#: crates/ui-egui/src/array.rs:932
+#: crates/ui-egui/src/array.rs:942
 #: crates/ui-egui/src/editor/document.rs:499
-#: crates/ui-egui/src/editor/groups.rs:913
+#: crates/ui-egui/src/editor/groups.rs:932
 #: crates/ui-egui/src/lib.rs:7032
 #: crates/ui-rune/src/messages.rs:298
 msgid "Radial"
@@ -21957,11 +21962,11 @@ msgstr "Raster"
 msgid "Rating"
 msgstr "Corrente nominale"
 
-#: crates/ui-egui/src/editor/groups.rs:646
+#: crates/ui-egui/src/editor/groups.rs:665
 msgid "Reach Across"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:646
+#: crates/ui-egui/src/editor/groups.rs:665
 msgid "Reach Up"
 msgstr ""
 
@@ -22259,7 +22264,7 @@ msgid "Ref. Level"
 msgstr "Piano di rif."
 
 #: crates/core/src/graphics.rs:161
-#: crates/ui-egui/src/editor/document.rs:3248
+#: crates/ui-egui/src/editor/document.rs:3263
 msgid "Reference"
 msgstr "Riferimento"
 
@@ -22273,14 +22278,14 @@ msgid "Reference Level"
 msgstr "Piano di riferimento"
 
 #: crates/ui-egui/src/editor/document.rs:900
-#: crates/ui-egui/src/editor/document.rs:1748
-#: crates/ui-egui/src/editor/document.rs:2515
+#: crates/ui-egui/src/editor/document.rs:1763
+#: crates/ui-egui/src/editor/document.rs:2530
 #: crates/ui-egui/src/editor/selection.rs:169
 #: crates/ui-rune/src/family/dialogs/selection.rs:230
 msgid "Reference Line"
 msgstr "Linea di riferimento"
 
-#: crates/ui-egui/src/editor/document.rs:1635
+#: crates/ui-egui/src/editor/document.rs:1650
 #: crates/ui-egui/src/editor/pivot.rs:289
 #: crates/ui-rune/src/family/props/plane.rs:39
 msgid "Reference Line {}"
@@ -22296,7 +22301,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:402
 #: crates/ui-egui/src/editor/document.rs:890
-#: crates/ui-egui/src/editor/document.rs:1645
+#: crates/ui-egui/src/editor/document.rs:1660
 #: crates/ui-egui/src/editor/extrusion.rs:90
 #: crates/ui-egui/src/editor/nested.rs:480
 #: crates/ui-egui/src/editor/pivot.rs:284
@@ -22324,7 +22329,7 @@ msgid "Reference Planes"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:622
-#: crates/ui-egui/src/editor/document.rs:1746
+#: crates/ui-egui/src/editor/document.rs:1761
 msgid "Reference Point"
 msgstr "Punto di riferimento"
 
@@ -22444,7 +22449,7 @@ msgstr "Reinstalla skill"
 msgid "Related"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:1775
+#: crates/ui-egui/src/editor/document.rs:1790
 msgid "Relationship"
 msgstr "Relazione"
 
@@ -22862,7 +22867,7 @@ msgstr "Riproduci istanza"
 msgid "Replay Instance: the family takes the placement, type and parameters of the instance it was opened from, to see it as it is or to model from it"
 msgstr "Riproduci istanza: la famiglia prende l'inserimento, il tipo e i parametri dell'istanza da cui è stata aperta, per vederla com'è o per modellare a partire da essa"
 
-#: crates/ui-egui/src/editor/document.rs:1758
+#: crates/ui-egui/src/editor/document.rs:1773
 msgid "Replaying instance {} with its exact parameters and placement"
 msgstr "Riproduzione dell'istanza {} con i suoi parametri e il suo inserimento esatti"
 
@@ -23102,7 +23107,7 @@ msgid "Return period"
 msgstr "Tempo di ritorno"
 
 #: crates/core/src/shortcuts.rs:58
-#: crates/ui-egui/src/editor/document.rs:2224
+#: crates/ui-egui/src/editor/document.rs:2239
 #: crates/ui-egui/src/footer.rs:498
 msgid "Reveal Hidden Elements"
 msgstr "Mostra elementi nascosti"
@@ -23111,7 +23116,7 @@ msgstr "Mostra elementi nascosti"
 msgid "Reveal Hidden Elements (RH): draw what this view hides in magenta; again to hide it"
 msgstr "Mostra elementi nascosti (RH): disegna in magenta ciò che questa vista nasconde; di nuovo per nasconderlo"
 
-#: crates/ui-egui/src/editor/document.rs:2223
+#: crates/ui-egui/src/editor/document.rs:2238
 msgid "Reveal Hidden Elements: what the view hides drawn in magenta, so it can be picked and unhidden"
 msgstr ""
 
@@ -23236,7 +23241,7 @@ msgstr ""
 msgid "Rise"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:287
+#: crates/ui-egui/src/array.rs:297
 msgid "Rise:"
 msgstr ""
 
@@ -23535,8 +23540,8 @@ msgstr "Ruota con il componente"
 msgid "Rotate with Family"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:318
-#: crates/ui-egui/src/array.rs:1010
+#: crates/ui-egui/src/array.rs:328
+#: crates/ui-egui/src/array.rs:1020
 msgid "Rotate with Path"
 msgstr ""
 
@@ -23668,20 +23673,20 @@ msgstr ""
 msgid "Row {}: {}: `{}` is not a length"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:945
-#: crates/ui-egui/src/editor/groups.rs:658
+#: crates/ui-egui/src/array.rs:955
+#: crates/ui-egui/src/editor/groups.rs:677
 msgid "Rows"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:647
+#: crates/ui-egui/src/editor/groups.rs:666
 msgid "Rows Across"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:647
+#: crates/ui-egui/src/editor/groups.rs:666
 msgid "Rows Up"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:282
+#: crates/ui-egui/src/array.rs:292
 #: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr ""
@@ -24239,7 +24244,7 @@ msgid "Search:"
 msgstr "Cerca:"
 
 #: crates/ui-egui/src/browser.rs:572
-#: crates/ui-egui/src/editor/document.rs:3113
+#: crates/ui-egui/src/editor/document.rs:3128
 #: crates/ui-egui/src/editor/types_dialog.rs:213
 #: crates/ui-egui/src/printsets.rs:169
 #: crates/ui-egui/src/publisher.rs:888
@@ -24410,9 +24415,9 @@ msgid "Seismic zone"
 msgstr "Zona sismica"
 
 #: crates/ui-egui/src/editor/document.rs:1473
-#: crates/ui-egui/src/editor/document.rs:1904
-#: crates/ui-egui/src/editor/document.rs:1942
-#: crates/ui-egui/src/editor/document.rs:1968
+#: crates/ui-egui/src/editor/document.rs:1919
+#: crates/ui-egui/src/editor/document.rs:1957
+#: crates/ui-egui/src/editor/document.rs:1983
 #: crates/ui-egui/src/lib.rs:6649
 #: crates/ui-rune/src/discipline/codecheck.rs:464
 msgid "Select"
@@ -24428,7 +24433,7 @@ msgstr "Seleziona tutto"
 #: crates/ui-egui/src/browser.rs:1824
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:118
-#: crates/ui-egui/src/editor/document.rs:1952
+#: crates/ui-egui/src/editor/document.rs:1967
 msgid "Select All Instances"
 msgstr "Seleziona tutte le istanze"
 
@@ -24436,12 +24441,12 @@ msgstr "Seleziona tutte le istanze"
 msgid "Select All Instances: select one element"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1018
-#: crates/ui-egui/src/editor/groups.rs:539
+#: crates/ui-egui/src/array.rs:1028
+#: crates/ui-egui/src/editor/groups.rs:540
 msgid "Select All Items"
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:538
+#: crates/ui-egui/src/editor/groups.rs:539
 msgid "Select All Items: the group, every item of the array lit with it; a click on any item selects them too"
 msgstr ""
 
@@ -24449,7 +24454,7 @@ msgstr ""
 msgid "Select Along Grid"
 msgstr "Seleziona lungo la griglia"
 
-#: crates/ui-egui/src/editor/document.rs:2532
+#: crates/ui-egui/src/editor/document.rs:2547
 msgid "Select Elements by Face"
 msgstr ""
 
@@ -24461,12 +24466,12 @@ msgstr ""
 msgid "Select Elements by Face: on, a click on a face selects what it is of and a crossing box inside one takes it; off, only its edges do"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2529
+#: crates/ui-egui/src/editor/document.rs:2544
 #: crates/ui-egui/src/shortcuts.rs:533
 msgid "Select Pinned Elements"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2526
+#: crates/ui-egui/src/editor/document.rs:2541
 msgid "Select Previous"
 msgstr ""
 
@@ -24534,7 +24539,7 @@ msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
 #: crates/core/src/commands.rs:5506
-#: crates/ui-egui/src/editor/document.rs:2526
+#: crates/ui-egui/src/editor/document.rs:2541
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
 #: crates/ui-egui/src/inquiry.rs:127
@@ -24711,23 +24716,23 @@ msgstr "Selezionati {}."
 msgid "Selected {}; nothing has these: {}"
 msgstr "Selezionati {}; nessun elemento ha questi: {}"
 
-#: crates/ui-egui/src/editor/document.rs:2605
+#: crates/ui-egui/src/editor/document.rs:2620
 msgid "Selection Box"
 msgstr ""
 
-#: crates/ui-egui/src/editor/lit3d.rs:496
+#: crates/ui-egui/src/editor/lit3d.rs:506
 msgid "Selection Box boxes forms and nested instances:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/lit3d.rs:498
+#: crates/ui-egui/src/editor/lit3d.rs:508
 msgid "Selection Box: select the forms or nested instances to box first"
 msgstr ""
 
-#: crates/ui-egui/src/editor/lit3d.rs:518
+#: crates/ui-egui/src/editor/lit3d.rs:528
 msgid "Selection Box: what is selected draws nothing in {3D} to box."
 msgstr ""
 
-#: crates/ui-egui/src/editor/lit3d.rs:505
+#: crates/ui-egui/src/editor/lit3d.rs:515
 msgid "Selection Box: {3D} can't be drawn."
 msgstr ""
 
@@ -24791,8 +24796,8 @@ msgid "Service Categories"
 msgstr "Categorie di fornitura"
 
 #: crates/ui-egui/src/adaptive_editor.rs:122
-#: crates/ui-egui/src/editor/document.rs:3287
-#: crates/ui-egui/src/editor/document.rs:3306
+#: crates/ui-egui/src/editor/document.rs:3302
+#: crates/ui-egui/src/editor/document.rs:3321
 #: crates/ui-egui/src/editor/sketch.rs:2292
 #: crates/ui-egui/src/workplane.rs:196
 #: crates/ui-rune/src/messages.rs:329
@@ -24847,11 +24852,11 @@ msgstr "Imposta anche questo"
 msgid "Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it"
 msgstr "Imposta: il piano su cui è disegnato lo schizzo, per nome o scelto nella vista (la finestra Piano di lavoro); le sue linee lo seguono"
 
-#: crates/ui-egui/src/editor/document.rs:3304
+#: crates/ui-egui/src/editor/document.rs:3319
 msgid "Set: the view's work plane, by name or picked in the view (the Work Plane dialog)"
 msgstr "Imposta: il piano di lavoro della vista, per nome o scelto nella vista (la finestra Piano di lavoro)"
 
-#: crates/ui-egui/src/editor/document.rs:3286
+#: crates/ui-egui/src/editor/document.rs:3301
 msgid "Set: the work plane, a plane picked in the view (a point's, the level or a reference plane)"
 msgstr "Imposta: il piano di lavoro, un piano scelto nella vista (di un punto, il piano dell'edificio o un piano di riferimento)"
 
@@ -24911,7 +24916,7 @@ msgstr "Forma"
 msgid "Shape Editing"
 msgstr "Modifica forma"
 
-#: crates/ui-egui/src/editor/document.rs:1745
+#: crates/ui-egui/src/editor/document.rs:1760
 msgid "Shape Handle Point"
 msgstr "Punto maniglia della forma"
 
@@ -25072,8 +25077,8 @@ msgid "Shortcuts"
 msgstr "Scorciatoie"
 
 #: crates/ui-egui/src/assistant.rs:286
-#: crates/ui-egui/src/editor/document.rs:3292
-#: crates/ui-egui/src/editor/document.rs:3311
+#: crates/ui-egui/src/editor/document.rs:3307
+#: crates/ui-egui/src/editor/document.rs:3326
 #: crates/ui-egui/src/editor/sketch.rs:2297
 #: crates/ui-egui/src/editor/work_plane.rs:219
 #: crates/ui-egui/src/printsets.rs:196
@@ -25279,7 +25284,7 @@ msgstr ""
 msgid "Show: open the plan they are in, zoomed to them"
 msgstr "Mostra: apri la pianta in cui si trovano, ingrandita su di essi"
 
-#: crates/ui-egui/src/editor/document.rs:3310
+#: crates/ui-egui/src/editor/document.rs:3325
 #: crates/ui-egui/src/editor/sketch.rs:2296
 msgid "Show: the view's work plane, tinted"
 msgstr "Mostra: il piano di lavoro della vista, colorato"
@@ -25288,7 +25293,7 @@ msgstr "Mostra: il piano di lavoro della vista, colorato"
 msgid "Show: the work plane drawn as a grid in the 3D view, on or off"
 msgstr "Mostra: il piano di lavoro disegnato come griglia nella vista 3D, attivo o no"
 
-#: crates/ui-egui/src/editor/document.rs:3291
+#: crates/ui-egui/src/editor/document.rs:3306
 msgid "Show: the work plane drawn, tinted, with a grid on it"
 msgstr "Mostra: il piano di lavoro disegnato, colorato, con una griglia"
 
@@ -25945,8 +25950,9 @@ msgstr ""
 msgid "Space flips the hand or facing; the flip controls on the plan do the same."
 msgstr "Spazio inverte il verso di apertura o il lato esterno; i comandi di inversione in pianta fanno lo stesso."
 
-#: crates/ui-egui/src/array.rs:987
-#: crates/ui-egui/src/editor/groups.rs:609
+#: crates/ui-egui/src/array.rs:997
+#: crates/ui-egui/src/editor/groups.rs:615
+#: crates/ui-egui/src/editor/groups.rs:628
 #: crates/ui-egui/src/fillpatterns.rs:426
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:56
@@ -25974,11 +25980,11 @@ msgstr "Interasse"
 msgid "Spacing (mm)"
 msgstr "Interasse (mm)"
 
-#: crates/ui-egui/src/array.rs:109
+#: crates/ui-egui/src/array.rs:119
 msgid "Spacing fixed"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:289
+#: crates/ui-egui/src/array.rs:299
 #: crates/ui-egui/src/lib.rs:8509
 msgid "Spacing:"
 msgstr "Interasse:"
@@ -26037,7 +26043,7 @@ msgid "Spline"
 msgstr "Spline"
 
 #: crates/core/src/draw.rs:114
-#: crates/ui-egui/src/editor/document.rs:3268
+#: crates/ui-egui/src/editor/document.rs:3283
 msgid "Spline Through Points"
 msgstr "Spline per punti"
 
@@ -26155,7 +26161,7 @@ msgstr ""
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:99
+#: crates/ui-egui/src/array.rs:109
 msgid "Spread"
 msgstr ""
 
@@ -27065,7 +27071,7 @@ msgid "Symbolic Line: lines and arcs the family's plans draw, not part of its fo
 msgstr ""
 
 #: crates/core/src/family/select.rs:96
-#: crates/ui-egui/src/editor/document.rs:1929
+#: crates/ui-egui/src/editor/document.rs:1944
 #: crates/ui-egui/src/mep.rs:210
 #: crates/ui-egui/src/stairtype.rs:383
 #: crates/ui-egui/src/stairtype.rs:648
@@ -27651,7 +27657,7 @@ msgstr "È perpendicolare al piano di lavoro: non ha alcuna linea su di esso da 
 msgid "That shape makes no wall."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2972
+#: crates/ui-egui/src/editor/document.rs:2987
 #: crates/ui-egui/src/lib.rs:4272
 msgid "That shortcut has nothing to do here"
 msgstr ""
@@ -27750,7 +27756,7 @@ msgstr ""
 msgid "The area planted with these plants; shares left empty split what is left"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1023
+#: crates/ui-egui/src/array.rs:1033
 msgid "The array goes: its groups stay where they are, each on its own."
 msgstr ""
 
@@ -27803,7 +27809,7 @@ msgstr ""
 msgid "The box can still be drawn on the lines, or typed."
 msgstr ""
 
-#: crates/ui-egui/src/editor/lit3d.rs:493
+#: crates/ui-egui/src/editor/lit3d.rs:503
 msgid "The box is unchanged."
 msgstr ""
 
@@ -28323,7 +28329,7 @@ msgstr ""
 msgid "The number is 0 to {}."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:206
+#: crates/ui-egui/src/array.rs:216
 #: crates/ui-egui/src/editor/groups.rs:479
 msgid "The number is 2 to {}, the original among them."
 msgstr ""
@@ -28356,7 +28362,7 @@ msgstr "La pagina, i colori e le impostazioni proprie del formato"
 msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:332
+#: crates/ui-egui/src/array.rs:342
 msgid "The part belongs at the start. Then click where the reach starts, and where it ends."
 msgstr ""
 
@@ -28729,7 +28735,7 @@ msgstr "Il tipo della zona non ne prevede"
 msgid "The room's windows are too small for its floor. Add a window, or use larger windows."
 msgstr "Le finestre della zona sono troppo piccole per la sua superficie. Aggiungi una finestra, o usa finestre più grandi."
 
-#: crates/ui-egui/src/array.rs:209
+#: crates/ui-egui/src/array.rs:219
 msgid "The rows are a whole number, 1 or more."
 msgstr ""
 
@@ -29051,31 +29057,31 @@ msgstr "Tema"
 msgid "Then by:"
 msgstr "Poi per:"
 
-#: crates/ui-egui/src/array.rs:328
+#: crates/ui-egui/src/array.rs:338
 msgid "Then click a start point, a point along the columns, and one along the rows."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:334
+#: crates/ui-egui/src/array.rs:344
 msgid "Then click a start point, and where the spacing reaches."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:323
+#: crates/ui-egui/src/array.rs:333
 msgid "Then click the centre, the angle's start and how far the items reach."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:327
+#: crates/ui-egui/src/array.rs:337
 msgid "Then click the centre, the angle's start and its end."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:325
+#: crates/ui-egui/src/array.rs:335
 msgid "Then click the centre: the angle typed turns the items from where they are."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:329
+#: crates/ui-egui/src/array.rs:339
 msgid "Then click the line to follow, and where the second item goes on it."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:330
+#: crates/ui-egui/src/array.rs:340
 msgid "Then click the line to follow: the items go along it from its end nearest the selection."
 msgstr ""
 
@@ -30134,11 +30140,11 @@ msgstr "Taglia/Estendi ad angolo (TR): scegli due muri o due linee, sulle parti 
 msgid "Trim/Extend to Corner works on a sketch's lines or a plan's symbols: open the plan, or edit a form's sketch."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2440
+#: crates/ui-egui/src/editor/document.rs:2455
 msgid "Trim/Extend to Corner: click a line, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:2441
+#: crates/ui-egui/src/editor/document.rs:2456
 msgid "Trim/Extend to Corner: click the other line, on the part to keep."
 msgstr ""
 
@@ -30385,7 +30391,7 @@ msgstr "Tipo o elemento"
 msgid "Type or paste an ID, a GUID or an IFC GlobalId."
 msgstr "Scrivi o incolla un ID, un GUID o un IFC GlobalId."
 
-#: crates/ui-egui/src/array.rs:229
+#: crates/ui-egui/src/array.rs:239
 msgid "Type the angle between the items."
 msgstr ""
 
@@ -30427,19 +30433,19 @@ msgstr "Scrivi la nota nella Barra delle opzioni, poi clicca dove va: il suo ang
 msgid "Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes."
 msgstr "Scrivi la nota: Maiusc+Invio va a capo, Invio o un clic fuori la termina."
 
-#: crates/ui-egui/src/array.rs:118
+#: crates/ui-egui/src/array.rs:128
 msgid "Type the number; the click is one space past the last, so the items divide the distance into equal spaces."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:116
+#: crates/ui-egui/src/array.rs:126
 msgid "Type the number; the click is where the last goes, the rest spread between."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:115
+#: crates/ui-egui/src/array.rs:125
 msgid "Type the number; the click is where the second item goes, and each next one as far on."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:121
+#: crates/ui-egui/src/array.rs:131
 msgid "Type the number; they stand evenly between the two clicks, none at either end, as a sash's bars between its stiles."
 msgstr ""
 
@@ -30447,15 +30453,15 @@ msgstr ""
 msgid "Type the rainfall, in mm/h, for the place and the return period: the storm code's own is for small areas only, and the project's Site and Climate gives none."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:228
+#: crates/ui-egui/src/array.rs:238
 msgid "Type the rise: how much higher each copy is."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:231
+#: crates/ui-egui/src/array.rs:241
 msgid "Type the spacing between the items."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:123
+#: crates/ui-egui/src/array.rs:133
 msgid "Type the spacing; the click says how far they reach, and as many go as fit."
 msgstr ""
 
@@ -30635,7 +30641,7 @@ msgstr "Espandi"
 #: crates/core/src/commands.rs:4171
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:125
-#: crates/ui-egui/src/editor/groups.rs:1042
+#: crates/ui-egui/src/editor/groups.rs:1061
 #: crates/ui-egui/src/groups.rs:403
 #: crates/ui-egui/src/groups.rs:564
 msgid "Ungroup"
@@ -30645,7 +30651,7 @@ msgstr "Separa gruppo"
 msgid "Ungroup (UG): its members as plain elements, where they are"
 msgstr "Separa gruppo (UG): i suoi membri diventano elementi semplici, dove sono"
 
-#: crates/ui-egui/src/editor/groups.rs:1041
+#: crates/ui-egui/src/editor/groups.rs:1060
 msgid "Ungroup (UG): what it holds on its own again, where it is drawn"
 msgstr ""
 
@@ -31039,7 +31045,7 @@ msgid "Valleys"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1164
-#: crates/ui-egui/src/editor/document.rs:3131
+#: crates/ui-egui/src/editor/document.rs:3146
 #: crates/ui-egui/src/editor/sketch_dims.rs:471
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:1665
@@ -31277,7 +31283,7 @@ msgstr "Gli elementi propri di una vista in ogni vista scelta da un elenco"
 msgid "View/Sheet Set"
 msgstr "Set di viste/layout"
 
-#: crates/ui-egui/src/editor/document.rs:3295
+#: crates/ui-egui/src/editor/document.rs:3310
 msgid "Viewer"
 msgstr "Visualizzatore"
 
@@ -31288,7 +31294,7 @@ msgid "Views"
 msgstr "Viste"
 
 #: crates/ui-egui/src/browser.rs:1638
-#: crates/ui-egui/src/editor/document.rs:1861
+#: crates/ui-egui/src/editor/document.rs:1876
 msgid "Views (all)"
 msgstr "Viste (tutte)"
 
@@ -31297,7 +31303,7 @@ msgid "Views following it: {}"
 msgstr "Viste che lo seguono: {}"
 
 #: crates/core/src/family.rs:474
-#: crates/ui-egui/src/editor/document.rs:3368
+#: crates/ui-egui/src/editor/document.rs:3383
 #: crates/ui-egui/src/graphics.rs:1004
 msgid "Visibility"
 msgstr "Visibilità"
@@ -31311,12 +31317,12 @@ msgstr "Set di visibilità"
 msgid "Visibility Set: the view template this view follows, to switch what it shows at a click; <None> for its own"
 msgstr "Set di visibilità: il modello di vista che questa vista segue, per cambiare con un clic ciò che mostra; <Nessuno> per le sue impostazioni"
 
-#: crates/ui-egui/src/editor/document.rs:3372
+#: crates/ui-egui/src/editor/document.rs:3387
 #: crates/ui-rune/src/messages.rs:383
 msgid "Visibility Settings"
 msgstr "Impostazioni di visibilità"
 
-#: crates/ui-egui/src/editor/document.rs:3370
+#: crates/ui-egui/src/editor/document.rs:3385
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Impostazioni di visibilità: le viste in cui è disegnato (pianta/pianta controsoffitti, anteriore/posteriore, sinistra/destra, solo se tagliato) e a quali livelli di dettaglio"
 
@@ -31392,7 +31398,7 @@ msgstr "Stile di visualizzazione"
 msgid "Visual Style: how the 3D view draws surfaces: Shaded, Hidden Line (WF, HL and SD set them) or Wireframe"
 msgstr "Stile di visualizzazione: come la vista 3D disegna le superfici: Ombreggiato, Linee nascoste (impostati con WF, HL e SD) o Fil di ferro"
 
-#: crates/ui-egui/src/editor/document.rs:2180
+#: crates/ui-egui/src/editor/document.rs:2195
 msgid "Visual Style: how {3D} draws surfaces: Shaded, Hidden Line or Wireframe"
 msgstr ""
 
@@ -32257,8 +32263,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5052
 #: crates/ui-egui/src/adaptive_editor.rs:594
-#: crates/ui-egui/src/editor/document.rs:3285
-#: crates/ui-egui/src/editor/document.rs:3303
+#: crates/ui-egui/src/editor/document.rs:3300
+#: crates/ui-egui/src/editor/document.rs:3318
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor/extrusion.rs:333
 #: crates/ui-egui/src/editor/nested.rs:297
@@ -32536,12 +32542,12 @@ msgstr "Zoom"
 msgid "Zoom In"
 msgstr "Ingrandisci"
 
-#: crates/ui-egui/src/editor/document.rs:2203
+#: crates/ui-egui/src/editor/document.rs:2218
 #: crates/ui-rune/src/ui/topbar.rs:101
 msgid "Zoom In Region"
 msgstr "Zoom su area"
 
-#: crates/ui-egui/src/editor/document.rs:2383
+#: crates/ui-egui/src/editor/document.rs:2398
 msgid "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."
 msgstr "Zoom su area: trascina un rettangolo sulla vista per adattarla. Esc annulla."
 
@@ -32550,7 +32556,7 @@ msgstr "Zoom su area: trascina un rettangolo sulla vista per adattarla. Esc annu
 msgid "Zoom Out"
 msgstr "Riduci"
 
-#: crates/ui-egui/src/editor/document.rs:2206
+#: crates/ui-egui/src/editor/document.rs:2221
 msgid "Zoom Out (2x)"
 msgstr "Zoom indietro (2x)"
 
@@ -32566,7 +32572,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:29
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3705
-#: crates/ui-egui/src/editor/document.rs:2199
+#: crates/ui-egui/src/editor/document.rs:2214
 #: crates/ui-egui/src/orbit.rs:4155
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
@@ -32598,8 +32604,8 @@ msgstr ""
 msgid "`{}` is not a height"
 msgstr "`{}` non è un'altezza"
 
-#: crates/ui-egui/src/array.rs:215
-#: crates/ui-egui/src/array.rs:887
+#: crates/ui-egui/src/array.rs:225
+#: crates/ui-egui/src/array.rs:897
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
 #: crates/ui-egui/src/canvas.rs:5855
@@ -32730,7 +32736,7 @@ msgstr ""
 msgid "`{}` is not a volume"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:1231
+#: crates/ui-egui/src/array.rs:1243
 msgid "`{}` is not a whole number"
 msgstr ""
 
@@ -32739,7 +32745,7 @@ msgstr ""
 msgid "`{}` is not a {}"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:891
+#: crates/ui-egui/src/array.rs:901
 #: crates/ui-egui/src/camera.rs:139
 #: crates/ui-egui/src/canvas.rs:5859
 #: crates/ui-egui/src/canvas.rs:6351
@@ -32754,7 +32760,7 @@ msgstr ""
 msgid "`{}` is not an angle"
 msgstr "`{}` non è un angolo"
 
-#: crates/ui-egui/src/array.rs:224
+#: crates/ui-egui/src/array.rs:234
 msgid "`{}` is not an angle from -360 to 360"
 msgstr ""
 
@@ -33601,7 +33607,7 @@ msgstr "prima seleziona i muri o i pilastri da collegare"
 msgid "select what the view hides first: Reveal Hidden Elements shows it"
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:467
+#: crates/ui-egui/src/array.rs:477
 msgid "select what to array first"
 msgstr ""
 
@@ -33996,7 +34002,7 @@ msgstr "{} ({}): {}"
 msgid "{} / {}"
 msgstr "{} / {}"
 
-#: crates/ui-egui/src/editor/document.rs:3199
+#: crates/ui-egui/src/editor/document.rs:3214
 #: crates/ui-rune/src/family/adaptive/edits.rs:66
 msgid "{} : {} plane"
 msgstr "{} : piano {}"
@@ -34096,7 +34102,7 @@ msgstr "{} non può essere caricata in se stessa né in una famiglia annidata in
 msgid "{} can't be read. Use Load Dictionary to find the file."
 msgstr ""
 
-#: crates/ui-egui/src/editor/groups.rs:725
+#: crates/ui-egui/src/editor/groups.rs:744
 #: crates/ui-egui/src/editor/sketch.rs:654
 #: crates/ui-rune/src/family/handles.rs:39
 #: crates/ui-rune/src/family/sketch/finish.rs:149
@@ -34457,7 +34463,7 @@ msgstr ""
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
-#: crates/ui-egui/src/array.rs:443
+#: crates/ui-egui/src/array.rs:453
 #: crates/ui-egui/src/codes.rs:198
 #: crates/ui-egui/src/editor/views.rs:1190
 msgid "{} items"
@@ -34571,7 +34577,7 @@ msgstr ""
 msgid "{} of the selection left out"
 msgstr "{} della selezione esclusi"
 
-#: crates/ui-egui/src/array.rs:783
+#: crates/ui-egui/src/array.rs:793
 msgid "{} of the {} asked for fit: the rest would run past the end"
 msgstr ""
 
@@ -34579,7 +34585,7 @@ msgstr ""
 msgid "{} of {} classified"
 msgstr "{} di {} classificati"
 
-#: crates/ui-egui/src/array.rs:442
+#: crates/ui-egui/src/array.rs:452
 msgid "{} of {} fit"
 msgstr ""
 
