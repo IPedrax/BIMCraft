@@ -196,11 +196,11 @@ fn a_swept_blend_takes_one_line_and_two_profiles_and_a_void_cuts() {
     s.sketch.lines.truncate(1);
     button(&mut h, "Finish Edit Mode");
     assert_eq!(title(&h), "Modify | Swept Blend", "{}", h.state().status.text);
-    button(&mut h, "Profile 1");
+    button(&mut h, "Edit Profile 1");
     button(&mut h, "Open View");
     rectangle(&mut h, P2(-100.0, 0.0), P2(100.0, 200.0));
     button(&mut h, "Finish Edit Mode");
-    button(&mut h, "Profile 2");
+    button(&mut h, "Edit Profile 2");
     assert_eq!(title(&h), "Modify | Swept Blend > Edit Profile 2");
     rectangle(&mut h, P2(-50.0, 0.0), P2(50.0, 100.0));
     button(&mut h, "Finish Edit Mode");
@@ -258,7 +258,7 @@ fn family_blend_screenshots() {
     h.run();
     save(&mut h, "swept-path");
     view(&mut h, None);
-    button(&mut h, "Profile 2");
+    button(&mut h, "Edit Profile 2");
     save(&mut h, "swept-profile2");
     button(&mut h, "Cancel Edit Mode");
     button(&mut h, "Cancel Edit Mode");

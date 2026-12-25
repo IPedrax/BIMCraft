@@ -482,8 +482,8 @@ fn rows(ui: &mut Ui, rows: &mut Rows, id: &str, u: &mut ProfileUse, definition: 
 }
 
 impl BimApp {
-    /// The Sweep panel's Select Profile and Load Profile for the profile at `end`, under Edit Profile, or under Profile 1 and
-    /// Profile 2 of a swept blend (`blend`).
+    /// The Sweep panel's Select Profile and Load Profile for the profile at `end`, under Edit Profile, or under Edit Profile 1
+    /// and Edit Profile 2 of a swept blend (`blend`).
     pub(super) fn select_profile(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, end: usize, blend: bool) {
         let model = Arc::clone(&self.session.model);
         let choices = ed.profile_choices(&model.families);
@@ -495,11 +495,11 @@ impl BimApp {
             ),
             (true, 0) => (
                 t("Select Profile 1"),
-                t("Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Profile 1"),
+                t("Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Edit Profile 1"),
             ),
             (true, _) => (
                 t("Select Profile 2"),
-                t("Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Profile 2"),
+                t("Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Edit Profile 2"),
             ),
         };
         let mut picked = None;
@@ -507,9 +507,13 @@ impl BimApp {
             ui.spacing_mut().item_spacing.x = 4.0;
             let salt = if end == 0 { "sweep-profile" } else { "sweep-profile-end" };
             picked = list(ui, (salt, 150.0), now.as_ref(), &choices, Name::Own(name, tip));
-            let tip = msg!("Flip: the profile turned over, to stand out the other side of the path");
+            let (label, tip) = match (blend, end) {
+                (false, _) => (msg!("Flip"), msg!("Flip: the profile turned over, to stand out the other side of the path")),
+                (true, 0) => (msg!("Flip Profile 1"), msg!("Flip Profile 1: turned over, to stand out the other side of the path")),
+                (true, _) => (msg!("Flip Profile 2"), msg!("Flip Profile 2: turned over, to stand out the other side of the path")),
+            };
             let flipped = now.as_ref().is_some_and(|u| u.flip);
-            if ui.add_enabled_ui(now.is_some(), |ui| crate::small_button(ui, Icon::Flip, "Flip", flipped, tip)).inner.clicked()
+            if ui.add_enabled_ui(now.is_some(), |ui| crate::small_button(ui, Icon::Flip, label, flipped, tip)).inner.clicked()
                 && let Some(p) = ed.sketch.as_mut().and_then(|s| s.profiles[end].as_mut())
             {
                 p.used.flip = !p.used.flip;

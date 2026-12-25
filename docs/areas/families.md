@@ -1532,7 +1532,8 @@ reference line (`line`), or a line, an arc or a circle drawn on a plane of its o
   the other (a Swept Blend takes one edge). Reference lines are picked the same way, so one drawn on each of several work
   planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
   changes to the other, a Swept Blend's profiles changing places since its path then runs the other way. Lines drawn for the
-  path go once an edge is picked. A form or a reference line a sweep follows can't be deleted without it. The edges and the
+  path go once an edge is picked. The Options Bar counts the edges and says how far the profile leans; the status bar says when
+  Other Face lays it flat. A form or a reference line a sweep follows can't be deleted without it. The edges and the
   path are worked out once a change (`refresh_path`): the pointer and the camera only read them.
 
 FORMAT 22 holds them. Tests: `family_route_tests.rs`, and the window's `tests/family_path_edges.rs`.

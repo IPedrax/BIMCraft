@@ -834,8 +834,7 @@ fn layout<'a>(
         return Err(format!("its sketch has {count} lines, more than {}", 4 * sketch::MAX_SKETCH));
     }
     meter.spend(16 * count as u64 + 1)?;
-    let mut out = Layout::default();
-    out.profiles = family.profile_planes(form, values, read);
+    let mut out = Layout { profiles: family.profile_planes(form, values, read), ..Layout::default() };
     // A Blend's base and top (F6) are two groups: a vertex of one never joins one of the other.
     let mut grid: HashMap<(usize, i64, i64), Vec<usize>> = HashMap::new();
     let cell = |p: P2| ((p.0 / TOL).floor() as i64, (p.1 / TOL).floor() as i64);

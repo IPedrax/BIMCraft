@@ -1892,12 +1892,16 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
     if let Some(tool) = s.edit.as_ref() {
         return super::modify::prompt(tool, o, true);
     }
+    // The profile stands off the faces further along, and need not.
+    if (s.parent() || s.follow.picking) && s.follow.cured() {
+        return msg!("The profile stands turned off the faces further along: Other Face lays it flat all the way.");
+    }
     // A sweep's own mode: what comes next.
     if s.parent() {
         return match s.kind {
             FormKind::SweptBlend => {
                 msg!(
-                    "Sketch Path, Pick Path or Pick Edges for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+                    "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile 1 and Edit Profile 2 for its ends; Finish Edit Mode makes the swept blend."
                 )
             }
             FormKind::Sweep if s.profiles[0].is_some() => msg!(
@@ -1962,6 +1966,10 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
         if let Some(a) = super::modify::options_bar(ui, &mut ed.views.modify_options, tool, units) {
             s.typed = Some(a);
         }
+        return;
+    }
+    if s.kind.swept() && (s.parent() || s.follow.picking) {
+        s.follow.options(ui);
         return;
     }
     if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() {
@@ -2173,8 +2181,16 @@ impl BimApp {
                             )]
                         } else {
                             &[
-                                (Part::Profile, msg!("Profile 1"), msg!("Profile 1: sketch the profile at the path's start, square to it")),
-                                (Part::End, msg!("Profile 2"), msg!("Profile 2: sketch the profile at the path's end, square to it")),
+                                (
+                                    Part::Profile,
+                                    msg!("Edit Profile 1"),
+                                    msg!("Edit Profile 1: sketch the profile at the path's start, square to it"),
+                                ),
+                                (
+                                    Part::End,
+                                    msg!("Edit Profile 2"),
+                                    msg!("Edit Profile 2: sketch the profile at the path's end, square to it"),
+                                ),
                             ]
                         };
                         for (end, (p, label, tip)) in profiles.iter().enumerate() {
@@ -2226,7 +2242,7 @@ impl BimApp {
                 s.twist = (s.twist + twist).clamp(-forms::MAX_TWIST, forms::MAX_TWIST);
             }
         }
-        if picking || (parent && ed.follows_edges()) {
+        if picking || parent {
             self.path_edges_panel(ui, ed);
         }
         // The sweep's own mode, and Pick Edges: nothing to draw, so no Draw, Modify, Dimension or Work Plane panel.
