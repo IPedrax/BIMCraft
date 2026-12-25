@@ -41,6 +41,8 @@ pub enum Stays {
     Formula(Named),
     /// It would leave what it is drawn on: a revolve's, a sweep's or a reference line's way off its plane.
     Hosted(Named),
+    /// A sweep whose path follows what isn't taken along: it stands where that is.
+    Follows(Named),
     /// A form of a file's triangles, which has no sketch to move.
     Mesh(Named),
     /// A Model by Code form, which stands where its code puts it.
@@ -246,6 +248,15 @@ impl Family {
             }
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
+            }
+            if form.routed() {
+                // Its path goes where what it follows does: nothing of its own to move.
+                let taken =
+                    |g: Guid| moving.lines.contains(&g) || moving.forms.iter().any(|k| flexed.forms.get(*k).is_some_and(|f| f.guid == g));
+                if !form.follows().all(taken) || !form.hosts().skip(1).all(|h| moving.planes.contains(&h.guid()) || taken(h.guid())) {
+                    return stays(Stays::Follows(said));
+                }
+                continue;
             }
             let (by, along) = moving.own(&flexed, &form.host, d).map_err(Unsat::from)?;
             let ends = form.axis().is_none() && !form.kind().swept();

@@ -174,7 +174,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
         add(&mut out, &|| "its profile".to_string(), e);
     }
     for (i, form) in f.forms.iter().enumerate() {
-        let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(super::profile::ProfileUse::exprs);
+        let used = form.sweep.iter().flat_map(super::forms::Swept::exprs);
         let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible).chain(used);
         for e in exprs {
             add(&mut out, &|| format!("form {}", i + 1), e);
@@ -264,6 +264,17 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
                     .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
                     .or_default()
                     .insert(ty.clone());
+            }
+        }
+        // One profile mitred along a path that leaves its plane is rolled on the way: said, since it no longer lies on the faces.
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].routed()) {
+            for (leg, by) in f.followed_path(i, &values).map(|r| r.leans()).unwrap_or_default() {
+                let said = format!(
+                    "form {}: along its path's leg {} the profile is turned {by:.0}\u{b0} off the faces that meet there, carried on from its first leg",
+                    i + 1,
+                    leg + 1
+                );
+                faults.entry(said).or_default().insert(ty.clone());
             }
         }
         if !f.category.hosted() {

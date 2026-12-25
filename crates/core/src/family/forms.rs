@@ -8,12 +8,14 @@
 //! Built here into triangles, every one turned out (by the solid's signed volume, whatever way it was drawn), as closed
 //! solids: a Blend's sides join its base's and top's vertices as [`mapped`] pairs them (Revit's default vertex connection,
 //! turned by `twist`, Edit Vertices' Twist); a Sweep's profile is carried along the path, mitred at each bend, capped at
-//! an open path's ends; a Swept Blend's profile turns from the first into the second along its one line or arc.
+//! an open path's ends; a Swept Blend's profile turns from the first into the second along its one line or arc. A path that
+//! needn't lie on the host is `sweep.path`, in place of the sketch ([`super::route`]).
 
 use serde::{Deserialize, Serialize};
 
 use super::faces::{FormFace, Table, Traced, line_key};
 use super::kernel::Mesh;
+use super::route::{PathLeg, Route};
 use super::sketch::{FormLine, MAX_SKETCH};
 use super::{Expr, Form, Frame};
 use crate::geom::{P2, Region};
@@ -66,10 +68,58 @@ pub struct Swept {
     /// A Swept Blend's second profile, at its path's end; none, a Sweep.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub end: Vec<FormLine>,
-    /// A Sweep's profile taken from a profile family it nests, in place of `profile` lines of its own
-    /// ([`super::profile::ProfileUse`]): Revit's Select Profile.
+    /// A Sweep's profile, or a Swept Blend's first, taken from a profile family it nests, in place of `profile` lines of its
+    /// own ([`super::profile::ProfileUse`]): Revit's Select Profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<super::profile::ProfileUse>,
+    /// A Swept Blend's second profile taken from a profile family, in place of `end` lines of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_family: Option<super::profile::ProfileUse>,
+    /// Its path, where it isn't the form's sketch: a chain of other forms' edges, reference lines and lines drawn on planes of
+    /// their own ([`super::route`]). The sketch is then empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<PathLeg>,
+    /// Which face of the edge its path's first leg follows the profile stands on, its +y pointing out of it: the first the leg
+    /// names without it. The later legs' faces have no say, since the profile is carried on from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_face: Option<FormFace>,
+}
+
+impl Swept {
+    /// The forms, their faces and the reference lines its path follows given to `to` ([`PathLeg::rename`]), as a copy names
+    /// its own; not the planes its drawn legs are on, which are hosts ([`Form::hosts_mut`]).
+    pub(crate) fn rename_followed(&mut self, to: &dyn Fn(crate::ids::Guid) -> crate::ids::Guid) {
+        self.path.iter_mut().for_each(|l| l.rename(to));
+        if let Some(f) = &mut self.on_face {
+            *f = f.renamed(to);
+        }
+    }
+
+    /// Whether it has a second profile, drawn or a family's: a Swept Blend.
+    pub fn blends(&self) -> bool {
+        !self.end.is_empty() || self.end_family.is_some()
+    }
+
+    /// The profile families it takes its profiles from, in turn.
+    pub fn families(&self) -> impl Iterator<Item = &super::profile::ProfileUse> {
+        self.family.iter().chain(&self.end_family)
+    }
+
+    /// [`Swept::families`], to change.
+    pub fn families_mut(&mut self) -> impl Iterator<Item = &mut super::profile::ProfileUse> {
+        self.family.iter_mut().chain(&mut self.end_family)
+    }
+
+    /// Its numbers but its lines': its profile families' places and parameters, and its path's drawn legs'.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.families().flat_map(super::profile::ProfileUse::exprs).chain(self.path.iter().flat_map(PathLeg::exprs))
+    }
+
+    /// [`Swept::exprs`], to change.
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        let families = self.family.iter_mut().chain(&mut self.end_family).flat_map(super::profile::ProfileUse::exprs_mut);
+        families.chain(self.path.iter_mut().flat_map(PathLeg::exprs_mut))
+    }
 }
 
 impl Form {
@@ -80,7 +130,7 @@ impl Form {
             return FormKind::Code;
         }
         match (&self.sweep, self.top.is_empty(), self.revolves()) {
-            (Some(s), _, _) if s.end.is_empty() => FormKind::Sweep,
+            (Some(s), _, _) if !s.blends() => FormKind::Sweep,
             (Some(_), _, _) => FormKind::SweptBlend,
             (None, false, _) => FormKind::Blend,
             (None, true, true) => FormKind::Revolve,
@@ -143,11 +193,7 @@ fn drawn<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f64,
 /// The loops a profile's `lines` make, read by `num`, as a sketch's are ([`Form::loops`]): each outline counter-clockwise
 /// with its holes clockwise; and each ring's edges' faces, the line each lies along (as [`Form::loops_tagged`]'s). `what` names
 /// the profile in what is said.
-pub fn profile_loops<'a>(
-    lines: &'a [FormLine],
-    what: &str,
-    num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
-) -> Result<(Vec<Region>, Vec<Vec<FormFace>>), String> {
+pub fn profile_loops<'a>(lines: &'a [FormLine], what: &str, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Loops, String> {
     if lines.is_empty() {
         return Err(format!("its {what} has no lines: draw it"));
     }
@@ -176,6 +222,9 @@ pub fn profile_loops<'a>(
     Ok((regions, edges))
 }
 
+/// Loops as [`profile_loops`] gives them: its regions, and the line each edge of each ring is of.
+pub type Loops = (Vec<Region>, Vec<Vec<FormFace>>);
+
 /// The one loop a Blend's end or a Swept Blend's profile makes, counter-clockwise, and its edges' faces: refused for several
 /// or a hole.
 pub fn one_loop<'a>(
@@ -184,8 +233,13 @@ pub fn one_loop<'a>(
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
 ) -> Result<(Vec<P2>, Vec<FormFace>), String> {
     let (regions, mut edges) = profile_loops(lines, what, num)?;
-    match regions.as_slice() {
-        [one] if one.holes.is_empty() => Ok((one.outer.clone(), edges.pop().unwrap_or_default())),
+    Ok((lone(&regions, what)?, edges.pop().unwrap_or_default()))
+}
+
+/// The outline `regions` are where they are one loop with no hole, else refused.
+fn lone(regions: &[Region], what: &str) -> Result<Vec<P2>, String> {
+    match regions {
+        [one] if one.holes.is_empty() => Ok(one.outer.clone()),
         _ => Err(format!(
             "its {what} makes {} loops (or a hole): a blend's ends and a swept blend's profiles are one loop each",
             regions.len().max(2)
@@ -258,45 +312,7 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     if edges.iter().any(|(a, b)| a == b) {
         return Err("its path has a line that ends where it starts: draw a circle for a closed round path".into());
     }
-    let mut degree = vec![0usize; verts.len()];
-    for (a, b) in &edges {
-        degree[*a] += 1;
-        degree[*b] += 1;
-    }
-    if let Some(v) = degree.iter().position(|d| *d > 2) {
-        let p = verts[v];
-        return Err(format!(
-            "its path branches at ({:.0}, {:.0}): a path is one chain, each line joined to at most one at each end",
-            p.0, p.1
-        ));
-    }
-    let ends: Vec<usize> = (0..verts.len()).filter(|v| degree[*v] == 1).collect();
-    let closed = ends.is_empty();
-    if !closed && ends.len() != 2 {
-        return Err("its path is in pieces: join its lines end to end into one chain".into());
-    }
-    // Walk from an end (closed: line 1's start), every line once.
-    let start = if closed { edges[0].0 } else { ends[0] };
-    let mut used = vec![false; edges.len()];
-    let mut order: Vec<(usize, bool)> = Vec::new();
-    let mut at = start;
-    while let Some(k) = (0..edges.len()).find(|k| !used[*k] && (edges[*k].0 == at || edges[*k].1 == at)) {
-        used[k] = true;
-        let forward = edges[k].0 == at;
-        order.push((k, forward));
-        at = if forward { edges[k].1 } else { edges[k].0 };
-        if closed && order.len() > 1 && at == start {
-            break;
-        }
-    }
-    if used.iter().any(|u| !u) {
-        return Err("its path is in pieces: join its lines end to end into one chain".into());
-    }
-    // Line 1 as drawn sets the way: walked backwards, the whole path is turned round.
-    if order.iter().find(|(k, _)| *k == 0).is_some_and(|(_, f)| !*f) {
-        order.reverse();
-        order.iter_mut().for_each(|o| o.1 = !o.1);
-    }
+    let (order, closed) = walk(&edges, verts.len(), &|v| format!("({:.0}, {:.0})", verts[v].0, verts[v].1))?;
     let mut points: Vec<P2> = Vec::new();
     let mut of: Vec<usize> = Vec::new();
     let mut first: Option<(P2, P2)> = None;
@@ -323,6 +339,52 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let n = points.len();
     let end_way = if closed { (points[1] - points[0]).unit() } else { (points[n - 1] - points[n - 2]).unit() };
     checked(Path { points, closed, at, way, end_way, lines: of })
+}
+
+/// `edges` (each from one vertex of `count` to another) walked end to end as one chain, each line once: their order, each with
+/// whether it is walked forward, and whether they close. Line 1 as drawn sets the way. Refused where they branch (`at` naming
+/// the vertex) or are in pieces.
+pub(super) fn walk(
+    edges: &[(usize, usize)],
+    count: usize,
+    at_vertex: &dyn Fn(usize) -> String,
+) -> Result<(Vec<(usize, bool)>, bool), String> {
+    let mut degree = vec![0usize; count];
+    for (a, b) in edges {
+        degree[*a] += 1;
+        degree[*b] += 1;
+    }
+    if let Some(v) = degree.iter().position(|d| *d > 2) {
+        return Err(format!("its path branches at {}: a path is one chain, each line joined to at most one at each end", at_vertex(v)));
+    }
+    let ends: Vec<usize> = (0..count).filter(|v| degree[*v] == 1).collect();
+    let closed = ends.is_empty();
+    if !closed && ends.len() != 2 {
+        return Err("its path is in pieces: join its lines end to end into one chain".into());
+    }
+    // Walk from an end (closed: line 1's start), every line once.
+    let start = if closed { edges[0].0 } else { ends[0] };
+    let mut used = vec![false; edges.len()];
+    let mut order: Vec<(usize, bool)> = Vec::new();
+    let mut at = start;
+    while let Some(k) = (0..edges.len()).find(|k| !used[*k] && (edges[*k].0 == at || edges[*k].1 == at)) {
+        used[k] = true;
+        let forward = edges[k].0 == at;
+        order.push((k, forward));
+        at = if forward { edges[k].1 } else { edges[k].0 };
+        if closed && order.len() > 1 && at == start {
+            break;
+        }
+    }
+    if used.iter().any(|u| !u) {
+        return Err("its path is in pieces: join its lines end to end into one chain".into());
+    }
+    // Line 1 as drawn sets the way: walked backwards, the whole path is turned round.
+    if order.iter().find(|(k, _)| *k == 0).is_some_and(|(_, f)| !*f) {
+        order.reverse();
+        order.iter_mut().for_each(|o| o.1 = !o.1);
+    }
+    Ok((order, closed))
 }
 
 /// The point `d` along polyline `p` and the way it runs there.
@@ -467,6 +529,53 @@ pub fn mapped(a: &[P2], b: &[P2], twist: i32) -> (Vec<P2>, Vec<P2>) {
     (oa, ob)
 }
 
+/// Rings `a` and `b` of one profile at two sizes, paired line to line, by the line each of their edges is of: a line's corners
+/// with the same line's, an arc cut into as many chords in one as in the other. None where the two aren't the same lines in
+/// the same turn (one is flipped, say), which [`mapped`] then pairs.
+fn line_to_line((a, la): (&[P2], &[FormFace]), (b, lb): (&[P2], &[FormFace])) -> Option<(Vec<P2>, Vec<P2>)> {
+    // Each line's run of points, its last the next's first; from a corner between two lines.
+    let runs = |ring: &[P2], of: &[FormFace]| -> Option<Vec<(FormFace, Vec<P2>)>> {
+        let n = ring.len();
+        if n < 3 || of.len() != n || of.iter().any(|k| !matches!(k, FormFace::Side { .. })) {
+            return None;
+        }
+        let first = (0..n).find(|i| of[*i] != of[(i + n - 1) % n])?;
+        let mut out: Vec<(FormFace, Vec<P2>)> = Vec::new();
+        for k in 0..n {
+            let i = (first + k) % n;
+            match out.last_mut() {
+                Some((key, pts)) if *key == of[i] => pts.push(ring[(i + 1) % n]),
+                _ => out.push((of[i].clone(), vec![ring[i], ring[(i + 1) % n]])),
+            }
+        }
+        Some(out)
+    };
+    let (ra, mut rb) = (runs(a, la)?, runs(b, lb)?);
+    if ra.len() != rb.len() {
+        return None;
+    }
+    let from = rb.iter().position(|(k, _)| *k == ra[0].0)?;
+    rb.rotate_left(from);
+    if ra.iter().zip(&rb).any(|(x, y)| x.0 != y.0) {
+        return None;
+    }
+    // `p` in `n` parts: as it is where it has that many, else evenly along it.
+    let parted = |p: &[P2], n: usize| -> Vec<P2> {
+        if p.len() == n + 1 {
+            return p[..n].to_vec();
+        }
+        let len: f64 = p.windows(2).map(|w| w[0].dist(w[1])).sum();
+        (0..n).map(|k| if k == 0 { p[0] } else { along(p, len * k as f64 / n as f64).0 }).collect()
+    };
+    let (mut oa, mut ob) = (Vec::new(), Vec::new());
+    for ((_, x), (_, y)) in ra.iter().zip(&rb) {
+        let n = x.len().max(y.len()) - 1;
+        oa.extend(parted(x, n));
+        ob.extend(parted(y, n));
+    }
+    Some((oa, ob))
+}
+
 /// A ring's middle: its corners' mean.
 fn middle(ring: &[P2]) -> P2 {
     let n = ring.len().max(1) as f64;
@@ -607,59 +716,42 @@ fn area3([a, b, c]: &[P3; 3]) -> f64 {
 }
 
 /// Where each point of a path's profile goes: its point, the way its x runs (mitred, so as long as it must be) and its y.
-struct Station {
-    at: P3,
-    x: P3,
-    y: P3,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Station {
+    pub(super) at: P3,
+    pub(super) x: P3,
+    pub(super) y: P3,
 }
 
-/// The stations along `path` on `host`, every profile point's x reaching at most `reach` (to the left, to the right) of it:
-/// at a bend, the profile mitred along the bisector of the ways either side; refused where it would fold over itself (the
-/// mitre's set-backs either end of a segment longer than it).
-fn stations(path: &Path, host: &Frame, reach: (f64, f64)) -> Result<Vec<Station>, String> {
-    let p = &path.points;
-    let n = p.len();
-    let segs = if path.closed { n } else { n - 1 };
-    let way = |i: usize| (p[(i + 1) % n] - p[i]).unit();
-    let right = |d: P2| P2(d.1, -d.0);
-    let mut out = Vec::with_capacity(n);
-    let mut setback = vec![0.0_f64; n];
-    for k in 0..n {
-        let (d_in, d_out) = match (path.closed, k) {
-            (true, _) => (way((k + n - 1) % n), way(k)),
-            (false, 0) => (way(0), way(0)),
-            (false, k) if k == n - 1 => (way(k - 1), way(k - 1)),
-            (false, k) => (way(k - 1), way(k)),
-        };
-        let (r_in, r_out) = (right(d_in), right(d_out));
-        let m = (r_in + r_out).unit();
-        let c = m.dot(r_in);
-        if c < 0.05 {
-            return Err(format!("its path turns back on itself at ({:.0}, {:.0}): the profile can't follow it", p[k].0, p[k].1));
-        }
-        // Turning left, the inside is the profile's left (its -x); right, its +x.
-        let turn = d_in.cross(d_out);
-        let inner = if turn > 0.0 { reach.0 } else { reach.1 };
-        let half = c.acos();
-        setback[k] = inner * half.tan();
-        out.push(Station { at: host.point(p[k], 0.0), x: host.dir(m * (1.0 / c)), y: host.z });
-    }
-    for i in 0..segs {
-        let (a, b) = (i, (i + 1) % n);
-        let len = p[a].dist(p[b]);
-        if setback[a] + setback[b] > len + 1e-6 {
-            return Err(format!(
-                "its profile is too big for the path's bend near ({:.0}, {:.0}): it would fold over itself",
-                p[b].0, p[b].1
-            ));
-        }
-    }
-    Ok(out)
+/// The run a profile is carried along: where each point puts it, whether the last goes on to the first, and the GUID of the
+/// line or leg each segment is of (none, untold).
+struct Run {
+    stations: Vec<Station>,
+    closed: bool,
+    along: Vec<Option<crate::ids::Guid>>,
 }
 
-/// How far the points of `rings` reach to the left (-x) and the right (+x) of the path.
-fn reach<'a>(rings: impl Iterator<Item = &'a P2>) -> (f64, f64) {
-    rings.fold((0.0_f64, 0.0_f64), |(l, r), p| (l.max(-p.0), r.max(p.0)))
+impl Run {
+    /// `route`, for a profile whose rings of points are `rings`: refused where it would fold over itself, a point of it going
+    /// back along the path between two stations.
+    fn new(route: &Route, along: Vec<Option<crate::ids::Guid>>, rings: &[&[P2]]) -> Result<Run, String> {
+        let stations = route.stations()?;
+        let n = stations.len();
+        for i in 0..route.legs.len() {
+            let (a, b) = (&stations[i], &stations[(i + 1) % n]);
+            let way = sub(b.at, a.at);
+            let len = dot(way, way).sqrt();
+            for q in rings.iter().flat_map(|r| r.iter()) {
+                if dot(sub(placed(b, *q), placed(a, *q)), way) < -1e-6 * len {
+                    return Err(format!(
+                        "its profile is too big for the path's bend near ({:.0}, {:.0}, {:.0}): it would fold over itself",
+                        b.at[0], b.at[1], b.at[2]
+                    ));
+                }
+            }
+        }
+        Ok(Run { stations, closed: route.closed, along })
+    }
 }
 
 fn placed(s: &Station, q: P2) -> P3 {
@@ -673,9 +765,9 @@ pub type Plan = (Vec<P2>, Vec<Vec<P2>>);
 /// A form's mesh (its triangles, tagged) and, where it has one, what it covers seen from above.
 pub type Built = (Mesh, Option<Plan>);
 
-/// The band [`Plan`] is, from the stations and each one's span of x; none where the host isn't level.
-fn band(st: &[Station], span: &[(f64, f64)], closed: bool, host: &Frame) -> Option<Plan> {
-    if host.z[2].abs() < 1.0 - 1e-9 {
+/// The band [`Plan`] is, from the stations and each one's span of x; none where the path isn't level.
+fn band(st: &[Station], span: &[(f64, f64)], closed: bool) -> Option<Plan> {
+    if st.iter().any(|s| s.y[2].abs() < 1.0 - 1e-9) {
         return None;
     }
     let flat = |p: P3| P2(p[0], p[1]);
@@ -697,18 +789,13 @@ fn span<'a>(pts: impl Iterator<Item = &'a P2>) -> (f64, f64) {
     pts.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0), hi.max(p.0)))
 }
 
-/// A Sweep: `profile` (in the profile plane's axes) carried along `path` on `host`, its triangles turned out, and on a level
+/// A Sweep: `profile` (in the profile plane's axes) carried along `run`, its triangles turned out, and on a level
 /// plane what it covers seen from above. Each triangle is tagged: the cap at the path's start [`FormFace::Start`], at its
 /// end [`FormFace::End`], a side its profile edge's face (`edges`, each ring's as [`profile_loops`] gives them) `along` its
 /// path line's (`along`, the GUID of the line each path segment is of; none, untold).
-pub fn sweep(
-    (regions, edges): (&[Region], &[Vec<FormFace>]),
-    path: &Path,
-    along: &[Option<crate::ids::Guid>],
-    host: &Frame,
-) -> Result<(Mesh, Option<Plan>), String> {
-    let rings: Vec<&Vec<P2>> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).collect();
-    let st = stations(path, host, reach(rings.iter().flat_map(|r| r.iter())))?;
+fn sweep((regions, edges): (&[Region], &[Vec<FormFace>]), run: &Run) -> Result<(Mesh, Option<Plan>), String> {
+    let rings: Vec<&Vec<P2>> = rings(regions).collect();
+    let (st, along) = (&run.stations, &run.along);
     let count = st.len() * rings.iter().map(|r| r.len()).sum::<usize>();
     if count * 2 > super::MAX_TRIANGLES {
         return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
@@ -719,12 +806,12 @@ pub fn sweep(
     for (r, ring) in rings.iter().enumerate() {
         let along_st: Vec<Vec<P3>> = st.iter().map(|s| ring.iter().map(|q| placed(s, *q)).collect()).collect();
         let edges = edges.get(r);
-        bands(&mut tris, &mut tags, &along_st, path.closed, &mut |k, i| {
+        bands(&mut tris, &mut tags, &along_st, run.closed, &mut |k, i| {
             let key = edges.and_then(|e| e.get(i)).cloned().unwrap_or(FormFace::All);
             table.id(key.along(along.get(k).copied().flatten()))
         });
     }
-    if !path.closed {
+    if !run.closed {
         let (first, last) = (&st[0], &st[st.len() - 1]);
         let (start, end) = (table.id(FormFace::Start), table.id(FormFace::End));
         for (points, caps) in super::caps(regions)? {
@@ -737,7 +824,7 @@ pub fn sweep(
         }
     }
     let width = span(regions.iter().flat_map(|r| r.outer.iter()));
-    let plan = band(&st, &vec![width; st.len()], path.closed, host);
+    let plan = band(st, &vec![width; st.len()], run.closed);
     Ok((solid(tris, tags, table)?, plan))
 }
 
@@ -776,38 +863,41 @@ pub(crate) fn sweep_frames(regions: &[Region], frames: &[(P3, P3)], up: P3) -> R
     closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())
 }
 
-/// A Swept Blend: profile `a` at `path`'s start turning into `b` at its end (each one loop, in its profile plane's axes,
-/// mapped as a Blend's), its triangles turned out. Each is tagged as a Blend's are, a side of the first profile's `along`
-/// the path's line ([`sweep`]'s `along`).
-pub fn swept_blend(
+/// Every ring of `regions`: each outline, then its holes.
+fn rings(regions: &[Region]) -> impl Iterator<Item = &Vec<P2>> {
+    regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
+}
+
+/// A Swept Blend: profile `a` at `run`'s start turning into `b` at its end (each one loop, in its profile plane's axes,
+/// their corners as [`mapped`] pairs them, `ra` and `rb`), its triangles turned out. Each is tagged as a Blend's are, a side of the first
+/// profile's `along` the path's line ([`sweep`]'s `along`).
+fn swept_blend(
     [a, b]: [&[P2]; 2],
     keys: &[Vec<FormFace>; 2],
-    twist: i32,
-    (path, along): (&Path, &[Option<crate::ids::Guid>]),
-    host: &Frame,
+    (ra, rb): (Vec<P2>, Vec<P2>),
+    run: &Run,
 ) -> Result<(Mesh, Option<Plan>), String> {
-    let (ra, rb) = mapped(a, b, twist);
-    if path.closed {
+    if run.closed {
         return Err("its path closes: a swept blend's path is one line or one arc".into());
     }
-    let st = stations(path, host, reach(ra.iter().chain(&rb)))?;
+    let (st, along) = (&run.stations, &run.along);
     if st.len() * ra.len() * 2 > super::MAX_TRIANGLES {
         return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
     }
-    let p = &path.points;
-    let total: f64 = p.windows(2).map(|w| w[0].dist(w[1])).sum();
-    let mut run = 0.0;
+    let far = |a: P3, b: P3| dot(sub(a, b), sub(a, b)).sqrt();
+    let total: f64 = st.windows(2).map(|w| far(w[0].at, w[1].at)).sum();
+    let mut gone = 0.0;
     let mut rings = Vec::with_capacity(st.len());
     let mut spans = Vec::with_capacity(st.len());
     for (k, s) in st.iter().enumerate() {
         if k > 0 {
-            run += p[k].dist(p[k - 1]);
+            gone += far(s.at, st[k - 1].at);
         }
         // The ends exactly the profiles (a sum of chords rounds), so a corner held by one ring stays one point there.
         let t = match k {
             0 => 0.0,
             k if k + 1 == st.len() => 1.0,
-            _ if total > 0.0 => run / total,
+            _ if total > 0.0 => gone / total,
             _ => 0.0,
         };
         let local: Vec<P2> = ra.iter().zip(&rb).map(|(x, y)| *x * (1.0 - t) + *y * t).collect();
@@ -831,17 +921,19 @@ pub fn swept_blend(
         tris.push([placed(last, rb[x]), placed(last, rb[y]), placed(last, rb[z])]);
         tags.push(end);
     }
-    let plan = band(&st, &spans, false, host);
+    let plan = band(st, &spans, false);
     Ok((solid(tris, tags, table)?, plan))
 }
 
 /// Form `form`'s triangles when it is a Blend, a Sweep or a Swept Blend (none for another kind), on `host`, its numbers
-/// read by `num`. `given` is a Sweep's profile worked out already, a profile family's (`sweep.family`), in place of its lines.
+/// read by `num`. `route` is its path worked out already, where it is of legs (`sweep.path`). `given` is each of its profiles
+/// worked out already, a profile family's (`sweep.family`, `sweep.end_family`), in place of its lines.
 pub(crate) fn build<'a>(
     form: &'a Form,
     host: &Frame,
+    route: Option<&Route>,
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
-    given: Option<Vec<Region>>,
+    [given, given_end]: [Option<Loops>; 2],
 ) -> Result<Option<Built>, String> {
     let made = match form.kind() {
         FormKind::Extrusion | FormKind::Revolve | FormKind::Code => return Ok(None),
@@ -855,31 +947,53 @@ pub(crate) fn build<'a>(
             (blend([&base, &top], &[kb, kt], (from, to), form.twist, host)?, None)
         }
         FormKind::Sweep => {
-            let p = path(&form.sketch, num)?;
+            let p = if route.is_none() { Some(path(&form.sketch, num)?) } else { None };
             let (regions, edges) = match given {
                 // A profile family's: its edges have no keys of their own here.
-                Some(regions) => (regions, Vec::new()),
+                Some((regions, _)) => (regions, Vec::new()),
                 None => {
                     let profile = form.sweep.as_ref().map(|s| s.profile.as_slice()).unwrap_or_default();
                     profile_loops(profile, "profile", num)?
                 }
             };
-            let along = path_lines(form, &p);
-            sweep((&regions, &edges), &p, &along, host)?
+            let outlines: Vec<&[P2]> = rings(&regions).map(Vec::as_slice).collect();
+            let run = run_of(form, host, (p.as_ref(), route), &outlines)?;
+            sweep((&regions, &edges), &run)?
         }
         FormKind::SweptBlend => {
-            if form.sketch.len() != 1 {
-                return Err(format!("its path has {} lines: a swept blend's path is one line or one arc", form.sketch.len()));
+            let legs = form.sketch.len() + form.legs().len();
+            if legs != 1 {
+                return Err(format!("its path has {legs} lines: a swept blend's path is one line or one arc"));
             }
-            let p = path(&form.sketch, num)?;
+            let p = if route.is_none() { Some(path(&form.sketch, num)?) } else { None };
             let (profile, end) = form.sweep.as_ref().map(|s| (s.profile.as_slice(), s.end.as_slice())).unwrap_or_default();
-            let (first, kf) = one_loop(profile, "first profile", num)?;
-            let (last, kl) = one_loop(end, "second profile", num)?;
-            let along = path_lines(form, &p);
-            swept_blend([&first, &last], &[kf, kl], form.twist, (&p, &along), host)?
+            // A profile family's: its edges have no keys of their own here, but say how the two pair.
+            let mut one = |given: Option<Loops>, lines: &'a [FormLine], what: &str| match given {
+                Some((regions, mut edges)) => Ok::<_, String>((lone(&regions, what)?, Vec::new(), edges.pop().unwrap_or_default())),
+                None => one_loop(lines, what, num).map(|(ring, keys)| (ring, keys, Vec::new())),
+            };
+            let (first, kf, lf) = one(given, profile, "first profile")?;
+            let (last, kl, ll) = one(given_end, end, "second profile")?;
+            let pairs = if form.twist == 0 { line_to_line((&first, &lf), (&last, &ll)) } else { None };
+            let pairs = pairs.unwrap_or_else(|| mapped(&first, &last, form.twist));
+            if pairs.0.len() > MAX_RING {
+                return Err(format!("its profiles together have more than {MAX_RING} corners"));
+            }
+            let run = run_of(form, host, (p.as_ref(), route), &[&pairs.0, &pairs.1])?;
+            swept_blend([&first, &last], &[kf, kl], pairs, &run)?
         }
     };
     Ok(Some(made))
+}
+
+/// The run a profile of `outlines` takes along `form`'s path: its legs' (`route`), or its sketch's on `host`.
+fn run_of(form: &Form, host: &Frame, (path, route): (Option<&Path>, Option<&Route>), outlines: &[&[P2]]) -> Result<Run, String> {
+    if let Some(r) = route {
+        let along = r.legs.iter().map(|k| form.legs().get(*k).map(|l| l.guid).filter(|g| !g.is_nil())).collect();
+        return Run::new(r, along, outlines);
+    }
+    let p = path.ok_or("it has no path")?;
+    Run::new(&Route::flat(p, host), path_lines(form, p), outlines)
 }
 
 /// The GUID of the line of `form`'s sketch each segment of its path `p` is of (none, a line without one).
@@ -927,12 +1041,18 @@ pub fn check_kind(form: &Form) -> Result<(), String> {
             return Err("its code says each shape's material: it takes no `paint`".into());
         }
     }
-    if let Some(s) = form.sweep.as_ref().filter(|s| s.family.is_some()) {
-        if !s.profile.is_empty() {
+    if let Some(s) = &form.sweep {
+        if s.family.is_some() && !s.profile.is_empty() {
             return Err("its profile is a profile family's (`sweep.family`) or its own `sweep.profile` lines, one of them".into());
         }
-        if !s.end.is_empty() {
-            return Err("a profile family (`sweep.family`) is a Sweep's: a swept blend's two profiles are its own lines".into());
+        if s.end_family.is_some() && !s.end.is_empty() {
+            return Err("its second profile is a profile family's (`sweep.end_family`) or its own `sweep.end` lines, one of them".into());
+        }
+        if s.on_face.is_some() && s.path.is_empty() {
+            return Err("`sweep.on_face` is for a path that follows edges (`sweep.path`)".into());
+        }
+        if !s.path.is_empty() && !form.sketch.is_empty() {
+            return Err("its path is its `sketch` or its `sweep.path`, one of them".into());
         }
     }
     if form.twist.abs() > MAX_TWIST {
@@ -945,8 +1065,9 @@ pub fn check_kind(form: &Form) -> Result<(), String> {
     if lines > 2 * MAX_SKETCH {
         return Err(format!("its top and profiles have {lines} lines, more than {}", 2 * MAX_SKETCH));
     }
-    if form.kind() == FormKind::SweptBlend && form.sketch.len() > 1 {
-        return Err(format!("its path has {} lines: a swept blend's path is one line or one arc", form.sketch.len()));
+    let path = form.sketch.len() + form.legs().len();
+    if form.kind() == FormKind::SweptBlend && path > 1 {
+        return Err(format!("its path has {path} lines: a swept blend's path is one line or one arc"));
     }
     Ok(())
 }
