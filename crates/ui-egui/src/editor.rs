@@ -52,7 +52,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
-use bimcraft_core::family::elevation::SeenFrom;
+use bimcraft_core::family::elevation::{SeenFrom, front_in};
+use bimcraft_core::family::views::Side;
 use bimcraft_core::family::{
     Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
     Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
@@ -1650,6 +1651,8 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let annotation = ed.category.is_paper();
     let planes: Vec<(PlaneRef, String)> = if annotation || ed.category == Category::Profile { Vec::new() } else { ed.plane_set().listed() };
+    // The view that shows the front of the plane it is drawn on: none of a level one, the plan's, which has no sides.
+    let front = ed.symbols.get(i).and_then(|y| ed.plane_set().frame(&y.host).ok()).and_then(|f| front_in(f.z));
     let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
@@ -1666,19 +1669,29 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             });
             c.response.labelled_by(l.id);
             ui.end_row();
-            if !y.host.is_ref_level() {
+            if front.is_none() {
+                y.seen_from = SeenFrom::Both;
+            }
+            if let Some(front) = front {
                 let l = ui.label(t("Seen From"));
+                // Its two sides by the views that show them: which way a plane drawn by hand faces is nothing to know.
+                let view = |side: Side| match side {
+                    Side::Front => t(msg!("Front view")),
+                    Side::Back => t(msg!("Back view")),
+                    Side::Left => t(msg!("Left view")),
+                    Side::Right => t(msg!("Right view")),
+                };
                 let said = |s: SeenFrom| match s {
                     SeenFrom::Both => t(msg!("Both sides")),
-                    SeenFrom::Front => t(msg!("Front")),
-                    SeenFrom::Back => t(msg!("Back")),
+                    SeenFrom::Front => view(front),
+                    SeenFrom::Back => view(front.opposite()),
                 };
                 let c = ComboBox::from_id_salt(("fe-symbol-side", i)).selected_text(said(y.seen_from)).width(w).show_ui(ui, |ui| {
                     for side in SeenFrom::ALL {
                         ui.selectable_value(&mut y.seen_from, side, said(side));
                     }
                 });
-                let tip = msg!("The side of its work plane the elevations draw it from: a cabinet's door panels from the front alone");
+                let tip = msg!("Which side's elevations draw it: a cabinet's door panels from the front alone");
                 c.response.labelled_by(l.id).on_hover_text(t(tip));
                 ui.end_row();
             }

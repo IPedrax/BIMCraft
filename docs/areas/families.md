@@ -528,13 +528,16 @@ so 3D, IFC and quantities never have it. A text, a dot and a fill stay the plan'
 paper and profile families have no such lines (`Family::check_symbol_host`).
 
 A view draws it until it sees the plane nearly edge on (85 degrees, `FACING`), so an angled bay's side lights keep theirs,
-foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors;
+foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors
+(the editor's row names the two by the views that show them, `front_in`; a level plane has no sides);
 `both`, the default, for a window. Its Visible, Subcategory (Windows > Opening, which Visibility/Graphics hides or restyles),
 Colour and detail levels (Medium and Fine without settings) work as a plan symbol's.
 
 The lines are strokes of the section's scene (`Scene::with_symbols`), as model lines are, so what stands in front hides them. A line
 lies in or on its own element, whose solids mustn't: it is drawn moved toward the eye just past the solids over it as the view
-sees it (`toward_eye`), no farther, so an appliance standing in a corner cabinet's notch still hides the panels behind it.
+sees it (`toward_eye`), no farther, so an appliance standing in a corner cabinet's notch still hides the panels behind it. It is
+moved in runs, each past what is over that run alone: on an angled bay a sill nose under one end of an opening line doesn't
+bring its other end out over the wall.
 "Its own element" is the one placed, nested families and all. A section whose line has passed the plane draws none of it.
 
 `Derived::facing_lines` keeps a shape's lines and `FacingLines::lifts` how far they move for each way of looking, so windows of one
@@ -542,7 +545,7 @@ type are worked out once, and an edit to one element makes no other's again. A 3
 
 In the family document, Annotate > Symbolic Line in an elevation makes one on the view's work plane where the view looks at it;
 its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
-and drag it along its plane; `Family::own_facing_lines` is what they outline.
+and drag it along its plane; `Family::own_facing_lines`, kept with the staged family, is what they outline.
 
 ## Manage in the family document
 
