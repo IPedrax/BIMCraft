@@ -1372,9 +1372,7 @@ impl<'f> Problem<'f> {
                 Ok(Some((x.ad(&self.at), y.ad(&self.at))))
             }
             (true, Some(_)) => Ok(None),
-            (false, _) => {
-                Err(format!("form {}: line {}: {} isn't on the part of the ellipse drawn", s.form + 1, s.line + 1, spot.said()))
-            }
+            (false, _) => Err(format!("form {}: line {}: {} isn't on the part of the ellipse drawn", s.form + 1, s.line + 1, spot.said())),
         }
     }
 
@@ -2542,9 +2540,7 @@ impl Family {
         for (u, v) in problem.unknowns.iter().zip(&x) {
             match *u {
                 // An ellipse's keep the way they run (below zero, a mirrored one's).
-                Unknown::Radius(i, k) | Unknown::Radius2(i, k)
-                    if let Some(o) = problem.layouts.get(&i).and_then(|l| l.ovals.get(&k)) =>
-                {
+                Unknown::Radius(i, k) | Unknown::Radius2(i, k) if let Some(o) = problem.layouts.get(&i).and_then(|l| l.ovals.get(&k)) => {
                     let was = o.radii[usize::from(matches!(u, Unknown::Radius2(..)))];
                     if v * was.signum() < 1e-3 {
                         return refuse(format!("they would give an ellipse of form {} a radius of {} mm", i + 1, v * was.signum()));

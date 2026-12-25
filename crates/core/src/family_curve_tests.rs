@@ -44,7 +44,8 @@ fn lock(a: &str, line: &str, point: Option<&str>) -> Value {
 /// Left and Right labelled Width, equal about the centre; Front and Back labelled Depth, equal too; a form of `sketch`, drawn
 /// 1000 by 600, 50 thick, held by `locks`.
 fn held(sketch: Value, locks: &[Value]) -> Value {
-    let plane = |guid: &str, name: &str, a: [f64; 3], b: [f64; 3]| json!({"guid": guid, "name": name, "start": a, "end": b, "up": [0, 0, 1]});
+    let plane =
+        |guid: &str, name: &str, a: [f64; 3], b: [f64; 3]| json!({"guid": guid, "name": name, "start": a, "end": b, "up": [0, 0, 1]});
     let centre = |n: &str| json!({"plane": n});
     let mut dims = vec![
         json!({"view": "plan", "refs": [{"plane": LEFT}, {"plane": RIGHT}], "at": [0, -800, 0], "label": "Width"}),
@@ -89,9 +90,7 @@ fn built(f: &Family, t: &str) -> ([f64; 3], [f64; 3], f64) {
     };
     let volume: f64 = tris
         .iter()
-        .map(|[a, b, c]| {
-            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
-        })
+        .map(|[a, b, c]| a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]))
         .sum::<f64>()
         / 6.0;
     (std::array::from_fn(|k| pick(k, false)), std::array::from_fn(|k| pick(k, true)), volume.abs())
@@ -194,10 +193,7 @@ fn half_an_ellipse_goes_with_one_springing_point_or_its_centre() {
 #[test]
 fn an_arch_whose_ends_can_t_stay_level_is_refused_and_says_so() {
     let mut s = Session::new();
-    let e = s
-        .execute("family", &held(arch(), &[lock(BACK, HEAD, Some("start")), lock(FRONT, HEAD, Some("end"))]))
-        .unwrap_err()
-        .to_string();
+    let e = s.execute("family", &held(arch(), &[lock(BACK, HEAD, Some("start")), lock(FRONT, HEAD, Some("end"))])).unwrap_err().to_string();
     assert!(e.contains("level"), "{e}");
     assert!(s.model.families.get("Held").is_none());
 }
@@ -377,15 +373,16 @@ fn what_is_no_curve_is_refused_and_says_why() {
         (json!({"fit": [[0, 0], [100, 0]], "axis": true}), "axis"),
         (json!({"centre": [0, 0], "radii": [100, 100], "angle": 1e9}), "degrees"),
     ] {
-        let e = s.execute("family", &json!({"name": "Bad", "types": {"T": {}}, "forms": [{"sketch": [line.clone()], "from": 0, "to": 10}]})).unwrap_err().to_string();
+        let e = s
+            .execute("family", &json!({"name": "Bad", "types": {"T": {}}, "forms": [{"sketch": [line.clone()], "from": 0, "to": 10}]}))
+            .unwrap_err()
+            .to_string();
         assert!(e.contains(said), "{line}: {e}");
     }
     // An end of the ellipse where there is none, and what only an ellipse has.
-    for (sketch, line, point, said) in [
-        (oval(), HEAD, "start", "no start"),
-        (arch(), HEAD, "q270", "drawn"),
-        (arch(), EAST, "q0", "only an ellipse"),
-    ] {
+    for (sketch, line, point, said) in
+        [(oval(), HEAD, "start", "no start"), (arch(), HEAD, "q270", "drawn"), (arch(), EAST, "q0", "only an ellipse")]
+    {
         let e = s.execute("family", &held(sketch, &[lock(RIGHT, line, Some(point))])).unwrap_err().to_string();
         assert!(e.contains(said), "{point}: {e}");
     }
@@ -408,4 +405,56 @@ fn the_points_a_dimension_measures_to_are_listed() {
     let half = Curve::Ellipse { centre: P2(0.0, 0.0), radii: [100.0, 50.0], angle: 0.0, span: Some([0.0, 180.0]) };
     let spots: Vec<Spot> = constraints::spots(&half).into_iter().map(|(s, _)| s).collect();
     assert_eq!(spots, [Spot::Start, Spot::End, Spot::Q90, Spot::Centre]);
+}
+
+#[test]
+fn solving_a_type_lists_them_by_their_own_numbers() {
+    let mut s = Session::new();
+    run(&mut s, "family", held(arch(), &arch_locks()));
+    let out = run(&mut s, "family", json!({"name": "Held", "solve": "Wide"}));
+    let sketch = out["forms"][0]["sketch"].as_array().unwrap_or_else(|| panic!("{out}")).clone();
+    let head = sketch.iter().find(|l| l["guid"] == HEAD).unwrap();
+    near(head["radii"][0].as_f64().unwrap(), 800.0, 1e-6);
+    near(head["radii"][1].as_f64().unwrap(), 200.0, 1e-6);
+    assert_eq!(head["span"], json!([0.0, 180.0]));
+}
+
+#[test]
+fn a_profile_familys_outline_takes_them_and_runs_along_a_wall() {
+    let mut s = Session::new();
+    // A crown of a flat back and a spline face, and a rail that's an oval.
+    let face = json!([{"start": [0, 0], "end": [20, 0]}, {"fit": [[20, 0], [35, 40], [60, 60], [80, 100]]},
+        {"start": [80, 100], "end": [0, 100]}, {"start": [0, 100], "end": [0, 0]}]);
+    run(&mut s, "family", json!({"name": "Crown", "category": "profile", "types": {"A": {}}, "profile": face}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Rail", "category": "profile", "types": {"A": {}}, "profile": [{"centre": [30, 0], "radii": [30, 20]}]}),
+    );
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let id = wall["ids"][0].as_u64().or_else(|| wall["id"].as_u64()).unwrap_or_else(|| panic!("{wall}"));
+    run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Crown", "type": "A", "height": 2000}));
+    run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Rail", "type": "A", "height": 900}));
+}
+
+#[test]
+fn a_painted_side_of_a_curve_is_one_face_and_ifc_writes_its_solid() {
+    use crate::family::FormFace;
+    let mut p = held(oval(), &[lock(LEFT, HEAD, Some("q180")), lock(RIGHT, HEAD, Some("q0"))]);
+    p["forms"][0]["paint"] = json!([{"face": {"side": HEAD}, "material": "Steel"}]);
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Steel", "color": [180, 140, 80]}));
+    run(&mut s, "family", p);
+    let f = s.model.families["Held"].clone();
+    for t in ["As drawn", "Wide"] {
+        let pieces = f.pieces(&values(&f, t)).unwrap();
+        let side = FormFace::side(g(HEAD));
+        let painted = pieces.iter().flat_map(|p| p.faces.iter().map(move |k| (p, *k as usize)));
+        let sides: Vec<&str> =
+            painted.filter(|(p, k)| p.keys[*k] == side).map(|(p, k)| p.paint.get(k).map_or("", String::as_str)).collect();
+        assert!(sides.len() > 30 && sides.iter().all(|m| *m == "Steel"), "{t}: {sides:?}");
+    }
+    run(&mut s, "component", json!({"family": "Held", "type": "Wide", "at": [1000, 2000]}));
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.contains("'Held:Wide'") && ifc.contains("IFCTRIANGULATEDFACESET("), "the component and its solid are written");
 }

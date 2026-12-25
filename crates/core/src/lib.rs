@@ -129,6 +129,8 @@ mod family_code_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_curve_tests;
+#[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
 mod family_face_tests;
@@ -164,8 +166,6 @@ mod family_section_tests;
 mod family_shared_nested_tests;
 #[cfg(test)]
 mod family_sketch_lock_tests;
-#[cfg(test)]
-mod family_curve_tests;
 #[cfg(test)]
 mod family_sketch_tests;
 #[cfg(test)]

@@ -192,6 +192,7 @@ fn ends(app: &App, i: usize) -> Vec<[f64; 4]> {
         .map(|l| match &l.curve {
             FormCurve::Line { start, end, .. } => [n(&start[0]), n(&start[1]), n(&end[0]), n(&end[1])],
             FormCurve::Circle { centre, radius } => [n(&centre[0]), n(&centre[1]), n(radius), 0.0],
+            _ => panic!("lines, arcs and circles"),
         })
         .collect()
 }

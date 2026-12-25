@@ -435,10 +435,7 @@ pub fn stretched(c: &crate::curves::Curve, to: [P2; 2]) -> Option<crate::curves:
                     }
                 };
                 let apart = by[1] - by[0];
-                match (
-                    along(from[0].0, from[1].0, apart.0, extent(|p| p.0)),
-                    along(from[0].1, from[1].1, apart.1, extent(|p| p.1)),
-                ) {
+                match (along(from[0].0, from[1].0, apart.0, extent(|p| p.0)), along(from[0].1, from[1].1, apart.1, extent(|p| p.1))) {
                     (Some(sx), Some(sy)) => {
                         if sx <= 0.0 || sy <= 0.0 {
                             return None;
@@ -463,14 +460,24 @@ pub fn stretched(c: &crate::curves::Curve, to: [P2; 2]) -> Option<crate::curves:
             let last = points.len().saturating_sub(1);
             let put = |points: &[P2]| -> Vec<P2> {
                 // The ends themselves exactly where they were put.
-                points.iter().enumerate().map(|(i, p)| if i == 0 { to[0] } else if i == last { to[1] } else { map(*p) }).collect()
+                points
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| {
+                        if i == 0 {
+                            to[0]
+                        } else if i == last {
+                            to[1]
+                        } else {
+                            map(*p)
+                        }
+                    })
+                    .collect()
             };
             let zero = map(P2(0.0, 0.0));
             match c {
                 Curve::Spline { control, knots } => Curve::Spline { control: put(control), knots: knots.clone() },
-                Curve::Fit { points, tangents } => {
-                    Curve::Fit { points: put(points), tangents: tangents.map(|t| t.map(|t| map(t) - zero)) }
-                }
+                Curve::Fit { points, tangents } => Curve::Fit { points: put(points), tangents: tangents.map(|t| t.map(|t| map(t) - zero)) },
                 _ => return None,
             }
         }

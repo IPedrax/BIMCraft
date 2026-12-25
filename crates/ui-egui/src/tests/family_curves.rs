@@ -158,6 +158,21 @@ fn family_curve_shots() {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}.png"))).unwrap();
     };
+    // The bracket's sketch in the other looks: dark, and the Tools palette's layout light and dark.
+    for (look, dark, profile) in [
+        ("dark", true, crate::style::Profile::Rev),
+        ("palette", false, crate::style::Profile::BimCraft),
+        ("palette-dark", true, crate::style::Profile::BimCraft),
+    ] {
+        let mut h = super::harness(&BRACKET.replace('\n', ""), 0.25, profile);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1600.0, 1000.0));
+        h.state_mut().edit_family("Scrolled Bracket");
+        h.run();
+        super::family_views::view(&mut h, Some(Which::Elevation(Side::Front)));
+        editor_mut(&mut h).edit_form_sketch(0).unwrap();
+        save(&mut h, &format!("bracket-sketch-{look}"));
+    }
     for (script, name, file) in
         [(WINDOW, "Oval Window", "oval"), (ARCH, "Arched Opening", "arch"), (BRACKET, "Scrolled Bracket", "bracket")]
     {
