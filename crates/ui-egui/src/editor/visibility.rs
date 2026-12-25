@@ -74,7 +74,12 @@ impl FamilyEditor {
             crate::popup::body(ui, |ui| {
                 let v = &mut d.ticked;
                 ui.label(RichText::new(t("View Specific Display")).strong());
-                let off = msg!("A symbol is drawn only in plan: only its detail levels change");
+                let off = match d.target {
+                    Target::Symbol(i) if self.symbols.get(i).is_some_and(|y| y.host != Default::default()) => {
+                        msg!("A symbol is drawn by the elevations that look at its work plane: only its detail levels change")
+                    }
+                    _ => msg!("A symbol is drawn only in plan: only its detail levels change"),
+                };
                 ui.add_enabled_ui(!symbol, |ui| {
                     ui.label(t("Display in 3D views and:"));
                     for (b, label) in

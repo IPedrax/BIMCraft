@@ -52,6 +52,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
+use bimcraft_core::family::elevation::{SeenFrom, front_in};
+use bimcraft_core::family::views::Side;
 use bimcraft_core::family::{
     Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
     Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
@@ -450,6 +452,10 @@ struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
     ident: (bimcraft_core::model::Id, bimcraft_core::model::Guid),
     part: Part,
+    /// The plane a line or an arc is drawn on: Ref. Level, for the plans, or an upright one, for the elevations looking at it.
+    host: PlaneRef,
+    /// Which side of an upright plane its line or arc is seen from.
+    seen_from: SeenFrom,
     line: String,
     centre: [String; 2],
     radius: String,
@@ -492,6 +498,8 @@ impl SymbolText {
         let base = SymbolText {
             ident: Default::default(),
             part,
+            host: PlaneRef::default(),
+            seen_from: SeenFrom::Both,
             line: String::new(),
             centre: Default::default(),
             radius: String::new(),
@@ -527,6 +535,7 @@ impl SymbolText {
         let ex = |e: &Expr| expr_text(e);
         let mut t = SymbolText::blank(Part::Line);
         t.ident = (y.id, y.guid);
+        (t.host, t.seen_from) = (y.host, y.seen_from);
         t.line = profile_text(&y.line);
         t.style = y.style.clone().unwrap_or_default();
         t.visible = y.visible.as_ref().map(expr_text).unwrap_or_default();
@@ -568,6 +577,9 @@ impl SymbolText {
             visible,
             id,
             guid,
+            host: self.host,
+            // Of an upright plane alone: put back on Ref. Level, it has no sides.
+            seen_from: if self.host.is_ref_level() { SeenFrom::Both } else { self.seen_from },
             pinned: self.pinned,
             subcategory,
             visibility: self.visibility,
@@ -1587,8 +1599,8 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 }
 
 /// The selected symbol's Properties (symbol `i`): what it is drawn from, as typed, each number with "=" (Associate Family
-/// Parameter); Visible with "="; its subcategory and its Visibility Settings. Symbols are drawn in plan only, so they have no
-/// shape in the family's views to drag: their numbers are typed here.
+/// Parameter); Visible with "="; its subcategory and its Visibility Settings. A component family's
+/// line or arc has a Work Plane too, the plane its numbers are on: Ref. Level's is the plans', an upright one's the elevations'.
 /// `patterns`: the project's fill patterns but the solid ones, which a component's fill may name.
 /// The names a symbol's line style, fill type and fill pattern are picked from: the family's own and the project's, each
 /// once, in order. One of the project's picked is kept in the family when it is saved or loaded (`family/styles.rs`).
@@ -1638,12 +1650,52 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let annotation = ed.category.is_paper();
+    let planes: Vec<(PlaneRef, String)> = if annotation || ed.category == Category::Profile { Vec::new() } else { ed.plane_set().listed() };
+    // The view that shows the front of the plane it is drawn on: none of a level one, the plan's, which has no sides.
+    let front = ed.symbols.get(i).and_then(|y| ed.plane_set().frame(&y.host).ok()).and_then(|f| front_in(f.z));
     let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     document::group(ui, msg!("Constraints"), |ui| {
         // Every row's field as wide as the others, the "=" in a column of its own at the right.
         let w = crate::adaptive_editor::field_width(ui);
+        if matches!(y.part, Part::Line | Part::Arc) && !planes.is_empty() {
+            let l = ui.label(t("Work Plane"));
+            let shown = planes.iter().find(|(p, _)| *p == y.host).map_or("Reference Plane", |(_, label)| label.as_str());
+            let c = ComboBox::from_id_salt(("fe-symbol-plane", i)).selected_text(t(shown)).width(w).truncate().show_ui(ui, |ui| {
+                for (plane, label) in &planes {
+                    ui.selectable_value(&mut y.host, *plane, t(label));
+                }
+            });
+            c.response.labelled_by(l.id);
+            ui.end_row();
+            if front.is_none() {
+                y.seen_from = SeenFrom::Both;
+            }
+            if let Some(front) = front {
+                let l = ui.label(t("Seen From"));
+                // Its two sides by the views that show them: which way a plane drawn by hand faces is nothing to know.
+                let view = |side: Side| match side {
+                    Side::Front => t(msg!("Front view")),
+                    Side::Back => t(msg!("Back view")),
+                    Side::Left => t(msg!("Left view")),
+                    Side::Right => t(msg!("Right view")),
+                };
+                let said = |s: SeenFrom| match s {
+                    SeenFrom::Both => t(msg!("Both sides")),
+                    SeenFrom::Front => view(front),
+                    SeenFrom::Back => view(front.opposite()),
+                };
+                let c = ComboBox::from_id_salt(("fe-symbol-side", i)).selected_text(said(y.seen_from)).width(w).show_ui(ui, |ui| {
+                    for side in SeenFrom::ALL {
+                        ui.selectable_value(&mut y.seen_from, side, said(side));
+                    }
+                });
+                let tip = msg!("Which side's elevations draw it: a cabinet's door panels from the front alone");
+                c.response.labelled_by(l.id).on_hover_text(t(tip));
+                ui.end_row();
+            }
+        }
         // A line's points, or a fill's rings one after another, a blank line between them.
         if matches!(y.part, Part::Line | Part::Fill) {
             // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
@@ -1904,8 +1956,27 @@ impl FamilyEditor {
     /// A symbol of `part` added, as the Detail panel draws one, and selected so Properties show its rows.
     pub(crate) fn add_symbol(&mut self, part: Part) {
         self.last_tool = None;
-        self.symbols.push(SymbolText::blank(part));
+        let host = match part {
+            Part::Line | Part::Arc => self.symbol_plane(),
+            Part::Text | Part::Dot | Part::Fill => PlaneRef::default(),
+        };
+        self.symbols.push(SymbolText { host, ..SymbolText::blank(part) });
         self.select_symbol(self.symbols.len() - 1);
+    }
+
+    /// The plane a new symbolic line or arc is drawn on: an elevation's work plane, where the elevation looks at it, else
+    /// Ref. Level, for the plans.
+    fn symbol_plane(&self) -> PlaneRef {
+        let plane = self.views.work_plane();
+        let seen = |which: bimcraft_core::family::views::Which| self.plane_set().frame(&plane).is_ok_and(|f| which.faces(f.z));
+        match self.views.shown {
+            Some(which @ bimcraft_core::family::views::Which::Elevation(_))
+                if !self.category.is_paper() && self.category != Category::Profile && seen(which) =>
+            {
+                plane
+            }
+            _ => PlaneRef::default(),
+        }
     }
 
     /// Nothing selected: Properties show the family's own.

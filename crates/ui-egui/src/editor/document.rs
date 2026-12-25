@@ -943,7 +943,13 @@ impl BimApp {
                     // their numbers. They are plan marks, not annotation paper.
                     use super::Part;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
-                        let tip = msg!("Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)");
+                        let tip = if matches!(ed.views.shown, Some(bimcraft_core::family::views::Which::Elevation(_))) {
+                            msg!(
+                                "Symbolic Line: a line or an arc on the work plane that the family's elevations draw, not part of its forms (a window's opening lines, a door's panels)"
+                            )
+                        } else {
+                            msg!("Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)")
+                        };
                         let r = big_button(ui, Icon::Line, msg!("Symbolic Line"), false, tip);
                         ribbon::choices(ui, &r, false, |ui| {
                             for (part, label) in [(Part::Line, msg!("Line")), (Part::Arc, msg!("Arc"))] {

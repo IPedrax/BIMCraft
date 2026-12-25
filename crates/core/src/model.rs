@@ -346,6 +346,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a family's symbol may be drawn on an upright plane (`Symbol::host`), for elevations and sections. A build that
+/// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists the field as left out, draws the symbol in
+/// plan and loses the plane on save; a file of 21 holds none and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2234,7 +2237,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.
@@ -7932,6 +7935,54 @@ impl Model {
             let flip = |p: [f64; 3]| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
             f.model_line_parts(&values).into_iter().map(|(ends, vis, sub)| (ends.map(flip), vis, sub)).collect()
         })
+    }
+
+    /// The symbols element `e`'s family draws in elevations (a component's, a door's or a window's; `family/elevation.rs`),
+    /// where it stands, for a view whose eye lies along `back`, in runs: each with how far toward the eye its ends are drawn, in
+    /// front of the element's own solids. Its shape's are kept, so only their placing is worked out again.
+    pub(crate) fn facing_lines(&self, e: &Element, back: [f64; 3]) -> Vec<(crate::family::elevation::FacingLine, [f64; 2])> {
+        let draws = |name: &String| self.families.get(name).filter(|f| f.draws_in_elevation());
+        let (local, placed, turn) = match e {
+            Element::Component(c) => {
+                let Some(f) = draws(&c.family) else { return Vec::new() };
+                let local = self.derived.facing_lines(&self.families, &self.shape_key(c), || {
+                    let Ok(values) = self.component_values(f, c) else { return Default::default() };
+                    f.facing(&values, &f.pieces_at(&values, c.adaptive.as_ref()).unwrap_or_default())
+                });
+                (local, self.component_placement(c), [1.0, if c.mirrored { -1.0 } else { 1.0 }, 1.0])
+            }
+            Element::Door(o) | Element::Window(o) => {
+                let Some(f) = o.family.as_ref().and_then(draws) else { return Vec::new() };
+                let (Some(wall), Some(placed)) = (self.wall(o.host), self.opening_placement(o)) else { return Vec::new() };
+                let (thickness, seeds) = (self.thickness(wall), self.opening_seeds(o));
+                let own = serde_json::to_string(&o.params).unwrap_or_default();
+                let key =
+                    (o.family.clone().unwrap_or_default(), o.type_name.clone(), false, format!("opening {thickness:?} {seeds:?} {own}"));
+                let local = self.derived.facing_lines(&self.families, &key, || {
+                    let Ok(values) = f.values_seeded(&o.type_name, &o.params, thickness, &seeds) else { return Default::default() };
+                    f.facing(&values, &f.pieces(&values).unwrap_or_default())
+                });
+                (local, placed, [if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 }, 1.0])
+            }
+            _ => return Vec::new(),
+        };
+        let flip = |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|i| turn[i] * p[i]) };
+        // The eye's way in the shape's own axes.
+        let toward = flip(placed.axes.map(|axis| crate::view3d::dot(axis, back)));
+        if !local.lines.iter().any(|l| l.faces(toward)) {
+            return Vec::new();
+        }
+        let lifts = local.lifts(toward);
+        let turned = |v: [f64; 3]| {
+            let v = flip(v);
+            std::array::from_fn(|i| (0..3).map(|k| placed.axes[k][i] * v[k]).sum())
+        };
+        let mut out = Vec::new();
+        for (line, runs) in local.lines.iter().zip(lifts.iter()) {
+            let line = line.placed(|p| placed.place(flip(p)), turned);
+            out.extend(runs.iter().map(|r| (line.run(r.run), r.by)));
+        }
+        out
     }
 
     /// Why Join Geometry and Cut Geometry (T23) leave element `id` alone though it is a wall: a curtain wall (its type has a
