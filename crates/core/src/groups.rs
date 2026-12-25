@@ -84,6 +84,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         | E::RoomSeparator(_)
         | E::PropertyLine(_)
         | E::PlantingArea(_)
+        | E::Hedge(_)
         | E::Column(_)
         | E::StructuralColumn(_)
         | E::Footing(_)

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Hedge</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5.6 16V20.4M12 16V20.4M18.4 16V20.4" fill="none" stroke-width="1.4"/>
+<path d="M2 16.6V9.8C2 7.4 4.6 6.6 6 7.8 7 5.6 9.8 5.6 10.8 7.2 12 5.4 14.8 5.4 15.6 7.2 17 5.8 19.4 6 19.8 7.8 21.4 7.6 22 8.8 22 10.4V16.6Z" fill="#f4f4f2"/>
+<path d="M5 11.6l1-.9 1 .9M9.4 13.8l1-.9 1 .9M12.8 10.4l1-.9 1 .9M16.6 13l1-.9 1 .9" fill="none" stroke-width="0.8"/>
+<path d="M1.6 20.4H22.4" fill="none"/>
+</g>
+</g>
+</svg>

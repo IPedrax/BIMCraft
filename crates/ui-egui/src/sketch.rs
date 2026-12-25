@@ -49,6 +49,10 @@ pub enum Of {
     HardscapeArea(Id),
     /// A planting area's boundary, on a level: planted with the plant Place Plant has picked.
     PlantingArea(Id),
+    /// A hedge's line, on a level (Site > Hedge): lines joined end to end, planted in rows.
+    Hedge(Id),
+    /// Edit Line: the hedge's line, redrawn.
+    HedgeLine(Id),
     /// A new hardscape drawn free on the level (Site > Hardscape > By Sketch): its outline, as a floor's.
     Hardscape(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
@@ -196,6 +200,8 @@ impl Sketch {
             Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
             Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
             Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
+            Of::Hedge(_) => msg!("Create Hedge Line"),
+            Of::HedgeLine(_) => msg!("Edit Hedge Line"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -888,6 +894,14 @@ impl BimApp {
         self.drawing.sketch = draw::Shape::Line;
     }
 
+    /// Edit Line: the selected hedge's line redrawn, each stretch of it a line.
+    pub(crate) fn edit_hedge_line(&mut self, id: Id) {
+        let Some(Element::Hedge(h)) = self.session.model.elements.get(id) else { return };
+        let lines = h.line.windows(2).filter_map(|w| Some(SketchLine::new(*w.first()?, *w.get(1)?))).collect();
+        self.start_sketch(Of::HedgeLine(id), lines);
+        self.drawing.sketch = draw::Shape::Line;
+    }
+
     /// The one element selected, when it has an outline Edit Boundary redraws: a floor, a ceiling, a shaft, a filled region,
     /// a flat roof or a framing system.
     pub(crate) fn boundary_selected(&self) -> bool {
@@ -960,6 +974,29 @@ impl BimApp {
             };
             let Some(p) = self.hardscape_line_params(ground, line) else { return };
             if let Some(made) = self.run("hardscape", p) {
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection = made["id"].as_u64().into_iter().collect();
+            }
+            return;
+        }
+        // A hedge's line, the same way: its plants in rows along it, a new one's or the one's whose line is edited.
+        if let Of::Hedge(_) | Of::HedgeLine(_) = sk.of {
+            let of = sk.of;
+            let Ok(line) = solver::open_path(&sk.lines) else {
+                sk.wrong = (0..sk.lines.len()).collect();
+                let text = t("Draw the hedge's line as lines joined end to end").to_string();
+                self.status = Status { text, error: true, folders: Vec::new() };
+                return;
+            };
+            let p = match of {
+                Of::Hedge(level) => self.hedge_params(level, line),
+                Of::HedgeLine(id) => Some(json!({"id": id, "line": line})),
+                _ => None,
+            };
+            let Some(p) = p else { return };
+            if let Some(made) = self.run("hedge", p) {
                 self.sketch = None;
                 self.tool = Tool::Modify;
                 self.forget_picks();
@@ -1099,6 +1136,8 @@ impl BimApp {
             | Of::Ramp(_)
             | Of::RampEdit(_)
             | Of::HardscapeCentreline(_)
+            | Of::Hedge(_)
+            | Of::HedgeLine(_)
             | Of::SplitToposolid(_) => return,
         };
         // Edit Profile's wall stays selected.
@@ -1122,7 +1161,7 @@ impl BimApp {
         let revision =
             matches!(self.sketch.as_ref().map(|sk| sk.of), Some(Of::Contour(ContourDraft { target: ContourTarget::RevisionCloud { .. } })));
         let edited = match self.sketch.take() {
-            Some(Sketch { of: Of::Edit(id) | Of::RoofProfile(id) | Of::RailingPath(id), .. }) => Some(id),
+            Some(Sketch { of: Of::Edit(id) | Of::RoofProfile(id) | Of::RailingPath(id) | Of::HedgeLine(id), .. }) => Some(id),
             Some(Sketch { of: Of::Contour(ContourDraft { target: ContourTarget::FramingSystem { id: Some(id) } }), .. }) => Some(id),
             _ => None,
         };

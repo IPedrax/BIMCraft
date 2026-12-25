@@ -16,6 +16,7 @@ pub mod database;
 pub mod exchange;
 pub mod generic;
 pub mod growth;
+pub(crate) mod lowpoly;
 pub mod params;
 pub mod schedule;
 pub mod symbol;

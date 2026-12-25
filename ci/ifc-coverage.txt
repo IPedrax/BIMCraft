@@ -119,3 +119,6 @@ type {"category":"roof","name":"2x10 Framed","layers":[{"function":"substrate","
 @rafted = roof {"boundary":[[0,40000],[8000,40000],[8000,46000],[0,46000]],"gables":[1,3],"slope":30,"type":"2x10 Framed","level":100000,"offset":2400,"overhang":0,"openings":[[[1000,41000],[2000,41000],[2000,42200],[1000,42200]]]}
 beam {"points":[[0,41500],[8000,41500]],"type":"3-2x10","level":100000,"offset":3266.03}
 frame {"id":"@rafted"}
+# A planting area of two plants, one at an age: an element made of its plants, their shapes mapped.
+planting_area {"name": "Grove", "boundary": [[30000,0],[45000,0],[45000,10000],[30000,10000]], "density": 0.1, "mix": [{"family": "Plant", "type": "Generic Tree", "share": 40, "age": 8}, {"family": "Plant", "type": "Generic Shrub", "share": 60}]}
+hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1000, "rows": 2, "stagger": true}

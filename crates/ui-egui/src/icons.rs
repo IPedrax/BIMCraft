@@ -295,6 +295,9 @@ icon_names! {
     TerrainAnalysis,
     Scatter,
     PlantingArea,
+    Hedge,
+    Season,
+    PlantsIn3d,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1511,6 +1514,51 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(4.0, 6.0), (13.0, 3.5), (21.0, 7.0), (21.5, 15.0), (14.0, 19.0), (4.5, 17.0)]);
             for (x, y, r) in [(9.0, 9.0, 2.2), (15.5, 10.5, 2.6), (10.5, 14.5, 2.0)] {
                 g.circle((x, y), r);
+            }
+        }
+        Icon::Hedge => {
+            // A clipped hedge: a long block with a rounded, leafy top, on its line of trunks.
+            g.closed(&[
+                (2.0, 16.5),
+                (2.0, 9.0),
+                (3.2, 7.2),
+                (5.2, 7.8),
+                (7.0, 6.4),
+                (9.2, 7.6),
+                (12.0, 6.2),
+                (14.8, 7.6),
+                (17.0, 6.4),
+                (18.8, 7.8),
+                (20.8, 7.2),
+                (22.0, 9.0),
+                (22.0, 16.5),
+            ]);
+            for x in [5.5, 12.0, 18.5] {
+                g.line(&[(x, 16.5), (x, 20.0)]);
+            }
+            if !compact {
+                for (x, y) in [(6.0, 11.5), (10.5, 13.0), (14.0, 10.8), (18.0, 12.6)] {
+                    g.line(&[(x - 1.0, y + 0.8), (x, y), (x + 1.0, y + 0.8)]);
+                }
+            }
+        }
+        Icon::Season => {
+            // A flower in bloom over the ground: five petals round its middle, a stem and a leaf.
+            g.circle((12.0, 8.0), 1.7);
+            for k in 0..5 {
+                let (sin, cos) = (k as f32 * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2).sin_cos();
+                g.circle((12.0 + 4.1 * cos, 8.0 + 4.1 * sin), 2.2);
+            }
+            g.line(&[(12.0, 14.4), (12.0, 21.5)]);
+            g.line(&[(12.0, 19.5), (15.0, 16.6), (17.5, 16.6), (15.5, 19.0), (12.0, 19.5)]);
+        }
+        Icon::PlantsIn3d => {
+            // A cut gem of a tree: a crown of flat facets on its trunk.
+            g.closed(&[(12.0, 2.5), (19.0, 7.0), (18.0, 13.5), (12.0, 16.5), (6.0, 13.5), (5.0, 7.0)]);
+            g.line(&[(12.0, 16.5), (12.0, 21.5)]);
+            if !compact {
+                g.line(&[(5.0, 7.0), (11.0, 9.5), (19.0, 7.0)]);
+                g.line(&[(12.0, 2.5), (11.0, 9.5), (12.0, 16.5)]);
             }
         }
         Icon::Scatter => {
