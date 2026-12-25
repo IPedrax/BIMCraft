@@ -2,10 +2,12 @@
 //! panel in sketch mode on Ref. Level, and those selected drawn again with their handles and Trim/Extend (Edit Lines). What
 //! isn't changed keeps its formulas; what is keeps its line style, subcategory, colour and visibility.
 
+use std::collections::BTreeMap;
+
 use bimcraft_core::curves::Curve;
 use bimcraft_core::family::linework::SymbolCurve;
 use bimcraft_core::family::views::Which;
-use bimcraft_core::family::{Expr, Kind as Holds, MAX_SYMBOLS, PlaneRef, REF_LEVEL};
+use bimcraft_core::family::{Expr, Kind as Holds, MAX_SYMBOLS, PlaneRef, REF_LEVEL, Val};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::sketch::SketchLine;
@@ -37,6 +39,14 @@ impl SymbolText {
     /// Whether it is a spline, whose points Properties show as a line's.
     pub(super) fn spline(&self) -> bool {
         self.part == Part::Curve && self.curve.as_ref().is_some_and(|c| c.points().is_some())
+    }
+
+    /// Whether any number of its line, arc or curve is a formula.
+    fn formulas(&self) -> bool {
+        let Ok(y) = self.symbol() else { return false };
+        let arc = y.arc.iter().flat_map(|a| a.centre.iter().chain([&a.radius, &a.from, &a.to]));
+        let curve = y.curve.iter().flat_map(|c| c.exprs());
+        y.line.iter().flatten().chain(arc).chain(curve).any(|e| matches!(e, Expr::Formula(_)))
     }
 
     /// Its ellipse or spline as typed now; none for another symbol.
@@ -207,7 +217,7 @@ impl FamilyEditor {
 
     /// Finish Edit Mode for symbolic lines: each line that is still where it was opened stays the symbol it was, formulas and
     /// all; one changed is that symbol made again; one taken out goes with its symbol, and one drawn is a new symbol, in the
-    /// line style and the rest of the first opened. Refused where nothing is drawn, or there would be too many.
+    /// line style, subcategory and colour of the first opened. Refused where nothing is drawn, or there would be too many.
     pub(super) fn finish_linework(&mut self) -> Result<(), String> {
         let Some(s) = self.sketch.as_ref() else { return Ok(()) };
         let Some(work) = s.linework.as_ref() else { return Ok(()) };
@@ -215,10 +225,15 @@ impl FamilyEditor {
             return Err(t("Nothing is drawn: draw a line or a curve, or Cancel Edit Mode.").to_string());
         }
         let first = work.opened.first().and_then(|(i, ..)| self.symbols.get(*i)).cloned();
-        let look = SymbolText { ident: Default::default(), pinned: false, ..first.unwrap_or_else(|| SymbolText::blank(Part::Line)) };
+        let blank = SymbolText::blank(Part::Line);
+        let look = match first {
+            Some(f) => SymbolText { style: f.style, subcategory: f.subcategory, color: f.color, ..blank },
+            None => blank,
+        };
         // What each symbol opened becomes, and what is new; a line split in two goes on as the symbol and a new one.
         let mut kept: Vec<Option<SymbolText>> = vec![None; work.opened.len()];
         let mut new: Vec<SymbolText> = Vec::new();
+        let mut worked_out = 0;
         for l in &s.sketch.lines {
             l.curve.check("the line")?;
             let was = work.opened.iter().position(|(_, g, _)| *g == l.guid).filter(|k| kept[*k].is_none());
@@ -230,6 +245,7 @@ impl FamilyEditor {
                 kept[k] = Some(y.clone());
                 continue;
             }
+            worked_out += usize::from(y.formulas());
             let mut made = symbols_of(&l.curve, &SymbolText { ident: Default::default(), ..y.clone() }).into_iter();
             kept[k] = made.next().map(|m| SymbolText { ident: y.ident, ..m });
             new.extend(made);
@@ -257,20 +273,22 @@ impl FamilyEditor {
         }
         let made: Vec<Picked> = places.into_iter().map(Picked::Symbol).collect();
         self.selection.apply(&made, How::Replace);
+        if worked_out > 0 {
+            self.views.note = Some(tf("Symbolic lines changed whose formulas are now numbers: {}", &[&worked_out.to_string()]));
+        }
         Ok(())
     }
 
     /// The grips ellipse or spline `i` shows where it is selected: its handles, as the type previewed works it out.
-    pub(super) fn curve_grips(&self, i: usize) -> Option<Vec<P2>> {
+    pub(super) fn curve_grips(&self, i: usize, values: &BTreeMap<String, Val>) -> Option<Vec<P2>> {
         let y = self.symbols.get(i).filter(|y| y.part == Part::Curve)?;
-        let values = self.values();
-        Some(y.curve_now().ok()??.curve(&mut reader(&values)).ok()?.handles())
+        Some(y.curve_now().ok()??.curve(&mut reader(values)).ok()?.handles())
     }
 
     /// Handle `k` of ellipse or spline `i` dragged to `to`.
     pub(super) fn drag_curve(&mut self, i: usize, k: usize, to: P2) {
-        let Some(from) = self.curve_grips(i).and_then(|g| g.get(k).copied()) else { return };
         let values = self.values();
+        let Some(from) = self.curve_grips(i, &values).and_then(|g| g.get(k).copied()) else { return };
         let Some(y) = self.symbols.get_mut(i) else { return };
         if let Ok(Some(mut c)) = y.curve_now()
             && c.drag(from, to, &mut reader(&values))

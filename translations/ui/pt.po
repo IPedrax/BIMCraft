@@ -204,7 +204,7 @@ msgstr "Vista 3D"
 msgid "3D View: {3D}"
 msgstr "Vista 3D: {3D}"
 
-#: crates/ui-egui/src/editor/views.rs:529
+#: crates/ui-egui/src/editor/views.rs:531
 #: crates/ui-egui/src/lib.rs:5574
 msgid "3D View: {}"
 msgstr ""
@@ -343,7 +343,7 @@ msgstr ""
 msgid "A JSON object, like {\"key\": 1}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2681
+#: crates/ui-egui/src/editor/views.rs:2684
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
 msgstr ""
@@ -399,7 +399,7 @@ msgstr ""
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "O material, o isolamento e a temperatura de serviço de um condutor, e a capacidade de corrente de cada seção, em mm²."
 
-#: crates/ui-egui/src/editor/views.rs:2867
+#: crates/ui-egui/src/editor/views.rs:2872
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr ""
 
@@ -425,7 +425,7 @@ msgid "A datum is pinned: it can't be changed"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:839
-#: crates/ui-egui/src/editor/views.rs:2181
+#: crates/ui-egui/src/editor/views.rs:2184
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr ""
@@ -508,7 +508,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Um parâmetro de tipo de família precisa da categoria das famílias cujos tipos ele escolhe."
 
-#: crates/ui-egui/src/editor/linework.rs:240
+#: crates/ui-egui/src/editor/linework.rs:256
 msgid "A family's plans draw up to {} symbols: draw fewer."
 msgstr ""
 
@@ -536,7 +536,7 @@ msgstr ""
 msgid "A foreground and a background pattern"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2678
+#: crates/ui-egui/src/editor/views.rs:2681
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr ""
@@ -1648,7 +1648,7 @@ msgstr ""
 msgid "Align lines up with what a plan shows: in the 3D view, drag a line's end or draw it again."
 msgstr "Alinhar alinha com o que uma planta mostra: na vista 3D, arraste a extremidade de uma linha ou desenhe-a novamente."
 
-#: crates/ui-egui/src/editor/views.rs:2683
+#: crates/ui-egui/src/editor/views.rs:2686
 msgid "Align takes a form's straight edge, a side the view sees edge on, its end, or a point of an ellipse or a spline: click on its outline."
 msgstr ""
 
@@ -1735,7 +1735,7 @@ msgstr "Alinhado às vistas selecionadas"
 msgid "Aligned."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3025
+#: crates/ui-egui/src/editor/views.rs:3030
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr ""
 
@@ -2053,7 +2053,7 @@ msgstr "E:"
 #: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:540
 #: crates/ui-egui/src/coordinates.rs:625
-#: crates/ui-egui/src/editor/linework.rs:305
+#: crates/ui-egui/src/editor/linework.rs:323
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:326
 #: crates/ui-egui/src/parameters.rs:34
@@ -2388,7 +2388,7 @@ msgstr "Comprimento do arco:"
 msgid "Arc: click its start and its end, then a point the arc passes through"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1182
+#: crates/ui-egui/src/editor/views.rs:1184
 msgid "Arc: click the third point off the line through the first two"
 msgstr ""
 
@@ -4192,7 +4192,7 @@ msgstr "Planta de forro"
 msgid "Ceiling Plan:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:531
+#: crates/ui-egui/src/editor/views.rs:533
 #: crates/ui-egui/src/projects.rs:318
 msgid "Ceiling Plan: {}"
 msgstr "Planta de forro: {}"
@@ -4301,11 +4301,11 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/linework.rs:299
+#: crates/ui-egui/src/editor/linework.rs:317
 msgid "Centre X"
 msgstr ""
 
-#: crates/ui-egui/src/editor/linework.rs:300
+#: crates/ui-egui/src/editor/linework.rs:318
 msgid "Centre Y"
 msgstr ""
 
@@ -4939,7 +4939,7 @@ msgstr ""
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Clique na água do telhado onde vai a parede da frente da água-furtada, atravessando a inclinação."
 
-#: crates/ui-egui/src/editor/views.rs:2617
+#: crates/ui-egui/src/editor/views.rs:2620
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr ""
@@ -9748,7 +9748,7 @@ msgstr ""
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:532
+#: crates/ui-egui/src/editor/views.rs:534
 #: crates/ui-egui/src/lib.rs:5563
 msgid "Elevation: {}"
 msgstr "Elevação: {}"
@@ -10980,7 +10980,7 @@ msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Conclua ou cancele o esboço antes de sair da sua planta."
 
 #: crates/ui-egui/src/editor/document.rs:971
-#: crates/ui-egui/src/editor/linework.rs:178
+#: crates/ui-egui/src/editor/linework.rs:188
 #: crates/ui-rune/src/app/family/adaptive.rs:38
 #: crates/ui-rune/src/app/family/sketch.rs:104
 #: crates/ui-rune/src/app/family/sketch.rs:130
@@ -11033,7 +11033,7 @@ msgstr "Resistência ao fogo por elemento, compartimentação e afastamentos."
 msgid "First End"
 msgstr "Primeira extremidade"
 
-#: crates/ui-egui/src/editor/linework.rs:301
+#: crates/ui-egui/src/editor/linework.rs:319
 msgid "First Radius"
 msgstr ""
 
@@ -11244,7 +11244,7 @@ msgstr ""
 msgid "Floor Plan:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:530
+#: crates/ui-egui/src/editor/views.rs:532
 #: crates/ui-egui/src/lib.rs:5558
 #: crates/ui-egui/src/lib.rs:5559
 #: crates/ui-rune/src/props/panel.rs:205
@@ -11744,7 +11744,7 @@ msgstr "Frequência (ciclos por segmento)"
 msgid "From"
 msgstr "De"
 
-#: crates/ui-egui/src/editor/linework.rs:308
+#: crates/ui-egui/src/editor/linework.rs:326
 #: crates/ui-egui/src/editor.rs:1744
 #: crates/ui-rune/src/messages.rs:157
 msgid "From (degrees)"
@@ -17739,7 +17739,7 @@ msgstr ""
 msgid "Nothing is being sketched."
 msgstr ""
 
-#: crates/ui-egui/src/editor/linework.rs:215
+#: crates/ui-egui/src/editor/linework.rs:225
 msgid "Nothing is drawn: draw a line or a curve, or Cancel Edit Mode."
 msgstr ""
 
@@ -18138,7 +18138,7 @@ msgstr ""
 msgid "Offset from Surface:"
 msgstr "Deslocamento da superfície:"
 
-#: crates/ui-egui/src/editor/views.rs:2186
+#: crates/ui-egui/src/editor/views.rs:2189
 #: crates/ui-rune/src/family/tools/reading.rs:117
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
@@ -19624,7 +19624,7 @@ msgstr ""
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Selecione um plano de referência, uma linha de referência ou uma linha e depois uma linha do esboço."
 
-#: crates/ui-egui/src/editor/views.rs:2684
+#: crates/ui-egui/src/editor/views.rs:2687
 #: crates/ui-rune/src/app/family/dims.rs:136
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Selecione um plano de referência, uma extremidade de uma extrusão ou uma linha de uma forma."
@@ -19907,7 +19907,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Selecionar três pontos: após OK, clique em três pontos do modelo, cada um ajustado a um canto perto do ponteiro"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1575
-#: crates/ui-egui/src/editor/views.rs:2660
+#: crates/ui-egui/src/editor/views.rs:2663
 #: crates/ui-rune/src/family/dims/pick.rs:285
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Selecione duas ou mais referências e depois clique onde fica a cota."
@@ -21858,8 +21858,8 @@ msgstr "Plano ref."
 #: crates/ui-egui/src/editor/view_graphics.rs:378
 #: crates/ui-egui/src/editor/view_graphics.rs:587
 #: crates/ui-egui/src/editor/view_graphics.rs:588
-#: crates/ui-egui/src/editor/views.rs:530
-#: crates/ui-egui/src/editor/views.rs:531
+#: crates/ui-egui/src/editor/views.rs:532
+#: crates/ui-egui/src/editor/views.rs:533
 #: crates/ui-egui/src/view_house.rs:809
 #: crates/ui-egui/src/view_house.rs:810
 #: crates/ui-rune/src/messages.rs:300
@@ -23836,7 +23836,7 @@ msgstr "Altura do assento"
 msgid "Second End"
 msgstr "Segunda extremidade"
 
-#: crates/ui-egui/src/editor/linework.rs:302
+#: crates/ui-egui/src/editor/linework.rs:320
 msgid "Second Radius"
 msgstr ""
 
@@ -26628,6 +26628,10 @@ msgstr ""
 msgid "Symbolic Spline"
 msgstr ""
 
+#: crates/ui-egui/src/editor/linework.rs:277
+msgid "Symbolic lines changed whose formulas are now numbers: {}"
+msgstr ""
+
 #: crates/core/src/family/select.rs:96
 #: crates/ui-egui/src/editor/document.rs:1807
 #: crates/ui-egui/src/mep.rs:210
@@ -27151,7 +27155,7 @@ msgid "That is the first form: pick another one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1028
-#: crates/ui-egui/src/editor/views.rs:2671
+#: crates/ui-egui/src/editor/views.rs:2674
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr ""
@@ -28469,7 +28473,7 @@ msgstr "A vista olha ao longo da cota: gire-a para posicionar a linha dela."
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2624
+#: crates/ui-egui/src/editor/views.rs:2627
 #: crates/ui-rune/src/family/tools/create.rs:44
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr ""
@@ -29217,7 +29221,7 @@ msgstr ""
 msgid "To"
 msgstr "Até"
 
-#: crates/ui-egui/src/editor/linework.rs:308
+#: crates/ui-egui/src/editor/linework.rs:326
 #: crates/ui-egui/src/editor.rs:1744
 #: crates/ui-rune/src/messages.rs:368
 msgid "To (degrees)"
@@ -32248,7 +32252,7 @@ msgstr ""
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:758
+#: crates/ui-egui/src/editor/views.rs:760
 msgid "a datum stays: it can't be deleted"
 msgstr "uma referência permanece: não pode ser excluída"
 
@@ -32369,7 +32373,7 @@ msgstr "e mais {}"
 msgid "and {} more not written"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1033
+#: crates/ui-egui/src/editor/views.rs:1035
 msgid "annotation symbols are drawn in the plan"
 msgstr ""
 
@@ -33138,7 +33142,7 @@ msgstr "o próximo nome livre"
 msgid "the opening has to stay on its wall"
 msgstr "a abertura tem de ficar na parede"
 
-#: crates/ui-egui/src/editor/views.rs:765
+#: crates/ui-egui/src/editor/views.rs:767
 msgid "the plane can't go while {} is drawn on it"
 msgstr "o plano não pode sair enquanto {} estiver desenhado nele"
 

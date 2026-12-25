@@ -1486,7 +1486,8 @@ sketch line's fields with no id of its own: a component's plan and an annotation
 its numbers may be formulas. In the window (`editor/linework.rs`) Annotate's Symbolic Line list, or an annotation family's Curve,
 opens a sketch on Ref. Level with the whole Draw panel, Trim/Extend and the handles; nothing has to close. **Edit Lines**, on
 selected symbolic lines, arcs and curves, sketches them again together: one that comes back where it was keeps its formulas, one
-changed keeps its line style, subcategory, colour and visibility, one drawn takes the first's. An annotation family's curve also
+changed keeps its line style, subcategory, colour and visibility, its formulas now numbers (the status bar says how many), and one
+drawn takes the first's line style, subcategory and colour. An annotation family's curve also
 drags by its grips where it stands, and Properties show an ellipse's numbers, each with `=`, or a spline's points. A sketch takes
 points within `TOL` (1 mm) of one another as one, on an annotation's paper too, so a smaller curve is made by its numbers. Model
 lines (`model_lines`) are straight still.

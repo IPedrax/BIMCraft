@@ -718,6 +718,34 @@ fn distinct(points: &[P2]) -> Vec<P2> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_curve_doesnt_meet_itself_or_a_copy_lying_on_it() {
+        let half = |turned: f64| Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: turned, span: Some([0.0, 180.0]) };
+        let spline = Curve::Fit { points: vec![P2(0.0, 0.0), P2(500.0, 200.0), P2(900.0, 0.0), P2(1300.0, 250.0)], tangents: [None, None] };
+        for c in [half(0.0), spline] {
+            let near = c.at((c.domain().0 + c.domain().1) * 0.5);
+            assert_eq!(meet(&c, &c, near), None);
+            // The same curve again a hair of rounding off, and going the other way.
+            let copy = |c: &Curve| match c.clone() {
+                Curve::Ellipse { centre, radii, angle, .. } => Curve::Ellipse { centre, radii, angle, span: Some([1e-9, 180.0]) },
+                c => c.reversed(),
+            };
+            let x = meet(&c, &copy(&c), near);
+            assert!(x.is_none_or(|x| x.dist(c.start()) < 1e-3 || x.dist(c.end()) < 1e-3), "{c:?}: {x:?}");
+        }
+        // Two that do cross still do.
+        let x = meet(&half(0.0), &half(90.0), P2(-300.0, 300.0)).unwrap();
+        assert!(half(0.0).nearest(x).1 < 1e-3 && half(90.0).nearest(x).1 < 1e-3, "{x:?}");
+    }
+
+    #[test]
+    fn a_spline_run_on_keeps_few_enough_points_for_its_handles() {
+        let c = Curve::Fit { points: vec![P2(0.0, 0.0), P2(500.0, 200.0), P2(900.0, 0.0), P2(1300.0, 250.0)], tangents: [None, None] };
+        let end = c.end() + c.tangent(c.domain().1) * 500.0;
+        let Some(Curve::Fit { points, .. }) = trim_to(&c, P2(100.0, 0.0), end) else { panic!() };
+        assert!(points.len() <= 28, "{}", points.len());
+    }
+
     fn one(shape: Shape, pts: &[(f64, f64)]) -> Vec<Curve> {
         let pts: Vec<P2> = pts.iter().map(|&(x, y)| P2(x, y)).collect();
         make(shape, &pts, &Options::default(), Some(P2(1.0, 0.0))).unwrap_or_else(|| panic!("{shape:?} makes nothing"))

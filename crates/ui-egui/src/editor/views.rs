@@ -242,6 +242,8 @@ struct RoomFit {
 pub(crate) struct Views {
     /// The view shown; none, {3D}.
     pub(crate) shown: Option<Which>,
+    /// What Finish Edit Mode has to say though it went through, for the status bar.
+    pub(crate) note: Option<String>,
     /// Tile Windows is a layout of this document's open views for this session.
     pub(crate) tiled: bool,
     /// Inactive 2D panes have their own picture and fit; neither replaces the active view's cache.
@@ -1287,7 +1289,8 @@ impl FamilyEditor {
     /// model, finds it.
     fn symbol_at(&self, m: &bimcraft_core::model::Model, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
         let f = self.shown_family().ok()?;
-        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
+        let values = self.values();
+        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &values).unwrap_or_default();
         for (i, mark) in marks {
             match mark {
                 PaperMark::Line { pts, .. } => {
@@ -1296,7 +1299,7 @@ impl FamilyEditor {
                         if let Some(node) = arc_grips(arc).and_then(|g| g.iter().position(|p| p.dist(q) <= reach)) {
                             return Some((i, Some(SymbolNode::ArcGrip(node))));
                         }
-                    } else if let Some(grips) = self.curve_grips(i) {
+                    } else if let Some(grips) = self.curve_grips(i, &values) {
                         if let Some(node) = grips.iter().position(|p| p.dist(q) <= reach) {
                             return Some((i, Some(SymbolNode::Curve(node))));
                         }
@@ -1383,7 +1386,7 @@ impl FamilyEditor {
                 }
                 Some(super::Part::Line) => pts.iter().copied().for_each(grip),
                 Some(super::Part::Curve) => {
-                    self.selected_symbol().and_then(|i| self.curve_grips(i)).into_iter().flatten().for_each(grip);
+                    self.selected_symbol().and_then(|i| self.curve_grips(i, &self.values())).into_iter().flatten().for_each(grip);
                 }
                 _ => {}
             },
@@ -2752,7 +2755,9 @@ impl FamilyEditor {
                         PaperMark::Line { .. } if part == Some(super::Part::Arc) => {
                             self.symbols.get(i).and_then(arc_grips).map(|g| g.to_vec()).unwrap_or_default()
                         }
-                        PaperMark::Line { .. } if part == Some(super::Part::Curve) => self.curve_grips(i).unwrap_or_default(),
+                        PaperMark::Line { .. } if part == Some(super::Part::Curve) => {
+                            self.curve_grips(i, &self.values()).unwrap_or_default()
+                        }
                         PaperMark::Line { pts, .. } => pts,
                         PaperMark::Fill { rings, .. } => rings.into_iter().flatten().collect(),
                         _ => Vec::new(),

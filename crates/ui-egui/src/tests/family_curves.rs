@@ -275,6 +275,7 @@ fn edit_lines_changes_what_moved_and_keeps_the_formulas_of_what_didnt() {
     }
     button(&mut h, "Finish Edit Mode");
     assert!(!editor(&h).sketching(), "{}", status(&h));
+    assert!(status(&h).contains("formulas are now numbers: 1"), "{}", status(&h));
     let now = editor(&h).draft_family().unwrap().symbols;
     assert_eq!((now.len(), &now[0]), (3, &was[0]), "its formula kept");
     let FormCurve::Ellipse { radii: [_, Expr::Number(b)], .. } = now[1].curve.as_ref().unwrap().shape() else { panic!("{:?}", now[1]) };

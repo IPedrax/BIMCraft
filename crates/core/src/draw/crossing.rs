@@ -125,7 +125,8 @@ fn off(a: Along, p: P2) -> f64 {
 
 /// Where two curves meet, one of them at least no line or arc: see [`super::meet`].
 pub(super) fn meet(a: &Curve, b: &Curve, near: P2) -> Option<P2> {
-    if !(a.check("").is_ok() && b.check("").is_ok() && near.is_finite()) {
+    // A curve doesn't meet itself, as a line doesn't.
+    if a == b || !(a.check("").is_ok() && b.check("").is_ok() && near.is_finite()) {
         return None;
     }
     let (ca, cb) = (Course::of(a), Course::of(b));
@@ -266,7 +267,13 @@ fn exact(ca: &Course, cb: &Course, r: &Rough) -> Option<P2> {
             }
             let (p, q) = (a.at(t), b.at(u));
             // Where it was seen, and not another crossing the steps went off to.
-            (p.dist(q) <= TOUCH && p.dist(r.at) <= 10.0 * TOL.max(FLAT)).then_some(p)
+            if p.dist(q) > TOUCH || p.dist(r.at) > 10.0 * TOL.max(FLAT) {
+                return None;
+            }
+            // Lying along one another there, to one side or the other, they don't cross, as two lines on one another don't.
+            let step = (da.1 - da.0) * 0.01;
+            let along = [t - step, t + step].into_iter().filter(|s| (da.0..=da.1).contains(s)).any(|s| b.nearest(a.at(s)).1 <= 1e-5);
+            (!along).then_some(p)
         }
     }
 }

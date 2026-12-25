@@ -32,7 +32,7 @@ const MOVED: f64 = 1e-6;
 
 /// How many points a spline may have for each to show a handle: with more they'd lie on one another, and its sketch is
 /// where to change it.
-const SPOTS: usize = 32;
+const SPOTS: usize = 64;
 
 /// A handle on an edge of a profile: the line's place in the sketch, where the handle is (the middle of a line or an arc, a
 /// circle's point at 0°), the way out of the solid there (a unit vector), and whether it is on a curve. An ellipse or a
