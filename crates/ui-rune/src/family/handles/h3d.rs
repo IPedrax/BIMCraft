@@ -59,6 +59,7 @@ fn middle(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64, String>)
         .map(|l| match &l.curve {
             FormCurve::Line { start, .. } => Some(P2(num(&start[0]).ok()?, num(&start[1]).ok()?)),
             FormCurve::Circle { centre, .. } => Some(P2(num(&centre[0]).ok()?, num(&centre[1]).ok()?)),
+            _ => l.curve(&mut |e| num(e)).ok().map(|c| c.start()),
         })
         .collect::<Option<_>>()?;
     (!pts.is_empty()).then(|| bimcraft_core::geom::centroid(&pts))

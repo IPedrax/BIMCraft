@@ -3268,7 +3268,7 @@ pub static ALL: &[Command] = &[
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \
-         horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius}, …], \
+         horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius} | {centre: [a, b], radii: [a, b], angle?, span?: [from, to]} | {control: [[a, b], …], knots?} | {fit: [[a, b], …], start_tangent?: [a, b], end_tangent?: [a, b]}, …], \
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
          host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
@@ -3296,7 +3296,7 @@ pub static ALL: &[Command] = &[
          delete_ref_line?: [id | guid, …], model_lines?: [{guid?, start: [x, y, z], end: [x, y, z], host?: {plane: guid} | \
          {line: guid, face}, subcategory?, visibility?: {coarse?, medium?, fine?}}], model_line?: {id | guid, …}, \
          delete_model_line?: [id | guid, …], dimensions?: [{guid?, view?: plan|ceiling|front|back|left|right, refs: [{plane: guid} | \
-         {form: guid, end: start|end} | {form: guid, line: guid} | {form: guid, line: guid, point: start|end|centre} | \
+         {form: guid, end: start|end} | {form: guid, line: guid} | {form: guid, line: guid, point: start|end|centre|q0|q90|q180|q270} | \
          {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
@@ -3414,9 +3414,14 @@ pub static ALL: &[Command] = &[
          `axis`, a line in that plane, the profile is turned about it instead, `from` to `to` degrees (up to 360, right-handed \
          from the axis' first point toward its second; it can't cross the axis): a pipe, a bowl, a lamp shade. A form's profile is its \
          `sketch`, as Revit's Create Extrusion draws it: lines (`start` to `end`), arcs (`turn` degrees counter-clockwise from \
-         start to end; negative, clockwise) and whole circles (`centre`, `radius`), in any order, each number a number or a \
+         start to end; negative, clockwise), whole circles (`centre`, `radius`), ellipses (`centre`, `radii` along their axes, the first \
+         `angle` degrees from x; with `span`, the part from one angle round counter-clockwise to the other: `[0, 180]` is the top \
+         half, an elliptical arch) and splines (by `control` points, or through the points of `fit`; one that ends where it starts \
+         closes), in any order, each number a number or a \
          formula, joined end to end into loops: a loop inside another is a hole, several loops make one form of several solids; \
-         lines that don't close, cross or overlap are refused, named. A revolve's axis is a line of its sketch with `axis: \
+         lines that don't close, cross or overlap are refused, named. A dimension or a lock measures to an ellipse's `centre`, its \
+         ends and the ends of its axes (`q0`, `q90`, `q180`, `q270`, by angle), and to a spline's `start` and `end`; part of an \
+         ellipse and a spline follow their ends, so an arch over an opening widens with it and keeps its rise. A revolve's axis is a line of its sketch with `axis: \
          true`, one at most. `profile` (corners in turn), `circle` and `axis` are shorthands, read as such lines. A `void` is no \
          solid: it cuts the solid forms listed before it that it passes through, a hole, a notch, a sink's bowl, and is never \
          seen itself (forms listed after it are whole). A `door` or `window` family stands in a wall, placed with `door` or \
@@ -25493,6 +25498,11 @@ fn family(s: &mut Session, p: &Value) -> R {
                             Some(match drawn.curve {
                                 crate::curves::Curve::Circle { centre, radius } => {
                                     json!({"guid": l.guid, "id": l.id, "centre": [centre.0, centre.1], "radius": radius})
+                                }
+                                // An ellipse or a spline by its own numbers, as a sketch gives it.
+                                _ if l.bent() => {
+                                    let own = crate::family::sketch::lines_of(std::slice::from_ref(&drawn));
+                                    serde_json::to_value(own.first()?).ok()?
                                 }
                                 c => {
                                     json!({"guid": l.guid, "id": l.id, "start": [c.start().0, c.start().1], "end": [c.end().0, c.end().1]})

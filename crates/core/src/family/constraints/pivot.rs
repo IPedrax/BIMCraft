@@ -857,7 +857,13 @@ impl Problem<'_> {
                     let p = self.pivot_point(&piv.to, &h, DEPTH).map_err(at)?;
                     let rel = vsub(&p, &h.origin);
                     for (mine, axis) in [(u, &h.x), (v, &h.y)] {
-                        rows.push(Row { lin: mine.sub(&vdot(&rel, axis)).lin(&self.at), dim: None, soft: false, tie: None, pivot: Some(who.clone()) });
+                        rows.push(Row {
+                            lin: mine.sub(&vdot(&rel, axis)).lin(&self.at),
+                            dim: None,
+                            soft: false,
+                            tie: None,
+                            pivot: Some(who.clone()),
+                        });
                     }
                     let reference = match piv.from {
                         PivotFrom::Drawn => Ad::k(d[4] - piv.turned),
@@ -891,7 +897,8 @@ impl Problem<'_> {
                 dims: Vec::new(),
                 over: false,
             })?;
-            let row = Row { lin: wrapped(swing.sub(&Ad::k(v.to_radians()))).lin(&self.at), dim: None, soft: !hard, tie: None, pivot: Some(who) };
+            let row =
+                Row { lin: wrapped(swing.sub(&Ad::k(v.to_radians()))).lin(&self.at), dim: None, soft: !hard, tie: None, pivot: Some(who) };
             if hard {
                 rows.push(row);
             } else {

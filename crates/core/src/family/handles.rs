@@ -56,11 +56,22 @@ pub enum Held {
 /// A line of the sketch read as numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Seg {
-    Line { a: P2, b: P2, turn: f64 },
-    Circle { c: P2, r: f64 },
+    Line {
+        a: P2,
+        b: P2,
+        turn: f64,
+    },
+    Circle {
+        c: P2,
+        r: f64,
+    },
     /// Part of an ellipse or a spline from `a` to `b`, or a whole ellipse (`whole`): it follows its ends
     /// ([`super::sketch::stretched`]) and has no handle of its own.
-    Bent { a: P2, b: P2, whole: bool },
+    Bent {
+        a: P2,
+        b: P2,
+        whole: bool,
+    },
 }
 
 fn read(l: &FormLine, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Option<Seg> {

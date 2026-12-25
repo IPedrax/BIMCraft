@@ -1310,11 +1310,10 @@ other way; `rename_parameter` and `every_formula` reach its formulas; the conser
 
 In the family document (`editor/sketch.rs`), Create > Extrusion or Revolve, or Void Forms > Void Extrusion or Void Revolve, sketch
 on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode), Draw (Boundary Line
-and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc and, in a plan or an elevation,
-Pick Lines: in a plan or an elevation a plane's or reference line's trace (where the type previewed puts it, as the view draws
+and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc, Spline, Spline Through
+Points, Ellipse, Partial Ellipse ([below](#ellipses-and-splines)) and, in a plan or an elevation, Pick Lines: in a plan or an elevation a plane's or reference line's trace (where the type previewed puts it, as the view draws
 it), or another form's edge; in {3D} another form's edge (`snap::creases`), a reference line or the line a reference plane was
-drawn as, which {3D} draws while sketching, seen square on to the work plane, an edge square to it refused with a message; no
-spline or ellipse), Modify (pick, Delete, a picked line's end dragged; Trim/Extend to Corner, TR, two lines trimmed or extended
+drawn as, which {3D} draws while sketching, seen square on to the work plane, an edge square to it refused with a message), Modify (pick, Delete, a picked line's end dragged; Trim/Extend to Corner, TR, two lines trimmed or extended
 to where they meet, each keeping the part clicked, `draw::corner`, F10a) and Work Plane (Set, the Work Plane dialog for the sketch: the plane taken, its lines go with it in the plane's own
 axes; Show). The pointer snaps as a project's view snaps (`snap::among`, the same switches, guides, order and
 markers, `canvas::snap_mark`) to the reference planes' traces across the work plane, where they cross, the other forms' edges
@@ -1438,6 +1437,33 @@ at the press). Greyed handles are the only ones never lit; the handle under the 
 hover colour (`handles3d::paint_arrow`, in every view). A lock, an Align lock or EQ holding a side or an end with no label on it
 isn't a parameter, and its handle isn't drawn.
 
+### Ellipses and splines
+
+A sketch line may be an ellipse or a spline (`FormCurve::{Ellipse, Spline, Fit}` in `family/sketch.rs`), in the fields a project's
+sketch lines have (`curves.rs`), each number a formula where wanted: `{centre, radii: [a, b], angle?, span?: [from, to]}`, whole or
+the part from one angle round to the other; `{control: [[a, b], …], knots?}`; `{fit: [[a, b], …], start_tangent?, end_tangent?}`,
+up to `MAX_SPLINE` points. A radius below zero runs its axis the other way, a mirror's. Every form's sketch takes them: an extrusion's, a
+void's, a blend's base and top, a revolve's, a sweep's path and profile, a profile family's outline. A whole ellipse, and a spline
+that ends where it starts, is a loop, or a closed path, by itself.
+
+They are cut into chords as they are built (`fineness::chorded`, `Curve::chorded`): each turns no more than an arc's do and strays
+no more of its length, so small bends get short chords and flat stretches long ones. A finer view takes more ([curves at the view's
+scale](#curves-at-the-views-scale)), and the pieces are kept as every form's are: turning the view builds nothing.
+
+**What they follow.** The ends of part of an ellipse and of a spline are vertices, joined with the lines that meet them. A dimension,
+a lock or Align also takes an ellipse's centre and the ends of its axes, `Spot::Q0` to `Q270` by their angle from the first axis: an
+oval's four sides, an arch's crown. In a solve, the parts of an ellipse are its centre, its two radii and its ends, tied linearly
+(`Problem::oval_rows`); it keeps its angles, so half of one keeps its springing points level, and what asks otherwise is refused,
+saying so. The planes and lines go where they would without it, and it follows them: jambs moved apart widen an arch and keep its
+rise; its crown held to a plane, it rises; one side of an oval held carries it, two sides size it. A spline goes with its ends
+(`sketch::stretched`): it stretches along x and y as they part, or, where they are too near in line on an axis they part along,
+along the line between them. A side dragged by its handle takes the curve at its end along the same way. What a solve or a drag
+moves is written as numbers, or added to a formula, on the curve itself (`Edit::Curve`, `FormLine::follow`).
+
+In the window, a spline takes points until Enter or a double click ends it; its first point again closes it, and Finish Edit Mode
+ends one still being drawn. Not there yet: a handle on the curve itself, Align to a curve's points while its form is being sketched
+(finish it first), and Trim/Extend to Corner on an ellipse or a spline.
+
 ## Blends, sweeps and swept blends
 
 F6, part of FORMAT 18 (`family/forms.rs`). A form's `sketch` is always drawn in its host plane's axes: an extrusion's or a revolve's
@@ -1513,7 +1539,7 @@ sweep's profile and what lies off its plane; paths across planes and Pick Path o
 ## Profile families
 
 `family/profile.rs`. A family of category `profile` is a flat cross-section and nothing else, as Revit's Profile families are:
-its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
+its `profile` lines, arcs, ellipses and splines (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
 loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
 toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
 (`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
