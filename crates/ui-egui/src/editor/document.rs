@@ -1157,9 +1157,9 @@ impl BimApp {
                                     modify = Some(tool);
                                 }
                                 let tip = msg!(
-                                    "Array (AR): copies of the selected symbols in a row, round a centre or in rows and columns, kept as an array of their group"
+                                    "Array (AR): copies of the selected symbols, forms or nested families in a row, round a centre or in rows and columns, kept as an array of their group"
                                 );
-                                let can = !ed.picked_symbols().is_empty();
+                                let can = !ed.picked_parts().is_empty();
                                 if ui.add_enabled_ui(can, |ui| crate::small_button(ui, Icon::Array, "Array", ed.arraying(), tip)).inner.clicked()
                                     && let Err(e) = ed.array_start()
                                 {
@@ -1612,11 +1612,16 @@ impl BimApp {
         if ed.adaptive.is_none()
             && let Some(g) = ed.picked_group()
         {
-            if let Some(e) = ed.group_properties(ui, g) {
+            let format = crate::properties::Format::of(&self.session.model, self.show_units);
+            if let Some(e) = ed.group_properties(ui, g, &format) {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }
-            self.put_family(ed);
-            return;
+            // One 3D part arrayed alone: its own rows under the array's.
+            if ed.selected_form().is_none() && ed.selected_nested().is_none() {
+                self.put_family(ed);
+                return;
+            }
+            ui.add_space(8.0);
         }
         // Several selected (FE-1): how many, and none of their rows.
         if ed.adaptive.is_none() && ed.selection.len() > 1 {

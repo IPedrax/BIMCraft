@@ -2004,6 +2004,12 @@ impl FamilyEditor {
         self.forms.iter().map(FormText::icon).collect()
     }
 
+    /// `f` added as a form drawn in the document is.
+    #[cfg(test)]
+    pub(crate) fn add_form(&mut self, f: &Form) {
+        self.forms.push(FormText::of(f));
+    }
+
     /// Form `i` alone selected, as the Project Browser selects it: whatever else was selected let go.
     pub(crate) fn select_only_form(&mut self, i: usize) {
         self.select_only(select_box::Picked::Form(i));

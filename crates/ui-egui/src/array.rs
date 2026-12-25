@@ -79,18 +79,23 @@ pub enum Method {
     Distribute,
     /// The number typed, the click one space past the last.
     DistributeLess,
+    /// The number typed, spread evenly between the two clicks with neither taken: a family's 3D parts alone, as a sash's bars.
+    Between,
     /// The spacing typed, the number from how far the click is.
     Spread,
 }
 
 impl Method {
     pub const ALL: [Method; 4] = [Method::Increment, Method::Distribute, Method::DistributeLess, Method::Spread];
+    /// What an array of a family's 3D parts offers.
+    pub const SOLID: [Method; 5] = [Method::Increment, Method::Distribute, Method::DistributeLess, Method::Between, Method::Spread];
 
     fn label(self) -> &'static str {
         match self {
             Method::Increment => msg!("Increment"),
             Method::Distribute => msg!("Distribute"),
             Method::DistributeLess => msg!("Distribute −1"),
+            Method::Between => msg!("Between"),
             Method::Spread => msg!("Spread"),
         }
     }
@@ -100,6 +105,7 @@ impl Method {
             Method::Increment => msg!("Move to 2nd"),
             Method::Distribute => msg!("Move to Last"),
             Method::DistributeLess => msg!("One space past"),
+            Method::Between => msg!("Ends left clear"),
             Method::Spread => msg!("Spacing fixed"),
         }
     }
@@ -111,6 +117,9 @@ impl Method {
             Method::DistributeLess => {
                 msg!("Type the number; the click is one space past the last, so the items divide the distance into equal spaces.")
             }
+            Method::Between => {
+                msg!("Type the number; they stand evenly between the two clicks, none at either end, as a sash's bars between its stiles.")
+            }
             Method::Spread => msg!("Type the spacing; the click says how far they reach, and as many go as fit."),
         }
     }
@@ -120,6 +129,7 @@ impl Method {
             Method::Increment | Method::Spread => Fit::Second,
             Method::Distribute => Fit::Last,
             Method::DistributeLess => Fit::LastSpace,
+            Method::Between => Fit::Between,
         }
     }
 }
@@ -152,6 +162,8 @@ pub(crate) struct Options {
     pub group: bool,
     pub rotate: bool,
     pub error: Option<String>,
+    /// The project's units, which the spacing was typed in.
+    pub units: bimcraft_core::units::Units,
     /// Where the cursor was on the board when the view last drew, snapped: what a length typed and Enter go toward.
     pub aim: std::cell::Cell<Option<P2>>,
 }
@@ -168,6 +180,7 @@ impl Default for Options {
             group: true,
             rotate: true,
             error: None,
+            units: Default::default(),
             aim: std::cell::Cell::new(None),
         }
     }
@@ -189,7 +202,7 @@ pub(crate) fn numbers(o: &Options, units: bimcraft_core::units::Units) -> Result
     let count = if spread {
         2
     } else {
-        whole(&o.count, 2)
+        whole(&o.count, if o.method == Method::Between { 1 } else { 2 })
             .ok_or_else(|| tf(msg!("The number is 2 to {}, the original among them."), &[&core_array::MAX_ITEMS.to_string()]))?
     };
     let rows = if o.mode == Mode::Matrix && !spread {
@@ -227,7 +240,7 @@ pub(crate) fn numbers(o: &Options, units: bimcraft_core::units::Units) -> Result
 
 /// The Array dialog's form: the layouts `modes` offers and the methods as drawn tiles, the fields they need, Group and
 /// Associate, and what to click next. The project's Array and the Family Editor's share it.
-pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
+pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode], methods: &[Method]) {
     ui.label(RichText::new(t(msg!("Layout"))).strong());
     ui.horizontal(|ui| {
         for &mode in modes {
@@ -245,7 +258,7 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
         ui.add_space(6.0);
         ui.label(RichText::new(t(msg!("Method"))).strong());
         ui.horizontal(|ui| {
-            for method in Method::ALL {
+            for &method in methods {
                 let mode = o.mode;
                 let label = format!("{}\n{}", t(method.label()), t(method.sub()));
                 if tile(ui, o.method == method, label, t(method.tip()), vec2(70.0, 40.0), |p, r, ink| diagram(p, r, mode, method, ink))
@@ -284,7 +297,7 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
         if o.mode == Mode::Radial {
             let label = match o.method {
                 Method::Increment | Method::Spread => msg!("Angle between:"),
-                Method::Distribute | Method::DistributeLess => msg!("Angle in all:"),
+                Method::Distribute | Method::DistributeLess | Method::Between => msg!("Angle in all:"),
             };
             let l = ui.label(t(label));
             ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.angle).id(egui::Id::unique("array-angle")).hint_text("°"))
@@ -293,7 +306,12 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
         }
     });
     ui.add_space(4.0);
-    ui.checkbox(&mut o.group, t(msg!("Group and Associate"))).on_hover_text(t(msg!(
+    // A family's 3D parts are always kept as an array.
+    let solid = methods.contains(&Method::Between);
+    if solid {
+        o.group = true;
+    }
+    ui.add_enabled(!solid, egui::Checkbox::new(&mut o.group, t(msg!("Group and Associate")))).on_hover_text(t(msg!(
             "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
         )));
     if o.mode == Mode::Path {
@@ -310,6 +328,9 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
         (Mode::Matrix, _) => msg!("Then click a start point, a point along the columns, and one along the rows."),
         (Mode::Path, Method::Increment) => msg!("Then click the line to follow, and where the second item goes on it."),
         (Mode::Path, _) => msg!("Then click the line to follow: the items go along it from its end nearest the selection."),
+        (Mode::Linear, Method::Between) => {
+            msg!("The part belongs at the start. Then click where the reach starts, and where it ends.")
+        }
         (Mode::Linear, _) => msg!("Then click a start point, and where the spacing reaches."),
     };
     ui.add(egui::Label::new(RichText::new(t(next)).weak()).wrap());
@@ -488,7 +509,7 @@ impl BimApp {
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.arraying;
         let r = Modal::new(egui::Id::unique("array-how"), t("Array")).width(470.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| form(ui, o, &Mode::ALL));
+            crate::popup::body(ui, |ui| form(ui, o, &Mode::ALL, &Method::ALL));
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(UiLayout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
@@ -940,6 +961,8 @@ impl BimApp {
                     Fit::Second => 1.0,
                     Fit::Last => (a.count - 1) as f64,
                     Fit::LastSpace => a.count as f64,
+                    // A family's alone, and offered by none of the list above.
+                    Fit::Between => (a.count + 1) as f64,
                 };
                 let k = spaces(fit) / spaces(a.fit);
                 edit = Some(match a.kind {
@@ -1010,11 +1033,12 @@ impl BimApp {
     }
 }
 
-fn fit_label(f: Fit) -> &'static str {
+pub(crate) fn fit_label(f: Fit) -> &'static str {
     match f {
         Fit::Second => msg!("2nd"),
         Fit::Last => msg!("Last"),
         Fit::LastSpace => msg!("Last −1"),
+        Fit::Between => msg!("Between Ends"),
     }
 }
 
@@ -1054,11 +1078,11 @@ fn tile(
 }
 
 /// A method's little drawing in `r`: four items along a line (round an arc for a radial array) and, in the accent, what
-/// the click measures: to the second, to the last, to one space past it, or the typed spacing and how far they reach.
+/// the click measures: to the second, to the last, to one space past it, between two ends, or the typed spacing and how far they reach.
 fn diagram(p: &Painter, r: Rect, mode: Mode, method: Method, ink: Color32) {
     let accent = pal().accent;
     let radial = mode == Mode::Radial;
-    let n = if method == Method::DistributeLess { 5 } else { 4 };
+    let n = if matches!(method, Method::DistributeLess | Method::Between) { 5 } else { 4 };
     let at = |k: f32| -> Pos2 {
         if radial {
             // An arc over a centre below the middle.
@@ -1073,7 +1097,7 @@ fn diagram(p: &Painter, r: Rect, mode: Mode, method: Method, ink: Color32) {
     for k in 0..n {
         let q = at(k as f32);
         let b = Rect::from_center_size(q, vec2(side, side));
-        let ghost = method == Method::DistributeLess && k == n - 1;
+        let ghost = method == Method::DistributeLess && k == n - 1 || method == Method::Between && (k == 0 || k == n - 1);
         if ghost {
             dashed_rect(p, b, Stroke::new(1.0, ink));
         } else {
@@ -1085,7 +1109,7 @@ fn diagram(p: &Painter, r: Rect, mode: Mode, method: Method, ink: Color32) {
     let (from, to) = match method {
         Method::Increment | Method::Spread => (0.0, 1.0),
         Method::Distribute => (0.0, 3.0),
-        Method::DistributeLess => (0.0, 4.0),
+        Method::DistributeLess | Method::Between => (0.0, 4.0),
     };
     let under = |k: f32| -> Pos2 {
         if radial {

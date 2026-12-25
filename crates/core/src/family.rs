@@ -2294,8 +2294,9 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
                 "abs" => one(get)?.abs(),
                 "sqrt" => one(get)?.sqrt(),
                 "round" => one(get)?.round(),
-                "roundup" => one(get)?.ceil(),
-                "rounddown" => one(get)?.floor(),
+                // A whole number but for the last bits of its arithmetic is that number: 48" over 16" in millimetres is 3.
+                "roundup" => rounded(one(get)?, f64::ceil),
+                "rounddown" => rounded(one(get)?, f64::floor),
                 "sin" => deg(one(get)?).sin(),
                 "cos" => deg(one(get)?).cos(),
                 "tan" => deg(one(get)?).tan(),
@@ -2310,6 +2311,12 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
             }
         }
     })
+}
+
+/// `x` by `way` (up or down), but to the nearest whole number where it is one within its arithmetic's error.
+fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
+    let near = x.round();
+    if (x - near).abs() <= 1e-9 * near.abs().max(1.0) { near } else { way(x) }
 }
 
 /// The functions a formula calls.
@@ -5182,6 +5189,9 @@ mod tests {
             ("and(1, 0) + or(1, 0)", 1.0),
             ("sqrt(16) + abs(-2) + min(3, 5) + max(3, 5)", 14.0),
             ("round(2.5) + roundup(2.1) + rounddown(2.9)", 8.0),
+            // 48" over 16" is 3 and 84" over 6" is 14, whatever the millimetres' last bits say.
+            ("roundup(1219.2 / 406.4)", 3.0),
+            ("rounddown(2133.6 / 152.4)", 14.0),
             ("sin(30) + cos(60)", 1.0),
             ("pi() * 0", 0.0),
             // The branch not taken isn't worked out.

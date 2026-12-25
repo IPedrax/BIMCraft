@@ -100,10 +100,9 @@ impl FamilyEditor {
     /// nothing, the selection let go.
     pub(crate) fn click_3d(&mut self, part: Option<Part>) {
         match part {
-            Some(Part::Form(i)) => {
-                self.select_only_form(i);
-            }
-            Some(Part::Nested(i)) => self.select_nested(Some(i)),
+            // One in a group, with the rest of it.
+            Some(Part::Form(i)) => self.select_whole(Picked::Form(i)),
+            Some(Part::Nested(i)) => self.select_whole(Picked::Nested(i)),
             None => self.let_everything_go(),
         }
     }
@@ -113,7 +112,7 @@ impl FamilyEditor {
     pub(crate) fn stage_3d(&mut self, base: &Model) {
         let placed_only = self.document.preview_visibility;
         let void = self.selected_form().filter(|i| self.forms.get(*i).is_some_and(|f| f.void));
-        let result = self.family().map(super::placeable).and_then(|f| {
+        let result = self.shown_family().map(super::placeable).and_then(|f| {
             let key = {
                 let mut h = DefaultHasher::new();
                 (
@@ -293,6 +292,7 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
         form.paint.clear();
     }
     g.symbols.clear();
+    g.prune_groups();
     // Each scratch family owns its GUIDs and the references to them, including paint keys. Rekey before applying the
     // scratch flags, which are excluded from serialization.
     rekey(&mut g, salt);
@@ -353,7 +353,10 @@ pub(super) fn rekey(g: &mut Family, salt: u64) {
     if let Ok(mut value) = serde_json::to_value(&*g) {
         remap(&mut value, &renewed);
         if let Ok(made) = serde_json::from_value(value) {
+            // The scratch flags, which no file holds, kept.
+            let (samples, show_drawn) = (g.samples, g.show_drawn);
             *g = made;
+            (g.samples, g.show_drawn) = (samples, show_drawn);
         }
     }
 }

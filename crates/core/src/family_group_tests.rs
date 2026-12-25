@@ -219,6 +219,33 @@ fn shelves_go_up_and_a_maximum_spacing_sets_how_many() {
 }
 
 #[test]
+fn a_spacing_sets_how_many_items_and_a_new_reach_keeps_it() {
+    use crate::array::Fit;
+    use crate::family::Expr;
+    use crate::family::groups::{GroupArray, Spaced};
+    let reach = |n: f64| BTreeMap::from([("Height".to_string(), crate::family::Val::Number(n))]);
+    let mut a = GroupArray { to: Some([Expr::Number(0.0), Expr::Formula("Height".into())]), ..GroupArray::default() };
+    assert!(a.set_spacing(Spaced::Most, &Expr::Number(400.0)).is_err(), "to the second item, the reach is the spacing");
+    // 2100 by 400 is 5.25 spaces: 6 of 350 at most, 5 of 420 at least; and one that divides evenly is itself.
+    for (fit, most, least, even) in [(Fit::Last, 7, 6, 6), (Fit::LastSpace, 6, 5, 5), (Fit::Between, 5, 4, 4)] {
+        a.fit = fit;
+        for (by, n) in [(Spaced::Most, most), (Spaced::Least, least)] {
+            a.set_spacing(by, &Expr::Number(400.0)).unwrap();
+            assert_eq!(a.spacing(), Some((by, Expr::Number(400.0))), "{:?}", a.count);
+            assert_eq!(a.item_motions(&reach(2100.0)).unwrap().len(), n, "{fit:?} {by:?}");
+            assert_eq!(a.item_motions(&reach(2000.0)).unwrap().len(), even, "{fit:?} {by:?}");
+        }
+    }
+    // Less room than one spacing: no bars, never a count below none.
+    assert_eq!(a.item_motions(&reach(300.0)).unwrap().len(), 0);
+    a.set_spacing(Spaced::Most, &Expr::Formula("Most / 2".into())).unwrap();
+    assert_eq!(a.spacing(), Some((Spaced::Most, Expr::Formula("Most / 2".into()))));
+    // A number of its own is no spacing.
+    a.count = Expr::Formula("Height / 100".into());
+    assert_eq!(a.spacing(), None);
+}
+
+#[test]
 fn a_radial_array_turns_solids_round_its_planes_normal_and_a_matrix_goes_both_ways() {
     let mut s = Session::new();
     let mut p = sash();

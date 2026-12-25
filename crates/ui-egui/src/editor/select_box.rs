@@ -214,6 +214,13 @@ impl FamilyEditor {
         self.selection.apply(&[p], How::Replace);
     }
 
+    /// `p` selected and nothing else, with the rest of the group it is in.
+    pub(crate) fn select_whole(&mut self, p: Picked) {
+        self.views.chain_clear();
+        let whole = self.whole_groups(&[p]);
+        self.selection.apply(&whole, How::Replace);
+    }
+
     /// The one thing selected, while exactly one is and the draft still has it: what the accessors of each kind read.
     pub(crate) fn only_selected(&self) -> Option<Picked> {
         self.selection.only().filter(|p| self.holds(*p))
@@ -265,7 +272,7 @@ impl FamilyEditor {
         self.views.chain_clear();
         match (hit, How::of(mods)) {
             (Some(p), how) => {
-                // A symbol in a group takes the whole group.
+                // One in a group takes the whole group.
                 let taken = self.whole_groups(&[p]);
                 self.selection.apply(&taken, how)
             }

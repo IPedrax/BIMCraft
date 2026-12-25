@@ -138,7 +138,7 @@ impl GroupArray {
     }
 
     /// [`GroupArray::layout`] of `least` items or more: an array of 3D parts may come to none.
-    fn layout_from(&self, least: usize, values: &BTreeMap<String, Val>) -> Result<Array, String> {
+    pub fn layout_from(&self, least: usize, values: &BTreeMap<String, Val>) -> Result<Array, String> {
         let n = |e: &Expr| super::worth(e, values);
         let whole = |x: f64, what: &str| -> Result<usize, String> {
             let k = x.round();
@@ -177,9 +177,9 @@ impl GroupArray {
         Ok((1..a.items()).map(|i| a.motion(i)).collect())
     }
 
-    /// Where each item of an array of 3D parts stands for `values`, moved from where the parts are drawn, `frame` its plane's:
-    /// each with its row and column. None where its count comes to none.
-    fn places(&self, values: &BTreeMap<String, Val>, frame: &super::Frame) -> Result<Vec<Item>, String> {
+    /// What takes the parts of an array of 3D parts, as drawn, to each item in its plane's axes: each with its row and column.
+    /// None where its count comes to none.
+    pub fn item_motions(&self, values: &BTreeMap<String, Val>) -> Result<Vec<(usize, usize, Rigid)>, String> {
         let mut a = self.layout_from(0, values)?;
         let (count, rows) = (a.count, if self.kind == Kind::Matrix { a.rows } else { 1 });
         if count.saturating_mul(rows) > MAX_ITEMS {
@@ -191,8 +191,64 @@ impl GroupArray {
         if skip == 1 {
             (a.fit, a.count, a.rows) = (Fit::LastSpace, count + 1, rows + matrix);
         }
-        let place = |r: usize, c: usize| Placed::moved(frame, &a.motion((r + skip * matrix) * a.count + c + skip));
-        Ok((0..rows).flat_map(|r| (0..count).map(move |c| (r, c))).map(|(r, c)| Item { row: r, column: c, place: place(r, c) }).collect())
+        let motion = |r: usize, c: usize| a.motion((r + skip * matrix) * a.count + c + skip);
+        Ok((0..rows).flat_map(|r| (0..count).map(move |c| (r, c))).map(|(r, c)| (r, c, motion(r, c))).collect())
+    }
+
+    /// Where each item of an array of 3D parts stands for `values`, `frame` its plane's.
+    fn places(&self, values: &BTreeMap<String, Val>, frame: &super::Frame) -> Result<Vec<Item>, String> {
+        let motions = self.item_motions(values)?;
+        Ok(motions.into_iter().map(|(row, column, r)| Item { row, column, place: Placed::moved(frame, &r) }).collect())
+    }
+
+    /// How far a linear array reaches, as a formula writes it: the length of `to`.
+    fn reach(&self) -> Option<String> {
+        let [x, y] = self.to.as_ref().filter(|_| self.kind == Kind::Linear)?;
+        let none = |e: &Expr| *e == Expr::Number(0.0);
+        Some(match (x, y) {
+            (Expr::Number(x), Expr::Number(y)) => ((x.hypot(*y) * 1e6).round() / 1e6).to_string(),
+            (x, y) if none(y) => length_term(x),
+            (x, y) if none(x) => length_term(y),
+            (x, y) => {
+                let (x, y) = (length_term(x), length_term(y));
+                format!("sqrt({x} * {x} + {y} * {y})")
+            }
+        })
+    }
+
+    /// What its count is written round when a spacing sets it: before the spacing, and after.
+    fn spaced(&self, by: Spaced) -> Option<(String, &'static str)> {
+        let more = match self.fit {
+            Fit::Second => return None,
+            Fit::Last => " + 1)",
+            Fit::LastSpace => ")",
+            Fit::Between => " - 1)",
+        };
+        Some((format!("max(0, {}({} / (", by.function(), self.reach()?), more))
+    }
+
+    /// The spacing its count follows, if [`GroupArray::set_spacing`] made it: which way, and the spacing.
+    pub fn spacing(&self) -> Option<(Spaced, Expr)> {
+        let Expr::Formula(f) = &self.count else { return None };
+        [Spaced::Most, Spaced::Least].into_iter().find_map(|by| {
+            let (before, more) = self.spaced(by)?;
+            let s = f.strip_prefix(&before)?.strip_suffix(more)?.strip_suffix("))")?;
+            Some((by, s.parse::<f64>().map_or_else(|_| Expr::Formula(s.to_string()), Expr::Number)))
+        })
+    }
+
+    /// Its count made to follow spacing `s` over its reach: as few items as keep them no more than `s` apart, or as many as
+    /// keep them no less. For a linear array whose reach is to its last item, a space past it, or between its ends.
+    pub fn set_spacing(&mut self, by: Spaced, s: &Expr) -> Result<(), String> {
+        let (before, more) = self
+            .spaced(by)
+            .ok_or("a spacing sets how many items a linear array has over its whole reach: `fit` last, last_space or between")?;
+        let s = match s {
+            Expr::Number(x) => x.to_string(),
+            Expr::Formula(f) => f.clone(),
+        };
+        self.count = Expr::Formula(format!("{before}{s})){more}"));
+        Ok(())
     }
 
     /// Whether it is sound as numbers go, whatever the values: a kind a family arrays by, each place it needs given.
@@ -208,6 +264,32 @@ impl GroupArray {
             Kind::Path => Err("a family's array is linear, radial or a matrix: it follows no path".into()),
             _ => Ok(()),
         }
+    }
+}
+
+/// How a spacing sets an array's count: center to center, no more than it, or no less.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spaced {
+    Most,
+    Least,
+}
+
+impl Spaced {
+    /// The formulas' function that rounds the reach over the spacing its way.
+    fn function(self) -> &'static str {
+        match self {
+            Spaced::Most => "roundup",
+            Spaced::Least => "rounddown",
+        }
+    }
+}
+
+/// `e` as a term of a formula, its size whatever its sign.
+fn length_term(e: &Expr) -> String {
+    match e {
+        Expr::Number(x) => x.abs().to_string(),
+        Expr::Formula(f) if f.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '_') => f.clone(),
+        Expr::Formula(f) => format!("abs({f})"),
     }
 }
 
