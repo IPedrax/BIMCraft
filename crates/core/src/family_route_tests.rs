@@ -8,11 +8,11 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::family::Family;
 use crate::family::constraints::{Copying, MoveRefused, Moving, Stays};
 use crate::family::faces::FormFace;
 use crate::family::forms::FormKind;
 use crate::family::route::{loop_of, turned_ref};
+use crate::family::{Family, Form};
 use crate::ids::Guid;
 use crate::model::Model;
 use crate::view3d::{P3, cross, dot};
@@ -198,17 +198,21 @@ fn the_profile_stands_on_the_face_it_is_told() {
 }
 
 /// A gable: a pentagon on Center (Front/Back), 800 wide, eaves at 300, ridge at 700, 1000 deep.
-fn gable() -> Session {
+fn gable(rise: i32) -> Session {
     let mut s = Session::new();
-    let p = [[-400, 0], [400, 0], [400, 300], [0, 700], [-400, 300]];
+    let p = [[-400, 0], [400, 0], [400, 300], [0, 300 + rise], [-400, 300]];
     let sketch: Vec<Value> = (0..5).map(|k| line(json!(p[k]), json!(p[(k + 1) % 5]))).collect();
-    run(&mut s, "family", json!({"name": "S", "category": "generic", "forms": [{"plane": "xz", "sketch": sketch, "from": 0, "to": 1000}]}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "S", "category": "generic", "types": {"Standard": {}}, "forms": [{"plane": "xz", "sketch": sketch, "from": 0, "to": 1000}]}),
+    );
     s
 }
 
 #[test]
 fn a_rake_is_mitred_and_said_to_be_rolled_by_the_pitch() {
-    let mut s = gable();
+    let mut s = gable(400);
     let f = family(&s);
     // An eave, then up the rake at its end: the eave is where the wall under it meets the slope.
     let path = [edge(f, 0, side(f, 0, 1), side(f, 0, 2)), edge(f, 0, json!("end"), side(f, 0, 2))];
@@ -217,14 +221,26 @@ fn a_rake_is_mitred_and_said_to_be_rolled_by_the_pitch() {
     let rake = 400.0 * std::f64::consts::SQRT_2;
     assert!(close(volume, 400.0 * (1000.0 + rake)), "{volume}");
     let said = reply["warnings"][0].as_str().unwrap_or_default().to_string();
-    assert!(said.contains("leg 2") && said.contains("45\u{b0}"), "{reply}");
+    assert!(said.contains("leg 2") && said.contains("45\u{b0}") && said.contains("lies flat all the way"), "{reply}");
+    // On the slope, whose normal is square to the eave and the rake both, it isn't turned.
+    let slope = side(family(&s), 0, 2);
+    let path = [edge(family(&s), 0, side(family(&s), 0, 1), slope.clone()), edge(family(&s), 0, json!("end"), slope.clone())];
+    let reply = add(&mut s, json!({"sweep": {"path": path, "on_face": slope, "profile": square()}}));
+    let warned = reply["warnings"].as_array().map_or(0, |w| w.iter().filter(|w| w.as_str().unwrap_or_default().contains("form 3")).count());
+    assert_eq!(warned, 0, "{reply}");
 }
 
 #[test]
 fn a_closed_path_off_one_plane_is_taken_where_it_comes_back_as_it_started() {
-    let mut s = gable();
+    // The roof's edge: two eaves and four rakes. It comes back to nothing by symmetry, at any pitch.
+    for rise in [400, 200] {
+        closed_round_a_roof(rise);
+    }
+}
+
+fn closed_round_a_roof(rise: i32) {
+    let mut s = gable(rise);
     let f = family(&s);
-    // The roof's edge: two eaves and four rakes. It comes back to nothing by symmetry.
     let (wall_r, slope_r, slope_l, wall_l) = (side(f, 0, 1), side(f, 0, 2), side(f, 0, 3), side(f, 0, 4));
     let path = [
         edge(f, 0, wall_r, slope_r.clone()),
@@ -234,9 +250,11 @@ fn a_closed_path_off_one_plane_is_taken_where_it_comes_back_as_it_started() {
         edge(f, 0, json!("start"), slope_l),
         edge(f, 0, json!("start"), slope_r),
     ];
-    add(&mut s, json!({"sweep": {"path": path, "profile": square()}}));
+    let reply = add(&mut s, json!({"sweep": {"path": path, "profile": square()}}));
+    let said = reply["warnings"].as_array().unwrap();
+    assert!(said.len() == 1 && said[0].as_str().unwrap().contains("legs 2, 3, 5 and 6"), "one line for the form: {reply}");
     let (_, volume) = solid(family(&s), "Standard", 1);
-    assert!(close(volume, 400.0 * (2000.0 + 4.0 * 400.0 * std::f64::consts::SQRT_2)), "{volume}");
+    assert!(close(volume, 400.0 * (2000.0 + 4.0 * f64::from(rise).hypot(400.0))), "{volume}");
 }
 
 #[test]
@@ -382,11 +400,15 @@ fn what_cant_be_followed_is_refused_saying_why() {
     add(&mut s, json!({"sweep": {"path": [top], "profile": square()}}));
     let (one, two) = (family(&s).forms[0].id, family(&s).forms[1].clone());
     let e = err(&mut s, "family", json!({"name": "S", "delete_form": [one]}));
-    assert!(e.contains("isn't one of the family's"), "{e}");
-    let mine = json!({"edge": {"form": two.guid, "between": ["start", {"side": two.sweep.unwrap().profile[0].guid}]}});
+    assert!(e.contains("form 1 can't be deleted: form 2's path follows its edges"), "{e}");
+    let swept = |f: &Form| {
+        let w = f.sweep.as_ref().unwrap();
+        json!({"edge": {"form": f.guid, "between": ["start", {"side": w.profile[0].guid, "along": w.path[0].guid}]}})
+    };
+    let mine = swept(&two);
     add(&mut s, json!({"sweep": {"path": [mine], "profile": rect(json!(0), json!(0), json!(2), json!(2))}}));
     let three = family(&s).forms[2].clone();
-    let round = json!({"edge": {"form": three.guid, "between": ["start", {"side": three.sweep.unwrap().profile[0].guid}]}});
+    let round = swept(&three);
     let e = err(&mut s, "family", json!({"name": "S", "form": {"id": two.id, "sweep": {"path": [round], "profile": square()}}}));
     assert!(e.contains("follows it back"), "{e}");
 }

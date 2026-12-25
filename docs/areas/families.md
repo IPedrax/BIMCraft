@@ -1523,7 +1523,8 @@ reference line (`line`), or a line, an arc or a circle drawn on a plane of its o
 - **How the profile stands** is the first leg's to say: its y out of `on_face`, one of the edge's two faces (the first named,
   without it), its x out past the edge. From there it is carried along the path by the least turn at each bend, mitred on the
   plane that halves it. Once the path has left its first plane it may no longer stand square on the faces further on, which
-  `validate` warns of with the leg and the angle (`Route::leans`). A closed path that would come back turned is refused, saying
+  `validate` warns of, a line a form, with the legs, the angle (`Route::leans`) and whether standing on the first edge's other
+  face would lay it flat all the way, as a roof's slope does for its eaves and rakes. A closed path that would come back turned is refused, saying
   where and by how much, as is one that crosses itself, turns back or follows itself through other sweeps.
 - Moving or copying a sweep alone leaves it on the edges it follows; copied with them, its copy follows theirs.
 - **In the window** (`editor/path_edges.rs`), Pick Edges on Modify | Sweep and Modify | Swept Blend opens a mode of its own in

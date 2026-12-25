@@ -392,6 +392,19 @@ impl Route {
         out
     }
 
+    /// Whether standing the profile on the other face of the edge the first leg follows leaves no leg leaning, where one does.
+    pub fn other_face_lies_flat(&self) -> bool {
+        let ways = self.ways();
+        let (Some(Some(faces)), Some(way)) = (self.faces.get(self.seed), ways.get(self.seed)) else { return false };
+        if self.leans().is_empty() {
+            return false;
+        }
+        let other = if dot(faces[0], self.up) >= dot(faces[1], self.up) { faces[1] } else { faces[0] };
+        let Some(up) = unit(sub(other, mul(*way, dot(other, *way)))) else { return false };
+        let turned = Route { up, ..self.clone() };
+        turned.ups(&ways).is_ok() && turned.leans().is_empty()
+    }
+
     fn ways(&self) -> Vec<P3> {
         let n = self.points.len();
         let segs = if self.closed { n } else { n.saturating_sub(1) };
@@ -870,7 +883,12 @@ impl Family {
             // One that isn't shown can't be picked.
             let Ok(Some(solid)) = f.solid(i, values, &mut read) else { continue };
             let found = edges(&solid.tris, &solid.faces, &solid.keys);
-            let named = |e: &Edge| !e.between.iter().any(|f| matches!(f, FormFace::Edge(_)));
+            // Those a leg may name ([`Family::leg_ok`]).
+            let named = |e: &Edge| {
+                let own =
+                    |f: &FormFace| !matches!(f, FormFace::Edge(_) | FormFace::All | FormFace::Cut { .. }) && form.has_original_face(f);
+                e.between[0] != e.between[1] && e.between.iter().all(own)
+            };
             for e in found.iter().filter(|e| named(e)) {
                 let faces: [f64; 2] = std::array::from_fn(|k| e.out.iter().map(|n| dot(n[k], up)).sum());
                 let e = if faces[1] > faces[0] + 1e-9 * e.out.len() as f64 { e.clone().turned() } else { e.clone() };

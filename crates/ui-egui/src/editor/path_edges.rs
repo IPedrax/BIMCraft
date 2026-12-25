@@ -383,9 +383,10 @@ impl FormSketch {
 impl BimApp {
     /// The Path panel of a sweep that follows edges: Other Face, how many it follows, and where the profile leans off them.
     pub(super) fn path_edges_panel(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
-        let Some((n, lean)) = ed.sketch.as_ref().map(|s| {
+        let Some((n, lean, cured)) = ed.sketch.as_ref().map(|s| {
             let leans = s.follow.route().map(Route::leans).unwrap_or_default();
-            (s.follow.legs.len(), leans.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)))
+            let cured = s.follow.route().is_some_and(Route::other_face_lies_flat);
+            (s.follow.legs.len(), leans.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)), cured)
         }) else {
             return;
         };
@@ -402,6 +403,9 @@ impl BimApp {
                         "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting.",
                     );
                     ui.label(tf("Profile turned up to {}°", &[&format!("{turn:.0}")])).on_hover_text(tip);
+                }
+                if cured {
+                    ui.label(t("Other Face lays it flat"));
                 }
             });
         });

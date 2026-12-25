@@ -1896,12 +1896,14 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
     if s.parent() {
         return match s.kind {
             FormKind::SweptBlend => {
-                msg!("Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend.")
+                msg!(
+                    "Sketch Path, Pick Path or Pick Edges for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+                )
             }
             FormKind::Sweep if s.profiles[0].is_some() => msg!(
-                "Sketch Path or Pick Path for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+                "Sketch Path, Pick Path or Pick Edges for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
             ),
-            _ => msg!("Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."),
+            _ => msg!("Sketch Path, Pick Path or Pick Edges for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."),
         };
     }
     if s.follow.picking {

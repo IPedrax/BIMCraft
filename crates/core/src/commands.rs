@@ -25697,6 +25697,7 @@ fn family(s: &mut Session, p: &Value) -> R {
     patches.dimensions_dropped += f.forget_lines_gone(&forms_were);
     patches.dimensions_dropped += f.forget_profile_lines_gone(&profile_were);
     if let Some(list) = p.get("delete_form").and_then(Value::as_array) {
+        let were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
         for v in list {
             let at = part_at(c, &mut f.forms, v, "form", &name)?;
             let gone = f.forms.remove(at);
@@ -25707,6 +25708,16 @@ fn family(s: &mut Session, p: &Value) -> R {
                 f.forget_cuts(gone.guid);
             }
             patches.forms_deleted.push(gone.id);
+        }
+        // One a sweep that stays follows can't go from under it, by the places the forms had.
+        let place = |g: Guid| were.iter().position(|w| *w == g).map_or(0, |i| i + 1);
+        let gone = |g: &Guid| !f.forms.iter().any(|x| x.guid == *g) && were.contains(g);
+        if let Some((sweep, form)) = f.forms.iter().find_map(|x| Some((x.guid, x.followed().into_iter().find(gone)?))) {
+            return Err(format!(
+                "family `{name}`: form {} can't be deleted: form {}'s path follows its edges. Delete that sweep too, or give it another path",
+                place(form),
+                place(sweep)
+            ));
         }
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.
