@@ -243,7 +243,18 @@ impl FormSketch {
     /// Why its path can't be swept along, if it can't: its lines', or the edges' it follows, as last worked out.
     pub(crate) fn path_problem(&self) -> Option<String> {
         let edges = self.follow.follows() || (self.follow.picking && self.part_lines(Part::Main).is_empty());
-        if edges { self.follow.problem() } else { self.path().err() }
+        let (problem, closed) = match edges {
+            true => (self.follow.problem(), self.follow.route().is_some_and(|r| r.closed)),
+            false => match self.path() {
+                Ok(p) => (None, p.closed),
+                Err(e) => (Some(e), false),
+            },
+        };
+        let two_ends = closed && self.kind == FormKind::SweptBlend;
+        problem.or_else(|| {
+            two_ends
+                .then(|| t("it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out.").to_string())
+        })
     }
 
     /// Whether this is a Sweep's or a Swept Blend's own mode, with no Sketch Path or Edit Profile open: it draws
@@ -773,8 +784,8 @@ impl FamilyEditor {
         self.views.aligning = None;
     }
 
-    /// Finish Edit Mode in Sketch Path or Edit Profile: the path checked to chain (a Swept Blend's, one line or one
-    /// arc), a profile to close into loops; then back to the sweep's own mode. Refused, saying why, the lines at fault red.
+    /// Finish Edit Mode in Sketch Path or Edit Profile: the path checked to chain (a Swept Blend's, with two
+    /// ends), a profile to close into loops; then back to the sweep's own mode. Refused, saying why, the lines at fault red.
     fn finish_nested(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         check_part(s, s.part, units)?;
@@ -2066,18 +2077,13 @@ pub(super) fn paint_picked(painter: &egui::Painter, at: &dyn Fn(P2) -> Option<Po
     }
 }
 
-/// Part `p` of sketch `s` checked as Finish checks it: a sweep's path to chain (a Swept Blend's, one line or one arc),
+/// Part `p` of sketch `s` checked as Finish checks it: a sweep's path to chain (a Swept Blend's, with two ends),
 /// anything else to close into loops. Refused, saying why, the lines at fault red where the part is on screen.
 fn check_part(s: &mut FormSketch, p: Part, units: bimcraft_core::units::Units) -> Result<(), String> {
     let kind = s.kind;
     let lines: Vec<SketchLine> = s.part_lines(p).to_vec();
     if p == Part::Main && kind.swept() {
-        let mut problem = s.path_problem();
-        let legs = if s.follow.follows() { s.follow.legs.len() } else { fs::lines_of(&lines).len() };
-        if problem.is_none() && kind == FormKind::SweptBlend && legs != 1 {
-            problem = Some(t("A swept blend's path is one line or one arc.").to_string());
-        }
-        return match problem {
+        return match s.path_problem() {
             Some(e) => Err(tf("The path can't be swept along: {}", &[&e])),
             None => Ok(()),
         };

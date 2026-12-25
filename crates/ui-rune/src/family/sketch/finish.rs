@@ -116,10 +116,13 @@ impl FormSketch {
         for &p in parts {
             let lines: Vec<SketchLine> = self.part_lines(p).to_vec();
             if p == Part::Main && kind.swept() {
-                let mut problem = self.path().err();
-                if problem.is_none() && kind == FormKind::SweptBlend && fs::lines_of(&lines).len() != 1 {
-                    problem = Some(t("A swept blend's path is one line or one arc.").to_string());
-                }
+                let problem = match self.path() {
+                    Ok(p) if p.closed && kind == FormKind::SweptBlend => Some(
+                        t("it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out.").to_string(),
+                    ),
+                    Ok(_) => None,
+                    Err(e) => Some(e),
+                };
                 if let Some(e) = problem {
                     self.set_part(Part::Main);
                     return Err(tf("The path can't be swept along: {}", &[&e]));

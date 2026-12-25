@@ -810,7 +810,7 @@ impl BimApp {
                 if big_button(ui, Icon::Sweep, msg!("Sweep"), false, tip).clicked() {
                     ed.create_form(FormKind::Sweep, false);
                 }
-                let tip = msg!("Swept Blend: a path of one line or arc, and a profile at each end, blended along it");
+                let tip = msg!("Swept Blend: a path with two ends, and a profile at each, one turning into the other along it");
                 if big_button(ui, Icon::SweptBlend, msg!("Swept Blend"), false, tip).clicked() {
                     ed.create_form(FormKind::SweptBlend, false);
                 }

@@ -170,7 +170,7 @@ fn a_sweep_is_a_path_in_plan_and_a_profile_in_the_elevation_square_to_it() {
 }
 
 #[test]
-fn a_swept_blend_takes_one_line_and_two_profiles_and_a_void_cuts() {
+fn a_swept_blend_takes_a_path_with_two_ends_and_two_profiles_and_a_void_cuts() {
     let mut h = open();
     view(&mut h, Some(Which::Plan));
     // A Void Swept Blend, from the Void Forms menu.
@@ -188,19 +188,24 @@ fn a_swept_blend_takes_one_line_and_two_profiles_and_a_void_cuts() {
     click_plane(&mut h, P2(500.0, 1000.0));
     h.key_press(Key::Escape);
     h.run();
-    // Two lines: the path's own Finish refuses, still sketching it.
+    // Closed, it has no ends for the profiles: the path's own Finish refuses, still sketching it.
+    let s = editor_mut(&mut h).sketch.as_mut().unwrap();
+    s.sketch.lines.push(bimcraft_core::sketch::SketchLine::new(P2(500.0, 1000.0), P2(0.0, 0.0)));
+    h.run();
     button(&mut h, "Finish Edit Mode");
-    assert!(h.state().status.text.contains("one line"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("two ends"), "{}", h.state().status.text);
     assert_eq!(title(&h), "Modify | Swept Blend > Sketch Path");
     let s = editor_mut(&mut h).sketch.as_mut().unwrap();
-    s.sketch.lines.truncate(1);
+    s.sketch.lines.truncate(2);
     button(&mut h, "Finish Edit Mode");
     assert_eq!(title(&h), "Modify | Swept Blend", "{}", h.state().status.text);
     button(&mut h, "Edit Profile 1");
     button(&mut h, "Open View");
     rectangle(&mut h, P2(-100.0, 0.0), P2(100.0, 200.0));
     button(&mut h, "Finish Edit Mode");
+    // Round the corner its plane faces another way, so another view is offered.
     button(&mut h, "Edit Profile 2");
+    button(&mut h, "Open View");
     assert_eq!(title(&h), "Modify | Swept Blend > Edit Profile 2");
     rectangle(&mut h, P2(-50.0, 0.0), P2(50.0, 100.0));
     button(&mut h, "Finish Edit Mode");
@@ -209,7 +214,7 @@ fn a_swept_blend_takes_one_line_and_two_profiles_and_a_void_cuts() {
     let f = editor(&h).draft_family().unwrap();
     assert_eq!(f.forms[1].kind(), FormKind::SweptBlend);
     let b = bounds(&h, 1);
-    assert!(near(b.0, [-100.0, 0.0, 0.0], 15.0) && near(b.1, [100.0, 1000.0, 200.0], 15.0), "{b:?}");
+    assert!(near(b.0, [-100.0, 0.0, 0.0], 15.0) && near(b.1, [500.0, 1067.0, 200.0], 15.0), "{b:?}");
 }
 
 /// A blend, a sweep along an L and a swept blend along an arc, side by side.
