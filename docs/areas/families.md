@@ -1924,7 +1924,13 @@ keeps the opening on that product even when another occurrence occupies exactly 
 
 A family of category `column` is a column of any shape, such as a porch column with a base and a cap, filed with the project's
 own columns. Its check asks for a length parameter named `Height`, each instance's own (no formula, not reporting): what its
-levels make. New Family > Columns starts one with it.
+levels make. New Family > Columns starts one with it, its shaft locked to both of its levels.
+
+A column family has two levels, seen in its elevations: its base level, which is Ref. Level (shown as Base Level), and its top
+level (`Family::top_level`), a plane of its own marked `level`, `Height` over the first by a labelled dimension. What is locked to
+the top level, or reads `Height`, stretches with it; dragging it changes `Height`. `Family::settle_levels` gives one to a family
+drawn without it (a plane `Height` already holds there becomes it), when a command makes it and when the Family Editor opens it. The
+Family Editor doesn't delete it, and a list of `ref_planes` that leaves it out keeps it.
 
 - **Placed** by the `column` command with `family` (and `type`), which the Column tool passes when the Type Selector's pick is
   `Family: Type`; the Component tool doesn't offer it. It is an `Element::Component`, so shapes, sections, the 3D view, picking and
@@ -1932,7 +1938,8 @@ levels make. New Family > Columns starts one with it.
 - **From level to level.** `Component::top_level` and `top_offset` hold its top; `offset` over `level` is its base (`base_offset`
   in `modify` and in its JSON). `Model::settle_hosts` (`hosting.rs`, `column_settled`) sets its `Height` after each command that moved
   a level or changed it, so instances of one height share one shape. Held to a level, `Height` is refused in `params`; `height`
-  lets the top go and sets it. A family filed as something else later lets its columns' tops go, each as tall as it stood.
+  lets the top go and sets it. Levels and offsets are each column's own, never a type's; schedules list them (Level, Base Offset,
+  Top Level, Top Offset), for the project's own types of columns too. A family filed as something else later lets its columns' tops go, each as tall as it stood.
 - **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, `tag`, `clash`, Filter and the
   desktop (whatever picks elements by category asks it, not `Element::category`; its own JSON still says `component`);
   `graphics::component_category` for Visibility/Graphics and Object Styles. IFC writes `IfcColumn` and `IfcColumnType`.

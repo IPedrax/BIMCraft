@@ -3396,7 +3396,8 @@ pub static ALL: &[Command] = &[
          every family: Ref. Level (9e3c0a10-1f0b-4d8c-8a5e-0000000000a1, its xy, normal +z), Center (Front/Back) \
          (…00a2, its xz: x along +x, y up, normal -y) and Center (Left/Right) (…00a3, its yz: x along +y, y up, normal +x); \
          no host is Ref. Level. `plane` is the old shorthand for them, read as it always was: `xy` up, `xz` along +y (stored \
-         on Center (Front/Back) with `from` and `to` negated), `yz` along x. `ref_planes` adds planes of its own: the line \
+         on Center (Front/Back) with `from` and `to` negated), `yz` along x. `ref_planes` adds planes of its own (a `column` family has one marked `level`, its top level, made \
+         where none is given, `Height` over its base: lock the shaft to it): the line \
          `start` to `end` it is drawn as and `up`, its other direction (normal (end - start) × up; its axes x along the line, y \
          up made square to it, its origin the point of it nearest the family's origin); names are unique, each of left \
          through top is one plane's or line's, and `defines_origin` (one plane square to each of x, y and z; the datums \
@@ -25774,8 +25775,15 @@ fn family(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
             }
         }
+        // A column family keeps the top level a list says nothing of: no other plane at its place takes it over.
+        let top = f.planes.iter().position(|q| q.level && !q.datum()).filter(|&i| {
+            let t = &f.planes[i];
+            !own.iter().any(|q| q.level || q.guid == t.guid || !crate::ids::unset(&q.id) && q.id == t.id || q.name == t.name)
+        });
+        let top = top.map(|i| f.planes.remove(i));
         crate::library::keep_parts(f.planes.get_mut(3..).unwrap_or_default(), &mut own);
         patches.planes_replaced = own.len();
+        own.extend(top);
         f.planes.truncate(3);
         f.planes.extend(own);
     }
@@ -26031,6 +26039,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         merge(&mut types, v);
         f.types = serde_json::from_value(types).map_err(|e| field("types", e))?;
     }
+    f.settle_levels();
     // Renaming, checked before the model is touched: onto a name another family has, refused.
     let rename = match string(c, &p, "rename")? {
         Some(to) => {

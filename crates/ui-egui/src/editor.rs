@@ -868,6 +868,13 @@ impl FamilyEditor {
         // form has reach it (`Family::profile_twin`); `stored` gives it back as the outline.
         let twin = f.profile_twin();
         let f = twin.as_ref().unwrap_or(f);
+        // A column drawn before families had top levels is given its own.
+        let column = (f.category == Category::Column && f.top_level().is_none()).then(|| {
+            let mut f = f.clone();
+            f.settle_levels();
+            f
+        });
+        let f = column.as_ref().unwrap_or(f);
         let own: Vec<&Parameter> = f.parameters.iter().filter(|p| !p.instance && p.formula.is_none()).collect();
         let types = f
             .types
@@ -1109,6 +1116,16 @@ impl FamilyEditor {
         true
     }
 
+    /// A column family's top level given to the draft where it has none ([`Family::settle_levels`]): once it is made a
+    /// column's, or opened as one drawn before.
+    pub(crate) fn settle_levels(&mut self) {
+        let Ok(mut f) = self.family() else { return };
+        f.settle_levels();
+        if f.planes != self.planes || f.dimensions.len() != self.dimensions.len() {
+            (self.planes, self.dimensions) = (f.planes, f.dimensions);
+        }
+    }
+
     /// Its name, as typed.
     pub(crate) fn title(&self) -> &str {
         self.name.trim()
@@ -1151,7 +1168,8 @@ impl FamilyEditor {
             json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
                        json!({"name": "Height", "value": 3000.0, "instance": true})],
                    "types": {"300 x 300": {}},
-                   "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
+                   "forms": [{"profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]],
+                              "from": 0, "to": 3000}]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
                    "types": {"1000 x 600": {}},
@@ -1160,6 +1178,9 @@ impl FamilyEditor {
         let mut family: Family = serde_json::from_value(family).unwrap_or_default();
         if category == Category::Window {
             sill_plane(&mut family);
+        }
+        if category == Category::Column {
+            shaft_between_levels(&mut family);
         }
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
@@ -2406,6 +2427,32 @@ fn sill_plane(family: &mut Family) {
         alignment: true,
         kind: DimKind::Aligned,
     });
+}
+
+/// A column's shaft Align-locked at its foot to the level it stands on and at its head to its top level, which `Height` holds
+/// up: a top level dragged, or a placed column's levels, stretch it.
+fn shaft_between_levels(family: &mut Family) {
+    use bimcraft_core::family::{DimKind, DimRef, DimView, Extent, FamilyDimension};
+    family.settle_levels();
+    let Some(top) = family.top_level().map(|p| p.guid) else { return };
+    let Some(shaft) = family.forms.first_mut() else { return };
+    shaft.guid = bimcraft_core::ids::Guid::new();
+    let shaft = shaft.guid;
+    for (level, end) in [(REF_LEVEL, Extent::Start), (top, Extent::End)] {
+        family.dimensions.push(FamilyDimension {
+            id: 0,
+            guid: bimcraft_core::ids::Guid::new(),
+            pinned: false,
+            view: DimView::Front,
+            refs: vec![DimRef::Plane(level), DimRef::Form(shaft, end)],
+            at: [150.0, 0.0, 0.0],
+            label: None,
+            locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+            equal: false,
+            alignment: true,
+            kind: DimKind::Aligned,
+        });
+    }
 }
 
 #[cfg(test)]

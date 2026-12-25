@@ -226,7 +226,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         m.elements.remove(*id);
     }
     if let Some(Element::Level(l)) = m.elements.get_mut(level) {
-        l.name = "Ref. Level".into();
+        l.name = if family.top_level().is_some() { "Base Level" } else { "Ref. Level" }.into();
     }
     let (mut lo, mut hi) = extents(family, values);
     // The reference lines are in the room too, so the planes' traces and the level run past them.
@@ -250,8 +250,15 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         l.extent = Some([P2(room.0[0], room.0[1]), P2(room.1[0], room.1[1])]);
     }
     let mut planes = BTreeMap::new();
-    for p in family.planes.iter().filter(|p| !p.level && shown(p.guid)) {
+    for p in family.planes.iter().filter(|p| p.guid != super::REF_LEVEL && shown(p.guid)) {
         let f = p.frame();
+        // A column's top level is drawn as the level its base stands on is.
+        if p.level {
+            let mut l = crate::model::Level::new(&p.name, f.origin[2]);
+            l.extent = Some([P2(room.0[0], room.0[1]), P2(room.1[0], room.1[1])]);
+            planes.insert(m.insert(Element::Level(l)), p.guid);
+            continue;
+        }
         // The line it is drawn as, across the room: the room's corners taken onto its x.
         let along = |q: P3| view3d::dot(view3d::sub(q, f.origin), f.x);
         let corners = (0..8).map(|k| [[room.0, room.1][k & 1][0], [room.0, room.1][(k >> 1) & 1][1], [room.0, room.1][k >> 2][2]]);
