@@ -14,6 +14,9 @@ use crate::view3d::{P3, add, cross, dot, mul, sub};
 /// A triangle of a solid.
 type Tri3 = [P3; 3];
 
+/// Every line's runs, each with how far it goes toward the eye.
+type LiftedLines = Arc<Vec<Vec<Lifted>>>;
+
 /// The cosine of how far off its plane's normal a view may look and still draw a symbol: 85 degrees. A line on a face is seen as
 /// the face is, foreshortened (a bay's side lights keep their opening lines), until it closes up edge on.
 const FACING: f64 = 0.087_155_742_747_658_17;
@@ -100,7 +103,7 @@ pub struct FacingLines {
     pub lines: Vec<FacingLine>,
     solids: Vec<Tri3>,
     /// Each line's runs and how far they go toward the eye, for the ways views have looked at it, each way to a millionth.
-    lifts: Mutex<HashMap<[i64; 3], Arc<Vec<Vec<Lifted>>>>>,
+    lifts: Mutex<HashMap<[i64; 3], LiftedLines>>,
 }
 
 impl FacingLines {
@@ -111,7 +114,7 @@ impl FacingLines {
 
     /// Each line in runs, each as far toward the eye, along `back`, as stands clear of the solids over it ([`toward_eye`]),
     /// and none for one that way doesn't draw: worked out once for a way of looking, however many of the shape a view draws and however often.
-    pub(crate) fn lifts(&self, back: P3) -> Arc<Vec<Vec<Lifted>>> {
+    pub(crate) fn lifts(&self, back: P3) -> LiftedLines {
         let way = back.map(|x| (x * 1e6).round() as i64);
         if let Ok(kept) = self.lifts.lock()
             && let Some(lifts) = kept.get(&way)
