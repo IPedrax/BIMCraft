@@ -19,7 +19,7 @@ thread_local! {
 
 /// Windows of the app's own open as they do on the desktop: each runs its frame inside the main window's, as eframe's
 /// immediate viewports do, with the events sent to it ([`send`]).
-fn own_windows(h: &mut Harness<BimApp>) {
+pub(super) fn own_windows(h: &mut Harness<BimApp>) {
     h.ctx.set_embed_viewports(false);
     renderer();
     h.run();
@@ -49,6 +49,11 @@ fn renderer() {
         PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
     });
+}
+
+/// The titles of the windows of the app's own shown so far.
+pub(super) fn shown() -> Vec<String> {
+    SHOWN.with(|s| s.borrow().values().map(|v| v.0.clone()).collect())
 }
 
 /// The window of the app's own whose title is `title`.
@@ -355,22 +360,4 @@ fn standard_colors_in_a_window_of_its_own_keeps_its_list() {
     let seen = sizes(&mut h, "Standard Colors", 16);
     let Some(first) = seen.first() else { panic!("no window of its own is called Standard Colors") };
     assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "it keeps its size: {seen:?}");
-}
-
-/// On the desktop the welcome is a window of its own: Next in it turns the page, a layout picked there changes the main window,
-/// and it stays as big and where it is.
-#[test]
-fn the_welcome_in_a_window_of_its_own_turns_its_pages_and_changes_the_main_window() {
-    let mut h = bimcraft(BOX);
-    own_windows(&mut h);
-    h.state_mut().show_welcome();
-    h.run();
-    let welcome = window("Welcome");
-    let before = window_rect(welcome);
-    let page = |h: &Harness<BimApp>| h.state().welcome.as_ref().map(|w| w.page);
-    click_in(&mut h, welcome, before.size().to_pos2() - vec2(80.0, 40.0));
-    assert_eq!(page(&h), Some(crate::welcome::Page::Layout));
-    click_in(&mut h, welcome, pos2(before.width() / 2.0, before.height() / 2.0));
-    assert_eq!(h.state().profile, crate::style::Profile::Rev, "the middle card is the Revit-like layout");
-    assert_eq!(window_rect(welcome), before);
 }

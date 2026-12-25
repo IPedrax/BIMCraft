@@ -7581,7 +7581,7 @@ impl BimApp {
         let shown = !self.tab_taken_out(tab);
         let (rect, r) = ui.allocate_exact_size(vec2(14.0, height), Sense::click());
         let name = tf("Show the {} tab", &[label]);
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, shown, &name));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, shown, &name));
         tick(ui.painter(), Rect::from_center_size(rect.center(), vec2(12.0, 12.0)), shown);
         if r.has_focus() {
             ui.painter().rect_stroke(rect, 2.0, style::focus_ring(), StrokeKind::Inside);
