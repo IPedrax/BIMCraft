@@ -287,7 +287,11 @@ impl Tri {
 
     /// The colour `look` shades it in.
     fn surface(&self, look: &Look) -> Rgb {
-        look.surface_of(self.curtain_part(), self.owner, self.color)
+        look.surface_of(
+            self.curtain_part(),
+            self.owner,
+            look.bloom_of(self.owner, self.part).map_or(self.color, |f| crate::site::season::tint(self.color, f)),
+        )
     }
 
     /// The colour of its edges in `look`.
@@ -3014,7 +3018,7 @@ fn solids_in_with(
                 let plants = crate::site::planting::plants(m, a);
                 if plants.len() > crate::site::planting::MAX_SHAPES {
                     let first = a.mix.first().and_then(|s| Some((m.families.get(&s.family)?, s)));
-                    let height = first.map_or(300.0, |(f, s)| crate::plants::generic::mature(m, f, &s.type_name).0.0);
+                    let height = first.and_then(|(_, s)| crate::site::planting::size(m, a, s)).map_or(300.0, |s| s.0);
                     let foliage = first
                         .and_then(|(f, s)| f.types.get(&s.type_name)?.get(crate::plants::generic::FOLIAGE)?.as_str().map(str::to_string));
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -3022,9 +3026,11 @@ fn solids_in_with(
                     let base = m.elevation(a.level);
                     out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
-                    for c in &plants {
+                    for (c, place) in plants.iter().zip(crate::site::planting::places(a).iter()) {
                         let x = m.component_placement(c).axes[0];
+                        let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                         for piece in components.solids(c) {
+                            let part = crate::site::season::part(foliage, &piece.material, place.of);
                             let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                             out.push(Solid::Mesh {
                                 owner: id,
@@ -3036,7 +3042,7 @@ fn solids_in_with(
                                 shared: false,
                                 cut: false,
                                 vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                                part: 0,
+                                part,
                                 flat_top: false,
                                 details: None,
                             });
@@ -3048,7 +3054,9 @@ fn solids_in_with(
             Element::Component(c) => {
                 let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
                 let x = m.component_placement(c).axes[0];
+                let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                 for piece in components.solids(c) {
+                    let part = crate::site::season::part(foliage, &piece.material, 0);
                     let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let tex = skin(m, &piece.material);
                     let skins = component_skins(m, c, &piece, (color, tex));
@@ -3062,7 +3070,7 @@ fn solids_in_with(
                         shared: false,
                         cut,
                         vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                        part: 0,
+                        part,
                         flat_top: false,
                         details: skins,
                     });
@@ -3682,6 +3690,14 @@ pub(crate) fn coloured(m: &Model, id: Id) -> Vec<([P3; 3], Rgb)> {
         solid.tris(&mut tris);
     }
     tris.into_iter().map(|t| (t.p, t.color)).collect()
+}
+
+#[cfg(test)]
+impl Scene {
+    /// The colour each triangle of element `id` that `look` draws is shaded in.
+    pub(crate) fn shaded_of(&self, id: Id, look: &Look) -> Vec<Rgb> {
+        self.tris.iter().filter(|t| t.owner == id && t.seen_in(look)).map(|t| t.surface(look)).collect()
+    }
 }
 
 /// The model's solids split into their material layers, used by the layer oracle tests.
@@ -8867,18 +8883,21 @@ pub type ShapeHandles = (Vec<(P2, P3)>, Vec<(P2, P2)>);
 /// A floor's shape as the 3D view edits it: each of its shape's points and its outline's and openings' corners, in plan and
 /// where its top is there; and the edges between them (split lines, the outline's and the openings'), as pairs of those.
 pub fn shape_handles(m: &Model, f: &crate::model::Floor) -> ShapeHandles {
-    let faces = m.floor_faces(f);
-    let top = |q: P2| {
-        let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= crate::model::TOL);
-        faces.iter().find(|(r, _)| near(r)).map_or_else(|| m.floor_top(f).at(q), |(_, plane)| plane.at(q))
-    };
+    let top = m.shape_tops(f);
     let rings = || std::iter::once(&f.boundary).chain(&f.openings);
-    let mut handles: Vec<(P2, P3)> = Vec::new();
-    for q in f.shape.points.iter().map(|p| p.at).chain(rings().flatten().copied()) {
-        if !handles.iter().any(|(h, _)| h.dist(q) <= crate::model::TOL) {
-            handles.push((q, [q.0, q.1, top(q)]));
+    // No two points of a shape are within a millimetre of each other: only a corner may stand where one does.
+    let mut by_x: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut handles: Vec<(P2, P3)> = f.shape.points.iter().map(|p| (p.at, [p.at.0, p.at.1, top(p.at)])).collect();
+    let mut corners: Vec<P2> = Vec::new();
+    for &q in rings().flatten() {
+        let from = by_x.partition_point(|p| p.0 < q.0 - crate::model::TOL);
+        let taken = by_x.iter().skip(from).take_while(|p| p.0 <= q.0 + crate::model::TOL).chain(&corners);
+        if !taken.into_iter().any(|h| h.dist(q) <= crate::model::TOL) {
+            corners.push(q);
         }
     }
+    handles.extend(corners.into_iter().map(|q| (q, [q.0, q.1, top(q)])));
     let edges = f.shape.lines.iter().map(|l| (l.a, l.b)).chain(rings().flat_map(|r| geom::ring_edges(r))).collect();
     (handles, edges)
 }

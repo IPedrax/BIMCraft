@@ -757,12 +757,15 @@ pub static ALL: &[Command] = &[
         "edit_shape",
         ui_msg!("Modify Sub Elements"),
         &[],
-        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], absolute?} gives a floor's top, or a \
+        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], change?: [{from: [x,y], at?: [x,y], \
+         z?, remove?}, …], absolute?} gives a floor's top, or a \
          flat roof's by footprint (its underside following), its shape anew, all at once: points `z` mm above (negative, below) where its top would be without them (with `absolute`, \
          at that elevation), and split lines it folds along, between which it's flat triangles, merged where neighbours lie \
          in one plane: falls to drains, ridges, valleys. Its outline's and openings' corners stay at 0 unless a point is \
          there; a line's end that is no point and no corner becomes a point at the height the top has there. Sent back with \
-         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. Without `points` or `lines`, gives the \
+         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. `change` instead alters only the points it names by where \
+         they are (`from`), a toposolid's too: moved to `at` with the split lines that end there, set to `z`, or with `remove` taken off \
+         with those lines; the rest stays, so one point of a survey's thousands is quick to move. Without any of them, gives the \
          shape: its points and lines with their ids, its corners at their heights, how many planes (`faces`) and its top's \
          lowest and highest (`top`, mm above zero)",
         edit_shape,
@@ -1161,11 +1164,13 @@ pub static ALL: &[Command] = &[
         "planting_area",
         ui_msg!("Planting Area"),
         &[],
-        "{boundary | sketch, mix | plant, density | spacing, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
-         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?}, …], planting families' types (`plant` makes a \
+        "{boundary | sketch, mix | plant, density | spacing, age?, planted_height?, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
+         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?, age?, planted_height?}, …], planting families' types (`plant` makes a \
          plant's) with the share of the plants each has, %, 100 together (shares left out split what the others leave; \
          `plant`, a family's name or {family, type?}, is a mix of one), at `density` plants a m² (0.01 to 100) or \
-         `spacing` mm between them. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
+         `spacing` mm between them. `age` (years) or `planted_height` (mm, which wins) draws a plant as it stands then, not full \
+         grown: said in the mix, of that plant (one type may be there at several ages); said of the area, of every plant whose \
+         mix says neither, and with `id` and no mix of all of them, null for full grown. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
          each time, no two nearer than 0.7 of the spacing, as many of each plant as its share gives to within one; plans \
          draw each one's symbol (the simple one over 400 plants), 3D views each one's shape (one mass as tall as the plants \
          over 2000), and a planting schedule counts them by plant. On `host`, a toposolid, they stand on its top and the \
@@ -1365,10 +1370,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Hedge"),
         &[],
         "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
-         none|random|along, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
+         none|random|along, age?, planted_height?, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
          trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
          end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
-         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). Each \
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or `planted_height` (mm) \
+         draws plants as they stand then. Each \
          stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
          call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
         crate::site::scatter::hedge,
@@ -4822,7 +4828,9 @@ pub static ALL: &[Command] = &[
          the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
          drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
-         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), season?: 1..12 | null (the month \
+         the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
+         in a plan), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -9119,8 +9127,18 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own =
-        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis", "flow"];
+    let views_own = [
+        "hide_elements",
+        "show_elements",
+        "hide_groups",
+        "show_groups",
+        "elements",
+        "layers",
+        "orientation",
+        "surface_analysis",
+        "flow",
+        "season",
+    ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -9166,6 +9184,15 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             shown.check().map_err(|e| bad(c, e))?;
             g.flow = shown.any().then_some(shown);
         }
+    }
+    // The month its plants are drawn in, or null for none.
+    match p.get("season") {
+        None => {}
+        Some(Value::Null) => g.season = None,
+        Some(v) => match v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=12).contains(n)) {
+            Some(n) => g.season = Some(n),
+            None => return Err(bad(c, format!("`season` is a month, 1 to 12, or null for none, not {v}"))),
+        },
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
     match p.get("surface_analysis") {
@@ -9447,6 +9474,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["controlled"] = json!(controlled);
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
+    reply["season"] = json!(g.season);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view
@@ -22544,22 +22572,97 @@ fn shape_faces(m: &Model, f: &Floor) -> usize {
 
 /// A floor's top at its lowest and its highest, mm above the project's zero, to the hundredth.
 fn top_range(m: &Model, f: &Floor) -> Value {
-    let (lo, hi) = m
-        .floor_faces(f)
-        .iter()
-        .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    let span = |(lo, hi): (f64, f64), z: f64| (f64::min(lo, z), f64::max(hi, z));
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let kept = m.kept_planes(f);
+    let (lo, hi) = match kept.as_ref() {
+        // Its corners are its planes': no need to cut them into pieces first.
+        Ok(planes) if !f.shape.is_empty() => {
+            planes.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(none, span)
+        }
+        _ => m.floor_faces(f).iter().flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q))).fold(none, span),
+    };
     json!([hundredth(lo), hundredth(hi)])
+}
+
+/// One point's change as `edit_shape` takes it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeIn {
+    from: P2,
+    at: Option<P2>,
+    z: Option<f64>,
+    #[serde(default)]
+    remove: bool,
+}
+
+/// `f`'s shape with only the points `change` names changed: each moved to `at` with the split lines ending there, to height
+/// `z`, or taken off with the lines that ended at it (a corner of the outline keeps its lines).
+fn change_shape(c: &str, m: &Model, f: &mut Floor, change: Vec<ChangeIn>, absolute: bool) -> Result<(), String> {
+    let top = m.floor_top(f);
+    let corners: Vec<P2> = f.boundary.iter().chain(f.openings.iter().flatten()).copied().collect();
+    for x in change {
+        let here = |q: P2| q.dist(x.from) <= TOL;
+        let corner = corners.iter().any(|q| here(*q));
+        let Some(k) = f.shape.points.iter().position(|p| here(p.at)) else {
+            // A corner with no point of its own takes a height as a new point.
+            match (corner, x.z, x.at, x.remove) {
+                (true, Some(z), None, false) => {
+                    let z = height(c, z)? - if absolute { top.at(x.from) } else { 0.0 };
+                    f.shape.points.push(crate::model::ShapePoint { at: x.from, z, ..Default::default() });
+                    continue;
+                }
+                _ => return Err(bad(c, format!("`change`: no point of the shape is at {:?}", x.from))),
+            }
+        };
+        if x.remove {
+            if x.at.is_some() || x.z.is_some() {
+                return Err(bad(c, "`change`: a point removed takes no `at` or `z`"));
+            }
+            f.shape.points.remove(k);
+            if !corner {
+                f.shape.lines.retain(|l| !here(l.a) && !here(l.b));
+            }
+            continue;
+        }
+        let to = x.at.unwrap_or(x.from);
+        let z = x.z.map(|z| height(c, z)).transpose()?;
+        if let Some(p) = f.shape.points.get_mut(k) {
+            // Its height over the unshaped top stays, unless one is given.
+            p.at = to;
+            p.z = z.map_or(p.z, |z| if absolute { z - top.at(to) } else { z });
+        }
+        if x.at.is_some() {
+            for l in &mut f.shape.lines {
+                for end in [&mut l.a, &mut l.b] {
+                    if here(*end) {
+                        *end = to;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The established tools' shape editing, all at once: a floor's points and split lines given anew, as `edit_boundary`
 /// gives an outline. Asked with neither, says what the shape is.
 fn edit_shape(s: &mut Session, p: &Value) -> R {
     let c = "edit_shape";
-    let (id, f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute"])?;
+    let (id, mut f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute", "change"])?;
     let m = &s.model;
+    let change: Vec<ChangeIn> = shaped(c, p, "change", "a list of {from: [x, y], at?: [x, y], z?, remove?}")?.unwrap_or_default();
     if absent(p.get("points")) && absent(p.get("lines")) {
-        return Ok(shape_reply(m, id, &f));
+        if absent(p.get("change")) {
+            return Ok(shape_reply(m, id, &f));
+        }
+        change_shape(c, m, &mut f, change, flag(c, p, "absolute")?)?;
+        let reply = json!({"id": id, "faces": shape_faces(m, &f), "top": top_range(m, &f)});
+        put_shape(s, id, f.shape);
+        return Ok(reply);
+    }
+    if !change.is_empty() {
+        return Err(bad(c, "give `change`, or the whole shape as `points` and `lines`, not both"));
     }
     let absolute = flag(c, p, "absolute")?;
     let given: Vec<PointIn> = shaped(c, p, "points", "a list of {at: [x, y], z, id?}")?.unwrap_or_default();

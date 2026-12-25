@@ -23,6 +23,7 @@ pub mod points;
 pub mod retaining;
 pub mod runoff;
 pub mod scatter;
+pub mod season;
 pub mod simplify;
 pub mod split;
 pub mod stormwater;

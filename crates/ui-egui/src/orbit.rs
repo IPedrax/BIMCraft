@@ -3574,16 +3574,23 @@ impl BimApp {
             Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
         };
         if let Some(f) = &shaping {
-            // The creases the drag would leave, dashed over the ones there are.
-            for [a, b] in preview.as_ref().map(|f| model.shape_creases(f)).unwrap_or_default() {
-                let (a, b) = (screen(a), screen(b));
-                if a.is_finite() && b.is_finite() {
-                    p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+            let kept = shaped.map(|id| self.shape_cache.marks(&model, id, f));
+            // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
+            if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
+                let kept = self.shape_cache.change(&model, id, now, held);
+                let seen = |[a, b]: &[P3; 2]| Some([screen(*a), screen(*b)]).filter(|[a, b]| a.is_finite() && b.is_finite());
+                for e in kept.change.creases.iter().filter_map(seen) {
+                    p.extend(egui::Shape::dashed_line(&e, Stroke::new(1.5, pal().accent), 6.0, 4.0));
+                }
+                for e in kept.change.contours.iter().filter_map(seen) {
+                    p.line_segment(e, Stroke::new(2.0, pal().accent));
                 }
             }
             // Its points, edges, split lines and creases as edit mode colours them; the grip under the cursor lit, the
             // selection thick.
-            crate::shape::draw_marks(&p, &crate::shape::marks(&model, f), screen, &picked, lit);
+            if let Some(kept) = &kept {
+                crate::shape::draw_marks(&p, &kept.marks, screen, &picked, lit);
+            }
             let held: Vec<P2> = o.lift.as_ref().map(|(qs, ..)| qs.clone()).unwrap_or_default();
             let by = lifted_by.unwrap_or(0.0);
             // A selected point's offset from the top as it would be without the shape, as Revit dimensions it: plumb, an
@@ -3618,7 +3625,19 @@ impl BimApp {
             }
             // Each point's height beside it, and the selection's (an edge's at its middle, ▲/▼ beside it): a click on one
             // types it; a held one's follows the drag.
-            let mut items: Vec<(P2, Vec<P2>)> = f.shape.points.iter().map(|x| (x.at, vec![x.at])).collect();
+            // Only those in sight, and none but the selection's when they are too many to read.
+            let height = model.shape_tops(f);
+            let sight = rect.expand(40.0);
+            let mut items: Vec<(P2, Vec<P2>)> = f
+                .shape
+                .points
+                .iter()
+                .filter(|x| sight.contains(screen([x.at.0, x.at.1, height(x.at)])))
+                .map(|x| (x.at, vec![x.at]))
+                .collect();
+            if items.len() > crate::shape::LABELS {
+                items.clear();
+            }
             for s in &picked {
                 if !items.iter().any(|(q, _)| q.dist(s.at()) <= TOL) {
                     items.push((s.at(), s.ends()));

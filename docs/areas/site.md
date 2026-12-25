@@ -585,16 +585,25 @@ The plant library, the project's plant databases and the planting category have 
 
 ## Fast edits
 
-What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,
-run by hand in a release build: `cargo test --release -p bimcraft-core --lib -- --ignored timing_of_one_point_edits
---nocapture`). A shaped top's triangulation in plan is kept by what it is made of there (`Model::triangulated`,
-`Derived::top_plan`: its outline, holes, points' places and split lines, never a height), so the check after a command and
-the drawing after it triangulate once between them, and a point raised or lowered triangulates nothing anew. Contours are
-cut from the top's pieces in about a millisecond for ten thousand points, and are drawn while Modify Sub Elements is on,
-as at any time: the plan is the core's drawing, which no tool hides.
+One point of a survey of thousands is edited as quickly as one of a dozen: under 50 ms on 18,769 points in a release
+build, the move, the plan's top and its contours together (`a_point_move_on_19k_points_takes_under_50_ms_in_release`, an
+ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prints the parts for several sizes. Both by hand:
+`cargo test --release -p bimcraft-core --lib -- --ignored --nocapture <name>`).
 
-Not done yet: re-triangulating only round the point that changed, and a drag's preview without a command a frame. At
-9,800 points a point's move is 0.27 s as a command and 0.13 s to rebuild the top's pieces, where the aim is under 50 ms.
+- **Only what the edit touches is triangulated again** (`triangulation::Net`). A large top's triangulation is kept with its
+  neighbours (`Derived::net`). A point moved, added or taken out, or a split line changed, opens the triangles round it and
+  closes them again; `Net::edited` gives up, and the top is triangulated whole, where the outline changed or more than one
+  point in 20 did. The result is the one a whole rebuild makes, triangle for triangle
+  (`local_retriangulation_equals_a_full_rebuild`, 300 random edits).
+- **A height changed triangulates nothing**: a top's triangulation in plan is kept by its outline, holes, points' places and
+  split lines (`Model::triangulated`), and its planes by its heights too (`Model::kept_planes`).
+- **The command names only what changed**: `edit_shape {id, change: [{from: [x, y], at?, z?, remove?}]}`, so a move doesn't
+  carry the whole survey there and back.
+- **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
+  drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
+  command.
+- **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
+  shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
 
 ## Simplify
 
