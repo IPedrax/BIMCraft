@@ -10,8 +10,8 @@ use std::sync::{Arc, Weak};
 use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
-    Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
-    Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
+    Clearance, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass, Model,
+    Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
 };
 use bimcraft_core::project_geometry::{self, Candidate};
 use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
@@ -4070,8 +4070,8 @@ impl BimApp {
 
     /// The parameters a click puts down for `cat`, with the type (and a door's or window's family) picked for the tool.
     pub(crate) fn typed(&self, cat: &str, mut p: Value) -> Value {
-        if matches!(cat, "door" | "window") {
-            // Of a family, by default the project's usual door or window of one; else one of the project's own types.
+        if matches!(cat, "door" | "window" | "column") {
+            // Of a family, by default the project's usual door or window of one (a column's only when it's picked); else one of the project's own types.
             let (family, ty) = self.opening_pick(cat);
             if let Some(f) = family {
                 p["family"] = json!(f);
@@ -7708,6 +7708,8 @@ impl BimApp {
                         host: None,
                         panel: None,
                         void_cuts: Vec::new(),
+                        top_level: None,
+                        top_offset: 0.0,
                         face_paint: Vec::new(),
                     };
                     let e = Element::Component(c);
@@ -7749,26 +7751,11 @@ impl BimApp {
             }
             Tool::Column => {
                 let at = self.found(sc, q, &[], false);
-                let type_name =
-                    self.types.get("column").cloned().or_else(|| m.default_type("column").map(String::from)).unwrap_or_default();
-                let e = Element::Column(Column {
-                    imported: None,
-                    room_bounding: true,
-                    params: Default::default(),
-                    type_name,
-                    level: m.guid(level),
-                    at,
-                    angle: 0.0,
-                    top_level: None,
-                    height: 0.0,
-                    base_offset: 0.0,
-                    top_offset: 0.0,
-                    attach_top: None,
-                    attach_base: None,
-                });
-                sketched(&e);
-                for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
-                    tag(p, at, Align2::CENTER_CENTER, text);
+                if let Some(e) = self.column_sketch(m, level, at) {
+                    sketched(&e);
+                    for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
+                        tag(p, at, Align2::CENTER_CENTER, text);
+                    }
                 }
                 return;
             }

@@ -1920,6 +1920,30 @@ opening has no family face key. It uses the form material unless the whole compo
 IFC writes an opening on each product whose material the tool removes, including shared parts of an assembly. Import
 keeps the opening on that product even when another occurrence occupies exactly the same space.
 
+## Column families
+
+A family of category `column` is a column of any shape, such as a porch column with a base and a cap, filed with the project's
+own columns. Its check asks for a length parameter named `Height`, each instance's own (no formula, not reporting): what its
+levels make. New Family > Columns starts one with it.
+
+- **Placed** by the `column` command with `family` (and `type`), which the Column tool passes when the Type Selector's pick is
+  `Family: Type`; the Component tool doesn't offer it. It is an `Element::Component`, so shapes, sections, the 3D view, picking and
+  painting are a component's, kept by the same caches.
+- **From level to level.** `Component::top_level` and `top_offset` hold its top; `offset` over `level` is its base (`base_offset`
+  in `modify` and in its JSON). `Model::settle_hosts` (`hosting.rs`, `column_settled`) sets its `Height` after each command that moved
+  a level or changed it, so instances of one height share one shape. Held to a level, `Height` is refused in `params`; `height`
+  lets the top go and sets it. A family filed as something else later lets its columns' tops go, each as tall as it stood.
+- **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, Filter and the desktop;
+  `graphics::component_category` for Visibility/Graphics and Object Styles. IFC writes `IfcColumn` and `IfcColumnType`.
+- **Cut in plan** at the cut plane with the walls and the other columns (`family_column_cuts`, `render.rs`): poché, one outline
+  with a wall it stands in, a wall's layers stopping at it. What stands out from the cut under it, a base or a plinth, is seen
+  (`column_under_cut`); a cap over the cut isn't.
+- **To a family and back**: `modify {id, family, type}` puts a column of the project's own types on a family, `{id, family: null,
+  type}` takes it off; it stays the same element, id and GUID.
+
+Not yet: attaching one to a roof or a floor, its bounding rooms, the arrows at its ends in a 3D view, structural columns as
+families. Its project parameters are the `component` category's.
+
 ## Plan symbols
 
 A family's `symbols`, of any category, are what its plan draws besides its forms, in its own axes: each is exactly one of a

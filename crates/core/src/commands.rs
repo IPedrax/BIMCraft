@@ -2019,9 +2019,12 @@ pub static ALL: &[Command] = &[
         "column",
         ui_msg!("Column"),
         &["CL"],
-        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
+        "{at: [x,y], family?, type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
          its width along `angle` degrees; up to the next level, or `height` mm tall, or up to `top_level` (`top_offset` mm above \
-         it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do",
+         it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do. \
+         `family`: a column family (`family` with category column), of `type` or its first: made as a component, its `Height` \
+         worked out from its levels, never attached. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
+         type}` back on a type of the project's",
         column,
     )
     .menu("Architecture > Column"),
@@ -5857,6 +5860,27 @@ pub(crate) fn category(s: &str) -> String {
 
 // ---------- derived values ----------
 
+/// A family's column's sizes as a column's: its base over its level, its height, and its `width` and `depth`, its family's `Width`
+/// and `Depth`. One size alone (`Width`, `Diameter`) is a square's or a round one's both ways; with neither, its forms' extents.
+fn column_sizes(m: &Model, cp: &Component, extra: &mut Map<String, Value>) {
+    let Some(values) = m.families.get(&cp.family).and_then(|f| m.component_values(f, cp).ok()) else { return };
+    let number = |name: &str| match values.get(name) {
+        Some(crate::family::Val::Number(x)) => Some(*x),
+        _ => None,
+    };
+    let across = number(crate::family::WIDTH).or_else(|| number("Diameter"));
+    let deep = number("Depth").or(across);
+    let extent = |axis: fn(&P2) -> f64| {
+        let pieces = m.component_local_pieces(cp);
+        let (lo, hi) = pieces.iter().flat_map(|x| &x.outline).map(axis).fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        (hi - lo).max(0.0)
+    };
+    extra.insert("base_offset".into(), json!(cp.offset));
+    extra.insert("height".into(), json!(hundredth(number(crate::family::HEIGHT).unwrap_or(0.0))));
+    extra.insert("width".into(), json!(hundredth(across.unwrap_or_else(|| extent(|q| q.0)))));
+    extra.insert("depth".into(), json!(hundredth(deep.unwrap_or_else(|| extent(|q| q.1)))));
+}
+
 /// mm² as m², to the hundredth.
 pub fn m2(mm2: f64) -> f64 {
     (mm2 / 1e4).round() / 100.0
@@ -6632,6 +6656,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let base = m.elevation(cp.level) + cp.offset;
             let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
             extra.insert("height".into(), json!(hundredth(top - base)));
+            if m.is_column(cp) {
+                column_sizes(m, cp, &mut extra);
+            }
             // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
             extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
             extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
@@ -13990,6 +14017,8 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             host: None,
             panel: None,
             void_cuts: Vec::new(),
+            top_level: None,
+            top_offset: 0.0,
             face_paint: Vec::new(),
         }));
         families.push(name);
@@ -20372,12 +20401,148 @@ fn footing(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": s.model_mut().insert(e)}))
 }
 
+/// The column of `family` that `column`'s params `p` ask for, at `at` on `level`: a component, its top held to the level above,
+/// or to `top_level`, or standing `height` mm tall.
+fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -> Result<Component, String> {
+    let c = "column";
+    let f = m.families.get(&family).filter(|f| f.category == crate::family::Category::Column).ok_or_else(|| {
+        let names: Vec<&str> =
+            m.families.iter().filter(|(_, f)| f.category == crate::family::Category::Column).map(|(n, _)| n.as_str()).collect();
+        let there = if names.is_empty() { "the project has none".into() } else { format!("there are: {}", names.join(", ")) };
+        bad(c, format!("`{family}` isn't a column family ({there})"))
+    })?;
+    if !absent(p.get("attach_top")) || !absent(p.get("attach_base")) {
+        return Err(bad(c, "a family's column isn't attached to a roof or a floor: give it `top_level` and `top_offset`"));
+    }
+    let type_name = match string(c, p, "type")? {
+        Some(t) => t,
+        None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
+    };
+    let (top_level, height) = top_param(c, m, p, level)?;
+    let mut params = BTreeMap::new();
+    if top_level.is_none() {
+        params.insert(crate::family::HEIGHT.to_string(), json!(height));
+    }
+    let mut made = Component {
+        tilt: None,
+        adaptive: None,
+        family,
+        type_name,
+        level,
+        at,
+        angle: num(c, p, "angle")?.unwrap_or(0.0),
+        offset: num(c, p, "base_offset")?.unwrap_or(0.0),
+        mirrored: flag(c, p, "mirrored")?,
+        params,
+        host: None,
+        panel: None,
+        void_cuts: Vec::new(),
+        top_level,
+        top_offset: num(c, p, "top_offset")?.unwrap_or(0.0),
+        face_paint: Vec::new(),
+    };
+    // As tall as its levels make it, so a tool's preview is what the click makes.
+    if let Some(rise) = m.column_rise(&made).filter(|r| *r > 0.0) {
+        made.params.insert(crate::family::HEIGHT.to_string(), json!(rise));
+    }
+    Ok(made)
+}
+
+/// `modify`'s `family` on a column: one of the project's types put on a column family, or back on a type (`family` null). The
+/// element stays the element it was, by its id and GUID, on its levels at its place. The other fields asked are left to
+/// `modify`. None where `p` asks no such change.
+fn column_refamilied(s: &mut Session, p: &Value) -> Result<Option<Value>, String> {
+    let c = "modify";
+    let Some(to) = p.get("family") else { return Ok(None) };
+    let m = &s.model;
+    let mut made: Vec<(Id, Element)> = Vec::new();
+    // Checked first, so nothing changes for a list whose other elements are asked something else.
+    for id in ids_param(c, m, p)? {
+        let e = match (m.elements.get(id), to) {
+            (Some(Element::Column(col)), Value::String(family)) => {
+                if col.attach_top.is_some() || col.attach_base.is_some() {
+                    return Err(bad(
+                        c,
+                        format!("column {id} is attached to a roof or a floor, which a family's column isn't: detach it first"),
+                    ));
+                }
+                let mut q =
+                    json!({"type": p.get("type"), "angle": col.angle, "base_offset": col.base_offset, "top_offset": col.top_offset});
+                match col.top_level {
+                    Some(t) => q["top_level"] = json!(t),
+                    None => q["height"] = json!(col.height),
+                }
+                let mut next = column_of_family(m, &q, family.clone(), col.level, col.at)?;
+                next.params.extend(kept_params(m, &col.params, "component"));
+                Element::Component(next)
+            }
+            (Some(Element::Component(cp)), Value::Null) if m.is_column(cp) => {
+                let height = cp.params.get(crate::family::HEIGHT).and_then(Value::as_f64).unwrap_or(DEFAULT_HEIGHT);
+                Element::Column(Column {
+                    imported: None,
+                    room_bounding: true,
+                    params: kept_params(m, &cp.params, "column"),
+                    type_name: type_param(c, p, m, "column")?,
+                    level: cp.level,
+                    at: cp.at,
+                    angle: cp.angle,
+                    top_level: cp.top_level,
+                    height,
+                    base_offset: cp.offset,
+                    top_offset: cp.top_offset,
+                    attach_top: None,
+                    attach_base: None,
+                })
+            }
+            _ => continue,
+        };
+        made.push((id, e));
+    }
+    if made.is_empty() {
+        return Ok(None);
+    }
+    if let Some((id, _)) = made.iter().find(|(id, _)| s.model.is_pinned(*id)) {
+        return Err(bad(c, format!("column {id} is pinned: `unpin` it first to change `family`")));
+    }
+    let (ids, changed): (Vec<Id>, BTreeSet<Id>) = (ids_param(c, &s.model, p)?, made.iter().map(|(id, _)| *id).collect());
+    if let Some(id) = ids.iter().find(|id| !changed.contains(id)) {
+        return Err(bad(c, format!("element {id} isn't a column of the kind the others are: change `family` on it by itself")));
+    }
+    for (id, e) in made {
+        s.model_mut().elements.insert(id, e);
+    }
+    let mut rest = p.clone();
+    if let Some(o) = rest.as_object_mut() {
+        o.remove("family");
+        o.remove("type");
+    }
+    Ok(Some(rest))
+}
+
+/// Of a column's values, those it keeps as an element of `category`: its phases and design option, its paint of everything, and
+/// the project's parameters that are for both.
+fn kept_params(m: &Model, params: &BTreeMap<String, Value>, category: &str) -> BTreeMap<String, Value> {
+    params
+        .iter()
+        .filter(|(k, _)| match m.parameters.get(*k) {
+            Some(p) => p.scope == crate::model::Scope::Instance && p.categories.iter().any(|c| c == category),
+            None => [crate::phasing::CREATED, crate::phasing::DEMOLISHED, crate::phasing::OPTION].contains(&k.as_str()),
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
 /// The column, structural column or footing (`category`) that `p` asks for, as its command makes it, not yet in the model:
 /// a tool previews what a click would make.
 pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String> {
     let c = command_of(category);
     let at = point_req(c, p, "at")?;
     let level = level_param(c, m, p, "level")?;
+    if category == "column"
+        && let Some(family) = string(c, p, "family")?
+    {
+        return column_of_family(m, p, family, level, at).map(Element::Component);
+    }
     let type_name = type_param(c, p, m, category)?;
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
     // An isolated footing is a column laid flat: as thick as `thickness`, its top `offset` over the level.
@@ -27795,6 +27960,12 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         return modify(s, &rest);
     }
+    if let Some(rest) = column_refamilied(s, p)? {
+        if rest.as_object().is_some_and(|o| o.keys().all(|k| k == "id" || k == "ids")) {
+            return Ok(json!({"modified": ids_param(c, &s.model, p)?}));
+        }
+        return modify(s, &rest);
+    }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
     let roof_mode = string(c, p, "roof_slope_mode")?;
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
@@ -27920,6 +28091,23 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         Some(host) => host.insert("offset".into(), val.clone()),
                         None => obj.insert("offset".into(), val.clone()),
                     };
+                    continue;
+                }
+                // A family's column by a column's own words: its base over its level, and a height of its own, which lets its
+                // top go from its level.
+                "base_offset" if m.filed_category(e) == "column" && matches!(e, Element::Component(_)) => {
+                    obj.insert("offset".into(), val.clone());
+                    continue;
+                }
+                "height" if m.filed_category(e) == "column" && matches!(e, Element::Component(_)) => {
+                    let mut patch = json!({});
+                    patch[crate::family::HEIGHT] = val.clone();
+                    match obj.get_mut("params") {
+                        Some(old) if old.is_object() => merge(old, &patch),
+                        _ => _ = obj.insert("params".into(), patch),
+                    }
+                    obj.remove("top_level");
+                    obj.remove("top_offset");
                     continue;
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
@@ -28085,6 +28273,17 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // Its levels say how tall a family's column is: a `Height` of its own is lost to them.
+        if let (Element::Component(old), Element::Component(new)) = (e, &e2)
+            && new.top_level.is_some()
+            && let Some(h) = p.get("params").and_then(|q| q.get(crate::family::HEIGHT))
+            && old.params.get(crate::family::HEIGHT) != Some(h)
+        {
+            return Err(bad(
+                c,
+                format!("column {id} is as tall as its levels make it: give `height` to let its top go, or `top_offset` to raise it"),
+            ));
+        }
         edited.push((id, e2));
     }
     edited.extend(rescaled);
@@ -28147,13 +28346,17 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
     let mut fields = json!({"type": typ});
     if let Some(family) = v.get("family").and_then(Value::as_str) {
         fields["family"] = json!(family);
+    } else if matches!(source, Element::Column(_)) {
+        // One of the project's own column types takes a column off the family it was of.
+        fields["family"] = Value::Null;
     }
+    let category = m.filed_category(source);
     let (matched, skipped): (Vec<Id>, Vec<Id>) = ids_param(c, m, p)?
         .into_iter()
         .filter(|id| *id != from)
-        .partition(|id| m.elements.get(*id).is_some_and(|e| e.category() == source.category()));
+        .partition(|id| m.elements.get(*id).is_some_and(|e| m.filed_category(e) == category));
     if matched.is_empty() {
-        return Err(bad(c, format!("none of the elements is in the category of element {from} ({})", source.category())));
+        return Err(bad(c, format!("none of the elements is in the category of element {from} ({category})")));
     }
     fields["ids"] = json!(matched);
     modify(s, &fields)?;
@@ -34644,13 +34847,13 @@ fn elements(s: &mut Session, p: &Value) -> R {
     let mut hits: Vec<Id> = m
         .elements
         .iter()
-        .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
+        .filter(|(_, e)| cat.as_deref().is_none_or(|k| m.filed_category(e) == k))
         .filter(|(_, e)| level.is_none_or(|l| m.level_of(e) == Some(l)))
         .filter(|(id, _)| host.is_none_or(|h| m.host_of(*id) == Some(h)))
         .filter(|(_, e)| room.is_none_or(|r| matches!(e, Element::Component(c) if rooms.component(c) == Some(r))))
         .filter(|(id, e)| match &kinds {
             None => true,
-            Some((name, kinds)) => kinds.get(e.category()).is_some_and(|kind| {
+            Some((name, kinds)) => kinds.get(m.filed_category(e)).is_some_and(|kind| {
                 let held = schedule::field_value_with(m, **id, name, &rooms);
                 let empty = held.as_ref().is_none_or(|(_, v)| v.is_null() || v.as_str() == Some(""));
                 match &value {

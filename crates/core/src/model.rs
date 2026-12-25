@@ -346,6 +346,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a family may be a column family (`category: column`), and a component of one may be held up to a level
+/// (`Component::top_level`, `top_offset`), its `Height` kept in its values as its levels make it. An earlier build of 22 refuses
+/// the family category; a file of 21 holds none and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2901,6 +2904,12 @@ pub struct Component {
     /// Placed components whose authored host voids cut this occurrence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub void_cuts: Vec<Guid>,
+    /// A column family's: the level its top is held to, `top_offset` mm above it. Its `Height` is worked out from its base
+    /// (`offset` over `level`) up to there after every command ([`Model::settle_hosts`]). None, it is as tall as its `Height` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_level: Option<Guid>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub top_offset: f64,
     /// Its single faces painted in the project, each by its form, the nested instances down to it and its face key
     /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3887,6 +3896,7 @@ macro_rules! visit_refs {
             }
             Element::Component(c) => {
                 f(& $($m)? c.level);
+                if let Some(g) = & $($m)? c.top_level { f(g) }
                 for g in & $($m)? c.void_cuts { f(g) }
                 if let Some(Hosted { host: HostRef::Plane(g) | HostRef::Face { element: g, .. }, .. }) = & $($m)? c.host { f(g) }
                 if let Some(p) = & $($m)? c.panel
@@ -10174,6 +10184,26 @@ impl Model {
         walls::column_heights(self, e, col)
     }
 
+    /// Whether component `c` is a column: of a column family.
+    pub fn is_column(&self, c: &Component) -> bool {
+        self.families.get(&c.family).is_some_and(|f| f.category == crate::family::Category::Column)
+    }
+
+    /// The category element `e` is filed under in schedules and in lists of elements: its own, but `column` for a component of
+    /// a column family.
+    pub fn filed_category(&self, e: &Element) -> &'static str {
+        match e {
+            Element::Component(c) if self.is_column(c) => "column",
+            _ => e.category(),
+        }
+    }
+
+    /// How tall column family component `c` is between its levels, mm: from its base to its top level and offset. None for one
+    /// held to no level.
+    pub fn column_rise(&self, c: &Component) -> Option<f64> {
+        c.top_level.map(|t| self.elevation(t) + c.top_offset - self.elevation(c.level) - c.offset)
+    }
+
     /// Its base by its level and offset, whatever it's attached to.
     pub fn column_own_base(&self, col: &Column) -> f64 {
         self.elevation(col.level) + col.base_offset
@@ -15708,6 +15738,25 @@ impl Model {
                 point(&who, c.at)?;
                 coord(&format!("{who} angle"), c.angle)?;
                 coord(&format!("{who} offset"), c.offset)?;
+                coord(&format!("{who} top_offset"), c.top_offset)?;
+                if let Some(t) = c.top_level {
+                    if f.category != crate::family::Category::Column {
+                        return Err(format!("{who}: family `{}` isn't a column family: only a column has a `top_level`", c.family));
+                    }
+                    if c.host.is_some() || c.tilt.is_some() || self.placed_by_points(c) {
+                        return Err(format!(
+                            "{who}: it stands on a work plane, tilted or by its points: a column up to a level stands upright on its own"
+                        ));
+                    }
+                    level_ok(t)?;
+                    let (bottom, rise) = (self.elevation(c.level) + c.offset, self.column_rise(c).unwrap_or(0.0));
+                    if rise <= TOL {
+                        return Err(format!(
+                            "{who}: its top ({:.0} mm) must be above its base ({bottom:.0} mm); raise its top constraint",
+                            bottom + rise
+                        ));
+                    }
+                }
                 // Its tilt, where it has one: two unit directions square to each other, on no plane and placed by no points,
                 // which tilt a component themselves.
                 if let Some([x, z]) = c.tilt {

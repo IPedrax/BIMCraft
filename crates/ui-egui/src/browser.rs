@@ -705,8 +705,8 @@ impl BimApp {
             Some(Act::StartingView(pick)) => self.make_starting_view(pick),
             Some(Act::Publisher) => self.open_publisher(),
             Some(Act::Place(family, ty)) => {
-                self.component = Some((family, ty));
-                self.set_tool(Tool::Component);
+                let tool = self.pick_to_place(family, ty);
+                self.set_tool(tool);
             }
             Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
             Some(Act::Underlay(source)) => self.show_as_underlay(source),

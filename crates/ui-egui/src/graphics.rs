@@ -1389,7 +1389,7 @@ fn scan_colours(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, 
 
 fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
     let rows: Vec<Row> = (d.listed.iter())
-        .filter_map(|id| model.elements.get(id).map(|e| (*id, e.category())))
+        .filter_map(|id| model.elements.get(id).map(|e| (*id, model.filed_category(e))))
         .map(|(id, cat)| Row {
             pick: Pick::Element(id),
             name: element_name(model, id),
