@@ -183,6 +183,43 @@ pub(crate) fn shape_rows(
     picked
 }
 
+/// What the status bar asks for next with `shape` in hand and `n` points of it clicked, its `radius` typed or not: every tool
+/// that draws the Draw panel's shapes says the same. None for a line and a fillet, which each tool says its own of.
+pub(crate) fn points_prompt(shape: Shape, n: usize, radius: bool) -> Option<&'static str> {
+    Some(match (shape, n) {
+        (Shape::Line | Shape::Fillet, _) => return None,
+        (Shape::Rectangle, 0) => msg!("Click a corner of the rectangle."),
+        (Shape::Rectangle, _) => msg!("Click the opposite corner. Esc cancels."),
+        (Shape::Inscribed | Shape::Circumscribed | Shape::Circle, 0) => msg!("Click the centre."),
+        (Shape::Inscribed, _) => msg!("Click where a corner goes. Esc cancels."),
+        (Shape::Circumscribed, _) => msg!("Click where the middle of a side goes. Esc cancels."),
+        (Shape::Circle, _) if !radius => msg!("Click a point on the circle. Esc cancels."),
+        (Shape::Circle, _) => "Click the centre.",
+        (Shape::Arc, 0) => msg!("Click where the arc starts."),
+        (Shape::Arc, 1) => msg!("Click where the arc ends."),
+        (Shape::Arc, _) => msg!("Click a point the arc passes through. Esc cancels."),
+        (Shape::CentreArc, 0) => msg!("Click the arc's centre."),
+        (Shape::CentreArc, 1) => "Click where the arc starts.",
+        (Shape::CentreArc, _) => msg!("Click where the arc ends, the shorter way round. Esc cancels."),
+        (Shape::TangentArc, 0) => msg!("Click the end of a line: the arc leaves it the way the line ran."),
+        (Shape::TangentArc, _) => msg!("Click where the arc ends. Esc cancels."),
+        (Shape::Spline, 0) => msg!("Click the spline's first control point."),
+        (Shape::Spline, _) => msg!("Click its next control point; Enter finishes it. Esc cancels."),
+        (Shape::FitSpline, 0) => msg!("Click the first point the spline passes through."),
+        (Shape::FitSpline, _) => msg!("Click the next point it passes through; Enter finishes it. Esc cancels."),
+        (Shape::Ellipse, 0) => msg!("Click the ellipse's centre."),
+        (Shape::Ellipse, 1) => msg!("Click the end of its first axis."),
+        (Shape::Ellipse, _) => msg!("Click how far its other axis reaches. Esc cancels."),
+        (Shape::PartialEllipse, 0) => msg!("Click one end of its axis."),
+        (Shape::PartialEllipse, 1) => msg!("Click the other end."),
+        (Shape::PartialEllipse, _) => msg!("Click how far it bulges, on the side it goes. Esc cancels."),
+        (Shape::Polyline, 0) => msg!("Click where the polyline starts."),
+        (Shape::Polyline, _) => msg!("Click its next point; Enter finishes it, the first point again closes it. Esc cancels."),
+        (Shape::PickLines, _) => msg!("Click a line, a wall or a grid to draw along it."),
+        (Shape::PickFaces, _) => msg!("Click a face of a mass: a wall stands on it."),
+    })
+}
+
 /// The icon a shape's button shows.
 pub fn icon(s: Shape) -> Icon {
     match s {
@@ -671,46 +708,14 @@ impl BimApp {
 
     /// What the status bar asks for next with the shape in hand, or None for Line (each tool says its own).
     pub(crate) fn shape_prompt(&self) -> Option<&'static str> {
-        let shape = self.shape();
-        let n = self.points().map_or(0, Vec::len);
-        let radius = self.draw_options().radius.is_some();
-        Some(match (shape, n) {
-            (Shape::Line, _) => return None,
-            (Shape::Rectangle, 0) => msg!("Click a corner of the rectangle."),
-            (Shape::Rectangle, _) => msg!("Click the opposite corner. Esc cancels."),
-            (Shape::Inscribed | Shape::Circumscribed | Shape::Circle, 0) => msg!("Click the centre."),
-            (Shape::Inscribed, _) => msg!("Click where a corner goes. Esc cancels."),
-            (Shape::Circumscribed, _) => msg!("Click where the middle of a side goes. Esc cancels."),
-            (Shape::Circle, _) if !radius => msg!("Click a point on the circle. Esc cancels."),
-            (Shape::Circle, _) => "Click the centre.",
-            (Shape::Arc, 0) => msg!("Click where the arc starts."),
-            (Shape::Arc, 1) => msg!("Click where the arc ends."),
-            (Shape::Arc, _) => msg!("Click a point the arc passes through. Esc cancels."),
-            (Shape::CentreArc, 0) => msg!("Click the arc's centre."),
-            (Shape::CentreArc, 1) => "Click where the arc starts.",
-            (Shape::CentreArc, _) => msg!("Click where the arc ends, the shorter way round. Esc cancels."),
-            (Shape::TangentArc, 0) => msg!("Click the end of a line: the arc leaves it the way the line ran."),
-            (Shape::TangentArc, _) => msg!("Click where the arc ends. Esc cancels."),
-            (Shape::Fillet, _) => match self.drawing.fillet.len() {
+        if self.shape() == Shape::Fillet {
+            return Some(match self.drawing.fillet.len() {
                 0 => msg!("Pick the first line to round."),
                 1 => msg!("Pick the second line."),
                 _ => msg!("Click to size the arc. Esc cancels."),
-            },
-            (Shape::Spline, 0) => msg!("Click the spline's first control point."),
-            (Shape::Spline, _) => msg!("Click its next control point; Enter finishes it. Esc cancels."),
-            (Shape::FitSpline, 0) => msg!("Click the first point the spline passes through."),
-            (Shape::FitSpline, _) => msg!("Click the next point it passes through; Enter finishes it. Esc cancels."),
-            (Shape::Ellipse, 0) => msg!("Click the ellipse's centre."),
-            (Shape::Ellipse, 1) => msg!("Click the end of its first axis."),
-            (Shape::Ellipse, _) => msg!("Click how far its other axis reaches. Esc cancels."),
-            (Shape::PartialEllipse, 0) => msg!("Click one end of its axis."),
-            (Shape::PartialEllipse, 1) => msg!("Click the other end."),
-            (Shape::PartialEllipse, _) => msg!("Click how far it bulges, on the side it goes. Esc cancels."),
-            (Shape::Polyline, 0) => msg!("Click where the polyline starts."),
-            (Shape::Polyline, _) => msg!("Click its next point; Enter finishes it, the first point again closes it. Esc cancels."),
-            (Shape::PickLines, _) => msg!("Click a line, a wall or a grid to draw along it."),
-            (Shape::PickFaces, _) => msg!("Click a face of a mass: a wall stands on it."),
-        })
+            });
+        }
+        points_prompt(self.shape(), self.points().map_or(0, Vec::len), self.draw_options().radius.is_some())
     }
 
     /// What a new detail line takes from the Options Bar: its line style, and with Insulation its width.
