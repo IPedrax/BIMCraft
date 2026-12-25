@@ -2502,7 +2502,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/groups.rs:384
 #: crates/ui-egui/src/editor/groups.rs:612
 msgid "Array"
-msgstr ""
+msgstr "Matriz"
 
 #: crates/ui-egui/src/lib.rs:7901
 msgid "Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"
@@ -43055,10 +43055,7 @@ msgstr "Superior"
 #~ msgstr ""
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:894
 #~ msgid "Model Line (LI): straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
 #~ msgstr ""
-#: crates/ui-egui/src/editor/modify.rs:693
-#: crates/ui-egui/src/editor/modify.rs:1323
 #~ msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
 #~ msgstr ""
