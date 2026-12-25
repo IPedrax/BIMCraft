@@ -286,3 +286,25 @@ fn a_line_along_a_guide_ends_where_clicked_with_snap_to_coordinates_off() {
     let end = made[0].line.last().map(|p| num(&p[0])).unwrap();
     assert!((end - 37.0).abs() < 0.5, "{end}");
 }
+
+/// An elevation's lines are in its picture, and it stays under the tool: what was drawn is there while more is.
+#[test]
+fn what_an_elevation_draws_stays_in_sight_while_the_line_tool_draws_more() {
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    line_tool(&mut h, "Symbolic Line");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [-300.0, 0.0, 200.0]);
+    click_family(&mut h, [300.0, 0.0, 900.0]);
+    h.hover_at(egui::pos2(5.0, 5.0));
+    h.run();
+    assert!(editor(&h).drawing_lines(), "the tool still draws");
+    let Ok(shown) = h.render() else { return };
+    // Its right side, away from the clicks.
+    let at = editor(&h).views.screen_of([300.0, 0.0, 550.0]).unwrap();
+    let dark = (-3..=3).any(|dx| {
+        let p = shown.get_pixel((at.x.round() as i32 + dx) as u32, at.y.round() as u32);
+        p.0[..3].iter().all(|c| *c < 128)
+    });
+    assert!(dark, "the rectangle's side");
+}

@@ -556,6 +556,18 @@ pub(super) struct Cached {
     picture: Option<bimcraft_core::view3d::Image>,
 }
 
+impl Cached {
+    /// The view in `pane`: the paper, an elevation's picture, and the drawing over it.
+    fn paint(&self, painter: &egui::Painter, pane: Rect, thin: bool) {
+        painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+        if let Some(t) = &self.texture {
+            let at = Rect::from_min_size(pane.min, vec2(self.view.width as f32, self.view.height as f32));
+            painter.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        crate::canvas::paint(painter, crate::canvas::Place::at(pane.min), &self.drawing, &[], None, thin, &[]);
+    }
+}
+
 #[derive(Default)]
 struct Tile2d {
     cache: Option<Cached>,
@@ -1606,11 +1618,7 @@ impl FamilyEditor {
         let painter = ui.painter_at(pane);
         painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
         if let Some(c) = self.views.cache.as_ref().filter(|c| c.which == which) {
-            if let Some(texture) = &c.texture {
-                let at = Rect::from_min_size(pane.min, vec2(c.view.width as f32, c.view.height as f32));
-                painter.image(texture.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            }
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &c.drawing, &[], None, thin, &[]);
+            c.paint(&painter, pane, thin);
         }
         std::mem::swap(&mut self.views.cache, &mut tile.cache);
         self.views.tiles_2d.insert(which, tile);
@@ -1672,8 +1680,7 @@ impl FamilyEditor {
             let cache = self.views.cache.take().filter(|c| c.which == which)?;
             let view = cache.view;
             let painter = ui.painter_at(pane);
-            painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            cache.paint(&painter, pane, thin);
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
@@ -1686,8 +1693,7 @@ impl FamilyEditor {
             let cache = self.views.cache.take().filter(|c| c.which == which)?;
             let view = cache.view;
             let painter = ui.painter_at(pane);
-            painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            cache.paint(&painter, pane, thin);
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
@@ -1698,12 +1704,7 @@ impl FamilyEditor {
         let c = self.views.cache.as_ref().filter(|c| c.which == which)?;
         let view = c.view;
         let painter = ui.painter_at(pane);
-        painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-        if let Some(t) = &c.texture {
-            let at = Rect::from_min_size(pane.min, vec2(view.width as f32, view.height as f32));
-            painter.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        }
-        crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &c.drawing, &[], None, thin, &[]);
+        c.paint(&painter, pane, thin);
         let screen = |q: P2| {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)

@@ -209,7 +209,7 @@ msgstr "3B Görünüm"
 msgid "3D View: {3D}"
 msgstr "3B Görünüm: {3D}"
 
-#: crates/ui-egui/src/editor/views.rs:583
+#: crates/ui-egui/src/editor/views.rs:595
 #: crates/ui-egui/src/lib.rs:5620
 msgid "3D View: {}"
 msgstr "3B Görünüm: {}"
@@ -350,7 +350,7 @@ msgstr "Projeye alınan bir JPG veya PNG resmi"
 msgid "A JSON object, like {\"key\": 1}"
 msgstr "Bir JSON nesnesi, örneğin {\"key\": 1}"
 
-#: crates/ui-egui/src/editor/views.rs:2952
+#: crates/ui-egui/src/editor/views.rs:2953
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
 msgstr ""
@@ -402,7 +402,7 @@ msgstr "Bir şehir, bir ülke, bir EPSG kodu veya bir adın sözcükleri: São P
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Bir iletkenin malzemesi, yalıtımı ve çalışma sıcaklığı ile mm² cinsinden her kesitin akım taşıma kapasitesi."
 
-#: crates/ui-egui/src/editor/views.rs:3141
+#: crates/ui-egui/src/editor/views.rs:3142
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr "Kendi konumu olmayan bir bağlayıcı olduğu yerde kalır: taşımak için Özellikler'de ona bir konum verin."
 
@@ -428,7 +428,7 @@ msgid "A datum is pinned: it can't be changed"
 msgstr "Referans sabitlenmiş: değiştirilemez"
 
 #: crates/ui-egui/src/editor/modify.rs:899
-#: crates/ui-egui/src/editor/views.rs:2373
+#: crates/ui-egui/src/editor/views.rs:2374
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr "Referans olduğu yerde kalır: ailenin kendi referans düzlemlerinden birini öteleyin."
@@ -539,7 +539,7 @@ msgstr "Bir klasör. Mutlak olmayan bir klasör proje dosyasının yanındadır.
 msgid "A foreground and a background pattern"
 msgstr "Bir ön plan ve bir arka plan deseni"
 
-#: crates/ui-egui/src/editor/views.rs:2949
+#: crates/ui-egui/src/editor/views.rs:2950
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Ağdan yapılmış bir formun Hizala'nın alabileceği yüzü yoktur: bir referans düzlemi, bir ekstrüzyonun ucunu veya bir formun çizgisini seçin."
@@ -1659,7 +1659,7 @@ msgid "Align can't find that text's box."
 msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1046
-#: crates/ui-egui/src/editor/views.rs:1419
+#: crates/ui-egui/src/editor/views.rs:1431
 #: crates/ui-rune/src/family/dims/edit.rs:355
 msgid "Align can't put it there: {}"
 msgstr "Hizala onu oraya koyamıyor: {}"
@@ -1676,11 +1676,11 @@ msgstr "Hizala, planın gösterdiğiyle hizalar: 3B görünümde bir çizginin u
 msgid "Align stretches a side of a text's box onto a line parallel to it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3386
+#: crates/ui-egui/src/editor/views.rs:3387
 msgid "Align stretches a side of a text's box onto a straight line."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2954
+#: crates/ui-egui/src/editor/views.rs:2955
 #: crates/ui-rune/src/app/family/dims.rs:135
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Hizala, bir formun düz kenarını, görünümün kenardan gördüğü bir yüzünü veya ucunu alır: dış hattına tıklayın."
@@ -1764,7 +1764,7 @@ msgstr "Seçili Görünümlere Hizalı"
 msgid "Aligned."
 msgstr "Hizalandı."
 
-#: crates/ui-egui/src/editor/views.rs:3317
+#: crates/ui-egui/src/editor/views.rs:3318
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Hizalandı: bırakın, sonra orada kilitlemek için kilide tıklayın."
 
@@ -4303,7 +4303,7 @@ msgstr "Tavan Planı"
 msgid "Ceiling Plan:"
 msgstr "Tavan Planı:"
 
-#: crates/ui-egui/src/editor/views.rs:585
+#: crates/ui-egui/src/editor/views.rs:597
 #: crates/ui-egui/src/projects.rs:318
 msgid "Ceiling Plan: {}"
 msgstr "Tavan Planı: {}"
@@ -5037,7 +5037,7 @@ msgstr ""
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Çatı eğiminde, çatı penceresinin ön duvarının geleceği yere, eğimi enine keserek tıklayın."
 
-#: crates/ui-egui/src/editor/views.rs:2865
+#: crates/ui-egui/src/editor/views.rs:2866
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr "İlkinden uzakta ikinci bir noktaya tıklayın"
@@ -9968,7 +9968,7 @@ msgstr ""
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
 msgstr "Görünüş: bakılacak bir duvara, çizgiye veya plağın kenarına tıklayın, projenin veya bir bağlantının"
 
-#: crates/ui-egui/src/editor/views.rs:586
+#: crates/ui-egui/src/editor/views.rs:598
 #: crates/ui-egui/src/lib.rs:5609
 msgid "Elevation: {}"
 msgstr "Kot: {}"
@@ -11457,7 +11457,7 @@ msgstr "Kat Planı Gösterimi ve Simgeler"
 msgid "Floor Plan:"
 msgstr "Kat Planı:"
 
-#: crates/ui-egui/src/editor/views.rs:584
+#: crates/ui-egui/src/editor/views.rs:596
 #: crates/ui-egui/src/lib.rs:5604
 #: crates/ui-egui/src/lib.rs:5605
 #: crates/ui-rune/src/props/panel.rs:205
@@ -18490,7 +18490,7 @@ msgstr "Yüzeyden Öteleme:"
 msgid "Offset takes a symbol's lines and arcs."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2378
+#: crates/ui-egui/src/editor/views.rs:2379
 #: crates/ui-rune/src/family/tools/reading.rs:117
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr "Ötele referans düzlemlerini ve referans çizgilerini alır: bir formun çizgilerini ötelemek için taslağını düzenleyin."
@@ -19979,7 +19979,7 @@ msgstr "Bir referans düzlemi, bir referans çizgisi veya bir çizgi, sonra bir 
 msgid "Pick a reference plane, a reference line or a symbol's line to offset."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2955
+#: crates/ui-egui/src/editor/views.rs:2956
 #: crates/ui-rune/src/app/family/dims.rs:136
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Bir referans düzlemi, bir ekstrüzyonun ucunu veya bir formun çizgisini seçin."
@@ -20001,7 +20001,7 @@ msgid "Pick a round column, a curved wall, a circle or an arc."
 msgstr "Yuvarlak bir kolon, eğri bir duvar, bir daire veya yay seçin."
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:106
-#: crates/ui-egui/src/editor/views.rs:1400
+#: crates/ui-egui/src/editor/views.rs:1412
 msgid "Pick a second line."
 msgstr ""
 
@@ -20051,7 +20051,7 @@ msgstr ""
 msgid "Pick a symbol's line to trim or extend, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2913
+#: crates/ui-egui/src/editor/views.rs:2914
 msgid "Pick a symbol's line, on the part to keep."
 msgstr ""
 
@@ -20287,7 +20287,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Üç nokta seçin: Tamam'dan sonra modelde, her biri imlecin yakınındaki bir köşeye yakalanan üç noktaya tıklayın"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1603
-#: crates/ui-egui/src/editor/views.rs:2908
+#: crates/ui-egui/src/editor/views.rs:2909
 #: crates/ui-rune/src/family/dims/pick.rs:285
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "İki veya daha fazla referans seçin, sonra ölçünün geleceği yere tıklayın."
@@ -22254,8 +22254,8 @@ msgstr "Ref. Düzlem"
 #: crates/ui-egui/src/editor/view_graphics.rs:378
 #: crates/ui-egui/src/editor/view_graphics.rs:587
 #: crates/ui-egui/src/editor/view_graphics.rs:588
-#: crates/ui-egui/src/editor/views.rs:584
-#: crates/ui-egui/src/editor/views.rs:585
+#: crates/ui-egui/src/editor/views.rs:596
+#: crates/ui-egui/src/editor/views.rs:597
 #: crates/ui-egui/src/view_house.rs:809
 #: crates/ui-egui/src/view_house.rs:810
 #: crates/ui-rune/src/messages.rs:300
@@ -27599,7 +27599,7 @@ msgid "That is the first form: pick another one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1082
-#: crates/ui-egui/src/editor/views.rs:2942
+#: crates/ui-egui/src/editor/views.rs:2943
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr "Referans odur: üzerine taşınacak şeyi seçin."
@@ -28952,7 +28952,7 @@ msgstr "Görünüm ölçü boyunca bakıyor: ölçü çizgisini yerleştirmek i�
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "Görünüm onu uçtan görüyor: izini gören bir görünümde öteleyin."
 
-#: crates/ui-egui/src/editor/views.rs:2872
+#: crates/ui-egui/src/editor/views.rs:2873
 #: crates/ui-rune/src/family/tools/create.rs:44
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr "Görünüm çalışma düzlemini kenarından görüyor: düz gördüğü bir çalışma düzlemi ayarlayın (Çalışma Düzlemi > Ayarla)."
@@ -32828,7 +32828,7 @@ msgstr ""
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr "arka plan bir 3B görünüme aittir: Proje Ağacı'ndan bir tane açın"
 
-#: crates/ui-egui/src/editor/views.rs:812
+#: crates/ui-egui/src/editor/views.rs:824
 msgid "a datum stays: it can't be deleted"
 msgstr "bir referans kalır: silinemez"
 
@@ -32949,7 +32949,7 @@ msgstr "ve {} tane daha"
 msgid "and {} more not written"
 msgstr "ve yazılmayan {} tane daha"
 
-#: crates/ui-egui/src/editor/views.rs:1082
+#: crates/ui-egui/src/editor/views.rs:1094
 msgid "annotation symbols are drawn in the plan"
 msgstr "not simgeleri planda çizilir"
 
@@ -33722,7 +33722,7 @@ msgstr "sonraki boş ad"
 msgid "the opening has to stay on its wall"
 msgstr "boşluk kendi duvarında kalmalı"
 
-#: crates/ui-egui/src/editor/views.rs:819
+#: crates/ui-egui/src/editor/views.rs:831
 msgid "the plane can't go while {} is drawn on it"
 msgstr "üzerine {} çizili olduğu sürece düzlem kaldırılamaz"
 
@@ -34456,7 +34456,7 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:422
 #: crates/ui-egui/src/codes.rs:198
-#: crates/ui-egui/src/editor/views.rs:1182
+#: crates/ui-egui/src/editor/views.rs:1194
 msgid "{} items"
 msgstr "{} öğe"
 
