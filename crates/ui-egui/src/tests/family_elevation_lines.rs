@@ -114,3 +114,33 @@ fn elevation_line_screenshots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("elevation-line-{name}.png"))).unwrap();
     }
 }
+
+/// Seen From names a plane's two sides by the views that show them, and a level plane has none.
+#[test]
+fn seen_from_names_the_views_that_draw_the_line() {
+    use bimcraft_core::family::elevation::SeenFrom;
+    let mut h = front();
+    let on_it = [200.0, 0.0, 850.0];
+    click_family(&mut h, on_it);
+    let seen_from = |h: &mut Harness<BimApp>, side: &str| {
+        h.get_by_role_and_label(Role::ComboBox, "Seen From").click();
+        h.run();
+        press(h, side);
+        h.run();
+    };
+    seen_from(&mut h, "Back view");
+    assert_eq!(family(&h).symbols[0].seen_from, SeenFrom::Back);
+    click_family(&mut h, [-1000.0, 0.0, 1500.0]);
+    click_family(&mut h, on_it);
+    assert!(selected(&h).is_empty(), "the front no longer draws it");
+    view(&mut h, Some(Which::Elevation(Side::Back)));
+    click_family(&mut h, on_it);
+    assert_eq!(selected(&h), [Picked::Symbol(0)], "the back does: {}", status(&h));
+    // Put back on Ref. Level, the plan's, it has no sides.
+    h.get_by_role_and_label(Role::ComboBox, "Work Plane").click();
+    h.run();
+    press(&mut h, "Level : Ref. Level");
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Seen From").is_none());
+    assert_eq!(family(&h).symbols[0].seen_from, SeenFrom::Both);
+}
