@@ -11284,22 +11284,51 @@ pub fn rgba_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String>
 }
 
 pub fn png(d: &Drawing) -> Result<Vec<u8>, String> {
+    held_to_memory(d.view.width, d.view.height)?;
     let mut pm = Pixmap::new(d.view.width, d.view.height).ok_or("the image size is out of range")?;
     pm.fill(Color::from_rgba8(PAPER.0, PAPER.1, PAPER.2, 255));
     paint(&mut pm, d, Transform::identity(), None);
     pm.encode_png().map_err(|e| e.to_string())
 }
 
+/// The most pixels [`png_within`] makes of a view as large as its scale makes it: a page of 8,000 by 8,000.
+pub const MAX_VIEW_PIXELS: u64 = 64_000_000;
+/// The longest side [`png_within`] makes, px: past it few programs open a picture.
+pub const MAX_VIEW_SIDE: u32 = 32_767;
+
+/// `d` as a PNG and its size: its own size, or smaller, whole, to be no wider than `width`, no taller than `height`, and within
+/// [`MAX_VIEW_SIDE`] and [`MAX_VIEW_PIXELS`].
+pub fn png_within(d: &Drawing, width: Option<u32>, height: Option<u32>) -> Result<(Vec<u8>, [u32; 2]), String> {
+    let (w, h) = (f64::from(d.view.width.max(1)), f64::from(d.view.height.max(1)));
+    let within = |most: Option<u32>, side: f64| f64::from(most.unwrap_or(MAX_VIEW_SIDE).clamp(1, MAX_VIEW_SIDE)) / side;
+    let k = 1f64.min(within(width, w)).min(within(height, h)).min((MAX_VIEW_PIXELS as f64 / (w * h)).sqrt());
+    if k >= 1.0 {
+        return Ok((png(d)?, [d.view.width, d.view.height]));
+    }
+    // What is asked for exactly is not lost to rounding.
+    let side = |n: f64| ((n * k + 1e-6).floor() as u32).max(1);
+    let (width, height) = (side(w), side(h));
+    let rgba = raster(d, width, height, k as f32, (0.0, 0.0), None)?;
+    let pm = IntSize::from_wh(width, height).and_then(|size| Pixmap::from_vec(rgba, size)).ok_or("the image size is out of range")?;
+    Ok((pm.encode_png().map_err(|e| e.to_string())?, [width, height]))
+}
+
 /// The most pixels [`raster`] makes: a page at 1200 dpi on A0 is about 700 million, too many for memory; this is A1 at 600.
 pub const MAX_RASTER_PIXELS: u64 = 300_000_000;
+
+/// Refuses a picture of more than [`MAX_RASTER_PIXELS`]: running out of memory is a crash nothing catches.
+fn held_to_memory(width: u32, height: u32) -> Result<(), String> {
+    if u64::from(width) * u64::from(height) > MAX_RASTER_PIXELS {
+        return Err(format!("a picture {width} × {height} px is too large to make; lower its resolution"));
+    }
+    Ok(())
+}
 
 /// `d` painted on white paper `width` × `height` px, each of its pixels `k` of the paper's and the drawing's origin at `(x, y)`
 /// of it, painted only inside `clip` (left, top, width, height, px) when there is one: its pixels as RGBA, row by row, every
 /// one opaque. What a page printed from a drawing at a scale is made of.
 pub fn raster(d: &Drawing, width: u32, height: u32, k: f32, (x, y): (f32, f32), clip: Option<[f32; 4]>) -> Result<Vec<u8>, String> {
-    if u64::from(width) * u64::from(height) > MAX_RASTER_PIXELS {
-        return Err(format!("a picture {width} × {height} px is too large to make; lower its resolution"));
-    }
+    held_to_memory(width, height)?;
     if !(k.is_finite() && k > 0.0 && x.is_finite() && y.is_finite()) {
         return Err("the drawing's place on the picture is not a number".to_string());
     }
