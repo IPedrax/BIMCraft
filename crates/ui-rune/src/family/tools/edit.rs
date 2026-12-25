@@ -534,6 +534,12 @@ pub fn transform(f: &Family, values: &BTreeMap<String, Val>, items: &[Picked], h
             Picked::Line(g) => taking.lines.push(g),
             Picked::Form(i) => taking.forms.push(i),
             Picked::Dimension(_) => {}
+            Picked::ModelLine(_) => {
+                return Err(Refusal::Said(tf(
+                    "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                    &[label],
+                )));
+            }
             Picked::Symbol(_) | Picked::Connector(_) | Picked::Nested(_) => {
                 return Err(Refusal::Said(tf(
                     "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them.",
