@@ -451,6 +451,64 @@ mod tests {
     }
 
     #[test]
+    fn a_conifer_is_no_round_tree_unless_usda_says_so() {
+        let l = library().expect("the plant library");
+        let conifers = ["Pinaceae", "Cupressaceae", "Taxaceae", "Araucariaceae", "Podocarpaceae", "Sciadopityaceae"];
+        let by = |e: &Entry, key: &str| e.sources["habit"].split('+').any(|s| s == key);
+        let round: Vec<&str> = l
+            .entries
+            .iter()
+            .filter(|e| e.habit == "tree_round" && e.family.as_deref().is_some_and(|f| conifers.contains(&f)) && !by(e, "usda"))
+            .map(|e| e.botanical.as_str())
+            .collect();
+        assert!(round.is_empty(), "round conifers: {round:?}");
+        // The few known to be otherwise, and a broadleaf, by default too.
+        for (name, habit) in [
+            ("Abies alba", "tree_conical"),
+            ("Pinus pinea", "tree_spreading"),
+            ("Cupressus sempervirens", "tree_columnar"),
+            ("Cedrus libani", "tree_spreading"),
+            ("Quercus robur", "tree_round"),
+        ] {
+            let e = l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));
+            assert!(e.habit == habit && by(e, "default"), "{name}: {} by {}", e.habit, e.sources["habit"]);
+        }
+        // A tree's crown is USDA's or the default, and never passed off as another source's.
+        for e in l.entries.iter().filter(|e| e.habit.starts_with("tree_")) {
+            assert!(by(e, "usda") || by(e, "default"), "{}: its crown is by {}", e.botanical, e.sources["habit"]);
+        }
+        assert!(l.licences["default"].contains("no source's value"));
+    }
+
+    #[test]
+    fn each_species_has_a_kew_id_of_its_own() {
+        let l = library().expect("the plant library");
+        // A species and a variety of it that Kew's checklist doesn't keep apart have one; two species never.
+        let species = |e: &Entry| e.botanical.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        let mut held: BTreeMap<&str, String> = BTreeMap::new();
+        for e in &l.entries {
+            let Some(id) = e.ids.get("powo").and_then(serde_json::Value::as_str) else { continue };
+            let first = held.entry(id).or_insert_with(|| species(e));
+            assert_eq!(*first, species(e), "{} has the Kew ID {id} of {first}", e.botanical);
+        }
+        // Names of two plants, and names GBIF puts others under: each by Kew's record of its own.
+        for (name, id) in [
+            ("Acer floridanum", "1772-2"),
+            ("Acer saccharinum", "1892-2"),
+            ("Bidens coronata", "32645-2"),
+            ("Schedonorus arundinaceus", "973267-1"),
+            ("Capparis spinosa", "146789-1"),
+            ("Holodiscus australis", "725644-1"),
+        ] {
+            let e = l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));
+            assert_eq!(e.ids["powo"], *id, "{name}");
+        }
+        // And what was read by the wrong one with it: the Florida maple is not native to eastern Canada.
+        let regions = l.find("Acer floridanum").and_then(|e| e.native_regions.as_ref()).expect("where it is native");
+        assert!(regions.iter().any(|r| r == "Southeastern U.S.A.") && !regions.iter().any(|r| r == "Eastern Canada"), "{regions:?}");
+    }
+
+    #[test]
     fn spot_checks_hold() {
         let l = the_library();
         let of = |name: &str| l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));

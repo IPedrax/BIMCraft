@@ -1,6 +1,6 @@
 # The plant library's sources
 
-`library.json.gz` was made by `tools/plants/collect.py` from what it fetched by 2026-12-24. It holds 4740 plants. Every value of an entry names its source in the entry's `sources`; this file says what each source is, what its licence says and where that was read. It is written by the collector: change the collector, not this file.
+`library.json.gz` was made by `tools/plants/collect.py` from what it fetched by 2026-12-24. It holds 4739 plants. Every value of an entry names its source in the entry's `sources`; this file says what each source is, what its licence says and where that was read. It is written by the collector: change the collector, not this file.
 
 ## USDA PLANTS, the characteristics of its plants (`usda`)
 
@@ -12,10 +12,10 @@
 
   | Field | Entries |
   |---|---:|
-  | habit | 1945 |
   | leaf | 1945 |
   | mature_height | 1945 |
   | common names | 1943 |
+  | habit | 1941 |
   | hardiness_zone | 1939 |
   | min_temp_c | 1939 |
   | foliage_color | 1930 |
@@ -37,9 +37,9 @@
 
   | Field | Entries |
   |---|---:|
-  | native | 4674 |
-  | native_regions | 4674 |
-  | habit | 4566 |
+  | native | 4673 |
+  | native_regions | 4673 |
+  | habit | 4565 |
   | botanical | 25 |
   | family | 25 |
 
@@ -53,9 +53,9 @@
 
   | Field | Entries |
   |---|---:|
-  | popularity | 4740 |
-  | botanical | 4715 |
-  | family | 4715 |
+  | popularity | 4739 |
+  | botanical | 4714 |
+  | family | 4714 |
   | habit | 1 |
 
 ## Wikidata (`wikidata`)
@@ -68,8 +68,8 @@
 
   | Field | Entries |
   |---|---:|
-  | common names | 87134 |
-  | popularity | 4740 |
+  | common names | 87132 |
+  | popularity | 4739 |
   | uses | 884 |
 
 ## AusTraits, the traits of Australia's plants, native and naturalised (`austraits`)
@@ -96,8 +96,8 @@
 
   | Field | Entries |
   |---|---:|
-  | bloom | 1522 |
-  | mature_height | 1503 |
+  | bloom | 1521 |
+  | mature_height | 1502 |
   | leaf | 401 |
   | habit | 6 |
 
@@ -184,7 +184,8 @@ A zone is worked out from the coldest a plant bears, by the zones' definition: U
 ## How the heights, spreads and years are derived
 
 - **Mature height, from floras** (`austraits`, `brot`, `dantas`): the middle flora's tallest, and its least where floras give one; where none does, the least of their tallest. Nothing where their tallest are more than 5 times apart. `ukrtrait` and `palmtraits` give one number, kept as both ends (`ukrtrait`'s is an average height, not the tallest).
-- **A tree's crown** is USDA's shape of it. No other source read says one, so every tree not of USDA's is `tree_round`: **the habit's default, not what a source says of its crown**, conifers included. That it is a tree is the source's.
+- **A tree's crown** is USDA's shape of it. No other source read says one, so for every tree with no shape from USDA it is **a default BIMCraft chose, no source's value**, and the entry's `sources` say `default` beside the source that says it is a tree: `tree_conical` for the conifers' families (Araucariaceae, Cupressaceae, Pinaceae, Podocarpaceae, Sciadopityaceae, Taxaceae), `tree_round` for the rest, and `tree_spreading` for Cedrus libani, `tree_columnar` for Cupressus sempervirens, `tree_spreading` for Pinus pinea.
+- **Kew IDs of USDA's plants** are of the entry's accepted name wherever WCVP accepts it; where a name is two plants', of the one a table in the collector says, with why. Those put right are in tools/plants/REPORT.md.
 - **Which plant a source means**: names come without their authors, so a name WCVP has for two plants (a synonym, unplaced, illegitimate, invalid or misapplied one of each) stands for neither, and nothing is taken by it unless one of them is its accepted name.
 - **Mature height, from measured trees** (`tallo`, `berlin`): the 90th to 98th percentile of a species' trees, 50 at least (in Berlin, 50 of them 40 years old or more). Trees of every age are measured, so the middle tree is about half grown; against the mature heights USDA gives the same species, it is the percentiles about the 95th that agree (the table in tools/plants/REPORT.md).
 - **Mature spread** (`utd`, `berlin`, `tallo`, the first that can tell): the crown diameters of the species' trees as tall as it is grown (within 25 % of the middle of its mature height), 20 trees at least: from the lower quartile to the upper. A plant whose measured trees are all smaller or taller than its mature height has none. Trees, palms and shrubs only: no open source read gives the spread of other plants.

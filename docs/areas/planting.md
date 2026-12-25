@@ -25,9 +25,9 @@ it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 - A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
   (`hardiness_zones`), not in Rust.
 
-What it holds today is in `tools/plants/REPORT.md`: 4,740 plants. 1,945 are the ones USDA gives a mature height for; the
-other 2,795 are plants gardens hold (by GBIF's living specimens) that another open source gives a height of. Each region
-has 200 or more native to it: Temperate Asia 2,013, Northern America 1,872, Europe 1,764, Africa 1,137, Tropical Asia 852,
+What it holds today is in `tools/plants/REPORT.md`: 4,739 plants. 1,945 are the ones USDA gives a mature height for; the
+other 2,794 are plants gardens hold (by GBIF's living specimens) that another open source gives a height of. Each region
+has 200 or more native to it: Temperate Asia 2,014, Northern America 1,870, Europe 1,765, Africa 1,138, Tropical Asia 854,
 Australasia 765, Southern America 555, Pacific 200. What to know of it:
 
 - **Only USDA's plants** have a growth rate, water need, light, soil, pH, colours and hardiness; the others have a height,
@@ -36,8 +36,9 @@ Australasia 765, Southern America 555, Pacific 200. What to know of it:
   measured one by one (the rules are in `SOURCES.md`). No open source read gives a spread for other plants.
 - **Heights** are what floras say where the plant grows wild, so a garden's may differ; where a source gives one number,
   both ends of the range are it.
-- **A crown's shape** is known of USDA's trees only. The other 440 are `tree_round`, the default, so a fir among them is
-  drawn round until its type is given the Conical Tree.
+- **A crown's shape** is known of USDA's trees only. The other 440 have a default BIMCraft chose, and their `sources` say
+  `default`: conical for a conifer, round for another, and by a short table in the collector for the stone pine, the
+  Italian cypress and the cedar of Lebanon.
 - Water in mm a week and toxicity to pets come from no source read and are none for every plant.
 
 ## A plant's GUID

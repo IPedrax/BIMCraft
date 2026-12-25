@@ -512,7 +512,7 @@ def usda_entries():
         form = c.get("Growth Form")
         lifeform = (w or {}).get("lifeform") or ""
         family_known = ((match or {}).get("family") if accepted else None) or (w or {}).get("family") or p.get("familyName")
-        habit = habit_of(shape, form, lifeform, height_ft, family_known, (botanical or "").split(" ")[0])
+        habit = habit_of(shape, form, lifeform, height_ft, family_known, botanical or "")
         if why is None and habit is None:
             why = "no habit: neither a WCVP life form nor a USDA shape says what it is"
         if why is None and botanical in seen:
@@ -532,6 +532,8 @@ def usda_entries():
         e.setdefault("family", None)
         e["habit"] = habit
         sources["habit"] = "wcvp+usda" if lifeform else "usda"
+        if habit.startswith("tree_") and not crown_told(shape):
+            sources["habit"] += "+default"
         e["leaf"] = LEAF.get(c.get("Leaf Retention"))
         mm = round(height_ft * 304.8)
         e["mature_height"] = [mm, mm]
@@ -675,6 +677,7 @@ class World:
         self.vouchers = {}  # name: heights of single plants, m, as collectors noted them: a check on the floras', no more
         self.climbers = set()  # those UkrTrait calls lianas, whose height is how long they grow
         self.living = {}  # GBIF species key: living specimens
+        self.varieties = {}  # a species' name WCVP takes for a variety of another: the variety's id
         self.namesakes = {}  # a name of several of WCVP's plants: the ids of all it may mean
         self.wcvp, self.wcvp_names = {}, {}  # accepted id: what it is; name: accepted id
         self.gbif, self.gbif_names, self.families = {}, {}, {}  # key: (name, family key); name: key
@@ -823,8 +826,8 @@ def read_taxonomies(w):
         synonyms = {name: of for name, of in synonyms.items() if len(namesakes[name]) == 1}
         w.namesakes = {name: of for name, of in namesakes.items() if len(of) > 1 and name not in w.wcvp_names}
         for name, of in synonyms.items():
-            if len(of) == 1 and name not in w.wcvp_names and next(iter(of)) in w.wcvp:
-                w.wcvp_names[name] = next(iter(of))
+            if len(of) == 1 and name not in w.wcvp_names:
+                (w.wcvp_names if next(iter(of)) in w.wcvp else w.varieties)[name] = next(iter(of))
         with z.open(members["wcvp_distribution.csv"]) as f:
             for r in rows_of(io.TextIOWrapper(f, encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE):
                 e = w.wcvp.get(r["plant_name_id"])
@@ -872,6 +875,96 @@ def plants_of(w, by_name):
     return out
 
 
+# Names two authors gave two plants, where WCVP has neither accepted by that name, so it can't say which is USDA's: which
+# of its records is meant (its Kew ID), and what says so.
+MEANT = {
+    "Acer floridanum": ("1772-2", "(Chapm.) Pax, USDA's southern sugar maple; Rössig's Acer floridanum is the silver maple, another entry"),
+    "Bidens coronata": ("32645-2", "Britton's, as GBIF has it; Colla's is Bidens alba"),
+    "Rubus laciniatus": ("738594-1", "Willdenow's, as GBIF has it; Tollard's is Rubus ulmifolius"),
+    "Schedonorus arundinaceus": ("973267-1", "(Schreb.) Dumort., USDA's tall fescue; Roemer and Schultes's is Scolochloa festucacea, another entry"),
+}
+
+
+def unranked(name):
+    """`name` without the words for its rank, as GBIF's canonical names are."""
+    return " ".join(x for x in name.split() if x not in ("subsp.", "var.", "f."))
+
+
+def correct_kew(base):
+    """The Kew ID of each of `base` that is another plant's put right, with all that was read by it: where it is native, its
+    family where that was WCVP's, and its habit where the life form is another. USDA's plant was looked for in WCVP by
+    USDA's name, which may be a name of several plants (`MEANT`), or one GBIF puts under a species WCVP keeps apart: an
+    entry goes by its own accepted name, so where WCVP accepts that name, that record is its. An entry with no Kew ID is
+    left without. What changed: [(entry, was, is, why, {field: (was, is)})], and {botanical: WCVP's id}."""
+    path = os.path.join(CACHE, "wcvp", "wcvp.zip")
+    named, by_powo = {e["botanical"] for e in base}, {}
+    powo = {e["ids"].get("powo") for e in base} | {k for k, _ in MEANT.values()}
+    accepted, about = {}, {}
+    with zipfile.ZipFile(path) as z:
+        members = {os.path.basename(n): n for n in z.namelist()}
+        with z.open(members["wcvp_names.csv"]) as f:
+            for r in rows_of(io.TextIOWrapper(f, encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE):
+                short = unranked(r["taxon_name"])
+                its = r["taxon_status"] == "Accepted" and short in named
+                if its or r["powo_id"] in powo:
+                    about[r["plant_name_id"]] = {"name": r["taxon_name"], "powo": r["powo_id"], "family": r["family"], "lifeform": r["lifeform_description"], "native": set(), "regions": set()}
+                    by_powo[r["powo_id"]] = r["plant_name_id"]
+                if its:
+                    accepted.setdefault(short, []).append(r["plant_name_id"])
+        with z.open(members["wcvp_distribution.csv"]) as f:
+            for r in rows_of(io.TextIOWrapper(f, encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE):
+                a = about.get(r["plant_name_id"])
+                if a and "1" not in (r["introduced"], r["extinct"], r["location_doubtful"]):
+                    a["native"].add(CONTINENTS.get(r["continent"]))
+                    a["regions"].add(r["region"])
+    changed, plants = [], {}
+    for e in base:
+        now = by_powo.get(e["ids"].get("powo"))
+        if not now:
+            continue
+        name = e["botanical"]
+        if name in MEANT:
+            right, why = by_powo[MEANT[name][0]], MEANT[name][1]
+        elif name in accepted and now not in accepted[name]:
+            right, why = accepted[name][0], f"WCVP accepts {name}; USDA's name, {', '.join(e['synonyms'])}, is another plant there, and the values from USDA are that one's"
+        else:
+            continue
+        plants[name] = right
+        if right == now:
+            continue
+        was, new, fields = about[now], about[right], {}
+        e["ids"]["powo"] = new["powo"]
+        put = {"native": sorted(x for x in new["native"] if x) or None, "native_regions": sorted(x for x in new["regions"] if x) or None}
+        if e["sources"].get("family") == "wcvp":
+            put["family"] = new["family"] or None
+        middle = sum(e["mature_height"]) / 2.0 / 304.8
+        old, other = (habit_of(None, None, a["lifeform"], middle, e["family"], name) for a in (was, new))
+        if other and other != old:
+            put["habit"] = other
+            e["sources"]["habit"] = "wcvp" + ("+default" if other.startswith("tree_") else "")
+        for field, value in put.items():
+            if e[field] != value:
+                fields[field] = (e[field], value)
+                e[field] = value
+            if value is None:
+                e["sources"].pop(field, None)
+            elif field != "habit":
+                e["sources"][field] = "wcvp"
+        changed.append((name, was, new, why, fields))
+    return changed, plants
+
+
+def check_kew(entries):
+    """Stops the build where two entries have one Kew ID, unless they are a species and a variety of it WCVP doesn't keep."""
+    held = {}
+    for e in entries:
+        if e["ids"].get("powo"):
+            held.setdefault(e["ids"]["powo"], []).append(e["botanical"])
+    twice = {k: v for k, v in held.items() if len({" ".join(n.split()[:2]) for n in v}) > 1}
+    if twice:
+        sys.exit(f"entries of different species with one Kew ID: {twice}")
+
+
 def plant_of(w, e):
     """WCVP's plant for entry `e`: by its accepted name, else the one its synonyms agree on; none where they name two."""
     if w.wcvp_names.get(binomial(e["botanical"])):
@@ -903,7 +996,7 @@ def choose(w, base):
         if plant in taken_plants or key in taken_keys or botanical.lower() in taken_names or about["name"].lower() in taken_names:
             continue
         # GBIF's name for it has to be this plant's by WCVP too, or not be known there.
-        if w.wcvp_names.get(binomial(botanical), plant) != plant:
+        if (w.wcvp_names.get(binomial(botanical)) or w.varieties.get(binomial(botanical), plant)) != plant:
             out("GBIF and WCVP mean two plants by its name")
             continue
         living = w.living.get(key, 0)
@@ -921,7 +1014,7 @@ def choose(w, base):
                 continue
             name = by_source[source][plant][0]
             low, high = w.heights[source][name]
-            habit = habit_of(None, None, form, (low + high) / 2.0 / 0.3048, family or about["family"], botanical.split(" ")[0])
+            habit = habit_of(None, None, form, (low + high) / 2.0 / 0.3048, family or about["family"], botanical)
             tree = bool(habit) and habit.startswith("tree_")
             fits = 0.01 <= low and high <= 150.0 and not (tree and high < LEAST_TREE) and not (source in w.trees and habit and not tree)
             if fits and not (source == "ukrtrait" and name in w.climbers and habit != "climber"):
@@ -1013,7 +1106,7 @@ def world_entry(w, c, wikidata):
     items, entities, use_names = wikidata
     about = w.wcvp[c["plant"]]
     names = [about["name"]] + c["names"]
-    sources = {"botanical": "gbif" if c["gbif"] else "wcvp", "habit": c["habit_source"], "mature_height": c["height_source"], "popularity": "wikidata+gbif"}
+    sources = {"botanical": "gbif" if c["gbif"] else "wcvp", "habit": c["habit_source"] + ("+default" if c["habit"].startswith("tree_") else ""), "mature_height": c["height_source"], "popularity": "wikidata+gbif"}
     step = 100 if c["height_source"] in ("tallo", "berlin") else 1
     e = {k: None for k in ("leaf", "mature_spread", "years_to_mature", "growth_rate", "water_need", "water_mm_week", "min_temp_c", "hardiness_zone",
                            "light", "soil", "ph", "foliage_color", "flower_color", "bloom", "invasive")}
@@ -1113,12 +1206,14 @@ PERCENTILES = (0.5, 0.75, 0.9, 0.95, 0.98, 0.99)
 def build():
     fetched = open(os.path.join(CACHE, "fetched.txt")).read().strip()
     base, left_out, conflicts, read, collected, families = base_entries()
+    kew, meant = correct_kew(base)
     w = read_world()
     chosen, why = choose(w, base)
-    base_plants = [plant_of(w, e) for e in base]
+    base_plants = [meant.get(e["botanical"]) or plant_of(w, e) for e in base]
     wikidata = read_wikidata("world")
     new = [world_entry(w, c, wikidata) for c in chosen]
     entries, plants = base + new, base_plants + [c["plant"] for c in chosen]
+    check_kew(entries)
     add_measured(w, entries, plants)
     by_source = {s: plants_of(w, w.heights[s]) for s in HEIGHTS}
     said_of = lambda plant: [(s, w.heights[s][by_source[s][plant][0]]) for s in HEIGHTS if plant in by_source[s]]
@@ -1143,6 +1238,7 @@ def build():
             "usda": f"USDA, NRCS. The PLANTS Database (plants.usda.gov, {collected}), National Plant Data Team, Greensboro, NC, USA. Plant information not copyrighted.",
             "wcvp": wcvp_licence(),
             **LICENCES,
+            "default": "BIMCraft's own default, no source's value: the crown of a tree whose shape no source says, conical for a conifer and round for another, but for a few known to be otherwise.",
         },
         "hardiness_zones": {"source": "USDA Plant Hardiness Zone Map, 2012: each zone 10 °F of average annual extreme minimum temperature", "floor_f": ZONE_FLOOR_F, "step_f": ZONE_STEP_F},
         "entries": entries,
@@ -1150,7 +1246,7 @@ def build():
     os.makedirs(DATA, exist_ok=True)
     raw = write_gz(os.path.join(DATA, "library.json.gz"), library)
     made = {
-        "read": read, "collected": collected, "families": max(len(conflicts), families), "new": len(new), "why": why, "apart": apart, "vouched": checked, "lacking": lacking,
+        "read": read, "collected": collected, "families": max(len(conflicts), families), "new": len(new), "why": why, "apart": apart, "vouched": checked, "lacking": lacking, "kew": kew,
         "calibration": calibration(w, base, base_plants), "topped_up": sum(1 for c in chosen if c["living"] < LIVING),
     }
     report(library, left_out, conflicts, made, raw)
@@ -1175,12 +1271,25 @@ SUCCULENTS = {"Cactaceae", "Crassulaceae", "Aizoaceae"}
 SUCCULENT_GENERA = {"Agave", "Aloe"}
 
 
-def habit_of(shape, form, lifeform, height_ft, family, genus):
+# The conifers' families, and what a tree's crown is taken for where no source says its shape: BIMCraft's own default, no
+# source's, and an entry's `sources` say so (`default`). A conifer is conical, any other tree round; and the few whose
+# crown is known for being otherwise: the umbrella of the stone pine, the column of the Italian cypress, the tiers of the
+# cedar of Lebanon.
+CONIFERS = {"Pinaceae", "Cupressaceae", "Taxaceae", "Araucariaceae", "Podocarpaceae", "Sciadopityaceae"}
+CROWN_SHAPES = {"Pinus pinea": "tree_spreading", "Cupressus sempervirens": "tree_columnar", "Cedrus libani": "tree_spreading"}
+
+
+def crown_told(shape):
+    """Whether USDA's Shape and Orientation says what a tree's crown is."""
+    return SHAPES.get(shape or "", "").startswith("tree_")
+
+
+def habit_of(shape, form, lifeform, height_ft, family, name):
     """The library's habit: a family that is all grasses, ferns, palms or succulents first; then WCVP's life form where
-    it has one, a tree's crown by USDA's Shape and Orientation; then USDA's shape and growth form alone."""
+    it has one, a tree's crown by USDA's Shape and Orientation, else by default; then USDA's shape and growth form alone."""
     life = (lifeform or "").lower()
-    tree = SHAPES.get(shape or "")
-    crown = tree if tree and tree.startswith("tree_") else "tree_round"
+    genus = name.split(" ")[0]
+    crown = SHAPES[shape] if crown_told(shape) else CROWN_SHAPES.get(name, "tree_conical" if family in CONIFERS else "tree_round")
     height = height_ft or 0
     low = shape == "Prostrate" and height <= 1
     if family in PALMS:
@@ -1228,6 +1337,8 @@ def report(library, left_out, conflicts, made, raw_size):
               f"by GBIF, but for {made['topped_up']} with {FLOOR_LIVING} or more, taken for the regions short of {FLOOR} plants",
               f"- `library.json.gz`: {os.path.getsize(os.path.join(DATA, 'library.json.gz')):,} bytes ({raw_size:,} as JSON)", ""]
     before = [e for e in entries if e["sources"]["mature_height"] == "usda"]
+    default = [e for e in entries if e["sources"]["habit"].endswith("+default")]
+    crowns = ", ".join(f"{v} `{k}`" for k, v in sorted(((h, sum(1 for e in default if e["habit"] == h)) for h in {e["habit"] for e in default}), key=lambda kv: -kv[1]))
 
     def table(title, counts, total=None):
         out = [f"## {title}", "", "| | Entries | Share |", "|---|---:|---:|"]
@@ -1242,6 +1353,8 @@ def report(library, left_out, conflicts, made, raw_size):
     lines += table("Entries per habit", habits)
     lines += table("Entries per region they are native to (TDWG level 1; a plant counts in each of its own)", regions)
     fields = ["mature_height", "mature_spread", "leaf", "growth_rate", "water_need", "water_mm_week", "min_temp_c", "light", "soil", "ph", "foliage_color", "flower_color", "bloom", "uses", "native", "years_to_mature"]
+    lines += ["## Crowns by default", "", f"No source says the crown of {len(default)} trees, so theirs is BIMCraft's own default ({crowns}), and their `sources` say `default`: "
+              "conical for a conifer, round for another, and by the collector's short table for " + ", ".join(sorted(e["botanical"] for e in default if e["botanical"] in CROWN_SHAPES)) + ".", ""]
     lines += ["## Coverage per field", "", "| Field | Entries with a value | Share | Of USDA's plants | Of the others |", "|---|---:|---:|---:|---:|"]
     for k in fields:
         v = sum(1 for e in entries if e.get(k) is not None)
@@ -1278,6 +1391,12 @@ def report(library, left_out, conflicts, made, raw_size):
         lines.append(f"- … and {len(made['apart']) - 400} more")
     wide = [
         e for e in entries if e["mature_spread"] and not 0.2 <= sum(e["mature_spread"]) / sum(e["mature_height"]) <= 1.5]
+    lines += ["", "### Kew IDs put right", "", f"{len(made['kew'])} of USDA's plants had the Kew ID of another plant, and where it is native from it. Each has its own now, "
+              "by WCVP; its name, GUID and USDA's values are as they were.", ""]
+    listed = lambda v: ", ".join(v) if isinstance(v, list) else str(v) if v else "none"
+    for name, was, new, reason, fields in made["kew"]:
+        lines.append(f"- **{name}**: {was['powo']} ({was['name']}) to {new['powo']} ({new['name']}). {reason[0].upper() + reason[1:]}.")
+        lines += [f"  - `{field}`: {listed(a)}; now {listed(b)}" for field, (a, b) in fields.items()]
     held, off = made["vouched"]
     lines += ["", "### Heights of floras against vouchers", "", f"Of the plants whose height is AusTraits' floras', {held} have ten heights or more noted by collectors of herbarium "
               f"specimens too, which are not used but as a check: {held - len(off)} agree within three times (the floras' tallest against the vouchers' 95th percentile). To look at:", ""]
@@ -1349,8 +1468,11 @@ DERIVED = [
     "- **Mature height, from floras** (`austraits`, `brot`, `dantas`): the middle flora's tallest, and its least where floras give one; where none does, the least of their tallest. Nothing where their tallest are more than "
     f"{DISAGREE:g} times apart. "
     "`ukrtrait` and `palmtraits` give one number, kept as both ends (`ukrtrait`'s is an average height, not the tallest).",
-    "- **A tree's crown** is USDA's shape of it. No other source read says one, so every tree not of USDA's is `tree_round`: **the habit's default, not "
-    "what a source says of its crown**, conifers included. That it is a tree is the source's.",
+    "- **A tree's crown** is USDA's shape of it. No other source read says one, so for every tree with no shape from USDA it is **a default BIMCraft chose, no source's value**, "
+    "and the entry's `sources` say `default` beside the source that says it is a tree: `tree_conical` for the conifers' families (" + ", ".join(sorted(CONIFERS)) + "), "
+    "`tree_round` for the rest, and " + ", ".join(f"`{v}` for {k}" for k, v in sorted(CROWN_SHAPES.items())) + ".",
+    "- **Kew IDs of USDA's plants** are of the entry's accepted name wherever WCVP accepts it; where a name is two plants', of the one a table in the collector says, with why. "
+    "Those put right are in tools/plants/REPORT.md.",
     "- **Which plant a source means**: names come without their authors, so a name WCVP has for two plants (a synonym, unplaced, illegitimate, "
     "invalid or misapplied one of each) stands for neither, and nothing is taken by it unless one of them is its accepted name.",
     f"- **Mature height, from measured trees** (`tallo`, `berlin`): the {100 * MATURE[0]:.0f}th to {100 * MATURE[1]:.0f}th percentile of a species' trees, {SAMPLE} at least (in Berlin, "

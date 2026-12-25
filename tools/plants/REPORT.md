@@ -4,66 +4,70 @@ Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by ha
 
 ## Totals
 
-- Entries in the library: 4740
+- Entries in the library: 4739
 - Of USDA PLANTS, collected 2026-12-19: 1945, of 2186 with characteristics read
-- Of the world's plants, by the other sources of heights: 2795, each with 20 living specimens or more in gardens by GBIF, but for 83 with 5 or more, taken for the regions short of 200 plants
-- `library.json.gz`: 1,526,269 bytes (8,872,035 as JSON)
+- Of the world's plants, by the other sources of heights: 2794, each with 20 living specimens or more in gardens by GBIF, but for 83 with 5 or more, taken for the regions short of 200 plants
+- `library.json.gz`: 1,527,859 bytes (8,875,334 as JSON)
 
 ## Entries per habit
 
 | | Entries | Share |
 |---|---:|---:|
-| perennial | 974 | 20.5 % |
+| perennial | 975 | 20.6 % |
 | grass | 723 | 15.3 % |
-| shrub | 676 | 14.3 % |
-| tree_round | 510 | 10.8 % |
-| annual | 503 | 10.6 % |
-| shrub_dwarf | 390 | 8.2 % |
-| tree_oval | 330 | 7.0 % |
+| shrub | 678 | 14.3 % |
+| annual | 502 | 10.6 % |
+| tree_round | 455 | 9.6 % |
+| shrub_dwarf | 389 | 8.2 % |
+| tree_oval | 329 | 6.9 % |
 | bulb | 174 | 3.7 % |
 | climber | 122 | 2.6 % |
+| tree_conical | 83 | 1.8 % |
 | fern | 80 | 1.7 % |
-| aquatic | 57 | 1.2 % |
+| aquatic | 56 | 1.2 % |
 | palm | 50 | 1.1 % |
 | succulent | 44 | 0.9 % |
-| tree_spreading | 41 | 0.9 % |
+| tree_spreading | 43 | 0.9 % |
 | groundcover | 32 | 0.7 % |
-| tree_conical | 31 | 0.7 % |
-| tree_columnar | 3 | 0.1 % |
+| tree_columnar | 4 | 0.1 % |
 
 ## Entries per region they are native to (TDWG level 1; a plant counts in each of its own)
 
 | | Entries | Share |
 |---|---:|---:|
-| Temperate Asia | 2013 | 42.5 % |
-| Northern America | 1872 | 39.5 % |
-| Europe | 1764 | 37.2 % |
-| Africa | 1137 | 24.0 % |
-| Tropical Asia | 852 | 18.0 % |
+| Temperate Asia | 2014 | 42.5 % |
+| Northern America | 1870 | 39.5 % |
+| Europe | 1765 | 37.2 % |
+| Africa | 1138 | 24.0 % |
+| Tropical Asia | 854 | 18.0 % |
 | Australasia | 765 | 16.1 % |
 | Southern America | 555 | 11.7 % |
 | Pacific | 200 | 4.2 % |
 | (not known) | 66 | 1.4 % |
 
+## Crowns by default
+
+No source says the crown of 440 trees, so theirs is BIMCraft's own default (385 `tree_round`, 52 `tree_conical`, 2 `tree_spreading`, 1 `tree_columnar`), and their `sources` say `default`: conical for a conifer, round for another, and by the collector's short table for Cedrus libani, Cupressus sempervirens, Pinus pinea.
+
 ## Coverage per field
 
 | Field | Entries with a value | Share | Of USDA's plants | Of the others |
 |---|---:|---:|---:|---:|
-| `mature_height` | 4740 | 100.0 % | 1945 | 2795 |
+| `mature_height` | 4739 | 100.0 % | 1945 | 2794 |
 | `mature_spread` | 218 | 4.6 % | 117 | 101 |
 | `leaf` | 2668 | 56.3 % | 1945 | 723 |
 | `growth_rate` | 1871 | 39.5 % | 1871 | 0 |
 | `water_need` | 1797 | 37.9 % | 1797 | 0 |
 | `water_mm_week` | 0 | 0.0 % | 0 | 0 |
 | `min_temp_c` | 1939 | 40.9 % | 1939 | 0 |
-| `light` | 1898 | 40.0 % | 1898 | 0 |
+| `light` | 1898 | 40.1 % | 1898 | 0 |
 | `soil` | 1906 | 40.2 % | 1906 | 0 |
 | `ph` | 1911 | 40.3 % | 1911 | 0 |
 | `foliage_color` | 1930 | 40.7 % | 1930 | 0 |
 | `flower_color` | 885 | 18.7 % | 885 | 0 |
-| `bloom` | 3341 | 70.5 % | 1819 | 1522 |
-| `uses` | 884 | 18.6 % | 270 | 614 |
-| `native` | 4674 | 98.6 % | 1884 | 2790 |
+| `bloom` | 3340 | 70.5 % | 1819 | 1521 |
+| `uses` | 884 | 18.7 % | 270 | 614 |
+| `native` | 4673 | 98.6 % | 1884 | 2789 |
 | `years_to_mature` | 27 | 0.6 % | 12 | 15 |
 
 ## Where each measure is from
@@ -72,7 +76,7 @@ Fetched 2026-12-24. Made by `tools/plants/collect.py --build`; do not edit by ha
 |---|---:|---:|---:|
 | `usda` | 1945 | 0 | 0 |
 | `austraits` | 1084 | 0 | 0 |
-| `ukrtrait` | 1503 | 0 | 0 |
+| `ukrtrait` | 1502 | 0 | 0 |
 | `brot` | 54 | 0 | 0 |
 | `dantas` | 61 | 0 | 0 |
 | `palmtraits` | 33 | 0 | 0 |
@@ -96,9 +100,9 @@ The languages the app is translated to first, then the twenty with most names.
 
 | Language | Entries with a name | Share |
 |---|---:|---:|
-| en | 3775 | 79.6 % |
+| en | 3774 | 79.6 % |
 | cs | 2056 | 43.4 % |
-| de | 2180 | 46.0 % |
+| de | 2179 | 46.0 % |
 | es | 671 | 14.2 % |
 | fr | 1635 | 34.5 % |
 | it | 423 | 8.9 % |
@@ -119,15 +123,15 @@ The languages the app is translated to first, then the twenty with most names.
 | nb | 1796 | 37.9 % |
 | fa | 1693 | 35.7 % |
 | nn | 1575 | 33.2 % |
-| ja | 1462 | 30.8 % |
+| ja | 1462 | 30.9 % |
 | bg | 1458 | 30.8 % |
 | et | 1441 | 30.4 % |
 | cy | 1388 | 29.3 % |
-| sl | 1320 | 27.8 % |
+| sl | 1320 | 27.9 % |
 | hsb | 1224 | 25.8 % |
 | hu | 1221 | 25.8 % |
 | uk | 1205 | 25.4 % |
-| be | 1192 | 25.1 % |
+| be | 1192 | 25.2 % |
 | da | 1090 | 23.0 % |
 
 476 languages in all.
@@ -745,6 +749,55 @@ The languages the app is translated to first, then the twenty with most names.
 - Styphnolobium japonicum: kept 10 m (ukrtrait); berlin: 19 to 24 m
 - … and 197 more
 
+### Kew IDs put right
+
+18 of USDA's plants had the Kew ID of another plant, and where it is native from it. Each has its own now, by WCVP; its name, GUID and USDA's values are as they were.
+
+- **Acer floridanum**: 1892-2 (Acer saccharinum) to 1772-2 (Acer floridanum). (Chapm.) Pax, USDA's southern sugar maple; Rössig's Acer floridanum is the silver maple, another entry.
+  - `native_regions`: Eastern Canada, North-Central U.S.A., Northeastern U.S.A., South-Central U.S.A., Southeastern U.S.A.; now Mexico, North-Central U.S.A., South-Central U.S.A., Southeastern U.S.A.
+- **Acer tataricum**: 77249729-1 (Acer tataricum subsp. ginnala) to 781526-1 (Acer tataricum). WCVP accepts Acer tataricum; USDA's name, Acer ginnala, is another plant there, and the values from USDA are that one's.
+  - `native`: Temperate Asia; now Europe, Temperate Asia
+  - `native_regions`: China, Eastern Asia, Russian Far East; now Caucasus, Central Asia, China, Eastern Asia, Eastern Europe, Middle Europe, Russian Far East, Siberia, Southeastern Europe, Western Asia
+- **Acorus calamus**: 84002-1 (Acorus americanus) to 84009-1 (Acorus calamus). WCVP accepts Acorus calamus; USDA's name, Acorus americanus, is another plant there, and the values from USDA are that one's.
+  - `native`: Northern America, Temperate Asia; now Temperate Asia
+  - `native_regions`: China, Eastern Canada, Mongolia, North-Central U.S.A., Northeastern U.S.A., Northwestern U.S.A., Russian Far East, Siberia, Subarctic America, Western Canada; now Central Asia
+  - `habit`: aquatic; now perennial
+- **Arctostaphylos uva-ursi**: 17976-2 (Arctous alpina) to 1024084-2 (Arctostaphylos uva-ursi). WCVP accepts Arctostaphylos uva-ursi; USDA's name, Arctostaphylos alpina, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Central Asia, China, Eastern Asia, Eastern Canada, Eastern Europe, Middle Europe, Mongolia, Northeastern U.S.A., Northern Europe, Russian Far East, Siberia, Southeastern Europe, Southwestern Europe, Subarctic America, Western Canada; now Eastern Canada, Eastern Europe, Middle Europe, Mongolia, North-Central U.S.A., Northeastern U.S.A., Northern Europe, Northwestern U.S.A., Russian Far East, Siberia, South-Central U.S.A., Southeastern Europe, Southeastern U.S.A., Southwestern Europe, Southwestern U.S.A., Subarctic America, Western Canada
+- **Arnica griscomii**: 955198-1 (Arnica griscomii subsp. frigida) to 272677-2 (Arnica griscomii). WCVP accepts Arnica griscomii; USDA's name, Arnica frigida, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Russian Far East, Siberia, Subarctic America, Western Canada; now Eastern Canada, Russian Far East, Siberia, Subarctic America, Western Canada
+- **Atriplex gardneri**: 272930-2 (Atriplex gardneri var. falcata) to 163814-1 (Atriplex gardneri). WCVP accepts Atriplex gardneri; USDA's name, Atriplex falcata, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Northwestern U.S.A., Southwestern U.S.A.; now North-Central U.S.A., Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Western Canada
+- **Bidens coronata**: 184711-1 (Bidens alba) to 32645-2 (Bidens trichosperma). Britton's, as GBIF has it; Colla's is Bidens alba.
+  - `native`: Northern America, Southern America; now Northern America
+  - `native_regions`: Caribbean, Central America, Eastern Canada, Mexico, North-Central U.S.A., Northeastern U.S.A., Northern South America, South-Central U.S.A., Southeastern U.S.A., Southern South America, Southwestern U.S.A., Western South America; now Eastern Canada, North-Central U.S.A., Northeastern U.S.A., Southeastern U.S.A.
+- **Capparis spinosa**: 146755-1 (Capparis sandwichiana) to 146789-1 (Capparis spinosa). WCVP accepts Capparis spinosa; USDA's name, Capparis sandwichiana, is another plant there, and the values from USDA are that one's.
+  - `native`: Pacific; now Africa, Europe, Pacific, Temperate Asia, Tropical Asia
+  - `native_regions`: North-Central Pacific; now Arabian Peninsula, Caucasus, Central Asia, China, Eastern Europe, Indian Subcontinent, Malesia, Mongolia, Northeast Tropical Africa, Northern Africa, Northwestern Pacific, Papuasia, South-Central Pacific, Southeastern Europe, Southwestern Europe, Southwestern Pacific, Western Asia
+  - `habit`: tree_oval; now shrub_dwarf
+- **Carex filifolia**: 46179-2 (Carex filifolia var. erostrata) to 30335435-2 (Carex filifolia). WCVP accepts Carex filifolia; USDA's name, Carex exserta, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Northwestern U.S.A., Southwestern U.S.A.; now North-Central U.S.A., Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Subarctic America, Western Canada
+- **Carex kelloggii**: 77173382-1 (Carex kelloggii var. kelloggii) to 274075-2 (Carex kelloggii). WCVP accepts Carex kelloggii; USDA's name, Carex lenticularis var. lipocarpa, is another plant there, and the values from USDA are that one's.
+- **Eriogonum crosbyae**: 276750-2 (Eriogonum capistratum) to 94842-2 (Eriogonum crosbyae). WCVP accepts Eriogonum crosbyae; USDA's name, Eriogonum capistratum, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Northwestern U.S.A.; now Northwestern U.S.A., Southwestern U.S.A.
+- **Holodiscus australis**: 1027403-2 (Holodiscus discolor) to 725644-1 (Holodiscus australis). WCVP accepts Holodiscus australis; USDA's name, Holodiscus dumosus, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Mexico, Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A., Western Canada; now Mexico, Northwestern U.S.A., South-Central U.S.A., Southwestern U.S.A.
+- **Juniperus rigida**: 77078637-1 (Juniperus rigida var. conferta) to 262335-1 (Juniperus rigida). WCVP accepts Juniperus rigida; USDA's name, Juniperus conferta, is another plant there, and the values from USDA are that one's.
+  - `native_regions`: Eastern Asia, Russian Far East; now China, Eastern Asia, Russian Far East
+  - `habit`: shrub_dwarf; now shrub
+- **Rhododendron columbianum**: 941273-1 (Rhododendron neoglandulosum) to 947975-1 (Rhododendron columbianum). WCVP accepts Rhododendron columbianum; USDA's name, Ledum glandulosum, is another plant there, and the values from USDA are that one's.
+  - `habit`: shrub_dwarf; now shrub
+- **Rubus laciniatus**: 740982-1 (Rubus ulmifolius) to 738594-1 (Rubus nemoralis). Willdenow's, as GBIF has it; Tollard's is Rubus ulmifolius.
+  - `native`: Africa, Europe; now Europe
+  - `native_regions`: Middle Europe, Northern Africa, Northern Europe, Southeastern Europe, Southwestern Europe; now Middle Europe, Northern Europe
+- **Schedonorus arundinaceus**: 421150-1 (Scolochloa festucacea) to 973267-1 (Lolium arundinaceum). (Schreb.) Dumort., USDA's tall fescue; Roemer and Schultes's is Scolochloa festucacea, another entry.
+  - `native`: Europe, Northern America, Temperate Asia; now Africa, Europe, Temperate Asia, Tropical Asia
+  - `native_regions`: Caucasus, Central Asia, China, Eastern Europe, Mongolia, North-Central U.S.A., Northern Europe, Northwestern U.S.A., Siberia, Subarctic America, Western Asia, Western Canada; now Caucasus, Central Asia, China, Eastern Europe, Indian Subcontinent, Macaronesia, Middle Europe, Northern Africa, Northern Europe, Siberia, Southeastern Europe, Southwestern Europe, Western Asia
+- **Taxodium distichum**: 77189703-1 (Taxodium distichum var. imbricarium) to 30052311-2 (Taxodium distichum). WCVP accepts Taxodium distichum; USDA's name, Taxodium ascendens, is another plant there, and the values from USDA are that one's.
+  - `native`: Northern America; now Northern America, Southern America
+  - `native_regions`: Southeastern U.S.A.; now Central America, Mexico, North-Central U.S.A., Northeastern U.S.A., South-Central U.S.A., Southeastern U.S.A.
+- **Vitex trifolia**: 162839-3 (Vitex trifolia var. trifolia) to 866039-1 (Vitex trifolia). WCVP accepts Vitex trifolia; USDA's name, Vitex trifolia var. variegata, is another plant there, and the values from USDA are that one's.
+
 ### Heights of floras against vouchers
 
 Of the plants whose height is AusTraits' floras', 525 have ten heights or more noted by collectors of herbarium specimens too, which are not used but as a check: 516 agree within three times (the floras' tallest against the vouchers' 95th percentile). To look at:
@@ -783,7 +836,7 @@ Plants whose spread is under a fifth of their height, or over one and a half tim
 |---|---:|
 | fewer than 5 living specimens in gardens, by GBIF | 17203 |
 | fewer than 20 living specimens in gardens, by GBIF, and native to no region short of 200 plants | 3749 |
-| GBIF and WCVP mean two plants by its name | 188 |
+| GBIF and WCVP mean two plants by its name | 189 |
 | no habit: neither WCVP nor AusTraits nor UkrTrait says how it grows | 30 |
 | no height that can be so: under 10 mm or over 150 m, a tree lower than 3 m, trees measured of what is no tree, or how long a stem that is no climber's grows | 25 |
 
@@ -791,7 +844,7 @@ Plants whose spread is under a fifth of their height, or over one and a half tim
 
 Species, with their living specimens by GBIF: what an open source of heights would add first.
 
-Triticum turgidum (53770), Lathyrus oleraceus (32716), Eleusine coracana (14320), Oryza glaberrima (6842), Cucumis sativus (6242), Ipomoea batatas (5798), Ferocactus viridescens (5297), Cucumis melo (4744), Phaseolus lunatus (4655), Agave shawii (4256), Pyrus calleryana (3857), Vigna angularis (3748), Vigna subterranea (3244), Dudleya brittonii (3125), Cochemiea dioica (3013), Cucurbita moschata (2897), Cucurbita pepo (2814), Bergerocactus emoryi (2357), Dudleya attenuata (2041), Citrullus lanatus (2017), Triticum monococcum (1995), Cucurbita maxima (1962), Aegilops tauschii (1502), Tilia europaea (1485), Chenopodium quinoa (1438), Rubus fruticosus (1426), Solanum aethiopicum (1340), Cucurbita ficifolia (1329), Medicago doliata (1305), Capsicum chinense (1259), Quercus conferta (1212), Centrosema molle (1182), Solanum pimpinellifolium (1111), Digitaria exilis (1084), Lolium arundinaceum (1081), Psophocarpus tetragonolobus (1063), Commiphora africana (1048), Lagenaria siceraria (971), Rosa mollis (949), Solanum brevicaule (938), Capsicum baccatum (915), Dioscorea alata (904), Convolvulus arvensis (797), Dioscorea cayenensis (796), Oxalis tuberosa (779), Ullucus tuberosus (731), Brassica carinata (725), Jacobaea vulgaris (721), Cortaderia jubata (715), Rumex acetosa (711), Panicum sumatrense (693), Solanum acaule (683), Vigna vexillata (633), Prunus sargentii (623), Vigna umbellata (601), Pithecellobium dulce (593), Crataegus persimilis (593), Asarum europaeum (578), Amelanchier lamarckii (571), Triticum urartu (566), Oryza barthii (564), Solanum macrocarpon (549), Phaseolus acutifolius (534), Malus tschonoskii (518), Desmodium gangeticum (517), Lotus pedunculatus (511), Phaseolus dumosus (500), Durio zibethinus (496), Medicago sphaerocarpos (486), Eugenia biflora (485), Araucaria araucana (482), Capsicum pubescens (482), Streptocarpus ionanthus (480), Centrosema virginianum (479), Solanum ajanhuiri (475), Medicago rotata (473), Medicago laciniata (470), Sesbania sesban (470), Vigna minima (470), Pyrus salicifolia (460), Calopogonium mucunoides (459), Elymus dahuricus (459), Grona barbata (457), Galactia striata (452), Brachystegia tamarindoides (448), Passiflora tripartita (444), Neustanthus phaseoloides (443), Lannea schimperi (442), Medicago murex (437), Medicago rugosa (436), Paeonia lactiflora (434), Abelmoschus caillei (431), Triticum timopheevii (430), Medicago turbinata (430), Trifolium purpureum (420), Prunus serrula (411), Aegilops speltoides (410), Oryza longistaminata (402), Eragrostis tef (401), Solanum peruvianum (400), Centrosema macrocarpum (396), Centrosema pubescens (390), Stylosanthes capitata (389), Sarracenia oreophila (383), Trifolium argutum (381), Medicago constricta (373), Trifolium tembense (367), Luffa acutangula (365), Solanum habrochaites (357), Selaginella kraussiana (353), Dasiphora fruticosa (351), Arum maculatum (347), Medicago radiata (340), Teramnus uncinatus (336), Centrosema brasilianum (333), Tetradium daniellii (329), Solanum demissum (328), Swinglea glutinosa (328), Arracacia xanthorrhiza (327), Symphyotrichum lateriflorum (327), Prumnopitys andina (326), Lactuca virosa (326), Solanum candolleanum (326), Cercidiphyllum japonicum (325), Sphenostylis stenocarpa (322), Hosta sieboldiana (322), Vicia articulata (319), Oryza officinalis (319), Cytisus proliferus (316), Fitzroya cupressoides (315), Solanum bukasovii (315), Berberis glaucocarpa (314), Nephelium lappaceum (314), Stylosanthes fruticosa (313), Lafoensia acuminata (309), Lupinus mutabilis (304), Teramnus labialis (303), Tropaeolum tuberosum (299), Lathyrus ochrus (297), Astragalus hamosus (289), Albizia antunesiana (287), Solanum chacoense (284), Trifolium pilulare (284), Lathyrus inconspicuus (283), Citrus reticulata (282), Crambe hispanica (282), Myrcianthes leucoxyla (280), Maianthemum canadense (279), Momordica charantia (278), Vasconcellea quercifolia (278).
+Triticum turgidum (53770), Lathyrus oleraceus (32716), Eleusine coracana (14320), Oryza glaberrima (6842), Cucumis sativus (6242), Ipomoea batatas (5798), Ferocactus viridescens (5297), Cucumis melo (4744), Phaseolus lunatus (4655), Agave shawii (4256), Pyrus calleryana (3857), Vigna angularis (3748), Vigna subterranea (3244), Dudleya brittonii (3125), Cochemiea dioica (3013), Cucurbita moschata (2897), Cucurbita pepo (2814), Bergerocactus emoryi (2357), Dudleya attenuata (2041), Citrullus lanatus (2017), Triticum monococcum (1995), Cucurbita maxima (1962), Aegilops tauschii (1502), Tilia europaea (1485), Chenopodium quinoa (1438), Rubus fruticosus (1426), Solanum aethiopicum (1340), Cucurbita ficifolia (1329), Medicago doliata (1305), Capsicum chinense (1259), Quercus conferta (1212), Centrosema molle (1182), Solanum pimpinellifolium (1111), Digitaria exilis (1084), Psophocarpus tetragonolobus (1063), Commiphora africana (1048), Lagenaria siceraria (971), Rosa mollis (949), Solanum brevicaule (938), Capsicum baccatum (915), Dioscorea alata (904), Convolvulus arvensis (797), Dioscorea cayenensis (796), Oxalis tuberosa (779), Ullucus tuberosus (731), Brassica carinata (725), Jacobaea vulgaris (721), Cortaderia jubata (715), Rumex acetosa (711), Panicum sumatrense (693), Solanum acaule (683), Vigna vexillata (633), Prunus sargentii (623), Vigna umbellata (601), Pithecellobium dulce (593), Crataegus persimilis (593), Asarum europaeum (578), Amelanchier lamarckii (571), Triticum urartu (566), Oryza barthii (564), Solanum macrocarpon (549), Phaseolus acutifolius (534), Malus tschonoskii (518), Desmodium gangeticum (517), Lotus pedunculatus (511), Phaseolus dumosus (500), Durio zibethinus (496), Medicago sphaerocarpos (486), Eugenia biflora (485), Araucaria araucana (482), Capsicum pubescens (482), Streptocarpus ionanthus (480), Centrosema virginianum (479), Solanum ajanhuiri (475), Medicago rotata (473), Medicago laciniata (470), Sesbania sesban (470), Vigna minima (470), Pyrus salicifolia (460), Calopogonium mucunoides (459), Elymus dahuricus (459), Grona barbata (457), Galactia striata (452), Brachystegia tamarindoides (448), Passiflora tripartita (444), Neustanthus phaseoloides (443), Lannea schimperi (442), Medicago murex (437), Medicago rugosa (436), Paeonia lactiflora (434), Abelmoschus caillei (431), Triticum timopheevii (430), Medicago turbinata (430), Trifolium purpureum (420), Prunus serrula (411), Aegilops speltoides (410), Oryza longistaminata (402), Eragrostis tef (401), Solanum peruvianum (400), Centrosema macrocarpum (396), Centrosema pubescens (390), Stylosanthes capitata (389), Sarracenia oreophila (383), Trifolium argutum (381), Medicago constricta (373), Trifolium tembense (367), Luffa acutangula (365), Solanum habrochaites (357), Selaginella kraussiana (353), Dasiphora fruticosa (351), Arum maculatum (347), Medicago radiata (340), Teramnus uncinatus (336), Centrosema brasilianum (333), Tetradium daniellii (329), Solanum demissum (328), Swinglea glutinosa (328), Arracacia xanthorrhiza (327), Symphyotrichum lateriflorum (327), Prumnopitys andina (326), Lactuca virosa (326), Solanum candolleanum (326), Cercidiphyllum japonicum (325), Sphenostylis stenocarpa (322), Hosta sieboldiana (322), Vicia articulata (319), Oryza officinalis (319), Cytisus proliferus (316), Fitzroya cupressoides (315), Solanum bukasovii (315), Berberis glaucocarpa (314), Nephelium lappaceum (314), Stylosanthes fruticosa (313), Lafoensia acuminata (309), Lupinus mutabilis (304), Teramnus labialis (303), Tropaeolum tuberosum (299), Lathyrus ochrus (297), Astragalus hamosus (289), Albizia antunesiana (287), Solanum chacoense (284), Trifolium pilulare (284), Lathyrus inconspicuus (283), Citrus reticulata (282), Crambe hispanica (282), Myrcianthes leucoxyla (280), Maianthemum canadense (279), Momordica charantia (278), Vasconcellea quercifolia (278), Anthyllis circinnata (278).
 
 ### Of USDA's plants
 
