@@ -103,6 +103,44 @@ fn a_component_familys_symbolic_line_draws_in_its_plan() {
     assert!((ends[1][0] - ends[0][0] - 600.0).abs() < 15.0, "{ends:?}");
 }
 
+/// Symbolic Line in an elevation: drawn there on its work plane, a line and an arc where they were clicked, from the front and
+/// from the back, where the plane's x runs the other way.
+#[test]
+fn a_component_familys_symbolic_line_draws_in_its_elevations() {
+    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
+    for side in [Side::Front, Side::Back] {
+        let mut h = family(Category::Generic);
+        view(&mut h, Some(Which::Elevation(side)));
+        line_tool(&mut h, "Symbolic Line");
+        assert_eq!(editor(&h).views.shown, Some(Which::Elevation(side)), "the elevation stays");
+        // A casement's opening lines, at one go, clear of the planes' traces.
+        for p in [[-300.0, 0.0, 200.0], [300.0, 0.0, 700.0], [-300.0, 0.0, 1200.0]] {
+            click_family(&mut h, p);
+        }
+        key(&mut h, egui::Key::Escape);
+        // An arc through (450, 850) from (300, 700) to (300, 1000).
+        shape(&mut h, "Start-End-Radius Arc");
+        for p in [[300.0, 0.0, 700.0], [300.0, 0.0, 1000.0], [450.0, 0.0, 850.0]] {
+            click_family(&mut h, p);
+        }
+        let made = symbols(&h);
+        assert!(made.iter().all(|y| y.host == PlaneRef::Plane(CENTER_FRONT_BACK)), "{side:?}: {made:?}");
+        assert_eq!(made.len(), 3, "{side:?}");
+        // Where they stand in the family, whichever side they were drawn from.
+        let f = editor(&h).draft_family().unwrap();
+        let lines = f.own_facing_lines(&editor(&h).values(), &|_| false);
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 15.0);
+        assert!(
+            near(lines[0].1.ends[0], [-300.0, 0.0, 200.0]) && near(lines[0].1.ends[1], [300.0, 0.0, 700.0]),
+            "{side:?}: {:?}",
+            lines[0]
+        );
+        let arc: Vec<[f64; 3]> = lines.iter().filter(|(i, _)| *i == 2).flat_map(|(_, l)| l.ends).collect();
+        assert!(arc.iter().any(|p| near(*p, [450.0, 0.0, 850.0])), "{side:?}: bulging where it was clicked: {arc:?}");
+        assert!(arc.iter().all(|p| p[0] > 285.0), "{side:?}: and nowhere else: {arc:?}");
+    }
+}
+
 #[test]
 fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let mut h = family(Category::Annotation);

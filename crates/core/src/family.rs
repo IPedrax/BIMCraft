@@ -25,6 +25,7 @@ pub mod clipboard;
 pub mod code;
 pub mod constraints;
 pub mod cutting;
+pub mod elevation;
 pub mod faces;
 pub mod forms;
 pub mod groups;
@@ -1131,8 +1132,8 @@ impl Mark {
 }
 
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
-/// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; a line or an arc on an upright
+/// `host` is what its elevations and sections draw instead (`family/elevation.rs`); `visible` (a yes/no parameter, or a formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
 /// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1172,6 +1173,13 @@ pub struct Symbol {
     /// ([`visibility::SYMBOL_DEFAULT`]), as a plan's symbols always were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<Visibility>,
+    /// What its line or arc is drawn on, in that plane's own axes as a form's profile is: Ref. Level, the plan's, or an upright
+    /// plane, which elevations and sections that look at it draw it on (a window's opening lines).
+    #[serde(default, skip_serializing_if = "PlaneRef::is_ref_level")]
+    pub host: PlaneRef,
+    /// Which side of its upright plane it is seen from.
+    #[serde(default, skip_serializing_if = "elevation::SeenFrom::is_both")]
+    pub seen_from: elevation::SeenFrom,
 }
 
 /// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `data`
@@ -2004,7 +2012,7 @@ pub const MAX_TRIANGLES: usize = 100_000;
 /// Parameters, forms, symbols and types one family may have.
 pub const MAX_PARAMETERS: usize = 64;
 pub const MAX_FORMS: usize = 256;
-pub const MAX_SYMBOLS: usize = 64;
+pub const MAX_SYMBOLS: usize = 256;
 pub const MAX_CONNECTORS: usize = 8;
 /// The highest voltage and load a connector may hold: far past any real device, short of overflow.
 pub const MAX_VOLTAGE: f64 = 1.0e5;
@@ -3300,6 +3308,7 @@ impl Family {
                     ));
                 }
             }
+            self.check_symbol_host(y).map_err(|e| format!("symbol {}: {e}", i + 1))?;
             if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
                 && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
             {
@@ -3778,8 +3787,22 @@ impl Family {
         Ok(out)
     }
 
-    /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
+    /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already. None for one an elevation draws.
     fn symbol_read<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        detail: Option<crate::graphics::Detail>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Option<Tagged>, String> {
+        let Some((mark, sub, color)) = self.symbol_drawn(i, values, detail, read)? else { return Ok(None) };
+        let Some(sym) = self.symbols.get(i) else { return Ok(None) };
+        let mark = self.in_plan(sym, mark).map_err(|e| format!("symbol {}: {e}", i + 1))?;
+        Ok(mark.map(|mark| (mark, sub, color)))
+    }
+
+    /// Symbol `i` in the axes of what it is drawn on, as [`Family::symbol_read`] reads it.
+    fn symbol_drawn<'a>(
         &'a self,
         i: usize,
         values: &BTreeMap<String, Val>,

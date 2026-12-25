@@ -130,11 +130,13 @@ pub(crate) struct SymbolDraw {
     pub(crate) kind: SymbolKind,
     pub(crate) points: Vec<P2>,
     pub(crate) last: Option<(P2, P2)>,
+    /// What the view draws lines on, when it is an elevation: none, Ref. Level, the plan's.
+    pub(super) on: Option<super::line_tool::OnPlane>,
 }
 
 impl SymbolDraw {
     pub(crate) fn new(kind: SymbolKind) -> SymbolDraw {
-        SymbolDraw { kind, points: Vec::new(), last: None }
+        SymbolDraw { kind, points: Vec::new(), last: None, on: None }
     }
 }
 
@@ -593,7 +595,7 @@ pub(crate) fn view_tab(which: Option<Which>) -> String {
 
 /// The plane a view draws on until another is Set, as Revit's: Ref. Level in plan and in {3D} (none), the Center plane an
 /// elevation faces.
-fn default_work_plane(which: Option<Which>) -> PlaneRef {
+pub(super) fn default_work_plane(which: Option<Which>) -> PlaneRef {
     match which {
         None | Some(Which::Plan | Which::Ceiling) => PlaneRef::Plane(REF_LEVEL),
         Some(Which::Elevation(Side::Front | Side::Back)) => PlaneRef::Plane(CENTER_FRONT_BACK),
@@ -1071,11 +1073,13 @@ impl FamilyEditor {
         which: Which,
         staged: &Staged,
     ) -> Option<String> {
-        if which != Which::Plan {
+        let on = self.lines_on(staged, which);
+        if which != Which::Plan && (on.is_none() || !self.drawing_lines()) {
             self.views.symbol = None;
             return Some(t("annotation symbols are drawn in the plan").to_string());
         }
         let mut draw = self.views.symbol.take()?;
+        draw.on = on;
         let screen = |q: P2| {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)
@@ -2978,7 +2982,7 @@ impl FamilyEditor {
                 let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
                 // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
-                let body = scene.as_ref().and_then(|s| s.body_hit(q));
+                let body = scene.as_ref().and_then(|s| s.upright_symbol(p).or_else(|| s.body_hit(q)));
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -3590,8 +3594,16 @@ fn snap_targets(
     avoid: &[Picked],
 ) -> SnapTargets {
     let SnapTargets { traces, mut segments, .. } = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
-    // The symbols, drawn in the plan alone: each line, arc, dot, region and text, but those moving.
+    // The symbols a plan draws: each line, arc, dot, region and text, but those moving.
     let (mut curves, mut anchors) = (Vec::new(), Vec::new());
+    if let Which::Elevation(_) = which {
+        // What an elevation draws of them: those on the upright planes it looks at, but for one that is moving.
+        let lines = f.own_facing_lines(values, &|i| avoid.contains(&Picked::Symbol(i)));
+        segments.extend(lines.iter().filter(|(_, l)| l.faces(which.back())).map(|(_, l)| {
+            let [a, b] = l.ends.map(|p| st.to_view(which, p));
+            (a, b)
+        }));
+    }
     if which == Which::Plan
         && let Ok(shapes) = f.snap_shapes(values)
     {

@@ -85,6 +85,14 @@ impl Which {
         }
     }
 
+    /// The way from what it looks at to its eye, in the family's axes: which side of a plane it sees.
+    pub fn back(self) -> P3 {
+        match self {
+            Which::Plan | Which::Ceiling => [0.0, 0.0, 1.0],
+            Which::Elevation(_) => self.eye().map(|x| -x),
+        }
+    }
+
     /// Whether it shows a plane of `normal` flat, looking straight at it (either side): what can be sketched on in it.
     pub fn faces(self, normal: P3) -> bool {
         let e = self.eye();
@@ -231,6 +239,12 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     let (mut lo, mut hi) = extents(family, values);
     // The reference lines are in the room too, so the planes' traces and the level run past them.
     for p in family.lines.iter().map(|l| [l.start, l.end]).chain(family.model_lines.iter().map(|l| [l.start, l.end])).flatten() {
+        for i in 0..3 {
+            (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
+        }
+    }
+    // So are the symbols its elevations draw: a family of lines alone is as big as they are.
+    for p in family.facing_lines(values).unwrap_or_default().iter().flat_map(|l| l.ends) {
         for i in 0..3 {
             (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
         }

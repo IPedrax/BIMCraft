@@ -261,7 +261,7 @@ impl Family {
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
             let guid = out.renew(s.guid);
-            let mut copy = Symbol { id: 0, pinned: false, guid, ..s.clone() };
+            let mut copy = Symbol { id: 0, pinned: false, guid, host: out.host(s.host), ..s.clone() };
             // A region's sketch lines new too, so a dimension to one of them follows the copy.
             for l in copy.fill.iter_mut().flat_map(|f| &mut f.sketch) {
                 (l.id, l.guid) = (0, out.renew(l.guid));

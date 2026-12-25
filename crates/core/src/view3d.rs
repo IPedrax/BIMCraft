@@ -4279,6 +4279,8 @@ pub(crate) struct Stroke {
     pub ends: [P3; 2],
     pub vis: u32,
     pub sub: Option<&'static str>,
+    /// The colour it is drawn in where the view gives it none: the edges', but a symbol's of its own.
+    pub color: Rgb,
 }
 
 /// Every component's model lines and every toposolid's lines, in the elements' order.
@@ -4309,6 +4311,7 @@ pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Ve
                     ends: [lift(*a), lift(*b)],
                     vis: 0,
                     sub: Some(c.sub.surface_key()),
+                    color: EDGE,
                 }));
             }
             return;
@@ -4332,7 +4335,7 @@ pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Ve
     };
     let x = placement.axes[0];
     for (ends, vis, sub) in lines {
-        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
+        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub, color: EDGE });
     }
 }
 
@@ -4346,11 +4349,17 @@ fn toposolid_strokes(m: &Model, owner: Id, t: &crate::model::Toposolid, out: &mu
     let lift = |p: P2, z: f64| [p.0, p.1, z + OVER_GROUND];
     for c in crate::site::contours::lines(m, t) {
         for (a, b) in c.lines {
-            out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()) });
+            out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()), color: EDGE });
         }
     }
     for [a, b] in crate::site::topo::folds(m, t) {
-        out.push(Stroke { owner, ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])], vis: 0, sub: Some("toposolidfolding") });
+        out.push(Stroke {
+            owner,
+            ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])],
+            vis: 0,
+            sub: Some("toposolidfolding"),
+            color: EDGE,
+        });
     }
 }
 
@@ -5051,7 +5060,37 @@ impl Scene {
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
         let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
-        Self::section_of(m, tris, cancelled)
+        Some(Self::section_of(m, tris, cancelled)?.with_symbols(m, (view.0, view.1), look))
+    }
+
+    /// The scene of a section or an elevation, seen through `cam` and `clip`, with the symbols families draw on the upright
+    /// planes it looks at (`family/elevation.rs`): lines as their model lines are, each in front of its own element's solids so
+    /// they never hide it, and hidden by whatever else stands nearer. A 3D view's scene has none.
+    pub(crate) fn with_symbols(mut self, m: &Model, (cam, clip): (&Camera, &Clip), look: &Look) -> Scene {
+        if !m.families.values().any(crate::family::Family::draws_in_elevation) {
+            return self;
+        }
+        let back = cam.axes().0;
+        for (&owner, e) in m.elements.iter() {
+            let axis = match e {
+                Element::Component(c) if look.shows(owner) => m.component_placement(c).axes[0],
+                Element::Door(o) | Element::Window(o) if look.shows(owner) => match m.opening_placement(o) {
+                    Some(placed) => placed.axes[0],
+                    None => continue,
+                },
+                _ => continue,
+            };
+            for (line, by) in m.facing_lines(e, back) {
+                let depth = |p: P3| cam.project(p).2;
+                let Some(ends) = crate::family::elevation::clipped_toward(line.ends, (back, by), depth, (clip.near, clip.far)) else {
+                    continue;
+                };
+                let vis = crate::family::visibility::packed(Some(line.visibility), P2(axis[0], axis[1]));
+                let color = line.color.map_or(EDGE, |[r, g, b]| Rgb(r, g, b));
+                self.strokes.push(Stroke { owner, ends, vis, sub: line.subcategory, color });
+            }
+        }
+        self
     }
 
     /// The triangles of [`Scene::section`]'s scene, in the order of their elements; with `again`, made from those of the scene
@@ -6759,7 +6798,7 @@ impl Scene {
                 if !(look.shows(st.owner) && look.forms_show(st.vis, false)) {
                     continue;
                 }
-                let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+                let Some(base) = look.line_edge(st.owner, st.sub, st.color) else { continue };
                 let Rgb(r, g, bl) = tints.get(&st.owner).copied().unwrap_or(base);
                 let Some((p, q)) = wire_line(cam, look.section_box(), st.ends, (w, h)) else { continue };
                 let slot = owners.len() as u32;
@@ -7132,7 +7171,7 @@ impl Scene {
             if !((plain || look.shows(st.owner)) && look.forms_show(st.vis, false)) {
                 continue;
             }
-            let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+            let Some(base) = look.line_edge(st.owner, st.sub, st.color) else { continue };
             let Some((a, b)) = projected_stroke(cam, cut.map(|c| (c.lo, c.hi)), clip, st.ends) else { continue };
             let color = tints.get(&st.owner).copied().unwrap_or(base);
             let slot = owners.len() as u32;
@@ -8379,7 +8418,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
