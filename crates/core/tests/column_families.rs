@@ -1,6 +1,8 @@
 //! Column families driven through commands: a family of category `column` placed by `column` between two levels, as tall as
 //! they make it, and filed with the columns in views, schedules and IFC (docs/areas/families.md, "Column families").
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // A test: a fixture that fails is the test failing.
+
 use bimcraft_core::element_json;
 use bimcraft_core::engine::Session;
 use bimcraft_core::geom::P2;
@@ -161,6 +163,9 @@ fn it_is_filed_with_the_columns() {
     assert!(text.contains("Porch Column") && text.contains("12in"), "{text}");
     let j = element_json(&s.model, id);
     assert_eq!((j["width"].as_f64(), j["depth"].as_f64(), j["height"].as_f64()), (Some(304.8), Some(304.8), Some(3000.0)), "{j}");
+    // Base 404.8 square and 200 tall, shaft 304.8 by 2650, cap as the base and 150.
+    let volume = (404.8_f64.powi(2) * 350.0 + 304.8_f64.powi(2) * 2650.0) / 1e9;
+    assert!((j["volume_m3"].as_f64().unwrap() - volume).abs() < 1e-3, "{j}");
     // Hiding the columns of a view hides it.
     let inked = |s: &Session| render::plan(&s.model, level(s, 0), 400, 400).owners.iter().filter(|o| **o == Some(id)).count();
     assert!(inked(&s) > 0);
@@ -172,12 +177,14 @@ fn it_is_filed_with_the_columns() {
 #[test]
 fn it_goes_to_ifc_as_a_column() {
     let mut s = project();
-    placed(&mut s, json!({}));
-    let (text, _) = (bimcraft_core::ifc::export(&s.model), ());
+    let id = placed(&mut s, json!({}));
+    run(&mut s, "modify", json!({"id": id, "params": {"Phase Created": "New Construction"}}));
+    let text = bimcraft_core::ifc::export(&s.model);
     let line = text.lines().find(|l| l.contains("=IFCCOLUMN(")).unwrap_or_else(|| panic!("no column"));
     assert!(line.contains("'Porch Column:10in'") && line.contains(".COLUMN."), "{line}");
     assert!(text.contains("=IFCCOLUMNTYPE("), "its type is a column's");
     assert!(!text.contains("IFCBUILDINGELEMENTPROXY("));
+    assert!(text.contains("'Pset_ColumnCommon'"), "its phase is in the columns' common set");
 }
 
 #[test]
@@ -265,4 +272,30 @@ fn a_turned_column_of_one_form_shows_its_foot_round_its_shaft() {
     let d = plan(&s, 600);
     assert!((width_of(&d, id, render::Part::Cut) - 240.0).abs() <= 1.0);
     assert!((width_of(&d, id, render::Part::Projection) - 400.0).abs() <= 1.0);
+}
+
+#[test]
+fn a_level_its_top_is_held_to_goes_as_it_does_for_the_projects_own_columns() {
+    let outcome = |family: bool| {
+        let mut s = project();
+        let up = level(&s, 1);
+        let p = if family { json!({"at": [0, 0], "family": "Porch Column"}) } else { json!({"at": [0, 0]}) };
+        run(&mut s, "column", p);
+        let columns = |s: &mut Session| run(s, "elements", json!({"category": "column"}))["elements"].as_array().unwrap().len();
+        let r = s.execute("delete", &json!({"ids": [up]}));
+        (r.is_ok(), columns(&mut s))
+    };
+    assert_eq!(outcome(true), outcome(false));
+}
+
+#[test]
+fn matching_a_column_gives_the_others_its_kind() {
+    let mut s = project();
+    let family = placed(&mut s, json!({"type": "12in"}));
+    let plain = run(&mut s, "column", json!({"at": [3000, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "match_properties", json!({"from": family, "ids": [plain]}));
+    assert_eq!(component(&s.model, plain).type_name, "12in");
+    let round = run(&mut s, "column", json!({"at": [6000, 0], "type": "Round 300"}))["id"].as_u64().unwrap();
+    run(&mut s, "match_properties", json!({"from": round, "ids": [plain, family]}));
+    assert!([plain, family].iter().all(|id| matches!(s.model.elements.get(*id), Some(Element::Column(c)) if c.type_name == "Round 300")));
 }
