@@ -367,7 +367,7 @@ msgid "Copper"
 msgstr ""
 
 #: crates/core/src/commands.rs:4700
-#: crates/core/src/commands.rs:27862
+#: crates/core/src/commands.rs:27871
 msgid "Copy"
 msgstr ""
 
@@ -453,7 +453,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27708
+#: crates/core/src/commands.rs:27717
 msgid "Dependent"
 msgstr ""
 
@@ -477,7 +477,7 @@ msgid "Desk"
 msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27327
+#: crates/core/src/commands.rs:27336
 msgid "Detail"
 msgstr ""
 
@@ -514,7 +514,7 @@ msgstr ""
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:22722
+#: crates/core/src/commands.rs:22731
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 msgid "Door"
@@ -548,7 +548,7 @@ msgstr ""
 msgid "Down Conductor"
 msgstr ""
 
-#: crates/core/src/commands.rs:27398
+#: crates/core/src/commands.rs:27407
 msgid "Drafting"
 msgstr ""
 
@@ -596,9 +596,9 @@ msgstr ""
 msgid "Electrical Power"
 msgstr ""
 
-#: crates/core/src/commands.rs:27041
-#: crates/core/src/commands.rs:27071
-#: crates/core/src/commands.rs:35187
+#: crates/core/src/commands.rs:27050
+#: crates/core/src/commands.rs:27080
+#: crates/core/src/commands.rs:35196
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr ""
@@ -736,14 +736,14 @@ msgstr ""
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:22592
-#: crates/core/src/commands.rs:22617
-#: crates/core/src/commands.rs:22620
+#: crates/core/src/commands.rs:22601
+#: crates/core/src/commands.rs:22626
+#: crates/core/src/commands.rs:22629
 #: crates/core/src/table.rs:500
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:22723
+#: crates/core/src/commands.rs:22732
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1114,7 +1114,7 @@ msgid "Membrane"
 msgstr ""
 
 #: crates/core/src/commands.rs:8033
-#: crates/core/src/commands.rs:32724
+#: crates/core/src/commands.rs:32733
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:5279
 #: crates/core/src/model.rs:11199
@@ -1764,8 +1764,8 @@ msgstr ""
 msgid "Seat Height"
 msgstr ""
 
-#: crates/core/src/commands.rs:26927
-#: crates/core/src/commands.rs:35186
+#: crates/core/src/commands.rs:26936
+#: crates/core/src/commands.rs:35195
 #: crates/core/src/schedule.rs:1732
 #: crates/core/src/schedule.rs:1760
 msgid "Section"
@@ -2152,7 +2152,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:28256
+#: crates/core/src/commands.rs:28265
 msgid "Unnamed"
 msgstr ""
 
@@ -2294,7 +2294,7 @@ msgstr ""
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22722
+#: crates/core/src/commands.rs:22731
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 msgid "Window"
