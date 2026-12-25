@@ -531,7 +531,9 @@ A view draws it until it sees the plane nearly edge on (85 degrees, `FACING`), s
 foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors
 (the editor's row names the two by the views that show them, `front_in`; a level plane has no sides);
 `both`, the default, for a window. Its Visible, Subcategory (Windows > Opening, which Visibility/Graphics hides or restyles),
-Colour and detail levels (Medium and Fine without settings) work as a plan symbol's.
+Colour and detail levels (Medium and Fine without settings) work as a plan symbol's. Its `style`, one of the project's line
+styles (Hidden Lines), gives it that style's colour and its dashes, as long as the view's scale prints them (`Dashes`), so an
+opening line reads the same at 1:50 and 1:100; one pixel wide, as an elevation's other lines.
 
 The lines are strokes of the section's scene (`Scene::with_symbols`), as model lines are, so what stands in front hides them. A line
 lies in or on its own element, whose solids mustn't: it is drawn moved toward the eye just past the solids over it as the view

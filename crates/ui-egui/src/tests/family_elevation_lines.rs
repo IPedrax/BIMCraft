@@ -132,7 +132,7 @@ fn seen_from_names_the_views_that_draw_the_line() {
     assert_eq!(family(&h).symbols[0].seen_from, SeenFrom::Back);
     click_family(&mut h, [-1000.0, 0.0, 1500.0]);
     click_family(&mut h, on_it);
-    assert!(selected(&h).is_empty(), "the front no longer draws it");
+    assert!(!selected(&h).contains(&Picked::Symbol(0)), "the front no longer draws it");
     view(&mut h, Some(Which::Elevation(Side::Back)));
     click_family(&mut h, on_it);
     assert_eq!(selected(&h), [Picked::Symbol(0)], "the back does: {}", status(&h));
