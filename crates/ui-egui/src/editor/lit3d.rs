@@ -112,7 +112,7 @@ impl FamilyEditor {
     pub(crate) fn stage_3d(&mut self, base: &Model) {
         let placed_only = self.document.preview_visibility;
         let void = self.selected_form().filter(|i| self.forms.get(*i).is_some_and(|f| f.void));
-        let result = self.shown_family().map(super::placeable).and_then(|f| {
+        let result = self.family().map(super::placeable).and_then(|f| {
             let key = {
                 let mut h = DefaultHasher::new();
                 (
@@ -199,9 +199,25 @@ impl FamilyEditor {
                 part.insert(id, p);
             }
         }
+        // The parts drawn where no item of their array stands, in halftone; a click there takes them as any.
+        let drawn = (!self.document.preview_visibility).then(|| drawn_apart(&shown, &values, part.len() as u64 + 1)).flatten();
+        let mut faint = None;
+        if let Some(g) = drawn {
+            let own = format!("{name} (drawn)");
+            s.model_mut().families.insert(own.clone(), g);
+            let mut at = place.clone();
+            at["family"] = json!(own);
+            let id = s.execute("component", &at)?["id"].as_u64();
+            let (forms, instances) = shown.drawn_apart(&values);
+            let of = forms.first().map(|i| Part::Form(*i)).or(instances.first().map(|i| Part::Nested(*i)));
+            if let (Some(id), Some(p)) = (id, of) {
+                part.insert(id, p);
+                faint = s.model.elements.guid(id);
+            }
+        }
         // A part {3D} overrides, or reveals in magenta, drawn so.
         let apart = self.apart_forms(None, f, &values, &by_view);
-        let parted: Vec<(bimcraft_core::ids::Guid, bimcraft_core::graphics::Override)> = part
+        let mut parted: Vec<(bimcraft_core::ids::Guid, bimcraft_core::graphics::Override)> = part
             .iter()
             .filter_map(|(id, p)| {
                 let Part::Form(i) = p else { return None };
@@ -209,6 +225,7 @@ impl FamilyEditor {
                 Some((s.model.elements.guid(*id)?, o))
             })
             .collect();
+        parted.extend(faint.map(|g| (g, bimcraft_core::graphics::Override { halftone: true, transparency: 60, ..Default::default() })));
         let m = s.model_mut();
         // The view it is seen in: the document's Detail Level, the scratch project's levels hidden, and the door's or the window's
         // wall while Temporary Hide/Isolate hides it.
@@ -314,6 +331,32 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
         }
     }
     g
+}
+
+/// What arrays of `f` leave drawn where no item of them stands ([`Family::drawn_apart`]), as a family of its own: placed
+/// beside the family in halftone, so it is seen and edited and never taken for an item.
+pub(super) fn drawn_apart(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>, salt: u64) -> Option<Family> {
+    let (forms, instances) = f.drawn_apart(values);
+    if instances.is_empty() && !forms.iter().any(|i| !f.forms[*i].void) {
+        return None;
+    }
+    let mut g = f.clone();
+    g.symbols.clear();
+    g.connectors.clear();
+    (g.groups, g.arrays) = (Vec::new(), Vec::new());
+    rekey(&mut g, salt);
+    for (i, form) in g.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
+        form.cutting_only |= !forms.contains(&i);
+    }
+    for (k, n) in g.nested_instances.iter_mut().enumerate() {
+        if !instances.contains(&k) {
+            n.visible = Some(Expr::Number(0.0));
+        }
+    }
+    if g.category.hosted() {
+        generic(&mut g, values);
+    }
+    Some(g)
 }
 
 /// Give a scratch copy its own part GUIDs and remap references. Project placement expects each GUID to occur once.

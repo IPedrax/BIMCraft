@@ -829,7 +829,7 @@ impl FamilyEditor {
     /// while Preview Visibility is off, the solid forms the type hides a second component of their own, halftone, so they
     /// can still be seen and picked (not for a door or a window, whose wall holds one opening).
     fn staged(&self, base: &Model, which: Which) -> Result<Staged, String> {
-        let f = self.shown_family()?;
+        let f = self.family()?;
         let values = self.values();
         // The form being sketched again is left out: its sketch stands for it.
         let editing = self.sketch.as_ref().and_then(|s| s.index);
@@ -861,6 +861,13 @@ impl FamilyEditor {
         let mut extra: Vec<(String, Family, Override)> = Vec::new();
         if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
             extra.push((format!("{} {GHOST}", self.name.trim()), super::placeable(g), Override { halftone: true, ..Default::default() }));
+        }
+        // What is drawn where no item of its array stands, but for a form being sketched again.
+        if !self.document.preview_visibility
+            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)
+        {
+            let halftone = Override { halftone: true, ..Default::default() };
+            extra.push((format!("{} (drawn)", self.name.trim()), super::placeable(g), halftone));
         }
         for (i, o) in &apart {
             if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {

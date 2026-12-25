@@ -228,6 +228,9 @@ fn along(h: &Harness<BimApp>, t: &str) -> Vec<i64> {
 }
 
 fn choose(h: &mut Harness<BimApp>, list: &str, item: &str) {
+    // The palette is short: scrolled to, as the wheel would.
+    h.get_by_role_and_label(Role::ComboBox, list).scroll_to_me();
+    h.run();
     h.get_by_role_and_label(Role::ComboBox, list).click();
     h.run();
     h.get_all_by_label(item).last().unwrap().click();
@@ -268,13 +271,13 @@ fn a_form_is_arrayed_between_two_clicks_in_an_elevation_and_follows_a_parameter(
     assert_eq!(along(&h, "Narrow"), [300, 600]);
     assert_eq!(along(&h, "Wide"), [600, 1200]);
     // Counted by a spacing: as many as keep it.
-    choose(&mut h, "Count By", "Maximum Spacing");
+    choose(&mut h, "Count By", "Max Spacing");
     assert_eq!(along(&h, "Narrow"), [300, 600], "the spacing they stood at");
     assert_eq!(along(&h, "Wide"), [300, 600, 900, 1200, 1500]);
     enter(&mut h, "Spacing", "400");
     assert_eq!(along(&h, "Narrow"), [300, 600]);
     assert_eq!(along(&h, "Wide"), [360, 720, 1080, 1440], "360 apart, no more than 400");
-    choose(&mut h, "Count By", "Spacing, at Least");
+    choose(&mut h, "Count By", "Min Spacing");
     assert_eq!(along(&h, "Wide"), [450, 900, 1350], "450 apart, no less than 400");
     // Between or to the last item: the same reach, the spacing kept.
     choose(&mut h, "Move To", "Last");
@@ -351,7 +354,7 @@ fn repeat_shots() {
         press(&mut h, "Cancel");
         between(&mut h, "3");
         enter(&mut h, "Reach Across", "Width");
-        choose(&mut h, "Count By", "Maximum Spacing");
+        choose(&mut h, "Count By", "Max Spacing");
         h.render().unwrap().save(name("front")).unwrap();
         super::family_views::view(&mut h, None);
         for _ in 0..4 {
