@@ -120,7 +120,10 @@ pub(super) fn plane_said(f: &Family, g: Guid) -> String {
 fn numbers(form: &Form, pick: impl Fn(&[Expr; 2]) -> &Expr) -> bool {
     form.sketch.iter().chain(&form.top).all(|l| match &l.curve {
         FormCurve::Line { start, end, .. } => [start, end].iter().all(|p| matches!(pick(p), Expr::Number(_))),
-        FormCurve::Circle { centre, .. } => matches!(pick(centre), Expr::Number(_)),
+        FormCurve::Circle { centre, .. } | FormCurve::Ellipse { centre, .. } => matches!(pick(centre), Expr::Number(_)),
+        FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => {
+            points.iter().all(|p| matches!(pick(p), Expr::Number(_)))
+        }
     })
 }
 
@@ -315,7 +318,7 @@ impl Family {
             Edit::Line(g, _) | Edit::LineEnds(g, _, _) => line(g).or_else(|| hosted(*g)),
             Edit::PivotAngle(g, _) => plane(g, None).or_else(|| line(g)).or_else(|| hosted(*g)),
             // An arc's turn comes with every solve, its points with a change alone.
-            Edit::End(i, _, _) | Edit::Point(i, _, _, _) | Edit::FormShift(i, _) => form(i),
+            Edit::End(i, _, _) | Edit::Point(i, _, _, _) | Edit::Curve(i, _, _) | Edit::FormShift(i, _) => form(i),
             Edit::Turn(..) | Edit::Parameter(..) => None,
         })
     }

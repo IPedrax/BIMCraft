@@ -148,7 +148,8 @@ fn shift_form(f: &mut Family, i: usize, by: [f64; 2]) {
                 at(start);
                 at(end);
             }
-            FormCurve::Circle { centre, .. } => at(centre),
+            FormCurve::Circle { centre, .. } | FormCurve::Ellipse { centre, .. } => at(centre),
+            FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter_mut().for_each(at),
         }
     }
 }
@@ -196,6 +197,12 @@ pub fn apply_edits(f: &mut Family, values: &BTreeMap<String, Val>, ty: &str, edi
                 if let Some(l) = f.lines.iter_mut().find(|l| l.guid == g) {
                     l.start = start;
                     l.end = end;
+                }
+            }
+            Edit::Curve(i, k, now) => {
+                if let Some(line) = f.forms.get_mut(i).and_then(|form| form.plane_line_mut(k)) {
+                    // One that can't go there stays: the solve that made it has checked it.
+                    let _ = line.follow(&now, &mut |e| worth(e, values).ok_or_else(String::new));
                 }
             }
             Edit::Turn(i, k, turn) => {

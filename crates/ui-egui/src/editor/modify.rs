@@ -130,6 +130,17 @@ impl Tool {
         }
     }
 
+    /// The points clicked so far: Move's start, Rotate's centre and start, Mirror's first, Scale's origin and first.
+    pub(crate) fn picked(&self) -> Vec<P2> {
+        match *self {
+            Tool::Move { from, .. } => from.into_iter().collect(),
+            Tool::Rotate { centre, start, .. } => centre.into_iter().chain(start).collect(),
+            Tool::Mirror { start, .. } => start.into_iter().collect(),
+            Tool::Scale { origin, first } => origin.into_iter().chain(first).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether it acts on what is selected (picked, in a sketch), rather than on what is clicked.
     fn on_selection(&self) -> bool {
         matches!(self, Tool::Move { .. } | Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Scale { .. })
@@ -392,6 +403,47 @@ fn factor_of(o: &Options, origin: P2, first: Option<P2>, to: P2) -> Option<f64> 
     (d > 1e-6).then(|| origin.dist(to) / d)
 }
 
+/// A map of the plan's points, the turn it gives a text (degrees) and how much it scales.
+type PlanMap = (Box<dyn Fn(P2) -> P2>, f64, f64);
+
+/// What transform `t` does to the plan (the family's x and y, where its symbols are drawn), when it keeps the plan in
+/// itself: the map, the turn it gives a text (degrees), and how much it scales. None for a turn about a level axis or a
+/// mirror across a level plane, which would tip the plan over.
+fn plan_map(t: &Transform) -> Option<PlanMap> {
+    let upright = |v: [f64; 3]| {
+        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        l > 1e-12 && (v[0] / l).abs() < 1e-9 && (v[1] / l).abs() < 1e-9
+    };
+    match *t {
+        Transform::Rotate { centre, axis, degrees } if upright(axis) => {
+            let a = if axis[2] < 0.0 { -degrees } else { degrees };
+            let (sn, cs) = a.to_radians().sin_cos();
+            let c = P2(centre[0], centre[1]);
+            Some((
+                Box::new(move |q: P2| {
+                    let v = q - c;
+                    P2(c.0 + v.0 * cs - v.1 * sn, c.1 + v.0 * sn + v.1 * cs)
+                }),
+                a,
+                1.0,
+            ))
+        }
+        Transform::Mirror { point, normal } => {
+            let l = (normal[0] * normal[0] + normal[1] * normal[1]).sqrt();
+            if l < 1e-12 || normal[2].abs() > l * 1e-9 {
+                return None;
+            }
+            let (n, p) = (P2(normal[0] / l, normal[1] / l), P2(point[0], point[1]));
+            Some((Box::new(move |q: P2| q - n * (2.0 * (q - p).dot(n))), 0.0, 1.0))
+        }
+        Transform::Scale { centre, factor, normal } if upright(normal) && factor.is_finite() && factor > 0.0 => {
+            let c = P2(centre[0], centre[1]);
+            Some((Box::new(move |q: P2| c + (q - c) * factor), 0.0, factor))
+        }
+        _ => None,
+    }
+}
+
 /// The 2D map of view (or plane) points a tool would do with the pointer at `to`: what its preview draws.
 fn preview_map(
     tool: &Tool,
@@ -607,8 +659,12 @@ impl FamilyEditor {
             }
             return None;
         }
-        if tool.sketch_only() {
-            return Some(tf("{} works on a sketch's lines: edit a form's sketch (double-click the form) first.", &[t(tool.label())]));
+        // In a plan, they work on the symbols' lines (`symbol_edit.rs`).
+        if tool.sketch_only() && self.views.shown != Some(Which::Plan) {
+            return Some(tf(
+                "{} works on a sketch's lines or a plan's symbols: edit a form's sketch (double-click the form), or open the plan.",
+                &[t(tool.label())],
+            ));
         }
         if !self.editing_2d() {
             // {3D}: a tool whose clicks are points works on the view's work plane.
@@ -627,13 +683,13 @@ impl FamilyEditor {
             return Some(tf("Select what {} takes first.", &[t(tool.label())]));
         }
         let turns = matches!(tool, Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Scale { .. });
-        if turns && items.iter().any(|p| matches!(p, Picked::Symbol(_) | Picked::Connector(_) | Picked::Nested(_))) {
+        if turns && items.iter().any(|p| matches!(p, Picked::Connector(_) | Picked::Nested(_))) {
             return Some(tf(
-                "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them.",
+                "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them.",
                 &[t(tool.label())],
             ));
         }
-        if turns && !items.iter().any(|p| matches!(p, Picked::Form(_) | Picked::Plane(_) | Picked::Line(_))) {
+        if turns && !items.iter().any(|p| matches!(p, Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::Symbol(_))) {
             return Some(tf(
                 "{} takes forms, reference planes and reference lines: a dimension goes with what it measures.",
                 &[t(tool.label())],
@@ -671,6 +727,7 @@ impl FamilyEditor {
         self.views.pivoting = None;
         self.placing = None;
         let selection = self.selection.items().to_vec();
+        self.views.corner = None;
         self.views.modify = Some(Modifying { tool, which: self.views.shown, typed: None, selection });
         // The tool Repeat Last Command picks up again, by its name in Find.
         self.last_tool = FIND.iter().find(|(_, t)| t.same_kind(&tool)).map(|(n, _)| *n);
@@ -900,13 +957,7 @@ impl FamilyEditor {
         let axis = axis_pick.map(|(_, a)| a);
         // Drawn only while every point of it is on screen: one behind the eye would draw a line across the view.
         let seen = |q: P2| project(space.point(q)).filter(|p| pane.expand(2000.0).contains(*p));
-        let points: Vec<P2> = match tool {
-            Tool::Move { from, .. } => from.into_iter().collect(),
-            Tool::Rotate { centre, start, .. } => centre.into_iter().chain(start).collect(),
-            Tool::Mirror { start, .. } => start.into_iter().collect(),
-            Tool::Scale { origin, first } => origin.into_iter().chain(first).collect(),
-            _ => Vec::new(),
-        };
+        let points: Vec<P2> = tool.picked();
         if points.iter().chain(hover.iter()).all(|q| seen(*q).is_some()) {
             let off = Pos2::new(-1.0e6, -1.0e6);
             let screen = |q: P2| seen(q).unwrap_or(off);
@@ -1255,25 +1306,48 @@ impl FamilyEditor {
         };
         let names = Names { family: as_it_was, origin: &origin };
         let mut taking = Transforming::default();
+        let mut symbols = Vec::new();
         for p in &moved {
             match *p {
                 Picked::Plane(g) => taking.planes.push(g),
                 Picked::Line(g) => taking.lines.push(g),
                 Picked::Form(i) => taking.forms.push(i),
+                Picked::Symbol(i) => symbols.push(i),
                 Picked::Dimension(_) => {}
-                Picked::Symbol(_) | Picked::Connector(_) | Picked::Nested(_) => {
+                Picked::Connector(_) | Picked::Nested(_) => {
                     return Err(Refused::Said(tf(
-                        "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them.",
+                        "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them.",
                         &[t_label(&t)],
                     )));
                 }
             }
         }
-        if taking.planes.is_empty() && taking.lines.is_empty() && taking.forms.is_empty() {
+        let forms = !(taking.planes.is_empty() && taking.lines.is_empty() && taking.forms.is_empty());
+        if !forms && symbols.is_empty() {
             return Err(Refused::Said(tf(
-                "{} takes forms, reference planes and reference lines, and none selected is shown in this view.",
+                "{} takes forms, reference planes, reference lines and symbols, and none selected is shown in this view.",
                 &[t_label(&t)],
             )));
+        }
+        // The symbols, drawn in the plan: taken through what the transform does to it, a text turned with a turn, sizes
+        // scaled with a scale (`groups::transformed`).
+        if !symbols.is_empty() {
+            let Some((map, turn, k)) = plan_map(&t) else {
+                return Err(Refused::Said(tf("{} takes symbols in a plan, where they are drawn.", &[t_label(&t)])));
+            };
+            let (f, values) = (self.family()?, self.values());
+            for &i in &symbols {
+                if let (Some(y), Some(slot)) = (f.symbols.get(i), self.symbols.get_mut(i)) {
+                    *slot = super::SymbolText::of(&bimcraft_core::family::groups::transformed(y, &*map, turn, k, &values));
+                }
+            }
+        }
+        if !forms {
+            self.builds(&broken, &names)?;
+            if let Some(copies) = chosen {
+                self.selection.apply(&copies, How::Replace);
+            }
+            return Ok(());
         }
         let f = self.family()?;
         let done = match f.transformed(&self.values(), &taking, &t) {
@@ -1463,11 +1537,21 @@ impl FamilyEditor {
                 let (hit, (a, b)) = match offset {
                     Some(Ok(hit)) => hit,
                     Some(Err(e)) => return Some(e),
-                    None => return Some(t("Pick a reference plane or a reference line to offset.").to_string()),
+                    None => return Some(t("Pick a reference plane, a reference line or a symbol's line to offset.").to_string()),
                 };
                 let Some(distance) = o.units.parse(&o.offset).filter(|d| d.is_finite() && *d > 0.0) else {
                     return Some(tf("Offset: `{}` isn't a distance above 0.", &[&o.offset]));
                 };
+                // A symbol's line or arc: offset as itself (`symbol_edit.rs`), moved or copied.
+                if let Picked::Symbol(i) = hit {
+                    return match self.offset_symbol(i, (a, b), q, distance) {
+                        Ok(y) => {
+                            self.offset_done(i, y, o.offset_copy);
+                            None
+                        }
+                        Err(e) => Some(e),
+                    };
+                }
                 let Some(n) = side((a, b), q) else {
                     return Some(t("The view sees it end-on: offset it in a view that sees its trace.").to_string());
                 };
@@ -1479,7 +1563,41 @@ impl FamilyEditor {
                     return Some(e);
                 }
             }
-            Tool::TrimTo { .. } | Tool::Split => {}
+            // In a plan, on the symbols' lines (`symbol_edit.rs`): the boundary first, then each line to trim or extend to it
+            // (Single puts the boundary down after one, Multiple keeps it); Split cuts the line clicked where it is clicked.
+            Tool::TrimTo { boundary, many } => {
+                let reach = 6.0 / view.scale.max(1e-9);
+                match (boundary, self.views.trim_line) {
+                    (Some(_), Some(onto)) => {
+                        let Some((i, _)) = self.symbol_piece_at(q, reach, super::views::Pieces::Lines) else {
+                            return Some(t("Pick a symbol's line to trim or extend, on the part to keep.").to_string());
+                        };
+                        if let Err(e) = self.trim_symbol(i, onto, q) {
+                            return Some(e);
+                        }
+                        if !many {
+                            self.views.trim_line = None;
+                            set(self, Tool::TrimTo { boundary: None, many });
+                        }
+                    }
+                    _ => {
+                        let Some(line) = self.boundary_at(which, q, reach) else {
+                            return Some(t("Pick the line to trim or extend to.").to_string());
+                        };
+                        self.views.trim_line = Some(line);
+                        set(self, Tool::TrimTo { boundary: Some(0), many });
+                    }
+                }
+            }
+            Tool::Split => {
+                let reach = 6.0 / view.scale.max(1e-9);
+                let Some((i, _)) = self.symbol_piece_at(q, reach, super::views::Pieces::Lines) else {
+                    return Some(t("Pick a symbol's line to split, where to split it.").to_string());
+                };
+                if let Err(e) = self.split_symbol(i, q) {
+                    return Some(e);
+                }
+            }
         }
         None
     }
@@ -1823,6 +1941,9 @@ pub(crate) fn sketch_click(
                 return SketchDone::default();
             };
             let made = bimcraft_core::draw::meet(&l.curve, &edge.curve, p).and_then(|x| bimcraft_core::draw::trim_to(&l.curve, p, x));
+            if made.is_none() && l.curve.is_closed() {
+                return said(crate::draw::CLOSED);
+            }
             let Some(c) = made else { return said(msg!("The lines don't meet: they're parallel, or an arc's circle misses the other.")) };
             s.sketch.lines[i].curve = c;
             s.sketch.changed();

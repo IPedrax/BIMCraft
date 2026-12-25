@@ -189,6 +189,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             .flatten()
             .chain(&sym.visible)
             .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
+            .chain(sym.curve.iter().flat_map(|c| c.exprs()))
             .chain(label)
             .chain(dot)
             .chain(sym.fill.iter().flat_map(super::Fill::exprs));

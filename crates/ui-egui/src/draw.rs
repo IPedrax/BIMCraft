@@ -20,6 +20,10 @@ use crate::sketch::picked_face;
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Status, Tool, panel, small_button};
 
+/// What Trim/Extend says of a line with no end.
+pub(crate) const CLOSED: &str =
+    msg!("A closed line, such as a whole ellipse or a circle, has no end to trim or extend: split it first, or trim to it.");
+
 /// What a Draw panel draws for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -144,6 +148,78 @@ pub fn offset_line(a: P2, b: P2, by: f64) -> [P2; 2] {
     [a + n, b + n]
 }
 
+/// A Draw panel's shapes, a small button each, in two rows as Revit's are (the first row the longer): what every sketch's
+/// Draw panel lays out, a project's and the Family Editor's alike, so it is two rows high wherever it is. `on` says which is
+/// pressed; `extra` adds buttons at the end of the second row (Pick Walls). The shape clicked, if one was.
+pub(crate) fn shape_rows(
+    ui: &mut egui::Ui,
+    shapes: &[Shape],
+    on: impl Fn(Shape) -> bool,
+    extra: impl FnOnce(&mut egui::Ui),
+) -> Option<Shape> {
+    let mut picked = None;
+    let mut extra = Some(extra);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let half = shapes.len().div_ceil(2).max(1);
+        let rows: Vec<&[Shape]> = shapes.chunks(half).chain(std::iter::repeat_n(&[][..], 2)).take(2).collect();
+        for (k, row) in rows.into_iter().enumerate() {
+            // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
+            crate::clipboard::row(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                for &s in row {
+                    if small_button(ui, icon(s), s.label(), on(s), tip(s)).clicked() {
+                        picked = Some(s);
+                    }
+                }
+                if k == 1
+                    && let Some(extra) = extra.take()
+                {
+                    extra(ui);
+                }
+            });
+        }
+    });
+    picked
+}
+
+/// What the status bar asks for next with `shape` in hand and `n` points of it clicked, its `radius` typed or not: every tool
+/// that draws the Draw panel's shapes says the same. None for a line and a fillet, which each tool says its own of.
+pub(crate) fn points_prompt(shape: Shape, n: usize, radius: bool) -> Option<&'static str> {
+    Some(match (shape, n) {
+        (Shape::Line | Shape::Fillet, _) => return None,
+        (Shape::Rectangle, 0) => msg!("Click a corner of the rectangle."),
+        (Shape::Rectangle, _) => msg!("Click the opposite corner. Esc cancels."),
+        (Shape::Inscribed | Shape::Circumscribed | Shape::Circle, 0) => msg!("Click the centre."),
+        (Shape::Inscribed, _) => msg!("Click where a corner goes. Esc cancels."),
+        (Shape::Circumscribed, _) => msg!("Click where the middle of a side goes. Esc cancels."),
+        (Shape::Circle, _) if !radius => msg!("Click a point on the circle. Esc cancels."),
+        (Shape::Circle, _) => "Click the centre.",
+        (Shape::Arc, 0) => msg!("Click where the arc starts."),
+        (Shape::Arc, 1) => msg!("Click where the arc ends."),
+        (Shape::Arc, _) => msg!("Click a point the arc passes through. Esc cancels."),
+        (Shape::CentreArc, 0) => msg!("Click the arc's centre."),
+        (Shape::CentreArc, 1) => "Click where the arc starts.",
+        (Shape::CentreArc, _) => msg!("Click where the arc ends, the shorter way round. Esc cancels."),
+        (Shape::TangentArc, 0) => msg!("Click the end of a line: the arc leaves it the way the line ran."),
+        (Shape::TangentArc, _) => msg!("Click where the arc ends. Esc cancels."),
+        (Shape::Spline, 0) => msg!("Click the spline's first control point."),
+        (Shape::Spline, _) => msg!("Click its next control point; Enter finishes it. Esc cancels."),
+        (Shape::FitSpline, 0) => msg!("Click the first point the spline passes through."),
+        (Shape::FitSpline, _) => msg!("Click the next point it passes through; Enter finishes it. Esc cancels."),
+        (Shape::Ellipse, 0) => msg!("Click the ellipse's centre."),
+        (Shape::Ellipse, 1) => msg!("Click the end of its first axis."),
+        (Shape::Ellipse, _) => msg!("Click how far its other axis reaches. Esc cancels."),
+        (Shape::PartialEllipse, 0) => msg!("Click one end of its axis."),
+        (Shape::PartialEllipse, 1) => msg!("Click the other end."),
+        (Shape::PartialEllipse, _) => msg!("Click how far it bulges, on the side it goes. Esc cancels."),
+        (Shape::Polyline, 0) => msg!("Click where the polyline starts."),
+        (Shape::Polyline, _) => msg!("Click its next point; Enter finishes it, the first point again closes it. Esc cancels."),
+        (Shape::PickLines, _) => msg!("Click a line, a wall or a grid to draw along it."),
+        (Shape::PickFaces, _) => msg!("Click a face of a mass: a wall stands on it."),
+    })
+}
+
 /// The icon a shape's button shows.
 pub fn icon(s: Shape) -> Icon {
     match s {
@@ -212,7 +288,7 @@ impl BimApp {
     /// The shape `target` draws from now, its points so far dropped: a chain going on from where it is.
     pub(crate) fn set_shape(&mut self, target: Target, shape: Shape) {
         if target == Target::Sketch && self.editing_roof_profile() && !matches!(shape, Shape::Line | Shape::Polyline) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("An extrusion roof profile supports straight lines and polylines").into(),
                 error: true,
                 folders: Vec::new(),
@@ -220,7 +296,7 @@ impl BimApp {
             return;
         }
         if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
                 error: true,
                 folders: Vec::new(),
@@ -324,7 +400,7 @@ impl BimApp {
         }
     }
 
-    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are.
+    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are ([`shape_rows`]).
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
         // A curtain wall's profile: straight lines only, as its grid is cut along them.
@@ -351,32 +427,29 @@ impl BimApp {
             Target::Wall => matches!(self.tool, Tool::Wall(_)),
             Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
         };
+        let mut picked = None;
+        let mut pick_walls = false;
         panel(ui, msg!("Draw"), |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let half = shapes.len().div_ceil(2).max(1);
-                for (k, row) in shapes.chunks(half).enumerate() {
-                    // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
-                    crate::clipboard::row(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 1.0;
-                        for &s in row {
-                            let on = s == now && !picking_walls && drawing;
-                            if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
-                                self.set_shape(target, s);
-                            }
-                        }
-                        if target == Target::Sketch && k == 1 && !profile && !curtain {
-                            let tip = msg!("Pick Walls: a boundary line along each wall clicked");
-                            if small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked() {
-                                // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
-                                self.leave_walls_outline();
-                                self.tool = Tool::SketchPick;
-                            }
-                        }
-                    });
-                }
-            });
+            picked = shape_rows(
+                ui,
+                &shapes,
+                |s| s == now && !picking_walls && drawing,
+                |ui| {
+                    if target == Target::Sketch && !profile && !curtain {
+                        let tip = msg!("Pick Walls: a boundary line along each wall clicked");
+                        pick_walls = small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked();
+                    }
+                },
+            );
         });
+        if let Some(s) = picked {
+            self.set_shape(target, s);
+        }
+        if pick_walls {
+            // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
+            self.leave_walls_outline();
+            self.tool = Tool::SketchPick;
+        }
     }
 
     /// The Options Bar's Sides, Radius and Offset, for the shapes that take them.
@@ -635,46 +708,14 @@ impl BimApp {
 
     /// What the status bar asks for next with the shape in hand, or None for Line (each tool says its own).
     pub(crate) fn shape_prompt(&self) -> Option<&'static str> {
-        let shape = self.shape();
-        let n = self.points().map_or(0, Vec::len);
-        let radius = self.draw_options().radius.is_some();
-        Some(match (shape, n) {
-            (Shape::Line, _) => return None,
-            (Shape::Rectangle, 0) => msg!("Click a corner of the rectangle."),
-            (Shape::Rectangle, _) => msg!("Click the opposite corner. Esc cancels."),
-            (Shape::Inscribed | Shape::Circumscribed | Shape::Circle, 0) => msg!("Click the centre."),
-            (Shape::Inscribed, _) => msg!("Click where a corner goes. Esc cancels."),
-            (Shape::Circumscribed, _) => msg!("Click where the middle of a side goes. Esc cancels."),
-            (Shape::Circle, _) if !radius => msg!("Click a point on the circle. Esc cancels."),
-            (Shape::Circle, _) => "Click the centre.",
-            (Shape::Arc, 0) => msg!("Click where the arc starts."),
-            (Shape::Arc, 1) => msg!("Click where the arc ends."),
-            (Shape::Arc, _) => msg!("Click a point the arc passes through. Esc cancels."),
-            (Shape::CentreArc, 0) => msg!("Click the arc's centre."),
-            (Shape::CentreArc, 1) => "Click where the arc starts.",
-            (Shape::CentreArc, _) => msg!("Click where the arc ends, the shorter way round. Esc cancels."),
-            (Shape::TangentArc, 0) => msg!("Click the end of a line: the arc leaves it the way the line ran."),
-            (Shape::TangentArc, _) => msg!("Click where the arc ends. Esc cancels."),
-            (Shape::Fillet, _) => match self.drawing.fillet.len() {
+        if self.shape() == Shape::Fillet {
+            return Some(match self.drawing.fillet.len() {
                 0 => msg!("Pick the first line to round."),
                 1 => msg!("Pick the second line."),
                 _ => msg!("Click to size the arc. Esc cancels."),
-            },
-            (Shape::Spline, 0) => msg!("Click the spline's first control point."),
-            (Shape::Spline, _) => msg!("Click its next control point; Enter finishes it. Esc cancels."),
-            (Shape::FitSpline, 0) => msg!("Click the first point the spline passes through."),
-            (Shape::FitSpline, _) => msg!("Click the next point it passes through; Enter finishes it. Esc cancels."),
-            (Shape::Ellipse, 0) => msg!("Click the ellipse's centre."),
-            (Shape::Ellipse, 1) => msg!("Click the end of its first axis."),
-            (Shape::Ellipse, _) => msg!("Click how far its other axis reaches. Esc cancels."),
-            (Shape::PartialEllipse, 0) => msg!("Click one end of its axis."),
-            (Shape::PartialEllipse, 1) => msg!("Click the other end."),
-            (Shape::PartialEllipse, _) => msg!("Click how far it bulges, on the side it goes. Esc cancels."),
-            (Shape::Polyline, 0) => msg!("Click where the polyline starts."),
-            (Shape::Polyline, _) => msg!("Click its next point; Enter finishes it, the first point again closes it. Esc cancels."),
-            (Shape::PickLines, _) => msg!("Click a line, a wall or a grid to draw along it."),
-            (Shape::PickFaces, _) => msg!("Click a face of a mass: a wall stands on it."),
-        })
+            });
+        }
+        points_prompt(self.shape(), self.points().map_or(0, Vec::len), self.draw_options().radius.is_some())
     }
 
     /// What a new detail line takes from the Options Bar: its line style, and with Insulation its width.
@@ -719,6 +760,11 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, None);
             }
+            let tip = msg!("Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it");
+            let placing = self.tool == Tool::Component && self.placing_detail_item().is_some();
+            if crate::big_button(ui, Icon::Component, "Detail Component", placing, tip).clicked() {
+                self.detail_component_tool();
+            }
             let tip = msg!("Insulation: batt insulation drawn along each line, its width on the Options Bar");
             if crate::big_button(ui, Icon::Insulation, "Insulation", drawing && self.drawing.insulation.is_some(), tip).clicked() {
                 self.set_tool(Tool::DetailLine(Vec::new()));
@@ -752,6 +798,29 @@ impl BimApp {
                 }
             });
         });
+    }
+
+    /// Annotate > Detail Component: the Component tool on a detail item's type, the one picked before when it was one, else
+    /// the first the project has; none loaded, the status bar says how to make one.
+    pub(crate) fn detail_component_tool(&mut self) {
+        let m = &self.session.model;
+        let kept = self.placing_detail_item();
+        let first = || {
+            m.families.iter().filter(|(_, f)| f.is_detail_item()).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone())))
+        };
+        match kept.or_else(first) {
+            Some(picked) => {
+                self.component = Some(picked);
+                self.set_tool(Tool::Component);
+            }
+            None => {
+                self.status = Status {
+                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Items, or load one.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+        }
     }
 
     /// The Options Bar's Width while drawing insulation.
@@ -1048,6 +1117,7 @@ impl BimApp {
             },
             Tool::Trim(_) => match self.drawing.trim {
                 Some((first, keep)) if first != i => match sk.lines.get(first).and_then(|f| draw::corner(&f.curve, keep, &l.curve, raw)) {
+                    None if l.curve.is_closed() || sk.lines.get(first).is_some_and(|f| f.curve.is_closed()) => status = Some(CLOSED),
                     Some((a, b)) => {
                         if let Some(line) = sk.lines.get_mut(first) {
                             line.curve = a;
@@ -1078,6 +1148,7 @@ impl BimApp {
                                 self.drawing.trim = None;
                             }
                         }
+                        None if l.curve.is_closed() => status = Some(CLOSED),
                         None => status = Some("The lines don't meet: they're parallel, or an arc's circle misses the other."),
                     }
                 }

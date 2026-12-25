@@ -13,7 +13,7 @@ fn labelled() -> Harness<'static, BimApp> {
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, [20.0, 10.0, 0.0]);
@@ -93,20 +93,42 @@ fn list_from(h: &mut Harness<BimApp>, from: &str) {
     press_near(h, from, "Parameters From");
 }
 
+/// The project's shared parameters `names`, of `kind`, for `categories`: written to a dictionary in `dir` and imported, as a
+/// shared parameter comes into a project. The dictionary's GUID of each.
+fn shared_project_parameters(
+    h: &mut Harness<BimApp>,
+    dir: &std::path::Path,
+    names: &[&str],
+    kind: &str,
+    categories: &[&str],
+) -> Vec<bimcraft_core::ids::Guid> {
+    let path = dir.join(format!("{}.bimparams", names.join("-"))).to_string_lossy().into_owned();
+    let add: Vec<serde_json::Value> = names.iter().map(|n| serde_json::json!({"name": n, "kind": kind})).collect();
+    let s = &mut h.state_mut().session;
+    s.execute("dictionary", &serde_json::json!({"path": path, "add": add})).unwrap();
+    s.execute("parameter_import", &serde_json::json!({"path": path, "categories": categories})).unwrap();
+    h.run();
+    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    names.iter().map(|n| read.parameters.iter().find(|q| q.name == *n).and_then(|q| q.guid).unwrap()).collect()
+}
+
 /// The family parameter named `name` in the draft.
 fn family_parameter(h: &Harness<BimApp>, name: &str) -> bimcraft_core::family::Parameter {
     editor(h).draft_family().unwrap().parameters.iter().find(|p| p.name == name).cloned().unwrap_or_else(|| panic!("no {name}"))
 }
 
 #[test]
-fn a_project_parameter_comes_into_the_family_shared_and_the_label_shows_it() {
+fn a_shared_project_parameter_comes_into_the_family_with_its_guid_and_the_label_shows_it() {
+    let dir = tempfile::tempdir().unwrap();
     let mut h = labelled();
-    h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["wall"]}));
+    let guid = shared_project_parameters(&mut h, dir.path(), &["Drawn By"], "text", &["wall"])[0];
+    // One of the project's own, which no dictionary shares, has no GUID a family can share: it isn't listed.
+    h.state_mut().run("parameter", serde_json::json!({"name": "Fire Rating", "kind": "text", "categories": ["wall"]}));
     h.run();
-    let guid = bimcraft_core::parameters::definition(&h.state().session.model, "Drawn By").and_then(|d| d.guid).unwrap();
     assert!(h.query_by_label("New Parameter…").is_some(), "offered while the family's parameters are listed");
     list_from(&mut h, "Project Parameters");
     assert!(h.query_by_label("New Parameter…").is_none(), "it makes a family parameter, so it goes with the project's");
+    assert!(h.query_by_label("Fire Rating").is_none(), "not shared, so not offered");
     h.get_by_label("Drawn By").click();
     h.run();
     press(&mut h, "Add Parameter to Label");
@@ -123,15 +145,15 @@ fn a_project_parameter_comes_into_the_family_shared_and_the_label_shows_it() {
     h.run();
     press(&mut h, "Add Parameter to Label");
     press(&mut h, "OK");
-    assert_eq!(label(&h, 0).1, "{Drawn By} {Drawn By}");
+    assert_eq!(label(&h, 0).1, "{Drawn By}{Drawn By}");
     assert_eq!(editor(&h).draft_family().unwrap().parameters.iter().filter(|p| p.name == "Drawn By").count(), 1);
 }
 
 #[test]
 fn a_project_parameter_named_as_one_of_the_familys_own_is_refused_saying_so() {
+    let dir = tempfile::tempdir().unwrap();
     let mut h = labelled();
-    h.state_mut().run("parameter", serde_json::json!({"name": "Width", "kind": "length", "categories": ["wall"]}));
-    h.run();
+    shared_project_parameters(&mut h, dir.path(), &["Width"], "length", &["wall"]);
     list_from(&mut h, "Project Parameters");
     h.get_by_label("Width").click();
     h.run();
@@ -174,7 +196,7 @@ fn a_dictionarys_parameter_comes_in_from_one_the_project_has_loaded_or_from_its_
     let code = family_parameter(&h, "Sheet Code");
     assert_eq!(code.shared, Some(guid(&other, "Sheet Code")));
     assert!(!code.instance, "the dictionary's scope");
-    assert_eq!(label(&h, 0).1, "{Checked By} {Sheet Code}");
+    assert_eq!(label(&h, 0).1, "{Checked By}{Sheet Code}");
 }
 
 #[test]
@@ -281,9 +303,8 @@ fn edit_label_in_three_looks() {
         press(&mut h, "New Parameter…");
         save(&mut h, "edit-label-new-parameter");
         press(&mut h, "Cancel New Parameter");
-        h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["wall"]}));
-        h.state_mut().run("parameter", serde_json::json!({"name": "Checked By", "kind": "text", "categories": ["wall"]}));
-        h.run();
+        let dir = tempfile::tempdir().unwrap();
+        shared_project_parameters(&mut h, dir.path(), &["Drawn By", "Checked By"], "text", &["wall"]);
         list_from(&mut h, "Project Parameters");
         save(&mut h, "edit-label-project");
         press(&mut h, "Cancel");
@@ -291,7 +312,7 @@ fn edit_label_in_three_looks() {
         h.run();
         save(&mut h, "label-properties");
         // A new label: Edit Label of no part, and the label saying so behind it.
-        press(&mut h, "Annotate");
+        press(&mut h, "Create");
         h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
         h.run();
         click_family(&mut h, [20.0, 10.0, 0.0]);
@@ -344,4 +365,52 @@ fn a_selected_multi_line_label_is_lit_whole_as_it_is_drawn() {
     let tall = f64::from(bottom - top);
     assert!(f64::from(lit_top.abs_diff(top)) < tall * 0.15, "lit from its first line: {lit_top} against {top}");
     assert!(f64::from(lit_bottom.abs_diff(bottom)) < tall * 0.15, "to its last: {lit_bottom} against {bottom}");
+}
+
+#[test]
+fn a_title_blocks_project_parameters_are_the_sheets_or_the_project_informations() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    shared_project_parameters(&mut h, dir.path(), &["Drawn By"], "text", &["sheet"]);
+    shared_project_parameters(&mut h, dir.path(), &["Contract"], "text", &["project"]);
+    shared_project_parameters(&mut h, dir.path(), &["Fire Rating"], "text", &["wall"]);
+    // The sheet's own project parameter, which no dictionary shares, has no GUID a family can share: not listed.
+    h.state_mut().run("parameter", serde_json::json!({"name": "Checked Date", "kind": "text", "categories": ["sheet"]}));
+    h.state_mut().new_family(Category::TitleBlock);
+    h.run();
+    press(&mut h, "Create");
+    h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
+    h.run();
+    click_family(&mut h, [200.0, 100.0, 0.0]);
+    // The family's own: no sheet's or project's there, and no choice between them.
+    assert!(h.query_by_label("Sheet Number").is_none() && h.query_by_label("Sheet").is_none());
+    list_from(&mut h, "Project Parameters");
+    // The sheet's: its built-in parameters and the project's for sheets, not the walls'.
+    for name in ["Sheet Number", "Sheet Name", "Scale", "Created By", "Approved By", "Revision", "Date", "Drawn By"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    assert!(h.query_by_label("Contract").is_none() && h.query_by_label("Fire Rating").is_none());
+    assert!(h.query_by_label("Checked Date").is_none(), "the project's own, not shared");
+    h.get_by_label("Sheet Name").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    // The project information's: its built-in ones and the project's for it.
+    pick(&mut h, Role::RadioButton, "Project Information");
+    for name in ["Project Name", "Client Name", "Contract"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    assert!(h.query_by_label("Drawn By").is_none() && h.query_by_label("Sheet Number").is_none());
+    // Below the built-in ones: scrolled to, as a user would.
+    h.get_by_label("Contract").scroll_to_me();
+    h.run();
+    h.get_by_label("Contract").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    assert_eq!(label(&h, 0).1, "{Sheet Name}{Contract}");
+    // A built-in one is the sheet's, not the family's; the project's comes in shared, as the project fills it in.
+    let f = editor(&h).draft_family().unwrap();
+    assert!(!f.parameters.iter().any(|p| p.name == "Sheet Name"));
+    assert!(family_parameter(&h, "Contract").shared.is_some());
 }

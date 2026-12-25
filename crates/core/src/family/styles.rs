@@ -45,7 +45,7 @@ impl Family {
     /// Whether what it carries is sound: at most [`MAX_ENTRIES`] of each kind, each named and sound as a project's is. A
     /// style's pattern, or a region type's, that it doesn't carry is the project's, which the project's check reads once it
     /// is loaded.
-    pub(super) fn check_styles(&self) -> Result<(), String> {
+    pub fn check_styles(&self) -> Result<(), String> {
         let counts = [
             ("line styles", self.line_styles.len()),
             ("line patterns", self.line_patterns.len()),
@@ -152,14 +152,19 @@ pub fn lay_over(m: &mut Model, f: &Family) {
     m.region_types.extend(f.region_types.iter().map(|(k, v)| (k.clone(), v.clone())));
 }
 
-/// Family `f` given a copy of each style its symbols use that it doesn't carry and the project `m` has, and the patterns
-/// those name: what a family keeps of the project's when it is saved or loaded from the Family Editor, so it carries what it
-/// is drawn in. Whether it took any.
+/// Family `f` given a copy of each style its symbols use that it doesn't carry and the project `m` has, and of the patterns
+/// those and its own styles name: what a family keeps of the project's when it is saved or loaded from the Family Editor, so
+/// it carries what it is drawn in, and what its Line Styles and Fill Patterns dialogs open on. Whether it took any.
 pub fn keep_used(f: &mut Family, m: &Model) -> bool {
     let before = (f.line_styles.len(), f.line_patterns.len(), f.fill_patterns.len(), f.region_types.len());
     let used = f.used_styles();
-    let mut line_patterns = BTreeSet::new();
+    // The patterns its own styles and region types name, used or not.
+    let mut line_patterns: BTreeSet<String> = f.line_styles.values().filter_map(|s| s.pattern.clone()).collect();
     let mut fill_patterns = used.fill_patterns.clone();
+    for t in f.region_types.values() {
+        fill_patterns.extend(t.foreground.clone());
+        fill_patterns.extend(t.background.clone());
+    }
     for n in &used.line_styles {
         if let Some(s) = f.line_styles.get(n).or_else(|| m.line_styles.get(n)).cloned() {
             line_patterns.extend(s.pattern.clone());

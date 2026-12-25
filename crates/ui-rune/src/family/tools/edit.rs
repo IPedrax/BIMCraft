@@ -300,6 +300,12 @@ pub fn apply_edits(f: &mut Family, values: &BTreeMap<String, Val>, edits: Vec<Ed
                     l.end = end;
                 }
             }
+            Edit::Curve(i, k, now) => {
+                if let Some(line) = f.forms.get_mut(i).and_then(|form| form.plane_line_mut(k)) {
+                    // One that can't go there stays: the solve that made it has checked it.
+                    let _ = line.follow(&now, &mut |e| worth(e, values).ok_or_else(String::new));
+                }
+            }
             Edit::Turn(i, k, degrees) => {
                 if let Some(FormCurve::Line { turn, .. }) = f.forms.get_mut(i).and_then(|form| form.plane_line_mut(k)).map(|l| &mut l.curve)
                 {
@@ -365,6 +371,9 @@ pub fn move_picked(work: &mut Family, values: &BTreeMap<String, Val>, items: &[P
                 let mut ok = y.line.iter_mut().all(by);
                 if let Some(c) = y.arc.as_mut() {
                     ok &= by(&mut c.centre);
+                }
+                if let Some(c) = y.curve.as_mut() {
+                    ok &= c.points_mut().into_iter().all(by);
                 }
                 if let Some(l) = y.text.as_mut() {
                     ok &= by(&mut l.at);

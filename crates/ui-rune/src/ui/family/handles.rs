@@ -89,7 +89,7 @@ pub fn overlay(doc: &FamilyDoc) -> Vec<El> {
         if !way.is_finite() || way.length_sq() == 0.0 {
             continue;
         }
-        let mine = held.is_some_and(|x| matches!(&x.what, What::Edge(e) if e.line == h.line));
+        let mine = held.is_some_and(|x| matches!(&x.what, What::Edge(e) if e.side == h.side));
         // A handle held follows the pointer along its way.
         let moved = held.filter(|_| mine).map_or(0.0, |x| x.d);
         let at = at + per_metre * (moved / 1000.0) as f32;
@@ -148,7 +148,7 @@ pub fn scene_shape(doc: &FamilyDoc, cam: &Camera, mut shape: Shape) -> Shape {
     for (at, per_mm, h) in h3d::on_screen(doc.handles.shown.three.clone(), &project, cam) {
         let way = per_mm.normalized();
         let mine = held.is_some_and(|x| match (&x.what, &h.grab) {
-            (What::Edge(a), h3d::Grab::Edge(b)) => a.line == b.line,
+            (What::Edge(a), h3d::Grab::Edge(b)) => a.side == b.side,
             (What::End(a), h3d::Grab::End(b)) => a == b,
             _ => false,
         });

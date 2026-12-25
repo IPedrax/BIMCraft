@@ -518,7 +518,12 @@ impl<'a> Scene<'a> {
                         }
                         crate::family::Mark::Dot { centre, .. } => s.points.push((centre, Kind::Centre, Some(id))),
                         crate::family::Mark::Label { at, .. } => s.points.push((at, Kind::Anchor, Some(id))),
-                        crate::family::Mark::Fill { rings, .. } => rings.iter().for_each(|ring| s.ring(ring, Some(id))),
+                        // A region by its sketch's lines, as a drafting filled region snaps.
+                        crate::family::Mark::Fill { shape, .. } => {
+                            for line in &shape.lines {
+                                s.curve(&line.curve, p, window, Some(id));
+                            }
+                        }
                     }
                 }
             }
@@ -1406,8 +1411,26 @@ pub fn among(
     square: bool,
     o: &Snaps,
 ) -> Found {
+    among_points(traces, segments, curves, &[], p, reach, from, square, o)
+}
+
+/// [`among`] with `anchors` too: points that are snapped to as an annotation's (a text's or a label's point), which the
+/// Snaps dialog's annotation switch turns off.
+#[allow(clippy::too_many_arguments)]
+pub fn among_points(
+    traces: &[(P2, P2)],
+    segments: &[(P2, P2)],
+    curves: &[Curve],
+    anchors: &[P2],
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+) -> Found {
     let window = reach.point.max(reach.line);
     let mut scene = Scene { points: Vec::new(), lines: Vec::new(), walls: Vec::new(), curves: Vec::new(), chords: Vec::new(), cloud: None };
+    scene.points.extend(anchors.iter().filter(|a| a.dist(p) <= window).map(|a| (*a, Kind::Anchor, None)));
     scene.lines.extend(traces.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window).map(|(a, b)| (*a, *b, None)));
     for (a, b) in segments.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window) {
         scene.segment(*a, *b, None);
@@ -2918,6 +2941,7 @@ mod tests {
             id: 0,
             guid: crate::ids::Guid::default(),
             element: Element::DetailLine(crate::lines::DetailLine {
+                order: 0,
                 view: crate::ids::Guid::default(),
                 ceiling: false,
                 curve: Curve::line(P2(0.0, 0.0), P2(0.0, 5.0)),

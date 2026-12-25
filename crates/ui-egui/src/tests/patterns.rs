@@ -501,7 +501,8 @@ fn an_apply_that_fails_part_way_does_nothing_and_says_why_inside_the_dialog() {
 
 #[test]
 fn the_detail_panels_create_group_button_groups_what_is_selected() {
-    let mut h = app(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [3000, 1000]}}"));
+    // Wide: at 1280 the Annotate tab's last panels hand their tools over to their lists.
+    let mut h = wide(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [3000, 1000]}}"));
     press(&mut h, "Annotate");
     // Nothing selected: it says what to select, and makes nothing.
     press(&mut h, "Create Group");

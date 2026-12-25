@@ -392,10 +392,11 @@ impl Sketch {
             .collect()
     }
 
-    /// Every line end at `from` moved to `to`: the lines joined there stay joined.
+    /// The handle at `from` dragged to `to`: the lines joined there, and those at the ends of an arch it moves, stay joined.
     pub fn move_end(&mut self, from: P2, to: P2) {
-        for l in &mut self.lines {
-            l.curve = l.curve.moved(from, to);
+        let curves = dragged(&self.lines, from, to);
+        for (l, c) in self.lines.iter_mut().zip(curves) {
+            l.curve = c;
         }
         self.wrong.clear();
     }
@@ -403,12 +404,23 @@ impl Sketch {
     /// The lines a box between pixels `a` and `b` of `view` picks: from the left, those wholly inside; from the right, those
     /// it touches too.
     pub fn in_box(&self, view: &View, a: (f32, f32), b: (f32, f32)) -> Vec<usize> {
-        let (lo, hi) = (view.mm((a.0.min(b.0), a.1.max(b.1))), view.mm((a.0.max(b.0), a.1.min(b.1))));
-        let inside = |p: P2| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1;
-        let crossing = b.0 < a.0;
-        let corners = [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)];
+        let px = |p: P2| {
+            let (x, y) = view.px(p);
+            Some(Pos2::new(x, y))
+        };
+        self.in_screen_box(&px, Pos2::new(a.0, a.1), Pos2::new(b.0, b.1))
+    }
+
+    /// The lines a box between screen points `a` and `b` picks, each line drawn on screen by `screen` (a plan's pixels, or a
+    /// family's plan, elevation or 3D view): from the left, those wholly inside; from the right, those it touches too. A
+    /// line the view can't draw is never picked. What a project's sketch and the Family Editor's both box with.
+    pub fn in_screen_box(&self, screen: &dyn Fn(P2) -> Option<Pos2>, a: Pos2, b: Pos2) -> Vec<usize> {
+        let r = Rect::from_two_pos(a, b);
+        let crossing = b.x < a.x;
+        let q = |p: Pos2| P2(f64::from(p.x), f64::from(p.y));
+        let corners = [q(r.left_top()), q(r.right_top()), q(r.right_bottom()), q(r.left_bottom())];
         let touches = |pts: &[P2]| {
-            pts.iter().any(|p| inside(*p))
+            pts.iter().any(|p| r.contains(Pos2::new(p.0 as f32, p.1 as f32)))
                 || pts.windows(2).any(|w| {
                     geom::ring_edges(&corners)
                         .any(|(c, d)| geom::line_intersection(w[0], w[1], c, d).is_some_and(|x| on(x, w[0], w[1]) && on(x, c, d)))
@@ -418,8 +430,8 @@ impl Sketch {
             .iter()
             .enumerate()
             .filter(|(_, l)| {
-                let pts = l.points();
-                if crossing { touches(&pts) } else { pts.iter().all(|p| inside(*p)) }
+                let Some(pts) = l.points().into_iter().map(|p| screen(p).map(q)).collect::<Option<Vec<P2>>>() else { return false };
+                if crossing { touches(&pts) } else { pts.iter().all(|p| r.contains(Pos2::new(p.0 as f32, p.1 as f32))) }
             })
             .map(|(i, _)| i)
             .collect()
@@ -629,10 +641,11 @@ impl Sketch {
     /// line's grips at its ends; the line under the cursor named by its id. While a grip is dragged to `cursor`, the lines
     /// joined there follow it.
     pub fn paint(&self, p: &Painter, at: impl Fn(P2) -> Pos2, hovered: Option<usize>, cursor: Option<P2>, lit: &[usize], chain: &[usize]) {
-        let moved = |q: P2| match (self.drag, cursor) {
-            (Some(Drag::Grip(from)), Some(to)) if q.dist(from) <= TOL => to,
-            _ => q,
+        let held = match (self.drag, cursor) {
+            (Some(Drag::Grip(from)), Some(to)) => Some(dragged(&self.lines, from, to)),
+            _ => None,
         };
+        let curve = |i: usize, l: &SketchLine| held.as_ref().and_then(|h| h.get(i)).unwrap_or(&l.curve).clone();
         for (i, l) in self.lines.iter().enumerate() {
             let (width, colour) = match () {
                 () if self.picked.contains(&i) || lit.contains(&i) => (3.0, canvas_pal().accent),
@@ -641,15 +654,12 @@ impl Sketch {
                 () if l.style.as_deref() == Some(bimcraft_core::model::RAMP_RUN) => (2.0, RUN_LINE),
                 () => (2.0, SKETCH),
             };
-            let shown = match (self.drag, cursor) {
-                (Some(Drag::Grip(from)), Some(to)) => SketchLine { curve: l.curve.moved(from, to), ..l.clone() },
-                _ => l.clone(),
-            };
+            let shown = SketchLine { curve: curve(i, l), ..l.clone() };
             p.add(Shape::line(shown.points().into_iter().map(&at).collect(), Stroke::new(width, colour)));
         }
-        for l in self.picked.iter().filter_map(|&i| self.lines.get(i)) {
-            for q in l.curve.handles() {
-                let r = Rect::from_center_size(at(moved(q)), vec2(8.0, 8.0));
+        for (i, l) in self.picked.iter().filter_map(|&i| Some((i, self.lines.get(i)?))) {
+            for q in curve(i, l).handles() {
+                let r = Rect::from_center_size(at(q), vec2(8.0, 8.0));
                 p.rect_filled(r, 0.0, canvas_pal().surface);
                 p.rect_stroke(r, 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
@@ -658,6 +668,12 @@ impl Sketch {
             tag(p, at(l.1.middle()) + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, l.0);
         }
     }
+}
+
+/// The curves of `lines` with the handle at `from` dragged to `to`.
+fn dragged(lines: &[SketchLine], from: P2, to: P2) -> Vec<bimcraft_core::curves::Curve> {
+    let curves: Vec<_> = lines.iter().map(|l| l.curve.clone()).collect();
+    bimcraft_core::draw::drag(&curves, from, to)
 }
 
 /// Whether `x`, on the line through `a` and `b`, lies between them.
@@ -1617,7 +1633,8 @@ impl BimApp {
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
-            panel(ui, "Mode", |ui| {
+            // Kept whole while the tab makes room, as Revit's: Finish and Cancel never hand over to a list.
+            ribbon::kept(ui, "Mode", |ui| {
                 if points {
                     let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
                     if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
@@ -1633,11 +1650,11 @@ impl BimApp {
                     } else {
                         msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes")
                     };
-                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                    if crate::finish_button(ui, "Finish Edit Mode", tip).clicked() {
                         self.finish_sketch();
                     }
                     let tip = "Cancel Edit Mode: drop the lines, keep it as it was";
-                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                    if crate::cancel_button(ui, "Cancel Edit Mode", tip).clicked() {
                         self.cancel_sketch();
                     }
                 } else if profile {

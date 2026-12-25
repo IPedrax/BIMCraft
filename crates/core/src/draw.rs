@@ -9,10 +9,13 @@
 //! spline through points and a polyline, which Revit's detail lines don't have. Fillet Arc rounds two lines already
 //! drawn ([`crate::curves::fillet`]), and Pick Lines copies one ([`pick`]).
 
+mod crossing;
+
 use bimcraft_i18n::ui_msg;
 
 use serde::{Deserialize, Serialize};
 
+use crate::curves::MIN_LENGTH;
 use crate::curves::{self, Curve};
 use crate::geom::P2;
 use crate::model::{Element, Id, Model, TOL};
@@ -154,7 +157,7 @@ impl Shape {
     /// How many points make it; for one that takes any number, the fewest. Fillet Arc and Pick Lines pick lines
     /// instead (none).
     pub fn clicks(self, o: &Options) -> usize {
-        let sized = usize::from(!o.radius.is_some_and(|r| r > TOL));
+        let sized = usize::from(!o.radius.is_some_and(|r| r > MIN_LENGTH));
         match self {
             Shape::Line | Shape::Rectangle | Shape::TangentArc | Shape::Spline | Shape::FitSpline | Shape::Polyline => 2,
             Shape::Inscribed | Shape::Circumscribed | Shape::Circle => 1 + sized,
@@ -175,11 +178,11 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
     if points.iter().any(|p| !p.is_finite()) {
         return None;
     }
-    let apart = |a: P2, b: P2| a.dist(b) > TOL;
-    let radius = o.radius.filter(|r| r.is_finite() && *r > TOL);
+    let apart = |a: P2, b: P2| a.dist(b) > MIN_LENGTH;
+    let radius = o.radius.filter(|r| r.is_finite() && *r > MIN_LENGTH);
     let made: Vec<Curve> = match (shape, points) {
         (Shape::Line, &[a, b]) if apart(a, b) => vec![Curve::line(a, b)],
-        (Shape::Rectangle, &[a, b]) if (a.0 - b.0).abs() > TOL && (a.1 - b.1).abs() > TOL => {
+        (Shape::Rectangle, &[a, b]) if (a.0 - b.0).abs() > MIN_LENGTH && (a.1 - b.1).abs() > MIN_LENGTH => {
             let ring = Curve::Poly { points: vec![a, P2(b.0, a.1), b, P2(a.0, b.1)], arcs: Vec::new(), closed: true };
             curves::explode(&grown(&ring, o.offset)?)
         }
@@ -200,7 +203,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
                 (_, Some(p)) => centre.dist(*p),
                 _ => return None,
             };
-            if r <= TOL {
+            if r <= MIN_LENGTH {
                 return None;
             }
             vec![grown(&Curve::Circle { centre, radius: r }, o.offset)?]
@@ -229,7 +232,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
         (Shape::Ellipse, &[c, a, b]) if apart(c, a) => {
             let u = (a - c).unit();
             let second = (b - c).cross(u).abs();
-            if second <= TOL {
+            if second <= MIN_LENGTH {
                 return None;
             }
             vec![grown(
@@ -242,7 +245,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
             // left of `a` to `b`, else the other half.
             let (c, u) = ((a + b) * 0.5, (b - a).unit());
             let side = u.cross(t - c);
-            if side.abs() <= TOL {
+            if side.abs() <= MIN_LENGTH {
                 return None;
             }
             let span = if side > 0.0 { [0.0, 180.0] } else { [180.0, 360.0] };
@@ -576,14 +579,20 @@ fn along(c: &Curve) -> Option<Along> {
     }
 }
 
-/// Where two lines or arcs meet, run on past their ends: the crossing nearest `near`, or none (parallel, apart).
+/// Where two curves meet, run on past their ends, or none (parallel, apart). Two lines or arcs: the crossing nearest `near`.
+/// With another shape (`crossing.rs`), one on the curves as they are drawn comes before one where they have to be run on.
 pub fn meet(a: &Curve, b: &Curve, near: P2) -> Option<P2> {
-    crossings(along(a)?, along(b)?).into_iter().filter(|p| p.is_finite()).min_by(|x, y| x.dist(near).total_cmp(&y.dist(near)))
+    let (Some(ga), Some(gb)) = (along(a), along(b)) else { return crossing::meet(a, b, near) };
+    crossings(ga, gb).into_iter().filter(|p| p.is_finite()).min_by(|x, y| x.dist(near).total_cmp(&y.dist(near)))
 }
 
-/// A line or an arc trimmed or extended to `x` (on it, or on its line or circle run on): the end on the far side of `keep`
-/// from `x` stays, the other goes to `x`. None when that leaves nothing.
+/// A curve trimmed or extended to `x` (on it, or on what it runs on along past its ends: a line, a circle, an ellipse, a
+/// spline's straight way on): the end on the far side of `keep` from `x` stays, the other goes to `x`. None when that
+/// leaves nothing, and for a closed curve, which has no end.
 pub fn trim_to(c: &Curve, keep: P2, x: P2) -> Option<Curve> {
+    if along(c).is_none() {
+        return crossing::trim(c, keep, x);
+    }
     let s = c.segments().into_iter().next()?;
     let made = match along(c)? {
         Along::Line(p, q) => {
@@ -613,10 +622,86 @@ pub fn trim_to(c: &Curve, keep: P2, x: P2) -> Option<Curve> {
     made.check("").is_ok().then_some(made)
 }
 
-/// Two lines or arcs trimmed or extended to where they meet, each keeping the part `keep` lies on: Trim/Extend to Corner.
+/// Two curves trimmed or extended to where they meet, each keeping the part `keep` lies on: Trim/Extend to Corner.
 pub fn corner(a: &Curve, keep_a: P2, b: &Curve, keep_b: P2) -> Option<(Curve, Curve)> {
     let x = meet(a, b, (keep_a + keep_b) * 0.5)?;
     Some((trim_to(a, keep_a, x)?, trim_to(b, keep_b, x)?))
+}
+
+/// The lines of a sketch with the handle at `from` (`Curve::handles`, within [`TOL`]) dragged to `to`: every line with one
+/// there takes it, so lines joined there stay joined, and a line that ends where an ellipse or a spline ended goes with it
+/// when the drag moves that end (an arch's jambs go with its centre). The end of part of an ellipse that is the end of an
+/// axis too, an arch's springing point, goes where it is dragged as far as the other end, which stays, lets it: half an
+/// ellipse stays level, and widens. Any other end of one slides round its ellipse. A drag that leaves no ellipse does
+/// nothing.
+pub fn drag(lines: &[Curve], from: P2, to: P2) -> Vec<Curve> {
+    let is = |p: P2, q: P2| p.dist(q) <= TOL;
+    let part = |c: &Curve| matches!(c, Curve::Ellipse { span: Some(_), .. });
+    // Where the end of part of an ellipse there really goes: the lines joined there go to that.
+    let slid = lines.iter().position(|c| part(c) && (is(c.start(), from) || is(c.end(), from)));
+    let led = slid.map(|i| end_dragged(&lines[i], from, to));
+    let to = match (slid, &led) {
+        (Some(i), Some(now)) => {
+            if is(lines[i].start(), from) {
+                now.start()
+            } else {
+                now.end()
+            }
+        }
+        _ => to,
+    };
+    let mut now: Vec<Curve> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, c)| match &led {
+            Some(led) if slid == Some(i) => led.clone(),
+            // Another part of an ellipse ending there: stretched to it, or it stays joined to nothing.
+            Some(_) if part(c) && (is(c.start(), from) || is(c.end(), from)) => {
+                let ends = [c.start(), c.end()].map(|e| if is(e, from) { to } else { e });
+                crate::family::sketch::stretched(c, ends).unwrap_or_else(|| c.clone())
+            }
+            _ => {
+                let moved = c.moved(from, to);
+                if matches!(c, Curve::Ellipse { .. }) && moved.check("").is_err() { c.clone() } else { moved }
+            }
+        })
+        .collect();
+    // The ends an ellipse's other handles took along, and what is joined there.
+    for i in 0..lines.len() {
+        if !part(&lines[i]) || now[i] == lines[i] {
+            continue;
+        }
+        for (was, goes) in [(lines[i].start(), now[i].start()), (lines[i].end(), now[i].end())] {
+            if is(was, from) || was.dist(goes) <= 1e-9 {
+                continue;
+            }
+            for (j, c) in lines.iter().enumerate().filter(|(j, c)| *j != i && !c.is_closed() && !part(c)) {
+                if is(c.start(), was) || is(c.end(), was) {
+                    now[j] = now[j].moved(was, goes);
+                }
+            }
+        }
+    }
+    now
+}
+
+/// Part of an ellipse with the end it has at `from` dragged towards `to`: see [`drag`].
+fn end_dragged(c: &Curve, from: P2, to: P2) -> Curve {
+    let Curve::Ellipse { centre, radii, angle, .. } = c else { return c.clone() };
+    let first = c.start().dist(from) <= TOL;
+    let (end, other) = if first { (c.start(), c.end()) } else { (c.end(), c.start()) };
+    let a = angle.to_radians();
+    let axes = [P2(a.cos(), a.sin()), P2(-a.sin(), a.cos())];
+    let at_axis = (0..2).any(|i| ((end - *centre).dot(axes[i]).abs() - radii[i].abs()).abs() <= 1e-6 * radii[i].abs().max(1.0));
+    let sound = |c: Curve| c.check("").is_ok().then_some(c);
+    if at_axis {
+        // As far as the other end lets it: all the way, or along one of the axes.
+        let by = to - end;
+        let ways = [to, end + axes[0] * by.dot(axes[0]), end + axes[1] * by.dot(axes[1])];
+        let stretch = |p: P2| crate::family::sketch::stretched(c, if first { [p, other] } else { [other, p] }).and_then(sound);
+        return ways.into_iter().find_map(stretch).unwrap_or_else(|| c.clone());
+    }
+    sound(c.moved(end, to)).unwrap_or_else(|| c.clone())
 }
 
 /// The points, none on the one before.
@@ -633,6 +718,34 @@ fn distinct(points: &[P2]) -> Vec<P2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_curve_doesnt_meet_itself_or_a_copy_lying_on_it() {
+        let half = |turned: f64| Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: turned, span: Some([0.0, 180.0]) };
+        let spline = Curve::Fit { points: vec![P2(0.0, 0.0), P2(500.0, 200.0), P2(900.0, 0.0), P2(1300.0, 250.0)], tangents: [None, None] };
+        for c in [half(0.0), spline] {
+            let near = c.at((c.domain().0 + c.domain().1) * 0.5);
+            assert_eq!(meet(&c, &c, near), None);
+            // The same curve again a hair of rounding off, and going the other way.
+            let copy = |c: &Curve| match c.clone() {
+                Curve::Ellipse { centre, radii, angle, .. } => Curve::Ellipse { centre, radii, angle, span: Some([1e-9, 180.0]) },
+                c => c.reversed(),
+            };
+            let x = meet(&c, &copy(&c), near);
+            assert!(x.is_none_or(|x| x.dist(c.start()) < 1e-3 || x.dist(c.end()) < 1e-3), "{c:?}: {x:?}");
+        }
+        // Two that do cross still do.
+        let x = meet(&half(0.0), &half(90.0), P2(-300.0, 300.0)).unwrap();
+        assert!(half(0.0).nearest(x).1 < 1e-3 && half(90.0).nearest(x).1 < 1e-3, "{x:?}");
+    }
+
+    #[test]
+    fn a_spline_run_on_keeps_few_enough_points_for_its_handles() {
+        let c = Curve::Fit { points: vec![P2(0.0, 0.0), P2(500.0, 200.0), P2(900.0, 0.0), P2(1300.0, 250.0)], tangents: [None, None] };
+        let end = c.end() + c.tangent(c.domain().1) * 500.0;
+        let Some(Curve::Fit { points, .. }) = trim_to(&c, P2(100.0, 0.0), end) else { panic!() };
+        assert!(points.len() <= 28, "{}", points.len());
+    }
 
     fn one(shape: Shape, pts: &[(f64, f64)]) -> Vec<Curve> {
         let pts: Vec<P2> = pts.iter().map(|&(x, y)| P2(x, y)).collect();
@@ -669,7 +782,8 @@ mod tests {
         assert!(ring.is_closed(), "back on its first point it closes");
         // Too few or too many points, or points on each other, make nothing.
         assert!(make(Shape::Arc, &[P2(0.0, 0.0), P2(1000.0, 0.0)], &o, None).is_none());
-        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.5, 0.0)], &o, None).is_none());
+        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.0005, 0.0)], &o, None).is_none());
+        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.5, 0.0)], &o, None).is_some(), "a line under a millimetre is drawn");
         assert!(make(Shape::Ellipse, &[P2(0.0, 0.0), P2(1000.0, 0.0), P2(2000.0, 0.0)], &o, None).is_none(), "flat");
         assert!(make(Shape::Line, &[P2(f64::NAN, 0.0), P2(1.0, 0.0)], &o, None).is_none());
     }
@@ -813,6 +927,178 @@ mod tests {
             meet(&Curve::line(P2(0.0, 0.0), P2(1.0e3, 0.0)), &Curve::line(P2(0.0, 5.0), P2(1.0e3, 5.0)), P2(0.0, 0.0)).is_none(),
             "parallel"
         );
+    }
+
+    fn half_ellipse() -> Curve {
+        Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: 0.0, span: Some([0.0, 180.0]) }
+    }
+
+    fn turn(p: P2) -> P2 {
+        P2(p.0 * 0.3f64.cos() - p.1 * 0.3f64.sin(), p.0 * 0.3f64.sin() + p.1 * 0.3f64.cos())
+    }
+
+    fn near(p: P2, q: P2) -> bool {
+        p.dist(q) < 1e-6
+    }
+
+    /// A door's outline: a sill, two jambs and half an ellipse over them, 2000 wide and 400 high.
+    fn arched() -> Vec<Curve> {
+        let (a, b, c, d) = (P2(-1000.0, -2000.0), P2(1000.0, -2000.0), P2(1000.0, 0.0), P2(-1000.0, 0.0));
+        vec![Curve::line(a, b), Curve::line(b, c), half_ellipse(), Curve::line(d, a)]
+    }
+
+    fn joined(lines: &[Curve]) -> bool {
+        (0..lines.len()).all(|i| near(lines[i].end(), lines[(i + 1) % lines.len()].start()))
+    }
+
+    #[test]
+    fn dragging_an_arch_by_its_handles_keeps_its_jambs_joined() {
+        // Its crown: the rise alone.
+        let up = drag(&arched(), P2(0.0, 400.0), P2(130.0, 600.0));
+        assert_eq!(up[2], Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 600.0], angle: 0.0, span: Some([0.0, 180.0]) });
+        assert_eq!((&up[0], &up[1], &up[3]), (&arched()[0], &arched()[1], &arched()[3]));
+        // Its centre: both jambs' tops with it.
+        let moved = drag(&arched(), P2(0.0, 0.0), P2(0.0, 250.0));
+        assert!(joined(&moved) && near(moved[1].end(), P2(1000.0, 250.0)) && near(moved[3].end(), P2(-1000.0, -2000.0)), "{moved:?}");
+        // A springing point: the other stays, and it stays level with it however the cursor strays.
+        let wide = drag(&arched(), P2(1000.0, 0.0), P2(1400.0, 90.0));
+        assert!(joined(&wide) && near(wide[1].end(), P2(1400.0, 0.0)) && near(wide[2].end(), P2(-1000.0, 0.0)), "{wide:?}");
+        assert!(
+            matches!(&wide[2], Curve::Ellipse { centre, radii, .. } if near(*centre, P2(200.0, 0.0)) && near(P2(radii[0], radii[1]), P2(1200.0, 400.0)))
+        );
+        // Dragged past the other, nothing.
+        assert_eq!(drag(&arched(), P2(1000.0, 0.0), P2(-1500.0, 0.0)), arched());
+        // A line's own corner, and a spline's point, as before.
+        assert!(joined(&drag(&arched(), P2(1000.0, -2000.0), P2(1200.0, -2100.0))));
+        let s = Curve::Fit { points: vec![P2(0.0, 0.0), P2(50.0, 80.0), P2(100.0, 0.0)], tangents: [None, None] };
+        assert_eq!(drag(std::slice::from_ref(&s), P2(50.0, 80.0), P2(50.0, 90.0))[0].vertices()[1], P2(50.0, 90.0));
+    }
+
+    #[test]
+    fn an_end_of_part_of_an_ellipse_slides_round_it_and_the_line_there_goes_with_it() {
+        let arc = Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: 0.0, span: Some([30.0, 150.0]) };
+        let post = Curve::line(P2(arc.start().0, -500.0), arc.start());
+        let now = drag(&[post, arc.clone()], arc.start(), P2(990.0, 20.0));
+        assert!(near(now[0].end(), now[1].start()) && now[1].start().0 > 980.0 && near(now[1].end(), arc.end()), "{now:?}");
+        // Two quarters meeting at the crown, taken up together.
+        let quarter = |a: f64, b: f64| Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: 0.0, span: Some([a, b]) };
+        let now = drag(&[quarter(0.0, 90.0), quarter(90.0, 180.0)], P2(0.0, 400.0), P2(0.0, 500.0));
+        assert!(near(now[0].end(), P2(0.0, 500.0)) && near(now[1].start(), P2(0.0, 500.0)), "{now:?}");
+        assert!(near(now[0].start(), P2(1000.0, 0.0)) && near(now[1].end(), P2(-1000.0, 0.0)));
+    }
+
+    #[test]
+    fn a_line_and_part_of_an_ellipse_trim_and_extend_to_each_other() {
+        let arch = half_ellipse();
+        // A line reaches up to the arch's crown, and one through it is cut there.
+        let up = Curve::line(P2(0.0, -500.0), P2(0.0, 100.0));
+        let x = meet(&up, &arch, P2(0.0, 0.0)).unwrap();
+        assert!(near(x, P2(0.0, 400.0)), "{x:?}");
+        assert!(near(trim_to(&up, P2(0.0, 0.0), x).unwrap().end(), x));
+        // The arch is cut where a line crosses it, on the side kept, its other end as it was.
+        let post = Curve::line(P2(600.0, 0.0), P2(600.0, 900.0));
+        let x = meet(&arch, &post, P2(-900.0, 100.0)).unwrap();
+        assert!(near(x, P2(600.0, 320.0)), "{x:?}");
+        let left = trim_to(&arch, P2(-600.0, 320.0), x).unwrap();
+        assert!(near(left.start(), x) && near(left.end(), arch.end()), "{left:?}");
+        let right = trim_to(&arch, P2(960.0, 112.0), x).unwrap();
+        assert!(near(right.start(), arch.start()) && near(right.end(), x), "{right:?}");
+        assert!(matches!((&left, &right), (Curve::Ellipse { radii: [1000.0, 400.0], .. }, Curve::Ellipse { .. })), "still an ellipse");
+        // Run on round its ellipse, it reaches a line below it.
+        let below = Curve::line(P2(-2000.0, -240.0), P2(0.0, -240.0));
+        let x = meet(&arch, &below, P2(-900.0, 50.0)).unwrap();
+        assert!(near(x, P2(-800.0, -240.0)), "{x:?}");
+        let longer = trim_to(&arch, P2(-900.0, 174.0), x).unwrap();
+        assert!(near(longer.start(), arch.start()) && near(longer.end(), x) && longer.length() > arch.length(), "{longer:?}");
+    }
+
+    #[test]
+    fn an_arch_and_its_jamb_meet_at_the_springing_point() {
+        // The jamb's line only touches the ellipse, just where the arch ends.
+        let arch = half_ellipse();
+        for (short, end) in [(P2(1000.0, -200.0), P2(1000.0, 0.0)), (P2(1000.0, 700.0), P2(1000.0, 0.0))] {
+            let jamb = Curve::line(P2(1000.0, -2000.0), short);
+            let (a, b) = corner(&arch, P2(0.0, 400.0), &jamb, P2(1000.0, -1500.0)).unwrap();
+            assert!(near(a.start(), end) && near(a.end(), P2(-1000.0, 0.0)), "{a:?}");
+            assert!(near(b.end(), end) && near(b.start(), P2(1000.0, -2000.0)), "{b:?}");
+        }
+        // Turned, its springing points aren't round numbers.
+        let turned = arch.map(|p| turn(p) + P2(123.4, -56.7));
+        let jamb = Curve::line(P2(1000.0, -2000.0), P2(1000.0, -300.0)).map(|p| turn(p) + P2(123.4, -56.7));
+        let (a, b) = corner(&turned, turned.middle(), &jamb, jamb.start()).unwrap();
+        assert!(near(a.start(), turned.start()) && near(b.end(), turned.start()), "{a:?} {b:?}");
+        assert!(jamb.start().dist(b.end()) > 1999.0);
+    }
+
+    #[test]
+    fn splines_are_cut_where_they_cross_and_run_on_straight_to_what_they_miss() {
+        let pts = vec![P2(0.0, 0.0), P2(500.0, 300.0), P2(1000.0, -200.0), P2(1500.0, 100.0)];
+        for c in [Curve::Spline { control: pts.clone(), knots: None }, Curve::Fit { points: pts, tangents: [None, None] }] {
+            // Cut: the part kept is the curve it was.
+            let post = Curve::line(P2(700.0, -900.0), P2(700.0, 900.0));
+            let x = meet(&c, &post, P2(0.0, 0.0)).unwrap();
+            assert!((x.0 - 700.0).abs() < 1e-6 && c.dist(x) < 0.1);
+            let part = trim_to(&c, P2(100.0, 50.0), x).unwrap();
+            assert!(near(part.start(), c.start()) && near(part.end(), x));
+            // Drawn in chords up to a quarter of a millimetre from the curve, both.
+            assert!(part.points().iter().all(|p| c.nearest(*p).1 < 0.06), "{part:?}");
+            assert!(part.handles().len() < 20, "and it has a few points, not a crowd of them: {}", part.handles().len());
+            // Run on: straight, the way it ended, and the curve as it was up to there.
+            for (wall, keep) in [(2000.0, c.end()), (-300.0, c.start())] {
+                let wall = Curve::line(P2(wall, -5000.0), P2(wall, 5000.0));
+                let x = meet(&c, &wall, keep).unwrap();
+                let longer = trim_to(&c, keep, x).unwrap();
+                longer.check("").unwrap();
+                let (moved, stays, was, other) = if keep == c.end() {
+                    (longer.end(), longer.start(), c.end(), c.start())
+                } else {
+                    (longer.start(), longer.end(), c.start(), c.end())
+                };
+                assert!(near(moved, x) && near(stays, other), "{longer:?}");
+                assert_eq!(longer.kind(), c.kind());
+                assert!(c.points().iter().all(|p| longer.nearest(*p).1 < 0.06), "it runs where it ran");
+                assert!((longer.length() - c.length() - was.dist(x)).abs() < 0.2, "and straight on from there");
+                // And back again.
+                let back = trim_to(&longer, c.middle(), was).unwrap();
+                assert!((back.length() - c.length()).abs() < 0.2);
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_reaches_a_whole_ellipse_a_circle_and_a_spline_and_what_is_closed_has_no_end_to_trim() {
+        let whole = Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: 90.0, span: None };
+        let circle = Curve::Circle { centre: P2(0.0, 0.0), radius: 500.0 };
+        let line = Curve::line(P2(3000.0, 0.0), P2(2000.0, 0.0));
+        for (edge, at) in [(&whole, P2(400.0, 0.0)), (&circle, P2(500.0, 0.0))] {
+            let x = meet(&line, edge, P2(2500.0, 0.0)).unwrap();
+            assert!(near(x, at), "{x:?}");
+            assert!(near(trim_to(&line, P2(2500.0, 0.0), x).unwrap().end(), at));
+            assert!(trim_to(edge, P2(0.0, 400.0), x).is_none(), "nothing to trim");
+        }
+        // Two curves that cross four times: the nearest the pick, exactly on both.
+        let other = Curve::Ellipse { centre: P2(0.0, 0.0), radii: [1000.0, 400.0], angle: 0.0, span: None };
+        let x = meet(&whole, &other, P2(1.0, 1.0)).unwrap();
+        let k = (1.0f64 / (1.0 / 1.0e6 + 1.0 / 1.6e5)).sqrt();
+        assert!(near(x, P2(k, k)), "{x:?}");
+        // One drawn crossing is taken before a nearer one where the edge has to be run on.
+        let short = Curve::Spline { control: vec![P2(1000.0, 500.0), P2(1200.0, 0.0), P2(1000.0, -500.0)], knots: None };
+        let x = meet(&line, &short, P2(2500.0, 0.0)).unwrap();
+        assert!((x.0 - 1100.0).abs() < 1e-6 && x.1.abs() < 1e-6, "{x:?}");
+        assert!(meet(&Curve::line(P2(0.0, 600.0), P2(100.0, 600.0)), &other, P2(0.0, 0.0)).is_none(), "it passes over it");
+    }
+
+    #[test]
+    fn a_polyline_is_trimmed_and_its_last_segment_runs_on() {
+        let c = Curve::Poly { points: vec![P2(0.0, 0.0), P2(1000.0, 0.0), P2(1000.0, 500.0)], arcs: vec![], closed: false };
+        let top = Curve::line(P2(0.0, 900.0), P2(100.0, 900.0));
+        let x = meet(&c, &top, c.end()).unwrap();
+        let longer = trim_to(&c, c.end(), x).unwrap();
+        assert!(matches!(&longer, Curve::Poly { points, .. } if points.len() == 3) && near(longer.end(), P2(1000.0, 900.0)), "{longer:?}");
+        let post = Curve::line(P2(400.0, -100.0), P2(400.0, -50.0));
+        let x = meet(&c, &post, P2(1000.0, 100.0)).unwrap();
+        let cut = trim_to(&c, P2(1000.0, 100.0), x).unwrap();
+        assert!(near(cut.start(), P2(400.0, 0.0)) && near(cut.end(), c.end()), "{cut:?}");
     }
 
     #[test]

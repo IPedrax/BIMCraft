@@ -32,6 +32,7 @@ fn with_group(members: usize) -> Session {
         id: 0,
         guid: Guid::default(),
         element: Element::DetailLine(DetailLine {
+            order: 0,
             view: Guid::default(),
             ceiling: false,
             curve: Curve::line(P2(i as f64, 0.0), P2(i as f64, 5.0)),
@@ -89,7 +90,15 @@ fn what_a_view_places_is_counted_over_all_its_groups_and_repeats_and_not_over_ot
     // A file that holds more is refused whole, as the model's check says.
     let mut s = with_group(100);
     let view = s.model.guid(100000);
-    let at = RepeatingDetail { view, type_name: "G".into(), start: P2(0.0, 0.0), end: P2(10_000.0, 0.0), spacing: 10.0, mirrored: false };
+    let at = RepeatingDetail {
+        order: 0,
+        view,
+        type_name: "G".into(),
+        start: P2(0.0, 0.0),
+        end: P2(10_000.0, 0.0),
+        spacing: 10.0,
+        mirrored: false,
+    };
     s.model_mut().insert(Element::RepeatingDetail(at));
     assert!(s.model.check().is_err_and(|e| e.contains("members")));
 }
@@ -316,7 +325,7 @@ fn a_mirrored_group_turns_its_notes_with_it_and_keeps_them_readable() {
     let note = id_of(&run(&mut s, "text", json!({"text": "Fix", "at": [0, 0], "angle": 30})));
     run(&mut s, "create_group", json!({"ids": [note], "name": "Note"}));
     let angle = |s: &Session, turn: f64, mirrored: bool| {
-        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored };
+        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored, rise: 0.0 };
         match crate::groups::placed_type(&s.model, "Note", s.model.guid(100000), p).first() {
             Some(Element::Text(n)) => n.angle,
             e => panic!("{e:?}"),
@@ -585,6 +594,26 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("modify", json!({"id": note, "text": "Fixed ő Ж 漢", "size": 3})),
         ("text", json!({"text": "x".repeat(5000), "at": [0, 0], "type": 5})),
         ("text", json!({"text": "\u{0}\t\n", "at": [0, 0], "runs": [{"from": 0, "to": 1, "italic": "yes"}]})),
+        // Draw order: what isn't a detail element, two views, a member of a group, words for numbers.
+        ("arrange", json!({"ids": [region, note], "to": "front"})),
+        ("arrange", json!({"ids": [region, floor], "to": "back"})),
+        ("arrange", json!({"ids": [member], "to": "forward"})),
+        ("arrange", json!({"ids": [region, repeat], "to": 5})),
+        ("arrange", json!({"ids": [], "to": "backward"})),
+        ("modify", json!({"id": region, "order": 1e300})),
+        // Line-based detail items: no end, one end on the other, a far end, an angle and a Length with an end.
+        (
+            "family",
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("family", json!({"name": "Run", "options": {"line_based": 5}, "parameters": []})),
+        ("family", json!({"name": "Mark", "category": "annotation", "options": {"line_based": true}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1e300, -1e300], "angle": 1e300})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [10, 0], "params": {"Length": -5}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": "x"})),
     ];
     let targeted = vec![
         // Each command once as it is meant to be used, so that the base has what it needs to do something.
@@ -596,6 +625,14 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("offset", json!({"id": a, "distance": 100, "toward": [0, 1]})),
         ("split", json!({"id": a, "at": [1000, 0]})),
         ("join_polyline", json!({"ids": [a, tail]})),
+        ("arrange", json!({"ids": [region, b], "to": "back"})),
+        ("arrange", json!({"ids": [b], "to": "forward"})),
+        (
+            "family",
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1000, 0]})),
         (
             "line_pattern",
             json!({"name": "Graphic", "segments": [
@@ -803,4 +840,28 @@ fn a_detail_of_a_section_is_cut_from_the_parent_line() {
     assert_eq!(geometry.crop, Some([0.0, 2500.0]));
     assert!(s.model.section(cut).is_some());
     assert!(s.model.section(detail).is_none());
+}
+
+#[test]
+fn detail_lines_of_every_shape_trim_and_extend_and_a_closed_one_says_why_not() {
+    let mut s = Session::new();
+    let line = |s: &mut Session, p: Value| id_of(&run(s, "detail_line", p));
+    let arch = line(&mut s, json!({"centre": [0, 0], "radii": [1000, 400], "span": [0, 180]}));
+    let spline = line(&mut s, json!({"fit": [[0, -260], [500, -100], [900, -50]]}));
+    let whole = line(&mut s, json!({"centre": [3000, 0], "radii": [500, 200]}));
+    let post = line(&mut s, json!({"start": [600, 0], "end": [600, 900]}));
+    let curve = |s: &Session, id: Id| match s.model.elements.get(id) {
+        Some(Element::DetailLine(l)) => l.curve.clone(),
+        e => panic!("{e:?}"),
+    };
+    // The arch cut at the post, the spline run on to the whole ellipse.
+    run(&mut s, "trim_extend", json!({"boundary": post, "ids": [arch], "keep": [[-600, 320]]}));
+    assert!(curve(&s, arch).start().dist(P2(600.0, 320.0)) < 0.01, "{:?}", curve(&s, arch));
+    run(&mut s, "trim_extend", json!({"boundary": whole, "ids": [spline], "keep": [[500, -100]]}));
+    let end = curve(&s, spline).end();
+    assert!(curve(&s, whole).nearest(end).1 < 0.01 && end.0 > 2500.0, "{end:?}");
+    for p in [json!({"boundary": post, "ids": [whole], "keep": [[2500, 0]]}), json!({"ids": [whole, post]})] {
+        let c = if p.get("boundary").is_some() { "trim_extend" } else { "corner" };
+        assert!(err(&mut s, c, p).contains("no end to trim"));
+    }
 }

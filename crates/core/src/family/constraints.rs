@@ -12,6 +12,7 @@
 use super::profile::PROFILE_SKETCH;
 use super::sketch::{FormCurve, FormLine};
 use super::*;
+use crate::curves::Curve;
 use crate::ids::{Guid, Id};
 use crate::model::{Lock, TOL};
 use crate::view3d::{dot, sub};
@@ -106,21 +107,50 @@ pub enum Extent {
     End,
 }
 
-/// A point of a form's sketch line (F7b): a line's or an arc's start or end, or a circle's centre.
+/// A point of a form's sketch line (F7b): the start or the end of a line, an arc, a part of an ellipse or a spline; the centre
+/// of a circle, an arc or an ellipse; or a point an ellipse has at the end of an axis, by its angle from the first one: the top
+/// of an elliptical arch, the sides of an oval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Spot {
     Start,
     End,
     Centre,
+    Q0,
+    Q90,
+    Q180,
+    Q270,
 }
 
 impl Spot {
+    /// The points an ellipse has at the ends of its axes, counter-clockwise from the first.
+    pub const QUARTERS: [Spot; 4] = [Spot::Q0, Spot::Q90, Spot::Q180, Spot::Q270];
+
+    /// Which end of an ellipse's axes it is: how far along the first radius and along the second.
+    pub(crate) fn quarter(self) -> Option<(f64, f64)> {
+        match self {
+            Spot::Q0 => Some((1.0, 0.0)),
+            Spot::Q90 => Some((0.0, 1.0)),
+            Spot::Q180 => Some((-1.0, 0.0)),
+            Spot::Q270 => Some((0.0, -1.0)),
+            _ => None,
+        }
+    }
+
+    /// Whether it is an end of a line.
+    fn is_end(self) -> bool {
+        matches!(self, Spot::Start | Spot::End)
+    }
+
     fn said(self) -> &'static str {
         match self {
             Spot::Start => "start",
             Spot::End => "end",
             Spot::Centre => "centre",
+            Spot::Q0 => "q0",
+            Spot::Q90 => "q90",
+            Spot::Q180 => "q180",
+            Spot::Q270 => "q270",
         }
     }
 }
@@ -130,7 +160,7 @@ impl Spot {
 /// a circle, for a radial or diameter dimension), a point of a form's sketch (along the way the dimension's other references
 /// measure), a face of a reference line, or a model line (seen edge on, the plane through it square to its host, or one
 /// of its ends). In JSON `{"plane": guid}`, `{"form": guid, "end": "start" | "end"}`, `{"form": guid, "line": guid}`,
-/// `{"form": guid, "line": guid, "point": "start" | "end" | "centre"}`, `{"line": guid, "face": "horizontal" | "vertical" |
+/// `{"form": guid, "line": guid, "point": "start" | "end" | "centre" | "q0" | "q90" | "q180" | "q270"}`, `{"line": guid, "face": "horizontal" | "vertical" |
 /// "start" | "end"}`, `{"model_line": guid}` or `{"model_line": guid, "point": "start" | "end"}`; an id reads as the one it
 /// names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -151,6 +181,9 @@ pub enum DimRef {
     ModelLine(Guid),
     /// A model line's start or end.
     ModelLinePoint(Guid, Spot),
+    /// A straight segment of a plan symbol, by GUID: a line's edge by its index, or a region's straight sketch line by the
+    /// line's GUID (its edge 0); and the array item.
+    Symbol(Guid, Option<Guid>, usize, usize),
 }
 
 impl DimRef {
@@ -162,8 +195,9 @@ impl DimRef {
             | DimRef::Line(a, _)
             | DimRef::LinePoint(a, _)
             | DimRef::ModelLine(a)
-            | DimRef::ModelLinePoint(a, _) => a == g,
-            DimRef::Sketch(f, l) | DimRef::Point(f, l, _) => f == g || l == g,
+            | DimRef::ModelLinePoint(a, _)
+            | DimRef::Symbol(a, None, ..) => a == g,
+            DimRef::Sketch(f, l) | DimRef::Point(f, l, _) | DimRef::Symbol(f, Some(l), ..) => f == g || l == g,
         }
     }
 
@@ -187,6 +221,8 @@ impl std::fmt::Display for DimRef {
             DimRef::LinePoint(g, s) => write!(f, "line {g}'s {}", s.said()),
             DimRef::ModelLine(g) => write!(f, "model line {g}"),
             DimRef::ModelLinePoint(g, s) => write!(f, "model line {g}'s {}", s.said()),
+            DimRef::Symbol(g, Some(l), _, item) => write!(f, "symbol {g}'s line {l} (item {})", item + 1),
+            DimRef::Symbol(g, None, edge, item) => write!(f, "symbol {g}'s edge {} (item {})", edge + 1, item + 1),
         }
     }
 }
@@ -222,6 +258,12 @@ struct RawDimRef {
     /// ([`super::profile::PROFILE_SKETCH`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     profile: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    symbol: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    edge: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<usize>,
 }
 
 impl TryFrom<RawDimRef> for DimRef {
@@ -230,7 +272,7 @@ impl TryFrom<RawDimRef> for DimRef {
         if let Some(g) = r.model_line {
             return match (r.plane, r.form, r.end, r.line, r.point, r.face, r.profile) {
                 (None, None, None, None, None, None, None) => Ok(DimRef::ModelLine(g)),
-                (None, None, None, None, Some(Spot::Centre), None, None) => Err("a model line has a start and an end, no centre".into()),
+                (None, None, None, None, Some(s), None, None) if !s.is_end() => Err("a model line has a start and an end, no centre".into()),
                 (None, None, None, None, Some(s), None, None) => Ok(DimRef::ModelLinePoint(g, s)),
                 _ => Err("a model line as a dimension's reference is {\"model_line\": guid} or {\"model_line\": guid, \"point\": \"start\" | \"end\"}".into()),
             };
@@ -239,10 +281,26 @@ impl TryFrom<RawDimRef> for DimRef {
             return match (r.plane, r.form, r.end, r.line, r.point, r.face) {
                 (None, None, None, None, None, None) => Ok(DimRef::Sketch(PROFILE_SKETCH, l)),
                 (None, None, None, None, Some(s), None) => Ok(DimRef::Point(PROFILE_SKETCH, l, s)),
-                _ => Err("a profile's line is {\"profile\": guid}, a point of it {\"profile\": guid, \"point\": \"start\" | \"end\" | \"centre\"}".into()),
+                _ => Err("a profile's line is {\"profile\": guid}, a point of it {\"profile\": guid, \"point\": \"start\" | \"end\" | \"centre\"} (an ellipse's \"q0\", \"q90\", \"q180\", \"q270\" too)".into()),
             };
         }
-        match (r.plane, r.form, r.end, r.line, r.point, r.face) {
+        let ordinary = (r.plane, r.form, r.end, r.line, r.point, r.face);
+        if let Some(g) = r.symbol {
+            let item = r.item.unwrap_or(0);
+            if item >= crate::array::MAX_ITEMS {
+                return Err("a symbol's array item is out of range".into());
+            }
+            return match (r.edge, r.line, (r.plane, r.form, r.end, r.point, r.face)) {
+                (Some(edge), None, (None, None, None, None, None)) if edge < super::MAX_PROFILE => Ok(DimRef::Symbol(g, None, edge, item)),
+                (Some(_), None, (None, None, None, None, None)) => Err("a symbol's edge is out of range".into()),
+                (None, Some(l), (None, None, None, None, None)) => Ok(DimRef::Symbol(g, Some(l), 0, item)),
+                _ => Err("a symbol reference takes its symbol's GUID and a line's `edge` index, or a region's sketch `line` GUID".into()),
+            };
+        }
+        if r.edge.is_some() || r.item.is_some() {
+            return Err("a symbol reference needs a symbol GUID and an edge index, or a region's sketch line GUID".into());
+        }
+        match ordinary {
             (Some(g), None, None, None, None, None) => Ok(DimRef::Plane(g)),
             (None, Some(g), Some(e), None, None, None) => Ok(DimRef::Form(g, e)),
             (None, Some(g), None, Some(l), None, None) => Ok(DimRef::Sketch(g, l)),
@@ -275,6 +333,9 @@ impl From<DimRef> for RawDimRef {
             DimRef::LinePoint(l, s) => RawDimRef { line: Some(l), point: Some(s), ..none },
             DimRef::ModelLine(l) => RawDimRef { model_line: Some(l), ..none },
             DimRef::ModelLinePoint(l, s) => RawDimRef { model_line: Some(l), point: Some(s), ..none },
+            DimRef::Symbol(g, line, edge, item) => {
+                RawDimRef { symbol: Some(g), line, edge: line.is_none().then_some(edge), item: (item != 0).then_some(item), ..none }
+            }
         }
     }
 }
@@ -451,7 +512,7 @@ impl From<String> for Unsat {
 
 /// What can move: a plane of the family's own (its place in `planes`) along its normal, an extrusion's end, a vertex of a
 /// form's sketch along its host's x or y (the form's place, the vertex's, 0 or 1), a circle's radius (the form's place,
-/// the line's); and (F7c) a reference line's start along x or y of what it is drawn on, its angle there (radians) and its
+/// the line's) or an ellipse's first, and an ellipse's second; and (F7c) a reference line's start along x or y of what it is drawn on, its angle there (radians) and its
 /// length (its place in `lines` or `model_lines`), and an arc's turn (radians; the form's place, the line's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Unknown {
@@ -459,6 +520,7 @@ enum Unknown {
     End(usize, Extent),
     Vertex(usize, usize, usize),
     Radius(usize, usize),
+    Radius2(usize, usize),
     LineStart(Ln, usize),
     LineAngle(Ln),
     LineLength(Ln),
@@ -679,13 +741,16 @@ struct Row {
     lin: Lin,
     dim: Option<usize>,
     soft: bool,
+    /// The form and the line whose ellipse it ties to its ends (or its centre and radii to each other): it adds nothing where
+    /// the rows before it say as much already, and must hold where the solve comes to.
+    tie: Option<(usize, usize)>,
     /// The pivot it holds, as a message names it (F7d).
     pivot: Option<String>,
 }
 
 impl Row {
     fn hard(lin: Lin, dim: Option<usize>) -> Row {
-        Row { lin, dim, soft: false, pivot: None }
+        Row { lin, dim, soft: false, tie: None, pivot: None }
     }
 }
 
@@ -738,12 +803,16 @@ pub struct Solution {
     pub turns: Vec<(usize, usize, f64)>,
     /// Each plane its pivot turned (F7d): its place in `planes`, its axes as it now stands and the turn (radians).
     pub turned_planes: Vec<(usize, Frame, f64)>,
+    /// Each ellipse and spline the constraints moved an end, the centre or a radius of: the form's place, the line's, and the
+    /// curve it now is.
+    pub curves: Vec<(usize, usize, Curve)>,
 }
 
 /// A change a drag or Align asks of the draft: a plane's offset along its normal, an extrusion end's value, a parameter's, a
 /// point of a form's sketch (the form's place, the line's, which point, where in its host's axes), a reference line moved
 /// by so much (in the family's axes, what is drawn on it with it), a reference line put at a start and an end (F7c: one the
-/// constraints moved or turned, or one drawn on such a line), or an arc's turn (degrees).
+/// constraints moved or turned, or one drawn on such a line), an arc's turn (degrees), or the ellipse or spline a line of a
+/// form's sketch now is ([`FormLine::follow`](super::sketch::FormLine::follow)).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     Plane(Guid, f64),
@@ -753,6 +822,7 @@ pub enum Edit {
     Line(Guid, P3),
     LineEnds(Guid, P3, P3),
     Turn(usize, usize, f64),
+    Curve(usize, usize, Curve),
     /// A pivot's own angle (degrees), where no parameter labels it (F7d): the line's or the plane's GUID.
     PivotAngle(Guid, f64),
     /// A plane of the family's own turned by Align (FE-10): its new start, end and up.
@@ -803,12 +873,59 @@ enum Shape {
     Straight,
     Arc,
     Circle,
+    /// A whole ellipse, and part of one.
+    Ellipse,
+    EllipsePart,
+    Spline,
+}
+
+impl Shape {
+    fn is_ellipse(self) -> bool {
+        matches!(self, Shape::Ellipse | Shape::EllipsePart)
+    }
+}
+
+/// An ellipse of a sketch, as a solve reads it: the vertex its centre is, its radii, the ways its axes run, and the part of it
+/// drawn (radians), its ends then vertices as a line's are.
+#[derive(Clone, Copy, Debug)]
+struct Oval {
+    centre: usize,
+    radii: [f64; 2],
+    axes: [P2; 2],
+    span: Option<[f64; 2]>,
+}
+
+impl Oval {
+    /// The point at `angle` (radians) from its centre: how much of each radius it takes along each axis of the plane,
+    /// `[[x of the first, x of the second], [y …]]`.
+    fn weights(&self, (c, s): (f64, f64)) -> [[f64; 2]; 2] {
+        // A quarter turn's cosine (6e-17) is nothing.
+        let tidy = |v: f64| if v.abs() < 1e-12 { 0.0 } else { v };
+        let [u, w] = self.axes;
+        [[tidy(c * u.0), tidy(s * w.0)], [tidy(c * u.1), tidy(s * w.1)]]
+    }
+
+    /// Whether quarter `spot` is on the part drawn, and the end of that part it is, if it is one.
+    fn has(&self, spot: Spot) -> (bool, Option<Spot>) {
+        let Some((c, s)) = spot.quarter() else { return (false, None) };
+        let Some([a, b]) = self.span else { return (true, None) };
+        let tau = std::f64::consts::TAU;
+        let (sweep, to) = ((b - a).rem_euclid(tau), (s.atan2(c) - a).rem_euclid(tau));
+        let near = |x: f64| x.abs() < 1e-7 || (x - tau).abs() < 1e-7;
+        if near(to) {
+            (true, Some(Spot::Start))
+        } else if near(to - sweep) || (to - sweep).abs() < 1e-7 {
+            (true, Some(Spot::End))
+        } else {
+            (to < sweep, None)
+        }
+    }
 }
 
 /// A form's sketch as a solve reads it for a type (F7b): where its vertices are in its host's axes (the ends of its lines
 /// that meet within [`TOL`] one vertex, an axis line's ends and each circle's centre their own), each line's start and end
 /// vertex (a circle's centre twice), what each line is, each circle's radius and each arc's turn (degrees), and the points
-/// at each vertex.
+/// at each vertex; its ellipses, and its ellipses and splines as drawn, by line.
 #[derive(Clone, Debug, Default)]
 struct Layout {
     at: Vec<P2>,
@@ -819,6 +936,8 @@ struct Layout {
     points: Vec<Vec<(usize, Spot)>>,
     /// The planes its profiles are drawn on, as its path is drawn for the type: a Sweep's one, a Swept Blend's two.
     profiles: Vec<Frame>,
+    ovals: BTreeMap<usize, Oval>,
+    curves: BTreeMap<usize, Curve>,
 }
 
 /// The sketch of `form` read for `values` ([`Layout`]).
@@ -893,6 +1012,33 @@ fn layout<'a>(
                 out.shape.push(Shape::Circle);
                 out.radius.push(r);
                 out.turn.push(0.0);
+            }
+            FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. } => {
+                let curve = l.curve(&mut num).map_err(|e| format!("line {}: {e}", k + 1))?.curve;
+                let whole = curve.is_closed();
+                let mut r = 0.0;
+                let mut ends = None;
+                if !whole {
+                    let va = join(&mut out, curve.start(), l.axis, k, Spot::Start);
+                    ends = Some((va, join(&mut out, curve.end(), l.axis, k, Spot::End)));
+                }
+                let shape = if let Curve::Ellipse { centre, radii, angle, span } = &curve {
+                    let v = join(&mut out, *centre, true, k, Spot::Centre);
+                    let t = angle.to_radians();
+                    let axes = [P2(t.cos(), t.sin()), P2(-t.sin(), t.cos())];
+                    let span = span.map(|s| s.map(f64::to_radians));
+                    out.ovals.insert(k, Oval { centre: v, radii: *radii, axes, span });
+                    r = radii[0];
+                    ends = ends.or(Some((v, v)));
+                    if whole { Shape::Ellipse } else { Shape::EllipsePart }
+                } else {
+                    Shape::Spline
+                };
+                out.ends.push(ends.ok_or_else(|| format!("line {}: it has no ends", k + 1))?);
+                out.shape.push(shape);
+                out.radius.push(r);
+                out.turn.push(0.0);
+                out.curves.insert(k, curve);
             }
         }
     }
@@ -994,6 +1140,19 @@ struct Seen {
     shape: Shape,
 }
 
+/// The two expression points defining a symbol edge: a line's edge by its index, or a region's straight sketch line by its
+/// GUID (an arc or a circle is no edge).
+fn symbol_edge(f: &Family, g: Guid, line: Option<Guid>, edge: usize) -> Option<(&[Expr; 2], &[Expr; 2])> {
+    let y = f.symbols.iter().find(|y| y.guid == g)?;
+    match line {
+        Some(l) => match &y.fill.as_ref()?.sketch.iter().find(|x| x.guid == l)?.curve {
+            super::sketch::FormCurve::Line { start, end, turn: None } => Some((start, end)),
+            _ => None,
+        },
+        None => Some((y.line.get(edge)?, y.line.get(edge + 1)?)),
+    }
+}
+
 /// The working of one solve: what may move, where it is drawn, where the solve has got to (`at`, what non-linear rows are
 /// linearised about), and the sketches its references name, read for the type.
 struct Problem<'f> {
@@ -1002,10 +1161,18 @@ struct Problem<'f> {
     x0: Vec<f64>,
     at: Vec<f64>,
     layouts: BTreeMap<usize, Layout>,
+    symbol_edges: HashMap<DimRef, (P2, P2)>,
 }
+
+/// How far, mm, an end of an ellipse may come off it in a solve.
+const TIED: f64 = 1e-5;
 
 /// How deep reference lines drawn on reference lines are followed.
 const DEPTH: usize = planes::MAX_LINES + 1;
+
+/// What measures an ellipse, and a spline, said where a dimension asks for a straight line or a radius.
+const OVAL: &str = "an ellipse; it is measured by its centre, its ends or the ends of its axes (q0, q90, q180, q270)";
+const SPLINE: &str = "a spline; it is measured by its ends";
 
 /// What an angular dimension measures between: reference lines, reference planes and straight sketch lines.
 const ANGULAR_REFS: &str =
@@ -1014,7 +1181,7 @@ const ANGULAR_REFS: &str =
 impl<'f> Problem<'f> {
     /// Nothing to move yet, and nothing read: what only reads where things are drawn works from it.
     fn bare(family: &'f Family) -> Problem<'f> {
-        Problem { family, unknowns: Vec::new(), x0: Vec::new(), at: Vec::new(), layouts: BTreeMap::new() }
+        Problem { family, unknowns: Vec::new(), x0: Vec::new(), at: Vec::new(), layouts: BTreeMap::new(), symbol_edges: HashMap::new() }
     }
 
     /// Nothing to move yet; the sketches `refs` name read for `values`.
@@ -1028,18 +1195,35 @@ impl<'f> Problem<'f> {
     where
         'f: 'a,
     {
-        let mut layouts = BTreeMap::new();
+        let mut problem = Problem::bare(family);
         for r in refs {
+            if let DimRef::Symbol(g, ring, edge, item) = r
+                && let std::collections::hash_map::Entry::Vacant(slot) = problem.symbol_edges.entry(r)
+            {
+                let (a, b) = symbol_edge(family, g, ring, edge).ok_or_else(|| format!("{r}: the edge no longer exists"))?;
+                let mut point =
+                    |p: &'f [Expr; 2]| -> Result<P2, String> { Ok(P2(number(&p[0], values, read)?, number(&p[1], values, read)?)) };
+                let motion = family.symbol_array_motion(g, item, values).map_err(|e| format!("{r}: {e}"))?;
+                let (a, b) = (motion.map(point(a)?), motion.map(point(b)?));
+                if a.dist(b) <= 1e-6 {
+                    return Err(format!("{r}: it has no length"));
+                }
+                slot.insert((a, b));
+            }
             if let DimRef::Sketch(g, _) | DimRef::Point(g, _, _) = r
                 && let Some(i) = family.forms.iter().position(|f| f.guid == g)
-                && !layouts.contains_key(&i)
+                && !problem.layouts.contains_key(&i)
             {
                 let form: &'f Form = &family.forms[i];
                 let host = family.frame(&form.host).ok();
-                layouts.insert(i, layout(form, host.as_ref(), values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
+                problem.layouts.insert(i, layout(form, host.as_ref(), values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
             }
         }
-        Ok(Problem { layouts, ..Problem::bare(family) })
+        Ok(problem)
+    }
+
+    fn symbol_line(&self, r: &DimRef) -> Result<(P2, P2), String> {
+        self.symbol_edges.get(r).copied().ok_or_else(|| format!("{r}: the edge no longer exists"))
     }
 
     fn unknown(&self, u: Unknown) -> Option<usize> {
@@ -1219,6 +1403,88 @@ impl<'f> Problem<'f> {
         (c, r)
     }
 
+    /// Radius `n` (0 or 1) of the ellipse line `k` of form `i` is.
+    fn oval_radius(&self, i: usize, k: usize, oval: &Oval, n: usize) -> Lin {
+        let u = if n == 0 { Unknown::Radius(i, k) } else { Unknown::Radius2(i, k) };
+        self.unknown(u).map_or_else(|| Lin::number(oval.radii[n]), |u| Lin::of(u, 1.0))
+    }
+
+    /// The point at the angle whose cosine and sine are `at` of the ellipse line `k` of form `i` is, in its host's axes.
+    fn on_oval(&self, i: usize, k: usize, oval: &Oval, at: (f64, f64)) -> [Lin; 2] {
+        let w = oval.weights(at);
+        std::array::from_fn(|axis| {
+            self.coord(i, oval.centre, axis)
+                .plus(self.oval_radius(i, k, oval, 0).scaled(w[axis][0]))
+                .plus(self.oval_radius(i, k, oval, 1).scaled(w[axis][1]))
+                .tidy()
+        })
+    }
+
+    /// Point `spot` of sketch line `s` where it is no vertex: an arc's centre, or the end of an ellipse's axis. None for a
+    /// vertex ([`Problem::spot`]).
+    fn no_vertex(&self, s: &Seen, spot: Spot) -> Result<Option<(Ad, Ad)>, String> {
+        if s.shape == Shape::Arc && spot == Spot::Centre {
+            return Ok(Some(self.arc_ad(s).0));
+        }
+        let oval = self.layouts.get(&s.form).and_then(|l| l.ovals.get(&s.line));
+        let (Some(oval), Some(at)) = (oval, spot.quarter()) else { return Ok(None) };
+        match oval.has(spot) {
+            (true, None) => {
+                let [x, y] = self.on_oval(s.form, s.line, oval, at);
+                Ok(Some((x.ad(&self.at), y.ad(&self.at))))
+            }
+            (true, Some(_)) => Ok(None),
+            (false, _) => Err(format!("form {}: line {}: {} isn't on the part of the ellipse drawn", s.form + 1, s.line + 1, spot.said())),
+        }
+    }
+
+    /// What ties each part of an ellipse whose ends, centre or radii may move to its ends (`ties`), and what keeps an ellipse
+    /// as drawn as far as nothing says otherwise (`keeps`, soft): its ends before its radii, so half of one over an opening
+    /// widens as one side of it goes; its radii first where a dimension holds its centre (`centred`, form and line), which
+    /// carries it.
+    fn oval_rows(&self, centred: &[(usize, usize)]) -> (Vec<Row>, Vec<Row>) {
+        let (mut ties, mut keeps) = (Vec::new(), Vec::new());
+        for (&i, lay) in &self.layouts {
+            for (&k, oval) in &lay.ovals {
+                let ends = lay.ends.get(k).copied().filter(|_| oval.span.is_some());
+                let radii = [Unknown::Radius(i, k), Unknown::Radius2(i, k)];
+                let points = ends.map(|(a, b)| [(a, 0), (a, 1), (b, 0), (b, 1)].map(|(v, axis)| Unknown::Vertex(i, v, axis)));
+                let mut order: Vec<Unknown> = points.into_iter().flatten().chain(radii).collect();
+                if centred.contains(&(i, k)) {
+                    order.rotate_right(radii.len());
+                }
+                keeps.extend(order.into_iter().filter_map(|u| self.unknown(u)).map(|u| self.kept(u, &self.x0)));
+                let (Some([from, to]), Some((a, b)), Some(_)) = (oval.span, ends, self.unknown(radii[0])) else { continue };
+                for (v, at) in [(a, from), (b, to)] {
+                    for (axis, on) in self.on_oval(i, k, oval, (at.cos(), at.sin())).into_iter().enumerate() {
+                        // What is off as drawn (ends join within [`TOL`]) stays as it is.
+                        let mut lin = self.coord(i, v, axis).minus(&on);
+                        lin.c -= lin.at(&self.x0);
+                        ties.push(Row { lin, dim: None, soft: true, tie: Some((i, k)), pivot: None });
+                    }
+                }
+            }
+        }
+        (ties, keeps)
+    }
+
+    /// The soft row that keeps unknown `u` where it is in `x`.
+    fn kept(&self, u: usize, x: &[f64]) -> Row {
+        let at = x.get(u).copied().unwrap_or(0.0);
+        Row { lin: Lin { terms: vec![(u, 1.0)], c: -at }, dim: None, soft: true, tie: None, pivot: None }
+    }
+
+    /// Whether unknown `u` is an ellipse's own: its centre, a radius, or an end of the part of one drawn.
+    fn is_ovals(&self, u: &Unknown) -> bool {
+        match *u {
+            Unknown::Radius(i, k) | Unknown::Radius2(i, k) => self.layouts.get(&i).is_some_and(|l| l.ovals.contains_key(&k)),
+            Unknown::Vertex(i, v, _) => self.layouts.get(&i).is_some_and(|l| {
+                l.ovals.iter().any(|(k, o)| o.centre == v || o.span.is_some() && l.ends.get(*k).is_some_and(|e| e.0 == v || e.1 == v))
+            }),
+            _ => false,
+        }
+    }
+
     /// A point of sketch `s` at `p` (its host's axes) in the family's axes, moving with the unknowns.
     fn sketch_point(&self, s: &Seen, p: &(Ad, Ad)) -> Result<V3, String> {
         if s.profile {
@@ -1264,6 +1530,8 @@ impl<'f> Problem<'f> {
                 ));
             }
             Shape::Circle => return Err(format!("{}: a circle; it is measured by its centre or by a radial dimension", who())),
+            Shape::Ellipse | Shape::EllipsePart => return Err(format!("{}: {OVAL}", who())),
+            Shape::Spline => return Err(format!("{}: {SPLINE}", who())),
         }
         let (a, b) = (self.drawn(s.form, s.ends.0), self.drawn(s.form, s.ends.1));
         if a.dist(b) < 1e-9 {
@@ -1288,6 +1556,11 @@ impl<'f> Problem<'f> {
                 let z = self.line_face(g, Face::Vertical, DEPTH)?.z;
                 Some([z[0].v, z[1].v, z[2].v])
             }
+            DimRef::Symbol(..) => {
+                let (a, b) = self.symbol_line(r)?;
+                let n = (b - a).unit().perp();
+                Some([n.0, n.1, 0.0])
+            }
         })
     }
 
@@ -1296,7 +1569,21 @@ impl<'f> Problem<'f> {
     fn spot(&self, g: Guid, l: Guid, spot: Spot) -> Result<(Seen, usize), String> {
         let s = self.seen(g, l)?;
         let who = format!("form {}: line {}", s.form + 1, s.line + 1);
+        // The end of an axis where part of an ellipse ends is that end.
+        let spot = match self.layouts.get(&s.form).and_then(|x| x.ovals.get(&s.line)).map(|o| o.has(spot)) {
+            Some((true, Some(end))) => end,
+            _ => spot,
+        };
         let v = match (s.shape, spot) {
+            (Shape::Ellipse | Shape::EllipsePart, Spot::Centre) => match self.layouts.get(&s.form).and_then(|x| x.ovals.get(&s.line)) {
+                Some(o) => o.centre,
+                None => return Err(format!("{who}: its sketch isn't read")),
+            },
+            (Shape::Ellipse, Spot::Start | Spot::End) => return Err(format!("{who}: a whole ellipse has no start or end")),
+            (Shape::Spline, Spot::Centre) => return Err(format!("{who}: a spline has no centre")),
+            (_, Spot::Q0 | Spot::Q90 | Spot::Q180 | Spot::Q270) => {
+                return Err(format!("{who}: only an ellipse has the point {}", spot.said()));
+            }
             (Shape::Circle, Spot::Centre) => s.ends.0,
             (Shape::Circle, _) => return Err(format!("{who}: a circle has a centre, no start or end")),
             (Shape::Arc, Spot::Centre) => return Err(format!("{who}: an arc's centre is no vertex")),
@@ -1347,12 +1634,11 @@ impl<'f> Problem<'f> {
                 self.across(&s)?;
                 self.vertex_along(&s, s.ends.0, m)
             }
-            DimRef::Point(g, l, Spot::Centre) if self.seen(g, l).is_ok_and(|s| s.shape == Shape::Arc) => {
-                let s = self.seen(g, l)?;
-                let (c, _) = self.arc_ad(&s);
-                Ok(vdotk(&self.sketch_point(&s, &c)?, m).lin(&self.at))
-            }
             DimRef::Point(g, l, spot) => {
+                let s = self.seen(g, l)?;
+                if let Some(p) = self.no_vertex(&s, spot)? {
+                    return Ok(vdotk(&self.sketch_point(&s, &p)?, m).lin(&self.at));
+                }
                 let (s, v) = self.spot(g, l, spot)?;
                 self.vertex_along(&s, v, m)
             }
@@ -1369,6 +1655,10 @@ impl<'f> Problem<'f> {
                     lin = lin.plus(Lin { terms: vec![(u, k)], c: -k * drawn }).tidy();
                 }
                 Ok(signed(fr.z, lin))
+            }
+            DimRef::Symbol(..) => {
+                let (a, _) = self.symbol_line(r)?;
+                Ok(Lin::number(dot([a.0, a.1, 0.0], m)))
             }
             DimRef::LinePoint(g, spot) | DimRef::ModelLinePoint(g, spot) => {
                 let (_, start, end, _) = self.line_ends(g, DEPTH)?;
@@ -1422,6 +1712,22 @@ impl<'f> Problem<'f> {
                 } else if kind.is_round() {
                     add(Unknown::Radius(s.form, s.line));
                     return;
+                } else if let (true, DimRef::Point(_, _, spot)) = (s.shape.is_ellipse(), r) {
+                    let Some(oval) = self.layouts.get(&s.form).and_then(|x| x.ovals.get(&s.line)) else { return };
+                    let v = match oval.has(*spot).1.unwrap_or(*spot) {
+                        Spot::Start => s.ends.0,
+                        Spot::End => s.ends.1,
+                        at => {
+                            match at.quarter() {
+                                Some((c, _)) if c != 0.0 => add(Unknown::Radius(s.form, s.line)),
+                                Some(_) => add(Unknown::Radius2(s.form, s.line)),
+                                None => {}
+                            }
+                            oval.centre
+                        }
+                    };
+                    add(Unknown::Vertex(s.form, v, 0));
+                    add(Unknown::Vertex(s.form, v, 1));
                 } else {
                     let vs = match r {
                         DimRef::Point(_, _, Spot::End) => vec![s.ends.1],
@@ -1448,6 +1754,7 @@ impl<'f> Problem<'f> {
                 line_root(f, g).and_then(pivoted).into_iter().for_each(|i| add(Unknown::PlaneTurn(i)));
                 line(g, add);
             }
+            DimRef::Symbol(..) => {}
         }
     }
 
@@ -1501,6 +1808,8 @@ impl<'f> Problem<'f> {
                 s.form + 1,
                 s.line + 1
             )),
+            Shape::Ellipse | Shape::EllipsePart => Err(format!("form {}: line {}: {OVAL}", s.form + 1, s.line + 1)),
+            Shape::Spline => Err(format!("form {}: line {}: {SPLINE}", s.form + 1, s.line + 1)),
         }
     }
 
@@ -1535,6 +1844,10 @@ impl<'f> Problem<'f> {
                 let pb = self.sketch_point(&s, &self.vertex_ad(s.form, s.ends.1))?;
                 let way = vsub(&pb, &pa);
                 (pa, way)
+            }
+            DimRef::Symbol(..) if matches!(view, DimView::Plan | DimView::Ceiling) => {
+                let (a, b) = self.symbol_line(r)?;
+                (v3([a.0, a.1, 0.0]), v3([b.0 - a.0, b.1 - a.1, 0.0]))
             }
             _ => return Err(ANGULAR_REFS.into()),
         };
@@ -1731,7 +2044,7 @@ impl Family {
                             let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
                             seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
                         }
-                        DimRef::Sketch(..) => {}
+                        DimRef::Sketch(..) | DimRef::Symbol(..) => {}
                         _ => return Err(format!("{who}: {ANGULAR_REFS}")),
                     }
                 }
@@ -1826,11 +2139,19 @@ impl Family {
         };
         let who = |i: usize, k: usize| format!("form {}: line {}", i + 1, k + 1);
         let straight = |l: &FormLine| matches!(&l.curve, FormCurve::Line { turn: None | Some(Expr::Number(0.0)), .. });
+        let bent = |l: &FormLine| match l.curve {
+            FormCurve::Ellipse { .. } => Some(OVAL),
+            FormCurve::Spline { .. } | FormCurve::Fit { .. } => Some(SPLINE),
+            _ => None,
+        };
         if kind.is_round() {
             let DimRef::Sketch(g, l) = *r else {
                 return Err("a radial or diameter dimension measures a circle or an arc of a sketch".into());
             };
             let (i, k, l) = line(g, l)?;
+            if let Some(said) = bent(l) {
+                return Err(format!("{}: {said}", who(i, k)));
+            }
             if straight(l) {
                 return Err(format!("{}: a radial or diameter dimension measures a circle or an arc, not a straight line", who(i, k)));
             }
@@ -1840,7 +2161,9 @@ impl Family {
             DimRef::Plane(_) | DimRef::Form(..) => Problem::bare(self).direction(r).map(|_| ()),
             DimRef::Sketch(g, l) => {
                 let (i, k, l) = line(g, l)?;
-                if straight(l) {
+                if let Some(said) = bent(l) {
+                    Err(format!("{}: {said}", who(i, k)))
+                } else if straight(l) {
                     Ok(())
                 } else if matches!(l.curve, FormCurve::Circle { .. }) {
                     Err(format!("{}: a circle; it is measured by its centre or by a radial dimension", who(i, k)))
@@ -1854,6 +2177,16 @@ impl Family {
             DimRef::Point(g, l, spot) => {
                 let (i, k, l) = line(g, l)?;
                 match (&l.curve, spot) {
+                    (FormCurve::Ellipse { span: None, .. }, Spot::Start | Spot::End) => {
+                        Err(format!("{}: a whole ellipse has no start or end", who(i, k)))
+                    }
+                    (FormCurve::Ellipse { .. }, _) => Ok(()),
+                    (_, Spot::Q0 | Spot::Q90 | Spot::Q180 | Spot::Q270) => {
+                        Err(format!("{}: only an ellipse has the point {}", who(i, k), spot.said()))
+                    }
+                    (FormCurve::Spline { .. } | FormCurve::Fit { .. }, Spot::Centre) => {
+                        Err(format!("{}: a spline has no centre", who(i, k)))
+                    }
                     (FormCurve::Circle { .. }, Spot::Centre) => Ok(()),
                     (FormCurve::Circle { .. }, _) => Err(format!("{}: a circle has a centre, no start or end", who(i, k))),
                     (_, Spot::Centre) if straight(l) => Err(format!("{}: a straight line has no centre", who(i, k))),
@@ -1861,9 +2194,12 @@ impl Family {
                 }
             }
             DimRef::Line(g, face) => self.frame(&PlaneRef::Line(g, face)).map(|_| ()),
+            DimRef::Symbol(g, ring, edge, _) => {
+                symbol_edge(self, g, ring, edge).map(|_| ()).ok_or_else(|| format!("{r}: the edge no longer exists"))
+            }
             DimRef::LinePoint(g, spot) => {
                 self.frame(&PlaneRef::Line(g, Face::Horizontal))?;
-                if spot == Spot::Centre {
+                if !spot.is_end() {
                     return Err(format!("line {g}: a reference line has a start and an end, no centre"));
                 }
                 Ok(())
@@ -1872,7 +2208,7 @@ impl Family {
                 let Some(i) = self.model_lines.iter().position(|l| l.guid == g) else {
                     return Err(format!("model line {g} isn't one of its model lines"));
                 };
-                if matches!(r, DimRef::ModelLinePoint(_, Spot::Centre)) {
+                if matches!(r, DimRef::ModelLinePoint(_, s) if !s.is_end()) {
                     return Err(format!("model line {}: a model line has a start and an end, no centre", i + 1));
                 }
                 Problem::bare(self).line_ends(g, DEPTH).map(|_| ())
@@ -1895,7 +2231,12 @@ impl Family {
             d.refs.iter().any(|r| {
                 matches!(
                     r,
-                    DimRef::Sketch(..) | DimRef::Point(..) | DimRef::LinePoint(..) | DimRef::ModelLine(_) | DimRef::ModelLinePoint(..)
+                    DimRef::Sketch(..)
+                        | DimRef::Point(..)
+                        | DimRef::LinePoint(..)
+                        | DimRef::ModelLine(_)
+                        | DimRef::ModelLinePoint(..)
+                        | DimRef::Symbol(..)
                 )
             })
         };
@@ -2041,6 +2382,26 @@ impl Family {
                     }
                 }
             }
+            // Part of an ellipse follows its ends, its centre and its radii: once one may move they all may.
+            for (&i, lay) in &problem.layouts {
+                for (&k, oval) in &lay.ovals {
+                    let Some(ends) = lay.ends.get(k) else { continue };
+                    let own = [Unknown::Radius(i, k), Unknown::Radius2(i, k)];
+                    let points = [oval.centre, ends.0, ends.1].map(|v| [Unknown::Vertex(i, v, 0), Unknown::Vertex(i, v, 1)]);
+                    if oval.span.is_some() && own.iter().chain(points.as_flattened()).any(|u| unknowns.contains(u)) {
+                        for &u in points.as_flattened().iter().chain(&own) {
+                            if !unknowns.contains(&u) {
+                                unknowns.push(u);
+                            }
+                        }
+                    }
+                }
+            }
+            let mut add = |u: Unknown| {
+                if !unknowns.contains(&u) {
+                    unknowns.push(u);
+                }
+            };
             // What pivots turn: a line's start, angle and length, a plane's turn (F7d).
             for (e, _) in self.pivots() {
                 match e {
@@ -2067,6 +2428,7 @@ impl Family {
                     if axis == 0 { p.0 } else { p.1 }
                 }
                 Unknown::Radius(i, k) => problem.layouts.get(&i).and_then(|l| l.radius.get(k)).copied().unwrap_or(0.0),
+                Unknown::Radius2(i, k) => problem.layouts.get(&i).and_then(|l| l.ovals.get(&k)).map_or(0.0, |o| o.radii[1]),
                 Unknown::LineStart(i, axis) => problem.line_drawn(i).map_err(Unsat::from)?[axis],
                 Unknown::LineAngle(i) => problem.line_drawn(i).map_err(Unsat::from)?[4],
                 Unknown::LineLength(i) => problem.line_drawn(i).map_err(Unsat::from)?[5],
@@ -2189,6 +2551,59 @@ impl Family {
         if moving {
             moving::held(&rows, &x)?;
         }
+        // The ellipses last, so that what else moves goes where it would without them: they follow it, and only what no ellipse
+        // on their axes can follow moves the rest.
+        let x = if problem.unknowns.iter().any(|u| problem.is_ovals(u)) {
+            let centred: Vec<(usize, usize)> = constraining
+                .iter()
+                .flat_map(|(_, d)| &d.refs)
+                .filter_map(|r| match *r {
+                    DimRef::Point(g, l, Spot::Centre) => problem.seen(g, l).ok().map(|s| (s.form, s.line)),
+                    _ => None,
+                })
+                .collect();
+            let others: Vec<usize> = (0..x.len()).filter(|u| !problem.is_ovals(&problem.unknowns[*u])).collect();
+            let count = rows.len();
+            let mut to = x.clone();
+            for ties_first in [false, true] {
+                rows.truncate(count);
+                let (ties, keeps) = problem.oval_rows(&centred);
+                let mut stay: Vec<Row> = others.iter().map(|u| problem.kept(*u, &x)).collect();
+                if ties_first {
+                    rows.extend(ties);
+                    rows.append(&mut stay);
+                } else {
+                    rows.append(&mut stay);
+                    rows.extend(ties);
+                }
+                rows.extend(keeps);
+                to = solve_rows(&problem.x0, &give, &rows, meter, &[], true)?.0;
+                if rows.iter().all(|r| r.tie.is_none() || r.lin.at(&to).abs() <= TIED) {
+                    break;
+                }
+            }
+            to
+        } else {
+            x
+        };
+        // An ellipse's ends still on it: what the constraints ask of it is refused where no ellipse on its axes does it.
+        if let Some((i, k)) = rows.iter().find(|r| r.tie.is_some() && r.lin.at(&x).abs() > TIED).and_then(|r| r.tie) {
+            let form = self.forms.get(i);
+            let dims: Vec<usize> = constraining
+                .iter()
+                .filter(|(_, d)| d.refs.iter().any(|r| form.is_some_and(|f| r.names(f.guid))))
+                .map(|(k, _)| *k)
+                .collect();
+            return Err(Unsat {
+                message: format!(
+                    "{NOT_SATISFIED}: form {}: line {}: part of an ellipse keeps its angles, and its ends can't both go where they are held (half of one keeps them level with each other)",
+                    i + 1,
+                    k + 1
+                ),
+                dims,
+                over: false,
+            });
+        }
         // To a millionth of a millimetre, so what the arithmetic leaves over (500.00000000000006) doesn't show; angles as
         // they come.
         let x: Vec<f64> =
@@ -2208,6 +2623,13 @@ impl Family {
         let refuse = |message: String| Err(Unsat { message: format!("{NOT_SATISFIED}: {message}"), dims: Vec::new(), over: false });
         for (u, v) in problem.unknowns.iter().zip(&x) {
             match *u {
+                // An ellipse's keep the way they run (below zero, a mirrored one's).
+                Unknown::Radius(i, k) | Unknown::Radius2(i, k) if let Some(o) = problem.layouts.get(&i).and_then(|l| l.ovals.get(&k)) => {
+                    let was = o.radii[usize::from(matches!(u, Unknown::Radius2(..)))];
+                    if v * was.signum() < 1e-3 {
+                        return refuse(format!("they would give an ellipse of form {} a radius of {} mm", i + 1, v * was.signum()));
+                    }
+                }
                 Unknown::Radius(i, _) if *v <= 0.0 => {
                     return refuse(format!("they would give a circle of form {} a radius of {v} mm", i + 1));
                 }
@@ -2235,6 +2657,8 @@ impl Family {
                         p.1 = *v;
                     }
                 }
+                Unknown::Radius(i, k) if problem.layouts.get(&i).is_some_and(|l| l.ovals.contains_key(&k)) => {}
+                Unknown::Radius2(..) => {}
                 Unknown::Radius(i, k) => out.radii.push((i, k, *v)),
                 Unknown::LineStart(i, axis) => lines.entry(i).or_default()[axis] = *v,
                 Unknown::LineAngle(i) => lines.entry(i).or_default()[2] = *v,
@@ -2260,6 +2684,32 @@ impl Family {
                     return refuse(format!("they would put {} past {MAX_COORD} mm", self.pivoted_said(Pivoted::Plane(i))));
                 }
                 out.turned_planes.push((i, frame, *v));
+            }
+        }
+        // The ellipses and splines that follow what moved.
+        for (&i, lay) in &problem.layouts {
+            let to = |v: usize| vertices.get(&(i, v)).copied().unwrap_or_else(|| problem.drawn(i, v));
+            for (&k, was) in &lay.curves {
+                let now = if let Some(o) = lay.ovals.get(&k) {
+                    let radius = |u: Unknown, r: f64| problem.unknown(u).and_then(|u| x.get(u)).copied().unwrap_or(r);
+                    let radii = [radius(Unknown::Radius(i, k), o.radii[0]), radius(Unknown::Radius2(i, k), o.radii[1])];
+                    let Curve::Ellipse { angle, span, .. } = was else { continue };
+                    Some(Curve::Ellipse { centre: to(o.centre), radii, angle: *angle, span: *span })
+                } else {
+                    let Some(ends) = lay.ends.get(k) else { continue };
+                    let by = [ends.0, ends.1].map(|v| to(v) - problem.drawn(i, v));
+                    if by.iter().all(|d| d.length() <= 1e-9) {
+                        continue;
+                    }
+                    sketch::stretched(was, [was.start() + by[0], was.end() + by[1]])
+                };
+                match now {
+                    Some(now) if now == *was => {}
+                    Some(now) => out.curves.push((i, k, now)),
+                    None => {
+                        return refuse(format!("they would turn the spline that is line {} of form {} back on itself", k + 1, i + 1));
+                    }
+                }
             }
         }
         for ((i, vx), p) in vertices {
@@ -2437,7 +2887,7 @@ impl Family {
                             Unknown::Vertex(j, _, 0) if j == i => by.0,
                             Unknown::Vertex(j, _, _) if j == i => by.1,
                             Unknown::End(j, _) if j == i => along,
-                            Unknown::Radius(j, _) | Unknown::Turn(j, _) if j == i => 0.0,
+                            Unknown::Radius(j, _) | Unknown::Radius2(j, _) | Unknown::Turn(j, _) if j == i => 0.0,
                             _ => continue,
                         };
                         let at = problem.x0.get(k).copied().unwrap_or(0.0) + shift;
@@ -2485,13 +2935,13 @@ impl Family {
             let n = problem.across(&s).map_err(Unsat::from)?;
             let a = problem.vertex_along(&s, s.ends.0, n).map_err(Unsat::from)?;
             let b = problem.vertex_along(&s, s.ends.1, n).map_err(Unsat::from)?;
-            rows.push(Row { lin: b.minus(&a), dim: None, soft: true, pivot: None });
+            rows.push(Row { lin: b.minus(&a), dim: None, soft: true, tie: None, pivot: None });
         }
         // A reference line measured across keeps its angle on what it is drawn on, unless the rows before turn it (F7c).
         for i in keep {
             if let Some(u) = problem.unknown(Unknown::LineAngle(i)) {
                 let drawn = problem.x0.get(u).copied().unwrap_or(0.0);
-                rows.push(Row { lin: Lin { terms: vec![(u, 1.0)], c: -drawn }, dim: None, soft: true, pivot: None });
+                rows.push(Row { lin: Lin { terms: vec![(u, 1.0)], c: -drawn }, dim: None, soft: true, tie: None, pivot: None });
             }
         }
         // A move's rows before every other.
@@ -2648,6 +3098,14 @@ impl Family {
         for (i, k, r) in &s.radii {
             if let Some(FormCurve::Circle { radius, .. }) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)).map(|l| &mut l.curve) {
                 *radius = Expr::Number(*r);
+            }
+        }
+        for (i, k, now) in &s.curves {
+            if let Some(line) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)) {
+                let Ok(()) = sketch::rewrite(&mut line.curve, now, now, &mut |e, _, v| -> Result<(), std::convert::Infallible> {
+                    *e = Expr::Number(v);
+                    Ok(())
+                });
             }
         }
         for (i, k, t) in &s.turns {
@@ -2853,6 +3311,9 @@ impl Family {
         for (i, k, t) in &s.turns {
             out.push(Edit::Turn(*i, *k, *t));
         }
+        for (i, k, now) in &s.curves {
+            out.push(Edit::Curve(*i, *k, now.clone()));
+        }
         let mut read = HashMap::new();
         for (i, k, spot, p) in &s.points {
             let Some(line) = self.forms.get(*i).and_then(|f| f.plane_line(*k)) else { continue };
@@ -2904,6 +3365,10 @@ impl Family {
                     DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => !line(g, l),
                     DimRef::Line(g, _) | DimRef::LinePoint(g, _) => !self.lines.iter().any(|x| x.guid == g),
                     DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => !self.model_lines.iter().any(|x| x.guid == g),
+                    DimRef::Symbol(g, ring, edge, item) => {
+                        symbol_edge(self, g, ring, edge).is_none()
+                            || (item != 0 && !self.group_of(g).is_some_and(|group| self.arrays.iter().any(|a| a.group == group.guid)))
+                    }
                 })
             })
             .map(|(i, _)| i)
@@ -3020,10 +3485,12 @@ impl Family {
                 PivotFrom::Drawn => {}
             }
         }
+        let symbol_ids: Vec<_> = self.symbols.iter().map(|y| (y.id, y.guid)).collect();
         for r in self.dimensions.iter_mut().flat_map(|d| d.refs.iter_mut()) {
             match r {
                 DimRef::Plane(g) => pick(&plane_ids, g),
                 DimRef::Form(g, _) => pick(&form_ids, g),
+                DimRef::Symbol(g, ..) => pick(&symbol_ids, g),
                 DimRef::Line(g, _) | DimRef::LinePoint(g, _) => pick(&line_ids, g),
                 DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => pick(&model_line_ids, g),
                 DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => {
@@ -3039,7 +3506,8 @@ impl Family {
                 | DimRef::Line(g, _)
                 | DimRef::LinePoint(g, _)
                 | DimRef::ModelLine(g)
-                | DimRef::ModelLinePoint(g, _) => follow(g),
+                | DimRef::ModelLinePoint(g, _)
+                | DimRef::Symbol(g, ..) => follow(g),
                 DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => {
                     follow(g);
                     follow(l);
@@ -3475,9 +3943,70 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
                     let m = c + P2(from.cos(), from.sin()) * radius;
                     out.push(Round { r, centre: at(c), radius, arc: Some([at(a), at(m), at(b)]) });
                 }
-                FormCurve::Line { .. } => {}
+                _ => {}
             }
         }
+    }
+    out
+}
+
+/// An ellipse or a spline of a sketch as a view sees it flat (the view's mm): the form's GUID and the line's, the points it is
+/// drawn through, and the points of it a dimension measures to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bent {
+    pub form: Guid,
+    pub line: Guid,
+    pub through: Vec<P2>,
+    pub points: Vec<(Spot, P2)>,
+}
+
+/// The ellipses and splines of `flexed`'s sketches on planes view `which` sees flat, as [`sketch_circles`] finds its circles:
+/// what a dimension or Align picks a point of.
+pub fn sketch_curves(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<Bent> {
+    let eye = DimView::of(which).eye();
+    let mut out = Vec::new();
+    let mut read = HashMap::new();
+    for form in flexed.forms.iter().filter(|f| f.sketched() && !f.guid.is_nil()) {
+        if !form.plane_lines().any(|l| l.bent()) {
+            continue;
+        }
+        let Ok(host) = flexed.frame(&form.host) else { continue };
+        let profiles = super::forms::profile_frames(form, &host, &mut |e| number(e, values, &mut read));
+        for (k, l) in form.plane_lines().enumerate().filter(|(_, l)| l.bent() && !l.guid.is_nil()) {
+            let group = form.plane_group(k);
+            let Some(frame) = (if group < 2 { Some(host) } else { profiles.get(group - 2).copied() }) else { continue };
+            let Ok(drawn) = l.curve(&mut |e| number(e, values, &mut read)) else { continue };
+            if !parallel(frame.z, eye) {
+                continue;
+            }
+            let at = |p: P2| st.to_view(which, frame.point(p, 0.0));
+            out.push(Bent {
+                form: form.guid,
+                line: l.guid,
+                through: drawn.curve.samples().into_iter().map(|(_, p)| at(p)).collect(),
+                points: spots(&drawn.curve).into_iter().map(|(s, p)| (s, at(p))).collect(),
+            });
+        }
+    }
+    out
+}
+
+/// The points of ellipse or spline `c` a dimension measures to: its ends, its centre, the ends of its axes on the part drawn.
+pub fn spots(c: &Curve) -> Vec<(Spot, P2)> {
+    let mut out = Vec::new();
+    if !c.is_closed() {
+        out.extend([(Spot::Start, c.start()), (Spot::End, c.end())]);
+    }
+    if let Curve::Ellipse { centre, radii, angle, span } = c {
+        let t = angle.to_radians();
+        let axes = [P2(t.cos(), t.sin()), P2(-t.sin(), t.cos())];
+        let oval = Oval { centre: 0, radii: *radii, axes, span: span.map(|s| s.map(f64::to_radians)) };
+        for q in Spot::QUARTERS {
+            if let ((true, None), Some((x, y))) = (oval.has(q), q.quarter()) {
+                out.push((q, *centre + axes[0] * (radii[0] * x) + axes[1] * (radii[1] * y)));
+            }
+        }
+        out.push((Spot::Centre, *centre));
     }
     out
 }
@@ -3662,5 +4191,6 @@ pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, tar
         DimRef::Line(g, _) | DimRef::LinePoint(g, _) | DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => {
             Ok(vec![Edit::Line(g, mul(m, at - was))])
         }
+        DimRef::Symbol(..) => Err("Align moves a symbol in its plan view".to_string().into()),
     }
 }

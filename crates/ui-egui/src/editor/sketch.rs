@@ -37,18 +37,22 @@ const GHOST: Color32 = Color32::from_rgb(140, 140, 150);
 /// How near a line, in points, a click picks it.
 const REACH: f32 = 8.0;
 
-/// The shapes a form's Draw panel offers, in its order: lines and arcs, as Revit's Create Extrusion has them (no spline or
-/// ellipse), and Pick Lines.
-pub(crate) const GALLERY: [Shape; 9] = [
+/// The shapes a form's Draw panel offers, in its order, two rows of seven with Pick Lines last: line to
+/// ellipse, then the arcs and the splines.
+pub(crate) const GALLERY: [Shape; 13] = [
     Shape::Line,
     Shape::Rectangle,
     Shape::Inscribed,
     Shape::Circumscribed,
     Shape::Circle,
+    Shape::Ellipse,
+    Shape::PartialEllipse,
     Shape::Arc,
     Shape::CentreArc,
     Shape::TangentArc,
     Shape::Fillet,
+    Shape::Spline,
+    Shape::FitSpline,
 ];
 
 /// Which of a form's sketches is on screen (F6): its sketch (an extrusion's or a revolve's profile, a Blend's base, a sweep's
@@ -151,6 +155,11 @@ pub(crate) struct FormSketch {
     /// A fill symbol's rings sketched rather than a form (Annotate > Filled Region, on Ref. Level in a plan): the symbol
     /// they are of, none a new one.
     pub(crate) region: Option<Option<usize>>,
+    /// The family's symbolic lines sketched rather than a form (`linework.rs`), on Ref. Level in a plan.
+    pub(crate) linework: Option<super::linework::Linework>,
+    /// A new annotation region's filled region type (Masking Region's `Masking`; blank, the default), a new component
+    /// region's pattern (blank, solid): what Properties picks while it is sketched.
+    pub(crate) region_type: String,
 }
 
 /// A Sweep's or a Swept Blend's Sketch Path or Edit Profile, open: the part it draws, its lines as it began (what its
@@ -291,6 +300,11 @@ impl FormSketch {
         self.selected_dim = None;
     }
 
+    /// Whether it draws a symbol of the family's plan rather than a form: on Ref. Level, with no depth, lock or dimension.
+    pub(crate) fn symbolic(&self) -> bool {
+        self.region.is_some() || self.linework.is_some()
+    }
+
     /// The path (a sweep's sketch) as drawn, chained, its numbers as they are.
     pub(crate) fn path(&self) -> Result<forms::Path, String> {
         let lines = fs::lines_of(self.part_lines(Part::Main));
@@ -306,6 +320,9 @@ impl FormSketch {
             Some(None) => return msg!("Create Filled Region Boundary"),
             Some(Some(_)) => return "Edit Boundary",
             None => {}
+        }
+        if self.linework.is_some() {
+            return msg!("Modify | Symbolic Lines");
         }
         match (self.kind, self.part, self.void) {
             (FormKind::Extrusion | FormKind::Revolve, _, _) => self.sketch.title(),
@@ -480,6 +497,19 @@ impl FormSketch {
                     Some(_) => None,
                 }
             }
+            // A spline takes points until Enter, a double click or Finish Edit Mode; back on its first point, it closes.
+            Some(shape) if shape.open_ended() => {
+                let again = |q: Option<&P2>| q.is_some_and(|q| q.dist(p) <= bimcraft_core::model::TOL);
+                if again(self.points.last()) {
+                    return None;
+                }
+                let closes = self.points.len() >= 3 && again(self.points.first());
+                self.points.push(p);
+                if closes {
+                    self.finish_curve();
+                }
+                None
+            }
             Some(shape) => {
                 self.points.push(p);
                 let o = self.options();
@@ -496,6 +526,19 @@ impl FormSketch {
                 None
             }
         }
+    }
+
+    /// Whether a spline being drawn has points enough to be made: what Enter and a double click do.
+    pub(crate) fn curve_ready(&self) -> bool {
+        self.tool.is_some_and(Shape::open_ended) && self.points.len() >= 2
+    }
+
+    /// The spline of the points clicked made a line of the sketch. False when none is ready.
+    pub(crate) fn finish_curve(&mut self) -> bool {
+        let Some(shape) = self.tool.filter(|_| self.curve_ready()) else { return false };
+        let points = std::mem::take(&mut self.points);
+        self.add(shapes::make(shape, &points, &self.options(), None).unwrap_or_default());
+        true
     }
 
     /// Escape: the shape's points let go, then the tool (Modify).
@@ -649,6 +692,22 @@ pub(crate) fn in_view(st: &Staged, which: Which, f: &Frame, h: P2) -> P2 {
 /// A typed number or formula's worth for `values`, for the core's evaluation: unread, said.
 pub(super) fn reader(values: &BTreeMap<String, Val>) -> impl FnMut(&Expr) -> Result<f64, String> + '_ {
     move |e: &Expr| crate::adaptive_editor::worth(e, values).ok_or_else(|| tf("{} can't be worked out", &[&expr_text(e)]))
+}
+
+fn sketch_align_edge(lines: &[SketchLine], p: P2, reach: f64, skip: Option<usize>) -> Option<(usize, (P2, P2))> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| Some(*i) != skip && !is_axis(l))
+        .filter_map(|(i, l)| match &l.curve {
+            Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0) => {
+                let d = bimcraft_core::geom::dist_to_segment(p, points[0], points[1]);
+                (d <= reach).then_some((d, i, (points[0], points[1])))
+            }
+            _ => None,
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, i, line)| (i, line))
 }
 
 impl FamilyEditor {
@@ -924,6 +983,8 @@ impl FamilyEditor {
             pasting: None,
             nested: None,
             region: None,
+            linework: None,
+            region_type: String::new(),
         }));
         self.let_everything_go();
         self.views.drawing = None;
@@ -958,6 +1019,9 @@ impl FamilyEditor {
     /// Cancel Edit Mode: the lines dropped, and the dimensions, locks and parameters made, changed or taken off while
     /// sketching; the draft as it was.
     pub(crate) fn cancel_form_sketch(&mut self) {
+        if self.sketch.as_ref().is_some_and(|s| s.linework.is_some()) {
+            self.cancel_linework();
+        }
         // The form it was of, selected again; or the region symbol.
         match self.sketch.take().map(|s| (s.index, s.region)) {
             Some((_, Some(Some(i)))) => self.select_symbol(i),
@@ -973,6 +1037,10 @@ impl FamilyEditor {
     /// put in the draft (a new one last, an edited one where it was, keeping its id and GUID) and selected. Refused, saying
     /// what to fix (the lines it is about shown in red, the part they are in put on screen), the draft left as it was.
     pub(crate) fn finish_form_sketch(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+        // A spline still being drawn is finished with it.
+        if let Some(s) = self.sketch.as_mut() {
+            s.finish_curve();
+        }
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         // Every line a GUID of its own (F7b), so a lock or a dimension can name it: one drawn new gets a new one.
         for l in s.sketch.lines.iter_mut().chain(s.parts.iter_mut().flatten()).filter(|l| l.guid.is_nil()) {
@@ -980,6 +1048,9 @@ impl FamilyEditor {
         }
         if s.nested.is_some() {
             return self.finish_nested(units);
+        }
+        if s.linework.is_some() {
+            return self.finish_linework();
         }
         if let Some(symbol) = s.region {
             return self.finish_region(symbol, units);
@@ -1006,22 +1077,26 @@ impl FamilyEditor {
         self.commit_form(index, form, &before)
     }
 
-    /// Annotate > Filled Region (`index` none) or a region symbol's Edit Boundary (`index` it): sketch mode on Ref. Level, in
-    /// the plan (shown, unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin
-    /// with. Finish makes the loops the region's.
-    pub(crate) fn region_sketch(&mut self, index: Option<usize>) -> Result<(), String> {
+    /// A new Filled Region or Masking Region, or an existing region's Edit Boundary: sketch mode on Ref. Level, in the plan (shown,
+    /// unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin with. Finish
+    /// makes the loops the region's.
+    pub(crate) fn region_sketch(&mut self, index: Option<usize>, fill_type: &str) -> Result<(), String> {
         self.last_tool = None;
         if self.adaptive.is_some() {
             return Ok(());
         }
         let mut lines = Vec::new();
         if let Some(i) = index {
+            let fill = self
+                .symbols
+                .get(i)
+                .filter(|y| y.part == super::Part::Fill)
+                .ok_or_else(|| t("That symbol is no longer there.").to_string())?;
+            // Its lines as the type previewed reads them, each keeping its id and GUID, arcs and circles as drawn.
             let values = self.values();
-            let f = self.family()?;
-            if let Some(bimcraft_core::family::Mark::Fill { rings, .. }) = f.symbol_mark(i, &values, None)? {
-                for ring in &rings {
-                    lines.extend(bimcraft_core::geom::ring_edges(ring).map(|(a, b)| SketchLine::new(a, b)));
-                }
+            let mut n = reader(&values);
+            for l in &fill.fill {
+                lines.push(l.curve(&mut n)?);
             }
         }
         if !matches!(self.views.shown, Some(Which::Plan | Which::Ceiling)) {
@@ -1030,48 +1105,53 @@ impl FamilyEditor {
         self.start_form_sketch(None, FormKind::Extrusion, false, PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), lines);
         if let Some(s) = self.sketch.as_mut() {
             s.region = Some(index);
+            s.region_type = if let Some(y) = index.and_then(|i| self.symbols.get(i)) {
+                y.fill_type.clone()
+            } else if fill_type.is_empty() && !self.category.is_paper() {
+                bimcraft_core::fills::SOLID_BLACK.to_string()
+            } else {
+                fill_type.to_string()
+            };
         }
         Ok(())
     }
 
-    /// Finish Edit Mode for a region symbol: the lines checked as a filled region's sketch is (closed loops that don't cross,
-    /// holes and islands as they nest), each loop as its points (an arc as its chords), the region's; a new region symbol
-    /// last, selected, or the one edited keeping all else it has (its pattern, colour, Visible and the rest).
+    /// Finish Edit Mode for a region symbol: the lines checked as a drafting filled region's sketch is (closed loops that
+    /// don't cross, holes and islands as they nest, by the project's `sketch::solve`), then kept as its sketch, each line with
+    /// its id and GUID, an arc and a circle as drawn; a line that came back to where the type showed it keeps its formulas.
+    /// A new region symbol last, selected, or the one edited keeping all else it has (its pattern, colour, Visible and the rest).
     fn finish_region(&mut self, index: Option<usize>, units: bimcraft_core::units::Units) -> Result<(), String> {
-        use bimcraft_core::family::{MAX_LOOP_POINTS, MAX_LOOPS};
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let lines = s.boundary();
-        let profile = match bimcraft_core::sketch::solve(&lines) {
-            Ok(p) => p,
-            Err(problems) => {
-                s.sketch.wrong = problems.iter().flat_map(|p| p.lines()).collect();
-                return Err(crate::sketch::friendly(&problems, &lines, units));
-            }
-        };
-        let n = |x: f64| Expr::Number((x * 1000.0).round() / 1000.0 + 0.0);
-        let loops: Vec<Vec<[Expr; 2]>> = profile
-            .regions
-            .iter()
-            .flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
-            .map(|ring| ring.iter().map(|p| [n(p.0), n(p.1)]).collect())
-            .collect();
-        if loops.len() > MAX_LOOPS || loops.iter().any(|l| l.len() > MAX_LOOP_POINTS) {
-            let most = [MAX_LOOPS.to_string(), MAX_LOOP_POINTS.to_string()];
-            return Err(tf(
-                "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs.",
-                &[&most[0], &most[1]],
-            ));
+        if let Err(problems) = bimcraft_core::sketch::solve(&lines) {
+            s.sketch.wrong = problems.iter().flat_map(|p| p.lines()).collect();
+            return Err(crate::sketch::friendly(&problems, &lines, units));
         }
-        let text = super::loops_text(&loops);
+        if lines.len() > fs::MAX_SKETCH {
+            return Err(tf("A filled region takes up to {} lines: draw fewer.", &[&fs::MAX_SKETCH.to_string()]));
+        }
+        let drawn = fs::lines_of(&lines);
+        let old = index.and_then(|i| self.symbols.get(i)).filter(|y| y.part == super::Part::Fill).map(|y| y.fill.clone());
+        let values = self.values();
+        let kept = match &old {
+            Some(old) => fs::kept(old, old, drawn, &mut reader(&values)),
+            None => drawn,
+        };
+        let Some(s) = self.sketch.as_mut() else { return Ok(()) };
+        let fill_type = std::mem::take(&mut s.region_type);
         self.sketch = None;
         match index.filter(|i| *i < self.symbols.len()) {
             Some(i) => {
                 let y = &mut self.symbols[i];
-                (y.part, y.fill) = (super::Part::Fill, text);
+                (y.part, y.fill) = (super::Part::Fill, kept);
+                if y.fill_type != fill_type {
+                    y.fill_type = fill_type;
+                    y.pattern.clear();
+                }
                 self.select_symbol(i);
             }
             None => {
-                self.symbols.push(SymbolText { fill: text, ..SymbolText::blank(super::Part::Fill) });
+                self.symbols.push(SymbolText { fill: kept, fill_type, ..SymbolText::blank(super::Part::Fill) });
                 self.select_symbol(self.symbols.len() - 1);
             }
         }
@@ -1453,7 +1533,9 @@ impl FamilyEditor {
                 s.targets = Some((key, targets));
             }
         }
+        let aligning = self.views.aligning.is_some();
         let snaps = self.active_snaps();
+        let step = self.snap_to_coordinates.then_some(self.snap_step);
         let shift = ui.input(|i| i.modifiers.shift);
         let options = self.views.modify_options.clone();
         let mut moved: Vec<Guid> = Vec::new();
@@ -1476,10 +1558,14 @@ impl FamilyEditor {
             || super::modify::snaps_points(s.edit)
             || s.pasting.is_some();
         let snap = |s: &FormSketch, raw: P2| -> bimcraft_core::snap::Found {
-            let own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
-            let (traces, segments) = s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
+            // Its own lines, and the plan's symbols where it lies on a level.
+            let mut own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
+            let (traces, segments, anchors) =
+                s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice(), t.anchors.as_slice())).unwrap_or_default();
+            own.extend(s.targets.iter().flat_map(|(_, t)| t.curves.iter().cloned()));
             let reach = bimcraft_core::snap::Reach { point: reach, line: reach };
-            bimcraft_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps)
+            let found = bimcraft_core::snap::among_points(traces, segments, &own, anchors, raw, reach, &s.points, square, &snaps);
+            super::views::family_found(found, raw, step)
         };
         let found = response.hover_pos().and_then(at).filter(|_| snapping).map(|raw| snap(s, raw));
         let hover = found.map(|f| f.at).or_else(|| response.hover_pos().and_then(at));
@@ -1494,7 +1580,8 @@ impl FamilyEditor {
         // Paste following the pointer: where the click puts the lines' middle.
         let mut paste_at: Option<P2> = None;
         // A picked line's end, dragged with Modify: the lines joined there follow it.
-        if s.tool.is_none()
+        if !aligning
+            && s.tool.is_none()
             && s.edit.is_none()
             && response.drag_started_by(PointerButton::Primary)
             && let Some(p) = ui.input(|i| i.pointer.press_origin()).and_then(at)
@@ -1502,14 +1589,50 @@ impl FamilyEditor {
         {
             s.sketch.drag = Some(Drag::Grip(g));
         }
+        // A drag from nothing with Modify: a selection box, as the project's sketch has (`Sketch::in_screen_box`), solid left
+        // to right for the lines wholly inside, dashed right to left for those it touches; Shift or Ctrl adds to the pick.
+        else if !aligning
+            && s.tool.is_none()
+            && s.edit.is_none()
+            && s.pasting.is_none()
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            s.sketch.drag = Some(Drag::Box((o.x, o.y)));
+        }
+        let now = ui.input(|i| i.pointer.latest_pos());
+        if let (Some(Drag::Box(from)), Some(now)) = (s.sketch.drag, now) {
+            let from = Pos2::new(from.0, from.1);
+            if response.drag_stopped() {
+                let mods = crate::canvas::click_modifiers(ui);
+                let add = mods.shift || mods.ctrl || mods.command;
+                if !add {
+                    s.sketch.picked.clear();
+                }
+                if super::select_box::still(from, now) {
+                    // Let go where it began: the click it was.
+                    s.sketch.picked.extend(at(from).and_then(|p| s.sketch.line_at(p, reach)));
+                } else {
+                    let found = s.sketch.in_screen_box(screen, from, now);
+                    s.sketch.picked.extend(found);
+                }
+            } else if !super::select_box::still(from, now) {
+                let o = response.rect.min;
+                painter.extend(crate::canvas::box_shapes(response.rect, (from.x - o.x, from.y - o.y), (now.x - o.x, now.y - o.y)));
+            }
+        }
         if response.drag_stopped() {
             if let (Some(Drag::Grip(from)), Some(to)) = (s.sketch.drag, hover) {
                 s.sketch.move_end(from, to);
                 self.snap_once = None;
             }
             s.sketch.drag = None;
+        } else if !response.dragged() && matches!(s.sketch.drag, Some(Drag::Box(_))) {
+            // A box whose drag the view lost (the pointer left it, a key took it) is no box.
+            s.sketch.drag = None;
         }
-        if response.clicked()
+        if !aligning
+            && response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
             let point = at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw });
@@ -1531,6 +1654,9 @@ impl FamilyEditor {
                 Some(p) => {
                     let shift = ui.input(|i| i.modifiers.shift);
                     problem = s.click(p, reach, shift, &|| pick(pos));
+                    if response.double_clicked() {
+                        s.finish_curve();
+                    }
                 }
                 None if !usable => {
                     problem = Some(t("The view sees the work plane edge-on: sketch in a view that sees it flat, or in {3D}.").to_string())
@@ -1589,6 +1715,39 @@ impl FamilyEditor {
         problem
     }
 
+    /// The same candidate and draft change feed Align's preview and click.
+    fn aligned_sketch(
+        s: &FormSketch,
+        p: P2,
+        reach: f64,
+        reference: (P2, P2),
+        fixed: Option<usize>,
+    ) -> Option<(usize, Result<Vec<SketchLine>, String>)> {
+        let (i, line) = sketch_align_edge(&s.sketch.lines, p, reach, fixed)?;
+        Some((i, bimcraft_core::align::sketch_lines(&s.sketch.lines, i, reference, line, fixed)))
+    }
+
+    pub(super) fn sketch_align_preview(
+        &self,
+        st: &Staged,
+        which: Which,
+        q: P2,
+        reach: f64,
+        screen: &dyn Fn(P2) -> Option<Pos2>,
+        painter: &egui::Painter,
+    ) {
+        let Some(s) = &self.sketch else { return };
+        let Some((_, reference, fixed)) = s.align_from else { return };
+        let Some(p) = self.sketch_frame().and_then(|frame| on_plane(st, which, &frame, q)) else { return };
+        if let Some((_, Ok(lines))) = Self::aligned_sketch(s, p, reach, reference, fixed) {
+            let stroke = Stroke::new(1.5, crate::style::canvas_pal().accent);
+            for (line, _) in lines.iter().zip(&s.sketch.lines).filter(|(line, was)| line != was) {
+                let pts = line.curve.points().into_iter().filter_map(screen).collect();
+                painter.add(egui::Shape::line(pts, stroke));
+            }
+        }
+    }
+
     /// Align while a form is sketched (F7b), a click at `q` (the view's mm) in view `which`: first the reference (a line of
     /// the sketch, else `outside`, what the view shows there: a plane's trace, a reference line, another form's line, in
     /// the view's mm), then a line of the sketch, moved onto it with the lines joined to it, and its padlock offered.
@@ -1604,20 +1763,18 @@ impl FamilyEditor {
         let p = on_plane(st, which, &frame, q)?;
         let s = self.sketch.as_mut()?;
         s.offer = None;
-        let straight = |l: &SketchLine| matches!(&l.curve, Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0));
-        let own = s.sketch.line_at(p, reach).filter(|i| s.sketch.lines.get(*i).is_some_and(|l| straight(l) && !is_axis(l)));
         match s.align_from {
             None => {
-                let picked = match (own, outside) {
-                    (Some(i), _) => {
+                let picked = match (sketch_align_edge(&s.sketch.lines, p, reach, None), outside) {
+                    (Some((i, edge)), _) => {
                         let l = &mut s.sketch.lines[i];
                         if l.guid.is_nil() {
                             l.guid = Guid::new();
                         }
-                        Some((DimRef::Sketch(s.guid, l.guid), (l.start(), l.end()), Some(i)))
+                        Some((DimRef::Sketch(s.guid, l.guid), edge, Some(i)))
                     }
                     (None, Some((r, (a, b)))) => match (on_plane(st, which, &frame, a), on_plane(st, which, &frame, b)) {
-                        (Some(a), Some(b)) if a.dist(b) > 1.0 => Some((r, (a, b), None)),
+                        (Some(a), Some(b)) if a.dist(b) > 1e-6 => Some((r, (a, b), None)),
                         _ => None,
                     },
                     (None, None) => None,
@@ -1631,11 +1788,10 @@ impl FamilyEditor {
                 }
             }
             Some((reference, line, fixed)) => {
-                let Some(target) = own.filter(|i| Some(*i) != fixed) else {
+                let Some((target, moved)) = Self::aligned_sketch(s, p, reach, line, fixed) else {
                     return Some(t("Pick a straight line of the sketch: it moves onto the reference.").to_string());
                 };
-                let was = (s.sketch.lines[target].start(), s.sketch.lines[target].end());
-                match bimcraft_core::align::sketch_lines(&s.sketch.lines, target, line, was, fixed) {
+                match moved {
                     Ok(lines) => {
                         s.sketch.lines = lines;
                         s.sketch.changed();
@@ -1643,7 +1799,7 @@ impl FamilyEditor {
                         if l.guid.is_nil() {
                             l.guid = Guid::new();
                         }
-                        s.offer = Some(FamilyDimension {
+                        s.offer = s.region.is_none().then(|| FamilyDimension {
                             id: 0,
                             guid: Guid::new(),
                             pinned: false,
@@ -1833,11 +1989,17 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
         None => {}
     }
     match s.tool {
+        Some(shape) if shape.open_ended() => {
+            msg!("Click the spline's points; Enter or a double click ends it, and its first point again closes it.")
+        }
+        Some(shape @ (Shape::Ellipse | Shape::PartialEllipse)) if !s.points.is_empty() => {
+            crate::draw::points_prompt(shape, s.points.len(), false).unwrap_or_default()
+        }
         Some(Shape::PickLines) if s.kind.swept() && s.part == Part::Main => {
             msg!("Click a reference plane, a reference line or a form's edge: a line of the path along it.")
         }
         Some(_) if s.kind.swept() && s.part == Part::Main => {
-            msg!("Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode.")
+            msg!("Draw the path: lines, arcs and curves end to end, open or closed; then Finish Edit Mode.")
         }
         None => msg!("Click a line to pick it, Shift to add; drag a picked line's end; Delete takes the lines picked away."),
         Some(_) if s.axis_tool => msg!("Click two points: the axis the profile turns about."),
@@ -1846,6 +2008,7 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
         }
         Some(Shape::PickLines) => msg!("Click a reference plane, a reference line or a form's edge: a line along it."),
         Some(Shape::Fillet) => msg!("Click two lines that meet: they are rounded by an arc of the Options Bar's radius."),
+        Some(_) if s.linework.is_some() => msg!("Click the points of the shape; Finish Edit Mode keeps what is drawn."),
         Some(_) => msg!("Click the points of the shape; Finish Edit Mode when the lines close into loops."),
     }
 }
@@ -1863,7 +2026,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
         }
         return;
     }
-    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() {
+    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && !s.symbolic() {
         let l = ui.label(t("Depth"));
         let (from, to) =
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
@@ -1983,12 +2146,16 @@ impl BimApp {
         ribbon::panel(ui, msg!("Mode"), |ui| {
             let (tip, cancel_tip) = match nested {
                 Some(Part::Main) => (
-                    msg!("Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"),
+                    msg!("Finish Edit Mode: the path, lines, arcs and curves end to end, back to the sweep"),
                     msg!("Cancel Edit Mode: the path as it was, back to the sweep"),
                 ),
                 Some(_) => (
                     msg!("Finish Edit Mode: the profile, closed into loops, back to the sweep"),
                     msg!("Cancel Edit Mode: the profile as it was, back to the sweep"),
+                ),
+                None if ed.sketch.as_ref().is_some_and(|s| s.linework.is_some()) => (
+                    msg!("Finish Edit Mode: the lines and curves become symbolic lines the family's plans draw"),
+                    msg!("Cancel Edit Mode: drop the lines, keep it as it was"),
                 ),
                 None if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) => (
                     msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes"),
@@ -1999,8 +2166,8 @@ impl BimApp {
                     msg!("Cancel Edit Mode: drop the lines, keep it as it was"),
                 ),
             };
-            finish |= crate::big_button(ui, Icon::Check, "Finish Edit Mode", false, tip).clicked();
-            cancel |= crate::big_button(ui, Icon::Close, "Cancel Edit Mode", false, cancel_tip).clicked();
+            finish |= crate::finish_button(ui, "Finish Edit Mode", tip).clicked();
+            cancel |= crate::cancel_button(ui, "Cancel Edit Mode", cancel_tip).clicked();
         });
         // F6: a Blend's Edit Top and Edit Base, a sweep's path and profiles, and Edit Vertices' twist.
         let mut part = None;
@@ -2022,7 +2189,7 @@ impl BimApp {
                 FormKind::Sweep | FormKind::SweptBlend if !parent => {}
                 FormKind::Sweep | FormKind::SweptBlend => {
                     ribbon::panel(ui, if kind == FormKind::Sweep { msg!("Sweep") } else { msg!("Swept Blend") }, |ui| {
-                        let tip = msg!("Sketch Path: draw the path on the work plane, lines and arcs end to end");
+                        let tip = msg!("Sketch Path: draw the path on the work plane, lines, arcs and curves end to end");
                         if crate::big_button(ui, Icon::Line, msg!("Sketch Path"), false, tip).clicked() {
                             part = Some(Part::Main);
                         }
@@ -2104,8 +2271,12 @@ impl BimApp {
         let Some(s) = ed.sketch.as_mut() else { return };
         ribbon::panel(ui, msg!("Draw"), |ui| {
             crate::stacked(ui, |ui| {
-                let tip = msg!("Boundary Line: the lines of the profile");
-                if crate::stacked_button(ui, Icon::Line, msg!("Boundary Line"), !s.axis_tool, tip).clicked() {
+                let (label, tip) = if s.linework.is_some() {
+                    (msg!("Symbolic Line"), msg!("Symbolic Line: lines and curves the family's plans draw, not part of its forms"))
+                } else {
+                    (msg!("Boundary Line"), msg!("Boundary Line: the lines of the profile"))
+                };
+                if crate::stacked_button(ui, Icon::Line, label, !s.axis_tool, tip).clicked() {
                     let tool = s.tool.or(Some(Shape::Line));
                     s.set_tool(tool, false);
                 }
@@ -2116,28 +2287,13 @@ impl BimApp {
                     }
                 }
             });
-            ui.vertical(|ui| {
-                let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
-                shapes.push(Shape::PickLines);
-                for row in shapes.chunks(4) {
-                    crate::clipboard::row(ui, |ui| {
-                        for shape in row {
-                            if crate::small_button(
-                                ui,
-                                crate::draw::icon(*shape),
-                                shape.label(),
-                                s.tool == Some(*shape),
-                                crate::draw::tip(*shape),
-                            )
-                            .clicked()
-                            {
-                                let axis = s.axis_tool;
-                                s.set_tool(Some(*shape), axis);
-                            }
-                        }
-                    });
-                }
-            });
+            // Two rows, as the project's sketch mode lays them out (`draw::shape_rows`).
+            let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
+            shapes.push(Shape::PickLines);
+            if let Some(shape) = crate::draw::shape_rows(ui, &shapes, |x| s.tool == Some(x), |_| {}) {
+                let axis = s.axis_tool;
+                s.set_tool(Some(shape), axis);
+            }
         });
         let aligning = ed.views.aligning.is_some();
         let (mut align, mut trim, mut modify) = (false, false, false);
@@ -2148,8 +2304,8 @@ impl BimApp {
         tools.extend(super::modify::SKETCH_TOOLS);
         let states = super::modify::states(ed, &tools);
         let Some(s) = ed.sketch.as_mut() else { return };
-        // A region symbol's loops lie on Ref. Level and keep no locks or dimensions: no Align, Dimension or Work Plane.
-        let region = s.region.is_some();
+        // A region symbol's loops and symbolic lines lie on Ref. Level and keep no locks or dimensions: no Align, Dimension or Work Plane.
+        let region = s.symbolic();
         // Two rows, as the project's Clipboard panel has (`clipboard::row`): the sketch's own tools over the Modify tools, so
         // the panel leaves the Dimension and Work Plane panels room.
         let (view_tools, sketch_tools) = states.split_at(super::modify::VIEW_TOOLS.len());
@@ -2239,7 +2395,7 @@ impl BimApp {
     fn sketch_mode_done(&mut self, ed: &mut FamilyEditor, finish: bool, cancel: bool, units: bimcraft_core::units::Units) {
         if finish {
             match ed.finish_form_sketch(units) {
-                Ok(()) => self.status = Status::default(),
+                Ok(()) => self.status = Status { text: ed.views.note.take().unwrap_or_default(), ..Status::default() },
                 Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
@@ -2277,11 +2433,15 @@ impl BimApp {
         let mut materials = vec![String::new()];
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
-        let Some(s) = ed.sketch.as_mut() else { return };
-        if s.region.is_some() {
-            ui.label(RichText::new(t("Filled Region")).strong());
+        if ed.sketch.as_ref().is_some_and(|s| s.linework.is_some()) {
+            ui.label(RichText::new(t("Symbolic Lines")).strong());
             return;
         }
+        if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) {
+            self.region_type_head(ui, ed, super::own_styles::RegionSubject::Sketch);
+            return;
+        }
+        let Some(s) = ed.sketch.as_mut() else { return };
         let what = match (s.kind, s.void) {
             (FormKind::Extrusion, false) => t("Extrusion"),
             (FormKind::Revolve, false) => t("Revolve"),

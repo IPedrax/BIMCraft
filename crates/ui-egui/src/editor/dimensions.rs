@@ -505,16 +505,76 @@ pub(super) fn clicked(
     None
 }
 
+/// Straight edges of the family symbols shown in plan, using the same geometry the canvas paints.
+fn symbol_edges(f: &Family, values: &BTreeMap<String, Val>, which: Which) -> Vec<(DimRef, P2, P2)> {
+    use bimcraft_core::family::annotation::{PaperMark, marks_indexed};
+    if which != Which::Plan {
+        return Vec::new();
+    }
+    let mut edges = Vec::new();
+    let mut marks = marks_indexed(f, values).unwrap_or_default().into_iter().peekable();
+    let mut copy = 0;
+    while let Some((i, mark)) = marks.next() {
+        // marks_indexed draws the copies first, in array order, then the original.
+        let item = if marks.peek().is_some_and(|(next, _)| *next == i) {
+            copy += 1;
+            copy
+        } else {
+            copy = 0;
+            0
+        };
+        let y = &f.symbols[i];
+        if y.guid.is_nil() {
+            continue;
+        }
+        let mut push = |line, i, a: P2, b: P2| {
+            if a.dist(b) > 1e-6 {
+                edges.push((DimRef::Symbol(y.guid, line, i, item), a, b));
+            }
+        };
+        match mark {
+            PaperMark::Line { pts, .. } if !y.line.is_empty() => {
+                for (i, pair) in pts.windows(2).enumerate() {
+                    push(None, i, pair[0], pair[1]);
+                }
+            }
+            // A region's straight sketch lines, each by its GUID; an arc or a circle is no edge.
+            PaperMark::Fill { shape, .. } => {
+                for l in shape.lines.iter().filter(|l| !l.guid.is_nil()) {
+                    if let bimcraft_core::curves::Curve::Poly { points, arcs, closed: false } = &l.curve
+                        && let [a, b] = points[..]
+                        && arcs.iter().all(|t| *t == 0.0)
+                    {
+                        push(Some(l.guid), 0, a, b);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    edges
+}
+
 /// The references of `flexed` view `which` sees edge on besides its planes, each as the segment it is drawn as (the view's
 /// mm): extrusion ends, sketch lines and extrusions' sides (F7b), reference lines' faces.
 pub(super) fn traces(flexed: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Vec<(DimRef, P2, P2)> {
     let mut out = constraints::end_faces(flexed, values, st, which);
     out.extend(constraints::sketch_faces(flexed, values, st, which));
     out.extend(constraints::line_faces(flexed, st, which));
+    out.extend(symbol_edges(flexed, values, which));
     out
 }
 
-/// The reference under `p` in view `which`: a circle's centre near it (F7b); else an extrusion's end, a sketch line seen edge
+/// The points of the ellipses and splines of the sketches view `which` sees flat a dimension or Align takes: their ends, an
+/// ellipse's centre and the ends of its axes.
+pub(super) fn curve_points(flexed: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Vec<(P2, DimRef)> {
+    constraints::sketch_curves(flexed, values, st, which)
+        .into_iter()
+        .flat_map(|c| c.points.into_iter().map(move |(spot, at)| (at, DimRef::Point(c.form, c.line, spot))))
+        .collect()
+}
+
+/// The reference under `p` in view `which`: a circle's centre or a point of an ellipse or a spline near it (F7b); else an extrusion's end, a sketch line seen edge
 /// on or a reference line's face, or a plane (by the view's drawing), the nearer.
 pub(super) fn reference_at(
     flexed: &Family,
@@ -525,13 +585,17 @@ pub(super) fn reference_at(
     p: Pos2,
     screen: &dyn Fn(P2) -> Pos2,
 ) -> Option<DimRef> {
-    let centre = constraints::sketch_circles(flexed, values, st, which)
-        .into_iter()
-        .map(|c| ((screen(c.centre) - p).length(), c.r))
+    let centres = constraints::sketch_circles(flexed, values, st, which).into_iter().filter_map(|c| match c.r {
+        DimRef::Sketch(f, l) => Some((c.centre, DimRef::Point(f, l, Spot::Centre))),
+        _ => None,
+    });
+    let point = centres
+        .chain(curve_points(flexed, values, st, which))
+        .map(|(at, r)| ((screen(at) - p).length(), r))
         .filter(|(d, _)| *d < NEAR)
         .min_by(|x, y| x.0.total_cmp(&y.0));
-    if let Some((_, DimRef::Sketch(f, l))) = centre {
-        return Some(DimRef::Point(f, l, Spot::Centre));
+    if let Some((_, r)) = point {
+        return Some(r);
     }
     let end = traces(flexed, values, st, which)
         .into_iter()
@@ -585,6 +649,7 @@ pub(super) fn line_at(
     let line = constraints::line_faces(flexed, st, which)
         .into_iter()
         .chain(constraints::sketch_faces(flexed, values, st, which))
+        .chain(symbol_edges(flexed, values, which))
         .filter(|(r, ..)| constraints::view_way(flexed, r, values, view).is_ok())
         .map(|(r, a, b)| (off(p, screen(a), screen(b)), r))
         .filter(|(d, _)| *d < NEAR)
@@ -616,7 +681,9 @@ pub(super) fn drawn_as(flexed: &Family, values: &BTreeMap<String, Val>, st: &Sta
         DimRef::Point(f, l, _) => constraints::sketch_circles(flexed, values, st, which)
             .into_iter()
             .find(|c| c.r == DimRef::Sketch(*f, *l))
-            .map(|c| (c.centre, c.centre)),
+            .map(|c| c.centre)
+            .or_else(|| curve_points(flexed, values, st, which).into_iter().find(|(_, x)| x == r).map(|(at, _)| at))
+            .map(|at| (at, at)),
         _ => traces(flexed, values, st, which).into_iter().find(|(e, ..)| e == r).map(|(_, a, b)| (a, b)),
     }
 }
@@ -887,6 +954,15 @@ impl FamilyEditor {
                     }
                 }
                 Edit::Turn(i, k, t) => self.turn_sketch_arc(i, k, t),
+                Edit::Curve(i, k, now) => {
+                    let Some(ft) = self.forms.get(i) else { continue };
+                    let Ok(mut f) = ft.form() else { continue };
+                    let Some(line) = f.plane_line_mut(k) else { continue };
+                    if line.follow(&now, &mut super::sketch::reader(&values)).is_ok() {
+                        let tag = ft.tag;
+                        self.forms[i] = FormText::again(&f, tag);
+                    }
+                }
                 Edit::PivotAngle(..) => super::pivot::apply_angle(&mut self.lines, &mut self.planes, &e),
                 Edit::PlaneTurn(g, [start, end, up]) => {
                     if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
@@ -929,7 +1005,8 @@ impl FamilyEditor {
                     at(start);
                     at(end);
                 }
-                FormCurve::Circle { centre, .. } => at(centre),
+                FormCurve::Circle { centre, .. } | FormCurve::Ellipse { centre, .. } => at(centre),
+                FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter_mut().for_each(at),
             }
         }
         let tag = ft.tag;
@@ -971,6 +1048,7 @@ impl FamilyEditor {
             DimRef::Plane(g) => Some(Picked::Plane(g)),
             DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
             DimRef::ModelLine(_) | DimRef::ModelLinePoint(..) => None,
+            DimRef::Symbol(g, ..) => f.symbols.iter().position(|y| y.guid == g).map(Picked::Symbol),
             DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
         };
         if let Some(e) = moved.and_then(|p| self.pinned_refusal(&[p])) {
@@ -1265,7 +1343,7 @@ impl FamilyEditor {
 
 impl Views {
     /// The staged model of view `which`, while it is the one drawn.
-    fn staged_for(&self, which: Which) -> Option<&Staged> {
+    pub(super) fn staged_for(&self, which: Which) -> Option<&Staged> {
         self.cache.as_ref().filter(|c| c.which == which).map(|c| &c.staged)
     }
 }

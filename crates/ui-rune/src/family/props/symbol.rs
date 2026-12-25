@@ -14,6 +14,7 @@ use crate::lang::{t, tf};
 pub enum Kind {
     Line,
     Arc,
+    Curve,
     Text,
     Dot,
 }
@@ -21,6 +22,8 @@ pub enum Kind {
 pub fn kind_of(y: &Symbol) -> Kind {
     if y.arc.is_some() {
         Kind::Arc
+    } else if y.curve.is_some() {
+        Kind::Curve
     } else if y.text.is_some() {
         Kind::Text
     } else if y.dot.is_some() {
@@ -34,6 +37,8 @@ pub fn kind_of(y: &Symbol) -> Kind {
 pub fn name(i: usize, y: &Symbol) -> String {
     let what = match kind_of(y) {
         Kind::Arc => t("Symbolic Arc"),
+        Kind::Curve if y.curve.as_ref().is_some_and(|c| c.points().is_some()) => t("Symbolic Spline"),
+        Kind::Curve => t("Symbolic Ellipse"),
         Kind::Text => t("Text"),
         Kind::Dot => t("Dot"),
         Kind::Line => t("Symbolic Line"),
@@ -67,7 +72,7 @@ fn centre_of(y: &Symbol) -> Option<[Expr; 2]> {
         Kind::Arc => y.arc.as_ref().map(|c| c.centre.clone()),
         Kind::Text => y.text.as_ref().map(|l| l.at.clone()),
         Kind::Dot => y.dot.as_ref().map(|c| c.centre.clone()),
-        Kind::Line => None,
+        Kind::Line | Kind::Curve => None,
     }
 }
 
@@ -77,7 +82,7 @@ fn size_of(y: &Symbol) -> Option<Expr> {
         Kind::Arc => y.arc.as_ref().map(|c| c.radius.clone()),
         Kind::Text => y.text.as_ref().map(|l| l.height.clone()),
         Kind::Dot => y.dot.as_ref().map(|c| c.radius.clone()),
-        Kind::Line => None,
+        Kind::Line | Kind::Curve => None,
     }
 }
 
@@ -105,7 +110,7 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
             let options = vec![t("Left").to_string(), t("Centre").to_string(), t("Right").to_string()];
             constraints.push(Row::choice(Field::SymbolAlign, "Align", Some(at), options));
         }
-    } else {
+    } else if kind == Kind::Line {
         constraints.push(Row::text(Field::SymbolPoints, "Points", points_text(&y.line)));
     }
     let mut graphics = vec![ctx.visible(Field::SymbolVisible, y.visible.as_ref())];
@@ -147,7 +152,7 @@ pub fn expr_patch(y: &Symbol, field: &Field, e: Expr) -> Result<Value, String> {
         Kind::Arc => ("arc", "centre", "radius"),
         Kind::Text => ("text", "at", "height"),
         Kind::Dot => ("dot", "centre", "radius"),
-        Kind::Line => ("", "", ""),
+        Kind::Line | Kind::Curve => ("", "", ""),
     };
     let fields = match field {
         Field::SymbolCentre(k) => {

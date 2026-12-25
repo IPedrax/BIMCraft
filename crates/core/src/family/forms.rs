@@ -135,9 +135,9 @@ impl Form {
     }
 }
 
-/// Lines as straight pieces, an arc's [`super::sketch::SEGMENTS`] to a whole turn (`sketch::chorded`).
+/// Lines as straight pieces, an arc's [`super::sketch::SEGMENTS`] to a whole turn (`sketch::outline`).
 fn drawn<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<SketchLine>, String> {
-    lines.iter().map(|l| Ok(super::sketch::chorded(&l.curve(num)?))).collect()
+    lines.iter().map(|l| Ok(super::sketch::outline(&l.curve(num)?))).collect()
 }
 
 /// The loops a profile's `lines` make, read by `num`, as a sketch's are ([`Form::loops`]): each outline counter-clockwise
@@ -234,11 +234,21 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
         let path = Path { at: (points[0] + points[1]) * 0.5, way, end_way: way, points, closed: true, lines };
         return checked(path);
     }
-    if curves.iter().any(|c| matches!(c.curve, crate::curves::Curve::Circle { .. })) {
-        return Err("its path has a circle among other lines: a path is one chain of lines and arcs, or one circle".into());
-    }
     // Each line's chords, start to end.
-    let pieces: Vec<Vec<P2>> = curves.iter().map(|c| super::sketch::chorded(c).curve.points()).collect();
+    let chorded: Vec<SketchLine> = curves.iter().map(super::sketch::chorded).collect();
+    // A lone ellipse, or a spline that ends where it starts: a closed path round it.
+    if let [one] = chorded.as_slice()
+        && let crate::curves::Curve::Poly { points, closed: true, .. } = &one.curve
+        && points.len() > 2
+    {
+        let points = points.clone();
+        let (way, at) = ((points[1] - points[0]).unit(), (points[0] + points[1]) * 0.5);
+        return checked(Path { at, way, end_way: way, lines: vec![0; points.len()], points, closed: true });
+    }
+    if chorded.iter().any(|c| c.curve.is_closed()) {
+        return Err("its path has a circle or an ellipse among other lines: a path is one chain, or one closed curve".into());
+    }
+    let pieces: Vec<Vec<P2>> = chorded.iter().map(|c| c.curve.points()).collect();
     for (k, p) in pieces.iter().enumerate() {
         let len: f64 = p.windows(2).map(|w| w[0].dist(w[1])).sum();
         if p.len() < 2 || len <= TOL {

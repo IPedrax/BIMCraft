@@ -23,6 +23,7 @@ use super::sketch::reader;
 use super::*;
 use bimcraft_core::family::constraints::{CopyRefused, Copying, Edit, MoveRefused, Moving, Named, Stays};
 use bimcraft_core::family::sketch::FormCurve;
+use bimcraft_core::family::sketch::FormLine;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{DimRef, Family, FamilyDimension, NestedInstance, Unsat, Val};
 use bimcraft_core::geom::P2;
@@ -406,6 +407,8 @@ impl FamilyEditor {
             moved.push(Picked::Symbol(self.symbols.len()));
             self.symbols.push(SymbolText::of(y));
         }
+        // A group all of whose symbols were copied: another of its name.
+        self.groups.extend(copies.groups.iter().cloned());
         origin.connectors = (self.connectors.len(), c.connectors.clone());
         for k in &copies.connectors {
             moved.push(Picked::Connector(self.connectors.len()));
@@ -566,15 +569,18 @@ impl FamilyEditor {
                     if let Some(c) = y.arc.as_mut() {
                         ok &= by(&mut c.centre);
                     }
+                    if let Some(c) = y.curve.as_mut() {
+                        ok &= c.points_mut().into_iter().all(by);
+                    }
                     if let Some(l) = y.text.as_mut() {
                         ok &= by(&mut l.at);
                     }
                     if let Some(c) = y.dot.as_mut() {
                         ok &= by(&mut c.centre);
                     }
-                    // A filled area goes with it: every point of every ring.
+                    // A filled area goes with it: every line of its sketch.
                     if let Some(f) = y.fill.as_mut() {
-                        ok &= f.rings.iter_mut().flatten().all(by);
+                        ok &= f.sketch.iter_mut().flat_map(FormLine::points_mut).all(by);
                     }
                     if !ok {
                         let was = Origin::back(&names.origin.symbols, i);
