@@ -431,7 +431,7 @@ pub fn stretched(c: &crate::curves::Curve, to: [P2; 2]) -> Option<crate::curves:
                     if d.abs() <= STILL {
                         Some(1.0)
                     } else {
-                        ((b - a).abs() > TOL && (b - a).abs() >= SPAN * extent).then(|| (b - a + d) / (b - a))
+                        ((b - a).abs() > TOL && (b - a).abs() >= SPAN * extent).then_some((b - a + d) / (b - a))
                     }
                 };
                 let apart = by[1] - by[0];
@@ -727,7 +727,12 @@ impl Form {
         }
         let mut drawn = Vec::with_capacity(lines.len());
         for (i, l) in lines.iter().enumerate() {
-            drawn.push((line_key(i, l.guid), chorded(&l.curve(num)?).points()));
+            drawn.push((line_key(i, l.guid), outline(&l.curve(num)?).points()));
+        }
+        // One curve closed on itself is the whole of its loop, however small.
+        if let [(key, _)] = drawn.as_slice() {
+            let edges = regions.iter().map(|r| vec![key.clone(); r.outer.len()]).collect();
+            return Ok((regions, edges));
         }
         let edges = Traced::new(drawn).rings(&regions);
         Ok((regions, edges))
@@ -779,8 +784,20 @@ impl Form {
         }
         let mut drawn = Vec::with_capacity(lines.len());
         for l in &lines {
-            drawn.push(chorded(&l.curve(num)?));
+            drawn.push(l.curve(num)?);
         }
+        // An ellipse alone is built of all its chords, as a circle alone is, so a small one stays round.
+        if let [one] = drawn.as_slice()
+            && matches!(one.curve, crate::curves::Curve::Ellipse { span: None, .. })
+            && let crate::curves::Curve::Poly { points: mut ring, .. } = chorded(one).curve
+            && super::cap(&ring).is_ok()
+        {
+            if crate::geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            return Ok(vec![Region { outer: ring, holes: Vec::new() }]);
+        }
+        let drawn: Vec<SketchLine> = drawn.iter().map(outline).collect();
         let solved = crate::sketch::solve(&drawn).map_err(|problems| {
             let named: Vec<SketchLine> =
                 lines.iter().map(|l| SketchLine { id: l.id, ..SketchLine::new(P2(0.0, 0.0), P2(1.0, 0.0)) }).collect();
@@ -803,7 +820,7 @@ impl Form {
 /// [`crate::sketch::solve`] finds wrong (lines that don't close into loops, cross or overlap, no lines at all), with each
 /// line's place in `lines`; then, for a revolve, its `axis` (none, more than one) and loops that cross it.
 pub fn finish_check(lines: &[SketchLine], axis: Option<[P2; 2]>, revolve: bool) -> Result<(), Finish> {
-    let drawn: Vec<SketchLine> = lines.iter().map(chorded).collect();
+    let drawn: Vec<SketchLine> = lines.iter().map(outline).collect();
     let solved = crate::sketch::solve(&drawn).map_err(Finish::Problems)?;
     if revolve {
         let [a, b] = axis.ok_or(Finish::NoAxis)?;
@@ -871,6 +888,82 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
         other => other.clone(),
     };
     SketchLine { curve, ..l.clone() }
+}
+
+/// [`chorded`], for a line that joins others into loops: no chord of a curve is [`TOL`] long or less, since points that near are
+/// one point to [`crate::sketch::solve`], which refuses a line with two of them. A tight bend, a bead's or a low arch's springing,
+/// takes fewer chords there; the line's ends stay where they are.
+pub(crate) fn outline(l: &SketchLine) -> SketchLine {
+    use crate::curves::Curve;
+    let mut out = chorded(l);
+    // A line's own corners are the user's: too near, they're said.
+    let round = match &l.curve {
+        Curve::Poly { arcs, .. } => arcs.iter().any(|t| *t != 0.0),
+        _ => true,
+    };
+    if round && let Curve::Poly { points, closed, .. } = &mut out.curve {
+        *points = apart(points, *closed);
+    }
+    out
+}
+
+/// The points of a curve's chords, none within [`TOL`] of the next (round to the first, where `closed`): a stretch of shorter
+/// chords spaced evenly along itself, a little over [`TOL`] apart, its ends and every longer chord kept.
+fn apart(points: &[P2], closed: bool) -> Vec<P2> {
+    /// How far apart the points of such a stretch are set, along it: over TOL by what a bend takes off a chord.
+    const STEP: f64 = 1.1 * TOL;
+    let mut run = points.to_vec();
+    if closed {
+        run.extend(points.first().copied());
+    }
+    let near = |a: P2, b: P2| a.dist(b) <= TOL;
+    if !run.windows(2).any(|w| near(w[0], w[1])) {
+        return points.to_vec();
+    }
+    let mut spaced: Vec<P2> = run.first().copied().into_iter().collect();
+    let mut i = 0;
+    while i + 1 < run.len() {
+        let mut j = i + 1;
+        while j < run.len() && near(run[j - 1], run[j]) {
+            j += 1;
+        }
+        // The chords from `i` to `j - 1` are the short ones; where there are none, the one to `i + 1` is long.
+        let stretch = &run[i..j];
+        let length: f64 = stretch.windows(2).map(|w| w[0].dist(w[1])).sum();
+        let n = (length / STEP).floor().max(1.0);
+        let (mut gone, mut next) = (0.0, 1.0);
+        for w in stretch.windows(2) {
+            let d = w[0].dist(w[1]);
+            while next < n && next * length / n <= gone + d {
+                let along = if d > 0.0 { (next * length / n - gone) / d } else { 0.0 };
+                spaced.push(w[0] + (w[1] - w[0]) * along);
+                next += 1.0;
+            }
+            gone += d;
+        }
+        if stretch.len() > 1 {
+            spaced.extend(stretch.last().copied());
+        }
+        if let Some(p) = run.get(j) {
+            spaced.push(*p);
+        }
+        i = j;
+    }
+    // What a bend still brings within TOL is left out, never an end of the curve.
+    let Some(end) = spaced.pop() else { return points.to_vec() };
+    let mut kept: Vec<P2> = Vec::with_capacity(spaced.len() + 1);
+    for p in spaced {
+        if kept.last().is_none_or(|q| !near(*q, p)) {
+            kept.push(p);
+        }
+    }
+    while kept.len() > 1 && kept.last().is_some_and(|q| near(*q, end)) {
+        kept.pop();
+    }
+    if !closed {
+        kept.push(end);
+    }
+    kept
 }
 
 /// The most edges of other forms a sketch snaps to and picks.

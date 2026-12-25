@@ -1449,6 +1449,8 @@ that ends where it starts, is a loop, or a closed path, by itself.
 They are cut into chords as they are built (`fineness::chorded`, `Curve::chorded`): each turns no more than an arc's do and strays
 no more of its length, so small bends get short chords and flat stretches long ones. A finer view takes more ([curves at the view's
 scale](#curves-at-the-views-scale)), and the pieces are kept as every form's are: turning the view builds nothing.
+Where a line joins others into loops, a curve's chords stay longer than `TOL` (`sketch::outline`): points nearer than that are one
+to `sketch::solve`. So a bead's or a casing's ogee, a low arch's springing and a small arc take fewer chords there, their ends kept.
 
 **What they follow.** The ends of part of an ellipse and of a spline are vertices, joined with the lines that meet them. A dimension,
 a lock or Align also takes an ellipse's centre and the ends of its axes, `Spot::Q0` to `Q270` by their angle from the first axis: an
@@ -1459,6 +1461,9 @@ rise; its crown held to a plane, it rises; one side of an oval held carries it, 
 (`sketch::stretched`): it stretches along x and y as they part, or, where they are too near in line on an axis they part along,
 along the line between them. A side dragged by its handle takes the curve at its end along the same way. What a solve or a drag
 moves is written as numbers, or added to a formula, on the curve itself (`Edit::Curve`, `FormLine::follow`).
+
+An arch with a rise of its own: a reference plane at the springing, half an ellipse over it, and a dimension from that plane to the
+ellipse's `q90`, labelled Rise (two points alone, its centre and its crown, take no dimension, as any two points don't).
 
 In the window, a spline takes points until Enter or a double click ends it; its first point again closes it, and Finish Edit Mode
 ends one still being drawn. Not there yet: a handle on the curve itself, Align to a curve's points while its form is being sketched

@@ -37,22 +37,22 @@ const GHOST: Color32 = Color32::from_rgb(140, 140, 150);
 /// How near a line, in points, a click picks it.
 const REACH: f32 = 8.0;
 
-/// The shapes a form's Draw panel offers, in its order: lines, arcs, splines and ellipses as the project's
-/// sketches have them, and Pick Lines.
+/// The shapes a form's Draw panel offers, in its order, two rows of seven with Pick Lines last: line to
+/// ellipse, then the arcs and the splines.
 pub(crate) const GALLERY: [Shape; 13] = [
     Shape::Line,
     Shape::Rectangle,
     Shape::Inscribed,
     Shape::Circumscribed,
     Shape::Circle,
+    Shape::Ellipse,
+    Shape::PartialEllipse,
     Shape::Arc,
     Shape::CentreArc,
     Shape::TangentArc,
     Shape::Fillet,
     Shape::Spline,
     Shape::FitSpline,
-    Shape::Ellipse,
-    Shape::PartialEllipse,
 ];
 
 /// Which of a form's sketches is on screen (F6): its sketch (an extrusion's or a revolve's profile, a Blend's base, a sweep's
@@ -2159,7 +2159,7 @@ impl BimApp {
             ui.vertical(|ui| {
                 let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
                 shapes.push(Shape::PickLines);
-                for row in shapes.chunks(5) {
+                for row in shapes.chunks(7) {
                     crate::clipboard::row(ui, |ui| {
                         for shape in row {
                             if crate::small_button(

@@ -3415,8 +3415,8 @@ pub static ALL: &[Command] = &[
          from the axis' first point toward its second; it can't cross the axis): a pipe, a bowl, a lamp shade. A form's profile is its \
          `sketch`, as Revit's Create Extrusion draws it: lines (`start` to `end`), arcs (`turn` degrees counter-clockwise from \
          start to end; negative, clockwise), whole circles (`centre`, `radius`), ellipses (`centre`, `radii` along their axes, the first \
-         `angle` degrees from x; with `span`, the part from one angle round counter-clockwise to the other: `[0, 180]` is the top \
-         half, an elliptical arch) and splines (by `control` points, or through the points of `fit`; one that ends where it starts \
+         `angle` degrees from x, a radius below zero running its axis the other way, as a mirror's does; with `span`, the part \
+         from one angle round counter-clockwise to the other: `[0, 180]` is the top half, an elliptical arch) and splines (by `control` points, or through the points of `fit`; one that ends where it starts \
          closes), in any order, each number a number or a \
          formula, joined end to end into loops: a loop inside another is a hole, several loops make one form of several solids; \
          lines that don't close, cross or overlap are refused, named. A dimension or a lock measures to an ellipse's `centre`, its \
