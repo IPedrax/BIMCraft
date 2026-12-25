@@ -2706,6 +2706,9 @@ impl BimApp {
         // Sketch mode: Escape lets the shape's points go, then its tool; Delete takes the lines picked away; Ctrl+Z takes back
         // the sketch's own last change. The document's history waits for Finish.
         if let Some(s) = ed.sketch.as_mut() {
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                s.finish_curve();
+            }
             if s.pasting.is_some() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 // A paste following the pointer given up first.
                 s.pasting = None;

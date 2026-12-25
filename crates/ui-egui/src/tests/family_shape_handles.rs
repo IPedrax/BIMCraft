@@ -79,6 +79,7 @@ fn ends(h: &Harness<BimApp>, i: usize) -> Vec<[f64; 4]> {
         .map(|l| match &l.curve {
             FormCurve::Line { start, end, .. } => [v(&start[0]), v(&start[1]), v(&end[0]), v(&end[1])],
             FormCurve::Circle { centre, radius } => [v(&centre[0]), v(&centre[1]), v(radius), 0.0],
+            _ => panic!("lines, arcs and circles"),
         })
         .collect()
 }

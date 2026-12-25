@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 /// A box from Ref. Level up to `Height`, its corners formulas of `Width`; and a plane of its own facing -x, `Back`.
 const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "parameters": [{"name": "Width", "value": 400}, {"name": "Height", "value": 600}], "types": {"T": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 300], [0, 300]], "from": 0, "to": "Height"}], "ref_planes": [{"name": "Back", "start": [-500, 2000, 0], "end": [-500, -2000, 0], "up": [0, 0, 1]}]}"#;
 
-fn open() -> Harness<'static, BimApp> {
+pub(super) fn open() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
@@ -39,7 +39,7 @@ fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::Fami
 }
 
 /// The Project Browser's entry for `which` clicked.
-fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
+pub(super) fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
     let (label, nth) = match which {
         None => ("{3D}", 0),
         Some(Which::Plan) => ("Ref. Level", 0),
@@ -56,19 +56,19 @@ fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
 }
 
 /// The ribbon's button `label` pressed (a label the Properties may show too).
-fn button(h: &mut Harness<BimApp>, label: &str) {
+pub(super) fn button(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// The frame of the plane being sketched on.
-fn frame(h: &Harness<BimApp>) -> Frame {
+pub(super) fn frame(h: &Harness<BimApp>) -> Frame {
     let ed = editor(h);
     ed.plane_set().frame(&ed.sketch.as_ref().expect("sketching").host).unwrap()
 }
 
 /// Where family point `p` is on screen, in the view shown.
-fn screen(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
+pub(super) fn screen(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
     let ed = editor(h);
     match ed.views.shown {
         Some(_) => ed.views.screen_of(p).expect("a view shown"),
@@ -77,14 +77,14 @@ fn screen(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
 }
 
 /// A click at point `q` of the plane being sketched on (its own axes).
-fn click_plane(h: &mut Harness<BimApp>, q: P2) {
+pub(super) fn click_plane(h: &mut Harness<BimApp>, q: P2) {
     let at = screen(h, frame(h).point(q, 0.0));
     click_at(h, at);
     h.run();
 }
 
 /// Each form's solid, built for the type: its least and greatest corners in the family's axes.
-fn boxes(h: &Harness<BimApp>) -> Vec<([f64; 3], [f64; 3])> {
+pub(super) fn boxes(h: &Harness<BimApp>) -> Vec<([f64; 3], [f64; 3])> {
     let f = editor(h).draft_family().unwrap();
     let values = f.values("T", &std::collections::BTreeMap::new()).unwrap();
     f.shapes(&values).iter().map(|s| (s.min, s.max)).collect()
@@ -374,7 +374,7 @@ fn family_sketch_screenshots() {
 }
 
 /// Two clicks at `pos` in one frame: a double click.
-fn double_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+pub(super) fn double_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
     // Let the last clicks age first: a third click within 600 ms of two others is a triple.
     h.run_steps(15);
     h.hover_at(pos);
