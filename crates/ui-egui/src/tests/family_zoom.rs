@@ -483,6 +483,25 @@ fn the_wheel_zooms_a_flat_view_about_the_point_under_the_pointer() {
 }
 
 #[test]
+fn on_a_window_wider_than_a_views_drawing_the_wheel_still_zooms_about_the_pointer() {
+    let mut h = open();
+    h.set_size(vec2(3800.0, 2100.0));
+    h.run();
+    // Not an elevation: its picture would be wider than the tests' textures may be.
+    for which in [Which::Plan, Which::Ceiling] {
+        view(&mut h, Some(which));
+        bar(&mut h, FIT);
+        settle(&mut h);
+        assert!(h.state().view_rect.width() > 2600.0, "wider than the drawing is made");
+        let b = look(&h)[1];
+        for by in [120.0, -120.0] {
+            wheel_at(&mut h, b, by);
+            near(look(&h)[1], b, 0.5, &format!("{which:?}, the wheel by {by}"));
+        }
+    }
+}
+
+#[test]
 fn a_drag_thin_either_way_is_a_click_and_leaves_the_region_armed() {
     let mut h = open();
     view(&mut h, Some(Which::Plan));
