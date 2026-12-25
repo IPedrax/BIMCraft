@@ -15,7 +15,7 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 13] = [
+pub const OPTION_KEYS: [&str; 14] = [
     "scale_with_view",
     "text_upright",
     "text_rotates",
@@ -29,6 +29,7 @@ pub const OPTION_KEYS: [&str; 13] = [
     "omniclass",
     "drawing_area",
     "folding_marks",
+    "flip_arrows",
 ];
 
 /// A family's OmniClass classification (Table 23, products): its number, digits and dots (`23.30.20.17`), and its title,
@@ -98,6 +99,10 @@ impl Family {
             "cut_in_views": self.cut_in_views,
             "omniclass": self.omniclass,
         });
+        // A door's or a window's alone: another family's arrows are the ones placed in it.
+        if self.category.hosted() {
+            options["flip_arrows"] = json!(self.flip_arrows);
+        }
         // An annotation family's alone: a component's millimetres are the model's, and `merge_options` refuses it there.
         if self.is_annotation() {
             options["scale_with_view"] = json!(self.scale_with_view);
@@ -175,6 +180,12 @@ impl Family {
                             format!("`options` `drawing_area` is [[x, y], [x, y]], its least and greatest corners in paper mm, numbers or formulas: {e}")
                         })?),
                     }
+                }
+                "flip_arrows" => {
+                    if !self.category.hosted() && !matches!(v, Value::Null | Value::Bool(true)) {
+                        return Err("`flip_arrows` is a door's or a window's option; another family has the flip arrows placed in it".into());
+                    }
+                    self.flip_arrows = flag(k, v, true)?;
                 }
                 "folding_marks" => self.folding_marks = flag(k, v, true)?,
                 "omniclass" => {
