@@ -28,12 +28,21 @@ impl Replica {
 
     /// Send the pending work to the folder. Both a rejected batch and a storage error leave the copy and its pending work intact.
     pub fn push_to(&mut self, folder: &mut folder::Folder) -> Result<Result<Accepted, Rejected>, String> {
+        self.push_with(folder, false)
+    }
+
+    pub(super) fn push_with(&mut self, folder: &mut folder::Folder, borrowing: bool) -> Result<Result<Accepted, Rejected>, String> {
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
         if folder.pending_submission().is_none() {
             folder.heartbeat_health()?;
             self.publish_staging(folder)?;
         }
-        let reply = folder.submit_in(&self.author, self.version, made_in, Batch::Script(self.pending()))?;
+        let batch = Batch::Script(self.pending());
+        let reply = if borrowing {
+            folder.submit_borrowed(&self.author, self.version, made_in, batch)?
+        } else {
+            folder.submit_in(&self.author, self.version, made_in, batch)?
+        };
         if reply.is_ok() {
             self.adopt_head(folder.central().head(), folder.version());
             self.lines.clear();
@@ -67,8 +76,18 @@ impl Replica {
 
     /// Drop the most recent pending line, replaying the remaining work from its original base.
     pub fn undo_pending(&mut self) -> Result<(), String> {
-        let Some((_, kept)) = self.lines.split_last() else { return Err("nothing to undo in the pending work".into()) };
-        let text: String = kept.iter().map(|line| format!("@{} = {} {}\n", line.name, line.command, line.params)).collect();
+        self.undo_with(1, None)
+    }
+
+    pub(super) fn undo_with(&mut self, count: usize, borrow: Option<&mut folder::Folder>) -> Result<(), String> {
+        if self.lines.is_empty() {
+            return Err("nothing to undo in the pending work".into());
+        }
+        if count == 0 || count > self.lines.len() {
+            return Err(format!("the number of pending lines to undo must be from 1 to {}", self.lines.len()));
+        }
+        let kept = self.lines.len() - count;
+        let text: String = self.lines[..kept].iter().map(|line| format!("@{} = {} {}\n", line.name, line.command, line.params)).collect();
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
         let mut scratch = Session::new();
         scratch.adopt_shared(Arc::clone(&self.base));
@@ -80,9 +99,13 @@ impl Replica {
         scratch.make_in(made_in);
         let replies = scratch.script_atomic(&text).map_err(|why| format!("the remaining pending work no longer runs: {why}"))?;
 
+        if let Some(folder) = borrow {
+            // Undo can bring back a change that a later line cancelled and the user released.
+            self.borrow_changes(folder, &self.base, &scratch.model)?;
+        }
         self.session.make_in(scratch.made_in());
         self.session.adopt_shared(scratch.model);
-        let _ = self.lines.pop();
+        self.lines.truncate(kept);
         self.replies = replies;
         if self.lines.is_empty() {
             self.pending_in = None;
