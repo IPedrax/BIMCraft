@@ -111,14 +111,20 @@ fn space_while_placing_a_window_steps_its_face_then_its_hand() {
     assert_eq!(flips(&h, third), (false, false));
 }
 
+/// The family document's Annotate tab (the Tools palette has the project's below it), and its Flip Arrow list open.
+fn flip_arrow_menu(h: &mut Harness<BimApp>) {
+    h.get_all_by_label("Annotate").next().expect("the family's tab").click();
+    h.run();
+    press(h, "Flip Arrow");
+}
+
 #[test]
 fn the_flip_arrow_tool_places_one_of_each_on_its_line_and_the_last_taken_out_leaves_a_window_with_none() {
     let mut h = plan_of(
         r#"family {"name":"Movers","category":"window","parameters":[{"name":"Width","value":1200},{"name":"Height","value":1200}],"types":{"A":{}},"forms":[{"profile":[[-600,-50],[600,-50],[600,50],[-600,50]],"from":0,"to":1200}]}"#,
     );
     assert_eq!(family(&h).flips(), Flips { hand: true, facing: true });
-    press(&mut h, "Create");
-    press(&mut h, "Flip Arrow");
+    flip_arrow_menu(&mut h);
     press(&mut h, "Left/Right");
     // Near the line it turns the family about, it is placed on it.
     let at = family_screen(&h, [0.0, -400.0, 0.0]) + vec2(3.0, 0.0);
@@ -130,8 +136,7 @@ fn the_flip_arrow_tool_places_one_of_each_on_its_line_and_the_last_taken_out_lea
     assert_eq!(f.flips(), Flips { hand: true, facing: false }, "only the arrows it has, now that it has one");
     assert!(h.query_all_by_label("Symbol Flips 1").count() > 0, "selected, its rows in Properties");
     // A second of the same way isn't offered.
-    press(&mut h, "Create");
-    press(&mut h, "Flip Arrow");
+    flip_arrow_menu(&mut h);
     assert!(h.get_by_label("Left/Right").accesskit_node().is_disabled());
     key(&mut h, Key::Escape);
     let last = family(&h).symbols.len() - 1;

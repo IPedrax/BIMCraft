@@ -1366,7 +1366,7 @@ impl BimApp {
             connectors_panel(ui, ed);
         }
         // What turns its instances over in a project: a 2D family has no arrows, nor one its points place.
-        if tab == DocTab::Create && ed.adaptive.is_none() && !ed.category.is_paper() && ed.category != Category::Profile {
+        if tab == DocTab::Annotate && ed.adaptive.is_none() && !ed.category.is_paper() && ed.category != Category::Profile {
             control_panel(ui, ed);
         }
         let into_host = ed.into_host;
@@ -3063,7 +3063,8 @@ fn connectors_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     });
 }
 
-/// The Control panel: a flip arrow for each way, placed by a click in the plan, one of a kind.
+/// The Annotate tab's Control panel, beside the plan's other symbols: a flip arrow for each way, placed by a click in the plan,
+/// one of a kind.
 fn control_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     use super::views::SymbolKind;
     use bimcraft_core::flips::FlipWay;

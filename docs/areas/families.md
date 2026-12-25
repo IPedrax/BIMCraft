@@ -1980,7 +1980,7 @@ family drawn from a corner jumps its width. One placed by adaptive points or lyi
 
 An arrow on the line it turns the family about (x 0 for `hand`, y 0 for `facing`) stays under the pointer when it is clicked: the
 starter doors and windows and the New Family templates place theirs so, clear of the wall by a formula over `Wall Thickness`, and
-the Family Editor's Create > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
+the Family Editor's Annotate > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
 right (a double door, a fixed window) has the `facing` arrow alone.
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
