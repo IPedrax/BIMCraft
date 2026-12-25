@@ -208,7 +208,7 @@ fn paired(old: &Kept, new: &Kept, shared: &[(usize, usize, Kind)]) -> Vec<Option
             }
         }
     }
-    let text = |kind: Kind| matches!(kind, Kind::Text | Kind::YesNo);
+    let text = |kind: Kind| kind.worded() || kind == Kind::YesNo;
     let same = |r: usize, o: usize, all: bool| -> usize {
         let (Some((_, a)), Some((_, b))) = (new.rows.get(r), old.rows.get(o)) else { return 0 };
         shared.iter().filter(|(i, j, kind)| (all || text(*kind)) && a.get(*i) == b.get(*j)).count()

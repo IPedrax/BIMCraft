@@ -357,3 +357,48 @@ fn a_pick_comes_back_from_a_spreadsheet_and_what_its_row_says_does_not() {
     assert!(why("D3").contains("key table"), "{out}");
     assert!(why("C4").contains("HW1"), "it says the rows there are: {out}");
 }
+
+#[test]
+fn a_photo_is_over_its_cell_and_comes_back_by_its_name() {
+    let mut s = house();
+    let photo = |n: &str| format!("{}/testdata/{n}", env!("CARGO_MANIFEST_DIR"));
+    run(&mut s, "parameter", json!({"name": "Photo", "kind": "image", "categories": ["door"]}));
+    run(&mut s, "picture", json!({"path": photo("corner.webp"), "name": "Oak"}));
+    run(&mut s, "schedule", json!({"name": "Doors", "category": "door", "fields": ["Mark", "Photo"], "sort": ["Mark"]}));
+    let doors: Vec<u64> = s
+        .model
+        .elements
+        .iter()
+        .filter(|(_, e)| e.category() == "door")
+        .map(|(id, _)| serde_json::to_value(id).unwrap().as_u64().unwrap())
+        .collect();
+    for id in &doors[..2] {
+        run(&mut s, "modify", json!({"id": id, "params": {"Photo": "Oak"}}));
+    }
+    let f = File::new("photos.xlsx");
+    run(&mut s, "schedule_export", json!({"path": f.path(), "schedules": "Doors"}));
+    let bytes = std::fs::read(&f.0).unwrap();
+    let parts = crate::xlsx::unzip(&bytes);
+    let sheet = &parts["xl/worksheets/sheet1.xml"];
+    assert!(
+        sheet.contains(r#"<row r="2" ht="96" customHeight="1">"#) && sheet.contains(r#"<drawing r:id="rId1"/></worksheet>"#),
+        "{sheet}"
+    );
+    assert!(!sheet.contains(r#"<row r="4" ht="#), "a row with no photo is as high as its text");
+    let drawing = &parts["xl/drawings/drawing1.xml"];
+    assert_eq!(drawing.matches("<xdr:oneCellAnchor>").count(), 2, "{drawing}");
+    assert!(drawing.contains(r#"name="Oak""#) && drawing.contains("<xdr:col>2</xdr:col>"));
+    assert!(parts["xl/drawings/_rels/drawing1.xml.rels"].contains("../media/image1.jpg"), "one file for both");
+    // Left as it is, nothing changes; another picture's name is another photo; one the project hasn't got is refused.
+    let out = run(&mut s, "schedule_import", json!({"path": f.path(), "dry_run": true}));
+    assert_eq!((&out["changed"], &out["refused"]), (&json!([]), &json!([])));
+    run(&mut s, "picture", json!({"path": photo("corner-turned.jpg"), "name": "Teak"}));
+    typed_over(&f, "Doors", &[("C2", t("Teak")), ("C3", t("Elm")), ("C4", t("Oak"))]);
+    let out = run(&mut s, "schedule_import", json!({"path": f.path()}));
+    assert_eq!(out["changed"].as_array().unwrap().len(), 2, "{out}");
+    assert!(out["refused"][0]["reason"].as_str().unwrap().contains("no picture `Elm`"), "{out}");
+    // The plain export has them too.
+    run(&mut s, "schedule", json!({"name": "Doors", "path": f.path()}));
+    let parts = crate::xlsx::unzip(&std::fs::read(&f.0).unwrap());
+    assert_eq!(parts["xl/drawings/drawing1.xml"].matches("<xdr:oneCellAnchor>").count(), 3);
+}

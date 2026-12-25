@@ -617,7 +617,7 @@ fn check_line(ui: &mut Ui, i: usize, line: &mut Written, fields: &[(String, Kind
         ComboBox::from_id_salt("rule").selected_text(t(rule_name(line.check.rule))).width(120.0).show_ui(ui, |ui| {
             for rule in Rule::ALL {
                 // Only what counts has a range.
-                let can = rule != Rule::Range || !matches!(kind, Kind::Text | Kind::YesNo);
+                let can = rule != Rule::Range || !(kind.worded() || kind == Kind::YesNo);
                 ui.add_enabled_ui(can, |ui| ui.selectable_value(&mut line.check.rule, rule, t(rule_name(rule))));
             }
         });

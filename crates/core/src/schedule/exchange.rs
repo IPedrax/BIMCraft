@@ -118,7 +118,7 @@ fn told(l: Language, per: f64, v: &Value) -> Cell {
 fn format_of(m: &Model, c: &Column, no_zero: bool) -> String {
     let own = c.format.clone().unwrap_or_default();
     let quantity = match c.kind {
-        Kind::Text | Kind::YesNo => return "@".into(),
+        Kind::Text | Kind::YesNo | Kind::Image => return "@".into(),
         Kind::Length => Some(Quantity::Length),
         Kind::Area => Some(Quantity::Area),
         Kind::Volume => Some(Quantity::Volume),
@@ -254,9 +254,14 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
         Alignment::Center => Some("center"),
         Alignment::Right => Some("right"),
         // A spreadsheet puts numbers at the right by itself, where their digits line up.
-        Alignment::Left => matches!(kind, Kind::Text | Kind::YesNo).then_some("left"),
+        Alignment::Left => matches!(kind, Kind::Text | Kind::YesNo | Kind::Image).then_some("left"),
     };
     let keys = keys(m, t);
+    // Each photo over its cell, its name, which is what comes back, under it.
+    let photos: Vec<book::Placed> =
+        crate::photos::in_table(m, t).iter().map(|((r, c), picture)| out.place(picture, r + 1, c + 1)).collect();
+    let pictured: BTreeSet<(usize, usize)> = photos.iter().map(|p| (p.row, p.col)).collect();
+    let heights: BTreeMap<usize, f64> = photos.iter().map(|p| (p.row, book::PICTURE_ROW)).collect();
     for (r, ((row, ids), key)) in t.rows.iter().zip(&t.ids).zip(&keys).enumerate() {
         let e = ids.first().and_then(|id| m.elements.get(*id));
         let mut line = vec![wrote(key.clone())];
@@ -277,10 +282,12 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
                 bold: look.bold,
                 color: look.text_color.or((!open).then_some(READ_ONLY_INK)),
                 fill: look.background.or((!open).then_some(READ_ONLY)),
-                across: across(c.alignment, c.kind),
+                // A photo stands at its cell's left, and its name under it.
+                across: if c.kind == Kind::Image { Some("left") } else { across(c.alignment, c.kind) },
                 wrap: matches!(&cell, Cell::Text(t) if t.contains('\n')),
                 format: formats.get(i).cloned().unwrap_or_default(),
                 open,
+                low: pictured.contains(&(r + 1, i + 1)),
                 ..Style::default()
             });
             if let (true, Some(e), Some(id), Some(runs)) = (open, e, ids.first(), stretches.get_mut(i)) {
@@ -351,8 +358,22 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
     }
     let mut wide = vec![None];
     // Room for the filter's button beside the heading.
-    wide.extend(widths.iter().map(|w| Some((*w as f64 + 4.0).clamp(8.0, 60.0))));
-    out.sheets.push(book::Sheet { name, hidden: false, widths: wide, rows, frozen: (1, 2), filter, choices, protected: true });
+    let photo = |i: usize| t.columns.get(i).is_some_and(|c| c.kind == Kind::Image);
+    wide.extend(
+        widths.iter().enumerate().map(|(i, w)| Some((*w as f64 + 4.0).clamp(if photo(i) { book::PICTURE_COLUMN } else { 8.0 }, 60.0))),
+    );
+    out.sheets.push(book::Sheet {
+        name,
+        hidden: false,
+        widths: wide,
+        rows,
+        heights,
+        pictures: photos,
+        frozen: (1, 2),
+        filter,
+        choices,
+        protected: true,
+    });
 }
 
 /// The schedules `p` names under `schedules` (one, or a list), each with its element where it has one.
@@ -712,6 +733,12 @@ fn meant(m: &Model, kind: Kind, per: f64, said: &Said) -> Result<Value, String> 
         Said::YesNo(b) if kind == Kind::YesNo => Ok(json!(b)),
         Said::YesNo(_) if measured => Err(format!("`{}` is no number", said.text())),
         Said::Text(t) if measured && number(t).is_some() => Ok(json!(tidy(number(t).unwrap_or(0.0) * per))),
+        // A photo comes back by its name: one the project has already.
+        said if kind == Kind::Image => {
+            let text = said.text();
+            let id = crate::photos::named(m, text.trim())?;
+            Ok(m.images.get(id).map_or(Value::Null, |p| json!(p.name())))
+        }
         said => typed(m, kind, &json!(said.text())),
     }
 }

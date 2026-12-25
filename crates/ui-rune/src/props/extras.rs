@@ -77,7 +77,7 @@ pub fn project_group(m: &Model, ids: &[Id]) -> Option<Group> {
         }
         let held =
             ids.iter().map(|i| m.elements.get(*i).and_then(Element::params).and_then(|q| q.get(name)).cloned().unwrap_or(Value::Null));
-        let val = shared(held.collect());
+        let val = bimcraft_core::photos::told(m, shared(held.collect()));
         let Some(key) = interned(format!("params.{name}")) else { continue };
         let (kind, editor) = match p.kind {
             ParameterKind::YesNo => (Kind::Flag, Editor::Check(val.as_bool().unwrap_or(false))),
@@ -86,6 +86,8 @@ pub fn project_group(m: &Model, ids: &[Id]) -> Option<Group> {
                 (Kind::Number, Editor::Text { hint: "" })
             }
             ParameterKind::Text | ParameterKind::Key => (Kind::Text, Editor::Text { hint: "" }),
+            // Its picture's name; a picture is given in a schedule's cell.
+            ParameterKind::Image => (Kind::Text, Editor::Read),
             ParameterKind::Area => (Kind::Number, Editor::Read),
         };
         let editor = if p.read_only { Editor::Read } else { editor };

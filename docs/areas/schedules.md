@@ -148,6 +148,29 @@ it; Delete clears cells, never elements; Replace All, beside the search, is one 
 say why under the pointer. A type's cell changes every element of the type, and the status box says how many. A grouped row's cell
 writes all the elements the row lists.
 
+## Photos in cells
+
+A project parameter of kind `image` holds a picture: `parameter {name: "Photo", kind: "image", categories: ["component"], scope:
+"type"}` gives every furniture type a photo, an instance one each element its own. A value is `{"picture": id}`, one of
+`Model::images` (`photos.rs`), so deleting, purging, copying into another project and undo follow it as they follow a material's
+texture; `Model::check` refuses one the project hasn't got. Sorting, filters, conditional formats, CSV and IFC see the picture's
+name; formulas refuse it. A material's and a railing part's values are kept elsewhere and can't be pictures.
+
+- **Giving one**: `modify`, `type_parameter` and `schedule_edit` take a picture's id, its name where only one has it, or a file's
+  bytes, `{name?, png: base64}`; `picture {path, name?}` brings a file in. PNG, JPEG and WebP; a phone's photo comes in upright,
+  one over 1024 px a side is halved until it fits. A name another picture has gets a number. A picture no value or material uses
+  any more is taken out when the cell that held it changes (`photos::tidy`).
+- **In the window** (`schedgrid/photos.rs`): Insert Photo Column in a heading's menu adds the parameter and the field in one undo
+  step (`photos::column`), each type's photo where the category has types. Ctrl+V puts the picture on the clipboard in the cells
+  picked; double-click, Enter or Load Photo… asks for files, the first for that cell and the rest for the rows below, one for each
+  row that shows another photo; Delete clears; copy, paste and fill take a photo along. Every row is 76 px high while a column of
+  photos shows. A photo is scaled and sent to the graphics card once, by its picture's id.
+- **On a sheet** (`sheet.rs`): a row with a photo is at least 25 mm high (less, or more, as `row_height_mm` says) and an unsized
+  column 30 mm wide; the photo is fitted whole, by the column's alignment. The PDF embeds it at up to 300 dpi (`pdf.rs`).
+- **In a workbook**: the photo is over its cell and its name under it, in `schedule_export` and in the plain `.xlsx`. The name is
+  what comes back: a file brought back untouched changes nothing, another picture's name gives that picture, and a name the
+  project hasn't got is refused.
+
 ## To a spreadsheet and back
 
 `schedule_export {path, schedules}` writes schedules to be worked on in a spreadsheet, and `schedule_import {path}` brings back what was

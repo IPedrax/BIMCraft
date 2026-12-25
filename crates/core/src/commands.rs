@@ -580,6 +580,17 @@ pub static ALL: &[Command] = &[
         image,
         Files::Read,
     ),
+    edit_files(
+        "picture",
+        ui_msg!("Load Picture"),
+        &[],
+        "{path, name?} takes a picture's file (a PNG, a JPEG or a WebP; a photo a camera took on its side comes in upright) into the \
+         project, at most 1024 px a side, to be the value of a parameter of kind `image`: a photo in a schedule. `name` is what \
+         schedules sort and export it by, the file's own unless given. Returns `picture`, its id, `name` and `size` (px). Until \
+         something uses it, tidying the project (`material`, `purge`) may take it out again",
+        crate::photos::picture,
+        Files::Read,
+    ),
     other_files(
         "pdf_pages",
         ui_msg!("PDF Pages"),
@@ -1811,7 +1822,8 @@ pub static ALL: &[Command] = &[
         "{schedule, set: [{ids | id, field, value}, …], dry_run?: bool} writes cells of a schedule, as typing in it does: `schedule` by \
          name, id or category; each of `set` writes `value` in `field` (a field's name, scheduled or not) of the elements `ids`, those \
          of a row. A value is a number in mm, m² or m³, true or false, or a text read as typed in the window (`900`, `2.1 m`, `Yes`); \
-         null or an empty text lets go of it. It goes where the value is kept: the element, its type (every element of the type \
+         null or an empty text lets go of it. A picture's cell (a parameter of kind `image`) takes the id or the name of one the project holds \
+         (`picture` brings a file in), or a PNG's, a JPEG's or a WebP's bytes, `{name?, png: base64}`. It goes where the value is kept: the element, its type (every element of the type \
          changes: `types` says which and how many), its family's type, or a parameter. A cell that can't be written (worked out from \
          the model, a formula's, read from a key table, set by a level) is left out and said in `refused` with its reason, the rest are written, all in one \
          undo step; with none written it fails and changes nothing. `dry_run` answers the same and changes nothing. Returns schedule, \
@@ -3169,14 +3181,14 @@ pub static ALL: &[Command] = &[
         "parameter",
         ui_msg!("Project Parameters"),
         &[],
-        "{name, kind?: text|number|integer|length|area|volume|angle|yesno|key, table?: the key table a `key` picks from, categories?: [wall|floor|ceiling|roof|door|window|room|\
+        "{name, kind?: text|number|integer|length|area|volume|angle|yesno|key|image, table?: the key table a `key` picks from, categories?: [wall|floor|ceiling|roof|door|window|room|\
          column|component|stair|ramp|railing|railingrail|railingpost|railingbaluster|railingpanel|mass, …], sets?: {category: property set name|null}, classification?: {system, \
          edition?}|null, rename?, delete?: true, description?, group?, read_only?: bool, scope?: instance|type, dictionary?: null, \
          vary_by_group?: bool} a project parameter, as Revit's Manage > Project Parameters makes one: a value of its kind each element of its \
          categories may have of its own, set with `modify {id, params: {name: value}}`, or, `scope` type, each of their types, \
          set with `type_parameter`. Rooms, stairs, ramps and masses have no types. Made a type parameter, its elements' values \
          are wiped (answers `wiped`); made an instance parameter, each type's value is copied to its elements (`copied`). \
-         (Lengths in mm, areas in m², volumes in m³, angles in degrees, yes or no as true or false.) Off a category, that \
+         (Lengths in mm, areas in m², volumes in m³, angles in degrees, yes or no as true or false, an image as a picture's id or name, or a file's bytes, `{name?, png: base64}`.) Off a category, that \
          category's elements lose their values of it; deleted, every element does; renamed, they follow it, as schedules, their \
          formulas, filters and tags do. `sets` names the IFC property set a category's values go in (an import keeps the one \
          they came in; none: `Project Parameters`); `classification` makes a text parameter a classification system's codes, \
@@ -9198,7 +9210,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         // A workbook for a path ending .xlsx, else CSV.
         let bytes = if path.to_lowercase().ends_with(".xlsx") {
             let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
-            crate::schedule::to_xlsx(&file, &sheet, &sheet_units)
+            crate::schedule::to_xlsx(&file, &sheet, &sheet_units, &crate::photos::in_table(m, &t))
         } else {
             crate::schedule::to_csv(&file, &sheet_units).into_bytes()
         };
@@ -10269,7 +10281,9 @@ fn background(s: &mut Session, p: &Value) -> R {
                 Some(f) => Fit::named(&f).ok_or_else(|| bad(c, format!("`fit` is fill, fit or stretch, not `{f}`")))?,
             };
             let id = match (string(c, p, "path")?, string(c, p, "picture")?) {
-                (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
+                (Some(_), Some(_)) => {
+                    return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both"));
+                }
                 (Some(path), None) => {
                     if ext(std::path::Path::new(&path)) == "pdf" {
                         return Err(bad(c, "a background is a PNG, JPEG or WebP picture, not a PDF"));
@@ -10283,7 +10297,12 @@ fn background(s: &mut Session, p: &Value) -> R {
                 (None, Some(id)) => return Err(bad(c, format!("the project holds no picture `{id}`"))),
                 (None, None) => match &was.fill {
                     Fill::Image { picture, .. } => picture.clone(),
-                    _ => return Err(bad(c, "an image background needs `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds")),
+                    _ => {
+                        return Err(bad(
+                            c,
+                            "an image background needs `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds",
+                        ));
+                    }
                 },
             };
             Fill::Image { picture: id, fit }
@@ -14436,6 +14455,19 @@ fn read_picture(
         return Ok((picture, Some((doc, mm))));
     }
     Ok((Picture::import_at(&name, &bytes, texture::MAX_PLACED_SIDE).map_err(at)?, None))
+}
+
+/// The bytes of the picture file at `path`, and its name without its extension.
+pub(crate) fn picture_bytes(c: &str, s: &Session, path: &str) -> Result<(Vec<u8>, String), String> {
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
+    let at = |e: std::io::Error| bad(c, format!("{}: {e}", full.display()));
+    let size = std::fs::metadata(&full).map_err(at)?.len();
+    if size > texture::MAX_BYTES as u64 {
+        return Err(bad(c, format!("{} is {size} bytes; a picture's file is up to {}", full.display(), texture::MAX_BYTES)));
+    }
+    let stem = full.file_stem().map_or_else(|| "Photo".into(), |n| n.to_string_lossy().into_owned());
+    Ok((std::fs::read(&full).map_err(at)?, stem))
 }
 
 /// `page`, a PDF's page from 1, if given.
@@ -24975,8 +25007,9 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         None => {}
     }
     if let Some(v) = p.get("kind").filter(|v| !v.is_null()) {
-        let kind: ParameterKind = serde_json::from_value(v.clone())
-            .map_err(|_| bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno, key")))?;
+        let kind: ParameterKind = serde_json::from_value(v.clone()).map_err(|_| {
+            bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno, key, image"))
+        })?;
         // Values of it: its categories' elements' own (a component's of its family's parameter of
         // that name aren't).
         let Model { families, elements, .. } = &*m;
@@ -28249,6 +28282,15 @@ fn heads_at(s: &mut Session, p: &Value, head: f64) -> R {
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let p = &*crate::type_mark::read(&s.model, p);
+    // Pictures given by name or as a file's bytes, taken into the project.
+    if let Some(params) = p.get("params").and_then(Value::as_object)
+        && params.keys().any(|k| s.model.parameters.get(k).is_some_and(|q| q.kind == ParameterKind::Image))
+        && let Some(params) = crate::photos::read(s.model_mut(), params).map_err(|e| bad(c, e))?
+    {
+        let mut p = p.clone();
+        p["params"] = Value::Object(params);
+        return modify(s, &p);
+    }
     // The first Mark or Comments given in the project makes the parameter.
     if let Some(params) = p.get("params") {
         let asked: Vec<(String, &str)> = crate::type_mark::asked(&s.model, &ids_param(c, &s.model, p)?, params)
@@ -35206,9 +35248,9 @@ fn number(v: &Value) -> Option<f64> {
 /// Whether `v` is a value a field holding `kind` can hold: text, a number, or yes or no.
 fn value_fits(kind: schedule::Kind, v: &Value) -> bool {
     match (kind, v) {
-        (schedule::Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
+        (schedule::Kind::Text | schedule::Kind::Image, Value::String(s)) => s.chars().count() <= MAX_TEXT,
         (schedule::Kind::YesNo, Value::Bool(_)) => true,
-        (schedule::Kind::Text | schedule::Kind::YesNo, _) => false,
+        (schedule::Kind::Text | schedule::Kind::Image | schedule::Kind::YesNo, _) => false,
         (_, v) => number(v).is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
     }
 }
@@ -35217,9 +35259,11 @@ fn value_fits(kind: schedule::Kind, v: &Value) -> bool {
 /// case, numbers (or numbers written as text) equal, yes or no.
 fn holds(kind: schedule::Kind, held: &Value, wanted: &Value) -> bool {
     match (kind, wanted) {
-        (schedule::Kind::Text, Value::String(s)) => held.as_str().is_some_and(|h| h.to_lowercase() == s.to_lowercase()),
+        (schedule::Kind::Text | schedule::Kind::Image, Value::String(s)) => {
+            held.as_str().is_some_and(|h| h.to_lowercase() == s.to_lowercase())
+        }
         (schedule::Kind::YesNo, Value::Bool(b)) => held.as_bool() == Some(*b),
-        (schedule::Kind::Text | schedule::Kind::YesNo, _) => false,
+        (schedule::Kind::Text | schedule::Kind::Image | schedule::Kind::YesNo, _) => false,
         _ => number(held).zip(number(wanted)).is_some_and(|(a, b)| a == b),
     }
 }

@@ -62,7 +62,7 @@ pub(super) fn write_table(c: &str, path: &str, t: &schedule::Table, sheet: &str)
     // A bar list is a shop's, in millimetres and kilograms whatever the project's units.
     let metric = schedule::FileUnits::metric();
     let bytes = if path.to_lowercase().ends_with(".xlsx") {
-        schedule::to_xlsx(t, sheet, &metric)
+        schedule::to_xlsx(t, sheet, &metric, &[])
     } else {
         schedule::to_csv(t, &metric).into_bytes()
     };

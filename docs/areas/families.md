@@ -147,8 +147,8 @@ A generic family is full at `family::MAX_FORMS` forms or `MAX_PLANES` less three
 the same name and class numbered on, `Bolt assembly (2)`, `(3)`, up to `import::MAX_NAMESAKES` (100); past that a product is
 left out, saying so. A fastener whose file gives its size (Tekla's `Bolt Name` property) comes in in a family named with it,
 `Bolt M20`, so a steel model's thousands of bolts fill families by size rather than one family in order.
-A material's `texture` (`texture.rs`) is a pattern drawn in code or a picture of `Model::images` (a PNG or JPEG comes in, is kept
-as a PNG of at most 1024 px, its header checked before the decoder makes room for it), laid on a face at its `size` in mm by the
+A material's `texture` (`texture.rs`) is a pattern drawn in code or a picture of `Model::images` (a PNG, a JPEG or a WebP comes in, turned
+upright as its camera says, and is kept as a PNG or a JPEG of at most 1024 px, its header checked before the decoder makes room for it), laid on a face at its `size` in mm by the
 face's own axes (`view3d::basis`: across is level, up goes up it, east and north where it lies flat), sampled per pixel from the
 depth buffer, in the 3D view alone, from a mip chain. A triangle carries a skin (`view3d::skin`): in its low 24 bits a texture id (one more than its material's place in the
 library), in its high 8 its material's `transparency`; `Scene::new` resolves the textures. A material's `transparency` (percent,

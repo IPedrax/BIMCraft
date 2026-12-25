@@ -56,7 +56,7 @@ fn refusal(kind: ParameterKind) -> &'static str {
         ParameterKind::Angle => msg!("An angle goes here."),
         ParameterKind::YesNo => msg!("Yes or No goes here."),
         ParameterKind::Number => msg!("A number goes here."),
-        ParameterKind::Text | ParameterKind::Key => msg!("That is too long."),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => msg!("That is too long."),
     }
 }
 
@@ -1158,7 +1158,7 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
     let mut columns = vec![Column { name: t("Key").to_string(), unit: String::new(), holds: Holds::Text, told: false, width: 170.0 }];
     for c in &table.columns {
         let holds = match c.kind {
-            ParameterKind::Text | ParameterKind::Key => Holds::Text,
+            ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => Holds::Text,
             ParameterKind::YesNo => Holds::Tick,
             _ => Holds::Number,
         };

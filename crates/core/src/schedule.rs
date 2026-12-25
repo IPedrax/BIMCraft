@@ -23,6 +23,7 @@ use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
 use crate::phasing;
 use crate::rooms::Rooms;
+use crate::texture::Picture;
 use crate::units::Units;
 
 pub mod cells;
@@ -41,7 +42,7 @@ pub mod snapshot;
 mod snapshot_tests;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
-/// length (mm), an area (m²), a volume (m³), or yes or no (1 or 0 to a formula).
+/// length (mm), an area (m²), a volume (m³), yes or no (1 or 0 to a formula), or a picture, by its name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -52,6 +53,14 @@ pub enum Kind {
     Area,
     Volume,
     YesNo,
+    Image,
+}
+
+impl Kind {
+    /// Whether it is told in words: a text, or a picture by its name.
+    pub fn worded(self) -> bool {
+        matches!(self, Kind::Text | Kind::Image)
+    }
 }
 
 /// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]).
@@ -1776,6 +1785,7 @@ fn held(kind: ParameterKind) -> Kind {
         ParameterKind::Length => Kind::Length,
         ParameterKind::Area => Kind::Area,
         ParameterKind::YesNo => Kind::YesNo,
+        ParameterKind::Image => Kind::Image,
     }
 }
 
@@ -1928,6 +1938,7 @@ pub(crate) fn holding(k: Kind) -> &'static str {
         Kind::Area => "an area",
         Kind::Volume => "a volume",
         Kind::YesNo => "yes or no",
+        Kind::Image => "a picture",
     }
 }
 
@@ -2062,7 +2073,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                 if kinds.contains_key(f.name.as_str()) && taken(m, &cat, &f.name) {
                     return Err(format!("calculated field `{}`: {cat}s have a field of that name; call it something else", f.name));
                 }
-                if f.kind == Some(Kind::Text) {
+                if matches!(f.kind, Some(Kind::Text | Kind::Image)) {
                     return Err(format!("calculated field `{}`: a formula comes to a number, a length, an area or yes or no", f.name));
                 }
                 if formula.chars().count() > MAX_FORMULA {
@@ -2422,7 +2433,7 @@ fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTre
         }
         let k = kinds.get(r.field.as_str()).copied().unwrap_or_default();
         let text_op = matches!(r.op, Op::Contains | Op::NotContains | Op::BeginsWith | Op::NotBeginsWith | Op::EndsWith | Op::NotEndsWith);
-        if text_op && k != Kind::Text {
+        if text_op && !k.worded() {
             return Err(format!("{who}: `{}` holds {}, and only text contains, begins or ends", r.field, holding(k)));
         }
         if k == Kind::YesNo && !matches!(r.op, Op::Equals | Op::NotEquals | Op::HasValue | Op::HasNoValue) {
@@ -2434,7 +2445,7 @@ fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTre
                 Value::String(s) => s.chars().count() <= MAX_TEXT,
                 v => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
             },
-            (_, Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
+            (_, Kind::Text | Kind::Image, Value::String(s)) => s.chars().count() <= MAX_TEXT,
             (_, Kind::YesNo, Value::Bool(_)) => true,
             (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
                 v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
@@ -2454,7 +2465,7 @@ fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&st
     let k = *kinds.get(flt.field.as_str()).ok_or_else(|| format!("filter: {}", unknown(&flt.field)))?;
     let who = format!("filter on `{}`", flt.field);
     let text_op = matches!(flt.op, Op::Contains | Op::NotContains | Op::BeginsWith | Op::NotBeginsWith | Op::EndsWith | Op::NotEndsWith);
-    if text_op && k != Kind::Text {
+    if text_op && !k.worded() {
         return Err(format!("{who}: it holds {}, and only text contains, begins or ends", holding(k)));
     }
     if k == Kind::YesNo && !matches!(flt.op, Op::Equals | Op::NotEquals | Op::HasValue | Op::HasNoValue) {
@@ -2467,7 +2478,7 @@ fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&st
             Value::String(s) => s.chars().count() <= MAX_TEXT,
             v => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
         },
-        (_, Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
+        (_, Kind::Text | Kind::Image, Value::String(s)) => s.chars().count() <= MAX_TEXT,
         (_, Kind::YesNo, Value::Bool(_)) => true,
         (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
             v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
@@ -2552,6 +2563,7 @@ fn follow<'a>(
     for n in family::names(formula).map_err(|e| format!("{who}: {e}"))? {
         match kinds.get(n.as_str()) {
             None => return Err(format!("{who}: {}", unknown(&n))),
+            Some(Kind::Image) => return Err(format!("{who}: `{n}` is a picture, and a formula reads numbers")),
             Some(Kind::Text) => return Err(format!("{who}: `{n}` is text, and a formula reads numbers")),
             Some(_) => below = below.max(follow(&n, formulas, kinds, unknown, path, depths)?),
         }
@@ -2623,7 +2635,7 @@ fn as_shown(m: &Model, kind: Kind, format: Option<&FieldFormat>, v: Value) -> Va
             let scale = 10f64.powi(i32::from(places.unwrap_or(2)));
             (x * scale).round() / scale + 0.0
         }
-        Kind::Text | Kind::YesNo => return v,
+        Kind::Text | Kind::YesNo | Kind::Image => return v,
     };
     if r.is_finite() { serde_json::json!(r) } else { v }
 }
@@ -2787,6 +2799,8 @@ impl Row<'_> {
         }
         if let Some(p) = m.parameters.get(name).filter(|p| p.categories.iter().any(|c| c == cat)) {
             return match crate::parameters::value_of(m, self.e, name, p) {
+                // A picture goes by its name.
+                Some(v) if p.kind == ParameterKind::Image => crate::photos::name(m, v).map_or(Value::Null, |n| Value::String(n.into())),
                 Some(v) => v.clone(),
                 // Unset, a yes or no is no, as the palette shows it.
                 None if p.kind == ParameterKind::YesNo => Value::Bool(false),
@@ -3416,7 +3430,7 @@ fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> 
     let empty = v.is_null() || v.as_str() == Some("");
     let text = |v: &Value| cell(v).to_lowercase();
     let (a, b) = (text(v), text(value));
-    let numbers = (v.as_f64(), value.as_f64(), kind.filter(|k| *k != Kind::Text));
+    let numbers = (v.as_f64(), value.as_f64(), kind.filter(|k| !k.worded()));
     let order = || match numbers {
         (Some(x), Some(y), Some(k)) if shown(units, k, &serde_json::json!(x)) == shown(units, k, &serde_json::json!(y)) => Ordering::Equal,
         (Some(x), Some(y), Some(_)) => x.total_cmp(&y),
@@ -3843,8 +3857,44 @@ pub fn to_csv(t: &Table, units: &FileUnits) -> String {
 
 /// The table as a workbook of one sheet named `name`: its headings in bold, its rows, then its totals. Numbers
 /// go in as numbers, so the spreadsheet sums them; text as text, never a formula.
-pub fn to_xlsx(t: &Table, name: &str, units: &FileUnits) -> Vec<u8> {
+///
+/// With `photos` ([`crate::photos::in_table`]), each is over its cell, its name under it.
+pub fn to_xlsx(t: &Table, name: &str, units: &FileUnits, photos: &[((usize, usize), Picture)]) -> Vec<u8> {
+    use crate::xlsx::{Cell, book};
     let (headings, rows) = cells(t, units);
+    if !photos.is_empty() {
+        let mut out = book::Book::default();
+        let plain = out.style(book::Style::default());
+        let head = out.style(book::Style { bold: true, ..book::Style::default() });
+        let low = out.style(book::Style { low: true, ..book::Style::default() });
+        let pictures: Vec<book::Placed> = photos.iter().map(|((r, c), p)| out.place(p, r + 1, *c)).collect();
+        let under: BTreeSet<(usize, usize)> = pictures.iter().map(|p| (p.row, p.col)).collect();
+        // As wide as what its cells say, as [`exchange`]'s are.
+        let said = |c: usize| {
+            let long = |v: &Cell| match v {
+                Cell::Text(t) => t.lines().map(|l| l.chars().count()).max().unwrap_or(0),
+                Cell::Number(x) => x.to_string().len(),
+                Cell::Empty => 0,
+            };
+            rows.iter().filter_map(|r| r.get(c)).map(long).chain(headings.get(c).map(|h| h.chars().count())).max().unwrap_or(0)
+        };
+        let least = |c: &Column| if c.kind == Kind::Image { book::PICTURE_COLUMN } else { 8.0 };
+        let widths = t.columns.iter().enumerate().map(|(i, c)| Some((said(i) as f64 + 2.0).clamp(least(c), 60.0))).collect();
+        let put = |cell: Cell, style: usize| book::Put { cell, formula: None, style };
+        let mut all = vec![headings.into_iter().map(|h| put(Cell::Text(h), head)).collect::<Vec<_>>()];
+        let style = |r: usize, c: usize| if under.contains(&(r + 1, c)) { low } else { plain };
+        all.extend(rows.into_iter().enumerate().map(|(r, row)| row.into_iter().enumerate().map(|(c, v)| put(v, style(r, c))).collect()));
+        let name = out.free_name(name);
+        out.sheets.push(book::Sheet {
+            name,
+            widths,
+            rows: all,
+            heights: pictures.iter().map(|p| (p.row, book::PICTURE_ROW)).collect(),
+            pictures,
+            ..book::Sheet::default()
+        });
+        return out.write();
+    }
     crate::xlsx::workbook(name, &headings, &rows)
 }
 
@@ -4060,7 +4110,7 @@ mod tests {
     #[test]
     fn a_schedule_goes_to_a_workbook_with_its_numbers_as_numbers() {
         let t = table(&house().model, &of("rooms")).unwrap();
-        let parts = crate::xlsx::unzip(&to_xlsx(&t, "Room Schedule", &FileUnits::metric()));
+        let parts = crate::xlsx::unzip(&to_xlsx(&t, "Room Schedule", &FileUnits::metric(), &[]));
         assert!(parts["xl/workbook.xml"].contains(r#"name="Room Schedule""#));
         let sheet = &parts["xl/worksheets/sheet1.xml"];
         assert!(sheet.contains(r#"<t xml:space="preserve">Area (m²)</t>"#), "{sheet}");
