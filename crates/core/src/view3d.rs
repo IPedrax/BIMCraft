@@ -5075,6 +5075,7 @@ impl Scene {
             return self;
         }
         let back = cam.axes().0;
+        type Styled = ([u8; 3], Option<Vec<f64>>);
         // Each line style's colour, and its pattern's on and off lengths in model mm: none where too small to see, or solid.
         let px = scale * cam.scale;
         let styled = |name: &str| {
@@ -5082,7 +5083,7 @@ impl Scene {
             let dash = style.pattern.as_ref().and_then(|n| m.line_patterns.get(n)).and_then(|p| p.dash(px as f32));
             Some((style.color, dash.map(|d| d.iter().map(|l| f64::from(*l) / cam.scale).collect::<Vec<f64>>())))
         };
-        let mut styles: HashMap<Arc<str>, Option<([u8; 3], Option<Vec<f64>>)>> = HashMap::new();
+        let mut styles: HashMap<Arc<str>, Option<Styled>> = HashMap::new();
         for (&owner, e) in m.elements.iter() {
             let family = match e {
                 Element::Component(c) => Some(&c.family),
