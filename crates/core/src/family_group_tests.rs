@@ -417,6 +417,64 @@ fn a_cutter_outside_the_array_cuts_each_item_where_it_stands() {
     assert_eq!(tops, [400.0, 400.0, 400.0, 500.0, 500.0]);
 }
 
+/// Every field of an array of 3D parts given hostile values: refused, or a sound model that builds.
+#[test]
+fn hostile_arrays_of_3d_parts_never_panic_or_break_the_model() {
+    let mut base = Session::new();
+    let mut p = sash();
+    p["parameters"] =
+        json!([{"name": "Width", "value": 900}, {"name": "Bars", "kind": "integer", "value": 3}, {"name": "None", "value": 0}]);
+    p["types"] = json!({"T": {}});
+    run(&mut base, "family", p);
+    let values = [
+        json!(1e300),
+        json!(-1e300),
+        json!(f64::MAX),
+        json!(1e-300),
+        json!(5e-324),
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!(1e9),
+        json!(null),
+        json!([]),
+        json!({}),
+        json!("Nope"),
+        json!("None"),
+        json!("1 / 0"),
+        json!("0 / 0"),
+        json!("(".repeat(10_000)),
+    ];
+    // What a linear array reads by each fit; what the other kinds read besides.
+    let linear = ["count", "most", "least", "spacing", "to"].as_slice();
+    let mut cases: Vec<(&str, &str, &str)> =
+        ["last", "last_space", "between", "second"].iter().flat_map(|fit| linear.iter().map(move |f| ("linear", *fit, *f))).collect();
+    cases.extend(["count", "centre", "angle", "host", "most"].map(|f| ("radial", "last", f)));
+    cases.extend(["count", "rows", "to", "to2", "most"].map(|f| ("matrix", "last", f)));
+    for (kind, fit, field) in cases {
+        for v in &values {
+            let mut a = json!({"group": G, "kind": kind, "count": 3, "to": [300, 0], "fit": fit, "host": upright()});
+            match kind {
+                "radial" => (a["centre"], a["angle"]) = (json!([50, 50]), json!(90)),
+                "matrix" => (a["rows"], a["to2"]) = (json!(2), json!([0, 300])),
+                _ => {}
+            }
+            match field {
+                "most" | "least" => a["spacing"] = json!({field: v}),
+                "to" | "to2" | "centre" => a[field] = json!([v, 0]),
+                _ => a[field] = v.clone(),
+            }
+            let mut s = base.clone();
+            let made = s.execute("family", &json!({"name": "Sash", "arrays": [a]})).is_ok();
+            assert_eq!(s.model.check(), Ok(()), "{a} left a broken model");
+            if made {
+                let f = &s.model.families["Sash"];
+                assert!(f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).is_ok(), "{a}");
+            }
+        }
+    }
+}
+
 /// How long a house of 100 windows takes with shared bars arrayed, against the same bars placed one by one: run it by name,
 /// with `--ignored --nocapture`.
 #[test]
