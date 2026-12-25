@@ -3266,7 +3266,7 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
+        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|column|profile, parameters?: [{name, kind?: length|number|\
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -5862,6 +5862,7 @@ pub(crate) fn category(s: &str) -> String {
 
 /// A family's column's sizes as a column's: its base over its level, its height, and its `width` and `depth`, its family's `Width`
 /// and `Depth`. One size alone (`Width`, `Diameter`) is a square's or a round one's both ways; with neither, its forms' extents.
+/// Its volume is its forms'.
 fn column_sizes(m: &Model, cp: &Component, extra: &mut Map<String, Value>) {
     let Some(values) = m.families.get(&cp.family).and_then(|f| m.component_values(f, cp).ok()) else { return };
     let number = |name: &str| match values.get(name) {
@@ -5870,14 +5871,16 @@ fn column_sizes(m: &Model, cp: &Component, extra: &mut Map<String, Value>) {
     };
     let across = number(crate::family::WIDTH).or_else(|| number("Diameter"));
     let deep = number("Depth").or(across);
+    let pieces = m.component_local_pieces(cp);
+    let volume: f64 = pieces.iter().map(|x| crate::clash::volume(&x.tris, [0.0; 3])).sum();
     let extent = |axis: fn(&P2) -> f64| {
-        let pieces = m.component_local_pieces(cp);
         let (lo, hi) = pieces.iter().flat_map(|x| &x.outline).map(axis).fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
         (hi - lo).max(0.0)
     };
     extra.insert("base_offset".into(), json!(cp.offset));
     extra.insert("height".into(), json!(hundredth(number(crate::family::HEIGHT).unwrap_or(0.0))));
     extra.insert("width".into(), json!(hundredth(across.unwrap_or_else(|| extent(|q| q.0)))));
+    extra.insert("volume_m3".into(), json!((volume.abs() / 1e6).round() / 1e3));
     extra.insert("depth".into(), json!(hundredth(deep.unwrap_or_else(|| extent(|q| q.1)))));
 }
 

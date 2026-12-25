@@ -4537,7 +4537,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
-#: crates/core/src/commands.rs:7434
+#: crates/core/src/commands.rs:7437
 #: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr ""
@@ -8038,7 +8038,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23392
+#: crates/core/src/commands.rs:23395
 msgid "Dependent"
 msgstr "Dependiente"
 
@@ -8144,7 +8144,7 @@ msgstr "Separar parte superior/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23185
+#: crates/core/src/commands.rs:23188
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -19281,7 +19281,7 @@ msgstr "Fase de demolición"
 msgid "Phase Filter"
 msgstr "Filtro de fase"
 
-#: crates/core/src/ifc.rs:3760
+#: crates/core/src/ifc.rs:3761
 msgid "Phase Filters"
 msgstr "Filtros de fase"
 
@@ -20383,7 +20383,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8661
+#: crates/core/src/commands.rs:8664
 msgid "Plant List"
 msgstr ""
 
@@ -21191,7 +21191,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14622
+#: crates/core/src/commands.rs:14625
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21613,8 +21613,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7366
-#: crates/core/src/commands.rs:7391
+#: crates/core/src/commands.rs:7369
+#: crates/core/src/commands.rs:7394
 msgid "Reading the file"
 msgstr ""
 
@@ -29310,7 +29310,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14705
+#: crates/core/src/commands.rs:14708
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30132,11 +30132,11 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alineación"
 
-#: crates/core/src/commands.rs:23765
+#: crates/core/src/commands.rs:23768
 msgid "Unnamed"
 msgstr "Sin nombre"
 
-#: crates/core/src/commands.rs:7408
+#: crates/core/src/commands.rs:7411
 msgid "Unpacking the project"
 msgstr ""
 

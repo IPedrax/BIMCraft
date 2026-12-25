@@ -157,7 +157,8 @@ fn closed(tris: &[[P3; 3]], origin: P3) -> bool {
     !edges.is_empty() && edges.values().all(|&balance| balance == 0)
 }
 
-fn volume(tris: &[[P3; 3]], origin: P3) -> f64 {
+/// The volume closed mesh `tris` holds, mm³, reckoned from `origin`: a point near it keeps the sum exact far from zero.
+pub(crate) fn volume(tris: &[[P3; 3]], origin: P3) -> f64 {
     tris.iter()
         .map(|t| {
             let [a, b, c] = t.map(|p| sub(p, origin));
