@@ -3294,7 +3294,8 @@ impl FamilyEditor {
         if found.kind == bimcraft_core::snap::Kind::Free { q } else { bimcraft_core::geom::micron(found.at) }
     }
 
-    /// How close view `which` is, by the wheel over it, and where, moved by the middle button (its `scale`, pixels a mm).
+    /// How close view `which` is, by the wheel over it, about the point under the pointer as in the project's views, and where,
+    /// moved by the middle button (its `scale`, pixels a mm).
     pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, scale: f64) {
         let mut frame = self.views.frames.get(&which).copied().unwrap_or((1.0, (0.0, 0.0)));
         let before = frame;
@@ -3302,6 +3303,12 @@ impl FamilyEditor {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
                 frame.0 = (frame.0 * f64::from(scroll * 0.003).exp()).clamp(0.05, 50.0);
+                // The view's middle moves by what keeps the point under the pointer where it is.
+                if let (Some(p), Some(pane)) = (response.hover_pos(), self.views.pane) {
+                    let d = p - pane.center();
+                    let k = (1.0 - before.0 / frame.0) / scale;
+                    frame.1 = (frame.1.0 + f64::from(d.x) * k, frame.1.1 - f64::from(d.y) * k);
+                }
             }
         }
         if response.dragged_by(PointerButton::Middle) {
