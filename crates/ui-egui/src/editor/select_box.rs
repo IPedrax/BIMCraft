@@ -680,8 +680,26 @@ impl Scene<'_> {
     /// their own painters.
     pub(super) fn paint_selected(&self, painter: &Painter, selected: &[Picked]) {
         let picked = super::views::PICKED;
+        // The parts drawn where no item of their array stands: their items lit, themselves faintly.
+        let (forms, instances) = self.family.drawn_apart(self.values);
+        let ghosts = |p: &Picked| match p {
+            Picked::Form(i) => forms.contains(i),
+            Picked::Nested(i) => instances.contains(i),
+            _ => false,
+        };
         for p in selected {
             match p {
+                Picked::Form(_) | Picked::Nested(_) if ghosts(p) => {
+                    let mut placed = self.family.clone();
+                    placed.show_drawn = false;
+                    let mut drawn = self.family.clone();
+                    drawn.arrays.clear();
+                    for (family, stroke) in [(&placed, Stroke::new(2.0, picked)), (&drawn, Stroke::new(1.0, picked.gamma_multiply(0.35)))] {
+                        for s in (Scene { family, ..*self }).edges(*p) {
+                            painter.line_segment(s, stroke);
+                        }
+                    }
+                }
                 // A form or a nested instance by its own edges as the view sees it (its notches, its holes): what it is
                 // picked and boxed by too.
                 Picked::Form(_) | Picked::Nested(_) => {

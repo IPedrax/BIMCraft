@@ -313,10 +313,10 @@ formulas' `roundup` and `rounddown` take a number a whole one but for its arithm
 
 In the window, Array on forms or nested instances takes its two points in a plan or an elevation, on that view's work plane
 (`on_work_plane_of`), and always keeps the array. Its dialog adds Between (Ends left clear). Properties say Count By (Number,
-Max Spacing, Min Spacing), Move To with Between Ends, and the Reach Across and Up of the plane, each a length or a formula, so
-a type's width sets it; an array of one part shows the part's own rows below. Any item clicked, in a view or {3D}, selects the
+Max Spacing, Min Spacing), the dialog's Method, and the Reach Across and Up of the plane, each a length or a formula, so
+a type's width sets it; an array of one part has the part's own rows under a header, closed to begin with. Any item clicked, in a view or {3D}, selects the
 group, whose reach is drawn from the part with a tick at each end (`paint_solid_controls`). A part standing where no item does
-is shown in halftone (`lit3d::drawn_apart`), and not at all while Preview Visibility is on. Ungroup leaves the part alone
+is shown as a ghost (`lit3d::drawn_apart`), and not at all while Preview Visibility is on. Ungroup leaves the part alone
 where it is drawn. Left out so far: symbols and parts in one group, and an array along a path.
 
 Sketch mode (Edit Extrusion, Finish and

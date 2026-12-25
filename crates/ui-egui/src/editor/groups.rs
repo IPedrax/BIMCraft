@@ -515,7 +515,8 @@ impl FamilyEditor {
                     self.reach_rows(ui, g, format, &mut said);
                     return;
                 }
-                let l = ui.label(t(msg!("Number")));
+                let linear = self.array_of(g).is_some_and(|k| self.arrays[k].kind == Kind::Linear);
+                let l = ui.label(if solid && linear { t(msg!("Items")) } else { t(msg!("Number")) });
                 let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY)).labelled_by(l.id);
                 r.clone().on_hover_text(t(msg!("How many items, the group among them: a number, or a parameter's name or formula")));
                 if r.changed() {
@@ -531,7 +532,7 @@ impl FamilyEditor {
                 if solid {
                     self.reach_rows(ui, g, format, &mut said);
                 } else {
-                    self.layout_rows(ui, g, &[Fit::Second, Fit::Last, Fit::LastSpace]);
+                    self.layout_rows(ui, g, false);
                 }
             });
             ui.horizontal(|ui| {
@@ -550,8 +551,11 @@ impl FamilyEditor {
 }
 
 impl FamilyEditor {
-    /// The rows of an array's Layout and Move To, `fits` what it offers.
-    fn layout_rows(&mut self, ui: &mut Ui, g: Guid, fits: &[Fit]) {
+    /// The rows of an array's Layout and Move To; of 3D parts (`solid`) its Method, as the dialog names them.
+    fn layout_rows(&mut self, ui: &mut Ui, g: Guid, solid: bool) {
+        let fits: &[Fit] =
+            if solid { &[Fit::Second, Fit::Last, Fit::LastSpace, Fit::Between] } else { &[Fit::Second, Fit::Last, Fit::LastSpace] };
+        let row = if solid { msg!("Method") } else { msg!("Move To") };
         if let Some(kind) = self.array_kind() {
             let l = ui.label(t(msg!("Layout")));
             ui.label(t(kind)).labelled_by(l.id);
@@ -559,15 +563,15 @@ impl FamilyEditor {
         }
         // Move To, keeping the items where they stand, as the project's.
         let fit = self.array_of(g).map(|k| self.arrays[k].fit).unwrap_or_default();
-        ui.label(t(msg!("Move To")));
-        let name = |f: Fit| t(crate::array::fit_label(f));
+        ui.label(t(row));
+        let name = |f: Fit| t(if solid { Method::of(f).label() } else { crate::array::fit_label(f) });
         let mut picked = fit;
         let c = egui::ComboBox::from_id_salt(("family-array-fit", g)).selected_text(name(fit)).show_ui(ui, |ui| {
             for f in fits {
                 ui.selectable_value(&mut picked, *f, name(*f));
             }
         });
-        c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("Move To")));
+        c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t(row)));
         if picked != fit {
             self.set_array_fit(picked);
         }
@@ -605,7 +609,22 @@ impl FamilyEditor {
             }
             return picked.is_some();
         }
-        let Some((by, s)) = now else { return false };
+        let Some((by, s)) = now else {
+            // A number typed: the spacing it comes to, where the one typed would be.
+            let step = self.arrays[k].layout_from(0, &self.values()).map_or(0.0, |a| a.step().length());
+            let l = ui.label(t(msg!("Spacing")));
+            let raw = super::number_text((step * 1e3).round() / 1e3);
+            let shown = crate::properties::family_shown(
+                bimcraft_core::family::Kind::Length,
+                &raw,
+                format.units,
+                format.show_units,
+                &format.display,
+            );
+            ui.label(shown).labelled_by(l.id);
+            ui.end_row();
+            return false;
+        };
         let label = msg!("Spacing");
         if let Some(e) = self.length_row(ui, ("family-array-spacing", g), label, &s, format, said)
             && let Err(e) = self.arrays[k].set_spacing(by, &e)
@@ -638,7 +657,7 @@ impl FamilyEditor {
     /// The rows of how far an array of 3D parts reaches: along its plane's two axes, a matrix's rows too, a radial one's
     /// angle; each a number or a formula of the family's parameters, so the items follow its width.
     fn reach_rows(&mut self, ui: &mut Ui, g: Guid, format: &Format, said: &mut Option<String>) {
-        self.layout_rows(ui, g, &[Fit::Second, Fit::Last, Fit::LastSpace, Fit::Between]);
+        self.layout_rows(ui, g, true);
         let Some(k) = self.array_of(g) else { return };
         let was = self.arrays[k].clone();
         let mut now = was.clone();
@@ -789,7 +808,7 @@ impl FamilyEditor {
             tick(*last, *last - *before);
             let along = (*last - *before).normalized();
             let past = *last + if along.is_finite() { along * 18.0 } else { vec2(18.0, 0.0) };
-            painter.text(past, egui::Align2::CENTER_CENTER, items.len().to_string(), egui::FontId::proportional(13.0), ink);
+            painter.text(past, egui::Align2::CENTER_CENTER, format!("×{}", items.len()), egui::FontId::proportional(13.0), ink);
         }
     }
 }
