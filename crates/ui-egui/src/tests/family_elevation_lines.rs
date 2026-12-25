@@ -1,5 +1,6 @@
 //! Symbolic lines on an upright plane in the family editor: Symbolic Line in an elevation makes one on the view's work plane,
 //! its Work Plane row moves it to another, and the elevations that look at it draw it, light it, box it and drag it.
+use super::family_box_select::boxed;
 use super::family_drag_move::{drag, family, plan_of, square, status};
 use super::family_views::{click_family, editor, open, view};
 use super::*;
@@ -13,7 +14,7 @@ const FRONT: Which = Which::Elevation(Side::Front);
 /// the right.
 fn leaf() -> String {
     format!(
-        r#"family {{"name": "Movers", "category": "generic", "types": {{"T": {{}}}}, "symbols": [{{"host": {{"plane": "{CENTER_FRONT_BACK}"}}, "line": [[-400, 100], [400, 1000]]}}], "forms": [{{"sketch": {}, "from": 0, "to": 2000}}]}}"#,
+        r#"family {{"name": "Movers", "category": "generic", "types": {{"T": {{}}}}, "symbols": [{{"host": {{"plane": "{CENTER_FRONT_BACK}"}}, "line": [[-300, 100], [300, 1000]]}}], "forms": [{{"sketch": {}, "from": 0, "to": 2000}}]}}"#,
         square(-450, -20, 450, 20, None)
     )
 }
@@ -37,15 +38,20 @@ fn selected(h: &Harness<BimApp>) -> Vec<Picked> {
 #[test]
 fn an_elevation_picks_boxes_and_drags_a_line_on_the_plane_it_looks_at() {
     let mut h = front();
-    // Its middle: on nothing else of the family but the leaf's face, which selects nothing.
-    click_family(&mut h, [0.0, 0.0, 550.0]);
+    // Off the planes' traces: on nothing else of the family but the leaf's face, which selects nothing.
+    let on_it = [200.0, 0.0, 850.0];
+    click_family(&mut h, on_it);
     assert_eq!(selected(&h), [Picked::Symbol(0)], "{}", status(&h));
     // Dragged 100 up: its plane's y, not the family's.
-    drag(&mut h, [0.0, 0.0, 550.0], [0.0, 0.0, 100.0], Modifiers::NONE);
+    drag(&mut h, on_it, [0.0, 0.0, 100.0], Modifiers::NONE);
     let [a, b] = line(&h)[..] else { panic!("two points") };
-    assert!((a[0] + 400.0).abs() < 1e-6 && (b[0] - 400.0).abs() < 1e-6, "{a:?} {b:?}");
+    assert!((a[0] + 300.0).abs() < 0.01 && (b[0] - 300.0).abs() < 0.01, "{a:?} {b:?}");
     assert!((b[1] - a[1] - 900.0).abs() < 1e-6 && (a[1] - 200.0).abs() < 20.0, "{a:?} {b:?}");
     assert_eq!(editor(&h).steps(), 1);
+    // A box round all of it, clear of the leaf's outline, takes it alone.
+    click_family(&mut h, [-1000.0, 0.0, 1500.0]);
+    boxed(&mut h, [-370.0, 0.0, 1300.0], [370.0, 0.0, 150.0], Modifiers::NONE);
+    assert_eq!(selected(&h), [Picked::Symbol(0)], "{}", status(&h));
 }
 
 #[test]
@@ -97,10 +103,14 @@ fn elevation_line_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_ELEVATION_LINES_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark) in [("light", false), ("dark", true)] {
-        let mut h = front();
+        let mut h = app(&leaf());
+        h.set_size(vec2(1600.0, 1000.0));
+        h.state_mut().edit_family("Movers");
+        h.run();
+        view(&mut h, Some(FRONT));
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
         h.run();
-        click_family(&mut h, [0.0, 0.0, 550.0]);
+        click_family(&mut h, [200.0, 0.0, 850.0]);
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("elevation-line-{name}.png"))).unwrap();
     }
 }

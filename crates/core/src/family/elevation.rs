@@ -246,10 +246,19 @@ impl Family {
         Ok(out)
     }
 
-    /// [`Family::facing_lines`] of symbol `i` alone: what a front end outlines and picks it by in an elevation.
-    pub fn symbol_facing_lines(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<FacingLine> {
+    /// Its own symbols on upright planes, each line with the place of its symbol in the list, but for those of `without`: what a
+    /// front end outlines, picks and snaps to them by in an elevation. None of a family that doesn't stand for `values`.
+    pub fn own_facing_lines(&self, values: &BTreeMap<String, Val>, without: &dyn Fn(usize) -> bool) -> Vec<(usize, FacingLine)> {
+        if !self.symbols.iter().any(Symbol::hosted) {
+            return Vec::new();
+        }
         let Ok(flexed) = self.flexed(values) else { return Vec::new() };
-        flexed.symbol_facing(i, values, &mut HashMap::new()).unwrap_or_default()
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        for i in (0..flexed.symbols.len()).filter(|i| !without(*i)) {
+            out.extend(flexed.symbol_facing(i, values, &mut read).unwrap_or_default().into_iter().map(|l| (i, l)));
+        }
+        out
     }
 
     /// Its symbols on upright planes for `values`, with `pieces`, its solids for them.

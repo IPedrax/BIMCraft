@@ -541,8 +541,8 @@ sees it (`toward_eye`), no farther, so an appliance standing in a corner cabinet
 type are worked out once, and an edit to one element makes no other's again. A 3D view has none to draw or turn.
 
 In the family document, Annotate > Symbolic Line in an elevation makes one on the view's work plane where the view looks at it;
-its Work Plane row puts it on another. The elevations that draw it pick it by a click where nothing else is, box it, snap to it
-and drag it along its plane; `Family::symbol_facing_lines` is what they outline.
+its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
+and drag it along its plane; `Family::own_facing_lines` is what they outline.
 
 ## Manage in the family document
 

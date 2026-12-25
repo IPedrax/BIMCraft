@@ -10,6 +10,7 @@ use super::family_drag_move::{
 use super::family_views::{editor, view};
 use super::*;
 use crate::editor::select_box::Picked;
+use bimcraft_core::family::MAX_SYMBOLS;
 use bimcraft_core::family::sketch::FormCurve;
 use bimcraft_core::family::views::{Side, Which};
 use bimcraft_core::family::{DimRef, Expr};
@@ -254,11 +255,12 @@ fn a_datum_or_copies_the_checks_refuse_leave_nothing() {
     want.sort();
     assert_eq!(sel, want, "the selection as it was");
     // A family with as many symbols as one holds: a copy of one would be one too many.
-    let symbols: Vec<String> = (0..64).map(|k| format!(r#"{{"line": [[-200, {}], [200, {}]]}}"#, -800 - 10 * k, -800 - 10 * k)).collect();
+    let symbols: Vec<String> =
+        (0..MAX_SYMBOLS).map(|k| -800.0 - 2.0 * k as f64).map(|y| format!(r#"{{"line": [[-200, {y}], [200, {y}]]}}"#)).collect();
     let script = family_with("")
         .replace(r#""symbols": [{"line": [[-200, -800], [200, -800]]}]"#, &format!(r#""symbols": [{}]"#, symbols.join(", ")));
     let mut h = plan_of(&script);
-    assert_eq!(family(&h).symbols.len(), 64);
+    assert_eq!(family(&h).symbols.len(), MAX_SYMBOLS);
     pick(&mut h, &[Picked::Form(0)]);
     copy_drag(&mut h, [300.0, 300.0, 0.0], [0.0, 900.0, 0.0]);
     assert_eq!(family(&h).forms.len(), 3, "a form is fine: {}", status(&h));
@@ -266,7 +268,7 @@ fn a_datum_or_copies_the_checks_refuse_leave_nothing() {
     pick(&mut h, &[Picked::Symbol(0)]);
     copy_drag(&mut h, [150.0, -800.0, 0.0], [0.0, 900.0, 0.0]);
     assert!(status(&h).contains("symbols"), "{}", status(&h));
-    assert_eq!((family(&h).symbols.len(), editor(&h).steps()), (64, n));
+    assert_eq!((family(&h).symbols.len(), editor(&h).steps()), (MAX_SYMBOLS, n));
 }
 
 #[test]
