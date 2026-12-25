@@ -151,3 +151,17 @@ fn seen_from_names_the_views_that_draw_the_line() {
     assert!(h.query_by_role_and_label(Role::ComboBox, "Seen From").is_none());
     assert_eq!(family(&h).symbols[0].seen_from, SeenFrom::Both);
 }
+
+/// A plane's name longer than its Work Plane row reads whole in the row's tip.
+#[test]
+fn a_work_plane_cut_short_reads_whole_in_its_tip() {
+    let mut h = front();
+    click_family(&mut h, [200.0, 0.0, 850.0]);
+    let whole = "Reference Plane : Center (Front/Back)";
+    assert_eq!(h.query_all_by_label(whole).count(), 0);
+    h.get_by_role_and_label(Role::ComboBox, "Work Plane").hover();
+    for _ in 0..40 {
+        h.step();
+    }
+    assert!(h.query_all_by_label(whole).count() > 0, "its tip");
+}

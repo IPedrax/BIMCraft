@@ -1766,7 +1766,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                     ui.selectable_value(&mut y.host, *plane, t(label));
                 }
             });
-            c.response.labelled_by(l.id);
+            c.response.labelled_by(l.id).on_hover_text(t(shown));
             ui.end_row();
             if front.is_none() {
                 y.seen_from = SeenFrom::Both;
