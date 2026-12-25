@@ -72,7 +72,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
-| The site: toposolids, toposurfaces, paths, stormwater (`site/`) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
+| The site: toposolids, toposurfaces, paths, stormwater (`site/`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
 | Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), planting areas (`site/planting.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
@@ -110,7 +110,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
   dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
-  again). The lookup is brought up to date by what changed (`Model::lookup`).
+  again); and large tops' planes and triangulations, which an edit changes only where it touches. The lookup is brought up to date by what changed (`Model::lookup`).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write

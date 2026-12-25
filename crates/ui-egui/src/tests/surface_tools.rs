@@ -265,6 +265,8 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Terrain Analysis",
         "Place Plant",
         "Planting Area",
+        "Hedge",
+        "Season",
         "Scatter",
         "Number",
         "Step Walls",
@@ -272,5 +274,82 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Build Shell",
     ] {
         assert!(h.query_by_label(tool).is_some(), "{tool} is not on the Site tab at this width");
+    }
+}
+
+/// A survey point of [`on_slope`]'s ground held and dragged from `from` to `to`, not let go yet: where the cursor is.
+fn hold(h: &mut Harness<BimApp>, from: P2, to: P2) -> egui::Pos2 {
+    let (a, b) = (h.state().screen(from), h.state().screen(to));
+    h.hover_at(a);
+    h.run();
+    h.event(egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run();
+    for t in [0.5, 1.0] {
+        h.hover_at(a + (b - a) * t);
+        h.run();
+    }
+    b
+}
+
+fn let_go(h: &mut Harness<BimApp>, at: egui::Pos2) {
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run();
+}
+
+#[test]
+fn a_ground_points_drag_shows_its_contours_live_and_changes_that_point_alone() {
+    let (mut h, id) = on_slope();
+    topmost(&mut h, "Modify | Toposolids");
+    press(&mut h, "Modify Sub Elements");
+    let at = |h: &Harness<BimApp>, q: P2| {
+        let shape = field(h, id, "shape");
+        shape["points"].as_array().unwrap().iter().filter(|p| p["at"] == json!([q.0, q.1])).count()
+    };
+    let steps = h.state().session.steps(false).len();
+    let b = hold(&mut h, P2(5000.0, 5000.0), P2(6000.0, 5600.0));
+    let to = h.state().shape_preview.as_ref().expect("held").shape.points.iter().map(|p| p.at).find(|q| q.dist(P2(6000.0, 5600.0)) < 200.0);
+    let to = to.expect("the point follows the cursor");
+    // Its contours where it would leave them, only round it, and nothing done yet.
+    let change = h.state().shape_cache.shown().expect("what the drag changes");
+    assert!(!change.contours.is_empty() && !change.creases.is_empty());
+    let near = |e: &[[f64; 3]; 2]| e.iter().all(|p| (p[0] - 5000.0).abs() <= 2600.0 && (p[1] - 5000.0).abs() <= 2600.0);
+    assert!(change.contours.iter().chain(&change.creases).all(near), "a drag changes what is round its point only");
+    assert_eq!((h.state().session.steps(false).len(), at(&h, P2(5000.0, 5000.0))), (steps, 1), "not until it is let go");
+    let_go(&mut h, b);
+    assert_eq!((h.state().session.steps(false).len(), at(&h, P2(5000.0, 5000.0)), at(&h, to)), (steps + 1, 0, 1), "one step");
+    assert!(h.state().shape_preview.is_none());
+}
+
+/// Edit mode on a survey of thousands of points, and a drag held on it: with `BIMCRAFT_SITE_DUMP` set to a folder.
+#[test]
+fn big_survey_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    let mut points = Vec::new();
+    for i in 0..=70 {
+        for j in 0..=70 {
+            let (x, y) = (f64::from(i) * 1000.0, f64::from(j) * 1000.0);
+            points.push(json!([x, y, 1500.0 * (x / 11000.0).sin() + 1200.0 * (y / 9000.0).cos()]));
+        }
+    }
+    let ground = json!({"boundary": [[0, 0], [70000, 0], [70000, 70000], [0, 70000]], "points": points, "interval": 250});
+    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+        let mut h = app(&format!("toposolid {ground}"));
+        h.set_size(egui::vec2(1280.0, 800.0));
+        press(&mut h, "View");
+        press(&mut h, "Dark Mode");
+        pick(&mut h, Role::RadioButton, look);
+        let id = ids(&h, "toposolid")[0];
+        h.state_mut().selection = vec![id];
+        h.run();
+        topmost(&mut h, "Modify | Toposolids");
+        press(&mut h, "Modify Sub Elements");
+        let tag = look.replace([' ', ','], "");
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("survey-{tag}-{name}.png"))).unwrap();
+        };
+        save(&mut h, "edit");
+        let b = hold(&mut h, P2(35000.0, 35000.0), P2(35700.0, 35400.0));
+        save(&mut h, "held");
+        let_go(&mut h, b);
     }
 }

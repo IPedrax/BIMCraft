@@ -88,8 +88,11 @@ pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
                             if crate::plants::generic::grows(f) {
                                 o.insert("mature_height".into(), json!(height));
                                 o.insert("mature_spread".into(), json!(spread));
-                                o.insert("shown_height".into(), json!(height));
-                                o.insert("shown_spread".into(), json!(spread));
+                                let (tall, wide) = crate::site::planting::size(m, a, share).unwrap_or((height, spread));
+                                o.insert("shown_height".into(), json!(tall));
+                                o.insert("shown_spread".into(), json!(wide));
+                                o.insert("age".into(), json!(share.age));
+                                o.insert("planted_height".into(), json!(share.planted_height));
                                 o.insert("years_to_mature".into(), json!(years));
                             }
                         }

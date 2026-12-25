@@ -15,8 +15,9 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
   shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
   hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
-  Import Toposurface > From LandXML… ([toposurfaces](#toposurfaces), [LandXML](landxml.md)).
-- **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
+  Import Toposurface > From LandXML…, From Point Cloud… or From Elevation Data… ([toposurfaces](#toposurfaces),
+  [LandXML](landxml.md), [a point cloud's ground](#ground-from-a-point-cloud), [elevation data](#terrain-from-elevation-data)).
+- **Modify Site**: Property Line, [Site Check](#what-may-be-built-on-a-property), Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete), [Graded Region](#graded-region), [Excavate](#excavate) and Remove Excavation. Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line and Reset Shape, as a
@@ -302,7 +303,7 @@ is kept as imported: Create Toposolid from it to edit the ground"), and `modify`
 Smooth Shading and material, never its points.
 
 - **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
-  through (`toposurface::make`): [`landxml_import`](landxml.md) and IFC terrain today. Without `triangles` the points
+  through (`toposurface::make`): [`landxml_import`](landxml.md), IFC terrain, a point cloud and elevation data. Without `triangles` the points
   are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
 - **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
   in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
@@ -329,6 +330,41 @@ Smooth Shading and material, never its points.
 
 Guesses, to revisit: a toposurface has no contour labels and no Contour Display rows (it has no type), so its
 subcategories are three, not a toposolid's four; its material is typed by name in Properties.
+
+## Ground from a point cloud
+
+`toposurface_from_cloud {cloud, classes?, spacing?, boundary?, method?, name?}` (`site/scanned.rs`; Site > Import Toposurface >
+From Point Cloud) makes a toposurface of a placed scan's ground, where the cloud stands.
+
+- **Which points**: a LAS or LAZ file says what each point lies on, and class 2, Ground, is read unless `classes` names others.
+  A scan nobody classified is refused until `classes: null` says to read every point. The reply counts the points of each class.
+- **Thinned**: one point is kept in each square of `spacing` mm (1000), the lowest in it, or by `method: "median"` the middle one
+  by height, which a stray low point doesn't pull down. Up to 160,000 are kept, more than a toposolid holds; past that the
+  refusal names a spacing that would do.
+- **A big scan** has its points in its index, not in the project: the index is read whole when it is at hand. When it isn't, the
+  top the project holds is read and the reply's `of` says how many points there are.
+- **Triangulated** within the hull of its points (`triangulation::scattered`), so a notch in the survey's edge is bridged: give a
+  `boundary` to leave it out.
+
+Classes are kept with the scan ([point clouds](point-clouds.md#classes)).
+
+## Terrain from elevation data
+
+`fetch_elevation {bbox? | radius?, spacing?, zero?, name?}` (`site/heights.rs`; Site > Import Toposurface > From Elevation Data)
+fetches the ground's heights round the site from open data and makes a toposurface of them, through the same hook and under the same
+rules as `fetch_osm` ([geofetch](geofetch.md#the-grounds-heights)). It is for context, not a survey: most of the world has a
+height about every 30 m, and trees and roofs may be in them.
+
+- **Where**: the site needs a map system and a place (Manage > Location); one with none is given it in the box, in the same undo
+  step. At most 25 km².
+- **How fine**: a height every `spacing` mm (20,000: 1 km² makes 2,601 points), read between the four heights round it.
+- **How high**: the data's heights are above the sea. `zero: "site"` takes the site's own height from them; `"ground"` makes the
+  ground at the project's origin the project's zero. Unless told, it is the site's where the site has one. The reply says which
+  height above the sea is zero, and the site's own height is never changed.
+- **Credit**: the project's information keeps it (Data Attribution), and the box and the reply show the sources' own words.
+
+`toposurface_from_heights {grid: {origin_lonlat, step, rows, cols, heights}, …}` makes one of heights from anywhere, a grid of
+degrees with metres above the sea (null leaves a hole), and needs no network.
 
 ## Surface tools
 
@@ -473,6 +509,52 @@ The Site tab's tools work in the 3D view as in a plan (`ui-egui/src/site/in3d.rs
 
 Not in the 3D view: Analysis Legend (a legend belongs to a plan) and the stormwater display, which are a plan's.
 
+## What may be built on a property
+
+A property line can say what may be built inside it, and `site_check` (`site/limits.rs`) holds what is built to it.
+
+**The limits** are fields of the [property line](property-boundaries.md), set by `property_line` and `modify`:
+
+- `setbacks {front, side, rear, per_edge}`, mm, and `edge_roles`, what each edge faces: `front`, `side` (the default) or
+  `rear`. `per_edge` gives an edge a setback of its own. When the number of corners changes, both lists go.
+- `max_height` over `height_base` (project z; the property's level unless given).
+- `max_coverage_pct`, the building's footprint of the site's area, and `max_far`, the floor area ratio.
+
+What a property doesn't say comes from its architectural code's `zoning` section
+([building codes](building-codes.md#zoning)); the generic code has none, so nothing is limited until someone says so.
+
+**The buildable area** is the property less a strip along each edge as wide as its setback (`overlay.rs` cuts them out), so a
+concave plot, and one the setbacks cut in two, come out right. With a height limit it is a **volume**. A view draws both, the
+area dashed in a plan and the volume see-through in 3D, once `graphics {view, buildable: true}` or Visibility/Graphics >
+Property Lines > Buildable Area turns it on. It is no building: it stretches no level, moves no camera while hidden and is not in
+IFC.
+
+**The name and area** in the middle of a property are optional: `label: false` leaves them out of one property (Show Name and
+Area in Properties), and Visibility/Graphics > Property Lines > Name and Area out of one view.
+
+**`site_check {property_line?, ignore?}`** answers for each property: `site_area_m2`, `buildable` (rings), `buildable_m2`,
+`buildable_m3`, `footprint_m2`, `coverage_pct`, `gross_floor_area_m2`, `storeys`, `far`, `height`, `ground` (the ground's average
+height along the boundary) and `issues`, each with the elements' ids, how far (`by`), where (`at`) and which `edge`:
+
+| Kind | What it says |
+|---|---|
+| `outside_property`, `over_setback` | a part of an element is past the line, or in a setback |
+| `underground_outside_property`, `underground_over_setback` | the same, of an element that lies wholly under the base: often allowed |
+| `over_height`, `over_coverage`, `over_far` | more than the limit |
+| `setback_under_code` | the property's own setback is less than its code's |
+
+It checks the 3D shape of each element, not its axis: a roof's eaves over the line are found. What it leaves out: the
+ground, plants, linked models, the city's masses from OpenStreetMap, what is demolished, and what `ignore` names (ids or
+categories: walls that are fences).
+
+How the figures are made: the footprint is the walls, floors, columns and masses that rise over the base, and the floors of
+the storeys whose walls do, as one shape; eaves are not in it. A storey's floor area goes to its walls' outer faces. A level
+with floors and no walls (a roof deck) and a storey most of which lies under the base (a basement) are not counted. Local
+rules differ on all of these: the figures are for design, not for a permit.
+
+In the window: **Site > Modify Site > Site Check** (`ui-egui/src/site/limits.rs`) picks a property, draws it with its edges by
+what they face, takes the limits, and lists the issues, each with Show. The selected property's Properties have the limits too.
+
 ## Paths and curbs on sub-divisions
 
 The first paths were sub-divisions, and the commands remain for scripts and for files that have them; the window makes
@@ -585,16 +667,25 @@ The plant library, the project's plant databases and the planting category have 
 
 ## Fast edits
 
-What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,
-run by hand in a release build: `cargo test --release -p bimcraft-core --lib -- --ignored timing_of_one_point_edits
---nocapture`). A shaped top's triangulation in plan is kept by what it is made of there (`Model::triangulated`,
-`Derived::top_plan`: its outline, holes, points' places and split lines, never a height), so the check after a command and
-the drawing after it triangulate once between them, and a point raised or lowered triangulates nothing anew. Contours are
-cut from the top's pieces in about a millisecond for ten thousand points, and are drawn while Modify Sub Elements is on,
-as at any time: the plan is the core's drawing, which no tool hides.
+One point of a survey of thousands is edited as quickly as one of a dozen: under 50 ms on 18,769 points in a release
+build, the move, the plan's top and its contours together (`a_point_move_on_19k_points_takes_under_50_ms_in_release`, an
+ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prints the parts for several sizes. Both by hand:
+`cargo test --release -p bimcraft-core --lib -- --ignored --nocapture <name>`).
 
-Not done yet: re-triangulating only round the point that changed, and a drag's preview without a command a frame. At
-9,800 points a point's move is 0.27 s as a command and 0.13 s to rebuild the top's pieces, where the aim is under 50 ms.
+- **Only what the edit touches is triangulated again** (`triangulation::Net`). A large top's triangulation is kept with its
+  neighbours (`Derived::net`). A point moved, added or taken out, or a split line changed, opens the triangles round it and
+  closes them again; `Net::edited` gives up, and the top is triangulated whole, where the outline changed or more than one
+  point in 20 did. The result is the one a whole rebuild makes, triangle for triangle
+  (`local_retriangulation_equals_a_full_rebuild`, 300 random edits).
+- **A height changed triangulates nothing**: a top's triangulation in plan is kept by its outline, holes, points' places and
+  split lines (`Model::triangulated`), and its planes by its heights too (`Model::kept_planes`).
+- **The command names only what changed**: `edit_shape {id, change: [{from: [x, y], at?, z?, remove?}]}`, so a move doesn't
+  carry the whole survey there and back.
+- **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
+  drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
+  command.
+- **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
+  shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
 
 ## Simplify
 

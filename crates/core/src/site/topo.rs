@@ -114,7 +114,10 @@ pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
         .top(key, || {
             m.floor_faces(&f)
                 .into_iter()
-                .flat_map(|(ring, plane)| walls::convex_pieces(&ring).into_iter().map(move |r| (r, plane)))
+                .flat_map(|(ring, plane)| {
+                    let pieces = if ring.len() == 3 { vec![ring] } else { walls::convex_pieces(&ring) };
+                    pieces.into_iter().map(move |r| (r, plane))
+                })
                 .collect()
         })
         .as_ref()

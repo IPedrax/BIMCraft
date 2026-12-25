@@ -113,7 +113,7 @@ fn section_framing_refreshes_after_cloud_data_changes_without_element_edits() {
     let cloud = |span| {
         Cloud::new(
             "Envelope probe",
-            Scan { origin: [0.0; 3], points: vec![[0.0; 3], [span, 1000.0, 0.0]], colours: None, intensity: None, read: 2 },
+            Scan { origin: [0.0; 3], points: vec![[0.0; 3], [span, 1000.0, 0.0]], colours: None, intensity: None, classes: None, read: 2 },
         )
         .unwrap()
     };
