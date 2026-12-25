@@ -346,6 +346,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a family's symbols may be flip arrows (`Symbol.flip`), and a door's or a window's family may say it has none
+/// (`Family.flip_arrows`). An earlier build of 22 refuses a family with an arrow, a symbol it finds nothing to draw for; a file
+/// without them holds doors and windows that turn over both ways, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -5849,8 +5852,8 @@ pub enum Operation {
     Roller,
 }
 
-/// What a door or a window can turn over: a swing door's hinge (`hand`) and the side it opens to (`facing`), a
-/// window's face (`facing`). Computed from its operation, so it is no rule of the model's.
+/// What a door, a window or a component can turn over: left to right (`hand`, a door's hinge) and front to back (`facing`,
+/// the side it opens to). Its family's flip arrows say it ([`crate::flips`]), so it is no rule of the model's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Flips {
     pub hand: bool,
@@ -9629,7 +9632,7 @@ impl Model {
     }
 
     /// The values a panel opening's family is built with: its own, over the cell's `Width` and `Height` (ТЗ-082).
-    fn opening_seeds(&self, o: &Opening) -> BTreeMap<String, crate::family::Val> {
+    pub(crate) fn opening_seeds(&self, o: &Opening) -> BTreeMap<String, crate::family::Val> {
         let mut seeds = BTreeMap::new();
         if let Some([u0, u1, v0, v1]) = self.opening_cell_box(o) {
             seeds.insert(crate::family::WIDTH.to_string(), crate::family::Val::Number((u1 - u0).max(0.0)));
@@ -9694,25 +9697,6 @@ impl Model {
     /// as it does in IFC. Read the chosen family or project type without building its geometry.
     pub fn single_swing_door(&self, family: Option<&str>, type_name: &str) -> bool {
         matches!(self.door_operation(family, type_name), Some(None | Some(Operation::Swing)))
-    }
-
-    /// What a door of this family or project type can flip: a swing door's hinge and face; another operation's
-    /// leaves slide, fold or stay put, and flip nothing.
-    pub fn door_flips(&self, family: Option<&str>, type_name: &str) -> Flips {
-        match self.door_operation(family, type_name) {
-            Some(Some(operation)) if operation != Operation::Swing => Flips::default(),
-            _ => Flips { hand: true, facing: true },
-        }
-    }
-
-    /// What an element can flip, as `flip` and the Space key offer it: a door's as its type says, a window's face
-    /// until its family's control arrows say more. `None` for what isn't a door or a window.
-    pub fn opening_flips(&self, e: &Element) -> Option<Flips> {
-        match e {
-            Element::Door(o) => Some(self.door_flips(o.family.as_deref(), &o.type_name)),
-            Element::Window(_) => Some(Flips { hand: false, facing: true }),
-            _ => None,
-        }
     }
 
     /// The type of a door or window.

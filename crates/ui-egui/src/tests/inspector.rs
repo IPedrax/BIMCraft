@@ -264,19 +264,18 @@ fn door_space_leaves_typing_and_other_operations_alone_and_turns_every_flippable
     key(&mut h, Key::Space);
     assert!(h.get_by_role_and_label(Role::TextInput, "Mark").value().unwrap().contains(' '));
     assert!(std::sync::Arc::ptr_eq(&before, &h.state().session.model));
-    // Discard the uncommitted field edit and select the sliding door: it has no Opens positions.
+    // Discard the uncommitted field edit and select the sliding door: it turns over as the swing one does.
     key(&mut h, Key::Escape);
     click(&mut h, P2(6000.0, 0.0));
     assert_eq!(h.state().selection, [sliding]);
-    let before = h.state().session.model.clone();
     key(&mut h, Key::Space);
-    assert!(std::sync::Arc::ptr_eq(&before, &h.state().session.model));
-    // Both selected: the sliding one stays and the swing one steps its Opens, one press one Undo.
+    assert_eq!(state_of(&h, sliding), (true, false));
+    // Both selected: each steps by its own state, one press one Undo.
     click_with(&mut h, P2(2000.0, 0.0), Modifiers::COMMAND);
     assert_eq!(h.state().selection, [sliding, single]);
     let steps = h.state().session.history().len();
     key(&mut h, Key::Space);
-    assert_eq!(state_of(&h, sliding), (false, false));
+    assert_eq!(state_of(&h, sliding), (false, true));
     assert_eq!(state_of(&h, single), (true, false));
     assert_eq!(h.state().session.history().len(), steps + 1);
     // A wall keeps its original Space shortcut.
@@ -362,10 +361,12 @@ fn the_status_bar_tells_the_user_about_space_for_doors_windows_and_opening_selec
     assert!(h.state().prompt().contains("Space"), "{}", h.state().prompt());
     click(&mut h, P2(6000.0, 0.0));
     assert!(h.state().prompt().contains("Space"), "{}", h.state().prompt());
-    // A door whose leaves slide has no swing for Space to turn.
-    let mut h = app(&format!("{BOX}\ndoor {{\"at\":[2000,0],\"family\":\"Sliding Door\"}}"));
+    // A door whose family says it has no flip arrows turns over neither way.
+    let mut h = app(&format!(
+        "{BOX}\nfamily {{\"name\":\"Plain\",\"category\":\"door\",\"parameters\":[{{\"name\":\"Width\",\"value\":900}},{{\"name\":\"Height\",\"value\":2100}}],\"types\":{{\"900\":{{}}}},\"options\":{{\"flip_arrows\":false}}}}\ndoor {{\"at\":[2000,0],\"family\":\"Plain\"}}"
+    ));
     click(&mut h, P2(2000.0, 0.0));
-    assert!(h.state().prompt().contains("no swing"), "{}", h.state().prompt());
+    assert!(h.state().prompt().contains("no flip arrows"), "{}", h.state().prompt());
 }
 
 #[test]
