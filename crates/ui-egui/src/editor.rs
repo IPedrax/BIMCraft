@@ -35,6 +35,7 @@ mod sketch_dims;
 pub(crate) mod tabs;
 mod temp_hide;
 pub(crate) mod text_types;
+pub(crate) mod typed;
 mod types_dialog;
 pub(crate) mod view_graphics;
 pub(crate) mod views;
@@ -57,6 +58,7 @@ use bimcraft_core::family::{
     Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
 use bimcraft_core::model::{Model, Operation};
+use bimcraft_core::units::Units;
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
     Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, Role, ScrollArea, Sense,
@@ -89,6 +91,41 @@ fn text_expr(s: &str) -> Expr {
         return Expr::Number(0.0);
     }
     s.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| Expr::Formula(s.to_string()), Expr::Number)
+}
+
+/// A family's formulas as its fields show and take them. A bare length in a formula is in mm: in a feet or inches project it is
+/// shown saying so (`Width / 2 + 50 mm`), and one typed is given the unit a bare length has in any other field, feet or inches.
+pub(crate) struct Formulas {
+    units: Units,
+    kinds: BTreeMap<String, Holds>,
+}
+
+impl Formulas {
+    pub(crate) fn of(ed: &FamilyEditor, units: Units) -> Formulas {
+        let mut kinds = BTreeMap::new();
+        if units.imperial() {
+            kinds.insert(bimcraft_core::family::WALL.to_string(), Holds::Length);
+            kinds.extend(ed.parameter_kinds());
+        }
+        Formulas { units, kinds }
+    }
+
+    /// `formula`, which works out a `kind`, as its field shows it.
+    fn shown(&self, formula: &str, kind: Holds) -> String {
+        self.say(formula, kind, " mm")
+    }
+
+    /// `formula` typed, as the family keeps it.
+    fn typed(&self, formula: &str, kind: Holds) -> String {
+        self.say(formula, kind, if self.units == Units::Inches { "\"" } else { "'" })
+    }
+
+    fn say(&self, formula: &str, kind: Holds, unit: &str) -> String {
+        if !self.units.imperial() || formula.trim().is_empty() {
+            return formula.to_string();
+        }
+        bimcraft_core::family::say_lengths(formula, kind, &|n| self.kinds.get(n).copied(), unit)
+    }
 }
 
 /// `s` cut at the commas that aren't inside parentheses: `max(1, 2), 3` is two.
@@ -719,7 +756,6 @@ pub(crate) struct FamilyEditor {
     /// The step `snap_to_coordinates` rounds to, mm: 1 mm in a new family.
     pub(crate) snap_step: f64,
     /// The same step as typed, so a half-typed number isn't rounded back under the caret.
-    pub(crate) snap_step_text: String,
     /// The last repeatable tool picked in this document, session state outside its draft and undo history.
     pub(crate) last_tool: Option<&'static str>,
     /// The Component choice most recently armed or placed, including Options Bar and Create Similar.
@@ -926,7 +962,6 @@ impl FamilyEditor {
             snaps_edited: false,
             snap_to_coordinates: false,
             snap_step: 1.0,
-            snap_step_text: "1".into(),
             last_tool: None,
             last_component: None,
             nested: f.nested.clone(),
@@ -976,18 +1011,8 @@ impl FamilyEditor {
                     ui.add_space(18.0);
                     ui.add_enabled_ui(self.snap_to_coordinates, |ui| {
                         ui.label(t("Step"));
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.snap_step_text).desired_width(64.0).hint_text("1"));
-                        ui.label("mm");
-                        if r.changed() {
-                            let typed = self.snap_step_text.trim().replace(',', ".");
-                            if let Ok(step) = typed.parse::<f64>()
-                                && step.is_finite()
-                                && (0.001..=1000.0).contains(&step)
-                            {
-                                self.snap_step = step;
-                            }
-                        }
-                        r.on_hover_text(t("How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"));
+                        let r = ui.add(crate::length::paper(&mut self.snap_step, 0.001..=1000.0));
+                        r.on_hover_text(t("How far apart the coordinate grid's points are (1 mm by default)"));
                     });
                 });
                 ui.add_space(4.0);
@@ -1041,8 +1066,6 @@ impl FamilyEditor {
         }
         if close || r.should_close() {
             self.snaps_open = false;
-            // A half-typed or refused number goes back to what the step is.
-            self.snap_step_text = format!("{}", self.snap_step);
         }
     }
 
@@ -1129,6 +1152,10 @@ impl FamilyEditor {
     /// a window's with a Sill plane on Ref. Level (F10c), as Revit's window template has it.
     pub(crate) fn blank(category: Category) -> FamilyEditor {
         let length = |name: &str, value: f64| json!({"name": name, "value": value});
+        // Its sizes to begin with, and the type named after them, are round in the project's own units.
+        let units = crate::length::units();
+        let feet = units.imperial();
+        let size = |metric: f64, inches: f64| if feet { inches * 25.4 } else { metric };
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
         let family = if category == Category::TitleBlock {
             // The default standard's paper, border and title box; New Family starts on the open project's.
@@ -1141,14 +1168,19 @@ impl FamilyEditor {
             json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
                    "types": {"Standard": {}}})
         } else if category.hosted() {
-            json!({"category": category, "parameters": [length("Width", 900.0), length("Height", if category == Category::Door { 2100.0 } else { 1200.0 }), length("Sill Height", if category == Category::Door { 0.0 } else { 900.0 })],
-                   "types": {"900": {}},
+            let door = category == Category::Door;
+            let (width, height) = (size(900.0, 36.0), if door { size(2100.0, 80.0) } else { size(1200.0, 48.0) });
+            let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(height)) } else { "900".into() };
+            json!({"category": category, "parameters": [length("Width", width), length("Height", height), length("Sill Height", if door { 0.0 } else { size(900.0, 36.0) })],
+                   "types": {name: {}},
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
         } else {
-            json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
-                   "types": {"1000 x 600": {}},
+            let (width, depth) = (size(1000.0, 36.0), size(600.0, 24.0));
+            let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(depth)) } else { "1000 x 600".into() };
+            json!({"category": category, "parameters": [length("Width", width), length("Depth", depth), length("Height", size(750.0, 30.0))],
+                   "types": {name: {}},
                    "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
         };
         let mut family: Family = serde_json::from_value(family).unwrap_or_default();
@@ -1451,9 +1483,10 @@ pub(crate) fn category_label(c: Category) -> String {
 
 /// A text field `width` points wide, named `label` for screen readers and tests. Sized, not asked for a width: a Grid's
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
-fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
+fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) -> egui::Response {
     let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
     r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
+    r
 }
 
 /// A drop-down `w` wide, named `label`, setting `value` to one of `options` (each shown by its English word, translated).
@@ -2080,7 +2113,7 @@ impl BimApp {
         }
     }
 
-    /// File > New > Family…: the family's category picked, as Revit's New Family picks a template, then its document opens.
+    /// File > New > Family…: the family's category picked as Revit's New Family picks a template, then its document opens.
     pub(crate) fn new_family_window(&mut self, ctx: &Context) {
         let Some(mut picked) = self.new_family_dialog else { return };
         let (mut ok, mut close) = (false, false);

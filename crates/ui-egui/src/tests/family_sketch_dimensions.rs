@@ -685,3 +685,66 @@ fn a_value_that_would_move_a_plane_rather_than_the_sketch_is_refused() {
     assert!(e.contains("plane"), "{e}");
     assert_eq!(line(&h, WEST), before, "nothing moved");
 }
+
+/// The Length of a line picked is greyed where a label or a lock sets it, and typed where none does.
+#[test]
+fn a_picked_lines_length_gives_way_to_labels_and_locks() {
+    let pick = |h: &mut Harness<BimApp>| {
+        let s = ed_mut(h).sketch.as_mut().unwrap();
+        s.set_tool(None, false);
+        s.selected_dim = None;
+        let i = s.sketch.lines.iter().position(|l| l.guid == g(SOUTH)).unwrap();
+        s.sketch.picked = [i].into();
+        h.run();
+        i
+    };
+    let greyed = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::SpinButton, "Length").accesskit_node().is_disabled();
+    // Free: a centred slab grows both ways.
+    let mut h = sketching(&span(), 0);
+    let i = pick(&mut h);
+    assert!(!greyed(&h));
+    let arrows = editor(&h).sketch.as_ref().unwrap().length_arrows();
+    assert_eq!(arrows, [(P2(300.0, -200.0), P2(1.0, 0.0)), (P2(-300.0, -200.0), P2(-1.0, 0.0))]);
+    // A thirty-second of an inch is a change too, and Finish keeps it.
+    ed_mut(&mut h).set_length(i, 600.0 + 25.4 / 32.0).unwrap();
+    let slab = ed_mut(&mut h).sketch_family().unwrap().forms[0].clone();
+    let south = slab.sketch.iter().find(|l| l.guid == g(SOUTH)).unwrap();
+    let length = south
+        .curve(&mut |e| match e {
+            Expr::Number(x) => Ok(*x),
+            _ => Err("a formula".into()),
+        })
+        .unwrap()
+        .curve
+        .length();
+    assert!((length - 600.79375).abs() < 1e-6, "{length}");
+    ed_mut(&mut h).set_length(i, 900.0).unwrap();
+    assert_eq!(line(&h, SOUTH), (P2(-450.0, -200.0), P2(450.0, -200.0)));
+    for held in [r#""label": "Width""#, r#""locked": [{"segment": 0, "length": 600}]"#] {
+        let mut h = sketching(&span().replace(r#""at": [0, -450, 0]"#, &format!(r#""at": [0, -450, 0], {held}"#)), 0);
+        let i = pick(&mut h);
+        let was = line(&h, SOUTH);
+        assert!(greyed(&h), "{held}");
+        let e = ed_mut(&mut h).set_length(i, 900.0).unwrap_err();
+        assert!(e.contains("dimension or a lock"), "{e}");
+        assert_eq!(line(&h, SOUTH), was, "{held}");
+        // The depth is no one's: it can change still.
+        let s = ed_mut(&mut h).sketch.as_mut().unwrap();
+        let east = s.sketch.lines.iter().position(|l| l.guid == g(EAST)).unwrap();
+        ed_mut(&mut h).set_length(east, 500.0).unwrap();
+        let (a, b) = line(&h, EAST);
+        assert!((a.dist(b) - 500.0).abs() < 1e-6, "{held}");
+    }
+}
+
+/// Edit Extrusion is for the lines there: the first click picks one, with nothing to put down first.
+#[test]
+fn an_existing_sketch_opens_ready_to_pick_its_lines() {
+    let mut h = sketching("", 0);
+    let count = editor(&h).sketch.as_ref().unwrap().sketch.lines.len();
+    click_family(&mut h, [100.0, -200.0, 0.0]);
+    let s = &editor(&h).sketch.as_ref().unwrap();
+    let south = s.sketch.lines.iter().position(|l| l.guid == g(SOUTH)).unwrap();
+    assert_eq!((s.sketch.picked.iter().copied().collect::<Vec<_>>(), s.sketch.lines.len()), (vec![south], count));
+    assert!(s.points.is_empty(), "no line begun");
+}

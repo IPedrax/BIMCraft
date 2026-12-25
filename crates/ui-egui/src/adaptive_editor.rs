@@ -11,17 +11,17 @@ use std::collections::BTreeMap;
 /// Where a point is, mm.
 fn position(ui: &mut Ui, value: &mut Frame) {
     ui.horizontal(|ui| {
-        ui.label(t("Position (mm)"));
+        ui.label(t("Position"));
         for v in &mut value.origin {
-            ui.add(DragValue::new(v).speed(5.));
+            ui.add(crate::length::model(v, -bimcraft_core::model::MAX_COORD..=bimcraft_core::model::MAX_COORD));
         }
     });
 }
 fn frame(ui: &mut Ui, value: &mut Frame) {
     ui.horizontal(|ui| {
-        ui.label(t("Position (mm)"));
+        ui.label(t("Position"));
         for v in &mut value.origin {
-            ui.add(DragValue::new(v).speed(5.));
+            ui.add(crate::length::model(v, -bimcraft_core::model::MAX_COORD..=bimcraft_core::model::MAX_COORD));
         }
     });
     let mut delta = [0.; 3];

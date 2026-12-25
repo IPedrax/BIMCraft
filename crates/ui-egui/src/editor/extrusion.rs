@@ -102,17 +102,46 @@ fn column(ui: &Ui) -> f32 {
 }
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
-/// "2"), shown as `shown` otherwise: what was typed, read by `parse`, when it changed and reads.
+/// "2"), shown as `shown` otherwise: what was typed, read by `parse` on Enter or once the field is left, if it reads: a `3` on its way
+/// to `3 1/2"` moves nothing. Esc leaves it as it was.
 fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: impl Fn(&str) -> Option<f64>) -> Option<f64> {
+    typed_text(ui, key, label, shown, w).and_then(|text| parse(&text)).filter(|x| x.is_finite() && x.abs() <= LIMIT)
+}
+
+/// What was typed into such a field, once it is left with something else in it than it showed.
+fn typed_text(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32) -> Option<String> {
+    let was = shown.clone();
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
     let r = ui.add(TextEdit::singleline(&mut text).desired_width(w)).labelled_by(label);
-    let read = r.changed().then(|| parse(&text)).flatten().filter(|x| x.is_finite() && x.abs() <= LIMIT);
+    let left = r.lost_focus() && text != was && !ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let read = left.then(|| text.clone());
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, text));
     } else {
         ui.data_mut(|d| d.remove::<String>(key));
     }
     read
+}
+
+/// A row of the form being sketched, one of its ends: a number shown and typed in the project's units (a revolve's angles,
+/// `units` none, in degrees), or a formula (`formulas`). Finish checks what it is.
+pub(super) fn end_row(ui: &mut Ui, units: Option<Units>, formulas: &super::Formulas, label: &str, text: &mut String) {
+    let l = ui.label(t(label));
+    let number = text.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+    let shown = match (number, units) {
+        (Some(x), Some(u)) => u.field(x),
+        (None, Some(_)) => formulas.shown(text, Holds::Length),
+        _ => text.clone(),
+    };
+    if let Some(typed) = typed_text(ui, ui.make_persistent_id(("sketch-end", label)), l.id, shown, 120.0) {
+        let read = units.and_then(|u| u.parse(&typed)).filter(|x| x.is_finite() && x.abs() <= LIMIT);
+        *text = match read {
+            Some(x) => number_text(x),
+            None if units.is_some() => formulas.typed(&typed, Holds::Length),
+            None => typed,
+        };
+    }
+    ui.end_row();
 }
 
 /// A row of a form's lengths (or a revolve's angles, `units` none) with Revit's "=" at its end: a number is typed in the

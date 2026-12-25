@@ -3424,7 +3424,8 @@ pub static ALL: &[Command] = &[
          across it, 0 in the middle of the wall and + toward its exterior, z up from the sill), it must have length parameters \
          `Width` and `Height` (the opening it makes; `Sill Height` is an opening's default sill), and its formulas read \
          `Wall Thickness`, the wall's. Sizes are mm, or \
-         formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, with + - * / ^, < > = <= >=, if, \
+         formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, a number in mm or with its unit \
+         (`3 cm`, `Width - 3 1/2\"`, `2'-6\"`), with + - * / ^, < > = <= >=, if, \
          and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan (degrees). A parameter is each type's, or \
          with `instance` each component's. `types` merges into its types (a null takes one away); `parameters` and `forms` \
          replace its own; `material` is a material's name or a material parameter's; `visible` a yes/no parameter or formula. \

@@ -52,6 +52,8 @@ pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
 pub mod codes;
+// Its tests of file sizes stand beside what they test.
+#[allow(clippy::items_after_test_module)]
 mod commands;
 #[cfg(test)]
 mod component_dims_tests;
@@ -132,6 +134,8 @@ mod family_cutting_tests;
 mod family_face_tests;
 #[cfg(test)]
 mod family_fineness_tests;
+#[cfg(test)]
+mod family_formula_inches_tests;
 #[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
