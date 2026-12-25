@@ -24,6 +24,7 @@ mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
 pub(crate) mod paint;
+pub(crate) mod path_edges;
 mod pin;
 mod pivot;
 mod purge;
@@ -204,6 +205,9 @@ impl FormText {
         for l in f.all_lines_mut().filter(|l| l.guid.is_nil()) {
             l.guid = bimcraft_core::ids::Guid::new();
         }
+        for l in f.sweep.iter_mut().flat_map(|w| &mut w.path).filter(|l| l.guid.is_nil()) {
+            l.guid = bimcraft_core::ids::Guid::new();
+        }
         let f = &f;
         let axis =
             f.axis().map_or_else(Default::default, |[a, b]| [expr_text(&a[0]), expr_text(&a[1]), expr_text(&b[0]), expr_text(&b[1])]);
@@ -214,7 +218,7 @@ impl FormText {
         let shape = match (&round, &corners) {
             (Some(_), _) => Shape::Circle,
             (None, Some(_)) => Shape::Profile,
-            (None, None) if f.boundary().next().is_none() => Shape::Profile,
+            (None, None) if f.boundary().next().is_none() && !f.routed() => Shape::Profile,
             (None, None) => Shape::Sketch,
         };
         FormText {
@@ -1070,7 +1074,10 @@ impl FamilyEditor {
             let mut rows = nested::NestedRows {
                 instances: &mut self.nested_instances,
                 forms: &mut self.forms,
-                making: self.sketch.as_mut().and_then(|s| s.profile.as_mut()).map(|p| &mut p.used),
+                making: match self.sketch.as_mut() {
+                    Some(s) => s.profiles.each_mut().map(|p| p.as_mut().map(|p| &mut p.used)),
+                    None => [None, None],
+                },
             };
             associate(ctx, &mut a, &mut rows, &params, &values)
         } else if matches!(a.field, Field::Pivot) {

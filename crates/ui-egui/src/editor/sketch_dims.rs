@@ -123,12 +123,14 @@ impl FamilyEditor {
             _ => f.forms.push(form),
         }
         f.dimensions = self.sketch_dimensions();
-        // The project's profile picked for a sweep, as Finish copies it in.
-        if let Some(p) = &s.profile
-            && let Some(family) = &p.from_project
-        {
-            let family = Family::clone(family);
-            f.nested.push(bimcraft_core::family::NestedFamily { name: p.used.family.clone(), family, ..Default::default() });
+        // The project's profiles picked for a sweep, as Finish copies them in.
+        for p in s.profiles.iter().flatten() {
+            if let Some(family) = &p.from_project
+                && bimcraft_core::family::nested::find(&f.nested, &p.used.family).is_none()
+            {
+                let family = Family::clone(family);
+                f.nested.push(bimcraft_core::family::NestedFamily { name: p.used.family.clone(), family, ..Default::default() });
+            }
         }
         Ok(f)
     }
