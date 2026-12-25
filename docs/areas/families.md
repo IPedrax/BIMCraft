@@ -1531,7 +1531,7 @@ reference line (`line`), or a line, an arc or a circle drawn on a plane of its o
   {3D}: the edge under the pointer lit, a click adds it or lets it go, Tab takes the whole edge of one of its faces, then of
   the other. Reference lines are picked the same way, so one drawn on each of several work
   planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
-  changes to the other. Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
+  changes to the other. A first edge let go leaves the profile standing as it did (`keep_standing`). Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
   path then runs the other way. Lines drawn for the
   path go once an edge is picked. The Options Bar counts the edges and says how far the profile leans; the status bar says when
   Other Face lays it flat. A form or a reference line a sweep follows can't be deleted without it. The edges and the

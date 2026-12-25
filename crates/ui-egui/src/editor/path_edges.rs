@@ -194,6 +194,14 @@ impl Follow {
             .is_some_and(|(a, b)| a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.0)
     }
 
+    /// How nearly the profile stands on path `now` as on `was`, the legs' ids and the path before, along the first leg both have:
+    /// 2 where just so, less the more it is turned.
+    fn stands_as(&self, now: &Route, was: &(Vec<Guid>, Route)) -> Option<f64> {
+        let (k, old) = self.legs.iter().enumerate().find_map(|(k, l)| Some((k, was.0.iter().position(|g| *g == l.guid)?)))?;
+        let (a, b) = (now.stands_on(k)?, was.1.stands_on(old)?);
+        Some(a.iter().flatten().zip(b.iter().flatten()).map(|(x, y)| x * y).sum())
+    }
+
     /// `picks` added to the path, or let go where it follows them all already.
     fn click(&mut self, picks: Vec<Along>) {
         let first = self.legs.first().map(|l| l.guid);
@@ -307,6 +315,40 @@ impl FamilyEditor {
         f.followed_path(i, values)
     }
 
+    /// The profile left standing as it did on `was`, the legs' ids and the path before a click, where its first edge was let go and
+    /// another sets how it stands: on whichever of that edge's faces turns it least, and a Swept Blend's two at their ends.
+    fn keep_standing(&mut self, was: &(Vec<Guid>, Route)) {
+        let Some(s) = self.sketch.as_ref() else { return };
+        let first = s.follow.legs.first();
+        if first.map(|l| l.guid) != was.0.first().copied()
+            && let Some(Along::Edge(e)) = first.map(|l| l.along.clone())
+        {
+            let values = self.values();
+            let mut best: Option<(f64, FormFace)> = None;
+            for face in e.between {
+                if let Some(s) = self.sketch.as_mut() {
+                    s.follow.on_face = Some(face.clone());
+                }
+                let as_before = self.sketch.as_ref().zip(self.route_picked(&values).ok()).and_then(|(s, r)| s.follow.stands_as(&r, was));
+                if let Some(like) = as_before.filter(|x| best.as_ref().is_none_or(|b| *x > b.0)) {
+                    best = Some((like, face));
+                }
+            }
+            if let Some(s) = self.sketch.as_mut() {
+                s.follow.on_face = best.map(|b| b.1).or_else(|| match s.follow.legs.first().map(|l| &l.along) {
+                    Some(Along::Edge(e)) => Some(e.between[0].clone()),
+                    _ => None,
+                });
+            }
+            self.refresh_path();
+        }
+        if let Some(s) = self.sketch.as_mut()
+            && s.follow.turned_from(was)
+        {
+            s.swap_ends();
+        }
+    }
+
     /// Other Face: the profile stood on the other of the two faces that meet along the first edge. The path runs the other way
     /// round then, so a Swept Blend's two profiles change places to stay at the ends they were at.
     pub(crate) fn other_face(&mut self) {
@@ -343,11 +385,8 @@ impl FamilyEditor {
                 let was = s.follow.route().map(|r| (s.follow.legs.iter().map(|l| l.guid).collect(), r.clone()));
                 s.take_edges(taken);
                 self.refresh_path();
-                // Its first edge let go, the next sets the way: each profile stays at the end it was at.
-                if let Some(s) = self.sketch.as_mut()
-                    && was.is_some_and(|w| s.follow.turned_from(&w))
-                {
-                    s.swap_ends();
+                if let Some(was) = was {
+                    self.keep_standing(&was);
                 }
             }
             if let Some(s) = self.sketch.as_mut() {
