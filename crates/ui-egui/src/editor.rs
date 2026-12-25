@@ -1117,10 +1117,10 @@ impl FamilyEditor {
     }
 
     /// A column family's top level given to the draft where it has none ([`Family::settle_levels`]): once it is made a
-    /// column's, or opened as one drawn before.
-    pub(crate) fn settle_levels(&mut self) {
+    /// column's from the category `was`, and its own let go once it is a column's no more.
+    pub(crate) fn category_changed(&mut self, was: Category) {
         let Ok(mut f) = self.family() else { return };
-        f.settle_levels();
+        f.category_changed(was);
         if f.planes != self.planes || f.dimensions.len() != self.dimensions.len() {
             (self.planes, self.dimensions) = (f.planes, f.dimensions);
         }

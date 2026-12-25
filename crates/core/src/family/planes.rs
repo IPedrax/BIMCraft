@@ -526,6 +526,14 @@ impl Family {
         self.planes.iter().find(|p| p.level && !p.datum())
     }
 
+    /// A family taken from `was` to another category: a column no more, its top level is a plane as any.
+    pub fn category_changed(&mut self, was: Category) {
+        if was == Category::Column && self.category != was {
+            self.planes.iter_mut().filter(|p| !p.datum()).for_each(|p| p.level = false);
+        }
+        self.settle_levels();
+    }
+
     /// Whether dimension `d` holds plane `top` at `Height` over Ref. Level.
     fn holds_at_height(d: &FamilyDimension, top: Guid) -> bool {
         d.kind.is_aligned()
@@ -535,10 +543,9 @@ impl Family {
     }
 
     /// A column family given the top level it stands up to, where it has none: the plane it holds at `Height` over Ref. Level
-    /// already, or a new one held there by a dimension. In a family of another category, a top level is a plane as any.
+    /// already, or a new one held there by a dimension.
     pub fn settle_levels(&mut self) {
         if self.category != Category::Column {
-            self.planes.iter_mut().filter(|p| !p.datum()).for_each(|p| p.level = false);
             return;
         }
         let top = match self.top_level() {

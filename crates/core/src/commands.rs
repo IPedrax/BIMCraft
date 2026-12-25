@@ -26039,7 +26039,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         merge(&mut types, v);
         f.types = serde_json::from_value(types).map_err(|e| field("types", e))?;
     }
-    f.settle_levels();
+    let category = was.as_ref().map_or(f.category, |old| old.category);
+    f.category_changed(category);
     // Renaming, checked before the model is touched: onto a name another family has, refused.
     let rename = match string(c, &p, "rename")? {
         Some(to) => {
