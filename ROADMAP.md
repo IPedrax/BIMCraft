@@ -331,8 +331,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
   and a Visibility/Graphics surface-pattern override.~~
   (S-4.)
-- **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
-  points edits as quickly as a small one.
+- ~~**Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
+  points edits as quickly as a small one.~~ (S-5: under 50 ms for one point of 18,769.)
 - ~~**IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.~~ (S-6: and terrain goes out as
   `IfcGeographicElement` `.TERRAIN.`.)
 
@@ -366,7 +366,7 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting
   category, a type's plant and its parameters, the project's plant databases with search, import and export, and Manage >
   Plant Database; S-9c: the generic families and their plan symbols, growth with age, planting areas, the planting
-  schedule and the Plant List, Site > Planting; left: a Season tint, lighter shapes by detail level, areas in IFC):
+  schedule and the Plant List, Site > Planting; then ages, IFC and a season for planting areas, lighter shapes by detail level, New Plant and Duplicate):
   a planting category with a database (botanical and common name, mature height and spread, growth rate, water
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
@@ -374,11 +374,14 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); ~~the
   bands coloured in plans with a legend, aspect, and a cut and fill heat map between the existing and the proposed
   ground~~ (S-7: a view's `surface_analysis`); left: the colours in 3D, and a schedule of the bands.
-- **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
-  elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
+- **Ground from elsewhere**: ~~a LAS point cloud's ground points (class 2, `cloud.rs` reads them); open elevation data
+  through geofetch~~ (S-12: `toposurface_from_cloud`, `fetch_elevation`; Create Toposolid makes ground of either); left:
+  aerial imagery as its texture.
 - ~~**Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.~~ (S-10:
   `flow`, `catchments`, `drainage_check`, a view's `flow`; left: the arrows in 3D, and walls and kerbs turning the water.)
-- **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
+- ~~**Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.~~ (S-13:
+  `site_check`, a property line's limits, its buildable area in plans and volume in 3D; left: height planes that slope from
+  a boundary, and towns' zoning as amendments.)
 - ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
   `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)
 - **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,
@@ -386,11 +389,12 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   level top); left: walls that follow the ground when it changes, and an unfolded elevation of a wall chain for its
   drawings.
 - **Scatter**: ~~components scattered over an area by a density or on a grid, a mix by weight, on the ground, in a model
-  group; rows along a line~~ (#916: `scatter`, `hedge`); left: the planting families to scatter (see Plants), a
-  component's scale, and Hedge in the desktop.
+  group; rows along a line~~ (#916: `scatter`, `hedge`); and Site > Hedge in the desktop; left: a
+  component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval
-  along a line across them, then Create from Import; and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
+  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
+  written in the drawing read from its text, and a ground from the edges of the elements round it.
 
 ---
 

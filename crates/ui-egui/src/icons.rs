@@ -295,9 +295,15 @@ icon_names! {
     TerrainAnalysis,
     Scatter,
     PlantingArea,
+    Hedge,
+    Season,
+    GroundFromCloud,
+    SiteCheck,
+    TerrainData,
     NumberElements,
     StepWalls,
     LabelContours,
+    FlatContours,
     Excavate,
     Hardscape,
     Curb,
@@ -1513,6 +1519,66 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.circle((x, y), r);
             }
         }
+        Icon::Hedge => {
+            // A clipped hedge: a long block with a rounded, leafy top, on its line of trunks.
+            g.closed(&[
+                (2.0, 16.5),
+                (2.0, 9.0),
+                (3.2, 7.2),
+                (5.2, 7.8),
+                (7.0, 6.4),
+                (9.2, 7.6),
+                (12.0, 6.2),
+                (14.8, 7.6),
+                (17.0, 6.4),
+                (18.8, 7.8),
+                (20.8, 7.2),
+                (22.0, 9.0),
+                (22.0, 16.5),
+            ]);
+            for x in [5.5, 12.0, 18.5] {
+                g.line(&[(x, 16.5), (x, 20.0)]);
+            }
+            if !compact {
+                for (x, y) in [(6.0, 11.5), (10.5, 13.0), (14.0, 10.8), (18.0, 12.6)] {
+                    g.line(&[(x - 1.0, y + 0.8), (x, y), (x + 1.0, y + 0.8)]);
+                }
+            }
+        }
+        Icon::SiteCheck => {
+            // A house within its plot's line, and the tick that says so.
+            g.closed(&[(2.5, 4.0), (21.0, 4.0), (21.0, 20.5), (2.5, 20.5)]);
+            g.closed(&[(6.0, 16.5), (6.0, 11.0), (9.5, 8.0), (13.0, 11.0), (13.0, 16.5)]);
+            g.line(&[(14.5, 15.0), (16.4, 17.2), (19.6, 11.8)]);
+        }
+        Icon::GroundFromCloud => {
+            // Scanned points falling on the ground they make: triangles under them.
+            for (x, y) in [(3.5, 5.5), (9.0, 3.5), (14.4, 6.0), (20.0, 3.8)] {
+                g.circle((x, y), 0.8);
+            }
+            g.closed(&[(2.0, 15.0), (8.0, 11.5), (14.0, 14.0), (22.0, 10.5), (22.0, 20.5), (2.0, 20.5)]);
+            if !compact {
+                g.line(&[(8.0, 11.5), (9.6, 20.5), (14.0, 14.0), (17.6, 20.5), (22.0, 10.5)]);
+            }
+        }
+        Icon::TerrainData => {
+            // The Earth with hills on it.
+            g.circle((12.0, 12.0), 10.0);
+            g.line(&[(3.4, 16.8), (9.0, 8.8), (12.6, 14.0), (15.0, 10.8), (20.6, 16.8)]);
+            if !compact {
+                g.line(&[(7.6, 10.8), (9.0, 12.0), (10.5, 10.7)]);
+            }
+        }
+        Icon::Season => {
+            // A flower in bloom over the ground: five petals round its middle, a stem and a leaf.
+            g.circle((12.0, 8.0), 1.7);
+            for k in 0..5 {
+                let (sin, cos) = (k as f32 * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2).sin_cos();
+                g.circle((12.0 + 4.1 * cos, 8.0 + 4.1 * sin), 2.2);
+            }
+            g.line(&[(12.0, 14.4), (12.0, 21.5)]);
+            g.line(&[(12.0, 19.5), (15.0, 16.6), (17.5, 16.6), (15.5, 19.0), (12.0, 19.5)]);
+        }
         Icon::Scatter => {
             // The Family Editor's point three times over, in a triangle on a plane: things scattered.
             g.closed(&[(2.0, 15.0), (12.5, 9.8), (22.0, 14.5), (11.5, 19.7)]);
@@ -1621,6 +1687,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(6.2, 9.6), (7.8, 8.4), (7.8, 15.6)]);
             g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
             g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
+        }
+        Icon::FlatContours => {
+            // Contours seen from above, and a line across them with a height given at its start.
+            g.line(&[(3.0, 19.5), (6.5, 14.0), (13.5, 12.5), (21.0, 14.5)]);
+            g.line(&[(3.0, 13.5), (7.0, 8.5), (14.0, 7.0), (21.0, 9.0)]);
+            g.line(&[(13.0, 20.5), (13.0, 4.0)]);
+            g.line(&[(10.6, 6.6), (13.0, 3.6), (15.4, 6.6)]);
         }
         Icon::ToposolidPoints => {
             // A block of ground seen from above, marked with survey points: small crosses, two ringed.

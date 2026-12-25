@@ -363,6 +363,7 @@ impl NodeSource for Copc {
         }
         out.colours = colours;
         out.intensity = Some(levels);
+        out.classes = Some(raw.iter().map(|r| r.class.unwrap_or(super::NEVER_CLASSIFIED)).collect());
         Ok(out)
     }
 
@@ -380,6 +381,7 @@ pub fn top(copc: &Copc, cap: usize) -> Result<(super::Scan, u8), String> {
         points: Vec::new(),
         colours: copc.head.colour.is_some().then(Vec::new),
         intensity: Some(Vec::new()),
+        classes: Some(Vec::new()),
         read: usize::try_from(copc.count).unwrap_or(usize::MAX),
     };
     let take: Vec<usize> = if levels == 0 { vec![0] } else { (0..copc.nodes.len()).filter(|&i| copc.nodes[i].level < levels).collect() };
@@ -394,11 +396,16 @@ pub fn top(copc: &Copc, cap: usize) -> Result<(super::Scan, u8), String> {
             if let (Some(l), Some(from)) = (&mut scan.intensity, &p.intensity) {
                 l.push(from.get(k).copied().unwrap_or(128));
             }
+            if let (Some(c), Some(from)) = (&mut scan.classes, &p.classes) {
+                c.push(from.get(k).copied().unwrap_or(super::NEVER_CLASSIFIED));
+            }
         }
     }
     if scan.points.is_empty() {
         return Err(broken("its top holds no points"));
     }
+    // None of them classified: it says nothing.
+    scan.classes = scan.classes.filter(|c| c.iter().any(|c| *c > super::UNASSIGNED));
     Ok((scan, levels))
 }
 

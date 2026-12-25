@@ -446,6 +446,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Mass(_)
                 | Element::Toposolid(_)
                 | Element::Toposurface(_)
+                | Element::PropertyLine(_)
                 | Element::Component(_)
                 | Element::Stair(_)
                 | Element::Ramp(_)
@@ -522,7 +523,7 @@ fn copies_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -551,7 +552,7 @@ fn copy_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FlatContours</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 20C6 17.2 8.6 17.2 12 18.1S18.2 19.4 21 17.3"/>
+<path d="M3 13.4C6 10.6 8.6 10.6 12 11.5S18.2 12.8 21 10.7"/>
+<path d="M12 21V3.4M9 6.2 12 3.2 15 6.2"/>
+<circle cx="12" cy="18.1" r="1.5" fill="#ffffff"/>
+<circle cx="12" cy="11.5" r="1.5" fill="#ffffff"/>
+</g>
+</g>
+</svg>

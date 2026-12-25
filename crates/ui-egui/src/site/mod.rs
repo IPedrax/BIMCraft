@@ -7,17 +7,22 @@
 
 mod contour_display;
 mod excavate;
+pub(crate) mod flat;
 mod hardscape;
 mod in3d;
 mod landscape;
+pub(crate) mod limits;
 mod map;
-mod planting;
+pub(crate) mod planting;
+mod scanned;
 mod shell;
 mod stormwater;
 mod surface;
 mod toposolid;
 mod toposurface;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
@@ -35,24 +40,36 @@ use crate::{BimApp, Icon, big_button, panel};
 use bimcraft_core::model::{Element, Id, Model};
 
 /// What a fetch brought, from its thread.
-struct Fetched {
-    query: String,
-    reply: Reply,
+enum Fetched {
+    /// Buildings: the query asked and its reply.
+    Osm { query: String, reply: Reply },
+    /// The ground's heights: the zoom and the tiles.
+    Heights { zoom: u8, tiles: geo::HeightTiles },
 }
 
 /// A fetch running: over which box, with which command's parameters, and its answer when it comes.
 struct Job {
     bbox: Bbox,
     params: Value,
-    /// The Overpass query it asks with, for a fetch of buildings.
-    query: String,
+    /// The Overpass query it asks with, for a fetch of buildings; none for one of heights.
+    query: Option<String>,
+    /// How many tiles of heights have come, of how many.
+    progress: Arc<(AtomicUsize, usize)>,
+    /// Set by Cancel, so the thread asks for no more tiles.
+    stopped: Arc<AtomicBool>,
     /// The `location` a site with no place on Earth is given, run with the import as one undo step once the fetch has come.
     location: Option<Value>,
     answer: Receiver<Result<Fetched, String>>,
 }
 
-/// The box for Import from OpenStreetMap: the area, and what the command takes.
+/// The box for Import from OpenStreetMap and for Terrain from Elevation Data: the area, and what the command takes.
 pub(crate) struct AreaBox {
+    /// The ground's heights are fetched, not the buildings.
+    terrain: bool,
+    /// How far apart the heights are.
+    spacing: String,
+    /// The ground at the origin is the project's zero, rather than the height the site has.
+    at_ground: bool,
     /// A distance round the origin, or a box typed.
     around: bool,
     radius: String,
@@ -99,6 +116,8 @@ pub(crate) struct Site {
     excavate_slope: String,
     /// The Import LandXML box.
     landxml: Option<toposurface::LandXmlBox>,
+    /// The Toposurface from Point Cloud box.
+    cloud_ground: Option<scanned::CloudGroundBox>,
     /// The Edit Bands box of the view's analysis colours.
     bands: Option<surface::BandsBox>,
     /// The stormwater boxes: Flow Spacing, Catchments and Drainage Check.
@@ -113,6 +132,10 @@ pub(crate) struct Site {
     pub(crate) hardscape: hardscape::HardscapeOptions,
     /// What a new plant or planting area takes from the Options Bar.
     pub(crate) planting: planting::PlantingOptions,
+    /// The Site Check box.
+    pub(crate) limits: Option<limits::LimitsBox>,
+    /// The Flat Contours box.
+    pub(crate) flat: Option<flat::FlatBox>,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
@@ -219,8 +242,10 @@ impl BimApp {
         panel(ui, msg!("Context"), |ui| {
             let tip =
                 msg!("Import from OpenStreetMap: the buildings round the site's place, fetched from Overpass, as masses on the ground");
-            if big_button(ui, Icon::FromMap, "Import from OpenStreetMap", self.site.area.is_some(), tip).clicked() {
-                self.open_area();
+            if big_button(ui, Icon::FromMap, "Import from OpenStreetMap", self.site.area.as_ref().is_some_and(|b| !b.terrain), tip)
+                .clicked()
+            {
+                self.open_area(false);
             }
             let tip = msg!(
                 "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
@@ -233,11 +258,20 @@ impl BimApp {
 
     // ---- The area to fetch ----
 
-    fn open_area(&mut self) {
+    /// Import Toposurface > From Elevation Data: the ground's heights round the site.
+    pub(crate) fn open_terrain(&mut self) {
+        self.open_area(true);
+    }
+
+    fn open_area(&mut self, terrain: bool) {
         let units = self.session.model.units;
         // A distance round the origin needs the site's place; with none, the area is a box, drawn on the map or typed.
         let placed = geo::Projector::of(&self.session.model).is_ok();
+        let height = self.session.model.site().height;
         self.site.area = Some(AreaBox {
+            terrain,
+            spacing: units.length(bimcraft_core::site::heights::SPACING),
+            at_ground: height == 0.0,
             around: placed,
             radius: "500".into(),
             south: String::new(),
@@ -280,7 +314,7 @@ impl BimApp {
             return;
         }
         let Some(b) = self.site.area.as_ref() else { return };
-        let title = t("Import from OpenStreetMap");
+        let title = if b.terrain { t("Terrain from Elevation Data") } else { t("Import from OpenStreetMap") };
         let offline = self.session.geo.is_none();
         let area = self.area_bbox(b);
         let live = area.as_ref().map(|x| x.area_km2()).map_err(Clone::clone);
@@ -340,9 +374,20 @@ impl BimApp {
                         text_field(ui, "North (°)", &mut b.north, "-23.54");
                         text_field(ui, "East (°)", &mut b.east, "-46.62");
                     }
-                    text_field(ui, "Height of a building with none", &mut b.default_height, unit);
-                    text_field(ui, "Height of a level", &mut b.level_height, unit);
+                    if b.terrain {
+                        text_field(ui, "A height every", &mut b.spacing, unit)
+                            .on_hover_text(t("Most of the world's data has a height about every 30 m; some countries' every 10 m or finer"));
+                    } else {
+                        text_field(ui, "Height of a building with none", &mut b.default_height, unit);
+                        text_field(ui, "Height of a level", &mut b.level_height, unit);
+                    }
                 });
+                if b.terrain {
+                    ui.add_space(4.0);
+                    ui.label(t("The project's zero"));
+                    ui.radio_value(&mut b.at_ground, true, t("The ground at the project's origin"));
+                    ui.radio_value(&mut b.at_ground, false, t("The height above the sea the site has in Location"));
+                }
                 ui.add_space(6.0);
                 match &live {
                     Ok(km2) => ui.label(
@@ -370,20 +415,31 @@ impl BimApp {
                     if let (Some(x), Some(code)) = (area, b.selected_crs) {
                         let (lon, lat) = ((x.west + x.east) * 0.5, (x.south + x.north) * 0.5);
                         ui.add_space(4.0);
-                        ui.label(tf(
-                            "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings.",
-                            &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()],
-                        ));
+                        let said = if b.terrain {
+                            msg!("The site location will be set to {}, {}, EPSG:{}, in the same undo step as the terrain.")
+                        } else {
+                            msg!("The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings.")
+                        };
+                        ui.label(tf(said, &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()]));
                     }
                 }
                 // What will be asked of Overpass, as it will be asked: it follows the area and the check above.
                 ui.add_space(6.0);
-                egui::CollapsingHeader::new(t("Overpass query")).id_salt("site-query").default_open(true).show(ui, |ui| match area {
-                    Some(x) => query_view(ui, &geo::overpass_query(&x, Layers::default())),
-                    None => {
-                        ui.label(RichText::new(t("Give the area first: the query is made from its box.")).color(pal().muted));
-                    }
-                });
+                if b.terrain {
+                    ui.label(
+                        RichText::new(t(
+                            "The heights come from Terrain Tiles, open data on AWS, and make a toposurface. They are for context, not for a survey: trees and roofs may be in them.",
+                        ))
+                        .color(pal().muted),
+                    );
+                } else {
+                    egui::CollapsingHeader::new(t("Overpass query")).id_salt("site-query").default_open(true).show(ui, |ui| match area {
+                        Some(x) => query_view(ui, &geo::overpass_query(&x, Layers::default())),
+                        None => {
+                            ui.label(RichText::new(t("Give the area first: the query is made from its box.")).color(pal().muted));
+                        }
+                    });
+                }
                 if let Some(e) = &b.error {
                     ui.add_space(6.0);
                     ui.label(RichText::new(e).color(pal().error));
@@ -414,6 +470,12 @@ impl BimApp {
         let built = (|| -> Result<(Bbox, Value), String> {
             let bbox = self.area_bbox(b)?;
             let mut params = json!({"bbox": bbox.as_array()});
+            if b.terrain {
+                let every = units.parse(&b.spacing).ok_or_else(|| tf("A height every: `{}` is not a length", &[b.spacing.trim()]))?;
+                params["spacing"] = json!(every);
+                params["zero"] = json!(if b.at_ground { "ground" } else { "site" });
+                return Ok((bbox, params));
+            }
             if !b.default_height.trim().is_empty() {
                 params["default_height"] = json!(
                     units
@@ -448,13 +510,35 @@ impl BimApp {
         if self.site.job.is_some() {
             return;
         }
+        // What a fetch of heights will ask for, known now: a refusal costs no fetch.
+        let spacing = params["spacing"].as_f64().filter(|_| b.terrain);
+        let wanted = match spacing.map(|s| bimcraft_core::site::heights::tiles_wanted(&bbox, s)).transpose() {
+            Ok(w) => w,
+            Err(e) => return self.area_error(e),
+        };
+        let progress = Arc::new((AtomicUsize::new(0), wanted.as_ref().map_or(0, |(_, all)| all.len())));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let (told, stop) = (progress.clone(), stopped.clone());
+        let query = wanted.is_none().then(|| geo::overpass_query(&bbox, Layers::default()));
+        let asks = query.clone();
         let (send, answer) = channel();
-        let layers = Layers::default();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("site-fetch".into()).spawn(move || {
             let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let query = geo::overpass_query(&bbox, layers);
-                geo.overpass(&bbox, &query).map(|reply| Fetched { query, reply })
+                if let Some((zoom, all)) = wanted {
+                    let mut tiles = geo::HeightTiles::new();
+                    for (x, y) in all {
+                        if stop.load(Ordering::Relaxed) {
+                            return Err("cancelled".to_string());
+                        }
+                        tiles.insert((x, y), geo.heights(zoom, x, y)?);
+                        told.0.fetch_add(1, Ordering::Relaxed);
+                        wake.request_repaint();
+                    }
+                    return Ok(Fetched::Heights { zoom, tiles });
+                }
+                let query = asks.unwrap_or_default();
+                geo.overpass(&bbox, &query).map(|reply| Fetched::Osm { query, reply })
             }))
             .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
             let _ = send.send(got);
@@ -463,8 +547,7 @@ impl BimApp {
         if let Err(e) = spawned {
             return self.area_error(e.to_string());
         }
-        let query = geo::overpass_query(&bbox, layers);
-        self.site.job = Some(Job { bbox, params, query, location, answer });
+        self.site.job = Some(Job { bbox, params, query, progress, stopped, location, answer });
     }
 
     fn area_error(&mut self, e: String) {
@@ -492,25 +575,51 @@ impl BimApp {
         let Some(real) = self.session.geo.clone() else {
             return self.area_error(t("This BIMCraft has no network access.").to_string());
         };
-        let held = Prefetched::new(real.clone(), job.bbox).with_osm(fetched.query, fetched.reply);
+        let held = Prefetched::new(real.clone(), job.bbox);
+        let (held, command) = match fetched {
+            Fetched::Osm { query, reply } => (held.with_osm(query, reply), "fetch_osm"),
+            Fetched::Heights { zoom, tiles } => (held.with_heights(zoom, tiles), "fetch_elevation"),
+        };
         // The unchanged command, over what was fetched; the real fetcher comes back whatever it says.
         self.session.geo = Some(std::sync::Arc::new(held));
         // The site's place, where it had none, and the buildings: one undo step, all or nothing.
         let out = match job.location {
-            Some(location) => self
-                .exec_batch("fetch_osm", &[("location", location), ("fetch_osm", job.params)])
-                .map(|mut all| all.pop().unwrap_or(Value::Null)),
-            None => self.exec("fetch_osm", &job.params),
+            Some(location) => {
+                self.exec_batch(command, &[("location", location), (command, job.params)]).map(|mut all| all.pop().unwrap_or(Value::Null))
+            }
+            None => self.exec(command, &job.params),
         };
         self.session.geo = Some(real);
         match out {
             Ok(v) => {
                 self.status = crate::Status::default();
                 self.site.area = None;
-                self.say_fetched(&v);
+                if command == "fetch_elevation" {
+                    self.say_terrain(&v);
+                } else {
+                    self.say_fetched(&v);
+                }
             }
             Err(e) => self.area_error(e),
         }
+    }
+
+    /// The box that says what terrain came in, and the credits its data is owed. The surface is selected.
+    fn say_terrain(&mut self, v: &Value) {
+        let units = self.session.model.units;
+        let n = |k: &str| v[k].as_u64().unwrap_or(0).to_string();
+        let mut lines = vec![tf("A toposurface of {} points", &[&n("points")])];
+        if let (Some(lo), Some(hi)) = (v["top"][0].as_f64(), v["top"][1].as_f64()) {
+            lines.push(tf("From {} to {} over the project's zero", &[&units.length_with_unit(lo), &units.length_with_unit(hi)]));
+        }
+        if let Some(h) = v["zero_height_m"].as_f64() {
+            lines.push(tf("The project's zero is {} m above the sea", &[&format!("{h:.1}")]));
+        }
+        lines.push(t("Create Toposolid, on the Modify tab, makes ground to edit from it.").to_string());
+        self.selection = v["id"].as_u64().into_iter().collect();
+        let credit = v["attribution"].as_str().map(str::to_string);
+        self.site.said = Some(Said { title: t("Terrain from Elevation Data").to_string(), lines, credit, query: None, masses: Vec::new() });
+        self.fit();
     }
 
     /// The box that says what a fetch did, and the credit its data is owed.
@@ -564,7 +673,8 @@ impl BimApp {
     /// The box over a fetch that is running.
     fn fetching_box(&mut self, ctx: &Context) {
         let Some(job) = &self.site.job else { return };
-        let what = t("Fetching buildings from OpenStreetMap…");
+        let what = if job.query.is_some() { t("Fetching buildings from OpenStreetMap…") } else { t("Fetching the ground's heights…") };
+        let (come, all) = (job.progress.0.load(Ordering::Relaxed), job.progress.1);
         let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
         let mut cancel = false;
         Modal::new(UiId::unique("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
@@ -575,8 +685,12 @@ impl BimApp {
                 });
                 ui.label(RichText::new(&km2).color(pal().muted));
                 ui.add_space(6.0);
-                ui.label(t("Overpass query"));
-                query_view(ui, &job.query);
+                if let Some(q) = &job.query {
+                    ui.label(t("Overpass query"));
+                    query_view(ui, q);
+                } else {
+                    ui.label(tf("{} of {} tiles", &[&come.to_string(), &all.to_string()]));
+                }
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -585,8 +699,8 @@ impl BimApp {
             });
         });
         // What the thread brings after this is not looked at.
-        if cancel {
-            self.site.job = None;
+        if cancel && let Some(job) = self.site.job.take() {
+            job.stopped.store(true, Ordering::Relaxed);
         }
     }
 
@@ -641,6 +755,8 @@ impl BimApp {
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);
         self.stormwater_windows(ctx);
+        self.limits_window(ctx);
+        self.flat_contours_window(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
     }

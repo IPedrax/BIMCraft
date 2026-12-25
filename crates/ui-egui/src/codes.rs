@@ -70,7 +70,7 @@ const TYPE_LABELS: [(&str, &str); 6] = [
 
 /// What the rules of the other sections are called, by section and rule, and how their numbers read: `mm` a length in the
 /// project's units, `%`, `m²`, or a plain number.
-const RULES: [(&str, &str, &str, &str); 26] = [
+const RULES: [(&str, &str, &str, &str); 32] = [
     ("ramps", "slope", "New Ramp Slope", "%"),
     ("ramps", "width", "New Ramp Width", "mm"),
     ("ramps", "slope_max", "Steepest Slope", "%"),
@@ -90,6 +90,12 @@ const RULES: [(&str, &str, &str, &str); 26] = [
     ("rooms", "side_min", "Minimum Width", "mm"),
     ("rooms", "height_min", "Minimum Height", "mm"),
     ("rooms", "light_min", "Natural Light", "%"),
+    ("zoning", "max_coverage_pct", "Largest Coverage of the Plot (%, 0 = no limit)", ""),
+    ("zoning", "max_far", "Largest Floor Area Ratio (0 = no limit)", ""),
+    ("zoning", "min_setback_front", "Least Front Setback", "mm"),
+    ("zoning", "min_setback_side", "Least Side Setback", "mm"),
+    ("zoning", "min_setback_rear", "Least Rear Setback", "mm"),
+    ("zoning", "max_height", "Highest Building (0 = no limit)", "mm"),
     ("cold_water", "max_speed", "Maximum Speed (m/s)", ""),
     ("cold_water", "min_use_kpa", "Minimum Pressure at a Fixture (kPa)", ""),
     ("drainage", "main_min_dn", "Minimum Building Drain DN", ""),

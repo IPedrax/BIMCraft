@@ -310,6 +310,7 @@ mod origin_tests;
 pub mod osm;
 #[cfg(test)]
 mod osm_import_tests;
+pub mod overlay;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
