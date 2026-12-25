@@ -556,7 +556,7 @@ the session's, Fine when a family opens). Its views draw a form its settings lea
 project would. The plans and elevations take it into the ghost component of forms the type hides (`views.rs::ghosts`), which a
 door's or a window's now has too: a generic copy of the family, its wall's thickness a parameter, placed at the opening's
 frame. {3D} ghosts the forms its Detail Level leaves out in the ghost material. The family editor has no tool yet to draw
-model lines (the `family` command adds them, below) or model text.
+model text.
 
 ### Symbolic lines in elevation
 
@@ -570,7 +570,9 @@ A view draws it until it sees the plane nearly edge on (85 degrees, `FACING`), s
 foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors
 (the editor's row names the two by the views that show them, `front_in`; a level plane has no sides);
 `both`, the default, for a window. Its Visible, Subcategory (Windows > Opening, which Visibility/Graphics hides or restyles),
-Colour and detail levels (Medium and Fine without settings) work as a plan symbol's.
+Colour and detail levels (Medium and Fine without settings) work as a plan symbol's. Its `style`, one of the project's line
+styles (Hidden Lines), gives it that style's colour and its dashes, as long as the view's scale prints them (`Dashes`), so an
+opening line reads the same at 1:50 and 1:100; one pixel wide, as an elevation's other lines.
 
 The lines are strokes of the section's scene (`Scene::with_symbols`), as model lines are, so what stands in front hides them. A line
 lies in or on its own element, whose solids mustn't: it is drawn moved toward the eye just past the solids over it as the view
@@ -582,8 +584,9 @@ bring its other end out over the wall.
 `Derived::facing_lines` keeps a shape's lines and `FacingLines::lifts` how far they move for each way of looking, so windows of one
 type are worked out once, and an edit to one element makes no other's again. A 3D view has none to draw or turn.
 
-In the family document, Annotate > Symbolic Line in an elevation makes one on the view's work plane where the view looks at it;
-its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
+In the family document, Annotate > Symbolic Line in an elevation draws on the view's work plane, or, where the view sees that edge
+on, on the centre plane it looks at (`editor/line_tool.rs`, `OnPlane`): the clicks, snaps and preview are the view's, and what they
+make is turned into the plane's own axes, mirrored where the view sees its back. Its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
 and drag it along its plane; `Family::own_facing_lines`, kept with the staged family, is what they outline.
 
 ## Manage in the family document
@@ -668,6 +671,12 @@ an optional `host` (default Ref. Level), and a part id and GUID. Both endpoints 
 with `model_lines`, patch a line by id or GUID with `model_line`, or remove it with `delete_model_line`. Removing a line
 takes it out of any dimension that references it. Earlier families open with an empty list. In the family editor, a
 model line goes with the plane or line it is drawn on when that is moved, rotated, mirrored or scaled.
+
+Create > Model Line draws them in a plan or an elevation with Symbolic Line's tool (`editor/line_tool.rs`) and its straight shapes:
+on the view's work plane where the view looks at it, else on Ref. Level or the centre plane it does look at. A model line is
+`Picked::ModelLine`: a click takes it before the form it lies on (`Scene::drawn_line`), a box takes it, a drag moves it along its
+plane, Ctrl and a drag copies it, Delete removes it with the dimensions to it, and Properties shows its Work Plane, Length and
+Subcategory. Rotate, Mirror, Scale and the clipboard don't take one yet, it has no pin, and {3D} draws it but doesn't pick it.
 
 A family dimension references a model line with `{"model_line": guid}` for its edge or
 `{"model_line": guid, "point": "start" | "end"}` for an endpoint. An aligned dimension measures to the plane through the
