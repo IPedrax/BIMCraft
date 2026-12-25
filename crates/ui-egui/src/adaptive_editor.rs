@@ -343,6 +343,8 @@ pub(crate) enum Slot {
     Radius,
     /// A text's Rotation.
     Rotation,
+    /// An ellipse's number, by its place among them (`SymbolCurve::exprs`).
+    Number(usize),
 }
 
 /// What Associate Family Parameter ties a row of: an adaptive definition's element, or a family's own forms.

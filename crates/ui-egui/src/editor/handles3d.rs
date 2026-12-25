@@ -114,9 +114,9 @@ impl FamilyEditor {
         let depth = if kind == FormKind::Extrusion { (from + to) / 2.0 } else { from };
         for h in hs::edge_handles(&flexed.sketch, &mut num) {
             let way: [f64; 3] = std::array::from_fn(|k| frame.x[k] * h.out.0 + frame.y[k] * h.out.1);
-            let Some((blocked, param)) = drive(Target::Edge(h.line, h.out)) else { continue };
+            let Some((blocked, param)) = drive(Target::Edge(h.side(), h.out)) else { continue };
             let at = frame.point(h.at, depth);
-            let edge = ShapeHandle { at: h.at, way, line: h.line, out: h.out, blocked: blocked.clone(), param: param.clone() };
+            let edge = ShapeHandle { at: h.at, way, side: h.side(), out: h.out, blocked: blocked.clone(), param: param.clone() };
             out.push(Handle3d { at, way, grab: Grab::Edge(edge), blocked, param });
         }
         // The End and the Start, at the middle of the profile there (a Blend's top at its End).
@@ -187,7 +187,7 @@ impl FamilyEditor {
                         self.views.edge_drag = Some(d);
                         // Through a parameter: its drag begun, else why none can move the side.
                         let through = match (&sh.param, self.selected_form()) {
-                            (Some(names), Some(i)) => self.start_param_drag(i, Target::Edge(sh.line, sh.out), names, false),
+                            (Some(names), Some(i)) => self.start_param_drag(i, Target::Edge(sh.side, sh.out), names, false),
                             _ => Ok(()),
                         };
                         if through.is_err() {
@@ -221,7 +221,7 @@ impl FamilyEditor {
         let scale = f64::from(per_mm.length());
         if drag.live && scale > 1e-9 {
             let target = match &h.grab {
-                Grab::Edge(sh) => Target::Edge(sh.line, sh.out),
+                Grab::Edge(sh) => Target::Edge(sh.side, sh.out),
                 Grab::End(end) => Target::End(*end),
             };
             self.begin_snap(target, h.way, f64::from(super::shape_handles::SNAP) / scale, h.param.is_none());

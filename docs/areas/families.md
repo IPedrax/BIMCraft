@@ -187,7 +187,7 @@ plane or line, a dimension or a nested instance, its own. The forms and the plan
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
 Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
-Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot; Filled Region, sketched),
+Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line, an arc or [a curve](#ellipses-and-splines); Text; Dot; Filled Region, sketched),
 each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
@@ -1466,8 +1466,30 @@ An arch with a rise of its own: a reference plane at the springing, half an elli
 ellipse's `q90`, labelled Rise (two points alone, its centre and its crown, take no dimension, as any two points don't).
 
 In the window, a spline takes points until Enter or a double click ends it; its first point again closes it, and Finish Edit Mode
-ends one still being drawn. Not there yet: a handle on the curve itself, Align to a curve's points while its form is being sketched
-(finish it first), and Trim/Extend to Corner on an ellipse or a spline.
+ends one still being drawn. Not there yet: Align to a curve's points while its form is being sketched (finish it first).
+
+**Handles.** A finished extrusion's or Blend's curve has shape handles of its own (`handles::spots`): an ellipse at the ends of its
+axes, which a drag moves by its radius, its centre staying (`Side { line, spot }` says which), and a spline at each point between
+its ends, up to `SPOTS`. Where part of an ellipse ends at an axis, the line beside it has the handle. In a sketch a picked curve's
+handles are `Curve::handles`, dragged by `draw::drag`: the lines that meet a moved end go with it; a springing point of half an
+ellipse widens it, the other staying and both level; another end of part of an ellipse slides round it.
+
+**Trim/Extend** (`draw/crossing.rs`, which `draw::meet` and `draw::trim_to` call for what isn't a line or an arc). Where two curves
+cross is found between their chords, then worked out on the curves themselves. Extended, part of an ellipse goes on round its
+ellipse, a spline straight on from its end, and a polyline by its last segment; where they cross as drawn comes before where they
+would. A whole ellipse or a closed spline can be met but has no end to trim: the message says so, and Split opens it. A spline cut
+is written through as few points as keep its shape (`curves.rs`'s `refit_with`). Detail lines, floor and region sketches use the
+same code.
+
+**In linework.** A symbol's `curve` (`family/linework.rs`, `SymbolCurve`) is an ellipse, whole or part of one, or a spline, in a
+sketch line's fields with no id of its own: a component's plan and an annotation family draw it as a `line` through its points, and
+its numbers may be formulas. In the window (`editor/linework.rs`) Annotate's Symbolic Line list, or an annotation family's Curve,
+opens a sketch on Ref. Level with the whole Draw panel, Trim/Extend and the handles; nothing has to close. **Edit Lines**, on
+selected symbolic lines, arcs and curves, sketches them again together: one that comes back where it was keeps its formulas, one
+changed keeps its line style, subcategory, colour and visibility, one drawn takes the first's. An annotation family's curve also
+drags by its grips where it stands, and Properties show an ellipse's numbers, each with `=`, or a spline's points. A sketch takes
+points within `TOL` (1 mm) of one another as one, on an annotation's paper too, so a smaller curve is made by its numbers. Model
+lines (`model_lines`) are straight still.
 
 ## Blends, sweeps and swept blends
 
@@ -2473,7 +2495,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
-- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
+- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
@@ -2527,6 +2549,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/drag_move.rs`: the selection moved by a drag, or copied with Ctrl.
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
+- `editor/linework.rs`: symbolic lines sketched, and Edit Lines.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
 - `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 

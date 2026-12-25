@@ -23,10 +23,10 @@ use bimcraft_core::ids::Guid;
 use super::reader;
 use crate::lang::{t, tf};
 
-/// What a handle's drag moves: a side of the profile (its line, the way out in the plane's axes), or the End (true) or the Start.
+/// What a handle's drag moves: a side of the profile (which, the way out in the plane's axes), or the End (true) or the Start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
-    Edge(usize, P2),
+    Edge(hs::Side, P2),
     End(bool),
 }
 
@@ -188,11 +188,11 @@ fn probe(f: &Family, ty: &str, form: (Guid, usize), target: Target) -> Option<Pr
     let x = form_of(&flexed, form)?;
     let mut num = reader(&values);
     let p = match target {
-        Target::Edge(k, out) => {
+        Target::Edge(side, out) => {
             x.loops(&mut num).ok()?;
-            let h = hs::edge_handles(&x.sketch, &mut num).into_iter().find(|h| h.line == k)?;
+            let h = hs::edge_handles(&x.sketch, &mut num).into_iter().find(|h| h.side() == side)?;
             let along = |q: P2| q.0 * out.0 + q.1 * out.1;
-            let far = points(&x.sketch, Some(k), &mut num)?.into_iter().map(along).fold(f64::INFINITY, f64::min);
+            let far = points(&x.sketch, Some(side.line), &mut num)?.into_iter().map(along).fold(f64::INFINITY, f64::min);
             Probe { m: along(h.at), far: if far.is_finite() { far } else { 0.0 }, body: swept(&x.sketch, &mut num)? }
         }
         Target::End(end) => {
@@ -226,10 +226,10 @@ fn moves(f: &Family, ty: &str, form: (Guid, usize), target: Target, name: &str, 
 pub fn drive(drawn: &Family, ty: &str, i: usize, target: Target) -> Drive {
     let Some(form) = drawn.forms.get(i) else { return Drive::Hidden };
     let (held, exprs): (Option<Held>, Vec<&Expr>) = match target {
-        Target::Edge(k, _) => {
-            let Some(line) = form.sketch.get(k) else { return Drive::Hidden };
+        Target::Edge(side, _) => {
+            let Some(line) = form.sketch.get(side.line) else { return Drive::Hidden };
             // No label, lock or EQ on it: the side moves alone, a formula of its own kept with the move added.
-            let held = if form.guid.is_nil() { None } else { drawn.edge_held(form.guid, line.guid) };
+            let held = if form.guid.is_nil() { None } else { drawn.side_held(form.guid, line, side.spot) };
             if held.is_none() {
                 return Drive::Free;
             }

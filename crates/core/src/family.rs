@@ -31,6 +31,7 @@ pub mod handles;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
+pub mod linework;
 pub mod nested;
 mod options;
 mod origin;
@@ -1002,7 +1003,7 @@ pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<cra
 }
 
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
+/// through points, an `arc`, a `curve` (an ellipse or a spline), a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
 /// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
 /// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1020,14 +1021,17 @@ pub struct Symbol {
     pub line: Vec<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc: Option<Curve>,
+    /// An ellipse or a spline ([`linework`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<Box<linework::SymbolCurve>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
-    /// A filled area; none for a line, an arc, a text or a dot.
+    /// A filled area; none for a line, an arc, a curve, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
-    /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
+    /// The project's line style its line, arc or curve is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2586,6 +2590,7 @@ impl Family {
             if let Some(a) = &mut sym.arc {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
+            sym.curve.iter_mut().flat_map(|c| c.exprs_mut()).for_each(&mut expr);
             if let Some(l) = &mut sym.text {
                 l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
@@ -3111,6 +3116,7 @@ impl Family {
                 .flatten()
                 .chain(&y.visible)
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
+                .chain(y.curve.iter().flat_map(|c| c.exprs()))
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
@@ -3513,16 +3519,7 @@ impl Family {
     ) -> Result<Option<Tagged>, String> {
         let Some(sym) = self.symbols.get(i) else { return Ok(None) };
         let said = |e: String| format!("symbol {}: {e}", i + 1);
-        let ways = usize::from(!sym.line.is_empty())
-            + usize::from(sym.arc.is_some())
-            + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
-        if ways != 1 || sym.line.len() > MAX_PROFILE {
-            return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
-            )));
-        }
+        sym.check_kind().map_err(said)?;
         // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
         if sym.fill.is_some() && self.is_paper() {
             return Ok(None);
@@ -3598,6 +3595,7 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
+        pts.extend(sym.curve_points(&mut n).map_err(|e| if e.starts_with("symbol ") { e } else { said(e) })?);
         Ok(Some((Mark::Line(pts), sub, color)))
     }
 

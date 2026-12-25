@@ -8,7 +8,6 @@ use bimcraft_core::draw::Shape as Draw;
 use bimcraft_core::family::forms::FormKind;
 use bimcraft_core::family::{DimKind, Frame};
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::TOL;
 use rune::tok::{Theme, type_};
 use rune::{Color, El, LineCap, Phase, PointerButton, Shape, Tx, canvas as shapes, el, row, text};
 use rune_kit::{Checkbox, Kit, TextInput};
@@ -278,6 +277,11 @@ fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f3
     let modify = s.tool.is_none() && s.dimensioning.is_none();
     let hovered = s.hover.filter(|_| modify).and_then(|h| s.lines.line_at(h, reach));
     let lit = s.lit();
+    let held = match (s.lines.drag, s.hover) {
+        (Some(Drag::Grip(from)), Some(to)) => Some(s.lines.dragged(from, to)),
+        _ => None,
+    };
+    let shown = |i: usize| held.as_ref().map_or_else(|| s.lines.lines.get(i).map(|l| &l.curve), |h| h.get(i));
     for (i, l) in s.lines.lines.iter().enumerate() {
         let (width, color) = if s.lines.picked.contains(&i) || lit.contains(&i) {
             (3.0, pal.accent)
@@ -290,20 +294,13 @@ fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f3
         } else {
             (2.0, sketch_ink())
         };
-        let points = match (s.lines.drag, s.hover) {
-            (Some(Drag::Grip(from)), Some(to)) => l.curve.moved(from, to).points(),
-            _ => l.points(),
-        };
+        let points = shown(i).map_or_else(|| l.points(), |c| c.points());
         shape = stroke(shape, line(&frame, &points), width, color);
     }
     // A picked line's grips, the one being dragged where the pointer is.
-    let moved = |q: P2| match (s.lines.drag, s.hover) {
-        (Some(Drag::Grip(from)), Some(to)) if q.dist(from) <= TOL => to,
-        _ => q,
-    };
-    for l in s.lines.picked.iter().filter_map(|&i| s.lines.lines.get(i)) {
-        for q in l.curve.handles() {
-            if let Some(c) = at(&frame, moved(q)) {
+    for c in s.lines.picked.iter().filter_map(|&i| shown(i)) {
+        for q in c.handles() {
+            if let Some(c) = at(&frame, q) {
                 shape = shape.stroke_with(square(c, 4.0), true, 1.5, LineCap::Butt, pal.accent);
             }
         }

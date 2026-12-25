@@ -895,6 +895,7 @@ impl BimApp {
             DocTab::Annotate => {
                 // What an annotation family's plan draws: symbolic lines, arcs, text, labels, dots and regions. A component
                 // family keeps the Annotate tab as it was; its symbols are plan marks made in Properties, not drawn here.
+                let mut problem = None;
                 if !adaptive && ed.category.is_paper() {
                     use super::views::SymbolKind;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
@@ -907,6 +908,10 @@ impl BimApp {
                         if big_button(ui, Icon::Arc, msg!("Arc"), drawing == Some(SymbolKind::Arc), tip).clicked() {
                             ed.start_symbol_draw(SymbolKind::Arc, "");
                         }
+                        let tip = msg!("Curve: an ellipse, part of one or a spline, sketched; Finish Edit Mode keeps it");
+                        let on = ed.sketch.as_ref().is_some_and(|s| s.linework.is_some());
+                        let r = big_button(ui, Icon::Spline, msg!("Curve"), on, tip);
+                        ribbon::choices(ui, &r, false, |ui| super::linework::choices(ui, ed, &mut problem));
                         let tip = msg!("Text: click where plain text goes, then type it in Properties");
                         if big_button(ui, Icon::Text, "Text", drawing == Some(SymbolKind::Text), tip).clicked() {
                             ed.start_symbol_draw(SymbolKind::Text, "");
@@ -952,6 +957,7 @@ impl BimApp {
                                     ui.close();
                                 }
                             }
+                            super::linework::choices(ui, ed, &mut problem);
                         });
                         let tip = msg!("Text: a label the family's plans draw");
                         if big_button(ui, Icon::Text, "Text", false, tip).clicked() {
@@ -978,6 +984,9 @@ impl BimApp {
                             self.status = Status { text: e, error: true, folders: Vec::new() };
                         }
                     });
+                }
+                if let Some(text) = problem {
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
             }
             DocTab::Insert => {
@@ -1329,6 +1338,17 @@ impl BimApp {
                     }
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
+                    }
+                    // Symbolic lines selected: sketched again, together.
+                    if !ed.selected_linework().is_empty() {
+                        let mut edit = false;
+                        ribbon::panel(ui, msg!("Mode"), |ui| {
+                            let tip = msg!("Edit Lines: sketch them again, with every shape, their handles and Trim/Extend");
+                            edit = big_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
+                        });
+                        if edit && let Err(e) = ed.edit_linework() {
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
+                        }
                     }
                     // A component's fill's rings sketched again (an annotation's are dragged by their grips).
                     let fill = |i: &usize| !ed.category.is_paper() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);

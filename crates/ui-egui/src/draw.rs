@@ -20,6 +20,10 @@ use crate::sketch::picked_face;
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Status, Tool, panel, small_button};
 
+/// What Trim/Extend says of a line with no end.
+pub(crate) const CLOSED: &str =
+    msg!("A closed line, such as a whole ellipse or a circle, has no end to trim or extend: split it first, or trim to it.");
+
 /// What a Draw panel draws for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -1048,6 +1052,7 @@ impl BimApp {
             },
             Tool::Trim(_) => match self.drawing.trim {
                 Some((first, keep)) if first != i => match sk.lines.get(first).and_then(|f| draw::corner(&f.curve, keep, &l.curve, raw)) {
+                    None if l.curve.is_closed() || sk.lines.get(first).is_some_and(|f| f.curve.is_closed()) => status = Some(CLOSED),
                     Some((a, b)) => {
                         if let Some(line) = sk.lines.get_mut(first) {
                             line.curve = a;
@@ -1078,6 +1083,7 @@ impl BimApp {
                                 self.drawing.trim = None;
                             }
                         }
+                        None if l.curve.is_closed() => status = Some(CLOSED),
                         None => status = Some("The lines don't meet: they're parallel, or an arc's circle misses the other."),
                     }
                 }

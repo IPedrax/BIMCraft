@@ -1823,6 +1823,9 @@ pub(crate) fn sketch_click(
                 return SketchDone::default();
             };
             let made = bimcraft_core::draw::meet(&l.curve, &edge.curve, p).and_then(|x| bimcraft_core::draw::trim_to(&l.curve, p, x));
+            if made.is_none() && l.curve.is_closed() {
+                return said(crate::draw::CLOSED);
+            }
             let Some(c) = made else { return said(msg!("The lines don't meet: they're parallel, or an arc's circle misses the other.")) };
             s.sketch.lines[i].curve = c;
             s.sketch.changed();

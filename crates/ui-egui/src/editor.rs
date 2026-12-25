@@ -17,6 +17,7 @@ mod extrusion;
 mod find_replace;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
+pub(crate) mod linework;
 pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
@@ -439,25 +440,30 @@ impl ParamText {
 pub(crate) enum Part {
     Line,
     Arc,
+    /// An ellipse or a spline.
+    Curve,
     Text,
     Dot,
     Fill,
 }
 
-/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
+/// A symbol as typed. `line` is a line's points, or a spline's; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
     ident: (bimcraft_core::model::Id, bimcraft_core::model::Guid),
     part: Part,
     line: String,
+    /// An ellipse or a spline as the family has it, and an ellipse's numbers as typed: what they are now is `curve_now`.
+    curve: Option<Box<bimcraft_core::family::linework::SymbolCurve>>,
+    nums: Vec<String>,
     centre: [String; 2],
     radius: String,
     from: String,
     to: String,
     value: String,
     align: LabelAlign,
-    /// The project's line style its line or arc is drawn in; blank, Thin Lines.
+    /// The project's line style its line, arc or curve is drawn in; blank, Thin Lines.
     style: String,
     /// A fill's rings: each its points, one a line, numbers or formulas, a blank line between rings.
     fill: String,
@@ -493,6 +499,8 @@ impl SymbolText {
             ident: Default::default(),
             part,
             line: String::new(),
+            curve: None,
+            nums: Vec::new(),
             centre: Default::default(),
             radius: String::new(),
             from: String::new(),
@@ -517,6 +525,8 @@ impl SymbolText {
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
+            // Drawn, never blank: its sketch gives it its curve.
+            Part::Curve => base,
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
@@ -537,6 +547,8 @@ impl SymbolText {
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
+        } else if let Some(c) = &y.curve {
+            t.set_curve((**c).clone());
         } else if let Some(l) = &y.text {
             (t.part, t.centre, t.radius, t.value, t.align) =
                 (Part::Text, [ex(&l.at[0]), ex(&l.at[1])], ex(&l.height), l.value.clone(), l.align);
@@ -601,6 +613,7 @@ impl SymbolText {
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
             }
+            Part::Curve => Symbol { curve: self.curve_now()?.map(Box::new), ..base },
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
     }
@@ -1645,7 +1658,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         // Every row's field as wide as the others, the "=" in a column of its own at the right.
         let w = crate::adaptive_editor::field_width(ui);
         // A line's points, or a fill's rings one after another, a blank line between them.
-        if matches!(y.part, Part::Line | Part::Fill) {
+        if matches!(y.part, Part::Line | Part::Fill) || y.spline() {
             // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
             // it and Colour stay in sight.
             ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
@@ -1658,7 +1671,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 .inner;
             r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
-            if y.part == Part::Line {
+            if y.part != Part::Fill {
                 ui.label(t("Line Style"));
                 pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
                 ui.end_row();
@@ -1690,10 +1703,14 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             }
             return;
         }
-        if y.part == Part::Arc {
+        if matches!(y.part, Part::Arc | Part::Curve) {
             ui.label(t("Line Style"));
             pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
             ui.end_row();
+        }
+        if y.part == Part::Curve {
+            linework::rows(ui, y, &mut links, i, w);
+            return;
         }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
         for (k, what) in [msg!("Symbol Centre X"), msg!("Symbol Centre Y")].into_iter().enumerate() {
@@ -1917,6 +1934,8 @@ impl FamilyEditor {
     pub(crate) fn symbol_name(&self, i: usize) -> String {
         let what = match self.symbols.get(i).map(|y| y.part) {
             Some(Part::Arc) => t("Symbolic Arc"),
+            Some(Part::Curve) if self.symbols.get(i).is_some_and(SymbolText::spline) => t("Symbolic Spline"),
+            Some(Part::Curve) => t("Symbolic Ellipse"),
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),

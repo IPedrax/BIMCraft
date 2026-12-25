@@ -394,10 +394,150 @@ fn a_straight_side_beside_an_ellipse_drags_and_the_ellipse_follows() {
     let num = &mut |e: &Expr| if let Expr::Number(x) = e { Ok(*x) } else { Err("a formula".to_string()) };
     let lines = &f.forms[0].sketch;
     let handles = crate::family::handles::edge_handles(lines, num);
-    assert_eq!(handles.iter().map(|h| h.line).collect::<Vec<_>>(), [0, 1, 3]);
+    assert_eq!(handles.iter().map(|h| h.line).collect::<Vec<_>>(), [0, 1, 2, 3]);
     let new = crate::family::handles::offset_edge(lines, 1, handles[1].out, 200.0, num).unwrap();
     let c = new[2].curve(num).unwrap().curve;
     assert!(matches!(c, Curve::Ellipse { centre, radii, .. } if centre.dist(P2(100.0, 100.0)) < 1e-6 && (radii[0] - 600.0).abs() < 1e-6));
+}
+
+#[test]
+fn an_arch_an_oval_and_a_spline_have_handles_of_their_own() {
+    use crate::family::handles::{Refused, edge_handles, offset_edge};
+    let num = &mut |e: &Expr| if let Expr::Number(x) = e { Ok(*x) } else { Err("a formula".to_string()) };
+    let curve = |l: &crate::family::sketch::FormLine| {
+        l.curve(&mut |e: &Expr| if let Expr::Number(x) = e { Ok(*x) } else { Err(String::new()) }).unwrap().curve
+    };
+    // An arch: one handle at its crown, which goes up while its springing points and the jambs stay.
+    let lines = &made(held(arch(), &[])).forms[0].sketch;
+    let head: Vec<_> = edge_handles(lines, num).into_iter().filter(|h| h.line == 2).collect();
+    assert_eq!(head.len(), 1);
+    assert!(head[0].at.dist(P2(0.0, 300.0)) < 1e-6 && head[0].out.dist(P2(0.0, 1.0)) < 1e-9 && head[0].round, "{head:?}");
+    let new = offset_edge(lines, head[0].side(), head[0].out, 50.0, num).unwrap();
+    assert!(matches!(curve(&new[2]), Curve::Ellipse { centre, radii: [500.0, 250.0], .. } if centre == P2(0.0, 100.0)), "{:?}", new[2]);
+    assert_eq!((&new[0], &new[1], &new[3]), (&lines[0], &lines[1], &lines[3]));
+    assert_eq!(offset_edge(lines, head[0].side(), head[0].out, -200.0, num), Err(Refused::Invalid), "no rise left");
+    // A flatter one, less than half its ellipse: its ends stay, the centre and the radius give.
+    let mut low = arch();
+    low[2] = json!({"centre": [0, -100], "radii": [500.0 / (30f64).to_radians().cos(), 400], "span": [30, 150], "guid": HEAD});
+    let lines = &made(held(low, &[])).forms[0].sketch;
+    let h = edge_handles(lines, num).into_iter().find(|h| h.line == 2).unwrap();
+    let (was, now) = (curve(&lines[2]), curve(&offset_edge(lines, h.side(), h.out, 40.0, num).unwrap()[2]));
+    assert!(was.start().dist(now.start()) < 1e-6 && was.end().dist(now.end()) < 1e-6, "{now:?}");
+    near(now.at(90.0).1, 340.0, 1e-6);
+    // An oval: the four ends of its axes, each pointing out, its centre staying.
+    let lines = &made(held(oval(), &[])).forms[0].sketch;
+    let hs = edge_handles(lines, num);
+    assert_eq!(hs.iter().map(|h| h.spot).collect::<Vec<_>>(), [Some(0), Some(1), Some(2), Some(3)]);
+    assert!(hs.iter().all(|h| h.out.dist(h.at.unit()) < 1e-9), "{hs:?}");
+    let new = offset_edge(lines, hs[2].side(), hs[2].out, 25.0, num).unwrap();
+    assert!(matches!(curve(&new[0]), Curve::Ellipse { centre, radii, .. } if centre == P2(0.0, 0.0) && radii[0] == 525.0));
+    // A spline: each point between its ends, square to the curve.
+    let top = json!([
+        {"start": [-500, -300], "end": [500, -300]},
+        {"start": [500, -300], "end": [500, 100]},
+        {"fit": [[500, 100], [200, 250], [-200, 250], [-500, 100]], "guid": HEAD},
+        {"start": [-500, 100], "end": [-500, -300]}
+    ]);
+    let lines = &made(held(top, &[])).forms[0].sketch;
+    let hs: Vec<_> = edge_handles(lines, num).into_iter().filter(|h| h.line == 2).collect();
+    assert_eq!(hs.iter().map(|h| (h.spot, h.at)).collect::<Vec<_>>(), [(Some(1), P2(200.0, 250.0)), (Some(2), P2(-200.0, 250.0))]);
+    assert!(hs.iter().all(|h| h.out.1 > 0.9), "out of the solid: {hs:?}");
+    let new = offset_edge(lines, hs[0].side(), hs[0].out, 60.0, num).unwrap();
+    let c = curve(&new[2]);
+    assert!(c.vertices()[1].dist(P2(200.0, 250.0) + hs[0].out * 60.0) < 1e-6, "{c:?}");
+    assert_eq!((c.vertices()[0], c.vertices()[2], c.vertices()[3]), (P2(500.0, 100.0), P2(-200.0, 250.0), P2(-500.0, 100.0)));
+}
+
+#[test]
+fn a_dimension_holds_the_quarter_of_an_ellipse_it_measures_to_and_leaves_the_others() {
+    let mut locks = arch_locks();
+    locks.push(lock(BACK, HEAD, Some("q90")));
+    let f = made(held(arch(), &locks));
+    let head = f.forms[0].sketch.iter().find(|l| l.guid == g(HEAD)).unwrap();
+    assert_eq!(f.side_held(g(FORM), head, Some(1)), Some(crate::family::handles::Held::Locked), "its crown is locked to Back");
+    let f = made(held(arch(), &[lock(RIGHT, HEAD, Some("start"))]));
+    let head = f.forms[0].sketch.iter().find(|l| l.guid == g(HEAD)).unwrap();
+    assert_eq!(f.side_held(g(FORM), head, Some(1)), None);
+}
+
+#[test]
+fn a_symbolic_line_is_an_ellipse_or_a_spline_and_follows_its_formulas() {
+    use crate::family::Mark;
+    let symbols = json!([
+        {"curve": {"centre": [0, 0], "radii": ["Width / 2", 100], "span": [0, 180]}},
+        {"curve": {"fit": [[-200, 0], [0, 80], ["Width / 4", 0]]}},
+        {"curve": {"control": [[0, 0], [50, 90], [100, 0]]}}
+    ]);
+    let mut p = held(arch(), &[]);
+    p["symbols"] = symbols.clone();
+    let f = made(p);
+    // As written, and drawn through points on the curve, turning a few degrees at a time.
+    assert_eq!(
+        serde_json::to_value(&f.symbols[0]).unwrap()["curve"],
+        json!({"centre": [0.0, 0.0], "radii": ["Width / 2", 100.0], "span": [0.0, 180.0]})
+    );
+    let v = f.values("Wide", &BTreeMap::new()).unwrap();
+    let marks = f.marks(&v).unwrap();
+    let ends: Vec<(P2, P2)> = marks
+        .iter()
+        .map(|m| match m {
+            Mark::Line(pts) => (pts[0], *pts.last().unwrap()),
+            m => panic!("{m:?}"),
+        })
+        .collect();
+    assert!(ends[0].0.dist(P2(800.0, 0.0)) < 1e-6 && ends[0].1.dist(P2(-800.0, 0.0)) < 1e-6, "{ends:?}");
+    assert_eq!((ends[1], ends[2]), ((P2(-200.0, 0.0), P2(400.0, 0.0)), (P2(0.0, 0.0), P2(100.0, 0.0))));
+    let Mark::Line(pts) = &marks[0] else { panic!() };
+    assert!(pts.len() > 40 && pts.iter().all(|p| ((p.0 / 800.0).powi(2) + (p.1 / 100.0).powi(2) - 1.0).abs() < 1e-9));
+    // An annotation family's the same.
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Mark", "category": "annotation", "types": {"T": {}}, "symbols": [{"curve": {"centre": [0, 0], "radii": [6, 3]}}]}),
+    );
+    let paper = crate::family::annotation::marks(&s.model.families["Mark"], &BTreeMap::new()).unwrap();
+    let crate::family::annotation::PaperMark::Line { pts, .. } = &paper[0] else { panic!("{paper:?}") };
+    assert!(pts.len() > 60 && pts.iter().all(|p| ((p.0 / 6.0).powi(2) + (p.1 / 3.0).powi(2) - 1.0).abs() < 1e-9));
+    // Renaming the parameter renames it there; what isn't one curve is refused, saying why.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "R", "types": {"T": {}}, "parameters": [{"name": "W", "kind": "length", "value": 10}], "symbols": [{"curve": {"centre": [0, 0], "radii": ["W", 3]}}]}),
+    );
+    run(&mut s, "family", json!({"name": "R", "parameter": {"name": "W", "rename": "Wide"}}));
+    assert_eq!(serde_json::to_value(&s.model.families["R"].symbols[0]).unwrap()["curve"]["radii"], json!(["Wide", 3.0]));
+    for (symbol, said) in [
+        (json!({"curve": {"start": [0, 0], "end": [1, 0]}}), "an ellipse or a spline"),
+        (json!({"curve": {"centre": [0, 0], "radii": [5, 0]}}), "radii"),
+        (json!({"curve": {"centre": [0, 0], "radii": [5, 5]}, "line": [[0, 0], [1, 1]]}), "one of them"),
+        (json!({"curve": {"centre": [0, 0], "radii": ["Nope", 5]}}), "Nope"),
+        (json!({"curve": {"control": [[0, 0]]}}), "two"),
+    ] {
+        let e = s.execute("family", &json!({"name": "Bad", "types": {"T": {}}, "symbols": [symbol]})).unwrap_err().to_string();
+        assert!(e.contains(said) && e.lines().all(|l| l.matches("symbol 1").count() < 2), "{symbol}: {e}");
+    }
+}
+
+#[test]
+fn a_symbolic_curve_drags_by_its_handles() {
+    let mut f = made({
+        let mut p = held(arch(), &[]);
+        p["symbols"] = json!([{"curve": {"centre": [0, 0], "radii": ["Width / 2", 100], "span": [0, 180]}}]);
+        p
+    });
+    let v = f.values("As drawn", &BTreeMap::new()).unwrap();
+    let mut num = |e: &Expr| match e {
+        Expr::Number(x) => Ok(*x),
+        Expr::Formula(_) => Ok(500.0),
+    };
+    let c = f.symbols[0].curve.as_mut().unwrap();
+    assert!(c.drag(P2(0.0, 100.0), P2(0.0, 160.0), &mut num));
+    let Expr::Number(r) = c.exprs()[3] else { panic!("{c:?}") };
+    near(*r, 160.0, 1e-9);
+    assert!(c.drag(P2(500.0, 0.0), P2(600.0, 0.0), &mut num));
+    assert!(matches!(c.exprs()[2], Expr::Formula(f) if f.contains("Width / 2")), "{c:?}");
+    let _ = v;
 }
 
 #[test]

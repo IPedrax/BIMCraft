@@ -392,10 +392,11 @@ impl Sketch {
             .collect()
     }
 
-    /// Every line end at `from` moved to `to`: the lines joined there stay joined.
+    /// The handle at `from` dragged to `to`: the lines joined there, and those at the ends of an arch it moves, stay joined.
     pub fn move_end(&mut self, from: P2, to: P2) {
-        for l in &mut self.lines {
-            l.curve = l.curve.moved(from, to);
+        let curves = dragged(&self.lines, from, to);
+        for (l, c) in self.lines.iter_mut().zip(curves) {
+            l.curve = c;
         }
         self.wrong.clear();
     }
@@ -629,10 +630,11 @@ impl Sketch {
     /// line's grips at its ends; the line under the cursor named by its id. While a grip is dragged to `cursor`, the lines
     /// joined there follow it.
     pub fn paint(&self, p: &Painter, at: impl Fn(P2) -> Pos2, hovered: Option<usize>, cursor: Option<P2>, lit: &[usize], chain: &[usize]) {
-        let moved = |q: P2| match (self.drag, cursor) {
-            (Some(Drag::Grip(from)), Some(to)) if q.dist(from) <= TOL => to,
-            _ => q,
+        let held = match (self.drag, cursor) {
+            (Some(Drag::Grip(from)), Some(to)) => Some(dragged(&self.lines, from, to)),
+            _ => None,
         };
+        let curve = |i: usize, l: &SketchLine| held.as_ref().and_then(|h| h.get(i)).unwrap_or(&l.curve).clone();
         for (i, l) in self.lines.iter().enumerate() {
             let (width, colour) = match () {
                 () if self.picked.contains(&i) || lit.contains(&i) => (3.0, canvas_pal().accent),
@@ -641,15 +643,12 @@ impl Sketch {
                 () if l.style.as_deref() == Some(bimcraft_core::model::RAMP_RUN) => (2.0, RUN_LINE),
                 () => (2.0, SKETCH),
             };
-            let shown = match (self.drag, cursor) {
-                (Some(Drag::Grip(from)), Some(to)) => SketchLine { curve: l.curve.moved(from, to), ..l.clone() },
-                _ => l.clone(),
-            };
+            let shown = SketchLine { curve: curve(i, l), ..l.clone() };
             p.add(Shape::line(shown.points().into_iter().map(&at).collect(), Stroke::new(width, colour)));
         }
-        for l in self.picked.iter().filter_map(|&i| self.lines.get(i)) {
-            for q in l.curve.handles() {
-                let r = Rect::from_center_size(at(moved(q)), vec2(8.0, 8.0));
+        for (i, l) in self.picked.iter().filter_map(|&i| Some((i, self.lines.get(i)?))) {
+            for q in curve(i, l).handles() {
+                let r = Rect::from_center_size(at(q), vec2(8.0, 8.0));
                 p.rect_filled(r, 0.0, canvas_pal().surface);
                 p.rect_stroke(r, 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
@@ -658,6 +657,12 @@ impl Sketch {
             tag(p, at(l.1.middle()) + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, l.0);
         }
     }
+}
+
+/// The curves of `lines` with the handle at `from` dragged to `to`.
+fn dragged(lines: &[SketchLine], from: P2, to: P2) -> Vec<bimcraft_core::curves::Curve> {
+    let curves: Vec<_> = lines.iter().map(|l| l.curve.clone()).collect();
+    bimcraft_core::draw::drag(&curves, from, to)
 }
 
 /// Whether `x`, on the line through `a` and `b`, lies between them.

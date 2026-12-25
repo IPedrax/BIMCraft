@@ -3280,7 +3280,7 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | {control: [[x, y], …], knots?} | {fit: [[x, y], …], start_tangent?, end_tangent?} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
@@ -3446,7 +3446,8 @@ pub static ALL: &[Command] = &[
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
-         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot` or \
+         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `curve` (an ellipse, whole or part \
+         of one, or a spline, in a sketch line's fields), `text`, `dot` or \
          `fill`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
          element's (a view's override of the element, its category or subcategory that sets a colour still wins). A `text` is lettered in BIMCraft's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
@@ -3458,7 +3459,7 @@ pub static ALL: &[Command] = &[
          ring inside another a hole), filled solid, or with the project's fill pattern `pattern` names. In category `annotation` \
          (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
          project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
-         names the line style of a `line` or an `arc`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
+         names the line style of a `line`, an `arc` or a `curve`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
          it has, and on no other level's. IFC leaves symbols out",
         family,
         Files::Conditional,
@@ -3827,8 +3828,9 @@ pub static ALL: &[Command] = &[
         "corner",
         ui_msg!("Trim/Extend to Corner"),
         &["TR"],
-        "{ids: [a, b], keep?: [[x, y], [x, y]]} trims or extends two walls, or two detail lines (lines or arcs), to meet where \
-         their lines (or circles) cross; `keep` is a point on the part of each to keep",
+        "{ids: [a, b], keep?: [[x, y], [x, y]]} trims or extends two walls, or two detail lines of any shape but a closed one, to meet \
+         where they cross, run on past their ends (a line straight, an arc round its circle, part of an ellipse round its \
+         ellipse, a spline straight on the way it ends); `keep` is a point on the part of each to keep",
         corner,
     ),
     edit(
@@ -3844,8 +3846,8 @@ pub static ALL: &[Command] = &[
         "trim_extend",
         ui_msg!("Trim/Extend Single Element"),
         &[],
-        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line of `ids` (lines and arcs) to where it \
-         meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each its `keep` point is on: \
+        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line of `ids` (any shape but a closed one) to where it \
+         meets `boundary` (a detail line, closed ones too, a wall's location line or a grid), keeping the part of each its `keep` point is on: \
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
         trim_extend,
     ),
@@ -31129,6 +31131,9 @@ fn corner(s: &mut Session, p: &Value) -> R {
         if keep.len() != 2 {
             return Err(bad(c, "`keep` is a point on each line, [[x, y], [x, y]]"));
         }
+        if let Some((id, _)) = [(*a, la), (*b, lb)].into_iter().find(|(_, l)| l.curve.is_closed()) {
+            return Err(bad(c, format!("detail line {id} is closed, with no end to trim or extend; `split` opens it")));
+        }
         let (ca, cb) = crate::draw::corner(&la.curve, keep[0], &lb.curve, keep[1]).ok_or_else(|| {
             bad(c, "the lines don't meet, run on as far as need be: they're parallel, or an arc's circle misses the other")
         })?;
@@ -31368,6 +31373,9 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
                 c,
                 format!("detail line {id} is in another view than {boundary} is drawn in; trim it to a line of its own view"),
             ));
+        }
+        if l.curve.is_closed() {
+            return Err(bad(c, format!("detail line {id} is closed, with no end to trim or extend; `split` opens it")));
         }
         let x = crate::draw::meet(&l.curve, &edge, k).ok_or_else(|| bad(c, format!("detail line {id} never meets {boundary}")))?;
         let curve = crate::draw::trim_to(&l.curve, k, x)

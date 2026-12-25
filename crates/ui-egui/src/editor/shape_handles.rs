@@ -26,8 +26,9 @@ pub(crate) struct ShapeHandle {
     pub(crate) at: P2,
     /// The way out of the solid, in the family's axes: what a drag moves it along.
     pub(crate) way: [f64; 3],
-    /// The line's place in the form's sketch, and the way out in the plane's own axes.
-    pub(crate) line: usize,
+    /// Which side of the profile it is (the line's place in the form's sketch, and which of a curve's), and the way out in the
+    /// plane's own axes.
+    pub(crate) side: hs::Side,
     pub(crate) out: P2,
     /// Why it can't be dragged, if it can't: it is drawn greyed.
     pub(crate) blocked: Option<String>,
@@ -43,7 +44,7 @@ pub(crate) struct EdgeDrag {
     /// The view it is dragged in ({3D} none), and the last pass that view was drawn in: shown no longer, the drag is given up.
     pub(super) which: Option<Which>,
     pub(super) seen: u64,
-    line: usize,
+    side: hs::Side,
     out: P2,
     way: [f64; 3],
     /// In a plan or an elevation, where the button went down and the view as the drag began: the pointer is read through it
@@ -60,9 +61,9 @@ impl EdgeDrag {
         self.way
     }
 
-    /// The line of the sketch it drags.
-    pub(super) fn line(&self) -> usize {
-        self.line
+    /// The side of the profile it drags.
+    pub(super) fn side(&self) -> hs::Side {
+        self.side
     }
 }
 
@@ -182,13 +183,13 @@ impl FamilyEditor {
                 continue;
             }
             // Tied to a parameter, its drag goes through it; a lock or EQ holding it, no handle.
-            let (blocked, param) = match self.drive(key, drawn, i, super::handle_params::Target::Edge(h.line, h.out)) {
+            let (blocked, param) = match self.drive(key, drawn, i, super::handle_params::Target::Edge(h.side(), h.out)) {
                 super::handle_params::Drive::Free => (None, None),
                 super::handle_params::Drive::Param(names) => (None, Some(names)),
                 super::handle_params::Drive::Refused(why) => (Some(why), None),
                 super::handle_params::Drive::Hidden => continue,
             };
-            out.push(ShapeHandle { at, way, line: h.line, out: h.out, blocked, param });
+            out.push(ShapeHandle { at, way, side: h.side(), out: h.out, blocked, param });
         }
         out
     }
@@ -209,7 +210,7 @@ impl FamilyEditor {
         let guid = before.original.guid;
         let flexed = if guid.is_nil() { shown.forms.get(i) } else { shown.forms.iter().find(|f| f.guid == guid) };
         let shown = flexed.map(|f| f.sketch.clone()).unwrap_or_default();
-        Ok(EdgeDrag { which, seen, line: h.line, out: h.out, way: h.way, on, before, shown, last: 0.0 })
+        Ok(EdgeDrag { which, seen, side: h.side, out: h.out, way: h.way, on, before, shown, last: 0.0 })
     }
 
     /// The edge being dragged, the pointer `moved` (the family's mm) from where the button went down: the form made again from
@@ -287,7 +288,7 @@ impl FamilyEditor {
         let f = self.family().ok()?;
         let form = f.forms.get(i).filter(|x| !x.guid.is_nil())?;
         let own = match target {
-            Target::Edge(k, _) => DimRef::Sketch(form.guid, form.sketch.get(k).map(|l| l.guid).filter(|g| !g.is_nil())?),
+            Target::Edge(side, _) => form.side_ref(side)?,
             Target::End(end) => DimRef::Form(form.guid, if end { Extent::End } else { Extent::Start }),
         };
         let values = self.values();
@@ -354,13 +355,13 @@ impl FamilyEditor {
         let values = self.values();
         let mut num = reader(&values);
         let before = drag.before.form()?;
-        let lines = hs::offset_edge(&before.sketch, drag.line, drag.out, d, &mut num).map_err(said)?;
+        let lines = hs::offset_edge(&before.sketch, drag.side, drag.out, d, &mut num).map_err(said)?;
         let form = Form { sketch: lines, ..before };
         self.forms[i] = FormText { tag: drag.before.tag, ..FormText::of(&form) };
         let f = self.family()?;
         // Constraints flex it: the type previewed shows the edge where the drag put it, or a lock or a dimension holds it.
         if f.constrained() {
-            let expected = hs::offset_edge(&drag.shown, drag.line, drag.out, d, &mut num).map_err(said)?;
+            let expected = hs::offset_edge(&drag.shown, drag.side, drag.out, d, &mut num).map_err(said)?;
             let flexed = f.flexed(&values).map_err(|e| e.to_string())?;
             let now = flexed.forms.iter().find(|x| x.guid == form.guid && !form.guid.is_nil()).or_else(|| flexed.forms.get(i));
             if !now.is_some_and(|x| hs::same_place(&x.sketch, &expected, 1e-3, &mut num)) {

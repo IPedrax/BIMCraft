@@ -155,6 +155,8 @@ pub(crate) struct FormSketch {
     /// A fill symbol's rings sketched rather than a form (Annotate > Filled Region, on Ref. Level in a plan): the symbol
     /// they are of, none a new one.
     pub(crate) region: Option<Option<usize>>,
+    /// The family's symbolic lines sketched rather than a form (`linework.rs`), on Ref. Level in a plan.
+    pub(crate) linework: Option<super::linework::Linework>,
 }
 
 /// A Sweep's or a Swept Blend's Sketch Path or Edit Profile, open: the part it draws, its lines as it began (what its
@@ -295,6 +297,11 @@ impl FormSketch {
         self.selected_dim = None;
     }
 
+    /// Whether it draws a symbol of the family's plan rather than a form: on Ref. Level, with no depth, lock or dimension.
+    pub(crate) fn symbolic(&self) -> bool {
+        self.region.is_some() || self.linework.is_some()
+    }
+
     /// The path (a sweep's sketch) as drawn, chained, its numbers as they are.
     pub(crate) fn path(&self) -> Result<forms::Path, String> {
         let lines = fs::lines_of(self.part_lines(Part::Main));
@@ -310,6 +317,9 @@ impl FormSketch {
             Some(None) => return msg!("Create Filled Region Boundary"),
             Some(Some(_)) => return "Edit Boundary",
             None => {}
+        }
+        if self.linework.is_some() {
+            return msg!("Modify | Symbolic Lines");
         }
         match (self.kind, self.part, self.void) {
             (FormKind::Extrusion | FormKind::Revolve, _, _) => self.sketch.title(),
@@ -954,6 +964,7 @@ impl FamilyEditor {
             pasting: None,
             nested: None,
             region: None,
+            linework: None,
         }));
         self.let_everything_go();
         self.views.drawing = None;
@@ -988,6 +999,9 @@ impl FamilyEditor {
     /// Cancel Edit Mode: the lines dropped, and the dimensions, locks and parameters made, changed or taken off while
     /// sketching; the draft as it was.
     pub(crate) fn cancel_form_sketch(&mut self) {
+        if self.sketch.as_ref().is_some_and(|s| s.linework.is_some()) {
+            self.cancel_linework();
+        }
         // The form it was of, selected again; or the region symbol.
         match self.sketch.take().map(|s| (s.index, s.region)) {
             Some((_, Some(Some(i)))) => self.select_symbol(i),
@@ -1014,6 +1028,9 @@ impl FamilyEditor {
         }
         if s.nested.is_some() {
             return self.finish_nested(units);
+        }
+        if s.linework.is_some() {
+            return self.finish_linework();
         }
         if let Some(symbol) = s.region {
             return self.finish_region(symbol, units);
@@ -1886,6 +1903,7 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
         }
         Some(Shape::PickLines) => msg!("Click a reference plane, a reference line or a form's edge: a line along it."),
         Some(Shape::Fillet) => msg!("Click two lines that meet: they are rounded by an arc of the Options Bar's radius."),
+        Some(_) if s.linework.is_some() => msg!("Click the points of the shape; Finish Edit Mode keeps what is drawn."),
         Some(_) => msg!("Click the points of the shape; Finish Edit Mode when the lines close into loops."),
     }
 }
@@ -1903,7 +1921,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
         }
         return;
     }
-    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() {
+    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && !s.symbolic() {
         let l = ui.label(t("Depth"));
         let (from, to) =
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
@@ -2030,6 +2048,10 @@ impl BimApp {
                     msg!("Finish Edit Mode: the profile, closed into loops, back to the sweep"),
                     msg!("Cancel Edit Mode: the profile as it was, back to the sweep"),
                 ),
+                None if ed.sketch.as_ref().is_some_and(|s| s.linework.is_some()) => (
+                    msg!("Finish Edit Mode: the lines and curves become symbolic lines the family's plans draw"),
+                    msg!("Cancel Edit Mode: drop the lines, keep it as it was"),
+                ),
                 None if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) => (
                     msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes"),
                     msg!("Cancel Edit Mode: drop the lines, keep it as it was"),
@@ -2144,8 +2166,12 @@ impl BimApp {
         let Some(s) = ed.sketch.as_mut() else { return };
         ribbon::panel(ui, msg!("Draw"), |ui| {
             crate::stacked(ui, |ui| {
-                let tip = msg!("Boundary Line: the lines of the profile");
-                if crate::stacked_button(ui, Icon::Line, msg!("Boundary Line"), !s.axis_tool, tip).clicked() {
+                let (label, tip) = if s.linework.is_some() {
+                    (msg!("Symbolic Line"), msg!("Symbolic Line: lines and curves the family's plans draw, not part of its forms"))
+                } else {
+                    (msg!("Boundary Line"), msg!("Boundary Line: the lines of the profile"))
+                };
+                if crate::stacked_button(ui, Icon::Line, label, !s.axis_tool, tip).clicked() {
                     let tool = s.tool.or(Some(Shape::Line));
                     s.set_tool(tool, false);
                 }
@@ -2188,8 +2214,8 @@ impl BimApp {
         tools.extend(super::modify::SKETCH_TOOLS);
         let states = super::modify::states(ed, &tools);
         let Some(s) = ed.sketch.as_mut() else { return };
-        // A region symbol's loops lie on Ref. Level and keep no locks or dimensions: no Align, Dimension or Work Plane.
-        let region = s.region.is_some();
+        // A region symbol's loops and symbolic lines lie on Ref. Level and keep no locks or dimensions: no Align, Dimension or Work Plane.
+        let region = s.symbolic();
         // Two rows, as the project's Clipboard panel has (`clipboard::row`): the sketch's own tools over the Modify tools, so
         // the panel leaves the Dimension and Work Plane panels room.
         let (view_tools, sketch_tools) = states.split_at(super::modify::VIEW_TOOLS.len());
@@ -2318,6 +2344,10 @@ impl BimApp {
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
         let Some(s) = ed.sketch.as_mut() else { return };
+        if s.linework.is_some() {
+            ui.label(RichText::new(t("Symbolic Lines")).strong());
+            return;
+        }
         if s.region.is_some() {
             ui.label(RichText::new(t("Filled Region")).strong());
             return;
