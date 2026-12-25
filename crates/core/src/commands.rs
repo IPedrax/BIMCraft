@@ -567,7 +567,7 @@ pub static ALL: &[Command] = &[
         "{path | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
          first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
-         size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG or JPEG file (`path`, taken into \
+         size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG, JPEG or WebP file (`path`, taken into \
          the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file) or a picture the project holds (`picture`, its \
          id from `assets`). Its middle stands on `at` (the origin unless given), `width` mm across (10 mm a pixel unless \
          given), as tall as its pixels say; it is drawn under the model, as a CAD import is, and moves and copies as any \
@@ -3070,13 +3070,13 @@ pub static ALL: &[Command] = &[
          project's fill patterns (see `fill_pattern`), kept while the material shows it and renamed with it. Its `texture` is what its \
          surfaces look like in the 3D view, over its colour, a tile of it `size` mm across and up, turned `angle` degrees and \
          moved `offset` mm: a pattern drawn in code, `kind` brick, block, boards, concrete, plaster, tile, roof, fabric, metal \
-         or insulation (at its natural size unless `size` says); or `image`, a picture: the PNG or JPEG file at `path`, taken \
+         or insulation (at its natural size unless `size` says); or `image`, a picture: the PNG, JPEG or WebP file at `path`, taken \
          into the project (up to 1024 px a side, 24 pictures), or one the project holds (`image`, its id from `inspect`); null \
          takes the texture away. `cut` and `surface` are the foreground patterns, drawn in `cut_color` and `surface_color` (null, the \
          drawing's ink); `cut_background` and `surface_background` are the patterns behind them, of the same names (`none` or null \
          for none), in `cut_background_color` and `surface_background_color`. `cut_image` and `surface_image` are image fills: a \
          picture its cut or its surfaces show in place of both their patterns, a tile of it `size` mm across and up (a metre across \
-         by default), turned `angle` degrees and moved `offset` mm, as a texture's: the PNG or JPEG file at `path` (up to 8 MB, kept \
+         by default), turned `angle` degrees and moved `offset` mm, as a texture's: the PNG, JPEG or WebP file at `path` (up to 8 MB, kept \
          at up to 512 px a side) or one of the project's (`image`); null takes it away. `parameters` sets its values, null or \"\" taking one \
          away: the built-in Mark, Description, Class, Keywords, Comments, Manufacturer, Model, URL (text) and Cost (a number, 0 or more), \
          and project parameters for the `material` category (see `parameter`). `duplicate` copies it under a new name. `rename` \
@@ -5126,7 +5126,7 @@ pub static ALL: &[Command] = &[
          3D view shows where the model doesn't, as Revit's Graphic Display Options > Background. Colours are \"#rrggbb\" or \
          [r, g, b]. `kind` fills it: `none`, the canvas's paper; `solid`, one `color`; `two_color`, `top` over the picture's \
          middle and `bottom` under it; `gradient`, blended down the view through `stops`, each a colour at a percent from 0 \
-         (the top) to 100 (the bottom), 1 to 16 of them in any order; `image`, a PNG or JPEG file (`path`, taken into the \
+         (the top) to 100 (the bottom), 1 to 16 of them in any order; `image`, a PNG, JPEG or WebP file (`path`, taken into the \
          project as `image` takes one) or a picture the project holds (`picture`, its id from `assets`), filling the view \
          (`fill`, cut to its shape, the default), whole within it (`fit`) or stretched over it (`stretch`). `ground` turns the \
          horizon on: everything the view shows at elevation 0 and below is that colour, its edge following the camera as it \
@@ -10269,10 +10269,10 @@ fn background(s: &mut Session, p: &Value) -> R {
                 Some(f) => Fit::named(&f).ok_or_else(|| bad(c, format!("`fit` is fill, fit or stretch, not `{f}`")))?,
             };
             let id = match (string(c, p, "path")?, string(c, p, "picture")?) {
-                (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG or JPEG file, or `picture`, one the project holds; not both")),
+                (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
                 (Some(path), None) => {
                     if ext(std::path::Path::new(&path)) == "pdf" {
-                        return Err(bad(c, "a background is a PNG or JPEG picture, not a PDF"));
+                        return Err(bad(c, "a background is a PNG, JPEG or WebP picture, not a PDF"));
                     }
                     let (pic, _) = read_picture(c, s, &path, None, None)?;
                     let id = pic.id();
@@ -10283,7 +10283,7 @@ fn background(s: &mut Session, p: &Value) -> R {
                 (None, Some(id)) => return Err(bad(c, format!("the project holds no picture `{id}`"))),
                 (None, None) => match &was.fill {
                     Fill::Image { picture, .. } => picture.clone(),
-                    _ => return Err(bad(c, "an image background needs `path`, a PNG or JPEG file, or `picture`, one the project holds")),
+                    _ => return Err(bad(c, "an image background needs `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds")),
                 },
             };
             Fill::Image { picture: id, fit }
@@ -14403,7 +14403,7 @@ fn reload_mesh(s: &mut Session, p: &Value) -> R {
 /// A PDF's page read: its drawing, and its size on paper, mm.
 type PdfRead = (crate::pdf_in::PdfDoc, [f64; 2]);
 
-/// The picture of the PNG or JPEG file at `path`, as the project would hold it; of a PDF, a picture of its page `page` (the
+/// The picture of the PNG, JPEG or WebP file at `path`, as the project would hold it; of a PDF, a picture of its page `page` (the
 /// first unless given), and the page read as a drawing.
 fn read_picture(
     c: &str,
@@ -14466,8 +14466,8 @@ fn image(s: &mut Session, p: &Value) -> R {
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let page = page_param(c, p)?;
     let (picture, path, paper) = match (string(c, p, "path")?, string(c, p, "picture")?) {
-        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG or JPEG file, or `picture`, one the project holds; not both")),
-        (None, None) => return Err(bad(c, "give `path`, a PNG or JPEG file, or `picture`, the id of one the project holds")),
+        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
+        (None, None) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, the id of one the project holds")),
         (None, Some(id)) => {
             if link {
                 return Err(bad(c, "`link` keeps the file a picture comes from: give `path`"));
