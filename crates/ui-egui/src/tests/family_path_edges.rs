@@ -210,6 +210,28 @@ fn a_swept_blend_runs_along_an_edge_between_two_profile_families() {
 }
 
 #[test]
+fn the_first_edge_let_go_leaves_the_profile_standing_as_it_did() {
+    for turned in [false, true] {
+        let mut h = open("Sweep");
+        for p in &TOP[..3] {
+            click(&mut h, *p);
+        }
+        if turned {
+            button(&mut h, "Other Face");
+        }
+        // How it stands along the second edge picked, which stays.
+        let along = |h: &Harness<BimApp>, leg: usize| editor(h).sketch.as_ref().unwrap().follow.route().unwrap().stands_on(leg).unwrap();
+        let before = along(&h, 1);
+        click(&mut h, TOP[0]);
+        assert_eq!(legs(&h), 2);
+        let after = along(&h, 0);
+        for (a, b) in before.iter().flatten().zip(after.iter().flatten()) {
+            assert!((a - b).abs() < 1e-6, "Other Face {turned}: {before:?} then {after:?}");
+        }
+    }
+}
+
+#[test]
 fn a_swept_blend_goes_round_corners_each_profile_kept_at_its_end() {
     let mut h = open("Swept Blend");
     // All four close: it needs two ends.

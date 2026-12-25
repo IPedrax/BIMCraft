@@ -376,6 +376,14 @@ impl Route {
         }
     }
 
+    /// The profile's axes, x then y, where leg `leg` starts; none for a leg it hasn't.
+    pub fn stands_on(&self, leg: usize) -> Option<[P3; 2]> {
+        let i = self.legs.iter().position(|l| *l == leg)?;
+        let ways = self.ways();
+        let (way, y) = (*ways.get(i)?, *self.ups(&ways).ok()?.get(i)?);
+        Some([cross(way, y), y])
+    }
+
     /// The legs that run along an edge the profile no longer stands on either face of, the path having left its plane: each
     /// by its place, with the least angle, in degrees, its y makes with the normal of one of them.
     pub fn leans(&self) -> Vec<(usize, f64)> {
