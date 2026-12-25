@@ -410,3 +410,84 @@ fn a_section_through_it_cuts_it() {
     let d = render::section(&s.model, view, render::section_fit(&s.model, view, 600, 600));
     assert!((0..d.prims.len()).any(|i| d.owners[i] == Some(id) && d.parts[i] == render::Part::Cut));
 }
+
+fn family<'a>(s: &'a Session, name: &str) -> &'a bimcraft_core::family::Family {
+    &s.model.families[name]
+}
+
+#[test]
+fn its_family_has_a_top_level_its_height_holds_over_its_base() {
+    let mut s = project();
+    let f = family(&s, "Porch Column");
+    let top = f.top_level().expect("a column family drawn without one is given it").clone();
+    assert_eq!((top.name.as_str(), top.start[2]), ("Top Level", 2400.0));
+    // It goes where `Height` puts it.
+    let values = f.values("10in", &[("Height".to_string(), json!(3300))].into()).unwrap();
+    assert_eq!(f.flexed(&values).unwrap().top_level().unwrap().start[2], 3300.0);
+    let (planes, dimensions) = (f.planes.len(), f.dimensions.len());
+    // Loaded again, or with a list of planes that says nothing of it, it is the one it was.
+    run(&mut s, "family", porch());
+    let plane = json!({"name": "Neck", "start": [-500, 0, 2000], "end": [500, 0, 2000], "up": [0, 1, 0]});
+    run(&mut s, "family", json!({"name": "Porch Column", "ref_planes": [plane]}));
+    let f = family(&s, "Porch Column");
+    assert_eq!((f.top_level().map(|p| p.guid), f.planes.len(), f.dimensions.len()), (Some(top.guid), planes + 1, dimensions));
+    // One of another category has none.
+    run(&mut s, "family", json!({"name": "Porch Column", "category": "generic"}));
+    assert!(family(&s, "Porch Column").top_level().is_none());
+    let mut level = serde_json::to_value(&top).unwrap();
+    level["guid"] = json!(bimcraft_core::ids::Guid::new());
+    level["name"] = json!("Second");
+    run(&mut s, "family", porch());
+    let e = refused(&mut s, "family", json!({"name": "Porch Column", "ref_planes": [top, level]}));
+    assert!(e.contains("one top level"), "{e}");
+}
+
+/// A shaft locked to both levels, of numbers and no formula.
+fn locked() -> Value {
+    let (shaft, top) = ("f2000000-0000-4000-8000-000000000001", "f2000000-0000-4000-8000-000000000002");
+    let lock = |plane: &str, end: &str| {
+        json!({"refs": [{"plane": plane}, {"form": shaft, "end": end}], "view": "front", "at": [150, 0, 0], "alignment": true,
+               "locked": [{"segment": 0, "length": 0}]})
+    };
+    json!({"name": "Locked", "category": "column", "types": {"A": {}},
+           "parameters": [{"name": "Height", "kind": "length", "value": 3000, "instance": true}],
+           "ref_planes": [{"guid": top, "name": "Capital", "start": [-500, 0, 3000], "end": [500, 0, 3000], "up": [0, 1, 0]}],
+           "dimensions": [{"refs": [{"plane": bimcraft_core::family::REF_LEVEL}, {"plane": top}], "view": "front", "at": [0, 0, 0], "label": "Height"},
+               lock(&bimcraft_core::family::REF_LEVEL.to_string(), "start"), lock(top, "end")],
+           "forms": [{"guid": shaft, "profile": [[-150, -150], [150, -150], [150, 150], [-150, 150]], "from": 0, "to": 3000}]})
+}
+
+#[test]
+fn a_shaft_locked_to_both_levels_stretches_between_a_placed_columns() {
+    let mut s = project();
+    run(&mut s, "family", locked());
+    let f = family(&s, "Locked");
+    assert_eq!(f.top_level().map(|p| p.name.as_str()), Some("Capital"), "the plane its `Height` held is its top level");
+    assert_eq!(f.dimensions.len(), 3);
+    let top = level(&s, 2);
+    let id = placed(&mut s, json!({"family": "Locked", "base_offset": 200, "top_level": top, "top_offset": -300}));
+    assert_eq!(stands(&s, id), (200.0, 5700.0));
+    // Each column has its own.
+    let other = placed(&mut s, json!({"family": "Locked", "at": [2000, 0]}));
+    assert_eq!(stands(&s, other), (0.0, 3000.0));
+    run(&mut s, "modify", json!({"id": id, "top_offset": 0, "base_offset": -100}));
+    assert_eq!((stands(&s, id), stands(&s, other)), ((-100.0, 6000.0), (0.0, 3000.0)));
+}
+
+#[test]
+fn a_schedule_lists_its_levels_and_its_offsets() {
+    let mut s = project();
+    let top = level(&s, 2);
+    placed(&mut s, json!({"base_offset": 200, "top_level": top, "top_offset": -300}));
+    let plain = run(&mut s, "column", json!({"at": [2000, 0], "height": 2500}))["id"].clone();
+    let t = run(
+        &mut s,
+        "schedule",
+        json!({"name": "C", "category": "columns", "fields": ["Id", "Level", "Base Offset", "Top Level", "Top Offset"]}),
+    );
+    let rows = t["rows"].as_array().unwrap();
+    let of = |yes: bool| rows.iter().find(|r| (r[0].as_f64() == plain.as_f64()) == yes).unwrap_or_else(|| panic!("{t}"));
+    let roof = s.model.levels()[2].1.name.clone();
+    assert_eq!((&of(false)[2], &of(false)[3], &of(false)[4]), (&json!(200.0), &json!(roof), &json!(-300.0)), "{t}");
+    assert!(of(true)[3].is_null() || of(true)[3] == json!(""), "held to no level: {t}");
+}

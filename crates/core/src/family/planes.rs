@@ -80,7 +80,7 @@ pub struct RefPlane {
     /// A Reference Planes subcategory, by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subcategory: Option<String>,
-    /// Whether it is a level, not a reference plane: only Ref. Level is.
+    /// Whether it is a level, not a reference plane: Ref. Level is, and a column family's top level ([`Family::top_level`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub level: bool,
     /// What it turns about (F7d): a point it is pinned to, its axis its `up`.
@@ -461,13 +461,16 @@ impl<'a> Planes<'a> {
     /// family's own (`Reference Plane : name`; an unnamed one is not listed, as in Revit), then each reference line's four
     /// planes (`Reference Line 1 : Horizontal`). English: a front end translates them.
     pub fn listed(&self) -> Vec<(PlaneRef, String)> {
+        // A column's: from its base level to its top one.
+        let column = self.planes.iter().any(|p| p.level && !p.datum());
+        let label = |g: Guid| if column && g == REF_LEVEL { Some("Level : Base Level") } else { datum_label(g) };
         let mut out: Vec<(PlaneRef, String)> =
-            DATUMS.iter().filter_map(|g| datum_label(*g).map(|l| (PlaneRef::Plane(*g), l.to_string()))).collect();
+            DATUMS.iter().filter_map(|g| label(*g).map(|l| (PlaneRef::Plane(*g), l.to_string()))).collect();
         out.extend(
             self.planes
                 .iter()
                 .filter(|p| !p.datum() && !p.name.is_empty())
-                .map(|p| (PlaneRef::Plane(p.guid), format!("Reference Plane : {}", p.name))),
+                .map(|p| (PlaneRef::Plane(p.guid), format!("{} : {}", if p.level { "Level" } else { "Reference Plane" }, p.name))),
         );
         for (i, l) in self.lines.iter().enumerate() {
             for (face, name) in [(Face::Horizontal, "Horizontal"), (Face::Vertical, "Vertical"), (Face::Start, "Start"), (Face::End, "End")]
@@ -515,6 +518,95 @@ impl Family {
         self.planes = datums();
         self.planes.extend(given.into_iter().filter(|p| !p.datum()));
         settle_origin(&mut self.planes);
+    }
+
+    /// A column family's top level: what its shaft goes up to, over Ref. Level, its base. A placed column's own levels take
+    /// their places, each with its offset, through `Height`, which holds the two apart ([`Family::settle_levels`]).
+    pub fn top_level(&self) -> Option<&RefPlane> {
+        self.planes.iter().find(|p| p.level && !p.datum())
+    }
+
+    /// Whether dimension `d` holds plane `top` at `Height` over Ref. Level.
+    fn holds_at_height(d: &FamilyDimension, top: Guid) -> bool {
+        d.kind.is_aligned()
+            && d.label.as_deref() == Some(HEIGHT)
+            && d.refs.len() == 2
+            && [REF_LEVEL, top].iter().all(|g| d.refs.contains(&DimRef::Plane(*g)))
+    }
+
+    /// A column family given the top level it stands up to, where it has none: the plane it holds at `Height` over Ref. Level
+    /// already, or a new one held there by a dimension. In a family of another category, a top level is a plane as any.
+    pub fn settle_levels(&mut self) {
+        if self.category != Category::Column {
+            self.planes.iter_mut().filter(|p| !p.datum()).for_each(|p| p.level = false);
+            return;
+        }
+        let top = match self.top_level() {
+            Some(p) => p.guid,
+            None => {
+                let held = self.planes.iter().position(|p| {
+                    !p.datum()
+                        && p.direction() == Some(2)
+                        && p.pivot.is_none()
+                        && !p.defines_origin
+                        && self.dimensions.iter().any(|d| Self::holds_at_height(d, p.guid))
+                });
+                if let Some(p) = held.and_then(|i| self.planes.get_mut(i)) {
+                    p.level = true;
+                    return;
+                }
+                let height = self.types.keys().next().and_then(|t| self.values(t, &BTreeMap::new()).ok()?.remove(HEIGHT));
+                // Without a `Height` over nothing it is no column yet: the check says what it needs.
+                let Some(Val::Number(z)) = height.filter(|h| matches!(h, Val::Number(z) if *z > 0.0 && *z <= MAX_COORD)) else { return };
+                if self.planes.len() >= MAX_PLANES {
+                    return;
+                }
+                let taken = |n: &str| self.planes.iter().any(|p| p.name == n);
+                let name = std::iter::once("Top Level".to_string())
+                    .chain((2..=MAX_PLANES + 2).map(|k| format!("Top Level {k}")))
+                    .find(|n| !taken(n))
+                    .unwrap_or_default();
+                let reference = if self.planes.iter().any(|p| p.reference == Reference::Top)
+                    || self.lines.iter().any(|l| l.reference == Reference::Top)
+                {
+                    Reference::Weak
+                } else {
+                    Reference::Top
+                };
+                let guid = Guid::new();
+                self.planes.push(RefPlane {
+                    id: 0,
+                    guid,
+                    pinned: false,
+                    name,
+                    start: [-1000.0, 0.0, z],
+                    end: [1000.0, 0.0, z],
+                    up: [0.0, 1.0, 0.0],
+                    reference,
+                    defines_origin: false,
+                    subcategory: None,
+                    level: true,
+                    pivot: None,
+                    turned: None,
+                });
+                guid
+            }
+        };
+        if !self.dimensions.iter().any(|d| Self::holds_at_height(d, top)) {
+            self.dimensions.push(FamilyDimension {
+                id: 0,
+                guid: Guid::new(),
+                pinned: false,
+                view: DimView::Front,
+                refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(top)],
+                at: [-900.0, 0.0, 0.0],
+                label: Some(HEIGHT.into()),
+                locked: Vec::new(),
+                equal: false,
+                alignment: false,
+                kind: DimKind::Aligned,
+            });
+        }
     }
 
     /// Its forms, lines and adaptive points drawn on the plane or line `guid`: `form 2`, `line 1`, ``adaptive point `p3` ``.
@@ -597,7 +689,15 @@ impl Family {
                     return Err(format!("{who}: it holds a datum's GUID; give it its own"));
                 }
                 if p.level {
-                    return Err(format!("{who}: only Ref. Level is a level; a plane of its own isn't"));
+                    if self.category != Category::Column {
+                        return Err(format!("{who}: only Ref. Level and a column family's top level are levels; a plane of its own isn't"));
+                    }
+                    if self.planes[3..i].iter().any(|q| q.level) {
+                        return Err(format!("{who}: a column family has one top level, and another plane is it"));
+                    }
+                    if p.direction() != Some(2) || p.pivot.is_some() || p.defines_origin {
+                        return Err(format!("{who}: a column's top level lies flat over Ref. Level, never turned nor the family's origin"));
+                    }
                 }
                 p.check(&who)?;
             }

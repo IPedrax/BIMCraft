@@ -1514,7 +1514,9 @@ impl BimApp {
         }
         // A reference plane selected in a plan or an elevation: its name, and its pivot (F7d).
         if let Some(g) = ed.selected_plane() {
-            selector(ui, Icon::RefPlane, t("Reference Plane"));
+            let level = ed.planes.iter().any(|p| p.guid == g && p.level);
+            let (icon, what) = if level { (Icon::Level, t("Level")) } else { (Icon::RefPlane, t("Reference Plane")) };
+            selector(ui, icon, what);
             ui.add_space(6.0);
             if let Some(p) = ed.planes.iter_mut().find(|p| p.guid == g) {
                 let datum = p.datum();
@@ -1527,7 +1529,11 @@ impl BimApp {
                     }
                     ui.end_row();
                 });
-                if !datum && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
+                // A column's top level lies flat: it is never turned, nor the family's origin.
+                if !datum
+                    && !level
+                    && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units)
+                {
                     self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
@@ -1535,6 +1541,7 @@ impl BimApp {
             // plane, the other of its direction lets go; a datum ticked stays so until another plane takes it. An adaptive family
             // has no insertion point.
             if ed.adaptive.is_none()
+                && !level
                 && let Some(p) = ed.planes.iter().find(|p| p.guid == g)
             {
                 let (mut on, square, datum) = (p.defines_origin, p.direction().is_some(), p.datum());
@@ -1732,9 +1739,14 @@ impl BimApp {
                     } else if profile {
                         vec![(msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
+                        let base = if self.active_family().is_some_and(|ed| ed.planes.iter().any(|p| p.level && !p.datum())) {
+                            "Base Level"
+                        } else {
+                            "Ref. Level"
+                        };
                         vec![
-                            (msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")]),
-                            (msg!("Ceiling Plans"), vec![(Some(Which::Ceiling), "Ref. Level")]),
+                            (msg!("Floor Plans"), vec![(Some(Which::Plan), base)]),
+                            (msg!("Ceiling Plans"), vec![(Some(Which::Ceiling), base)]),
                             (msg!("3D Views"), vec![(None, VIEW)]),
                             (msg!("Elevations"), elevations),
                         ]
@@ -3001,6 +3013,7 @@ fn category_list(ed: &mut FamilyEditor, ui: &mut Ui, filter: &str, first: bool) 
         }
         if r.clicked() {
             ed.category = c;
+            ed.settle_levels();
         }
     }
     if !any {
