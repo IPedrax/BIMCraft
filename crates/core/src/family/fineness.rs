@@ -128,12 +128,33 @@ pub(crate) fn ring(radius: f64) -> usize {
     steps(360.0, radius)
 }
 
+/// The points an ellipse or a spline is built through at the fineness now, both its ends among them: at the default, chords
+/// that turn no more than a [`super::SEGMENTS`]th of a turn each and stray from it no more of their length than an arc's do
+/// ([`arc_stray`]); finer, none straying further than the fineness allows.
+pub(crate) fn chorded(c: &crate::curves::Curve) -> Vec<crate::geom::P2> {
+    let turn = std::f64::consts::TAU / super::SEGMENTS as f64;
+    let (points, stray) = c.chorded(turn, arc_stray(), None, Fineness::MOST);
+    if let Some(was) = NEEDS.get() {
+        let mine = (FINEST..COARSEST).rev().find(|e| 2f64.powi(i32::from(*e)) < stray);
+        NEEDS.set(Some(was.max(mine)));
+    }
+    match Fineness::now().tolerance() {
+        Some(tol) if tol < stray => c.chorded(turn, arc_stray(), Some(tol), Fineness::MOST).0,
+        _ => points,
+    }
+}
+
+/// How far a chord of an arc turning a [`super::SEGMENTS`]th of a turn strays from it, of the chord's length.
+fn arc_stray() -> f64 {
+    (std::f64::consts::TAU / super::SEGMENTS as f64 / 4.0).tan() / 2.0
+}
+
 /// Allow for curves that extend beyond the bounds of the default mesh. [`finer_reach`] expands the box
 /// by this fraction of its diagonal before culling and testing for an intersection with the cut plane.
 ///
 ///
-/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn (a family's sketches
-/// have no ellipses or splines). Each is cut evenly at corners on its curve, and at the default no chord turns more than a
+/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn, and the
+/// ellipses and splines [`chorded`] cuts, whose chords stray no more of their length than an arc's. Each is cut evenly at corners on its curve, and at the default no chord turns more than a
 /// [`super::SEGMENTS`]th of a turn, its count rounded up (`steps_at`). A chord turning `t` strays from its arc by
 /// `tan(t / 4) / 2` of its length, and both its ends are corners of the default build, so it is no longer than the box's
 /// diagonal. A surface curved two ways (an arc revolved, or swept along an arc) strays from each quad of the default's

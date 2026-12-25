@@ -334,7 +334,7 @@ impl Family {
                     if !self.lines.iter().any(|l| l.guid == g) {
                         return Err(format!("{who}: its pivot: line {g} isn't one of its lines"));
                     }
-                    if s == Spot::Centre {
+                    if !s.is_end() {
                         return Err(format!("{who}: its pivot: a reference line has a start and an end, no centre"));
                     }
                 }
@@ -713,6 +713,12 @@ pub fn pivot_targets(flexed: &Family, values: &BTreeMap<String, Val>, st: &views
                     let (Ok(x), Ok(y)) = (num(&centre[0]), num(&centre[1])) else { continue };
                     out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::Centre), st.to_view(which, frame.point(P2(x, y), 0.0))));
                 }
+                FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. } => {
+                    let Ok(drawn) = l.curve(&mut num) else { continue };
+                    for (spot, p) in super::spots(&drawn.curve) {
+                        out.push((PivotPoint::Sketch(form.guid, l.guid, spot), st.to_view(which, frame.point(p, 0.0))));
+                    }
+                }
             }
         }
     }
@@ -780,11 +786,12 @@ impl Problem<'_> {
             }
             PivotPoint::Sketch(f, l, s) => {
                 let seen = self.seen(f, l)?;
-                let at = if seen.shape == Shape::Arc && s == Spot::Centre {
-                    self.arc_ad(&seen).0
-                } else {
-                    let (seen, v) = self.spot(f, l, s)?;
-                    self.vertex_ad(seen.form, v)
+                let at = match self.no_vertex(&seen, s)? {
+                    Some(at) => at,
+                    None => {
+                        let (seen, v) = self.spot(f, l, s)?;
+                        self.vertex_ad(seen.form, v)
+                    }
                 };
                 self.host_ad(&seen.host, depth - 1)?.point(&at.0, &at.1, &Ad::k(0.0))
             }
@@ -850,7 +857,7 @@ impl Problem<'_> {
                     let p = self.pivot_point(&piv.to, &h, DEPTH).map_err(at)?;
                     let rel = vsub(&p, &h.origin);
                     for (mine, axis) in [(u, &h.x), (v, &h.y)] {
-                        rows.push(Row { lin: mine.sub(&vdot(&rel, axis)).lin(&self.at), dim: None, soft: false, pivot: Some(who.clone()) });
+                        rows.push(Row { lin: mine.sub(&vdot(&rel, axis)).lin(&self.at), dim: None, soft: false, tie: None, pivot: Some(who.clone()) });
                     }
                     let reference = match piv.from {
                         PivotFrom::Drawn => Ad::k(d[4] - piv.turned),
@@ -884,7 +891,7 @@ impl Problem<'_> {
                 dims: Vec::new(),
                 over: false,
             })?;
-            let row = Row { lin: wrapped(swing.sub(&Ad::k(v.to_radians()))).lin(&self.at), dim: None, soft: !hard, pivot: Some(who) };
+            let row = Row { lin: wrapped(swing.sub(&Ad::k(v.to_radians()))).lin(&self.at), dim: None, soft: !hard, tie: None, pivot: Some(who) };
             if hard {
                 rows.push(row);
             } else {
@@ -961,7 +968,7 @@ impl Problem<'_> {
                 let s = self.seen(f, l)?;
                 let a = self.sketch_point(&s, &self.vertex_ad(s.form, s.ends.0))?;
                 let b = self.sketch_point(&s, &self.vertex_ad(s.form, s.ends.1))?;
-                soft.push(Row { lin: vdot(&vsub(&b, &a), &fa.z).lin(&self.at), dim: None, soft: true, pivot: None });
+                soft.push(Row { lin: vdot(&vsub(&b, &a), &fa.z).lin(&self.at), dim: None, soft: true, tie: None, pivot: None });
             }
         }
         Ok(out)

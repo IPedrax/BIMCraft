@@ -2501,6 +2501,11 @@ fn identity(forms: &[Form]) -> Vec<Form> {
                     FormCurve::Circle { centre, radius } => {
                         FormCurve::Circle { centre: centre.clone().map(|e| length(&e)), radius: length(radius) }
                     }
+                    other => {
+                        let mut line = crate::family::sketch::FormLine { curve: other.clone(), ..l.clone() };
+                        line.exprs_mut().into_iter().for_each(|e| *e = length(e));
+                        line.curve
+                    }
                 };
                 (l.id, l.guid) = (0, Guid::default());
             }

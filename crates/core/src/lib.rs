@@ -165,6 +165,8 @@ mod family_shared_nested_tests;
 #[cfg(test)]
 mod family_sketch_lock_tests;
 #[cfg(test)]
+mod family_curve_tests;
+#[cfg(test)]
 mod family_sketch_tests;
 #[cfg(test)]
 mod family_style_tests;

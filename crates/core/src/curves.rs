@@ -285,6 +285,65 @@ impl Curve {
         out
     }
 
+    /// Its points as a solid is built of it, from its start to its end, with how far its chords stray from it at most: each
+    /// chord turning no more than `turn` radians and straying no more than `of_length` of its own length, nor further than
+    /// `within` mm where one is given; no more than about `most` of them, and none of a piece halved more than [`HALVINGS`]
+    /// times (a spline's cusp turns however short a chord is). An ellipse starts from even steps of `turn`, a spline from its
+    /// knots, each piece halved until its chord does.
+    pub(crate) fn chorded(&self, turn: f64, of_length: f64, within: Option<f64>, most: usize) -> (Vec<P2>, f64) {
+        /// How many times a piece is halved at most.
+        const HALVINGS: u32 = 10;
+        let (t0, t1) = self.domain();
+        let cubic = match self {
+            Curve::Fit { points, tangents } => Cubic::through(points, *tangents),
+            _ => None,
+        };
+        let knots = match self {
+            Curve::Spline { control, knots } => knot_vector(control.len(), knots.as_deref()),
+            _ => Vec::new(),
+        };
+        let at = |t: f64| match (self, &cubic) {
+            (_, Some(c)) => c.at(t),
+            (Curve::Spline { control, .. }, _) => de_boor(control, &knots, t),
+            _ => self.at(t),
+        };
+        let mut from: Vec<f64> = match (self, &cubic) {
+            (_, Some(c)) => c.t.clone(),
+            (Curve::Spline { .. }, _) => knots.iter().copied().filter(|k| *k >= t0 && *k <= t1).collect(),
+            _ => {
+                let n = (((t1 - t0).to_radians() / turn - 1e-9).ceil().max(1.0) as usize).min(most.max(1));
+                (0..=n).map(|k| t0 + (t1 - t0) * k as f64 / n as f64).collect()
+            }
+        };
+        from.dedup();
+        let mut points = vec![self.start()];
+        let mut stray = 0.0f64;
+        // The pieces still to look at, the next last: their ends and how many times they were halved.
+        let mut todo: Vec<(f64, f64, u32)> = from.windows(2).rev().map(|w| (w[0], w[1], 0)).collect();
+        while let Some((a, b, halved)) = todo.pop() {
+            let ps: [P2; 5] = std::array::from_fn(|i| at(a + (b - a) * i as f64 / 4.0));
+            let chord = ps[0].dist(ps[4]);
+            let off = ps[1..4].iter().map(|p| geom::dist_to_segment(*p, ps[0], ps[4])).fold(0.0, f64::max);
+            // Its quarters turn three quarters of what an even bend turns.
+            let ways: Vec<P2> = ps.windows(2).map(|w| w[1] - w[0]).filter(|d| d.length() > 1e-9).collect();
+            let turned: f64 = ways.windows(2).map(|w| w[0].cross(w[1]).atan2(w[0].dot(w[1])).abs()).sum::<f64>() * 4.0 / 3.0;
+            let fine = turned <= turn * (1.0 + 1e-6) && off <= of_length * chord * (1.0 + 1e-3) && within.is_none_or(|w| off <= w);
+            if !fine && halved < HALVINGS && points.len() + todo.len() < most && off > 1e-6 {
+                let m = (a + b) / 2.0;
+                todo.push((m, b, halved + 1));
+                todo.push((a, m, halved + 1));
+                continue;
+            }
+            stray = stray.max(off);
+            points.push(ps[4]);
+        }
+        if points.len() > 1 && !self.is_closed() {
+            let last = points.len() - 1;
+            points[last] = self.end();
+        }
+        (points, stray)
+    }
+
     /// Its points as drawn: see [`Curve::samples`].
     pub fn points(&self) -> Vec<P2> {
         self.samples().into_iter().map(|(_, p)| p).collect()

@@ -84,7 +84,17 @@ impl Family {
                                     pts.extend(ax.centre().zip(ax.radius()).map(|(c, r)| square(c, r)).into_iter().flatten());
                                 }
                             }
-                            _ => return None,
+                            // An ellipse inside the box of its axes, a spline inside its control points'.
+                            crate::curves::Curve::Ellipse { centre, radii, angle, .. } => {
+                                let (s, c) = angle.to_radians().sin_cos();
+                                let (w, h) = ((radii[0] * c).hypot(radii[1] * s), (radii[0] * s).hypot(radii[1] * c));
+                                pts.extend([P2(centre.0 - w, centre.1 - h), P2(centre.0 + w, centre.1 + h)]);
+                            }
+                            crate::curves::Curve::Spline { control, .. } => pts.extend(control),
+                            crate::curves::Curve::Fit { .. } => match drawn.curve.converted() {
+                                Some(crate::curves::Curve::Spline { control, .. }) => pts.extend(control),
+                                _ => return None,
+                            },
                         }
                     }
                     if pts.is_empty() || pts.len() > 4 * crate::family::sketch::MAX_SKETCH {
