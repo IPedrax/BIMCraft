@@ -910,7 +910,7 @@ msgstr "Fazlar"
 
 #: crates/core/src/photos.rs:147
 msgid "Photo"
-msgstr ""
+msgstr "Fotoğraf"
 
 #: crates/core/src/framing.rs:1494
 #: crates/core/src/model.rs:7396
