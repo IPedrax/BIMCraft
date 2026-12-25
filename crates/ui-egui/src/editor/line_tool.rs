@@ -1,10 +1,10 @@
 //! Line (an annotation family's Annotate > Detail) and Symbolic Line (any other family's): the project's Detail Line tool in
-//! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`). The Draw panel's shapes (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and
-//! Pick Lines) are clicked as a detail line's are, each shape made the moment it has its points, in the Line Style the
-//! ribbon has; the Options Bar's Chain starts the next where the last ended, Sides, Radius and Offset size it. What a shape
-//! makes is the family's symbols: a straight run a line, an arc or a circle an arc (`symbols_of`). Enter, a double-click
-//! or Escape ends a chain; Escape again puts the tool down. The family draws no spline or ellipse, so the gallery has
-//! none, as a form's sketch hasn't.
+//! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`). The Draw panel's shapes
+//! (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and Pick Lines) are clicked as a detail line's
+//! are, each shape made the moment it has its points, in the Line Style the ribbon has; the Options Bar's Chain starts the
+//! next where the last ended, Sides, Radius and Offset size it. What a shape makes is the family's symbols: a straight run a
+//! line, an arc or a circle an arc (`symbols_of`). Enter, a double-click or Escape ends a chain; Escape again puts the tool
+//! down. The family draws no spline or ellipse, so the gallery has none, as a form's sketch hasn't.
 use super::views::{SymbolDraw, SymbolKind};
 use super::*;
 use bimcraft_core::curves::Curve;
@@ -208,7 +208,8 @@ impl FamilyEditor {
         self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Lines)
     }
 
-    /// The shapes `curves` made in the tool's style, on the plane `on` an elevation draws on: the family's symbols, the last of them selected.
+    /// The shapes `curves` made in the tool's style, on the plane `on` an elevation draws on: the family's symbols,
+    /// the last of them selected.
     pub(super) fn place_curves(&mut self, curves: &[Curve], on: Option<&OnPlane>) {
         let style = self.views.lines.style.clone();
         let made: Vec<SymbolText> = curves
