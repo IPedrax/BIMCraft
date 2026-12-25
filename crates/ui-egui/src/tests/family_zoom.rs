@@ -105,10 +105,16 @@ fn region(h: &mut Harness<BimApp>, a: Pos2, b: Pos2) {
 
 /// The wheel turned over the view's middle: no step of Previous Pan/Zoom.
 fn wheel(h: &mut Harness<BimApp>) {
-    h.hover_at(middle(h) + vec2(40.0, 30.0));
+    let at = middle(h) + vec2(40.0, 30.0);
+    wheel_at(h, at, 120.0);
+}
+
+/// The wheel turned by `by` points with the pointer at `at`: toward the view above zero, away from it below.
+fn wheel_at(h: &mut Harness<BimApp>, at: Pos2, by: f32) {
+    h.hover_at(at);
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
-        delta: vec2(0.0, 120.0),
+        delta: vec2(0.0, by),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
         source: egui::MouseWheelSource::Unknown,
@@ -437,6 +443,61 @@ fn the_wheel_and_the_middle_button_still_zoom_and_pan_while_the_region_is_armed(
         h.run();
         assert!(!prompted(&h), "{which:?}: the rectangle dragged");
         assert!((look(&h)[1] - look(&h)[0]).length() > (panned[1] - panned[0]).length() * 1.5, "{which:?}: zoomed in");
+    }
+}
+
+#[test]
+fn the_wheel_zooms_a_flat_view_about_the_point_under_the_pointer() {
+    let mut h = open();
+    for which in [Which::Plan, Which::Ceiling, Which::Elevation(Side::Front)] {
+        for armed in [false, true] {
+            view(&mut h, Some(which));
+            bar(&mut h, FIT);
+            settle(&mut h);
+            if armed {
+                bar(&mut h, REGION);
+            }
+            // A corner of the box, away from the view's middle: what is under the pointer stays there, in and out.
+            let [a, b] = look(&h);
+            assert!(b.distance(middle(&h)) > 60.0, "{which:?}: off the middle");
+            for by in [120.0, 120.0, -300.0] {
+                let before = look(&h);
+                wheel_at(&mut h, b, by);
+                let now = look(&h);
+                near(now[1], b, 0.5, &format!("{which:?}, armed {armed}, the wheel by {by}: the corner under the pointer"));
+                assert_eq!((now[1] - now[0]).length() > (before[1] - before[0]).length(), by > 0.0, "{which:?}: zoomed by {by}");
+            }
+            // As close as it goes, another notch moves nothing.
+            for _ in 0..40 {
+                wheel_at(&mut h, b, 400.0);
+            }
+            let closest = look(&h);
+            wheel_at(&mut h, b + vec2(30.0, 20.0), 400.0);
+            assert_eq!(look(&h), closest, "{which:?}: held at its closest");
+            assert_ne!(closest[0], a);
+            if armed {
+                key(&mut h, Key::Escape);
+            }
+        }
+    }
+}
+
+#[test]
+fn on_a_window_wider_than_a_views_drawing_the_wheel_still_zooms_about_the_pointer() {
+    let mut h = open();
+    h.set_size(vec2(3800.0, 2100.0));
+    h.run();
+    // Not an elevation: its picture would be wider than the tests' textures may be.
+    for which in [Which::Plan, Which::Ceiling] {
+        view(&mut h, Some(which));
+        bar(&mut h, FIT);
+        settle(&mut h);
+        assert!(h.state().view_rect.width() > 2600.0, "wider than the drawing is made");
+        let b = look(&h)[1];
+        for by in [120.0, -120.0] {
+            wheel_at(&mut h, b, by);
+            near(look(&h)[1], b, 0.5, &format!("{which:?}, the wheel by {by}"));
+        }
     }
 }
 
