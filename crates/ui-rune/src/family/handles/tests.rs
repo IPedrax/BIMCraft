@@ -88,7 +88,11 @@ fn a_locked_edge_has_no_handle_a_labelled_one_drags_its_label_and_a_free_one_mov
     let doc = ell();
     let f = family(&doc);
     assert_eq!(drive(f, "T", 0, Target::Edge(5.into(), P2(-1.0, 0.0))), Drive::Hidden, "the west side is locked to West");
-    assert_eq!(drive(f, "T", 0, Target::Edge(1.into(), P2(1.0, 0.0))), Drive::Param(vec!["Len".to_string()]), "the east side's place is Len's");
+    assert_eq!(
+        drive(f, "T", 0, Target::Edge(1.into(), P2(1.0, 0.0))),
+        Drive::Param(vec!["Len".to_string()]),
+        "the east side's place is Len's"
+    );
     assert_eq!(drive(f, "T", 0, Target::Edge(2.into(), P2(0.0, 1.0))), Drive::Free);
     // An End that is a number is free; the family has no type to set a parameter of, where it has none.
     assert_eq!(drive(f, "T", 0, Target::End(true)), Drive::Free);
