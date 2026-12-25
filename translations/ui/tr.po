@@ -325,8 +325,8 @@ msgstr ""
 msgid "<Invisible lines>"
 msgstr "<Görünmez çizgiler>"
 
-#: crates/ui-egui/src/underlay.rs:313
-#: crates/ui-egui/src/underlay.rs:373
+#: crates/ui-egui/src/underlay.rs:316
+#: crates/ui-egui/src/underlay.rs:376
 msgid "<Missing>"
 msgstr "<Eksik>"
 
@@ -348,7 +348,7 @@ msgstr "<Eksik>"
 #: crates/ui-egui/src/templates.rs:222
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/templates.rs:732
-#: crates/ui-egui/src/underlay.rs:375
+#: crates/ui-egui/src/underlay.rs:378
 #: crates/ui-egui/src/viewrange.rs:93
 #: crates/ui-rune/src/discipline/viewrange.rs:76
 #: crates/ui-rune/src/family/props/plane.rs:47
@@ -1079,7 +1079,7 @@ msgstr "Burada bir duvar duruyor: seçin ya da paneli geri almak için silin."
 msgid "A wall's centre line, so a wall drawn on it meets it"
 msgstr "Bir duvarın orta çizgisi; üzerine çizilen duvar ona oturur"
 
-#: crates/ui-egui/src/underlay.rs:466
+#: crates/ui-egui/src/underlay.rs:469
 #: crates/ui-rune/src/discipline/underlayset.rs:237
 msgid "A working aid: an underlay is not printed or exported."
 msgstr "Bir çalışma yardımcısı: altlık yazdırılmaz ve dışa aktarılmaz."
@@ -1109,7 +1109,7 @@ msgstr "API anahtarı"
 msgid "API key:"
 msgstr "API anahtarı:"
 
-#: crates/core/src/sheet.rs:2123
+#: crates/core/src/sheet.rs:2139
 msgid "AS INDICATED"
 msgstr "GÖSTERİLDİĞİ GİBİ"
 
@@ -2382,7 +2382,7 @@ msgid "Annotate"
 msgstr "Not"
 
 #: crates/ui-egui/src/browser.rs:2515
-#: crates/ui-egui/src/underlay.rs:426
+#: crates/ui-egui/src/underlay.rs:429
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
 msgstr "Not"
@@ -3714,7 +3714,7 @@ msgstr "Yatak"
 msgid "Begin with Riser"
 msgstr "Basamak Yüzüyle Başla"
 
-#: crates/ui-egui/src/underlay.rs:434
+#: crates/ui-egui/src/underlay.rs:437
 msgid "Behind the view"
 msgstr "Görünümün arkasında"
 
@@ -6920,7 +6920,7 @@ msgstr "Saat yönünde"
 #: crates/ui-egui/src/steel.rs:488
 #: crates/ui-egui/src/tabcolors.rs:138
 #: crates/ui-egui/src/table_edit.rs:607
-#: crates/ui-egui/src/underlay.rs:470
+#: crates/ui-egui/src/underlay.rs:473
 #: crates/ui-egui/src/view_house.rs:1121
 #: crates/ui-rune/src/discipline/codecheck.rs:905
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:164
@@ -7131,7 +7131,7 @@ msgstr "Koleksiyon Adı"
 #: crates/ui-egui/src/materials.rs:588
 #: crates/ui-egui/src/sectiontypes.rs:50
 #: crates/ui-egui/src/standards.rs:322
-#: crates/ui-egui/src/underlay.rs:395
+#: crates/ui-egui/src/underlay.rs:398
 #: crates/ui-rune/src/discipline/underlayset.rs:140
 #: crates/ui-rune/src/discipline/underlayset.rs:172
 msgid "Color"
@@ -7290,7 +7290,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Sıkı"
 
-#: crates/core/src/phasing.rs:139
+#: crates/core/src/phasing.rs:137
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Karşılaştırmalı"
@@ -8868,8 +8868,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "DN"
 msgstr "İN"
 
@@ -9384,10 +9384,10 @@ msgstr "Yıkılan"
 msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:250
-#: crates/core/src/phasing.rs:257
-#: crates/core/src/phasing.rs:291
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:575
@@ -10370,7 +10370,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9442
 #: crates/ui-egui/src/lib.rs:9503
 #: crates/ui-egui/src/site/hardscape.rs:151
-#: crates/ui-egui/src/underlay.rs:432
+#: crates/ui-egui/src/underlay.rs:435
 #: crates/ui-rune/src/messages.rs:115
 msgid "Draw"
 msgstr "Çiz"
@@ -11170,7 +11170,7 @@ msgstr "Üstü Düzenle: karışımın üstünü İkinci Uç'ta çizin"
 msgid "Edit Type"
 msgstr "Tipi Düzenle"
 
-#: crates/ui-egui/src/underlay.rs:322
+#: crates/ui-egui/src/underlay.rs:325
 msgid "Edit Underlay Settings"
 msgstr "Altlık Ayarlarını Düzenle"
 
@@ -11276,7 +11276,7 @@ msgstr "Düzenleyici"
 #: crates/ui-egui/src/properties.rs:6682
 #: crates/ui-egui/src/properties.rs:6691
 #: crates/ui-egui/src/templates.rs:686
-#: crates/ui-egui/src/underlay.rs:321
+#: crates/ui-egui/src/underlay.rs:324
 #: crates/ui-rune/src/discipline/codecheck.rs:527
 #: crates/ui-rune/src/props/panel.rs:399
 #: crates/ui-rune/src/props/view.rs:89
@@ -11373,7 +11373,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8733
 #: crates/ui-egui/src/lib.rs:10784
 #: crates/ui-egui/src/site/surface.rs:22
-#: crates/ui-egui/src/underlay.rs:383
+#: crates/ui-egui/src/underlay.rs:386
 #: crates/ui-rune/src/views.rs:452
 msgid "Elevation"
 msgstr "Görünüş"
@@ -11845,8 +11845,8 @@ msgstr "Hariç tutulan"
 msgid "Excluded Members"
 msgstr "Hariç Tutulan Elemanlar"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "Existing"
 msgstr "Mevcut"
 
@@ -12516,7 +12516,7 @@ msgstr "Yuvarlatma Yayı"
 msgid "Fillet Arc: pick two lines, then click to size the arc (or set its Radius); the lines are cut back to it"
 msgstr "Yuvarlatma Yayı: iki çizgi seçin, sonra yayı boyutlandırmak için tıklayın (veya Yarıçap'ını ayarlayın); çizgiler ona kadar kırpılır"
 
-#: crates/ui-egui/src/underlay.rs:420
+#: crates/ui-egui/src/underlay.rs:423
 msgid "Fills"
 msgstr "Dolgular"
 
@@ -13110,7 +13110,7 @@ msgid "Floor Offset"
 msgstr "Döşeme Ötelemesi"
 
 #: crates/ui-egui/src/properties.rs:4473
-#: crates/ui-egui/src/underlay.rs:381
+#: crates/ui-egui/src/underlay.rs:384
 #: crates/ui-rune/src/discipline/underlayset.rs:80
 msgid "Floor Plan"
 msgstr "Kat Planı"
@@ -14763,7 +14763,7 @@ msgstr "İşaretsizleri Gizle"
 msgid "Hide Unselected"
 msgstr "Seçili Olmayanları Gizle"
 
-#: crates/ui-egui/src/underlay.rs:428
+#: crates/ui-egui/src/underlay.rs:431
 #: crates/ui-rune/src/messages.rs:171
 msgid "Hide annotation"
 msgstr "Notları gizle"
@@ -15616,7 +15616,7 @@ msgstr ""
 msgid "In from the edge"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:437
+#: crates/ui-egui/src/underlay.rs:440
 #: crates/ui-rune/src/messages.rs:177
 msgid "In front of the view"
 msgstr "Görünümün önünde"
@@ -19380,7 +19380,7 @@ msgstr "Montaj Yüksekliği"
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1305
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move"
 msgstr "Taşı"
 
@@ -19418,11 +19418,11 @@ msgstr ""
 msgid "Move To"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:243
+#: crates/ui-egui/src/underlay.rs:246
 msgid "Move Underlay: click a point to move it from (Esc to stop)"
 msgstr "Altlığı Taşı: taşınacak başlangıç noktasına tıklayın (durdurmak için Esc)"
 
-#: crates/ui-egui/src/underlay.rs:244
+#: crates/ui-egui/src/underlay.rs:247
 msgid "Move Underlay: click where that point goes"
 msgstr "Altlığı Taşı: o noktanın gideceği yere tıklayın"
 
@@ -19489,7 +19489,7 @@ msgstr "Paylaşılan koordinatları onunla birlikte taşı"
 msgid "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move the underlay by two points picked in the view"
 msgstr "Altlığı görünümde seçilen iki noktayla taşı"
 
@@ -19537,7 +19537,7 @@ msgstr "Taşı: seçilen, tıklanan bir noktadan diğerine"
 msgid "Moved {} mm"
 msgstr "{} mm taşındı"
 
-#: crates/ui-egui/src/underlay.rs:459
+#: crates/ui-egui/src/underlay.rs:462
 msgid "Moved {}, {}; turned {}°"
 msgstr "{}, {} taşındı; {}° döndürüldü"
 
@@ -19634,7 +19634,7 @@ msgid "N/S"
 msgstr "K/G"
 
 #: crates/core/src/areas.rs:459
-#: crates/core/src/render.rs:7484
+#: crates/core/src/render.rs:7539
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -19843,8 +19843,8 @@ msgstr "Hiçbir zaman"
 msgid "New"
 msgstr "Yeni"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "New Construction"
 msgstr "Yeni Yapım"
 
@@ -24287,7 +24287,7 @@ msgstr "Dikey"
 #: crates/ui-egui/src/properties.rs:6630
 #: crates/ui-egui/src/railingtype.rs:418
 #: crates/ui-egui/src/tagtypes.rs:507
-#: crates/ui-egui/src/underlay.rs:442
+#: crates/ui-egui/src/underlay.rs:445
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:422
 #: crates/ui-rune/src/props/table.rs:441
@@ -24996,8 +24996,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7484
-#: crates/core/src/render.rs:7832
+#: crates/core/src/render.rs:7539
+#: crates/core/src/render.rs:7887
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -26316,7 +26316,7 @@ msgstr "Palet Düzenini Sıfırla"
 msgid "Reset Panels"
 msgstr "Panelleri Sıfırla"
 
-#: crates/ui-egui/src/underlay.rs:450
+#: crates/ui-egui/src/underlay.rs:453
 #: crates/ui-rune/src/discipline/underlayset.rs:150
 msgid "Reset Position"
 msgstr "Konumu Sıfırla"
@@ -26996,7 +26996,7 @@ msgstr "Dönme Z (derece)"
 
 #: crates/core/src/commands.rs:4758
 #: crates/ui-egui/src/editor/document.rs:1327
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 #: crates/ui-rune/src/family/tools/edit.rs:516
 msgid "Rotate"
 msgstr "Döndür"
@@ -27024,15 +27024,15 @@ msgstr "Proje Kuzeyini Döndür"
 msgid "Rotate Project North: click the start of the angle, or type an angle and press Enter. It turns the whole model."
 msgstr "Proje Kuzeyini Döndür: açının başına tıklayın veya bir açı yazıp Enter'a basın. Tüm modeli döndürür."
 
-#: crates/ui-egui/src/underlay.rs:246
+#: crates/ui-egui/src/underlay.rs:249
 msgid "Rotate Underlay: click a point on the line to turn from"
 msgstr "Altlığı Döndür: döndürmenin başlayacağı çizgi üzerinde bir noktaya tıklayın"
 
-#: crates/ui-egui/src/underlay.rs:247
+#: crates/ui-egui/src/underlay.rs:250
 msgid "Rotate Underlay: click a point on the line to turn to"
 msgstr "Altlığı Döndür: döndürülecek çizgi üzerinde bir noktaya tıklayın"
 
-#: crates/ui-egui/src/underlay.rs:245
+#: crates/ui-egui/src/underlay.rs:248
 msgid "Rotate Underlay: click the centre of rotation (Esc to stop)"
 msgstr "Altlığı Döndür: dönme merkezine tıklayın (durdurmak için Esc)"
 
@@ -27945,7 +27945,7 @@ msgstr "Saniye"
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/lib.rs:8729
-#: crates/ui-egui/src/underlay.rs:385
+#: crates/ui-egui/src/underlay.rs:388
 #: crates/ui-rune/src/views.rs:454
 msgid "Section"
 msgstr "Kesit"
@@ -28825,7 +28825,7 @@ msgstr "Göster"
 msgid "Show + for positive values"
 msgstr "Pozitif değerler için + göster"
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Tümünü Göster"
@@ -28842,7 +28842,7 @@ msgstr "Merkezi Göster"
 msgid "Show Comparative"
 msgstr "Karşılaştırmalıyı Göster"
 
-#: crates/core/src/phasing.rs:147
+#: crates/core/src/phasing.rs:145
 msgid "Show Complete"
 msgstr "Tamamını Göster"
 
@@ -28899,7 +28899,7 @@ msgstr "Kütleyi Göster"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Kütleyi Göster (MH): kütleleri bu görünümde gizler veya yeniden gösterir"
 
-#: crates/core/src/phasing.rs:148
+#: crates/core/src/phasing.rs:146
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Yeniyi Göster"
@@ -28908,11 +28908,11 @@ msgstr "Yeniyi Göster"
 msgid "Show Placement Number"
 msgstr "Yerleşim Numarasını Göster"
 
-#: crates/core/src/phasing.rs:149
+#: crates/core/src/phasing.rs:147
 msgid "Show Previous + Demolished"
 msgstr "Önceki + Yıkılanı Göster"
 
-#: crates/core/src/phasing.rs:150
+#: crates/core/src/phasing.rs:148
 msgid "Show Previous + New"
 msgstr "Önceki + Yeniyi Göster"
 
@@ -28944,10 +28944,10 @@ msgstr ""
 msgid "Show Unchanged"
 msgstr "Değişmeyenleri Göster"
 
-#: crates/ui-egui/src/underlay.rs:301
 #: crates/ui-egui/src/underlay.rs:304
-#: crates/ui-egui/src/underlay.rs:363
+#: crates/ui-egui/src/underlay.rs:307
 #: crates/ui-egui/src/underlay.rs:366
+#: crates/ui-egui/src/underlay.rs:369
 #: crates/ui-rune/src/messages.rs:333
 msgid "Show Underlay"
 msgstr "Altlığı Göster"
@@ -28956,7 +28956,7 @@ msgstr "Altlığı Göster"
 msgid "Show a picture from the internet"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:303
+#: crates/ui-egui/src/underlay.rs:306
 msgid "Show another view under this one"
 msgstr "Bunun altında başka bir görünümü göster"
 
@@ -28974,7 +28974,7 @@ msgstr "Altlık Olarak Göster"
 msgid "Show background grids, change their settings, or toggle grid snapping"
 msgstr "Arka plan ızgaralarını gösterin, ayarlarını değiştirin veya ızgara yakalamayı açıp kapatın"
 
-#: crates/ui-egui/src/underlay.rs:422
+#: crates/ui-egui/src/underlay.rs:425
 #: crates/ui-rune/src/messages.rs:335
 msgid "Show fills and patterns"
 msgstr "Dolguları ve desenleri göster"
@@ -34680,7 +34680,7 @@ msgstr "Yakalama Geçersiz Kılmayı Kapat"
 msgid "Turn X along the wall at the origin; again for east"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Altlığı görünümde seçilen bir nokta etrafında döndür"
 
@@ -35037,8 +35037,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "UP"
 msgstr "ÇIK"
 
@@ -35102,12 +35102,12 @@ msgid "Uncut Geometry: click the form that is cut, in the view or in the forms l
 msgstr ""
 
 #: crates/core/src/commands.rs:3524
-#: crates/ui-egui/src/underlay.rs:290
+#: crates/ui-egui/src/underlay.rs:293
 msgid "Underlay"
 msgstr "Altlık"
 
 #: crates/core/src/shortcuts.rs:93
-#: crates/ui-egui/src/underlay.rs:320
+#: crates/ui-egui/src/underlay.rs:323
 #: crates/ui-rune/src/discipline/underlayset.rs:110
 msgid "Underlay Settings"
 msgstr "Altlık Ayarları"
@@ -35120,11 +35120,11 @@ msgstr "Altlık Ayarları bir plan, kesit veya görünüş içindir"
 msgid "Underlay Settings is for a plan: open one first."
 msgstr "Altlık Ayarları bir plan içindir: önce bir tane açın."
 
-#: crates/ui-egui/src/underlay.rs:356
+#: crates/ui-egui/src/underlay.rs:359
 msgid "Underlay Settings: {}"
 msgstr "Altlık Ayarları: {}"
 
-#: crates/ui-egui/src/underlay.rs:311
+#: crates/ui-egui/src/underlay.rs:314
 msgid "Underlay View"
 msgstr "Altlık Görünümü"
 
@@ -35815,7 +35815,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:805
 #: crates/ui-egui/src/lib.rs:2596
-#: crates/ui-egui/src/underlay.rs:371
+#: crates/ui-egui/src/underlay.rs:374
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
 #: crates/ui-rune/src/finder.rs:191

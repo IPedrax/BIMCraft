@@ -329,8 +329,8 @@ msgstr ""
 msgid "<Invisible lines>"
 msgstr "<Linee invisibili>"
 
-#: crates/ui-egui/src/underlay.rs:313
-#: crates/ui-egui/src/underlay.rs:373
+#: crates/ui-egui/src/underlay.rs:316
+#: crates/ui-egui/src/underlay.rs:376
 msgid "<Missing>"
 msgstr "<Mancante>"
 
@@ -352,7 +352,7 @@ msgstr "<Mancante>"
 #: crates/ui-egui/src/templates.rs:222
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/templates.rs:732
-#: crates/ui-egui/src/underlay.rs:375
+#: crates/ui-egui/src/underlay.rs:378
 #: crates/ui-egui/src/viewrange.rs:93
 #: crates/ui-rune/src/discipline/viewrange.rs:76
 #: crates/ui-rune/src/family/props/plane.rs:47
@@ -1083,7 +1083,7 @@ msgstr "Qui c'è un muro: selezionalo, o eliminalo per riavere il pannello."
 msgid "A wall's centre line, so a wall drawn on it meets it"
 msgstr "L'asse di un muro, così un muro disegnato su di esso lo incontra"
 
-#: crates/ui-egui/src/underlay.rs:466
+#: crates/ui-egui/src/underlay.rs:469
 #: crates/ui-rune/src/discipline/underlayset.rs:237
 msgid "A working aid: an underlay is not printed or exported."
 msgstr "Un aiuto per lavorare: una vista sottostante non si stampa né si esporta."
@@ -1113,7 +1113,7 @@ msgstr "Chiave API"
 msgid "API key:"
 msgstr "Chiave API:"
 
-#: crates/core/src/sheet.rs:2123
+#: crates/core/src/sheet.rs:2139
 msgid "AS INDICATED"
 msgstr "COME INDICATO"
 
@@ -2394,7 +2394,7 @@ msgid "Annotate"
 msgstr "Annota"
 
 #: crates/ui-egui/src/browser.rs:2515
-#: crates/ui-egui/src/underlay.rs:426
+#: crates/ui-egui/src/underlay.rs:429
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
 msgstr "Annotazione"
@@ -3726,7 +3726,7 @@ msgstr "Letto"
 msgid "Begin with Riser"
 msgstr "Inizia con un'alzata"
 
-#: crates/ui-egui/src/underlay.rs:434
+#: crates/ui-egui/src/underlay.rs:437
 msgid "Behind the view"
 msgstr "Dietro la vista"
 
@@ -6932,7 +6932,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/steel.rs:488
 #: crates/ui-egui/src/tabcolors.rs:138
 #: crates/ui-egui/src/table_edit.rs:607
-#: crates/ui-egui/src/underlay.rs:470
+#: crates/ui-egui/src/underlay.rs:473
 #: crates/ui-egui/src/view_house.rs:1121
 #: crates/ui-rune/src/discipline/codecheck.rs:905
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:164
@@ -7143,7 +7143,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:588
 #: crates/ui-egui/src/sectiontypes.rs:50
 #: crates/ui-egui/src/standards.rs:322
-#: crates/ui-egui/src/underlay.rs:395
+#: crates/ui-egui/src/underlay.rs:398
 #: crates/ui-rune/src/discipline/underlayset.rs:140
 #: crates/ui-rune/src/discipline/underlayset.rs:172
 msgid "Color"
@@ -7302,7 +7302,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Compatto"
 
-#: crates/core/src/phasing.rs:139
+#: crates/core/src/phasing.rs:137
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Comparativo"
@@ -8880,8 +8880,8 @@ msgstr "Cilindro"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "DN"
 msgstr "GIÙ"
 
@@ -9396,10 +9396,10 @@ msgstr "Demolito"
 msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:250
-#: crates/core/src/phasing.rs:257
-#: crates/core/src/phasing.rs:291
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:575
@@ -10382,7 +10382,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9442
 #: crates/ui-egui/src/lib.rs:9503
 #: crates/ui-egui/src/site/hardscape.rs:151
-#: crates/ui-egui/src/underlay.rs:432
+#: crates/ui-egui/src/underlay.rs:435
 #: crates/ui-rune/src/messages.rs:115
 msgid "Draw"
 msgstr "Disegna"
@@ -11182,7 +11182,7 @@ msgstr "Modifica sommità: disegna la sommità dell'unione, al suo secondo estre
 msgid "Edit Type"
 msgstr "Modifica tipo"
 
-#: crates/ui-egui/src/underlay.rs:322
+#: crates/ui-egui/src/underlay.rs:325
 msgid "Edit Underlay Settings"
 msgstr "Modifica impostazioni della vista sottostante"
 
@@ -11288,7 +11288,7 @@ msgstr "Editor"
 #: crates/ui-egui/src/properties.rs:6682
 #: crates/ui-egui/src/properties.rs:6691
 #: crates/ui-egui/src/templates.rs:686
-#: crates/ui-egui/src/underlay.rs:321
+#: crates/ui-egui/src/underlay.rs:324
 #: crates/ui-rune/src/discipline/codecheck.rs:527
 #: crates/ui-rune/src/props/panel.rs:399
 #: crates/ui-rune/src/props/view.rs:89
@@ -11385,7 +11385,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8733
 #: crates/ui-egui/src/lib.rs:10784
 #: crates/ui-egui/src/site/surface.rs:22
-#: crates/ui-egui/src/underlay.rs:383
+#: crates/ui-egui/src/underlay.rs:386
 #: crates/ui-rune/src/views.rs:452
 msgid "Elevation"
 msgstr "Prospetto"
@@ -11857,8 +11857,8 @@ msgstr ""
 msgid "Excluded Members"
 msgstr "Membri esclusi"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "Existing"
 msgstr "Esistente"
 
@@ -12528,7 +12528,7 @@ msgstr "Raccordo ad arco"
 msgid "Fillet Arc: pick two lines, then click to size the arc (or set its Radius); the lines are cut back to it"
 msgstr "Raccordo ad arco: scegli due linee, poi clicca per dimensionare l'arco (o imposta il Raggio); le linee vengono tagliate fino all'arco"
 
-#: crates/ui-egui/src/underlay.rs:420
+#: crates/ui-egui/src/underlay.rs:423
 msgid "Fills"
 msgstr "Campiture"
 
@@ -13122,7 +13122,7 @@ msgid "Floor Offset"
 msgstr "Offset del solaio"
 
 #: crates/ui-egui/src/properties.rs:4473
-#: crates/ui-egui/src/underlay.rs:381
+#: crates/ui-egui/src/underlay.rs:384
 #: crates/ui-rune/src/discipline/underlayset.rs:80
 msgid "Floor Plan"
 msgstr "Pianta"
@@ -14775,7 +14775,7 @@ msgstr "Nascondi i non spuntati"
 msgid "Hide Unselected"
 msgstr "Nascondi i non selezionati"
 
-#: crates/ui-egui/src/underlay.rs:428
+#: crates/ui-egui/src/underlay.rs:431
 #: crates/ui-rune/src/messages.rs:171
 msgid "Hide annotation"
 msgstr "Nascondi annotazioni"
@@ -15628,7 +15628,7 @@ msgstr ""
 msgid "In from the edge"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:437
+#: crates/ui-egui/src/underlay.rs:440
 #: crates/ui-rune/src/messages.rs:177
 msgid "In front of the view"
 msgstr "Davanti alla vista"
@@ -19396,7 +19396,7 @@ msgstr "Altezza di installazione"
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1305
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move"
 msgstr "Sposta"
 
@@ -19434,11 +19434,11 @@ msgstr ""
 msgid "Move To"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:243
+#: crates/ui-egui/src/underlay.rs:246
 msgid "Move Underlay: click a point to move it from (Esc to stop)"
 msgstr "Sposta vista sottostante: clicca il punto da cui spostarla (Esc per terminare)"
 
-#: crates/ui-egui/src/underlay.rs:244
+#: crates/ui-egui/src/underlay.rs:247
 msgid "Move Underlay: click where that point goes"
 msgstr "Sposta vista sottostante: clicca dove va quel punto"
 
@@ -19505,7 +19505,7 @@ msgstr "Sposta con esso le coordinate condivise"
 msgid "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move the underlay by two points picked in the view"
 msgstr "Sposta la vista sottostante con due punti scelti nella vista"
 
@@ -19553,7 +19553,7 @@ msgstr ""
 msgid "Moved {} mm"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:459
+#: crates/ui-egui/src/underlay.rs:462
 msgid "Moved {}, {}; turned {}°"
 msgstr "Spostata di {}, {}; ruotata di {}°"
 
@@ -19650,7 +19650,7 @@ msgid "N/S"
 msgstr "N/S"
 
 #: crates/core/src/areas.rs:459
-#: crates/core/src/render.rs:7484
+#: crates/core/src/render.rs:7539
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -19859,8 +19859,8 @@ msgstr "Mai"
 msgid "New"
 msgstr "Nuovo"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "New Construction"
 msgstr "Nuova costruzione"
 
@@ -24303,7 +24303,7 @@ msgstr "Verticale"
 #: crates/ui-egui/src/properties.rs:6630
 #: crates/ui-egui/src/railingtype.rs:418
 #: crates/ui-egui/src/tagtypes.rs:507
-#: crates/ui-egui/src/underlay.rs:442
+#: crates/ui-egui/src/underlay.rs:445
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:422
 #: crates/ui-rune/src/props/table.rs:441
@@ -25012,8 +25012,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7484
-#: crates/core/src/render.rs:7832
+#: crates/core/src/render.rs:7539
+#: crates/core/src/render.rs:7887
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -26332,7 +26332,7 @@ msgstr "Ripristina disposizione delle palette"
 msgid "Reset Panels"
 msgstr "Ripristina pannelli"
 
-#: crates/ui-egui/src/underlay.rs:450
+#: crates/ui-egui/src/underlay.rs:453
 #: crates/ui-rune/src/discipline/underlayset.rs:150
 msgid "Reset Position"
 msgstr "Ripristina posizione"
@@ -27012,7 +27012,7 @@ msgstr "Rot. Z (gradi)"
 
 #: crates/core/src/commands.rs:4758
 #: crates/ui-egui/src/editor/document.rs:1327
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 #: crates/ui-rune/src/family/tools/edit.rs:516
 msgid "Rotate"
 msgstr "Ruota"
@@ -27040,15 +27040,15 @@ msgstr "Ruota nord di progetto"
 msgid "Rotate Project North: click the start of the angle, or type an angle and press Enter. It turns the whole model."
 msgstr "Ruota nord di progetto: clicca l'inizio dell'angolo, oppure scrivi un angolo e premi Invio. Ruota l'intero modello."
 
-#: crates/ui-egui/src/underlay.rs:246
+#: crates/ui-egui/src/underlay.rs:249
 msgid "Rotate Underlay: click a point on the line to turn from"
 msgstr "Ruota vista sottostante: clicca un punto sulla linea da cui ruotare"
 
-#: crates/ui-egui/src/underlay.rs:247
+#: crates/ui-egui/src/underlay.rs:250
 msgid "Rotate Underlay: click a point on the line to turn to"
 msgstr "Ruota vista sottostante: clicca un punto sulla linea verso cui ruotare"
 
-#: crates/ui-egui/src/underlay.rs:245
+#: crates/ui-egui/src/underlay.rs:248
 msgid "Rotate Underlay: click the centre of rotation (Esc to stop)"
 msgstr "Ruota vista sottostante: clicca il centro di rotazione (Esc per terminare)"
 
@@ -27965,7 +27965,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/lib.rs:8729
-#: crates/ui-egui/src/underlay.rs:385
+#: crates/ui-egui/src/underlay.rs:388
 #: crates/ui-rune/src/views.rs:454
 msgid "Section"
 msgstr "Sezione"
@@ -28845,7 +28845,7 @@ msgstr "Mostra"
 msgid "Show + for positive values"
 msgstr ""
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Mostra tutto"
@@ -28862,7 +28862,7 @@ msgstr "Mostra centro"
 msgid "Show Comparative"
 msgstr "Mostra comparativo"
 
-#: crates/core/src/phasing.rs:147
+#: crates/core/src/phasing.rs:145
 msgid "Show Complete"
 msgstr "Mostra completo"
 
@@ -28919,7 +28919,7 @@ msgstr "Mostra volumi"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Mostra volumi (MH): nasconde i volumi in questa vista, o li mostra di nuovo"
 
-#: crates/core/src/phasing.rs:148
+#: crates/core/src/phasing.rs:146
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Mostra nuovo"
@@ -28928,11 +28928,11 @@ msgstr "Mostra nuovo"
 msgid "Show Placement Number"
 msgstr "Mostra il numero di inserimento"
 
-#: crates/core/src/phasing.rs:149
+#: crates/core/src/phasing.rs:147
 msgid "Show Previous + Demolished"
 msgstr "Mostra precedente + demolito"
 
-#: crates/core/src/phasing.rs:150
+#: crates/core/src/phasing.rs:148
 msgid "Show Previous + New"
 msgstr "Mostra precedente + nuovo"
 
@@ -28964,10 +28964,10 @@ msgstr ""
 msgid "Show Unchanged"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:301
 #: crates/ui-egui/src/underlay.rs:304
-#: crates/ui-egui/src/underlay.rs:363
+#: crates/ui-egui/src/underlay.rs:307
 #: crates/ui-egui/src/underlay.rs:366
+#: crates/ui-egui/src/underlay.rs:369
 #: crates/ui-rune/src/messages.rs:333
 msgid "Show Underlay"
 msgstr "Mostra vista sottostante"
@@ -28976,7 +28976,7 @@ msgstr "Mostra vista sottostante"
 msgid "Show a picture from the internet"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:303
+#: crates/ui-egui/src/underlay.rs:306
 msgid "Show another view under this one"
 msgstr "Mostra un'altra vista sotto questa"
 
@@ -28994,7 +28994,7 @@ msgstr "Mostra come vista sottostante"
 msgid "Show background grids, change their settings, or toggle grid snapping"
 msgstr "Mostra le griglie di sfondo, cambiane le impostazioni, o attiva e disattiva l'aggancio alla griglia"
 
-#: crates/ui-egui/src/underlay.rs:422
+#: crates/ui-egui/src/underlay.rs:425
 #: crates/ui-rune/src/messages.rs:335
 msgid "Show fills and patterns"
 msgstr "Mostra campiture e retini"
@@ -34708,7 +34708,7 @@ msgstr "Disattiva l'aggancio forzato"
 msgid "Turn X along the wall at the origin; again for east"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Ruota la vista sottostante attorno a un punto scelto nella vista"
 
@@ -35065,8 +35065,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "UP"
 msgstr "SU"
 
@@ -35130,12 +35130,12 @@ msgid "Uncut Geometry: click the form that is cut, in the view or in the forms l
 msgstr ""
 
 #: crates/core/src/commands.rs:3524
-#: crates/ui-egui/src/underlay.rs:290
+#: crates/ui-egui/src/underlay.rs:293
 msgid "Underlay"
 msgstr "Vista sottostante"
 
 #: crates/core/src/shortcuts.rs:93
-#: crates/ui-egui/src/underlay.rs:320
+#: crates/ui-egui/src/underlay.rs:323
 #: crates/ui-rune/src/discipline/underlayset.rs:110
 msgid "Underlay Settings"
 msgstr "Impostazioni della vista sottostante"
@@ -35148,11 +35148,11 @@ msgstr "Le impostazioni della vista sottostante valgono per una pianta, una sezi
 msgid "Underlay Settings is for a plan: open one first."
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:356
+#: crates/ui-egui/src/underlay.rs:359
 msgid "Underlay Settings: {}"
 msgstr "Impostazioni della vista sottostante: {}"
 
-#: crates/ui-egui/src/underlay.rs:311
+#: crates/ui-egui/src/underlay.rs:314
 msgid "Underlay View"
 msgstr "Vista sottostante"
 
@@ -35847,7 +35847,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:805
 #: crates/ui-egui/src/lib.rs:2596
-#: crates/ui-egui/src/underlay.rs:371
+#: crates/ui-egui/src/underlay.rs:374
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
 #: crates/ui-rune/src/finder.rs:191

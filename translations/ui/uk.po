@@ -305,8 +305,8 @@ msgstr "<За замовчуванням>"
 msgid "<Invisible lines>"
 msgstr "<Невидимі лінії>"
 
-#: crates/ui-egui/src/underlay.rs:313
-#: crates/ui-egui/src/underlay.rs:373
+#: crates/ui-egui/src/underlay.rs:316
+#: crates/ui-egui/src/underlay.rs:376
 msgid "<Missing>"
 msgstr "<Відсутній>"
 
@@ -328,7 +328,7 @@ msgstr "<Відсутній>"
 #: crates/ui-egui/src/templates.rs:222
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/templates.rs:732
-#: crates/ui-egui/src/underlay.rs:375
+#: crates/ui-egui/src/underlay.rs:378
 #: crates/ui-egui/src/viewrange.rs:93
 #: crates/ui-rune/src/discipline/viewrange.rs:76
 #: crates/ui-rune/src/family/props/plane.rs:47
@@ -1047,7 +1047,7 @@ msgstr "Тут стоїть стіна: виберіть її або видал�
 msgid "A wall's centre line, so a wall drawn on it meets it"
 msgstr "Центральна лінія стіни, тобто стіна, намальована на ній, перетинає її"
 
-#: crates/ui-egui/src/underlay.rs:466
+#: crates/ui-egui/src/underlay.rs:469
 #: crates/ui-rune/src/discipline/underlayset.rs:237
 msgid "A working aid: an underlay is not printed or exported."
 msgstr "Робоча допомога: підкладка не друкується та не експортується."
@@ -1077,7 +1077,7 @@ msgstr "Ключ API"
 msgid "API key:"
 msgstr "Ключ API:"
 
-#: crates/core/src/sheet.rs:2123
+#: crates/core/src/sheet.rs:2139
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
@@ -2330,7 +2330,7 @@ msgid "Annotate"
 msgstr "Анотації"
 
 #: crates/ui-egui/src/browser.rs:2515
-#: crates/ui-egui/src/underlay.rs:426
+#: crates/ui-egui/src/underlay.rs:429
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
 msgstr "Анотація"
@@ -3605,7 +3605,7 @@ msgstr "Ліжко"
 msgid "Begin with Riser"
 msgstr "Почніть з Riser"
 
-#: crates/ui-egui/src/underlay.rs:434
+#: crates/ui-egui/src/underlay.rs:437
 msgid "Behind the view"
 msgstr "За видом"
 
@@ -6611,7 +6611,7 @@ msgstr "За годинниковою стрілкою"
 #: crates/ui-egui/src/steel.rs:488
 #: crates/ui-egui/src/tabcolors.rs:138
 #: crates/ui-egui/src/table_edit.rs:607
-#: crates/ui-egui/src/underlay.rs:470
+#: crates/ui-egui/src/underlay.rs:473
 #: crates/ui-egui/src/view_house.rs:1121
 #: crates/ui-rune/src/discipline/codecheck.rs:905
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:164
@@ -6818,7 +6818,7 @@ msgstr "Назва колекції"
 #: crates/ui-egui/src/materials.rs:588
 #: crates/ui-egui/src/sectiontypes.rs:50
 #: crates/ui-egui/src/standards.rs:322
-#: crates/ui-egui/src/underlay.rs:395
+#: crates/ui-egui/src/underlay.rs:398
 #: crates/ui-rune/src/discipline/underlayset.rs:140
 #: crates/ui-rune/src/discipline/underlayset.rs:172
 msgid "Color"
@@ -6960,7 +6960,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Компактний"
 
-#: crates/core/src/phasing.rs:139
+#: crates/core/src/phasing.rs:137
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Порівняльний"
@@ -8469,8 +8469,8 @@ msgstr "Циліндр"
 msgid "Cyrillic Upper"
 msgstr "Верхня кирилиця"
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -8973,10 +8973,10 @@ msgstr "Знесено"
 msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:250
-#: crates/core/src/phasing.rs:257
-#: crates/core/src/phasing.rs:291
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:575
@@ -9896,7 +9896,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9442
 #: crates/ui-egui/src/lib.rs:9503
 #: crates/ui-egui/src/site/hardscape.rs:151
-#: crates/ui-egui/src/underlay.rs:432
+#: crates/ui-egui/src/underlay.rs:435
 #: crates/ui-rune/src/messages.rs:115
 msgid "Draw"
 msgstr "малювати"
@@ -10646,7 +10646,7 @@ msgstr "Редагувати верх: намалюйте верхню част�
 msgid "Edit Type"
 msgstr "Тип редагування"
 
-#: crates/ui-egui/src/underlay.rs:322
+#: crates/ui-egui/src/underlay.rs:325
 msgid "Edit Underlay Settings"
 msgstr "Редагувати налаштування підкладки"
 
@@ -10752,7 +10752,7 @@ msgstr "редактор"
 #: crates/ui-egui/src/properties.rs:6682
 #: crates/ui-egui/src/properties.rs:6691
 #: crates/ui-egui/src/templates.rs:686
-#: crates/ui-egui/src/underlay.rs:321
+#: crates/ui-egui/src/underlay.rs:324
 #: crates/ui-rune/src/discipline/codecheck.rs:527
 #: crates/ui-rune/src/props/panel.rs:399
 #: crates/ui-rune/src/props/view.rs:89
@@ -10841,7 +10841,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8733
 #: crates/ui-egui/src/lib.rs:10784
 #: crates/ui-egui/src/site/surface.rs:22
-#: crates/ui-egui/src/underlay.rs:383
+#: crates/ui-egui/src/underlay.rs:386
 #: crates/ui-rune/src/views.rs:452
 msgid "Elevation"
 msgstr "Фасад"
@@ -11305,8 +11305,8 @@ msgstr "Виключено"
 msgid "Excluded Members"
 msgstr "Виключені члени"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "Existing"
 msgstr "Існуючий"
 
@@ -11972,7 +11972,7 @@ msgstr "Філе дуги"
 msgid "Fillet Arc: pick two lines, then click to size the arc (or set its Radius); the lines are cut back to it"
 msgstr "Скруглена дуга: виберіть дві лінії, а потім клацніть, щоб розмір дуги (або встановіть її радіус); лінії обрізані назад"
 
-#: crates/ui-egui/src/underlay.rs:420
+#: crates/ui-egui/src/underlay.rs:423
 msgid "Fills"
 msgstr "Наповнює"
 
@@ -12550,7 +12550,7 @@ msgid "Floor Offset"
 msgstr "Зміщення підлоги"
 
 #: crates/ui-egui/src/properties.rs:4473
-#: crates/ui-egui/src/underlay.rs:381
+#: crates/ui-egui/src/underlay.rs:384
 #: crates/ui-rune/src/discipline/underlayset.rs:80
 msgid "Floor Plan"
 msgstr "План поверху"
@@ -14080,7 +14080,7 @@ msgstr "Сховати зняті позначки"
 msgid "Hide Unselected"
 msgstr "Сховати невибране"
 
-#: crates/ui-egui/src/underlay.rs:428
+#: crates/ui-egui/src/underlay.rs:431
 #: crates/ui-rune/src/messages.rs:171
 msgid "Hide annotation"
 msgstr "Приховати анотацію"
@@ -14889,7 +14889,7 @@ msgstr ""
 msgid "In from the edge"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:437
+#: crates/ui-egui/src/underlay.rs:440
 #: crates/ui-rune/src/messages.rs:177
 msgid "In front of the view"
 msgstr "Перед видом"
@@ -18439,7 +18439,7 @@ msgstr "Висота монтажу"
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1305
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move"
 msgstr "рухатися"
 
@@ -18477,11 +18477,11 @@ msgstr "Перемістити візерунок"
 msgid "Move To"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:243
+#: crates/ui-egui/src/underlay.rs:246
 msgid "Move Underlay: click a point to move it from (Esc to stop)"
 msgstr "Перемістити підкладку: клацніть точку, щоб перемістити її (Esc, щоб зупинити)"
 
-#: crates/ui-egui/src/underlay.rs:244
+#: crates/ui-egui/src/underlay.rs:247
 msgid "Move Underlay: click where that point goes"
 msgstr "Перемістити підкладку: клацніть туди, куди йде ця точка"
 
@@ -18540,7 +18540,7 @@ msgstr "Перемістіть разом із ним спільні коорд�
 msgid "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:444
+#: crates/ui-egui/src/underlay.rs:447
 msgid "Move the underlay by two points picked in the view"
 msgstr "Перемістіть підкладку на дві точки, вибрані в поданні"
 
@@ -18584,7 +18584,7 @@ msgstr "Переміщення: те, що вибрано, з точки, яку
 msgid "Moved {} mm"
 msgstr "Перемістився на {} мм"
 
-#: crates/ui-egui/src/underlay.rs:459
+#: crates/ui-egui/src/underlay.rs:462
 msgid "Moved {}, {}; turned {}°"
 msgstr "Перенесено {}, {}; повернувся на {}°"
 
@@ -18681,7 +18681,7 @@ msgid "N/S"
 msgstr "N/S"
 
 #: crates/core/src/areas.rs:459
-#: crates/core/src/render.rs:7484
+#: crates/core/src/render.rs:7539
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -18890,8 +18890,8 @@ msgstr "Ніколи"
 msgid "New"
 msgstr "Новий"
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "New Construction"
 msgstr "Нове будівництво"
 
@@ -23119,7 +23119,7 @@ msgstr "Портретна"
 #: crates/ui-egui/src/properties.rs:6630
 #: crates/ui-egui/src/railingtype.rs:418
 #: crates/ui-egui/src/tagtypes.rs:507
-#: crates/ui-egui/src/underlay.rs:442
+#: crates/ui-egui/src/underlay.rs:445
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:422
 #: crates/ui-rune/src/props/table.rs:441
@@ -23800,8 +23800,8 @@ msgstr "Використаний запит"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7484
-#: crates/core/src/render.rs:7832
+#: crates/core/src/render.rs:7539
+#: crates/core/src/render.rs:7887
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -25026,7 +25026,7 @@ msgstr "Скинути макет палітри"
 msgid "Reset Panels"
 msgstr "Скинути панелі"
 
-#: crates/ui-egui/src/underlay.rs:450
+#: crates/ui-egui/src/underlay.rs:453
 #: crates/ui-rune/src/discipline/underlayset.rs:150
 msgid "Reset Position"
 msgstr "Очистити позицію"
@@ -25691,7 +25691,7 @@ msgstr "Поворот по осі Z (градуси)"
 
 #: crates/core/src/commands.rs:4758
 #: crates/ui-egui/src/editor/document.rs:1327
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 #: crates/ui-rune/src/family/tools/edit.rs:516
 msgid "Rotate"
 msgstr "Обертання"
@@ -25719,15 +25719,15 @@ msgstr "Повернути проєкт на північ"
 msgid "Rotate Project North: click the start of the angle, or type an angle and press Enter. It turns the whole model."
 msgstr "Повернути проєкт на північ: натисніть на початок кута або введіть кут і натисніть Enter. Це повертає всю модель."
 
-#: crates/ui-egui/src/underlay.rs:246
+#: crates/ui-egui/src/underlay.rs:249
 msgid "Rotate Underlay: click a point on the line to turn from"
 msgstr "Повернути підкладку: натисніть точку на лінії, від якої потрібно повернути"
 
-#: crates/ui-egui/src/underlay.rs:247
+#: crates/ui-egui/src/underlay.rs:250
 msgid "Rotate Underlay: click a point on the line to turn to"
 msgstr "Повернути підкладку: натисніть точку на лінії, щоб повернути"
 
-#: crates/ui-egui/src/underlay.rs:245
+#: crates/ui-egui/src/underlay.rs:248
 msgid "Rotate Underlay: click the centre of rotation (Esc to stop)"
 msgstr "Повернути підкладку: натисніть на центр обертання (Esc, щоб зупинити)"
 
@@ -26547,7 +26547,7 @@ msgstr "Секунди"
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/lib.rs:8729
-#: crates/ui-egui/src/underlay.rs:385
+#: crates/ui-egui/src/underlay.rs:388
 #: crates/ui-rune/src/views.rs:454
 msgid "Section"
 msgstr "Розріз"
@@ -27385,7 +27385,7 @@ msgstr "Показати"
 msgid "Show + for positive values"
 msgstr "Показати + для позитивних значень"
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Показати всі"
@@ -27402,7 +27402,7 @@ msgstr "Виставковий центр"
 msgid "Show Comparative"
 msgstr "Показати порівняльний"
 
-#: crates/core/src/phasing.rs:147
+#: crates/core/src/phasing.rs:145
 msgid "Show Complete"
 msgstr "Показати повністю"
 
@@ -27439,7 +27439,7 @@ msgstr "Шоу Мас"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Показати масу (MH): приховує маси в цьому виді, або показує їх знову"
 
-#: crates/core/src/phasing.rs:148
+#: crates/core/src/phasing.rs:146
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Показати нові"
@@ -27448,11 +27448,11 @@ msgstr "Показати нові"
 msgid "Show Placement Number"
 msgstr "Показати номер розміщення"
 
-#: crates/core/src/phasing.rs:149
+#: crates/core/src/phasing.rs:147
 msgid "Show Previous + Demolished"
 msgstr "Показати попередні + знесені"
 
-#: crates/core/src/phasing.rs:150
+#: crates/core/src/phasing.rs:148
 msgid "Show Previous + New"
 msgstr "Показати попередні + нові"
 
@@ -27484,10 +27484,10 @@ msgstr ""
 msgid "Show Unchanged"
 msgstr "Показати Unchanged"
 
-#: crates/ui-egui/src/underlay.rs:301
 #: crates/ui-egui/src/underlay.rs:304
-#: crates/ui-egui/src/underlay.rs:363
+#: crates/ui-egui/src/underlay.rs:307
 #: crates/ui-egui/src/underlay.rs:366
+#: crates/ui-egui/src/underlay.rs:369
 #: crates/ui-rune/src/messages.rs:333
 msgid "Show Underlay"
 msgstr "Показати підкладка"
@@ -27496,7 +27496,7 @@ msgstr "Показати підкладка"
 msgid "Show a picture from the internet"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:303
+#: crates/ui-egui/src/underlay.rs:306
 msgid "Show another view under this one"
 msgstr "Показати інший вид під цим"
 
@@ -27514,7 +27514,7 @@ msgstr "Показати як підкладка"
 msgid "Show background grids, change their settings, or toggle grid snapping"
 msgstr "Показати фонові сітки, змінити їх налаштування, або переключати сітчасті панелі"
 
-#: crates/ui-egui/src/underlay.rs:422
+#: crates/ui-egui/src/underlay.rs:425
 #: crates/ui-rune/src/messages.rs:335
 msgid "Show fills and patterns"
 msgstr "Показати наповнювачі та візерунки"
@@ -32984,7 +32984,7 @@ msgstr "Увімкніть Snap Override Від"
 msgid "Turn X along the wall at the origin; again for east"
 msgstr ""
 
-#: crates/ui-egui/src/underlay.rs:447
+#: crates/ui-egui/src/underlay.rs:450
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Увімкніть вкладку про точку, яка забирається у виді"
 
@@ -33324,8 +33324,8 @@ msgstr "Види, відокремлені комами"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "UP"
 msgstr "ВГОРУ"
 
@@ -33389,12 +33389,12 @@ msgid "Uncut Geometry: click the form that is cut, in the view or in the forms l
 msgstr "Скасувати вирізання геометрії: клацніть форму, яку підрізають, у вигляді або в списку форм. Esc скасовує."
 
 #: crates/core/src/commands.rs:3524
-#: crates/ui-egui/src/underlay.rs:290
+#: crates/ui-egui/src/underlay.rs:293
 msgid "Underlay"
 msgstr "Підкладка"
 
 #: crates/core/src/shortcuts.rs:93
-#: crates/ui-egui/src/underlay.rs:320
+#: crates/ui-egui/src/underlay.rs:323
 #: crates/ui-rune/src/discipline/underlayset.rs:110
 msgid "Underlay Settings"
 msgstr "Налаштування вкладки"
@@ -33407,11 +33407,11 @@ msgstr "Налаштування вкладки для плану, розділ�
 msgid "Underlay Settings is for a plan: open one first."
 msgstr "Налаштування вкладки для плану: відкрити один перший."
 
-#: crates/ui-egui/src/underlay.rs:356
+#: crates/ui-egui/src/underlay.rs:359
 msgid "Underlay Settings: {}"
 msgstr "Налаштування вкладки: {}"
 
-#: crates/ui-egui/src/underlay.rs:311
+#: crates/ui-egui/src/underlay.rs:314
 msgid "Underlay View"
 msgstr "Підкладка Перегляд"
 
@@ -34080,7 +34080,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:805
 #: crates/ui-egui/src/lib.rs:2596
-#: crates/ui-egui/src/underlay.rs:371
+#: crates/ui-egui/src/underlay.rs:374
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
 #: crates/ui-rune/src/finder.rs:191

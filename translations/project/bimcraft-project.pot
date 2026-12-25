@@ -7,7 +7,7 @@ msgstr "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plai
 msgid "A short name for the type, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2123
+#: crates/core/src/sheet.rs:2139
 msgid "AS INDICATED"
 msgstr ""
 
@@ -242,7 +242,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr ""
 
-#: crates/core/src/render.rs:7956
+#: crates/core/src/render.rs:8011
 msgid "Ceiling Plan"
 msgstr ""
 
@@ -301,7 +301,7 @@ msgstr ""
 msgid "Common Name"
 msgstr ""
 
-#: crates/core/src/phasing.rs:139
+#: crates/core/src/phasing.rs:137
 msgid "Comparative"
 msgstr ""
 
@@ -409,8 +409,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "DN"
 msgstr ""
 
@@ -441,10 +441,10 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:250
-#: crates/core/src/phasing.rs:257
-#: crates/core/src/phasing.rs:291
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
 #: crates/core/src/site/graded.rs:83
 msgid "Demolition"
 msgstr ""
@@ -616,8 +616,8 @@ msgstr ""
 msgid "Excavation"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "Existing"
 msgstr ""
 
@@ -728,7 +728,7 @@ msgstr ""
 
 #: crates/core/src/family.rs:5305
 #: crates/core/src/model.rs:6628
-#: crates/core/src/view3d.rs:4384
+#: crates/core/src/view3d.rs:4179
 msgid "Glass"
 msgstr ""
 
@@ -994,8 +994,8 @@ msgstr ""
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:556
-#: crates/core/src/sheet.rs:570
+#: crates/core/src/sheet.rs:572
+#: crates/core/src/sheet.rs:586
 msgid "Line"
 msgstr ""
 
@@ -1147,7 +1147,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:459
-#: crates/core/src/render.rs:7484
+#: crates/core/src/render.rs:7539
 msgid "NOT ENCLOSED"
 msgstr ""
 
@@ -1167,8 +1167,8 @@ msgstr ""
 msgid "Never"
 msgstr ""
 
-#: crates/core/src/phasing.rs:120
-#: crates/core/src/phasing.rs:127
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:125
 msgid "New Construction"
 msgstr ""
 
@@ -1177,8 +1177,8 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: crates/core/src/sheet.rs:557
-#: crates/core/src/sheet.rs:571
+#: crates/core/src/sheet.rs:573
+#: crates/core/src/sheet.rs:587
 msgid "No Clip"
 msgstr ""
 
@@ -1331,7 +1331,7 @@ msgstr ""
 msgid "Phases"
 msgstr ""
 
-#: crates/core/src/framing.rs:1629
+#: crates/core/src/framing.rs:1637
 #: crates/core/src/model.rs:8762
 #: crates/core/src/model.rs:8828
 #: crates/core/src/model.rs:8837
@@ -1475,8 +1475,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7484
-#: crates/core/src/render.rs:7832
+#: crates/core/src/render.rs:7539
+#: crates/core/src/render.rs:7887
 msgid "REDUNDANT"
 msgstr ""
 
@@ -1839,23 +1839,23 @@ msgstr ""
 msgid "Sheet Width"
 msgstr ""
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:144
 msgid "Show All"
 msgstr ""
 
-#: crates/core/src/phasing.rs:147
+#: crates/core/src/phasing.rs:145
 msgid "Show Complete"
 msgstr ""
 
-#: crates/core/src/phasing.rs:148
+#: crates/core/src/phasing.rs:146
 msgid "Show New"
 msgstr ""
 
-#: crates/core/src/phasing.rs:149
+#: crates/core/src/phasing.rs:147
 msgid "Show Previous + Demolished"
 msgstr ""
 
-#: crates/core/src/phasing.rs:150
+#: crates/core/src/phasing.rs:148
 msgid "Show Previous + New"
 msgstr ""
 
@@ -2107,8 +2107,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:10194
-#: crates/core/src/render.rs:10724
+#: crates/core/src/render.rs:10246
+#: crates/core/src/render.rs:10776
 msgid "UP"
 msgstr ""
 
