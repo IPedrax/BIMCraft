@@ -65,7 +65,7 @@ first click overwrites it, so Escape, Backspace and a change of tool leave nothi
 Move, Copy, Rotate and Mirror are put down once they have worked, as in the egui window (which goes back to Modify); Split, Trim, Align
 and Offset stay for the next pick, as they do there.
 
-**Not done:** Array (the core has no command for it, and it needs a count), Scale (the core's `scale_elements` takes a factor and only
+**Not done:** Array (the core's `array` and `edit_array` are done, with egui's dialog in `crates/ui-egui/src/array.rs`; Rune has no dialog for its count and layout yet), Scale (the core's `scale_elements` takes a factor and only
 scales annotation, CAD drawings, images and PDFs; egui types the length), Offset's typed distance and its Copy switch (a copy is
 always made, by the distance of the second point), Move and Copy's Multiple and Constrain, Rotate's Copy and a typed angle, Mirror's
 pick-an-axis (the axis is two points), Trim/Extend to a single boundary and to many (`trim_extend`), Match Properties, Pin. Egui's

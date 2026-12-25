@@ -657,3 +657,39 @@ fn small_curves_keep_their_ends_and_their_painted_face_in_every_view() {
         assert!(on.iter().all(|p| ((p[0] / 19.0).hypot(p[1] / 10.0) - 1.0).abs() < 0.02), "{scale}");
     }
 }
+
+#[test]
+fn a_familys_curves_turn_mirror_and_grow_with_their_group() {
+    use crate::family::{SnapShape, Symbol, groups};
+    let values = BTreeMap::from([("Width".to_string(), Val::Number(80.0))]);
+    let of = |j: &str| serde_json::from_str::<Symbol>(j).unwrap();
+    let ellipse = r#"{"centre": [10, 0], "radii": ["Width / 2", 20], "angle": 30, "span": [0, 90]}"#;
+    let spline = r#"{"fit": [[0, 0], [30, 20], [60, 0]], "start_tangent": [0, 1]}"#;
+    let region = format!(r#"{{"fill": {{"sketch": [{{"start": [0, 0], "end": [50, 0]}}, {ellipse}, {spline}]}}}}"#);
+    let ellipse = format!(r#"{{"curve": {ellipse}}}"#);
+    let spline = format!(r#"{{"curve": {spline}}}"#);
+    let read = |e: &Expr| crate::family::worth(e, &values);
+    let curves = |y: &Symbol| -> Vec<Curve> {
+        let mut out: Vec<Curve> = y.curve.iter().map(|c| c.curve(&mut |e| read(e)).unwrap()).collect();
+        out.extend(y.fill.iter().flat_map(|f| f.lines(&mut |e| read(e)).unwrap()).map(|l| l.curve));
+        out
+    };
+    // Mirrored across x, turned a quarter and made twice as large: each point of each curve where the map takes it.
+    let to = |p: P2| P2(p.1 * 2.0 + 5.0, p.0 * 2.0 - 7.0);
+    for j in [&ellipse, &spline, &region] {
+        let y = of(j);
+        let made = groups::transformed(&y, &to, 0.0, 2.0, &values);
+        for (a, b) in curves(&y).iter().zip(curves(&made)) {
+            let ((a0, a1), (b0, b1)) = (a.domain(), b.domain());
+            for k in 0..=8 {
+                let (p, q) = (a.at(a0 + (a1 - a0) * f64::from(k) / 8.0), b.at(b0 + (b1 - b0) * f64::from(k) / 8.0));
+                assert!(to(p).dist(q) < 1e-6, "{j}: {p:?} goes to {:?}, not {q:?}", to(p));
+            }
+        }
+    }
+    // The plan snaps to it as itself, an array's copies where they stand.
+    let c = curves(&of(&ellipse)).remove(0);
+    let r = crate::array::Rigid { about: P2(0.0, 0.0), rise: 0.0, turn: 90.0, by: P2(3.0, 4.0) };
+    let SnapShape::Curve(m) = SnapShape::Curve(c.clone()).moved(|p| r.map(p)) else { panic!() };
+    assert!(m.at(m.domain().0).dist(r.map(c.at(c.domain().0))) < 1e-6);
+}

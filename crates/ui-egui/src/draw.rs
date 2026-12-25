@@ -148,6 +148,41 @@ pub fn offset_line(a: P2, b: P2, by: f64) -> [P2; 2] {
     [a + n, b + n]
 }
 
+/// A Draw panel's shapes, a small button each, in two rows as Revit's are (the first row the longer): what every sketch's
+/// Draw panel lays out, a project's and the Family Editor's alike, so it is two rows high wherever it is. `on` says which is
+/// pressed; `extra` adds buttons at the end of the second row (Pick Walls). The shape clicked, if one was.
+pub(crate) fn shape_rows(
+    ui: &mut egui::Ui,
+    shapes: &[Shape],
+    on: impl Fn(Shape) -> bool,
+    extra: impl FnOnce(&mut egui::Ui),
+) -> Option<Shape> {
+    let mut picked = None;
+    let mut extra = Some(extra);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let half = shapes.len().div_ceil(2).max(1);
+        let rows: Vec<&[Shape]> = shapes.chunks(half).chain(std::iter::repeat_n(&[][..], 2)).take(2).collect();
+        for (k, row) in rows.into_iter().enumerate() {
+            // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
+            crate::clipboard::row(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                for &s in row {
+                    if small_button(ui, icon(s), s.label(), on(s), tip(s)).clicked() {
+                        picked = Some(s);
+                    }
+                }
+                if k == 1
+                    && let Some(extra) = extra.take()
+                {
+                    extra(ui);
+                }
+            });
+        }
+    });
+    picked
+}
+
 /// The icon a shape's button shows.
 pub fn icon(s: Shape) -> Icon {
     match s {
@@ -216,7 +251,7 @@ impl BimApp {
     /// The shape `target` draws from now, its points so far dropped: a chain going on from where it is.
     pub(crate) fn set_shape(&mut self, target: Target, shape: Shape) {
         if target == Target::Sketch && self.editing_roof_profile() && !matches!(shape, Shape::Line | Shape::Polyline) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("An extrusion roof profile supports straight lines and polylines").into(),
                 error: true,
                 folders: Vec::new(),
@@ -224,7 +259,7 @@ impl BimApp {
             return;
         }
         if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
                 error: true,
                 folders: Vec::new(),
@@ -328,7 +363,7 @@ impl BimApp {
         }
     }
 
-    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are.
+    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are ([`shape_rows`]).
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
         // A curtain wall's profile: straight lines only, as its grid is cut along them.
@@ -355,32 +390,29 @@ impl BimApp {
             Target::Wall => matches!(self.tool, Tool::Wall(_)),
             Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
         };
+        let mut picked = None;
+        let mut pick_walls = false;
         panel(ui, msg!("Draw"), |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let half = shapes.len().div_ceil(2).max(1);
-                for (k, row) in shapes.chunks(half).enumerate() {
-                    // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
-                    crate::clipboard::row(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 1.0;
-                        for &s in row {
-                            let on = s == now && !picking_walls && drawing;
-                            if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
-                                self.set_shape(target, s);
-                            }
-                        }
-                        if target == Target::Sketch && k == 1 && !profile && !curtain {
-                            let tip = msg!("Pick Walls: a boundary line along each wall clicked");
-                            if small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked() {
-                                // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
-                                self.leave_walls_outline();
-                                self.tool = Tool::SketchPick;
-                            }
-                        }
-                    });
-                }
-            });
+            picked = shape_rows(
+                ui,
+                &shapes,
+                |s| s == now && !picking_walls && drawing,
+                |ui| {
+                    if target == Target::Sketch && !profile && !curtain {
+                        let tip = msg!("Pick Walls: a boundary line along each wall clicked");
+                        pick_walls = small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked();
+                    }
+                },
+            );
         });
+        if let Some(s) = picked {
+            self.set_shape(target, s);
+        }
+        if pick_walls {
+            // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
+            self.leave_walls_outline();
+            self.tool = Tool::SketchPick;
+        }
     }
 
     /// The Options Bar's Sides, Radius and Offset, for the shapes that take them.
@@ -723,6 +755,11 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, None);
             }
+            let tip = msg!("Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it");
+            let placing = self.tool == Tool::Component && self.placing_detail_item().is_some();
+            if crate::big_button(ui, Icon::Component, "Detail Component", placing, tip).clicked() {
+                self.detail_component_tool();
+            }
             let tip = msg!("Insulation: batt insulation drawn along each line, its width on the Options Bar");
             if crate::big_button(ui, Icon::Insulation, "Insulation", drawing && self.drawing.insulation.is_some(), tip).clicked() {
                 self.set_tool(Tool::DetailLine(Vec::new()));
@@ -756,6 +793,29 @@ impl BimApp {
                 }
             });
         });
+    }
+
+    /// Annotate > Detail Component: the Component tool on a detail item's type, the one picked before when it was one, else
+    /// the first the project has; none loaded, the status bar says how to make one.
+    pub(crate) fn detail_component_tool(&mut self) {
+        let m = &self.session.model;
+        let kept = self.placing_detail_item();
+        let first = || {
+            m.families.iter().filter(|(_, f)| f.is_detail_item()).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone())))
+        };
+        match kept.or_else(first) {
+            Some(picked) => {
+                self.component = Some(picked);
+                self.set_tool(Tool::Component);
+            }
+            None => {
+                self.status = Status {
+                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Items, or load one.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+        }
     }
 
     /// The Options Bar's Width while drawing insulation.

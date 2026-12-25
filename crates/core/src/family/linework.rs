@@ -63,11 +63,12 @@ impl SymbolCurve {
 
     /// Its points (an ellipse's centre, a spline's points), each to be moved.
     pub fn points_mut(&mut self) -> Vec<&mut [Expr; 2]> {
-        match &mut self.0.curve {
-            FormCurve::Ellipse { centre, .. } => vec![centre],
-            FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter_mut().collect(),
-            _ => Vec::new(),
-        }
+        self.0.points_mut()
+    }
+
+    /// The line it is written as.
+    pub(super) fn line_mut(&mut self) -> &mut FormLine {
+        &mut self.0
     }
 
     /// The curve it is, its numbers read by `num`; refused where a number can't be read, or what it comes to is no curve.

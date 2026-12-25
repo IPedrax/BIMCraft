@@ -217,38 +217,87 @@ fn trim_extend_cuts_an_arch_at_a_line_and_says_why_a_whole_ellipse_isnt_trimmed(
 /// A component family with a line whose length is a parameter, an arc and half an ellipse as symbolic lines.
 const MARKS: &str = r#"family {"name": "Marks", "category": "generic", "parameters": [{"name": "Width", "value": 800}], "types": {"T": {}}, "symbols": [{"line": [[0, 0], ["Width", 0]], "color": [200, 0, 0]}, {"arc": {"centre": [0, 0], "radius": 300, "from": 0, "to": 90}}, {"curve": {"centre": [0, -600], "radii": ["Width / 2", 200], "span": [0, 180]}}]}"#;
 
+/// The names of the symbols' curves of family `h` edits, in order: none for a line or an arc.
+fn shapes_of(h: &Harness<BimApp>) -> Vec<&'static str> {
+    let name = |y: &bimcraft_core::family::Symbol| match y.curve.as_ref().map(|c| c.shape()) {
+        Some(FormCurve::Ellipse { span: None, .. }) => "ellipse",
+        Some(FormCurve::Ellipse { .. }) => "part",
+        Some(FormCurve::Spline { .. }) => "spline",
+        Some(FormCurve::Fit { .. }) => "fit",
+        _ => "",
+    };
+    editor(h).draft_family().unwrap().symbols.iter().map(name).collect()
+}
+
 #[test]
-fn linework_draws_an_ellipse_and_a_spline_beside_plain_lines() {
+fn the_line_tool_draws_ellipses_and_splines_among_its_shapes() {
     let (mut h, _) = super::family_views::open(MARKS, "Marks");
     super::family_views::view(&mut h, Some(Which::Plan));
     topmost(&mut h, "Annotate");
     topmost(&mut h, "Symbolic Line");
+    assert!(editor(&h).drawing_lines() && !editor(&h).sketching(), "the one line tool, no sketch: {}", status(&h));
     button(&mut h, "Ellipse");
-    assert!(editor(&h).sketching() && h.query_all_by_label("Modify | Symbolic Lines").next().is_some(), "{}", status(&h));
     for p in [P2(-1300.0, 500.0), P2(-900.0, 500.0), P2(-1300.0, 750.0)] {
-        click_plane(&mut h, p);
+        click_family(&mut h, [p.0, p.1, 0.0]);
     }
+    assert_eq!(shapes_of(&h)[3..], ["ellipse"], "made at its third click");
+    // A spline is made by Enter, by a double-click, and closed by its first point again; Escape lets one go.
     button(&mut h, "Spline Through Points");
     for p in [P2(-1500.0, -900.0), P2(-1200.0, -600.0), P2(-900.0, -900.0)] {
-        click_plane(&mut h, p);
+        click_family(&mut h, [p.0, p.1, 0.0]);
     }
-    // Finish ends the spline; nothing has to close.
-    button(&mut h, "Finish Edit Mode");
-    assert!(!editor(&h).sketching(), "{}", status(&h));
-    let f = editor(&h).draft_family().unwrap();
-    assert_eq!(f.symbols.len(), 5);
-    assert!(matches!(f.symbols[3].curve.as_ref().unwrap().shape(), FormCurve::Ellipse { span: None, .. }));
-    assert!(matches!(f.symbols[4].curve.as_ref().unwrap().shape(), FormCurve::Fit { points, .. } if points.len() == 3));
-    assert_eq!(editor(&h).steps(), 1, "one step");
-    assert_eq!(editor(&h).selected_linework(), [3, 4]);
-    // Nothing drawn is refused, saying so, and Cancel leaves the family as it was.
-    topmost(&mut h, "Annotate");
-    topmost(&mut h, "Symbolic Line");
+    assert_eq!(shapes_of(&h).len(), 4, "still taking points");
+    key(&mut h, egui::Key::Enter);
+    assert_eq!(shapes_of(&h)[4..], ["fit"]);
     button(&mut h, "Spline");
+    for p in [P2(900.0, 300.0), P2(1300.0, 300.0), P2(1300.0, 700.0), P2(900.0, 300.0)] {
+        click_family(&mut h, [p.0, p.1, 0.0]);
+    }
+    assert_eq!(shapes_of(&h)[5..], ["spline"]);
+    let c = editor(&h).draft_family().unwrap().symbols[5].curve.clone().unwrap();
+    let points = c.points().unwrap();
+    assert_eq!((points.len(), &points[0]), (4, &points[3]), "closed on its first point");
+    click_family(&mut h, [900.0, -300.0, 0.0]);
+    click_family(&mut h, [1300.0, -300.0, 0.0]);
+    key(&mut h, egui::Key::Escape);
+    assert!(editor(&h).drawing_lines(), "the spline let go, the tool still on");
+    key(&mut h, egui::Key::Escape);
+    assert!(!editor(&h).drawing_lines());
+    assert_eq!(shapes_of(&h), ["", "", "part", "ellipse", "fit", "spline"]);
+    let f = editor(&h).draft_family().unwrap();
+    assert!(f.symbols.iter().enumerate().all(|(i, y)| f.symbols[..i].iter().all(|x| x.guid != y.guid)), "each its own GUID");
+}
+
+#[test]
+fn create_similar_on_a_curve_starts_the_line_tool_on_its_shape() {
+    let (mut h, _) = super::family_views::open(MARKS, "Marks");
+    super::family_views::view(&mut h, Some(Which::Plan));
+    editor_mut(&mut h).select_symbol(2);
+    editor_mut(&mut h).create_similar().unwrap();
+    assert!(editor(&h).drawing_lines());
+    assert_eq!(editor(&h).views.lines.shape, bimcraft_core::draw::Shape::PartialEllipse);
+}
+
+#[test]
+fn a_region_with_an_ellipse_round_it_is_sketched_and_sketched_again() {
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().new_family(bimcraft_core::family::Category::Annotation);
+    h.run();
+    press(&mut h, "Create");
+    press(&mut h, "Filled Region");
+    button(&mut h, "Ellipse");
+    for p in [[20.0, 10.0, 0.0], [50.0, 10.0, 0.0], [20.0, 25.0, 0.0]] {
+        click_family(&mut h, p);
+    }
     button(&mut h, "Finish Edit Mode");
-    assert!(editor(&h).sketching() && status(&h).contains("Nothing is drawn"), "{}", status(&h));
-    button(&mut h, "Cancel Edit Mode");
-    assert_eq!(editor(&h).draft_family().unwrap().symbols, f.symbols);
+    let sketch = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().symbols[0].fill.clone().unwrap().sketch;
+    assert!(!editor(&h).sketching(), "{}", status(&h));
+    let was = sketch(&h);
+    assert!(matches!(was.as_slice(), [l] if matches!(l.curve, FormCurve::Ellipse { .. })), "kept as an ellipse: {was:?}");
+    button(&mut h, "Edit Boundary");
+    button(&mut h, "Finish Edit Mode");
+    assert_eq!(sketch(&h), was);
 }
 
 #[test]
@@ -284,18 +333,18 @@ fn edit_lines_changes_what_moved_and_keeps_the_formulas_of_what_didnt() {
 }
 
 #[test]
-fn an_annotation_familys_ellipse_is_sketched_and_drags_by_its_grips() {
+fn an_annotation_familys_ellipse_is_drawn_and_drags_by_its_grips() {
     let mut h = app("");
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(bimcraft_core::family::Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
-    button(&mut h, "Curve");
+    press(&mut h, "Create");
+    button(&mut h, "Line");
     button(&mut h, "Ellipse");
     for p in [[20.0, 10.0, 0.0], [50.0, 10.0, 0.0], [20.0, 25.0, 0.0]] {
         click_family(&mut h, p);
     }
-    button(&mut h, "Finish Edit Mode");
+    key(&mut h, egui::Key::Escape);
     let radii = |h: &Harness<BimApp>| {
         let f = editor(h).draft_family().unwrap();
         let FormCurve::Ellipse { radii: [Expr::Number(a), Expr::Number(b)], .. } = f.symbols[0].curve.as_ref().unwrap().shape() else {

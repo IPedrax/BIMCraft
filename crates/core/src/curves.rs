@@ -35,6 +35,9 @@ pub const FLAT: f64 = 0.25;
 
 /// How far a fitted spline split in two may stray from the original, mm.
 pub const FIT_TOL: f64 = 0.05;
+/// How long a line must be, and how big a circle's or an arc's radius, mm: a thousandth of a millimetre, so a detail of any
+/// size can be drawn (Revit's limit of 0.8 mm isn't one), and no smaller, where two points are one.
+pub const MIN_LENGTH: f64 = 0.001;
 
 /// The most points a curve is drawn with.
 pub const MAX_DRAWN: usize = 8192;
@@ -653,6 +656,22 @@ impl Curve {
         }
     }
 
+    /// [`Curve::map`] for a map that may also scale alike both ways (an annotation placed at a view's scale): a circle's radius
+    /// and an ellipse's radii grow with it.
+    pub fn map_scaled(&self, f: impl Fn(P2) -> P2) -> Curve {
+        let o = f(P2(0.0, 0.0));
+        let k = ((f(P2(1e6, 0.0)) - o) * 1e-6).length();
+        let mut c = self.map(&f);
+        if k.is_finite() && (k - 1.0).abs() > 1e-12 {
+            match &mut c {
+                Curve::Circle { radius, .. } => *radius *= k,
+                Curve::Ellipse { radii, .. } => *radii = radii.map(|r| r * k),
+                _ => {}
+            }
+        }
+        c
+    }
+
     /// Cut in two at parameter `t`: the part before and the part after, which meet there. A closed curve is opened there
     /// instead, into one that starts and ends at `t`. None at its ends, where there's nothing to cut off.
     pub fn split(&self, t: f64) -> Option<(Curve, Option<Curve>)> {
@@ -945,8 +964,8 @@ impl Curve {
     /// it isn't too small to see.
     pub fn check(&self, who: &str) -> Result<(), String> {
         self.sound(who)?;
-        if self.length() <= TOL {
-            return Err(format!("{who}: it is {TOL} mm long or less"));
+        if self.length() <= MIN_LENGTH {
+            return Err(format!("{who}: it is {MIN_LENGTH} mm long or less"));
         }
         Ok(())
     }
@@ -994,8 +1013,8 @@ impl Curve {
         let fine = |p: &P2| p.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD;
         let all_fine = |ps: &[P2]| ps.iter().all(fine);
         let size = |r: f64, what: &str| {
-            if !(r.is_finite() && r > TOL && r <= MAX_COORD) {
-                Err(format!("{who}: its {what} is {r} mm; it's more than {TOL} mm and at most {MAX_COORD}"))
+            if !(r.is_finite() && r > MIN_LENGTH && r <= MAX_COORD) {
+                Err(format!("{who}: its {what} is {r} mm; it's more than {MIN_LENGTH} mm and at most {MAX_COORD}"))
             } else {
                 Ok(())
             }
@@ -2244,7 +2263,7 @@ mod tests {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
         let checks = [
-            (Curve::Circle { centre: P2(0.0, 0.0), radius: 0.5 }, "radius"),
+            (Curve::Circle { centre: P2(0.0, 0.0), radius: 0.0005 }, "radius"),
             (Curve::Circle { centre: P2(f64::NAN, 0.0), radius: 50.0 }, "centre"),
             (Curve::Ellipse { centre: P2(0.0, 0.0), radii: [100.0, 100.0], angle: 0.0, span: Some([10.0, 10.0]) }, "span"),
             (Curve::Spline { control: vec![P2(0.0, 0.0), P2(10.0, 10.0), P2(20.0, 0.0)], knots: Some(vec![0.0, 1.0]) }, "knots"),

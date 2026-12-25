@@ -109,8 +109,11 @@ impl FamilyEditor {
             Picked::Symbol(i) => {
                 let part = self.symbols.get(i).map(|s| s.part).ok_or_else(|| t("the symbol is gone").to_string())?;
                 if part == super::Part::Curve {
-                    let shape = if self.symbols[i].spline() { crate::draw::Shape::FitSpline } else { crate::draw::Shape::Ellipse };
-                    return self.draw_linework(shape);
+                    // Drawn, not made blank: the line tool, on its shape and in its style.
+                    let y = &self.symbols[i];
+                    (self.views.lines.shape, self.views.lines.style) = (y.curve_shape(), y.style.clone());
+                    self.start_line_tool();
+                    return Ok(());
                 }
                 self.add_symbol(part);
             }
