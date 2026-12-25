@@ -27,12 +27,13 @@ pub mod constraints;
 pub mod cutting;
 pub mod faces;
 pub mod forms;
+pub mod groups;
 pub mod handles;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
 pub mod nested;
-mod options;
+pub mod options;
 mod origin;
 mod paint;
 mod planes;
@@ -316,13 +317,20 @@ impl Category {
         }
     }
 
-    /// Whether it is a two-dimensional annotation family rather than a component.
+    /// Whether it is a two-dimensional annotation family (Generic Annotation) rather than a component.
     pub fn is_annotation(self) -> bool {
         self == Category::Annotation
     }
 
-    /// Whether a family of it is two-dimensional on paper, its millimetres the paper's: an annotation family or a title
-    /// block. Only an annotation family is placed as a symbol, a heading or a tag.
+    /// Whether a family of it is placed in a view as an `Annotation` element: a Generic Annotation, of paper's size or, as a
+    /// detail item, of the model's ([`Family::is_detail_item`]).
+    pub fn is_symbol(self) -> bool {
+        self == Category::Annotation
+    }
+
+    /// Whether a family of it is two-dimensional, drawn in a plan of its own: an annotation family or a title block. Only
+    /// an annotation family is placed as a heading or a tag; a detail item's millimetres are the model's
+    /// ([`Family::space`]).
     pub fn is_paper(self) -> bool {
         matches!(self, Category::Annotation | Category::TitleBlock)
     }
@@ -737,32 +745,113 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A filled area of a symbol (a mask, a solid block, a hatch, a luminaire's lit quadrants): closed `rings` of points (numbers
-/// or formulas, as a `line`'s; the last joins the first). An annotation family's is filled as the project's filled region
-/// type `type` says (none, `Solid Black`; a mask with `Masking`), the rings after the first its holes. Any other family's is
-/// drawn by its plans, under its lines, in the symbol's colour: its rings nested as a drafting filled region's sketch is (a
-/// ring inside another a hole in it, a ring inside a hole an island), filled with the project's fill pattern `pattern` names,
-/// drafting or model (none, or one the project lacks, solid).
+/// A Filled Region or a Masking Region of a family: the project's filled region in the family's axes. Its `sketch` is lines
+/// drawn as a project region's sketch is (lines, arcs and circles, each a part with an id and a GUID), whose numbers may be
+/// formulas of the family's parameters (a tag's box as wide as its `Width`); read for a type, they are the project's sketch
+/// lines, closed into an outline with its holes, an island in a hole an outline again, by the project's [`crate::sketch::solve`],
+/// and drawn as a drafting filled region is ([`Fill::shape`]). The filled region type supplies its patterns, colours and
+/// masking, as it does for project regions; an older component symbol may carry a single pattern instead and use the symbol's
+/// colour. Its symbol's `style` is the line style its boundary is drawn in; none, Invisible lines, as it always was.
+///
+/// In a file and a command it is `{sketch: [line, …], type?, pattern?}`, each line as a form's sketch holds it
+/// ([`sketch::FormLine`]). A file from before sketches holds `rings`, closed rings of points: each read as the straight lines
+/// round it ([`sketch::profile_lines`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FillIn")]
 pub struct Fill {
-    pub rings: Vec<Vec<[Expr; 2]>>,
-    /// An annotation family's alone.
+    pub sketch: Vec<sketch::FormLine>,
+    /// The filled region type. An annotation without an explicit type uses Solid Black.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub type_name: Option<String>,
-    /// Any other family's alone.
+    /// The legacy single fill pattern of an untyped component symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
 }
 
+/// A fill as a file or a command gives it: its sketch, or the rings of a file from before sketches.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FillIn {
+    #[serde(default)]
+    sketch: Option<Vec<sketch::FormLine>>,
+    #[serde(default)]
+    rings: Option<Vec<Vec<[Expr; 2]>>>,
+    #[serde(default, rename = "type")]
+    type_name: Option<String>,
+    #[serde(default)]
+    pattern: Option<String>,
+}
+
+impl TryFrom<FillIn> for Fill {
+    type Error = String;
+    fn try_from(f: FillIn) -> Result<Fill, String> {
+        let sketch = match (f.sketch, f.rings) {
+            (Some(lines), None) => lines,
+            (None, Some(rings)) => rings.iter().flat_map(|r| sketch::profile_lines(r)).collect(),
+            (None, None) => return Err("a fill takes its `sketch`: the lines round it".into()),
+            (Some(_), Some(_)) => return Err("a fill takes its `sketch`, or the `rings` of a file from before sketches, not both".into()),
+        };
+        Ok(Fill { sketch, type_name: f.type_name, pattern: f.pattern })
+    }
+}
+
+/// A fill read for a type ([`Fill::shape`]): its sketch lines, the project's, and the regions they close into, each outline
+/// counter-clockwise with its holes, an arc as its chords, as a drafting filled region's sketch closes ([`crate::sketch::solve`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillShape {
+    pub lines: Vec<crate::sketch::SketchLine>,
+    pub regions: Vec<crate::geom::Region>,
+}
+
+impl FillShape {
+    /// The same shape with every point taken through `f`, a move, a turn, a mirror or a scale.
+    pub fn map(&self, f: impl Fn(P2) -> P2) -> FillShape {
+        let ring = |r: &Vec<P2>| r.iter().map(|p| f(*p)).collect::<Vec<P2>>();
+        FillShape {
+            lines: self.lines.iter().map(|l| crate::sketch::SketchLine { curve: l.curve.map_scaled(&f), ..l.clone() }).collect(),
+            regions: self
+                .regions
+                .iter()
+                .map(|r| crate::geom::Region { outer: ring(&r.outer), holes: r.holes.iter().map(ring).collect() })
+                .collect(),
+        }
+    }
+
+    /// Its regions' rings, outlines and holes, each once.
+    pub fn rings(&self) -> impl Iterator<Item = &Vec<P2>> {
+        self.regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
+    }
+}
+
 impl Fill {
-    /// Its points' numbers and formulas.
+    /// Its lines' numbers and formulas.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
-        self.rings.iter().flatten().flatten()
+        self.sketch.iter().flat_map(sketch::FormLine::exprs)
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        self.rings.iter_mut().flatten().flatten()
+        self.sketch.iter_mut().flat_map(sketch::FormLine::exprs_mut)
+    }
+
+    /// Its lines read by `num`, as the project's sketch lines; refused where a number can't be read.
+    pub fn lines<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<crate::sketch::SketchLine>, String> {
+        self.sketch.iter().map(|l| l.curve(num)).collect()
+    }
+
+    /// Its lines read by `num` and closed into regions by the project's [`crate::sketch::solve`], as a drafting filled
+    /// region's are; refused, saying why (each line named as a project sketch's are, [`crate::sketch::namer`]), where they
+    /// don't close, cross or overlap, or a number can't be read.
+    pub fn shape<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<FillShape, String> {
+        if self.sketch.len() > sketch::MAX_SKETCH {
+            return Err(format!("its fill's sketch has {} lines, more than {}", self.sketch.len(), sketch::MAX_SKETCH));
+        }
+        if self.sketch.iter().any(|l| l.axis) {
+            return Err("its fill's sketch has an axis line: a region has none".into());
+        }
+        let lines = self.lines(num)?;
+        let solved = crate::sketch::solve(&lines)
+            .map_err(|problems| format!("its fill's sketch: {}", crate::sketch::say(&problems, &crate::sketch::namer(&lines))))?;
+        Ok(FillShape { lines, regions: solved.regions })
     }
 }
 
@@ -783,9 +872,15 @@ pub struct Label {
     /// Where `at` sits in its lettering; the middle of the line unless it says.
     #[serde(default, skip_serializing_if = "VAlign::is_middle")]
     pub valign: VAlign,
-    /// A width, in the family's units, past which its text wraps; none, it never does.
+    /// Its box's width, in the family's units, past which its text wraps; none, it never does and its box is as wide as its
+    /// lettering. Its box stands on `at` as `align` and `valign` say: its left side, middle or right side on it, and its
+    /// top, middle or bottom (`annotation::text_box`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its box's height, in the family's units: what the Family Editor resizes, snaps to and aligns, the lettering placed in
+    /// it by `valign`; none, as tall as its lettering. An annotation family's only; nothing is drawn of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_height: Option<Expr>,
     /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
     /// family's only: a component's labels are always drawn upright.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -817,22 +912,45 @@ pub struct LabelPart {
 pub const MAX_LABEL_PARTS: usize = 32;
 
 impl Label {
-    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a space between two on a line and
-    /// a line's end after one that breaks.
+    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a line's end after one that breaks
+    /// and nothing else between two: a space between them is one a suffix or a prefix says.
     pub fn parts_value(parts: &[LabelPart]) -> String {
+        Self::parts_value_between(parts, "")
+    }
+
+    /// [`Label::parts_value`] with `between` put between two parts on a line: what an older build wrote, a space.
+    fn parts_value_between(parts: &[LabelPart], between: &str) -> String {
         let mut out = String::new();
         for (k, p) in parts.iter().enumerate() {
             if k > 0 {
-                out.push(if parts[k - 1].line_break { '\n' } else { ' ' });
+                out.push_str(if parts[k - 1].line_break { "\n" } else { between });
             }
             out.push_str(&format!("{}{{{}}}{}", p.prefix, p.parameter, p.suffix));
         }
         out
     }
 
+    /// Its parts as it letters them now: one an older build wrote, which put a space between two parts on a line, has that
+    /// space put at the end of the first one's suffix, so it letters as it did; and its `value` their `{Parameter}` text.
+    /// Its `value` says which build wrote it, so a label read again is left as it is.
+    pub fn settle(&mut self) {
+        if self.parts.is_empty() {
+            return;
+        }
+        let older = Self::parts_value_between(&self.parts, " ");
+        if self.value == older && self.value != Self::parts_value(&self.parts) {
+            let n = self.parts.len();
+            for p in self.parts.iter_mut().take(n.saturating_sub(1)).filter(|p| !p.line_break) {
+                p.suffix.push(' ');
+            }
+        }
+        self.value = Self::parts_value(&self.parts);
+    }
+
     /// The parts a `{Parameter}` text of an older family says, where parts say it the same ([`Label::parts_value`]): the
-    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the space or
-    /// the line's end between them, the rest the next one's prefix. None for one that names no parameter or can't be said so.
+    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the line's end
+    /// between them, or up to and with the first space, the rest the next one's prefix. None for one that names no parameter
+    /// or can't be said so.
     pub fn parts_of(value: &str) -> Option<Vec<LabelPart>> {
         let names = fields(value).ok()?;
         if names.is_empty() {
@@ -855,14 +973,15 @@ impl Label {
         }
         for k in 1..names.len() {
             let between = words[k];
-            let (cut, line_break) = match (between.find('\n'), between.find(' ')) {
-                (Some(n), _) => (n, true),
-                (None, Some(sp)) => (sp, false),
-                (None, None) => return None,
+            // A line's end is between them; else the first's suffix takes the words up to and with the first space.
+            let (suffix, prefix, line_break) = match (between.find('\n'), between.find(' ')) {
+                (Some(n), _) => (&between[..n], &between[n + 1..], true),
+                (None, Some(sp)) => (&between[..=sp], &between[sp + 1..], false),
+                (None, None) => (between, "", false),
             };
-            parts[k - 1].suffix = between[..cut].to_string();
+            parts[k - 1].suffix = suffix.to_string();
             parts[k - 1].line_break = line_break;
-            parts[k].prefix = between[cut + 1..].to_string();
+            parts[k].prefix = prefix.to_string();
         }
         (Label::parts_value(&parts) == value && parts.iter().all(|p| part_words(p).is_ok())).then_some(parts)
     }
@@ -885,17 +1004,15 @@ impl Family {
     /// Each label with parts given its `value` as their `{Parameter}` text ([`Label::parts_value`]), which a build from
     /// before parts letters the same: what the `family` command does to what it is given.
     pub fn settle_labels(&mut self) {
-        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).filter(|l| !l.parts.is_empty()) {
-            l.value = Label::parts_value(&l.parts);
-        }
+        self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).for_each(Label::settle);
     }
 }
 
 /// What a label of no parameter says in the Family Editor.
 pub const EMPTY_LABEL: &str = "<Label>";
 
-/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
-/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), nothing
+/// else between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
 /// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
 /// and a label of nothing [`EMPTY_LABEL`].
 pub(crate) fn label_text(
@@ -925,8 +1042,8 @@ pub(crate) fn label_text(
         if said.trim().is_empty() {
             continue;
         }
-        if let Some(b) = broke {
-            out.push(if b { '\n' } else { ' ' });
+        if broke == Some(true) {
+            out.push('\n');
         }
         out.push_str(&format!("{}{said}{}", p.prefix, p.suffix));
         broke = Some(p.line_break);
@@ -945,15 +1062,39 @@ impl VAlign {
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
 /// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
-/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
-/// placed with the component, so the pattern turns with it).
+/// by [`lettering`], wherever it ends up); or a component's fill: its sketch lines and the regions they close into, as a
+/// drafting filled region's ([`Fill::shape`]), its filled region type or the fill pattern it names (none, solid), the line
+/// style its boundary is drawn in (none, invisible), and where the pattern starts and which way its x runs (the family's
+/// origin and x axis, placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
-    Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
+    Fill { shape: FillShape, type_name: Option<String>, pattern: Option<String>, style: Option<String>, origin: P2, x: P2 },
+}
+
+/// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
+/// quadrants and along it; or a point an annotation is placed by, which the Snaps dialog's annotation switch turns off.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapShape {
+    Curve(crate::curves::Curve),
+    Anchor(P2),
+}
+
+impl SnapShape {
+    /// The same shape moved without turning it over (a rigid motion: an array's step): its points through `f`.
+    pub fn moved(&self, f: impl Fn(P2) -> P2) -> SnapShape {
+        use crate::curves::Curve;
+        match self {
+            SnapShape::Anchor(p) => SnapShape::Anchor(f(*p)),
+            SnapShape::Curve(Curve::Poly { points, arcs, closed }) => {
+                SnapShape::Curve(Curve::Poly { points: points.iter().map(|p| f(*p)).collect(), arcs: arcs.clone(), closed: *closed })
+            }
+            SnapShape::Curve(Curve::Circle { centre, radius }) => SnapShape::Curve(Curve::Circle { centre: f(*centre), radius: *radius }),
+            SnapShape::Curve(c) => SnapShape::Curve(c.clone()),
+        }
+    }
 }
 
 /// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
@@ -967,9 +1108,11 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
-            Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
-                rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+            Mark::Fill { shape, type_name, pattern, style, origin, x } => Mark::Fill {
+                shape: shape.map(&f),
+                type_name: type_name.clone(),
                 pattern: pattern.clone(),
+                style: style.clone(),
                 origin: f(*origin),
                 x: f(*x),
             },
@@ -982,23 +1125,9 @@ impl Mark {
             Mark::Line(pts) => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
-            Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+            Mark::Fill { shape, .. } => shape.rings().flatten().copied().collect(),
         }
     }
-}
-
-/// The most rings a component's `fill` symbol has, and points a ring of it has: a circle sketched round is chords of 5
-/// degrees at most. (An annotation family's fill has its own limits, `annotation::check`.)
-pub const MAX_LOOPS: usize = 16;
-pub const MAX_LOOP_POINTS: usize = 256;
-
-/// What a component's fill's `rings` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline
-/// with its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among
-/// all the rings' edges (from 0).
-pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
-    let lines: Vec<crate::sketch::SketchLine> =
-        rings.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
-    crate::sketch::solve(&lines)
 }
 
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
@@ -1474,6 +1603,10 @@ pub struct Family {
     /// An annotation family's Text Rotates: its labels turn with the instance, but a half-turn is flipped back to read.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub text_rotates: bool,
+    /// A detail item's Line Based: placed by two points, as a detail line is, and its instance `Length` is the distance
+    /// between them (`detail_component` `end`). Off, placed by one point and turned by an angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_based: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1581,10 +1714,20 @@ pub struct Family {
     pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat a group (`family/groups.rs`): an array's items but
+    /// the first are worked out wherever it is drawn, so its count may be a formula of its parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<groups::Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrays: Vec<groups::GroupArray>,
     /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
     /// project's, and never kept in a file.
     #[serde(skip)]
     pub samples: bool,
+    /// An array's 3D parts show where they are drawn too, though no item stands there (its count none, or its `fit` between): the
+    /// Family Editor's drawing of it, never a project's, and never kept in a file.
+    #[serde(skip)]
+    pub show_drawn: bool,
 }
 
 impl Default for Family {
@@ -1595,6 +1738,7 @@ impl Default for Family {
             scale_with_view: true,
             text_upright: false,
             text_rotates: false,
+            line_based: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),
@@ -1628,7 +1772,10 @@ impl Default for Family {
             line_patterns: BTreeMap::new(),
             fill_patterns: BTreeMap::new(),
             region_types: BTreeMap::new(),
+            groups: Vec::new(),
+            arrays: Vec::new(),
             samples: false,
+            show_drawn: false,
         }
     }
 }
@@ -2147,8 +2294,9 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
                 "abs" => one(get)?.abs(),
                 "sqrt" => one(get)?.sqrt(),
                 "round" => one(get)?.round(),
-                "roundup" => one(get)?.ceil(),
-                "rounddown" => one(get)?.floor(),
+                // A whole number but for the last bits of its arithmetic is that number: 48" over 16" in millimetres is 3.
+                "roundup" => rounded(one(get)?, f64::ceil),
+                "rounddown" => rounded(one(get)?, f64::floor),
                 "sin" => deg(one(get)?).sin(),
                 "cos" => deg(one(get)?).cos(),
                 "tan" => deg(one(get)?).tan(),
@@ -2163,6 +2311,12 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
             }
         }
     })
+}
+
+/// `x` by `way` (up or down), but to the nearest whole number where it is one within its arithmetic's error.
+fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
+    let near = x.round();
+    if (x - near).abs() <= 1e-9 * near.abs().max(1.0) { near } else { way(x) }
 }
 
 /// The functions a formula calls.
@@ -2453,9 +2607,27 @@ impl Family {
         self.category.is_annotation()
     }
 
-    /// Whether it is two-dimensional on paper: an annotation family or a title block ([`Category::is_paper`]).
+    /// Whether it is two-dimensional: an annotation family, a detail item or a title block ([`Category::is_paper`]).
     pub fn is_paper(&self) -> bool {
         self.category.is_paper()
+    }
+
+    /// Whether it is a detail item, as Revit's Detail Components: a Generic Annotation with `scale_with_view` off, so its
+    /// millimetres are the model's and it is drawn at the size of what it shows in the building. One category serves both
+    /// (Discussion #617): the Detail Component tool, line-based placing and the detail draw order are this kind's.
+    pub fn is_detail_item(&self) -> bool {
+        self.is_annotation() && !self.scale_with_view
+    }
+
+    /// Whether it is placed in a view as an `Annotation` element ([`Category::is_symbol`]).
+    pub fn is_symbol(&self) -> bool {
+        self.category.is_symbol()
+    }
+
+    /// Whether a unit of it is a paper millimetre in a view, so that it grows with the view's scale: a Generic Annotation's
+    /// `scale_with_view`. A detail item's is always the model's; a component's too.
+    pub fn paper_scale(&self) -> bool {
+        self.is_paper() && self.scale_with_view
     }
 
     /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
@@ -2471,7 +2643,7 @@ impl Family {
 
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
-        if self.is_paper() { Space::Annotation } else { Space::Model }
+        if self.is_paper() && !self.is_detail_item() { Space::Annotation } else { Space::Model }
     }
 
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
@@ -2603,6 +2775,7 @@ impl Family {
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
         self.drawing_area.iter_mut().flatten().flatten().for_each(&mut expr);
+        self.arrays.iter_mut().flat_map(groups::GroupArray::exprs_mut).for_each(&mut expr);
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -2875,8 +3048,8 @@ impl Family {
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
-            // A title block draws a whole sheet's stamp: as many as an old title block held.
-            ("symbols", self.symbols.len(), if self.is_title_block() { crate::titleblock::MAX_ITEMS } else { MAX_SYMBOLS }),
+            // A title block draws a whole sheet's stamp: as many as a CAD drawing read into one may hold.
+            ("symbols", self.symbols.len(), if self.is_title_block() { title_block::MAX_SYMBOLS } else { MAX_SYMBOLS }),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {
@@ -2892,7 +3065,13 @@ impl Family {
                 return Err("a title block is two-dimensional: use symbols instead of model_lines".into());
             }
             if !self.forms.is_empty() {
-                let what = if self.is_title_block() { "a title block" } else { "an annotation family" };
+                let what = if self.is_title_block() {
+                    "a title block"
+                } else if self.is_detail_item() {
+                    "a detail item"
+                } else {
+                    "an annotation family"
+                };
                 return Err(format!("{what} is two-dimensional: it has no forms or connectors"));
             }
             for (what, present) in [
@@ -2910,8 +3089,6 @@ impl Family {
             if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.pattern.is_some())) {
                 return Err("an annotation family's fill is drawn as its filled region `type` says: leave `pattern` out".into());
             }
-        } else if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.type_name.is_some())) {
-            return Err("a fill's `type` is an annotation family's: a component's fill takes a `pattern`".into());
         }
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
@@ -3122,6 +3299,20 @@ impl Family {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
             }
+            if let Some(fill) = &y.fill
+                && let Some(name) = &fill.type_name
+            {
+                if fill.pattern.is_some() {
+                    return Err(format!("symbol {}: a fill uses either a region type or a fill pattern", i + 1));
+                }
+                if name.trim().is_empty() || name.chars().count() > crate::model::MAX_TEXT || name.chars().any(char::is_control) {
+                    return Err(format!(
+                        "symbol {}: its fill type is a name of up to {} characters on one line",
+                        i + 1,
+                        crate::model::MAX_TEXT
+                    ));
+                }
+            }
             if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
                 && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
             {
@@ -3134,6 +3325,7 @@ impl Family {
         }
         annotation::check_text_types(self)?;
         self.check_styles()?;
+        self.check_groups()?;
         if self.is_paper() {
             annotation::check(self)?;
         }
@@ -3152,6 +3344,10 @@ impl Family {
                 .values(t, &BTreeMap::new())
                 .and_then(|v| {
                     self.marks_metered(&v, None, &mut meter)?;
+                    // An annotation family's marks are its paper's: its regions closed for the type as a component's are.
+                    if self.is_paper() {
+                        annotation::marks(self, &v)?;
+                    }
                     self.check_dimensions_for(&v)?;
                     self.check_pivot_values(&v)?;
                     // Its dimensions solved for the type: what they hold built where they put it.
@@ -3484,8 +3680,14 @@ impl Family {
     ) -> Result<Vec<Tagged>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        // An array's items but the first: its group's symbols drawn again where each stands.
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
         for i in 0..self.symbols.len() {
-            out.extend(self.symbol_read(i, values, detail, &mut read)?);
+            let Some((mark, sub, colour)) = self.symbol_read(i, values, detail, &mut read)? else { continue };
+            if let Some(motions) = self.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+                out.extend(motions.iter().map(|r| (mark.map(|p| r.map(p)), sub, colour)));
+            }
+            out.push((mark, sub, colour));
         }
         out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)
@@ -3501,6 +3703,92 @@ impl Family {
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
         Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
+    }
+
+    /// What a point picked on the family's plan snaps to among its symbols, each by its place in the list: a line by its
+    /// points, an arc as an arc (its ends, middle, centre and quadrants, not the chords it is drawn with), a dot as its
+    /// circle, a region by its rings, a text or a label by its point; an array's items with its first. Then its nested
+    /// instances' marks, which are no symbol's (`None`). A symbol its Visible leaves out lends nothing.
+    pub fn snap_shapes<'a>(&'a self, values: &BTreeMap<String, Val>) -> Result<Vec<(Option<usize>, SnapShape)>, String> {
+        use crate::curves::Curve;
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        let of_mark = |mark: &Mark| -> Vec<SnapShape> {
+            match mark {
+                Mark::Line(pts) if pts.len() >= 2 => {
+                    vec![SnapShape::Curve(Curve::Poly { points: pts.clone(), arcs: Vec::new(), closed: false })]
+                }
+                Mark::Line(_) => Vec::new(),
+                Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
+                Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
+                // A region by its sketch's lines, as a drafting region's: an arc as an arc, not the chords it is filled with.
+                Mark::Fill { shape, .. } => shape.lines.iter().map(|l| SnapShape::Curve(l.curve.clone())).collect(),
+            }
+        };
+        for i in 0..self.symbols.len() {
+            let sym = &self.symbols[i];
+            let said = |e: String| format!("symbol {}: {e}", i + 1);
+            let shapes = match self.symbol_read(i, values, None, &mut read)? {
+                // An arc by its centre and its two angles, which its chords would lose.
+                Some(_) if let Some(c) = &sym.arc => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
+                    let at = |deg: f64| {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        P2(centre.0 + r * c, centre.1 + r * s)
+                    };
+                    if (to - from).abs() >= 360.0 - 1e-9 {
+                        vec![SnapShape::Curve(Curve::Circle { centre, radius: r })]
+                    } else {
+                        vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
+                    }
+                }
+                Some((mark, ..)) => {
+                    let mut shapes = of_mark(&mark);
+                    // An annotation family's text of a box given both ways: its sides and corners, as a rectangle's.
+                    if self.is_paper()
+                        && let Some(l) = &sym.text
+                        && let (Some(w), Some(h)) = (&l.wrap, &l.box_height)
+                    {
+                        let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                        let (w, h, at) = (n(w)?, n(h)?, P2(n(&l.at[0])?, n(&l.at[1])?));
+                        let angle = match &l.angle {
+                            Some(a) => n(a)?,
+                            None => 0.0,
+                        };
+                        if w > 0.0 && h > 0.0 {
+                            let points = annotation::text_box(at, l.align, l.valign, w, h, angle).to_vec();
+                            shapes.push(SnapShape::Curve(Curve::Poly { points, arcs: Vec::new(), closed: true }));
+                        }
+                    }
+                    shapes
+                }
+                // An annotation family's region, which `annotation::marks` draws: its rings as they stand.
+                None if self.is_paper()
+                    && let Some(f) = &sym.fill =>
+                {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    f.lines(&mut n)?.into_iter().map(|l| SnapShape::Curve(l.curve)).collect()
+                }
+                None => continue,
+            };
+            if let Some(motions) = copies.get(&sym.guid) {
+                for r in motions {
+                    out.extend(shapes.iter().map(|s| (Some(i), s.moved(|p| r.map(p)))));
+                }
+            }
+            out.extend(shapes.into_iter().map(|s| (Some(i), s)));
+        }
+        for (mark, ..) in self.nested_marks(values, None, &mut nested::Meter::default())? {
+            out.extend(of_mark(&mark).into_iter().map(|s| (None, s)));
+        }
+        Ok(out)
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
@@ -3527,15 +3815,6 @@ impl Family {
         if sym.fill.is_some() && self.is_paper() {
             return Ok(None);
         }
-        if let Some(f) = &sym.fill
-            && (f.rings.is_empty() || f.rings.len() > MAX_LOOPS || f.rings.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
-        {
-            return Err(said(format!(
-                "its fill takes 1 to {MAX_LOOPS} rings, each of 3 to {MAX_LOOP_POINTS} points, not {} rings of {} points",
-                f.rings.len(),
-                f.rings.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
-            )));
-        }
         if let Some(v) = &sym.visible
             && number(v, values, read).map_err(said)? == 0.0
         {
@@ -3557,20 +3836,10 @@ impl Family {
             return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
         }
         if let Some(f) = &sym.fill {
-            let mut rings = Vec::with_capacity(f.rings.len());
-            for l in &f.rings {
-                let mut ring = Vec::with_capacity(l.len());
-                for [a, b] in l {
-                    ring.push(P2(n(a)?, n(b)?));
-                }
-                rings.push(ring);
-            }
-            // Nested as a drafting filled region's sketch is: a ring that crosses another, or one that encloses nothing, is refused.
-            if let Err(problems) = fill_profile(&rings) {
-                let name = |k: usize| format!("its fill's edge {}", k + 1);
-                return Err(said(crate::sketch::say(&problems, &name)));
-            }
-            let mark = Mark::Fill { rings, pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            // Closed as a drafting filled region's sketch is: lines that don't close, cross or overlap are refused.
+            let shape = f.shape(&mut n).map_err(said)?;
+            let (type_name, pattern, style) = (f.type_name.clone(), f.pattern.clone(), sym.style.clone());
+            let mark = Mark::Fill { shape, type_name, pattern, style, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
             return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {
@@ -3614,9 +3883,9 @@ impl Family {
     }
 
     /// The remaining solids and the positions of their forms, preserving indices when a cut consumes a form.
-    fn build_indexed<'a>(
+    fn build_indexed<'a, K: FormKernel>(
         &'a self,
-        kernel: &impl FormKernel,
+        kernel: &K,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
@@ -3625,11 +3894,17 @@ impl Family {
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
         let mut indices = HashMap::new();
+        let repeats = self.repeats(values)?;
+        let array = |i: usize| repeats.get(&self.forms[i].guid).map(|r| r.array);
         for (i, form) in self.forms.iter().enumerate() {
             let named = explicit.contains(&form.guid);
             if named {
                 indices.insert(form.guid, i);
             } else if form.cutting_only {
+                continue;
+            }
+            // An array of no items leaves its forms out: nothing of them stands, or cuts.
+            if repeats.get(&form.guid).is_some_and(|r| r.items.is_empty()) {
                 continue;
             }
             let built = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))?;
@@ -3644,35 +3919,62 @@ impl Family {
                     solids.extend(built.into_iter().map(|solid| (i, solid)));
                 }
             } else if form.cuts().forms() {
-                voids.push((i, solids.len()));
+                voids.push(i);
                 cutters.insert(i, built.into_iter().map(|solid| kernel.cutter(form, solid)).collect());
             }
         }
-        // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
-        for (i, before) in voids {
-            let Some(by) = cutters.get(&i) else { continue };
-            for (target, solid) in &mut solids[..before] {
-                if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
-                    for cutter in by {
-                        kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                    }
-                }
-            }
-        }
-        // Explicit cutters use the original body, independent of any cuts applied to that body.
-        for (target, solid) in &mut solids {
-            let form = &self.forms[*target];
+        // What cuts each form: implicit voids first in the original order, honoring any explicit exemptions; then the explicit
+        // cutters, by their original body, independent of any cuts applied to it.
+        let cutting = |target: usize| -> Vec<usize> {
+            let form = &self.forms[target];
+            let mut by: Vec<usize> =
+                voids.iter().copied().filter(|i| *i > target && !form.uncut_by.contains(&self.forms[*i].guid)).collect();
             let mut used = BTreeSet::new();
             for guid in form.cut_by.iter().chain(&form.joined_by) {
                 let Some(i) = indices.get(guid).copied() else { continue };
-                if i == *target || (self.forms[i].void && i > *target) || !used.insert(i) {
-                    continue;
-                }
-                for cutter in cutters.get(&i).into_iter().flatten() {
-                    kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                if i != target && !(self.forms[i].void && i > target) && used.insert(i) {
+                    by.push(i);
                 }
             }
+            by
+        };
+        // A form an array repeats is cut once by what is repeated with it, and moved to each item; what isn't repeated with it
+        // cuts it where each item stands, and a cutter another array repeats cuts at each of that one's.
+        let mut placed: Vec<(usize, K::Solid)> = Vec::new();
+        let mut moved: HashMap<usize, Vec<K::Cutter>> = HashMap::new();
+        let mut tries = 0usize;
+        for (target, mut solid) in solids {
+            let (own, others): (Vec<usize>, Vec<usize>) = cutting(target).into_iter().partition(|i| array(*i) == array(target));
+            for i in own {
+                for cutter in cutters.get(&i).into_iter().flatten() {
+                    kernel.cut(&mut solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                }
+            }
+            let mut items = match repeats.get(&self.forms[target].guid) {
+                Some(r) => kernel.copies(vec![solid], &r.items).map_err(|e| format!("form {}: {e}", target + 1))?,
+                None => vec![solid],
+            };
+            for i in others {
+                let said = |e: String| format!("form {}: {e}", i + 1);
+                if let (Some(r), Some(by)) = (repeats.get(&self.forms[i].guid), cutters.get(&i))
+                    && !moved.contains_key(&i)
+                {
+                    moved.insert(i, kernel.moved_cutters(by, &r.items).map_err(said)?);
+                }
+                let by = moved.get(&i).or_else(|| cutters.get(&i)).map_or(&[][..], Vec::as_slice);
+                tries = tries.saturating_add(by.len().saturating_mul(items.len()));
+                if tries > groups::MAX_CUTS {
+                    return Err(said(format!("the family's arrays would cut forms more than {} times", groups::MAX_CUTS)));
+                }
+                for solid in &mut items {
+                    for cutter in by {
+                        kernel.cut(solid, cutter, cuts).map_err(said)?;
+                    }
+                }
+            }
+            placed.extend(items.into_iter().map(|solid| (target, solid)));
         }
+        let solids = placed;
         // Resolve paint against the face keys that survived all cuts.
         let pieces = solids.into_iter().filter_map(|(i, solid)| {
             let mut piece: Piece = solid.into();
@@ -3700,6 +4002,29 @@ impl Family {
             first.absorb(p);
         }
         Ok(Some(first))
+    }
+
+    /// [`Family::solid`] at each item of an array of the form ([`groups`]), `repeats` its arrays' for `values`; as it is drawn
+    /// where none repeats it.
+    fn solids<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        repeats: &groups::Repeats,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let Some(piece) = self.solid(i, values, read)? else { return Ok(Vec::new()) };
+        match repeats.get(&self.forms[i].guid) {
+            Some(r) => MeshKernel.copies(vec![piece], &r.items),
+            None => Ok(vec![piece]),
+        }
+    }
+
+    /// Form `i`'s solid as its family draws it, sized by `values`: at each item of an array of it, else its own. What a
+    /// view picks it by; empty where it builds nothing.
+    pub fn form_pieces(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<Piece> {
+        let Ok(repeats) = self.repeats(values) else { return Vec::new() };
+        self.solids(i, values, &repeats, &mut HashMap::new()).unwrap_or_default()
     }
 
     /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or a form's code's several; none where its
@@ -3881,11 +4206,11 @@ impl Family {
         let Ok(f) = self.flexed(values) else { return Vec::new() };
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let Ok(repeats) = f.repeats(values) else { return Vec::new() };
         for i in 0..f.forms.len() {
-            let Some(piece) = f.solid(i, values, &mut read).ok().flatten() else {
-                continue;
-            };
-            out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            for piece in f.solids(i, values, &repeats, &mut read).unwrap_or_default() {
+                out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            }
         }
         out
     }
@@ -3905,12 +4230,12 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else {
-                continue;
-            };
-            if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -3921,6 +4246,7 @@ impl Family {
     pub fn host_void_area(&self, values: &BTreeMap<String, Val>) -> Option<f64> {
         let f = self.flexed(values).ok()?;
         let mut read = HashMap::new();
+        let repeats = f.repeats(values).ok()?;
         let mut area = 0.0;
         let mut any = false;
         for i in 0..f.forms.len() {
@@ -3938,7 +4264,11 @@ impl Family {
                 return None;
             }
             let Some(piece) = f.solid(i, values, &mut read).ok()? else { continue };
-            let volume = piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
+            let items = groups::items_of(&repeats, form.guid).len();
+            if items == 0 {
+                continue;
+            }
+            let volume = items as f64 * piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
             area += volume.abs() / length;
             any = true;
         }
@@ -4024,11 +4354,12 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            if let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?
-                && Shape::of(i, true, &piece.tris).is_some()
-            {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some() {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -4140,7 +4471,7 @@ pub fn lettering(text: &str, at: P2, height: f64, align: Align) -> Vec<Vec<P2>> 
 }
 
 /// What `e` is worth for `values`: a number, or a formula worked out.
-pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
+pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
     number(e, values, &mut HashMap::new())
 }
 
@@ -4857,6 +5188,11 @@ mod tests {
             ("and(1, 0) + or(1, 0)", 1.0),
             ("sqrt(16) + abs(-2) + min(3, 5) + max(3, 5)", 14.0),
             ("round(2.5) + roundup(2.1) + rounddown(2.9)", 8.0),
+            // 48" over 16" is 3 and 84" over 6" is 14, whatever the millimetres' last bits say.
+            ("roundup(1219.2 / 406.4)", 3.0),
+            ("rounddown(2133.6 / 152.4)", 14.0),
+            ("roundup(3.000001)", 4.0),
+            ("rounddown(2.999999)", 2.0),
             ("sin(30) + cos(60)", 1.0),
             ("pi() * 0", 0.0),
             // The branch not taken isn't worked out.

@@ -10,6 +10,7 @@
 //! and one definition of a shared family is kept across the target. The instances are built into the host either way; a
 //! shared instance's pieces say which it is (`Piece::nested`), and [`Family::shared_instances`] where each stands, which a
 //! project makes an element of its own of for each component of the host (T6b, `crate::nested_elements`).
+use super::groups::{Repeats, items_of};
 use super::*;
 use crate::ids::{Guid, Id};
 use crate::view3d::{dot, sub};
@@ -127,9 +128,17 @@ impl Meter {
     }
 }
 
+/// Whether an array's `items` copies of `triangles` are within what a family may build; refused before any is made.
+pub(super) fn within_built(triangles: usize, items: usize) -> Result<(), String> {
+    if items > 1 && triangles.saturating_mul(items) > super::MAX_BUILT {
+        return Err(format!("its array would build more than {} triangles", super::MAX_BUILT));
+    }
+    Ok(())
+}
+
 /// Where an instance stands in its host: its origin and axes in the host's, and whether they are mirrored.
 #[derive(Clone, Copy, Debug)]
-struct Placed {
+pub(super) struct Placed {
     origin: P3,
     x: P3,
     y: P3,
@@ -137,7 +146,53 @@ struct Placed {
 }
 
 impl Placed {
-    fn point(&self, p: P3) -> P3 {
+    /// Where it is, unmoved.
+    pub(super) const HERE: Placed = Placed { origin: [0.0; 3], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0], z: [0.0, 0.0, 1.0] };
+
+    /// Motion `r` of plane `frame`, as a motion of the family: an array's step in a plane of it.
+    pub(super) fn moved(frame: &super::Frame, r: &crate::array::Rigid) -> Placed {
+        let (s, c) = r.turn.to_radians().sin_cos();
+        let turn = |v: P3| -> P3 {
+            if r.turn == 0.0 {
+                return v;
+            }
+            let (a, b, up) = (dot(v, frame.x), dot(v, frame.y), dot(v, frame.z));
+            add(add(mul(frame.x, a * c - b * s), mul(frame.y, a * s + b * c)), mul(frame.z, up))
+        };
+        // Where the family's own origin goes: its place in the plane moved, and as far off it as it was, risen.
+        let off: P3 = frame.origin.map(|x| -x);
+        let at = r.map(P2(dot(off, frame.x), dot(off, frame.y)));
+        let origin = if r.turn == 0.0 {
+            add(add(mul(frame.x, r.by.0), mul(frame.y, r.by.1)), mul(frame.z, r.rise))
+        } else {
+            frame.point(at, dot(off, frame.z) + r.rise)
+        };
+        Placed { origin, x: turn(Self::HERE.x), y: turn(Self::HERE.y), z: turn(Self::HERE.z) }
+    }
+
+    /// `inner`, placed by it: what `inner` places, then moved so.
+    fn over(&self, inner: &Placed) -> Placed {
+        Placed { origin: self.point(inner.origin), x: self.dir(inner.x), y: self.dir(inner.y), z: self.dir(inner.z) }
+    }
+
+    /// `piece` where it puts it: its triangles, its heights, and its outline seen from above (the hull of what it covers where
+    /// it is tilted).
+    pub(super) fn piece(&self, piece: Piece) -> Piece {
+        let mut tris: Vec<[P3; 3]> = piece.tris.iter().map(|t| t.map(|p| self.point(p))).collect();
+        if !self.right_handed() {
+            tris.iter_mut().for_each(|t| t.swap(1, 2));
+        }
+        let (bottom, top) = heights(&tris);
+        let at = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|p| self.point([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect() };
+        let (outline, holes) = if self.level() {
+            (at(&piece.outline), piece.holes.iter().map(|h| at(h)).collect())
+        } else {
+            (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new())
+        };
+        Piece { tris, outline, holes, bottom, top, ..piece }
+    }
+
+    pub(super) fn point(&self, p: P3) -> P3 {
         std::array::from_fn(|k| self.origin[k] + self.x[k] * p[0] + self.y[k] * p[1] + self.z[k] * p[2])
     }
 
@@ -403,8 +458,8 @@ impl Family {
     ) -> Result<usize, String> {
         let trial = self.bound_choice_values(ty, source, pick)?;
         // Placement draws plan symbols on the authored frame and builds solid geometry on the flexed frame.
-        self.instance_marks(i, &trial, None, meter)?;
-        Ok(flexed.instance_built(i, &trial, meter)?.iter().map(|p| p.tris.len()).sum())
+        self.instance_marks(i, &trial, None, &self.repeats(&trial)?, meter)?;
+        Ok(flexed.instance_built(i, &trial, &flexed.repeats(&trial)?, meter)?.iter().map(|p| p.tris.len()).sum())
     }
 
     /// The families nested instance `inst` may show: those of its label's category where it is labelled, else its own.
@@ -552,9 +607,13 @@ impl Family {
 
     /// Its nested instances' pieces, sized by `values` (the host's), where each stands in it.
     pub(super) fn nested_pieces(&self, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<Piece>, String> {
-        let mut out = Vec::new();
+        let mut out: Vec<Piece> = Vec::new();
+        if self.nested_instances.is_empty() {
+            return Ok(out);
+        }
+        let repeats = self.repeats(values)?;
         for i in 0..self.nested_instances.len() {
-            out.extend(self.instance_built(i, values, meter).map_err(|e| self.instance_error(i, values, e))?);
+            out.extend(self.instance_built(i, values, &repeats, meter).map_err(|e| self.instance_error(i, values, e))?);
         }
         Ok(out)
     }
@@ -563,52 +622,33 @@ impl Family {
     /// picks it by. Empty where it isn't there or doesn't build.
     pub fn instance_pieces(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<Piece> {
         let Ok(flexed) = self.flexed(values) else { return Vec::new() };
-        flexed.instance_built(i, values, &mut Meter::default()).unwrap_or_default()
+        let Ok(repeats) = flexed.repeats(values) else { return Vec::new() };
+        flexed.instance_built(i, values, &repeats, &mut Meter::default()).unwrap_or_default()
     }
 
-    /// Nested instance `i`'s pieces, sized by `values`, in the host's axes.
-    fn instance_built(&self, i: usize, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<Piece>, String> {
-        let mut out = Vec::new();
-        if i >= self.nested_instances.len() {
+    /// Nested instance `i`'s pieces, sized by `values`, in the host's axes: built once, and moved to each item of an array of it.
+    fn instance_built(&self, i: usize, values: &BTreeMap<String, Val>, repeats: &Repeats, meter: &mut Meter) -> Result<Vec<Piece>, String> {
+        let mut out: Vec<Piece> = Vec::new();
+        let Some(inst) = self.nested_instances.get(i) else { return Ok(out) };
+        let items = items_of(repeats, inst.guid);
+        if items.is_empty() {
             return Ok(out);
         }
         let Some((nested, own, placed)) = self.placed_instance(i, values)? else { return Ok(out) };
         meter.spend()?;
         let pieces = nested.pieces_metered(&own, None, meter)?;
-        let mirrored = !placed.right_handed();
-        for piece in pieces {
-            let mut tris: Vec<[P3; 3]> = piece.tris.iter().map(|t| t.map(|p| placed.point(p))).collect();
-            if mirrored {
-                tris.iter_mut().for_each(|t| t.swap(1, 2));
+        within_built(pieces.iter().map(|p| p.tris.len()).sum(), items.len())?;
+        for item in items {
+            let at = item.place.over(&placed);
+            // An item of a shared family is an element of its own; the others' parts are named, and painted, as one.
+            let guid = if nested.shared { item.guid(inst.guid) } else { inst.guid };
+            for piece in &pieces {
+                let vis = super::Visibility::both(piece.vis, inst.visibility);
+                // Part of this instance where its family is shared (T6b), and of what is shared inside it; else absorbed.
+                let within = if nested.shared { std::iter::once(guid).chain(piece.nested.iter().copied()).collect() } else { Vec::new() };
+                let path = std::iter::once(guid).chain(piece.path.iter().copied()).collect();
+                out.push(Piece { vis, nested: within, path, ..at.piece(piece.clone()) });
             }
-            let (bottom, top) = heights(&tris);
-            let at = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|p| placed.point([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect() };
-            let (outline, holes) = if placed.level() {
-                (at(&piece.outline), piece.holes.iter().map(|h| at(h)).collect())
-            } else {
-                (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new())
-            };
-            let vis = super::Visibility::both(piece.vis, self.nested_instances[i].visibility);
-            // Part of this instance where its family is shared (T6b), and of what is shared inside it; else absorbed.
-            let nested =
-                if nested.shared { std::iter::once(self.nested_instances[i].guid).chain(piece.nested).collect() } else { Vec::new() };
-            out.push(Piece {
-                tris,
-                caps: piece.caps,
-                outline,
-                holes,
-                bottom,
-                top,
-                material: piece.material,
-                round: piece.round,
-                vis,
-                nested,
-                faces: piece.faces,
-                keys: piece.keys,
-                paint: piece.paint,
-                form: piece.form,
-                path: std::iter::once(self.nested_instances[i].guid).chain(piece.path).collect(),
-            });
         }
         Ok(out)
     }
@@ -647,6 +687,13 @@ impl Family {
             failed.push(Vec::new());
             return;
         };
+        let Ok(repeats) = flexed.repeats(values) else {
+            failed.push(Vec::new());
+            return;
+        };
+        // The paths of an instance's items: its own where no array repeats it.
+        let named =
+            |inst: &NestedInstance| -> Vec<Vec<Guid>> { items_of(&repeats, inst.guid).iter().map(|x| vec![x.guid(inst.guid)]).collect() };
         for (i, inst) in flexed.nested_instances.iter().enumerate() {
             // One its `visible` leaves out is gone; a shared one that doesn't work out is unknown.
             let (nested, own, placed) = match flexed.placed_instance(i, values) {
@@ -655,7 +702,7 @@ impl Family {
                 Err(_) => {
                     let (family, _) = flexed.chosen(inst, values);
                     if flexed.nested_family(family).is_none_or(|n| n.family.shared) {
-                        failed.push(vec![inst.guid]);
+                        failed.extend(named(inst));
                     }
                     continue;
                 }
@@ -663,34 +710,38 @@ impl Family {
             if !nested.shared {
                 continue;
             }
-            if meter.spend().is_err() {
-                failed.extend(flexed.nested_instances[i..].iter().map(|n| vec![n.guid]));
-                return;
+            for item in items_of(&repeats, inst.guid) {
+                if meter.spend().is_err() {
+                    failed.extend(flexed.nested_instances[i..].iter().flat_map(&named));
+                    return;
+                }
+                let placed = item.place.over(&placed);
+                let to = |p: P2| {
+                    let q = placed.point([p.0, p.1, 0.0]);
+                    P2(q[0], q[1])
+                };
+                let level = placed.level();
+                let guid = item.guid(inst.guid);
+                let marks = if level { nested.marks(&own).unwrap_or_default().iter().map(|m| m.map(to)).collect() } else { Vec::new() };
+                out.push(SharedInstance {
+                    path: vec![guid],
+                    family: flexed.chosen(inst, values).0.to_string(),
+                    type_name: flexed.chosen(inst, values).1.to_string(),
+                    origin: placed.origin,
+                    axes: [placed.x, placed.y, placed.z],
+                    marks,
+                });
+                let (mut inner, mut inner_failed) = (Vec::new(), Vec::new());
+                nested.shared_into(&own, &mut inner, &mut inner_failed, meter, depth - 1);
+                failed.extend(inner_failed.into_iter().map(|f| std::iter::once(guid).chain(f).collect()));
+                out.extend(inner.into_iter().map(|s| SharedInstance {
+                    path: std::iter::once(guid).chain(s.path).collect(),
+                    origin: placed.point(s.origin),
+                    axes: s.axes.map(|a| placed.dir(a)),
+                    marks: if level { s.marks.iter().map(|m| m.map(to)).collect() } else { Vec::new() },
+                    ..s
+                }));
             }
-            let to = |p: P2| {
-                let q = placed.point([p.0, p.1, 0.0]);
-                P2(q[0], q[1])
-            };
-            let level = placed.level();
-            let marks = if level { nested.marks(&own).unwrap_or_default().iter().map(|m| m.map(to)).collect() } else { Vec::new() };
-            out.push(SharedInstance {
-                path: vec![inst.guid],
-                family: flexed.chosen(inst, values).0.to_string(),
-                type_name: flexed.chosen(inst, values).1.to_string(),
-                origin: placed.origin,
-                axes: [placed.x, placed.y, placed.z],
-                marks,
-            });
-            let (mut inner, mut inner_failed) = (Vec::new(), Vec::new());
-            nested.shared_into(&own, &mut inner, &mut inner_failed, meter, depth - 1);
-            failed.extend(inner_failed.into_iter().map(|f| std::iter::once(inst.guid).chain(f).collect()));
-            out.extend(inner.into_iter().map(|s| SharedInstance {
-                path: std::iter::once(inst.guid).chain(s.path).collect(),
-                origin: placed.point(s.origin),
-                axes: s.axes.map(|a| placed.dir(a)),
-                marks: if level { s.marks.iter().map(|m| m.map(to)).collect() } else { Vec::new() },
-                ..s
-            }));
         }
     }
 
@@ -699,7 +750,7 @@ impl Family {
     /// and class from.
     pub fn nested_values(&self, path: &[Guid], values: &BTreeMap<String, Val>) -> Option<(&Family, BTreeMap<String, Val>)> {
         let (first, rest) = path.split_first()?;
-        let inst = self.nested_instances.iter().find(|i| i.guid == *first)?;
+        let inst = &self.nested_instances[self.instance_named(*first)?];
         let (child, own) = self.chosen_values(inst, values).ok()?;
         if rest.is_empty() { Some((child, own)) } else { child.nested_values(rest, &own) }
     }
@@ -712,8 +763,12 @@ impl Family {
         meter: &mut Meter,
     ) -> Result<Vec<Tagged>, String> {
         let mut out = Vec::new();
+        if self.nested_instances.is_empty() {
+            return Ok(out);
+        }
+        let repeats = self.repeats(values)?;
         for i in 0..self.nested_instances.len() {
-            out.extend(self.instance_marks(i, values, detail, meter).map_err(|e| self.instance_error(i, values, e))?);
+            out.extend(self.instance_marks(i, values, detail, &repeats, meter).map_err(|e| self.instance_error(i, values, e))?);
         }
         Ok(out)
     }
@@ -725,23 +780,33 @@ impl Family {
         i: usize,
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
+        repeats: &Repeats,
         meter: &mut Meter,
     ) -> Result<Vec<Tagged>, String> {
+        let items = items_of(repeats, self.nested_instances[i].guid);
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
         if let (Some(d), Some(v)) = (detail, self.nested_instances[i].visibility)
             && !v.at(d)
         {
             return Ok(Vec::new());
         }
         let Some((nested, own, placed)) = self.placed_instance(i, values)? else { return Ok(Vec::new()) };
-        if !placed.level() {
+        let places: Vec<Placed> = items.iter().map(|i| i.place.over(&placed)).filter(Placed::level).collect();
+        if places.is_empty() {
             return Ok(Vec::new());
         }
         meter.spend()?;
-        let to = |p: P2| {
-            let q = placed.point([p.0, p.1, 0.0]);
+        let marks = nested.marks_metered(&own, detail, meter)?;
+        if places.len() > 1 && places.len().saturating_mul(marks.len()) > super::MAX_TRIANGLES {
+            return Err(format!("its arrays draw more than {} symbols in plan", super::MAX_TRIANGLES));
+        }
+        let to = |at: &Placed, p: P2| {
+            let q = at.point([p.0, p.1, 0.0]);
             P2(q[0], q[1])
         };
-        Ok(nested.marks_metered(&own, detail, meter)?.into_iter().map(|(m, sub, color)| (m.map(to), sub, color)).collect())
+        Ok(places.iter().flat_map(|at| marks.iter().map(move |(m, sub, color)| (m.map(|p| to(at, p)), *sub, *color))).collect())
     }
 
     /// Whether it nests a family named `name`, at any depth.

@@ -30,7 +30,9 @@ impl Family {
     /// [`Family::conservative_bounds`] of what is drawn, as it is drawn.
     fn bounds_as_drawn<'a>(&'a self, values: &BTreeMap<String, Val>) -> Option<[P3; 2]> {
         // Nested instances (T6a) are boxed by what they build, as an adaptive family is.
-        if self.adaptive.is_some() || !self.nested_instances.is_empty() {
+        // So are an array's forms, which stand where its items are.
+        let arrayed = !self.arrays.is_empty() && self.groups.iter().any(super::groups::Group::solid);
+        if self.adaptive.is_some() || !self.nested_instances.is_empty() || arrayed {
             return None;
         }
         let mut read = HashMap::new();
