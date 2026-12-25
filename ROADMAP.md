@@ -331,8 +331,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
   and a Visibility/Graphics surface-pattern override.~~
   (S-4.)
-- **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
-  points edits as quickly as a small one.
+- ~~**Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
+  points edits as quickly as a small one.~~ (S-5: under 50 ms for one point of 18,769.)
 - ~~**IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.~~ (S-6: and terrain goes out as
   `IfcGeographicElement` `.TERRAIN.`.)
 

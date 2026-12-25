@@ -8106,14 +8106,21 @@ impl BimApp {
             return true;
         }
         if let Some(id) = floor {
-            self.edit_shape(id, &f.shape.moved(from, to));
+            self.change_shape(id, &[serde_json::json!({"from": [from.0, from.1], "at": [to.0, to.1]})]);
         }
         true
     }
 
     /// While a floor is shaped, each of its points' heights beside it, as the Options Bar's Elevation reads them (relative,
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
-    pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
+    pub(crate) fn shape_overlay(
+        &mut self,
+        ui: &mut Ui,
+        m: &std::sync::Arc<Model>,
+        view: &bimcraft_core::render::View,
+        rect: Rect,
+        level: Id,
+    ) {
         self.shape_label_rects.clear();
         // Toposolid By Points: the points clicked as crosses with their heights, and the outline they would make.
         if let Tool::ToposolidPoints { points, .. } = &self.tool {
@@ -8123,7 +8130,7 @@ impl BimApp {
             self.toposolid_points_overlay(ui, m, view, rect, level, &points);
             return;
         }
-        let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
+        let Some((id, f)) = self.shaping().and_then(|id| Some((id, m.shapeable(id).ok()?))) else {
             self.shape_label_edit = None;
             self.shape_picked.clear();
             return;
@@ -8140,7 +8147,8 @@ impl BimApp {
             .map(|q| self.snap(m, level, view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         // Its points, edges, split lines and creases as edit mode colours them; the grip under the cursor lit, the selection
         // thick.
-        let marks = crate::shape::marks(m, f);
+        let kept = self.shape_cache.marks(m, id, f);
+        let marks = &kept.marks;
         let hover = ui.input(|i| i.pointer.hover_pos()).filter(|h| rect.contains(*h));
         // Under Modify Sub Elements, what a click there would pick, a point or an edge; under the others, the point.
         let lit = hover.filter(|_| self.shape_grip.is_none()).and_then(|h| {
@@ -8154,14 +8162,25 @@ impl BimApp {
         });
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
-        crate::shape::draw_marks(&p, &marks, |a| at(P2(a[0], a[1])), &picked, lit);
-        // The creases the drag would leave, dashed over the ones there are.
-        for [a, b] in self.shape_preview.as_ref().map(|f| m.shape_creases(f)).unwrap_or_default() {
-            p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+        crate::shape::draw_marks(&p, marks, |a| at(P2(a[0], a[1])), &picked, lit);
+        // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
+        if let Some(held) = self.shape_preview.clone() {
+            let kept = self.shape_cache.change(m, id, &kept, &held);
+            for [a, b] in &kept.change.creases {
+                p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+            }
+            for [a, b] in &kept.change.contours {
+                p.line_segment([at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(2.0, pal().accent));
+            }
         }
         // Each point's height beside it, and the selection's (an edge's at its middle): a click on one types it. A point held
         // follows the cursor.
-        let mut labels: Vec<(P2, Vec<P2>)> = f.shape.points.iter().map(|x| (x.at, vec![x.at])).collect();
+        // Only those in sight, and none but the selection's and the one held when they are too many to read.
+        let mut labels: Vec<(P2, Vec<P2>)> =
+            f.shape.points.iter().filter(|x| rect.expand(40.0).contains(at(x.at))).map(|x| (x.at, vec![x.at])).collect();
+        if labels.len() > crate::shape::LABELS {
+            labels.retain(|(q, _)| self.shape_grip.is_some_and(|g| g.dist(*q) <= TOL));
+        }
         for s in picked {
             if !labels.iter().any(|(q, _)| q.dist(s.at()) <= TOL) {
                 labels.push((s.at(), s.ends()));

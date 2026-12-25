@@ -757,12 +757,15 @@ pub static ALL: &[Command] = &[
         "edit_shape",
         ui_msg!("Modify Sub Elements"),
         &[],
-        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], absolute?} gives a floor's top, or a \
+        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], change?: [{from: [x,y], at?: [x,y], \
+         z?, remove?}, …], absolute?} gives a floor's top, or a \
          flat roof's by footprint (its underside following), its shape anew, all at once: points `z` mm above (negative, below) where its top would be without them (with `absolute`, \
          at that elevation), and split lines it folds along, between which it's flat triangles, merged where neighbours lie \
          in one plane: falls to drains, ridges, valleys. Its outline's and openings' corners stay at 0 unless a point is \
          there; a line's end that is no point and no corner becomes a point at the height the top has there. Sent back with \
-         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. Without `points` or `lines`, gives the \
+         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. `change` instead alters only the points it names by where \
+         they are (`from`), a toposolid's too: moved to `at` with the split lines that end there, set to `z`, or with `remove` taken off \
+         with those lines; the rest stays, so one point of a survey's thousands is quick to move. Without any of them, gives the \
          shape: its points and lines with their ids, its corners at their heights, how many planes (`faces`) and its top's \
          lowest and highest (`top`, mm above zero)",
         edit_shape,
@@ -22569,22 +22572,97 @@ fn shape_faces(m: &Model, f: &Floor) -> usize {
 
 /// A floor's top at its lowest and its highest, mm above the project's zero, to the hundredth.
 fn top_range(m: &Model, f: &Floor) -> Value {
-    let (lo, hi) = m
-        .floor_faces(f)
-        .iter()
-        .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    let span = |(lo, hi): (f64, f64), z: f64| (f64::min(lo, z), f64::max(hi, z));
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let kept = m.kept_planes(f);
+    let (lo, hi) = match kept.as_ref() {
+        // Its corners are its planes': no need to cut them into pieces first.
+        Ok(planes) if !f.shape.is_empty() => {
+            planes.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(none, span)
+        }
+        _ => m.floor_faces(f).iter().flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q))).fold(none, span),
+    };
     json!([hundredth(lo), hundredth(hi)])
+}
+
+/// One point's change as `edit_shape` takes it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeIn {
+    from: P2,
+    at: Option<P2>,
+    z: Option<f64>,
+    #[serde(default)]
+    remove: bool,
+}
+
+/// `f`'s shape with only the points `change` names changed: each moved to `at` with the split lines ending there, to height
+/// `z`, or taken off with the lines that ended at it (a corner of the outline keeps its lines).
+fn change_shape(c: &str, m: &Model, f: &mut Floor, change: Vec<ChangeIn>, absolute: bool) -> Result<(), String> {
+    let top = m.floor_top(f);
+    let corners: Vec<P2> = f.boundary.iter().chain(f.openings.iter().flatten()).copied().collect();
+    for x in change {
+        let here = |q: P2| q.dist(x.from) <= TOL;
+        let corner = corners.iter().any(|q| here(*q));
+        let Some(k) = f.shape.points.iter().position(|p| here(p.at)) else {
+            // A corner with no point of its own takes a height as a new point.
+            match (corner, x.z, x.at, x.remove) {
+                (true, Some(z), None, false) => {
+                    let z = height(c, z)? - if absolute { top.at(x.from) } else { 0.0 };
+                    f.shape.points.push(crate::model::ShapePoint { at: x.from, z, ..Default::default() });
+                    continue;
+                }
+                _ => return Err(bad(c, format!("`change`: no point of the shape is at {:?}", x.from))),
+            }
+        };
+        if x.remove {
+            if x.at.is_some() || x.z.is_some() {
+                return Err(bad(c, "`change`: a point removed takes no `at` or `z`"));
+            }
+            f.shape.points.remove(k);
+            if !corner {
+                f.shape.lines.retain(|l| !here(l.a) && !here(l.b));
+            }
+            continue;
+        }
+        let to = x.at.unwrap_or(x.from);
+        let z = x.z.map(|z| height(c, z)).transpose()?;
+        if let Some(p) = f.shape.points.get_mut(k) {
+            // Its height over the unshaped top stays, unless one is given.
+            p.at = to;
+            p.z = z.map_or(p.z, |z| if absolute { z - top.at(to) } else { z });
+        }
+        if x.at.is_some() {
+            for l in &mut f.shape.lines {
+                for end in [&mut l.a, &mut l.b] {
+                    if here(*end) {
+                        *end = to;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The established tools' shape editing, all at once: a floor's points and split lines given anew, as `edit_boundary`
 /// gives an outline. Asked with neither, says what the shape is.
 fn edit_shape(s: &mut Session, p: &Value) -> R {
     let c = "edit_shape";
-    let (id, f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute"])?;
+    let (id, mut f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute", "change"])?;
     let m = &s.model;
+    let change: Vec<ChangeIn> = shaped(c, p, "change", "a list of {from: [x, y], at?: [x, y], z?, remove?}")?.unwrap_or_default();
     if absent(p.get("points")) && absent(p.get("lines")) {
-        return Ok(shape_reply(m, id, &f));
+        if absent(p.get("change")) {
+            return Ok(shape_reply(m, id, &f));
+        }
+        change_shape(c, m, &mut f, change, flag(c, p, "absolute")?)?;
+        let reply = json!({"id": id, "faces": shape_faces(m, &f), "top": top_range(m, &f)});
+        put_shape(s, id, f.shape);
+        return Ok(reply);
+    }
+    if !change.is_empty() {
+        return Err(bad(c, "give `change`, or the whole shape as `points` and `lines`, not both"));
     }
     let absolute = flag(c, p, "absolute")?;
     let given: Vec<PointIn> = shaped(c, p, "points", "a list of {at: [x, y], z, id?}")?.unwrap_or_default();

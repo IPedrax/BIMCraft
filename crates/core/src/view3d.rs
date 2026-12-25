@@ -8883,18 +8883,21 @@ pub type ShapeHandles = (Vec<(P2, P3)>, Vec<(P2, P2)>);
 /// A floor's shape as the 3D view edits it: each of its shape's points and its outline's and openings' corners, in plan and
 /// where its top is there; and the edges between them (split lines, the outline's and the openings'), as pairs of those.
 pub fn shape_handles(m: &Model, f: &crate::model::Floor) -> ShapeHandles {
-    let faces = m.floor_faces(f);
-    let top = |q: P2| {
-        let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= crate::model::TOL);
-        faces.iter().find(|(r, _)| near(r)).map_or_else(|| m.floor_top(f).at(q), |(_, plane)| plane.at(q))
-    };
+    let top = m.shape_tops(f);
     let rings = || std::iter::once(&f.boundary).chain(&f.openings);
-    let mut handles: Vec<(P2, P3)> = Vec::new();
-    for q in f.shape.points.iter().map(|p| p.at).chain(rings().flatten().copied()) {
-        if !handles.iter().any(|(h, _)| h.dist(q) <= crate::model::TOL) {
-            handles.push((q, [q.0, q.1, top(q)]));
+    // No two points of a shape are within a millimetre of each other: only a corner may stand where one does.
+    let mut by_x: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut handles: Vec<(P2, P3)> = f.shape.points.iter().map(|p| (p.at, [p.at.0, p.at.1, top(p.at)])).collect();
+    let mut corners: Vec<P2> = Vec::new();
+    for &q in rings().flatten() {
+        let from = by_x.partition_point(|p| p.0 < q.0 - crate::model::TOL);
+        let taken = by_x.iter().skip(from).take_while(|p| p.0 <= q.0 + crate::model::TOL).chain(&corners);
+        if !taken.into_iter().any(|h| h.dist(q) <= crate::model::TOL) {
+            corners.push(q);
         }
     }
+    handles.extend(corners.into_iter().map(|q| (q, [q.0, q.1, top(q)])));
     let edges = f.shape.lines.iter().map(|l| (l.a, l.b)).chain(rings().flat_map(|r| geom::ring_edges(r))).collect();
     (handles, edges)
 }

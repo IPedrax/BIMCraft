@@ -737,6 +737,12 @@ pub struct Derived {
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
     top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    /// Shaped tops' planes ([`Model::shape_planes`]) by what they are made of, heights too: a command and the drawing after
+    /// it ask for them again and again.
+    planes: Arc<Mutex<HashMap<u64, KeptPlanes>>>,
+    /// The last triangulation of each large top, by its outline and holes, for a change of its points or lines to start
+    /// from ([`crate::triangulation::Net::edited`]): the one used last is last.
+    nets: Arc<Mutex<Vec<KeptNet>>>,
     /// What is kept of toposurfaces ([`crate::site::toposurface::Kept`]) by what they are made of: shared by the model's
     /// copies, so a survey's pieces and edges are made once.
     surfaces: Arc<Mutex<HashMap<u64, Arc<crate::site::toposurface::Kept>>>>,
@@ -754,8 +760,18 @@ pub struct Derived {
     profiles: Arc<Mutex<KeptProfiles>>,
 }
 
+/// A top's triangulation, by its outline and holes.
+type KeptNet = (u64, Arc<crate::triangulation::Net>);
+
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
+
+/// A shaped top's planes, or why it has none, shared by whoever asks.
+pub(crate) type KeptPlanes = Arc<Result<Vec<crate::model::Slope>, String>>;
+
+/// The most triangulations kept to change, and the fewest corners one is kept for: a smaller one is made anew as quickly.
+const NETS_KEPT: usize = 8;
+const NET_CORNERS: usize = 200;
 
 /// The most toposolid tops kept; past that they are let go, all at once.
 const TOPS_KEPT: usize = 64;
@@ -1328,6 +1344,48 @@ impl Derived {
         made
     }
 
+    /// A shaped top's planes, kept by `key` (all it is made of), or made by `make` and kept.
+    pub(crate) fn planes(&self, key: u64, make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>) -> KeptPlanes {
+        if let Ok(kept) = self.planes.lock()
+            && let Some(planes) = kept.get(&key)
+        {
+            return Arc::clone(planes);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.planes.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The triangulation of a top whose outline and holes hash to `frame`: the last one of them changed by `edit` where it
+    /// can be, else made by `make`; kept for the next change.
+    pub(crate) fn net(
+        &self,
+        frame: u64,
+        edit: impl FnOnce(&crate::triangulation::Net) -> Option<crate::triangulation::Net>,
+        make: impl FnOnce() -> Result<crate::triangulation::Net, String>,
+    ) -> Result<Arc<crate::triangulation::Net>, String> {
+        let last = self.nets.lock().ok().and_then(|kept| kept.iter().find(|(f, _)| *f == frame).map(|(_, n)| Arc::clone(n)));
+        let made = Arc::new(match last.as_deref().and_then(edit) {
+            Some(net) => net,
+            None => make()?,
+        });
+        if made.corners() >= NET_CORNERS
+            && let Ok(mut kept) = self.nets.lock()
+        {
+            kept.retain(|(f, _)| *f != frame);
+            if kept.len() >= NETS_KEPT {
+                kept.remove(0);
+            }
+            kept.push((frame, Arc::clone(&made)));
+        }
+        Ok(made)
+    }
+
     /// The model lines of shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by `make`
     /// (a solve of its family's constraints) and kept.
     pub(crate) fn model_lines(
@@ -1437,6 +1495,8 @@ impl Clone for Derived {
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
             top_plans: Arc::clone(&self.top_plans),
+            planes: Arc::clone(&self.planes),
+            nets: Arc::clone(&self.nets),
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
