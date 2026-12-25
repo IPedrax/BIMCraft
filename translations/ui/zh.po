@@ -1675,7 +1675,7 @@ msgstr "对齐尺寸标注 (DI)：拾取平行的墙面、墙端、门、窗、�
 msgid "Aligned Dimension in 3D"
 msgstr "三维对齐尺寸标注"
 
-#: crates/ui-egui/src/orbit.rs:2355
+#: crates/ui-egui/src/orbit.rs:2359
 msgid "Aligned dimension: {}"
 msgstr "对齐尺寸标注：{}"
 
@@ -2178,7 +2178,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "注释笔 {}"
 
-#: crates/ui-egui/src/orbit.rs:2318
+#: crates/ui-egui/src/orbit.rs:2322
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -2439,7 +2439,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1035
+#: crates/ui-egui/src/orbit.rs:1038
 msgid "Area {}"
 msgstr ""
 
@@ -3492,7 +3492,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3244
-#: crates/ui-egui/src/orbit.rs:2612
+#: crates/ui-egui/src/orbit.rs:2616
 msgid "Building 3D view…"
 msgstr ""
 
@@ -6789,7 +6789,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/orbit.rs:2616
+#: crates/ui-egui/src/orbit.rs:2620
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -12650,7 +12650,7 @@ msgstr "高亮显示光标下的对象"
 msgid "Home"
 msgstr "主页"
 
-#: crates/ui-egui/src/orbit.rs:4134
+#: crates/ui-egui/src/orbit.rs:4138
 msgid "Home View"
 msgstr "主视图"
 
@@ -15112,7 +15112,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2941
+#: crates/ui-egui/src/orbit.rs:2945
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -17193,7 +17193,7 @@ msgstr ""
 msgid "No Clip"
 msgstr "不剪裁"
 
-#: crates/ui-egui/src/orbit.rs:1037
+#: crates/ui-egui/src/orbit.rs:1040
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
@@ -19525,11 +19525,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "拾取一个圆或圆弧，然后单击尺寸标注的放置位置。"
 
-#: crates/ui-egui/src/orbit.rs:2360
+#: crates/ui-egui/src/orbit.rs:2364
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "请拾取模型的一个角点、一条边或一个面来标注尺寸。"
 
-#: crates/ui-egui/src/orbit.rs:3866
+#: crates/ui-egui/src/orbit.rs:3870
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -19537,7 +19537,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "拾取一面弧形墙或一段圆弧。"
 
-#: crates/ui-egui/src/orbit.rs:3790
+#: crates/ui-egui/src/orbit.rs:3794
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "选取墙、楼板、天花板或屋顶的一个面以将其放置在上面。"
 
@@ -20115,12 +20115,12 @@ msgid "Place Centre"
 msgstr "放置于中心"
 
 #: crates/ui-egui/src/lib.rs:3063
-#: crates/ui-egui/src/orbit.rs:2378
+#: crates/ui-egui/src/orbit.rs:2382
 msgid "Place Column"
 msgstr "放置柱"
 
 #: crates/ui-egui/src/lib.rs:3065
-#: crates/ui-egui/src/orbit.rs:2380
+#: crates/ui-egui/src/orbit.rs:2384
 msgid "Place Component"
 msgstr "放置构件"
 
@@ -20334,7 +20334,7 @@ msgid "Place Voice Outlet"
 msgstr "放置语音插座"
 
 #: crates/ui-egui/src/lib.rs:3018
-#: crates/ui-egui/src/orbit.rs:2377
+#: crates/ui-egui/src/orbit.rs:2381
 msgid "Place Wall"
 msgstr "放置墙"
 
@@ -28549,7 +28549,7 @@ msgstr "视图与草图平面平行：请旋转视图后再在其上拾取。"
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2342
+#: crates/ui-egui/src/orbit.rs:2346
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "视图与尺寸标注方向一致：请先旋转视图，再放置尺寸线。"
 
@@ -29531,7 +29531,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "选中图元总数：{}"
 
-#: crates/ui-egui/src/orbit.rs:1028
+#: crates/ui-egui/src/orbit.rs:1031
 msgid "Total {}"
 msgstr ""
 
@@ -32080,7 +32080,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4137
+#: crates/ui-egui/src/orbit.rs:4141
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32537,11 +32537,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3970
+#: crates/ui-egui/src/orbit.rs:3974
 msgid "click on the floor's top"
 msgstr "请单击楼板的顶面"
 
-#: crates/ui-egui/src/orbit.rs:3838
+#: crates/ui-egui/src/orbit.rs:3842
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -33287,7 +33287,7 @@ msgstr "还没有详图组：请选择详图线并创建组"
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2251
+#: crates/ui-egui/src/orbit.rs:2255
 msgid "there's no face to paint there"
 msgstr "该处没有可上漆的面"
 
@@ -33308,7 +33308,7 @@ msgstr "本机"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3824
+#: crates/ui-egui/src/orbit.rs:3828
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -34112,7 +34112,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3552
+#: crates/ui-egui/src/orbit.rs:3556
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
 
@@ -34650,11 +34650,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2391
+#: crates/ui-egui/src/orbit.rs:2395
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}：在三维视图中，它立于水平面上（楼板、平屋顶或标高的顶面）：请指向其中之一"
 
-#: crates/ui-egui/src/orbit.rs:2387
+#: crates/ui-egui/src/orbit.rs:2391
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}：在三维视图中，其各点落在水平面上（楼板、柱、平屋顶或标高的顶面）：请指向其中之一"
 
