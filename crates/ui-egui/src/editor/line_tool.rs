@@ -1,10 +1,12 @@
 //! Line (an annotation family's Annotate > Detail) and Symbolic Line (any other family's): the project's Detail Line tool in
-//! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`). The Draw panel's shapes
+//! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`), where Model Line makes the
+//! family's model lines, which its 3D view draws as well. The Draw panel's shapes
 //! (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and Pick Lines) are clicked as a detail line's
 //! are, each shape made the moment it has its points, in the Line Style the ribbon has; the Options Bar's Chain starts the
 //! next where the last ended, Sides, Radius and Offset size it. What a shape makes is the family's symbols: a straight run a
 //! line, an arc or a circle an arc (`symbols_of`). Enter, a double-click or Escape ends a chain; Escape again puts the tool
 //! down. The family draws no spline or ellipse, so the gallery has none, as a form's sketch hasn't.
+use super::select_box::Picked;
 use super::views::{SymbolDraw, SymbolKind};
 use super::*;
 use bimcraft_core::curves::Curve;
@@ -27,6 +29,9 @@ pub(crate) const SHAPES: [Shape; 9] = [
     Shape::TangentArc,
     Shape::PickLines,
 ];
+
+/// What Model Line draws: straight lines alone, as a family's model lines are.
+const STRAIGHT: [Shape; 5] = [Shape::Line, Shape::Rectangle, Shape::Inscribed, Shape::Circumscribed, Shape::PickLines];
 
 /// The tool's settings for the session: the shape, the line style (blank, the default), Chain, and the Options Bar's
 /// Sides, Radius and Offset as typed.
@@ -71,10 +76,13 @@ impl LineTool {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OnPlane {
     pub(super) host: PlaneRef,
+    frame: bimcraft_core::family::Frame,
     /// The view's origin in the plane, and its x and its y as ways of the plane.
     origin: P2,
     x: P2,
     y: P2,
+    /// Whether what is drawn are model lines rather than symbols.
+    model: bool,
 }
 
 impl OnPlane {
@@ -174,6 +182,24 @@ impl FamilyEditor {
     /// draws on its work plane, or, where it sees that edge on, on the centre plane it looks at; {3D}, a ceiling plan and a
     /// paper family's elevations show the plan first.
     pub(crate) fn start_line_tool(&mut self) {
+        self.line_view();
+        self.start_symbol_draw(SymbolKind::Lines);
+    }
+
+    /// Model Line: the same tool, making the family's model lines on the view's work plane, straight ones alone.
+    pub(crate) fn start_model_line_tool(&mut self) {
+        self.line_view();
+        if !STRAIGHT.contains(&self.views.lines.shape) {
+            self.views.lines.shape = Shape::Line;
+        }
+        self.start_symbol_draw(SymbolKind::Lines);
+        if let Some(d) = self.views.symbol.as_mut() {
+            d.model = true;
+        }
+    }
+
+    /// A view the line tools draw in.
+    fn line_view(&mut self) {
         self.last_tool = None;
         match self.views.shown {
             Some(which @ Which::Elevation(_)) if !self.category.is_paper() && self.category != Category::Profile => {
@@ -184,23 +210,25 @@ impl FamilyEditor {
             Some(Which::Plan) => {}
             _ => self.views.show(Some(Which::Plan)),
         }
-        self.start_symbol_draw(SymbolKind::Lines);
     }
 
-    /// The plane elevation `which`, staged as `st`, draws lines on: its work plane, where it sees it flat; none in a plan.
+    /// The plane view `which`, staged as `st`, draws lines on: its work plane, where it sees it flat. None for a plan's symbolic
+    /// lines, which are on Ref. Level.
     pub(super) fn lines_on(&self, st: &bimcraft_core::family::views::Staged, which: Which) -> Option<OnPlane> {
-        if !matches!(which, Which::Elevation(_)) {
+        let model = self.drawing_model_lines();
+        if !matches!(which, Which::Elevation(_)) && !model {
             return None;
         }
-        let host = self.views.work_plane();
-        let frame = self.plane_set().frame(&host).ok().filter(|f| which.faces(f.z))?;
+        let work = self.views.work_plane();
+        let flat = |host: PlaneRef| self.plane_set().frame(&host).ok().filter(|f| which.faces(f.z)).map(|f| (host, f));
+        let (host, frame) = flat(work).or_else(|| flat(super::views::default_work_plane(Some(which))).filter(|_| model))?;
         let at = |q: P2| {
             let p = st.from_view(which, q);
             let along = |a: [f64; 3]| (0..3).map(|i| (p[i] - frame.origin[i]) * a[i]).sum::<f64>();
             P2(along(frame.x), along(frame.y))
         };
         let origin = at(P2(0.0, 0.0));
-        Some(OnPlane { host, origin, x: at(P2(1.0, 0.0)) - origin, y: at(P2(0.0, 1.0)) - origin })
+        Some(OnPlane { host, frame, origin, x: at(P2(1.0, 0.0)) - origin, y: at(P2(0.0, 1.0)) - origin, model })
     }
 
     /// Whether the line tool is on.
@@ -208,9 +236,86 @@ impl FamilyEditor {
         self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Lines)
     }
 
+    /// Whether what the line tool draws are model lines.
+    pub(crate) fn drawing_model_lines(&self) -> bool {
+        self.views.symbol.as_ref().is_some_and(|d| d.model)
+    }
+
+    /// The model line selected, while it alone is.
+    pub(crate) fn selected_model_line(&self) -> Option<bimcraft_core::ids::Guid> {
+        match self.only_selected() {
+            Some(Picked::ModelLine(g)) => Some(g),
+            _ => None,
+        }
+    }
+
+    /// The shapes `curves` made model lines on `on`, a line each straight piece, the last of them selected.
+    fn place_model_lines(&mut self, curves: &[Curve], on: &OnPlane) {
+        let mut last = None;
+        for s in curves.iter().flat_map(|c| c.segments()) {
+            let [start, end] = [s.start, s.end].map(|q| on.frame.point(on.point(q), 0.0));
+            if s.start.dist(s.end) < 0.01 {
+                continue;
+            }
+            let guid = bimcraft_core::ids::Guid::new();
+            self.model_lines.push(bimcraft_core::family::ModelLine { guid, start, end, host: on.host, ..Default::default() });
+            last = Some(guid);
+        }
+        if let Some(g) = last {
+            self.select_only(Picked::ModelLine(g));
+        }
+    }
+
+    /// Model line `g` taken away, with the dimensions that measure to it.
+    pub(super) fn delete_model_line(&mut self, g: bimcraft_core::ids::Guid) -> Result<(), String> {
+        let mut f = self.family()?;
+        f.model_lines.retain(|l| l.guid != g);
+        f.forget_reference(g);
+        (self.model_lines, self.dimensions) = (f.model_lines, f.dimensions);
+        self.selection.forget(Picked::ModelLine(g));
+        Ok(())
+    }
+
+    /// Model line `i`'s rows in Properties: its work plane and its length, and the subcategory it is drawn in.
+    pub(super) fn model_line_properties(&mut self, ui: &mut Ui, i: usize, units: bimcraft_core::units::Units) {
+        let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(self.category.graphics_category()).map(|s| s.name).collect();
+        let planes = self.plane_set().listed();
+        let Some(l) = self.model_lines.get_mut(i) else { return };
+        document::group(ui, msg!("Constraints"), |ui| {
+            let name = ui.label(t("Work Plane"));
+            let on = planes.iter().find(|(p, _)| *p == l.host).map_or("Reference Plane", |(_, label)| label.as_str());
+            ui.label(t(on)).labelled_by(name.id);
+            ui.end_row();
+        });
+        document::group(ui, msg!("Dimensions"), |ui| {
+            let name = ui.label(t("Length"));
+            let long = (0..3).map(|k| (l.end[k] - l.start[k]).powi(2)).sum::<f64>().sqrt();
+            ui.label(units.length(long)).labelled_by(name.id);
+            ui.end_row();
+        });
+        if subs.is_empty() && l.subcategory.is_none() {
+            return;
+        }
+        document::group(ui, msg!("Identity Data"), |ui| {
+            let name = ui.label(t("Subcategory"));
+            let shown = l.subcategory.as_deref().map_or_else(|| t("None"), t).to_string();
+            let c = ComboBox::from_id_salt(("fe-model-line-sub", i)).selected_text(shown).truncate().show_ui(ui, |ui| {
+                ui.selectable_value(&mut l.subcategory, None, t("None"));
+                for sub in &subs {
+                    ui.selectable_value(&mut l.subcategory, Some(sub.to_string()), t(sub));
+                }
+            });
+            c.response.labelled_by(name.id);
+            ui.end_row();
+        });
+    }
+
     /// The shapes `curves` made in the tool's style, on the plane `on` an elevation draws on: the family's symbols,
     /// the last of them selected.
     pub(super) fn place_curves(&mut self, curves: &[Curve], on: Option<&OnPlane>) {
+        if let Some(on) = on.filter(|on| on.model) {
+            return self.place_model_lines(curves, on);
+        }
         let style = self.views.lines.style.clone();
         let made: Vec<SymbolText> = curves
             .iter()
@@ -316,8 +421,15 @@ impl BimApp {
     /// project's) and Draw.
     pub(crate) fn line_tool_panels(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
         let choices = StyleChoices::of(&ed.styles, &self.session.model);
+        let model = ed.drawing_model_lines();
         let tool = &mut ed.views.lines;
-        ribbon::panel(ui, msg!("Line Style"), |ui| {
+        // A model line is drawn as its subcategory is.
+        let styled = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| {
+            if !model {
+                ribbon::panel(ui, msg!("Line Style"), add);
+            }
+        };
+        styled(ui, &mut |ui: &mut Ui| {
             let none = t(msg!("<Default>")).to_string();
             let shown = if tool.style.trim().is_empty() { none.clone() } else { tool.style.clone() };
             let c = egui::ComboBox::from_id_salt("family-line-tool-style").selected_text(shown).width(150.0).truncate().show_ui(ui, |ui| {
@@ -330,7 +442,7 @@ impl BimApp {
         });
         let mut picked = None;
         ribbon::panel(ui, msg!("Draw"), |ui| {
-            picked = crate::draw::shape_rows(ui, &SHAPES, |s| tool.shape == s, |_| {});
+            picked = crate::draw::shape_rows(ui, if model { &STRAIGHT } else { &SHAPES }, |s| tool.shape == s, |_| {});
         });
         if let Some(s) = picked {
             ed.views.lines.shape = s;

@@ -2,9 +2,11 @@
 //! (an annotation family's) and Symbolic Line (a component's) draw the Draw panel's shapes into the family's symbols, each
 //! made as its points are clicked, in the Line Style chosen; Filled Region and Masking Region sketch closed loops that Finish
 //! makes one region.
-use super::family_views::{click_family, editor};
+use super::family_drag_copy::copy_drag;
+use super::family_drag_move::drag;
+use super::family_views::{click_family, editor, view};
 use super::*;
-use bimcraft_core::family::views::Which;
+use bimcraft_core::family::views::{Side, Which};
 use bimcraft_core::family::{Category, Expr, Symbol};
 use egui_kittest::kittest::NodeT;
 
@@ -139,6 +141,59 @@ fn a_component_familys_symbolic_line_draws_in_its_elevations() {
         assert!(arc.iter().any(|p| near(*p, [450.0, 0.0, 850.0])), "{side:?}: bulging where it was clicked: {arc:?}");
         assert!(arc.iter().all(|p| p[0] > 285.0), "{side:?}: and nowhere else: {arc:?}");
     }
+}
+
+/// Model Line in an elevation: lines on its work plane, a rectangle's four, picked, dragged, copied and deleted there.
+#[test]
+fn model_line_draws_on_the_work_plane_and_its_lines_are_picked_dragged_copied_and_deleted() {
+    use crate::editor::select_box::Picked;
+    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Back)));
+    press(&mut h, "Create");
+    h.get_all_by_label("Model Line").find(|n| n.accesskit_node().role() == Role::Button).expect("the tool's button").click();
+    h.run();
+    assert!(editor(&h).drawing_model_lines());
+    assert!(h.query_all_by_label("Modify | Place Model Lines").count() > 0);
+    assert_eq!(editor(&h).views.shown, Some(Which::Elevation(Side::Back)), "the elevation stays");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [-300.0, 0.0, 200.0]);
+    click_family(&mut h, [300.0, 0.0, 900.0]);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    assert!(!editor(&h).drawing_lines());
+    let lines = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().model_lines;
+    let made = lines(&h);
+    assert_eq!(made.len(), 4);
+    assert!(symbols(&h).is_empty(), "no symbols");
+    assert!(made.iter().all(|l| l.host == PlaneRef::Plane(CENTER_FRONT_BACK) && l.start[1].abs() < 1e-9 && l.end[1].abs() < 1e-9));
+    let near = |a: f64, b: f64| (a - b).abs() < 15.0;
+    let top = made.iter().find(|l| near(l.start[2], 900.0) && near(l.end[2], 900.0)).expect("its top").guid;
+    // The top picked away from the planes' traces, and dragged up: the rest stay.
+    let on_top = [150.0, 0.0, 900.0];
+    click_family(&mut h, [-1000.0, 0.0, 1500.0]);
+    click_family(&mut h, on_top);
+    assert_eq!(editor(&h).selection.items().to_vec(), [Picked::ModelLine(top)], "{}", h.state().status.text);
+    drag(&mut h, on_top, [0.0, 0.0, 200.0], Modifiers::NONE);
+    let after = lines(&h);
+    let moved = after.iter().find(|l| l.guid == top).unwrap();
+    assert!(near(moved.start[2], 1100.0) && near(moved.end[2], 1100.0), "{moved:?}");
+    assert_eq!(after.iter().filter(|l| made.contains(l)).count(), 3, "the rest where they were");
+    // Ctrl and a drag leaves it and moves a copy.
+    copy_drag(&mut h, [150.0, 0.0, 1100.0], [0.0, 0.0, 200.0]);
+    assert_eq!(lines(&h).len(), 5);
+    assert!(editor(&h).selected_model_line().is_some_and(|g| g != top), "the copy is selected");
+    key(&mut h, egui::Key::Delete);
+    assert_eq!(lines(&h).len(), 4);
+    assert!(lines(&h).iter().any(|l| l.guid == top));
+    // In a plan it draws on Ref. Level.
+    view(&mut h, Some(Which::Plan));
+    h.state_mut().active_family_mut().unwrap().start_model_line_tool();
+    h.run();
+    click_family(&mut h, [100.0, 300.0, 0.0]);
+    click_family(&mut h, [500.0, 300.0, 0.0]);
+    let last = lines(&h).pop().unwrap();
+    assert!(last.host.is_ref_level() && last.start[2].abs() < 1e-9 && near(last.end[0], 500.0) && near(last.end[1], 300.0), "{last:?}");
 }
 
 #[test]

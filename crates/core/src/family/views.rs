@@ -545,14 +545,20 @@ impl Staged {
             }
         };
         render::reference_lines(&mut drawing, &lines);
-        // Its model lines; in plan, once its View Range is set, those it sees, as its forms are (one lying on a limit seen too).
-        let seen = |l: &&super::ModelLine| {
-            which != Which::Plan || self.seen.is_none_or(|(lo, hi)| l.start[2].max(l.end[2]) >= lo && l.start[2].min(l.end[2]) <= hi)
-        };
-        let model: Vec<(P2, P2)> =
-            self.model_lines.iter().filter(seen).map(|l| (self.to_view(which, l.start), self.to_view(which, l.end))).collect();
+        let model: Vec<(P2, P2)> = self
+            .model_lines
+            .iter()
+            .filter(|l| self.sees_model_line(which, l))
+            .map(|l| (self.to_view(which, l.start), self.to_view(which, l.end)))
+            .collect();
         render::family_model_lines(&mut drawing, &model);
         Ok(Lines { view, drawing, picture })
+    }
+
+    /// Whether `which` draws model line `l`: a plan, once its View Range is set, those it sees, as its forms are (one lying on a
+    /// limit seen too).
+    pub fn sees_model_line(&self, which: Which, l: &super::ModelLine) -> bool {
+        which != Which::Plan || self.seen.is_none_or(|(lo, hi)| l.start[2].max(l.end[2]) >= lo && l.start[2].min(l.end[2]) <= hi)
     }
 
     /// View `which` as [`draw_lines`](Self::draw_lines) draws it, rasterized: its drawing over its picture, on paper.
