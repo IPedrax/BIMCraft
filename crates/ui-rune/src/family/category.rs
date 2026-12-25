@@ -48,6 +48,8 @@ pub fn label(c: Category) -> &'static str {
         // Not offered in New Family yet: Rune has no planting tools.
         Category::Planting => "Planting",
         Category::Site => "Site",
+        // Not offered yet: Rune's Column tool places the project's own types only.
+        Category::Column => "Columns",
         Category::Lighting => "Lighting",
         Category::Generic => "Generic",
         Category::Door => "Door",

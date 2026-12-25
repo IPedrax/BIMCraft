@@ -868,6 +868,13 @@ impl FamilyEditor {
         // form has reach it (`Family::profile_twin`); `stored` gives it back as the outline.
         let twin = f.profile_twin();
         let f = twin.as_ref().unwrap_or(f);
+        // A column drawn before families had top levels is given its own.
+        let column = (f.category == Category::Column && f.top_level().is_none()).then(|| {
+            let mut f = f.clone();
+            f.settle_levels();
+            f
+        });
+        let f = column.as_ref().unwrap_or(f);
         let own: Vec<&Parameter> = f.parameters.iter().filter(|p| !p.instance && p.formula.is_none()).collect();
         let types = f
             .types
@@ -1109,6 +1116,16 @@ impl FamilyEditor {
         true
     }
 
+    /// A column family's top level given to the draft where it has none ([`Family::settle_levels`]): once it is made a
+    /// column's from the category `was`, and its own let go once it is a column's no more.
+    pub(crate) fn category_changed(&mut self, was: Category) {
+        let Ok(mut f) = self.family() else { return };
+        f.category_changed(was);
+        if f.planes != self.planes || f.dimensions.len() != self.dimensions.len() {
+            (self.planes, self.dimensions) = (f.planes, f.dimensions);
+        }
+    }
+
     /// Its name, as typed.
     pub(crate) fn title(&self) -> &str {
         self.name.trim()
@@ -1146,6 +1163,13 @@ impl FamilyEditor {
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+        } else if category == Category::Column {
+            // As tall as its levels make it: `Height` is each column's own, never a type's.
+            json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
+                       json!({"name": "Height", "value": 3000.0, "instance": true})],
+                   "types": {"300 x 300": {}},
+                   "forms": [{"profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]],
+                              "from": 0, "to": 3000}]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
                    "types": {"1000 x 600": {}},
@@ -1154,6 +1178,9 @@ impl FamilyEditor {
         let mut family: Family = serde_json::from_value(family).unwrap_or_default();
         if category == Category::Window {
             sill_plane(&mut family);
+        }
+        if category == Category::Column {
+            shaft_between_levels(&mut family);
         }
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
@@ -1386,7 +1413,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 25] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1406,6 +1433,7 @@ pub(crate) const CATEGORIES: [Category; 24] = [
     Category::Planting,
     Category::Site,
     Category::Lighting,
+    Category::Column,
     Category::Generic,
     Category::Door,
     Category::Window,
@@ -1440,6 +1468,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Site => msg!("Site"),
         Category::Lighting => msg!("Lighting"),
         Category::Generic => msg!("Generic"),
+        Category::Column => "Columns",
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
@@ -2120,7 +2149,7 @@ impl BimApp {
         }
     }
 
-    /// The family the selection is of, else the one the Component tool places.
+    /// The family the selection is of, else the one the Component or the Column tool places.
     pub(crate) fn family_in_hand(&self) -> Option<String> {
         let m = &self.session.model;
         // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
@@ -2132,7 +2161,11 @@ impl BimApp {
             }
             Some(f.to_string())
         });
-        selected.or_else(|| if matches!(self.tool, Tool::Component | Tool::Fixture(_)) { self.placing().map(|(f, _)| f) } else { None })
+        selected.or_else(|| match self.tool {
+            Tool::Component | Tool::Fixture(_) => self.placing().map(|(f, _)| f),
+            Tool::Column => self.opening_pick("column").0,
+            _ => None,
+        })
     }
 
     /// Whether the selection is shared nested instances whose family the project hasn't loaded on its own (T6b): Edit
@@ -2394,6 +2427,32 @@ fn sill_plane(family: &mut Family) {
         alignment: true,
         kind: DimKind::Aligned,
     });
+}
+
+/// A column's shaft Align-locked at its foot to the level it stands on and at its head to its top level, which `Height` holds
+/// up: a top level dragged, or a placed column's levels, stretch it.
+fn shaft_between_levels(family: &mut Family) {
+    use bimcraft_core::family::{DimKind, DimRef, DimView, Extent, FamilyDimension};
+    family.settle_levels();
+    let Some(top) = family.top_level().map(|p| p.guid) else { return };
+    let Some(shaft) = family.forms.first_mut() else { return };
+    shaft.guid = bimcraft_core::ids::Guid::new();
+    let shaft = shaft.guid;
+    for (level, end) in [(REF_LEVEL, Extent::Start), (top, Extent::End)] {
+        family.dimensions.push(FamilyDimension {
+            id: 0,
+            guid: bimcraft_core::ids::Guid::new(),
+            pinned: false,
+            view: DimView::Front,
+            refs: vec![DimRef::Plane(level), DimRef::Form(shaft, end)],
+            at: [150.0, 0.0, 0.0],
+            label: None,
+            locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+            equal: false,
+            alignment: true,
+            kind: DimKind::Aligned,
+        });
+    }
 }
 
 #[cfg(test)]

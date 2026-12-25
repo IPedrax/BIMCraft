@@ -374,7 +374,7 @@ impl BimApp {
             self.reveal_family(&loading.name);
             if let Some(f) = self.session.model.families.get(&loading.name) {
                 let first = f.types.keys().next().cloned().unwrap_or_default();
-                self.component = Some((loading.name, first));
+                self.pick_to_place(loading.name, first);
             }
         }
     }
