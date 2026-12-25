@@ -37,9 +37,9 @@ const GHOST: Color32 = Color32::from_rgb(140, 140, 150);
 /// How near a line, in points, a click picks it.
 const REACH: f32 = 8.0;
 
-/// The shapes a form's Draw panel offers, in its order: lines and arcs, as Revit's Create Extrusion has them (no spline or
-/// ellipse), and Pick Lines.
-pub(crate) const GALLERY: [Shape; 9] = [
+/// The shapes a form's Draw panel offers, in its order: lines, arcs, splines and ellipses as the project's
+/// sketches have them, and Pick Lines.
+pub(crate) const GALLERY: [Shape; 13] = [
     Shape::Line,
     Shape::Rectangle,
     Shape::Inscribed,
@@ -49,6 +49,10 @@ pub(crate) const GALLERY: [Shape; 9] = [
     Shape::CentreArc,
     Shape::TangentArc,
     Shape::Fillet,
+    Shape::Spline,
+    Shape::FitSpline,
+    Shape::Ellipse,
+    Shape::PartialEllipse,
 ];
 
 /// Which of a form's sketches is on screen (F6): its sketch (an extrusion's or a revolve's profile, a Blend's base, a sweep's
@@ -480,6 +484,19 @@ impl FormSketch {
                     Some(_) => None,
                 }
             }
+            // A spline takes points until Enter, a double click or Finish Edit Mode; back on its first point, it closes.
+            Some(shape) if shape.open_ended() => {
+                let again = |q: Option<&P2>| q.is_some_and(|q| q.dist(p) <= bimcraft_core::model::TOL);
+                if again(self.points.last()) {
+                    return None;
+                }
+                let closes = self.points.len() >= 3 && again(self.points.first());
+                self.points.push(p);
+                if closes {
+                    self.finish_curve();
+                }
+                None
+            }
             Some(shape) => {
                 self.points.push(p);
                 let o = self.options();
@@ -496,6 +513,19 @@ impl FormSketch {
                 None
             }
         }
+    }
+
+    /// Whether a spline being drawn has points enough to be made: what Enter and a double click do.
+    pub(crate) fn curve_ready(&self) -> bool {
+        self.tool.is_some_and(Shape::open_ended) && self.points.len() >= 2
+    }
+
+    /// The spline of the points clicked made a line of the sketch. False when none is ready.
+    pub(crate) fn finish_curve(&mut self) -> bool {
+        let Some(shape) = self.tool.filter(|_| self.curve_ready()) else { return false };
+        let points = std::mem::take(&mut self.points);
+        self.add(shapes::make(shape, &points, &self.options(), None).unwrap_or_default());
+        true
     }
 
     /// Escape: the shape's points let go, then the tool (Modify).
@@ -973,6 +1003,10 @@ impl FamilyEditor {
     /// put in the draft (a new one last, an edited one where it was, keeping its id and GUID) and selected. Refused, saying
     /// what to fix (the lines it is about shown in red, the part they are in put on screen), the draft left as it was.
     pub(crate) fn finish_form_sketch(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+        // A spline still being drawn is finished with it.
+        if let Some(s) = self.sketch.as_mut() {
+            s.finish_curve();
+        }
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         // Every line a GUID of its own (F7b), so a lock or a dimension can name it: one drawn new gets a new one.
         for l in s.sketch.lines.iter_mut().chain(s.parts.iter_mut().flatten()).filter(|l| l.guid.is_nil()) {
@@ -1531,6 +1565,9 @@ impl FamilyEditor {
                 Some(p) => {
                     let shift = ui.input(|i| i.modifiers.shift);
                     problem = s.click(p, reach, shift, &|| pick(pos));
+                    if response.double_clicked() {
+                        s.finish_curve();
+                    }
                 }
                 None if !usable => {
                     problem = Some(t("The view sees the work plane edge-on: sketch in a view that sees it flat, or in {3D}.").to_string())
@@ -1833,11 +1870,14 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
         None => {}
     }
     match s.tool {
+        Some(shape) if shape.open_ended() => {
+            msg!("Click the spline's points; Enter or a double click ends it, and its first point again closes it.")
+        }
         Some(Shape::PickLines) if s.kind.swept() && s.part == Part::Main => {
             msg!("Click a reference plane, a reference line or a form's edge: a line of the path along it.")
         }
         Some(_) if s.kind.swept() && s.part == Part::Main => {
-            msg!("Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode.")
+            msg!("Draw the path: lines, arcs and curves end to end, open or closed; then Finish Edit Mode.")
         }
         None => msg!("Click a line to pick it, Shift to add; drag a picked line's end; Delete takes the lines picked away."),
         Some(_) if s.axis_tool => msg!("Click two points: the axis the profile turns about."),
@@ -1983,7 +2023,7 @@ impl BimApp {
         ribbon::panel(ui, msg!("Mode"), |ui| {
             let (tip, cancel_tip) = match nested {
                 Some(Part::Main) => (
-                    msg!("Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"),
+                    msg!("Finish Edit Mode: the path, lines, arcs and curves end to end, back to the sweep"),
                     msg!("Cancel Edit Mode: the path as it was, back to the sweep"),
                 ),
                 Some(_) => (
@@ -2022,7 +2062,7 @@ impl BimApp {
                 FormKind::Sweep | FormKind::SweptBlend if !parent => {}
                 FormKind::Sweep | FormKind::SweptBlend => {
                     ribbon::panel(ui, if kind == FormKind::Sweep { msg!("Sweep") } else { msg!("Swept Blend") }, |ui| {
-                        let tip = msg!("Sketch Path: draw the path on the work plane, lines and arcs end to end");
+                        let tip = msg!("Sketch Path: draw the path on the work plane, lines, arcs and curves end to end");
                         if crate::big_button(ui, Icon::Line, msg!("Sketch Path"), false, tip).clicked() {
                             part = Some(Part::Main);
                         }
@@ -2119,7 +2159,7 @@ impl BimApp {
             ui.vertical(|ui| {
                 let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
                 shapes.push(Shape::PickLines);
-                for row in shapes.chunks(4) {
+                for row in shapes.chunks(5) {
                     crate::clipboard::row(ui, |ui| {
                         for shape in row {
                             if crate::small_button(

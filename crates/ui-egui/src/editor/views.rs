@@ -2649,7 +2649,7 @@ impl FamilyEditor {
                             Some(f) if !f.code.is_empty() => {
                                 t("A Model by Code form stands where its code puts it: Align neither takes nor moves it.")
                             }
-                            Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."),
+                            Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, its end, or a point of an ellipse or a spline: click on its outline."),
                             None => t("Pick a reference plane, an extrusion's end or a line of a form."),
                         }
                         .to_string());

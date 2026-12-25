@@ -100,7 +100,7 @@ fn a_copy_keeps_its_formulas_where_it_moves_numbers_and_a_formula_in_the_way_ref
             assert_eq!(start[0], Expr::Formula("-W".into()), "its x keeps its formula");
             assert!(matches!(start[1], Expr::Number(y) if near(y, 800.0)), "{start:?}");
         }
-        FormCurve::Circle { .. } => panic!(),
+        _ => panic!(),
     }
     // Across, its x would have to change: refused, nothing made.
     let n = editor(&h).steps();
@@ -191,7 +191,7 @@ fn a_dimension_is_copied_where_all_it_measures_is_and_a_label_drives_the_copy() 
                 Expr::Number(x) => *x,
                 _ => f64::NAN,
             }),
-            FormCurve::Circle { .. } => [f64::NAN; 2],
+            _ => [f64::NAN; 2],
         })
         .collect();
     let wide = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max) - xs.iter().copied().fold(f64::INFINITY, f64::min);

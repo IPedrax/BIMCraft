@@ -129,6 +129,11 @@ fn points(lines: &[FormLine], skip: Option<usize>, num: &mut dyn FnMut(&Expr) ->
                 out.push(P2(num(&end[0]).ok()?, num(&end[1]).ok()?));
             }
             FormCurve::Circle { centre, .. } => out.push(P2(num(&centre[0]).ok()?, num(&centre[1]).ok()?)),
+            _ => {
+                let c = l.curve(&mut |e| num(e)).ok()?.curve;
+                out.extend(c.vertices());
+                out.extend(bimcraft_core::family::constraints::spots(&c).into_iter().map(|(_, p)| p));
+            }
         }
     }
     Some(out)
@@ -144,6 +149,10 @@ fn swept(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64, String>) 
                 a += p.0 * q.1 - q.0 * p.1;
             }
             FormCurve::Circle { radius, .. } => a += num(radius).ok()?.powi(2),
+            _ => {
+                let through = l.curve(&mut |e| num(e)).ok()?.curve.points();
+                a += through.windows(2).map(|w| w[0].cross(w[1])).sum::<f64>();
+            }
         }
     }
     Some(a / 2.0)

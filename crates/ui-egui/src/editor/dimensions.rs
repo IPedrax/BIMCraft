@@ -514,7 +514,16 @@ pub(super) fn traces(flexed: &Family, values: &BTreeMap<String, Val>, st: &Stage
     out
 }
 
-/// The reference under `p` in view `which`: a circle's centre near it (F7b); else an extrusion's end, a sketch line seen edge
+/// The points of the ellipses and splines of the sketches view `which` sees flat a dimension or Align takes: their ends, an
+/// ellipse's centre and the ends of its axes.
+pub(super) fn curve_points(flexed: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Vec<(P2, DimRef)> {
+    constraints::sketch_curves(flexed, values, st, which)
+        .into_iter()
+        .flat_map(|c| c.points.into_iter().map(move |(spot, at)| (at, DimRef::Point(c.form, c.line, spot))))
+        .collect()
+}
+
+/// The reference under `p` in view `which`: a circle's centre or a point of an ellipse or a spline near it (F7b); else an extrusion's end, a sketch line seen edge
 /// on or a reference line's face, or a plane (by the view's drawing), the nearer.
 pub(super) fn reference_at(
     flexed: &Family,
@@ -525,13 +534,17 @@ pub(super) fn reference_at(
     p: Pos2,
     screen: &dyn Fn(P2) -> Pos2,
 ) -> Option<DimRef> {
-    let centre = constraints::sketch_circles(flexed, values, st, which)
-        .into_iter()
-        .map(|c| ((screen(c.centre) - p).length(), c.r))
+    let centres = constraints::sketch_circles(flexed, values, st, which).into_iter().filter_map(|c| match c.r {
+        DimRef::Sketch(f, l) => Some((c.centre, DimRef::Point(f, l, Spot::Centre))),
+        _ => None,
+    });
+    let point = centres
+        .chain(curve_points(flexed, values, st, which))
+        .map(|(at, r)| ((screen(at) - p).length(), r))
         .filter(|(d, _)| *d < NEAR)
         .min_by(|x, y| x.0.total_cmp(&y.0));
-    if let Some((_, DimRef::Sketch(f, l))) = centre {
-        return Some(DimRef::Point(f, l, Spot::Centre));
+    if let Some((_, r)) = point {
+        return Some(r);
     }
     let end = traces(flexed, values, st, which)
         .into_iter()
@@ -616,7 +629,9 @@ pub(super) fn drawn_as(flexed: &Family, values: &BTreeMap<String, Val>, st: &Sta
         DimRef::Point(f, l, _) => constraints::sketch_circles(flexed, values, st, which)
             .into_iter()
             .find(|c| c.r == DimRef::Sketch(*f, *l))
-            .map(|c| (c.centre, c.centre)),
+            .map(|c| c.centre)
+            .or_else(|| curve_points(flexed, values, st, which).into_iter().find(|(_, x)| x == r).map(|(at, _)| at))
+            .map(|at| (at, at)),
         _ => traces(flexed, values, st, which).into_iter().find(|(e, ..)| e == r).map(|(_, a, b)| (a, b)),
     }
 }
@@ -887,6 +902,15 @@ impl FamilyEditor {
                     }
                 }
                 Edit::Turn(i, k, t) => self.turn_sketch_arc(i, k, t),
+                Edit::Curve(i, k, now) => {
+                    let Some(ft) = self.forms.get(i) else { continue };
+                    let Ok(mut f) = ft.form() else { continue };
+                    let Some(line) = f.plane_line_mut(k) else { continue };
+                    if line.follow(&now, &mut super::sketch::reader(&values)).is_ok() {
+                        let tag = ft.tag;
+                        self.forms[i] = FormText::again(&f, tag);
+                    }
+                }
                 Edit::PivotAngle(..) => super::pivot::apply_angle(&mut self.lines, &mut self.planes, &e),
                 Edit::PlaneTurn(g, [start, end, up]) => {
                     if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
@@ -929,7 +953,8 @@ impl FamilyEditor {
                     at(start);
                     at(end);
                 }
-                FormCurve::Circle { centre, .. } => at(centre),
+                FormCurve::Circle { centre, .. } | FormCurve::Ellipse { centre, .. } => at(centre),
+                FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => points.iter_mut().for_each(at),
             }
         }
         let tag = ft.tag;
