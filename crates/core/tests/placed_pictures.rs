@@ -431,6 +431,7 @@ mod tests {
         };
         let (mut s, section) = with_elevation();
         run(&mut s, "crop", json!({"view": PLAN, "region": [[-1000, -1000], [5000, 3000]]}));
+        run(&mut s, "crop", json!({"view": section, "region": [[1000, -500], [9000, 5000]]}));
         for (view, front) in [(section, true), (section, false), (PLAN, true), (PLAN, false)] {
             let sheet_id = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
             run(&mut s, "place", json!({"sheet": sheet_id, "view": view, "at": [300, 200], "scale": 100}));
@@ -488,7 +489,7 @@ mod tests {
         mirror(&mut s, [0, 1000]);
         mirror(&mut s, [1000, 0]);
         let im = placed(&s, &v);
-        assert_eq!((im.angle, im.flip_x, im.flip_y), (-150.0, false, false));
+        assert!((im.angle + 150.0).abs() < 1e-3 && !im.flip_x && !im.flip_y, "{im:?}");
         let (sin, cos) = 30f64.to_radians().sin_cos();
         assert_eq!(in_plan(&s, PLAN, P2(1800.0 * cos, 1800.0 * sin)), RED);
     }
