@@ -3956,6 +3956,10 @@ msgstr "Abbrechen"
 msgid "Cancel Edit Group"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:1933
+msgid "Cancel Edit Group: the group and everything else as it was when the edit began"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2003
 #: crates/ui-rune/src/ui/family/sketch.rs:103
 msgid "Cancel Edit Mode"
@@ -3965,6 +3969,10 @@ msgstr "Bearbeitungsmodus abbrechen"
 #: crates/ui-egui/src/editor/sketch.rs:1999
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "Bearbeitungsmodus abbrechen: Linien verwerfen, Zustand bleibt erhalten"
+
+#: crates/ui-egui/src/sketch.rs:1921
+msgid "Cancel Edit Mode: drop what was sketched, keep the model as it was"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1987
 msgid "Cancel Edit Mode: the path as it was, back to the sweep"
@@ -3989,6 +3997,10 @@ msgstr ""
 #: crates/ui-egui/src/linestyles/creator.rs:230
 msgid "Cancel Pattern"
 msgstr "Muster abbrechen"
+
+#: crates/ui-egui/src/sketch.rs:1922
+msgid "Cancel Sketch"
+msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:228
 msgid "Cancel pitch edit"
@@ -10867,6 +10879,10 @@ msgstr ""
 msgid "Finish Edit Group"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:1926
+msgid "Finish Edit Group: the group's type becomes what it now is"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2002
 #: crates/ui-rune/src/ui/family/sketch.rs:100
 msgid "Finish Edit Mode"
@@ -10878,6 +10894,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1622
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1917
+msgid "Finish Edit Mode: make what was sketched"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1998
@@ -10909,6 +10929,10 @@ msgstr "Oberfläche: Innen"
 msgid "Finish Group"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:1942
+msgid "Finish Hosts"
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:358
 #: crates/ui-rune/src/messages.rs:146
 msgid "Finish Material"
@@ -10926,6 +10950,10 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:354
 #: crates/ui-rune/src/messages.rs:148
 msgid "Finish Side Overhang"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1918
+msgid "Finish Sketch"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1165
@@ -10955,6 +10983,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:729
 msgid "Finish: stop editing the hosts"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1941
+msgid "Finish: stop editing the railing's hosts"
 msgstr ""
 
 #: crates/ui-egui/src/groups.rs:349

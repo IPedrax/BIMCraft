@@ -3957,6 +3957,10 @@ msgstr "Annuleren"
 msgid "Cancel Edit Group"
 msgstr "Groep bewerken annuleren"
 
+#: crates/ui-egui/src/sketch.rs:1933
+msgid "Cancel Edit Group: the group and everything else as it was when the edit began"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2003
 #: crates/ui-rune/src/ui/family/sketch.rs:103
 msgid "Cancel Edit Mode"
@@ -3966,6 +3970,10 @@ msgstr "Bewerkmodus annuleren"
 #: crates/ui-egui/src/editor/sketch.rs:1999
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "Bewerkmodus annuleren: de lijnen vallen weg, het blijft zoals het was"
+
+#: crates/ui-egui/src/sketch.rs:1921
+msgid "Cancel Edit Mode: drop what was sketched, keep the model as it was"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1987
 msgid "Cancel Edit Mode: the path as it was, back to the sweep"
@@ -3990,6 +3998,10 @@ msgstr ""
 #: crates/ui-egui/src/linestyles/creator.rs:230
 msgid "Cancel Pattern"
 msgstr "Patroon annuleren"
+
+#: crates/ui-egui/src/sketch.rs:1922
+msgid "Cancel Sketch"
+msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:228
 msgid "Cancel pitch edit"
@@ -10868,6 +10880,10 @@ msgstr "Randprofiel voltooien"
 msgid "Finish Edit Group"
 msgstr "Groep bewerken voltooien"
 
+#: crates/ui-egui/src/sketch.rs:1926
+msgid "Finish Edit Group: the group's type becomes what it now is"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2002
 #: crates/ui-rune/src/ui/family/sketch.rs:100
 msgid "Finish Edit Mode"
@@ -10879,6 +10895,10 @@ msgstr "Bewerkmodus voltooien: het open profiel toepassen op het extrusiedak"
 
 #: crates/ui-egui/src/sketch.rs:1622
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1917
+msgid "Finish Edit Mode: make what was sketched"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1998
@@ -10910,6 +10930,10 @@ msgstr "Afwerking: binnenkant"
 msgid "Finish Group"
 msgstr "Groep voltooien"
 
+#: crates/ui-egui/src/sketch.rs:1942
+msgid "Finish Hosts"
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:358
 #: crates/ui-rune/src/messages.rs:146
 msgid "Finish Material"
@@ -10928,6 +10952,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:148
 msgid "Finish Side Overhang"
 msgstr "Zijoverstek van de afwerking"
+
+#: crates/ui-egui/src/sketch.rs:1918
+msgid "Finish Sketch"
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1165
 msgid "Finish or cancel the sketch before leaving its plan."
@@ -10957,6 +10985,10 @@ msgstr "Eindigen met een optrede naar de vloer erboven. Uitgeschakeld ligt de la
 #: crates/ui-egui/src/railingtype.rs:729
 msgid "Finish: stop editing the hosts"
 msgstr "Voltooien: stoppen met het bewerken van de dragende elementen"
+
+#: crates/ui-egui/src/sketch.rs:1941
+msgid "Finish: stop editing the railing's hosts"
+msgstr ""
 
 #: crates/ui-egui/src/groups.rs:349
 msgid "Finish: the group's type becomes what it now is, and every group of it changes with it"
