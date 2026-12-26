@@ -778,9 +778,7 @@ fn candidates(m: &Model, view: Id, p: P2, window: f64, stair_corners: bool) -> B
     // The rest of the view's candidates by their boxes, kept with the model: a storey of a tower is ten thousand of them,
     // gathered and asked at every move of the pointer.
     let far = m.derived.snap_far(
-        &m.elements,
-        &m.types,
-        &m.families,
+        m,
         (view, stair_corners),
         || Far::of(m, view, stair_corners),
         |was, ids| was.updated(m, view, stair_corners, ids),
@@ -1886,6 +1884,7 @@ pub fn graduation(px_per_mm: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::engine::Session;
+    use serde_json::json;
 
     const REACH: Reach = Reach { point: 100.0, line: 60.0 };
 
@@ -1946,6 +1945,31 @@ mod tests {
         assert_eq!(at(&m, P2(1234.5678, 523.4321), &[], &Snaps::none()).at, P2(1230.0, 520.0));
     }
 
+    /// A tag not moved by hand stands where its type puts it: an edit of the type alone, which touches no element, moves the point
+    /// a snap finds there.
+    #[test]
+    fn the_kept_snap_candidates_follow_a_tag_type_changed() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [8000, 0]]}
+               tag_type {"name": "Said", "of": "wall", "position": "above", "gap": 1}"#,
+        )
+        .unwrap();
+        let wall = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
+        let tag = s.execute("tag", &json!({"ids": [wall], "type": "Said"})).unwrap();
+        let head = |m: &Model| {
+            let t = m.elements.values().find_map(|e| if let Element::Tag(t) = e { Some(t) } else { None });
+            m.tag_head(t.unwrap_or_else(|| panic!("{tag}"))).unwrap().1
+        };
+        let anchor = |m: &Model, p: P2| at(m, p + P2(20.0, 20.0), &[], &Snaps::only(Kind::Anchor));
+        let was = head(&s.model);
+        assert_eq!((anchor(&s.model, was).kind, anchor(&s.model, was).at.dist(was) < 1.0), (Kind::Anchor, true));
+        s.execute("tag_type", &json!({"name": "Said", "gap": 90})).unwrap();
+        let now = head(&s.model);
+        assert!(now.dist(was) > FAR_CELL + 200.0, "out of its cells: {was:?} to {now:?}");
+        assert_eq!((anchor(&s.model, now).kind, anchor(&s.model, now).at.dist(now) < 1.0), (Kind::Anchor, true));
+    }
+
     /// A snap finds what isn't in the lookup's tiles (a level's columns, floors, notes) by a box kept with the model round all
     /// each could lend. It follows an edit, a column's type made bigger on the model itself, and an element far from the
     /// others; a pointer far from an element doesn't ask it.
@@ -1960,8 +1984,8 @@ mod tests {
         .unwrap();
         let corner = |m: &Model, c: P2, half: f64| at(m, c + P2(half + 20.0, half + 20.0), &[], &Snaps::only(Kind::Endpoint));
         assert_eq!(corner(&s.model, P2(0.0, 0.0), 150.0).at, P2(150.0, 150.0));
-        let far =
-            s.model.derived.snap_far(&s.model.elements, &s.model.types, &s.model.families, (100000, false), || panic!("kept"), |_, _| None);
+        let m = &s.model;
+        let far = m.derived.snap_far(m, (100000, false), || panic!("kept"), |_, _| None);
         assert!(
             !far.near([-1000.0, -1000.0, 1000.0, 1000.0]).iter().any(|id| s
                 .model
@@ -1979,7 +2003,7 @@ mod tests {
         assert_eq!(corner(&s.model, P2(0.0, 0.0), 300.0).at, P2(300.0, 300.0));
         // A column placed far off is found there, the kept candidates brought up to date by the edit.
         let updated = super::FAR_UPDATED.with(std::cell::Cell::get);
-        s.execute("column", &serde_json::json!({"at": [80000, 5000], "type": "Square 300"})).unwrap();
+        s.execute("column", &json!({"at": [80000, 5000], "type": "Square 300"})).unwrap();
         assert_eq!(corner(&s.model, P2(80000.0, 5000.0), 300.0).at, P2(80300.0, 5300.0));
         assert_eq!(super::FAR_UPDATED.with(std::cell::Cell::get), updated + 1, "made anew rather than brought up to date");
         // Moved, it is found where it went and not where it was.
