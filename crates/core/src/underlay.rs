@@ -225,8 +225,9 @@ pub struct Underlaid {
 impl Underlaid {
     /// One drawing of both, the picture first: what a PNG of it shows.
     pub fn into_drawing(self) -> Drawing {
-        let Underlaid { drawing, picture, .. } = self;
+        let Underlaid { mut drawing, picture, .. } = self;
         let Some((at, image)) = picture else { return drawing };
+        let caps = drawing.take_caps();
         let mut d = Drawing::new(drawing.view);
         d.prims.push(Prim::Image { at, width: image.width, height: image.height, rgba: image.rgba, ink: true, angle: 0.0 });
         d.owners.push(None);
@@ -236,6 +237,10 @@ impl Underlaid {
         d.owners.extend(drawing.owners);
         d.parts.extend(drawing.parts);
         d.pens.extend(drawing.pens);
+        if !caps.is_empty() {
+            d.caps.push(crate::lines::LineCap::Round);
+            d.caps.extend(caps);
+        }
         d
     }
 
@@ -317,7 +322,8 @@ pub fn draw_cancellable(
             if cancelled() {
                 return None;
             }
-            let drawing = overlay.draw_cancellable(m, picture.as_ref(), cancelled)?;
+            let mut drawing = overlay.draw_cancellable(m, picture.as_ref(), cancelled)?;
+            let src_caps = drawing.take_caps();
             let shift =
                 ((f64::from(view.width) - f64::from(upright.width)) / 2.0, (f64::from(view.height) - f64::from(upright.height)) / 2.0);
             let mid = (f64::from(upright.width) / 2.0, f64::from(upright.height) / 2.0);
@@ -328,7 +334,9 @@ pub fn draw_cancellable(
                 ((mid.0 + shift.0 + rx) as f32, (mid.1 + shift.1 + ry) as f32)
             };
             let mut d = Drawing::new(view);
-            for (((prim, owner), part), pen) in drawing.prims.into_iter().zip(drawing.owners).zip(drawing.parts).zip(drawing.pens) {
+            for (i, (((prim, owner), part), pen)) in
+                drawing.prims.into_iter().zip(drawing.owners).zip(drawing.parts).zip(drawing.pens).enumerate()
+            {
                 let mut prim = prim;
                 if matches!(prim, Prim::Image { .. }) {
                     continue;
@@ -344,10 +352,15 @@ pub fn draw_cancellable(
                         _ => {}
                     }
                 }
+                let cap = src_caps.get(i).copied().unwrap_or_default();
                 d.prims.push(prim);
                 d.owners.push(owner);
                 d.parts.push(part);
                 d.pens.push(pen);
+                if cap != crate::lines::LineCap::Round || !d.caps.is_empty() {
+                    d.caps.resize(d.prims.len() - 1, crate::lines::LineCap::Round);
+                    d.caps.push(cap);
+                }
             }
             let picture = picture.map(|p| {
                 let tinted = tint(&p, u.rgb());
@@ -366,7 +379,7 @@ pub fn draw_cancellable(
 }
 
 /// What of `raw` an underlay shows, in its colour, owned by nothing (so never picked), through `view`.
-fn restyle(m: &Model, u: &Underlay, raw: Drawing, view: View) -> Drawing {
+fn restyle(m: &Model, u: &Underlay, mut raw: Drawing, view: View) -> Drawing {
     let ink = u.rgb();
     let wash = |c: u8| (f64::from(c) + (255.0 - f64::from(c)) * WASH).round() as u8;
     let fill = Rgb(wash(ink.0), wash(ink.1), wash(ink.2));
@@ -376,8 +389,9 @@ fn restyle(m: &Model, u: &Underlay, raw: Drawing, view: View) -> Drawing {
             graphics::ANNOTATION.contains(&c) || matches!(c, "detailgroup" | "repeatingdetail" | "viewport")
         })
     };
+    let src_caps = raw.take_caps();
     let mut d = Drawing::new(view);
-    for ((prim, owner), part) in raw.prims.into_iter().zip(raw.owners).zip(raw.parts) {
+    for (i, ((prim, owner), part)) in raw.prims.into_iter().zip(raw.owners).zip(raw.parts).enumerate() {
         let text = part == Part::Text;
         if u.hide_annotation && (text || annotation(owner)) {
             continue;
@@ -401,17 +415,22 @@ fn restyle(m: &Model, u: &Underlay, raw: Drawing, view: View) -> Drawing {
             // A scan's picture: what it shows is the scan's, not the view's.
             Prim::Image { .. } => continue,
         };
+        let cap = src_caps.get(i).copied().unwrap_or_default();
         d.prims.push(prim);
         d.owners.push(None);
         d.parts.push(part);
         d.pens.push(None);
+        if cap != crate::lines::LineCap::Round || !d.caps.is_empty() {
+            d.caps.resize(d.prims.len() - 1, crate::lines::LineCap::Round);
+            d.caps.push(cap);
+        }
     }
     d
 }
 
 /// `d` cut to the crop region of view `target`, when it is cropped and squarely on screen: an underlay shows only what the
 /// view does.
-fn cropped_to(m: &Model, target: impl Key, d: Drawing) -> Drawing {
+fn cropped_to(m: &Model, target: impl Key, mut d: Drawing) -> Drawing {
     let Some([lo, hi]) = (match kind(m, target) {
         Some(Kind::Plan) => m.shown_crop(target),
         Some(Kind::Section) => render::crop_region(m, target),
@@ -424,13 +443,19 @@ fn cropped_to(m: &Model, target: impl Key, d: Drawing) -> Drawing {
     }
     let (a, b) = (d.view.px(lo), d.view.px(hi));
     let (plo, phi) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
+    let src_caps = d.take_caps();
     let mut out = Drawing::new(d.view);
-    for (((prim, owner), part), pen) in d.prims.into_iter().zip(d.owners).zip(d.parts).zip(d.pens) {
+    for (i, (((prim, owner), part), pen)) in d.prims.into_iter().zip(d.owners).zip(d.parts).zip(d.pens).enumerate() {
+        let cap = src_caps.get(i).copied().unwrap_or_default();
         for piece in prim.cropped(plo, phi) {
             out.prims.push(piece);
             out.owners.push(owner);
             out.parts.push(part);
             out.pens.push(pen);
+            if cap != crate::lines::LineCap::Round || !out.caps.is_empty() {
+                out.caps.resize(out.prims.len() - 1, crate::lines::LineCap::Round);
+                out.caps.push(cap);
+            }
         }
     }
     out

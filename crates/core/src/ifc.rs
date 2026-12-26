@@ -1215,6 +1215,23 @@ impl Step {
             let item = self.add(format!("IFCSTYLEDITEM($,(#{style}),$)"));
             let rep = self.add(format!("IFCSTYLEDREPRESENTATION(#{},'Style','Material',(#{item}))", self.context));
             self.add(format!("IFCMATERIALDEFINITIONREPRESENTATION($,$,(#{rep}),#{id})"));
+            if self.schema != Schema::Ifc2x3 {
+                if x.density > 0.0 {
+                    let prop = self.add(format!("IFCPROPERTYSINGLEVALUE('MassDensity',$,IFCMASSDENSITYMEASURE({}),$)", real(x.density)));
+                    self.add(format!("IFCMATERIALPROPERTIES('Pset_MaterialCommon',$,(#{prop}),#{id})"));
+                }
+                let mut custom = Vec::new();
+                if let Some(grade) = x.grade.as_deref().filter(|g| !g.is_empty()) {
+                    custom.push(self.add(format!("IFCPROPERTYSINGLEVALUE('Grade',$,IFCLABEL({}),$)", s(grade))));
+                }
+                if x.mass_per_m2 > 0.0 {
+                    custom.push(self.add(format!("IFCPROPERTYSINGLEVALUE('MassPerArea',$,IFCREAL({}),$)", real(x.mass_per_m2))));
+                }
+                if !custom.is_empty() {
+                    let list = custom.iter().map(|p| format!("#{p}")).collect::<Vec<_>>().join(",");
+                    self.add(format!("IFCMATERIALPROPERTIES('BIMCraft_Material',$,({list}),#{id})"));
+                }
+            }
             style
         });
         self.materials.insert(name.to_string(), (id, style));
@@ -1826,7 +1843,7 @@ fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static 
     if wl.attach_top.is_none() && wl.attach_base.is_none() {
         values.push(("Height", "LENGTH", m.top_z(wl) - m.base_z(wl)));
     }
-    let volume = |openings| walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum::<f64>();
+    let volume = |openings| crate::view3d::wall_volume(m, id, openings);
     let (gross, net) = (volume(false), volume(true));
     // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
     if width > 0.0 {
@@ -1859,7 +1876,9 @@ fn grids(w: &mut Step, m: &Model, building: u64, building_at: u64, context: u64)
     let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{context},'Axis','Curve2D',({}))", refs(&lines)));
     let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
     let ent = if grids.len() == 1 {
-        w.add(format!("IFCANNOTATION({},$,{},$,'{GRID_AXIS}',#{at},#{shape})", w.guid(ELEMENT, *first_id), s(&first.name)))
+        // IFC4.3 added `PredefinedType`.
+        let kind = if w.schema == Schema::Ifc4x3 { ",$" } else { "" };
+        w.add(format!("IFCANNOTATION({},$,{},$,'{GRID_AXIS}',#{at},#{shape}{kind})", w.guid(ELEMENT, *first_id), s(&first.name)))
     } else {
         // IFC requires U and V to be nonempty. For parallel axes, put the last real axis in V; IRREGULAR promises no
         // rectangular layout. A lone axis instead uses the annotation above: sharing it across U/V violates WR2.

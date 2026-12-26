@@ -105,6 +105,46 @@ impl Drawing {
     pub(crate) fn mitred(&self, i: usize) -> bool {
         self.parts.get(i).is_none_or(|p| p.mitred())
     }
+    /// How primitive `i`'s open ends cap ([`crate::lines::LineCap`]).
+    pub fn cap(&self, i: usize) -> crate::lines::LineCap {
+        self.caps.get(i).copied().unwrap_or_default()
+    }
+}
+
+/// The diamond cap polygons at the open ends of `pts` (width `width`), empty for closed paths, zero-width lines, or
+/// degenerate paths. Each diamond spans `width` across the stroke and extends `width / 2` outward along the end tangent.
+pub(crate) fn diamond_caps(pts: &[(f32, f32)], width: f32, closed: bool) -> Vec<[(f32, f32); 4]> {
+    if closed || pts.len() < 2 || !width.is_finite() || width <= 0.0 {
+        return Vec::new();
+    }
+    let r = width * 0.5;
+    let mut out = Vec::with_capacity(2);
+    let mut push_end = |end: (f32, f32), neighbor: (f32, f32)| {
+        let (dx, dy) = (end.0 - neighbor.0, end.1 - neighbor.1);
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len <= 1e-6 {
+            return;
+        }
+        let (tx, ty) = (dx / len, dy / len);
+        let (nx, ny) = (-ty, tx);
+        out.push([
+            (end.0 + nx * r, end.1 + ny * r),
+            (end.0 + tx * r, end.1 + ty * r),
+            (end.0 - nx * r, end.1 - ny * r),
+            (end.0 - tx * r, end.1 - ty * r),
+        ]);
+    };
+    if let Some(&first) = pts.first()
+        && let Some(&next) = pts.iter().skip(1).find(|&&q| (q.0 - first.0).hypot(q.1 - first.1) > 1e-6)
+    {
+        push_end(first, next);
+    }
+    if let Some(&last) = pts.last()
+        && let Some(&prev) = pts.iter().rev().skip(1).find(|&&q| (last.0 - q.0).hypot(last.1 - q.1) > 1e-6)
+    {
+        push_end(last, prev);
+    }
+    out
 }
 
 #[derive(Clone)]
@@ -429,6 +469,8 @@ pub struct Drawing {
     /// The subcategory each primitive is drawn in (`dooropening`), for its object style and the view's overrides of it; none,
     /// its owner's category. It may be shorter than `prims`, which a primitive pushed past it isn't in.
     pub(crate) subs: Vec<Option<&'static str>>,
+    /// The end cap each primitive is drawn with; may be shorter than `prims`, defaulting to [`crate::lines::LineCap::Round`].
+    pub(crate) caps: Vec<crate::lines::LineCap>,
     regions: regions::Layers,
     /// What it could not draw as asked, in English (a fill pattern too dense, or unsupported lettering): for a front end to say.
     pub notes: Vec<String>,
@@ -441,6 +483,7 @@ pub struct Drawing {
     owner: Option<Id>,
     pub(crate) part: Part,
     sub: Option<&'static str>,
+    cap: crate::lines::LineCap,
     /// How big annotation is drawn, times the pixels it is drawn in: see [`annotation`].
     pub(crate) k: f32,
     /// How many times [`sheet::DENSITY`] pixels a mm of the paper the view stands for is, so the pens' size: `k`, not
@@ -520,6 +563,7 @@ impl Drawing {
         d.owners = self.owners.clone();
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
+        d.caps = self.caps.clone();
         d.notes = self.notes.clone();
         d.nested = self.nested.clone();
         d
@@ -551,6 +595,7 @@ impl Drawing {
             parts: Vec::new(),
             pens: Vec::new(),
             subs: Vec::new(),
+            caps: Vec::new(),
             regions: regions::Layers::default(),
             notes: Vec::new(),
             nested: Vec::new(),
@@ -558,6 +603,7 @@ impl Drawing {
             owner: None,
             part: Part::Projection,
             sub: None,
+            cap: crate::lines::LineCap::Round,
             k: 1.0,
             paper: 1.0,
             detail: Detail::Fine,
@@ -583,6 +629,7 @@ impl Drawing {
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
         d.subs = self.subs.clone();
+        d.caps = self.caps.clone();
         d.notes = self.notes.clone();
         d.nested = self.nested.clone();
         (d.weights, d.part, d.k, d.paper, d.detail) = (self.weights, self.part, self.k, self.paper, self.detail);
@@ -650,9 +697,19 @@ impl Drawing {
         subs.resize(self.prims.len(), None);
         subs
     }
+    /// The end cap of each primitive, as long as `prims`.
+    pub(crate) fn take_caps(&mut self) -> Vec<crate::lines::LineCap> {
+        let mut caps = std::mem::take(&mut self.caps);
+        caps.resize(self.prims.len(), crate::lines::LineCap::Round);
+        caps
+    }
     fn push_pen(&mut self, p: Prim, pen: Option<Pen>) {
         self.subs.resize(self.prims.len(), None);
         self.subs.push(self.sub);
+        if self.cap != crate::lines::LineCap::Round || !self.caps.is_empty() {
+            self.caps.resize(self.prims.len(), crate::lines::LineCap::Round);
+            self.caps.push(self.cap);
+        }
         self.prims.push(p);
         self.owners.push(self.owner);
         self.parts.push(self.part);
@@ -668,6 +725,7 @@ impl Drawing {
         let k = sheet::DENSITY as f32 * self.paper;
         let pattern = st.pattern.as_ref().and_then(|n| m.line_patterns.get(n));
         let color = Rgb(st.color[0], st.color[1], st.color[2]);
+        let prev_cap = std::mem::replace(&mut self.cap, st.cap);
         if let Some(p) = pattern.filter(|p| !p.is_dash()) {
             if closed && let Some(first) = pts.first().copied() {
                 pts.push(first);
@@ -680,6 +738,7 @@ impl Drawing {
         } else {
             self.stroke(pts, st.pen, color, pattern.and_then(|p| p.dash(k)), closed);
         }
+        self.cap = prev_cap;
     }
 
     /// Each line's width as its pen draws it in this view, as annotation where `annotation` says its owner is, else as
@@ -718,25 +777,28 @@ impl Drawing {
             return;
         }
         let subs = self.take_subs();
+        let caps = self.take_caps();
         self.mark();
         let prims = std::mem::take(&mut self.prims);
-        type Kept = (Prim, Option<Id>, Part, Option<Pen>, Option<&'static str>, u16, Option<Id>);
+        type Kept = (Prim, Option<Id>, Part, Option<Pen>, Option<&'static str>, crate::lines::LineCap, u16, Option<Id>);
         let mut all: Vec<Kept> = prims
             .into_iter()
             .zip(std::mem::take(&mut self.owners))
             .zip(std::mem::take(&mut self.parts))
             .zip(std::mem::take(&mut self.pens))
             .zip(subs)
+            .zip(caps)
             .zip(std::mem::take(&mut self.stages).into_iter().zip(std::mem::take(&mut self.drawers)))
-            .map(|(((((p, o), part), pen), sub), (stage, drawer))| (p, o, part, pen, sub, stage, drawer))
+            .map(|((((((p, o), part), pen), sub), cap), (stage, drawer))| (p, o, part, pen, sub, cap, stage, drawer))
             .collect();
         all.sort_by_key(|(_, o, ..)| !under(o));
-        for (p, o, part, pen, sub, stage, drawer) in all {
+        for (p, o, part, pen, sub, cap, stage, drawer) in all {
             self.prims.push(p);
             self.owners.push(o);
             self.parts.push(part);
             self.pens.push(pen);
             self.subs.push(sub);
+            self.caps.push(cap);
             self.stages.push(stage);
             self.drawers.push(drawer);
         }
@@ -790,10 +852,15 @@ impl Drawing {
         put(&mut self.pens, from, &order);
         put(&mut self.stages, from, &order);
         put(&mut self.drawers, from, &order);
-        // Their subcategories with them, or a floor's framing lines would take another primitive's.
+        // Their subcategories and caps with them, or a floor's framing lines would take another primitive's.
         let mut subs = self.take_subs();
         put(&mut subs, from, &order);
         self.subs = subs;
+        if !self.caps.is_empty() {
+            let mut caps = self.take_caps();
+            put(&mut caps, from, &order);
+            self.caps = caps;
+        }
     }
     /// Each line marked [`BY_CATEGORY`] in the pen its owner's object style gives, cut or in projection as its part is: before
     /// a view's overrides set theirs.
@@ -895,15 +962,17 @@ impl Drawing {
     /// elements `keep` takes.
     pub(crate) fn crop(&mut self, lo: (f32, f32), hi: (f32, f32), keep: impl Fn(Option<Id>) -> bool) {
         let subs = self.take_subs();
+        let caps = self.take_caps();
         let (prims, owners, parts) = (std::mem::take(&mut self.prims), std::mem::take(&mut self.owners), std::mem::take(&mut self.parts));
         let pens = std::mem::take(&mut self.pens);
-        for ((((prim, owner), part), pen), sub) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs) {
+        for (((((prim, owner), part), pen), sub), cap) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps) {
             for piece in if keep(owner) { vec![prim] } else { prim.cropped(lo, hi) } {
                 self.prims.push(piece);
                 self.owners.push(owner);
                 self.parts.push(part);
                 self.pens.push(pen);
                 self.subs.push(sub);
+                self.caps.push(cap);
             }
         }
     }
@@ -3660,6 +3729,7 @@ impl SectionOverlay {
             parts: b.parts.clone(),
             pens: b.pens.clone(),
             subs: b.subs.clone(),
+            caps: b.caps.clone(),
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
             nested: b.nested.clone(),
@@ -3667,6 +3737,7 @@ impl SectionOverlay {
             owner: None,
             part: b.part,
             sub: None,
+            cap: crate::lines::LineCap::Round,
             k: b.k,
             paper: b.paper,
             detail: b.detail,
@@ -4673,6 +4744,7 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
         if let Prim::Line { pts, .. } = &mut d.prims[i] {
             *pts = first;
         }
+        let cap = d.cap(i);
         let (owner, part, pen, sub, stage, drawer) = (d.owners[i], d.parts[i], d.pens[i], d.subs[i], d.stages[i], d.drawers[i]);
         for piece in rest {
             let Prim::Line { width, color, dash, closed, .. } = template.clone() else { continue };
@@ -4681,6 +4753,10 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
             d.parts.insert(next, part);
             d.pens.insert(next, pen);
             d.subs.insert(next, sub);
+            if !d.caps.is_empty() || cap != crate::lines::LineCap::Round {
+                d.caps.resize(d.prims.len() - 1, crate::lines::LineCap::Round);
+                d.caps.insert(next, cap);
+            }
             d.stages.insert(next, stage);
             d.drawers.insert(next, drawer);
             next += 1;
@@ -5488,16 +5564,18 @@ pub(crate) mod stage {
     pub(crate) const HOLE: u16 = 15;
     pub(crate) const CURTAIN_CUT: u16 = 16;
     pub(crate) const LAYER: u16 = 17;
-    pub(crate) const OPENING: u16 = 18;
-    pub(crate) const PROJECTION: u16 = 19;
-    pub(crate) const PROPERTY: u16 = 20;
+    /// Framed walls' members, over every wall's layers.
+    pub(crate) const MEMBER: u16 = 18;
+    pub(crate) const OPENING: u16 = 19;
+    pub(crate) const PROJECTION: u16 = 20;
+    pub(crate) const PROPERTY: u16 = 21;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 21;
+    pub(crate) const FRONT: u16 = 22;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 22;
+    pub(crate) const REGION: u16 = 23;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 23;
-    pub(crate) const ANNOTATION: u16 = 24;
+    pub(crate) const ORIGIN: u16 = 24;
+    pub(crate) const ANNOTATION: u16 = 25;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6251,7 +6329,9 @@ pub(crate) fn plan_raw(
         }
         d.part(Part::Cut);
     }
+    d.stage(stage::MEMBER);
     for (id, f, layer) in &framed_walls {
+        d.drawing(Some(*id));
         d.owner = Some(*id);
         members_cut(&mut d, m, f, layer, range.cut, &columns);
         if let Some((_, runs)) = edges.iter().find(|(e, _)| e == id) {
@@ -6732,14 +6812,14 @@ pub(crate) fn plan_finish(
 /// Whether element `e`, its lowest point at `bottom`, is one a plan of range `r` shows over its cut plane: of a category it
 /// shows there (casework, generic models), all of it over the cut and some under the top.
 fn over_cut(m: &Model, e: &Element, r: &PlanRange, bottom: f64) -> bool {
-    r.cut < bottom && bottom <= r.top && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
+    r.cut < bottom && bottom < r.top - TOL && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
 }
 
 /// A door or a window all of it over a plan's cut plane and under its top, in a wall the plane cuts: seen from below, its
 /// jambs across the wall and a line along it between them, in projection; the wall isn't opened.
 fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, r: &PlanRange) {
     let Some(h) = walls::hole(m, w, e, o) else { return };
-    if !(r.cut < h.bottom && h.bottom <= r.top) {
+    if !(r.cut < h.bottom && h.bottom < r.top - TOL) {
         return;
     }
     let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
@@ -9597,6 +9677,7 @@ fn linework(d: &mut Drawing, m: &Model, items: &[crate::graphics::Linework]) {
                 pen: st.pen,
                 color: Rgb(st.color[0], st.color[1], st.color[2]),
                 dash,
+                cap: st.cap,
                 pattern: st.pattern.as_ref().and_then(|n| m.line_patterns.get(n)).filter(|p| !p.is_dash()).cloned(),
             }
         });
@@ -9614,20 +9695,21 @@ fn linework(d: &mut Drawing, m: &Model, items: &[crate::graphics::Linework]) {
         return;
     }
     let subs = d.take_subs();
+    let caps = d.take_caps();
     let prims = std::mem::take(&mut d.prims);
     let (owners, parts, pens) = (std::mem::take(&mut d.owners), std::mem::take(&mut d.parts), std::mem::take(&mut d.pens));
-    for ((((prim, owner), part), pen), sub) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs) {
+    for (((((prim, owner), part), pen), sub), cap) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps) {
         d.sub = sub;
         let mine = owner.and_then(|id| edges.get(&id)).filter(|_| !matches!(part, Part::Text | Part::Pattern));
         let (Some(mine), Prim::Line { .. }) = (mine, &prim) else {
-            keep(d, prim, owner, part, pen);
+            keep(d, prim, owner, part, pen, cap);
             continue;
         };
-        let mut pieces = vec![(prim, pen)];
+        let mut pieces = vec![(prim, pen, cap)];
         for edge in mine {
-            pieces = pieces.into_iter().flat_map(|(prim, pen)| along(prim, pen, edge)).collect();
+            pieces = pieces.into_iter().flat_map(|(prim, pen, cap)| along(prim, pen, cap, edge)).collect();
         }
-        for (prim, pen) in pieces {
+        for (prim, pen, cap) in pieces {
             let pattern = mine
                 .iter()
                 .rev()
@@ -9644,10 +9726,10 @@ fn linework(d: &mut Drawing, m: &Model, items: &[crate::graphics::Linework]) {
                 });
             if let (Some((pattern, color, k)), Prim::Line { pts, .. }, Some(pen)) = (pattern, &prim, pen) {
                 for graphic in pattern.geometry(pts, k, d.width(pen), color) {
-                    keep(d, graphic.prim, owner, Part::LinePattern, graphic.weighted.then_some(pen));
+                    keep(d, graphic.prim, owner, Part::LinePattern, graphic.weighted.then_some(pen), cap);
                 }
             } else {
-                keep(d, prim, owner, part, pen);
+                keep(d, prim, owner, part, pen, cap);
             }
         }
     }
@@ -9667,13 +9749,14 @@ struct EdgeStyle {
     pen: Pen,
     color: Rgb,
     dash: Option<Vec<f32>>,
+    cap: crate::lines::LineCap,
     pattern: Option<crate::lines::LinePattern>,
 }
 
 /// The line `prim`, split where `edge` begins and ends along it: the pieces on the edge in its style (gone, when it is
 /// unseen), the rest as they were. A line off the edge comes back whole.
-fn along(prim: Prim, pen: Option<Pen>, edge: &Edge) -> Vec<(Prim, Option<Pen>)> {
-    let Prim::Line { pts, width, color, dash, closed } = &prim else { return vec![(prim, pen)] };
+fn along(prim: Prim, pen: Option<Pen>, cap: crate::lines::LineCap, edge: &Edge) -> Vec<(Prim, Option<Pen>, crate::lines::LineCap)> {
+    let Prim::Line { pts, width, color, dash, closed } = &prim else { return vec![(prim, pen, cap)] };
     let Edge { a, u, len, style, .. } = edge;
     // Each piece of the line, marked when it lies on the edge.
     let mut runs: Vec<(bool, Vec<(f32, f32)>)> = Vec::new();
@@ -9706,23 +9789,27 @@ fn along(prim: Prim, pen: Option<Pen>, edge: &Edge) -> Vec<(Prim, Option<Pen>)> 
         }
     }
     if !runs.iter().any(|(on, _)| *on) {
-        return vec![(prim, pen)];
+        return vec![(prim, pen, cap)];
     }
     runs.into_iter()
         .filter_map(|(on, run)| match (on, style) {
-            (false, _) => Some((Prim::Line { pts: run, width: *width, color: *color, dash: dash.clone(), closed: false }, pen)),
-            (true, Some(EdgeStyle { pen: p, color: c, dash: k, .. })) => {
-                Some((Prim::Line { pts: run, width: *width, color: *c, dash: k.clone(), closed: false }, Some(*p)))
+            (false, _) => Some((Prim::Line { pts: run, width: *width, color: *color, dash: dash.clone(), closed: false }, pen, cap)),
+            (true, Some(EdgeStyle { pen: p, color: c, dash: k, cap: st_cap, .. })) => {
+                Some((Prim::Line { pts: run, width: *width, color: *c, dash: k.clone(), closed: false }, Some(*p), *st_cap))
             }
             (true, None) => None,
         })
         .collect()
 }
 
-/// `prim` back in the drawing, with its owner, part and pen.
-fn keep(d: &mut Drawing, prim: Prim, owner: Option<Id>, part: Part, pen: Option<Pen>) {
+/// `prim` back in the drawing, with its owner, part, pen and end cap.
+fn keep(d: &mut Drawing, prim: Prim, owner: Option<Id>, part: Part, pen: Option<Pen>, cap: crate::lines::LineCap) {
     d.subs.resize(d.prims.len(), None);
     d.subs.push(d.sub);
+    if cap != crate::lines::LineCap::Round || !d.caps.is_empty() {
+        d.caps.resize(d.prims.len(), crate::lines::LineCap::Round);
+        d.caps.push(cap);
+    }
     d.prims.push(prim);
     d.owners.push(owner);
     d.parts.push(part);
@@ -10286,6 +10373,7 @@ pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: No
     d.parts.truncate(from);
     d.pens.truncate(from);
     d.subs.truncate(from);
+    d.caps.truncate(from);
     if !fallback.is_empty() {
         let part = std::mem::replace(&mut d.part, Part::Text);
         d.push(Prim::Text { frame, layout: std::sync::Arc::new(layout.clone()), fallback });
@@ -11077,15 +11165,27 @@ pub fn svg(d: &Drawing) -> String {
             }
             Prim::Line { pts, width, color, dash, closed } => {
                 let dash = dash.as_ref().map_or_else(String::new, |d| format!(r#" stroke-dasharray="{}""#, spaced(d)));
+                let cap = d.cap(i);
+                let linecap = match cap {
+                    crate::lines::LineCap::Round => "round",
+                    crate::lines::LineCap::Square => "square",
+                    crate::lines::LineCap::Butt | crate::lines::LineCap::Diamond => "butt",
+                };
                 // A hairline (pen 0) is one pixel of whatever shows the SVG, at any zoom.
-                let width = if *width > 0.0 { format!(r#"{width}""#) } else { r#"1" vector-effect="non-scaling-stroke""#.to_string() };
-                write!(
+                let width_attr = if *width > 0.0 { format!(r#"{width}""#) } else { r#"1" vector-effect="non-scaling-stroke""#.to_string() };
+                let color_hex = hex(*color);
+                let res = write!(
                     s,
-                    r#"<path d="{}" fill="none" stroke="{}" stroke-width="{width} stroke-linecap="round" stroke-linejoin="{}"{dash}/>"#,
+                    r#"<path d="{}" fill="none" stroke="{color_hex}" stroke-width="{width_attr} stroke-linecap="{linecap}" stroke-linejoin="{}"{dash}/>"#,
                     path_data(pts, *closed),
-                    hex(*color),
                     if d.mitred(i) { "miter" } else { "round" }
-                )
+                );
+                if cap == crate::lines::LineCap::Diamond {
+                    for diamond in diamond_caps(pts, *width, *closed) {
+                        let _ = write!(s, r#"<path d="{}" fill="{color_hex}"/>"#, path_data(&diamond, true));
+                    }
+                }
+                res
             }
             Prim::Image { at, width, height, rgba, angle, .. } => {
                 match picture(*width, *height, rgba).and_then(|pm| pm.encode_png().ok()) {
@@ -11180,9 +11280,16 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
     look.dress(&mut extra);
     extra.weigh(|o| annotates(m, o));
     let subs = extra.take_subs();
-    for ((((prim, owner), part), pen), sub) in extra.prims.into_iter().zip(extra.owners).zip(extra.parts).zip(extra.pens).zip(subs) {
+    let caps = extra.take_caps();
+    for (((((prim, owner), part), pen), sub), cap) in
+        extra.prims.into_iter().zip(extra.owners).zip(extra.parts).zip(extra.pens).zip(subs).zip(caps)
+    {
         d.subs.resize(d.prims.len(), None);
         d.subs.push(sub);
+        if cap != crate::lines::LineCap::Round || !d.caps.is_empty() {
+            d.caps.resize(d.prims.len(), crate::lines::LineCap::Round);
+            d.caps.push(cap);
+        }
         d.prims.push(prim);
         d.owners.push(owner);
         d.parts.push(part);
@@ -11254,15 +11361,28 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
             }
             Prim::Line { pts, width, color, dash, closed } => {
                 paint.set_color_rgba8(color.0, color.1, color.2, 255);
+                let cap = d.cap(i);
+                let line_cap = match cap {
+                    crate::lines::LineCap::Round => LineCap::Round,
+                    crate::lines::LineCap::Square => LineCap::Square,
+                    crate::lines::LineCap::Butt | crate::lines::LineCap::Diamond => LineCap::Butt,
+                };
                 let stroke = Stroke {
                     width: *width,
-                    line_cap: LineCap::Round,
+                    line_cap,
                     line_join: if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round },
                     dash: dash.clone().and_then(|d| StrokeDash::new(d, 0.0)),
                     ..Stroke::default()
                 };
                 if let Some(path) = path(&[pts], *closed) {
                     pm.stroke_path(&path, &paint, &stroke, t, clip);
+                }
+                if cap == crate::lines::LineCap::Diamond {
+                    for diamond in diamond_caps(pts, *width, *closed) {
+                        if let Some(dp) = self::path(&[&diamond], true) {
+                            pm.fill_path(&dp, &paint, FillRule::Winding, t, clip);
+                        }
+                    }
                 }
             }
             Prim::Image { at, width, height, rgba, angle, .. } => {

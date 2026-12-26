@@ -52,6 +52,8 @@ pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
 pub mod codes;
+// Its tests of file sizes stand beside what they test.
+#[allow(clippy::items_after_test_module)]
 mod commands;
 #[cfg(test)]
 mod component_dims_tests;
@@ -214,6 +216,8 @@ mod framing_roof_tests;
 #[cfg(test)]
 mod framing_tests;
 pub mod geo;
+#[cfg(test)]
+mod geo_bench;
 #[cfg(test)]
 mod geo_site_tests;
 #[cfg(test)]
@@ -535,6 +539,8 @@ pub mod project_geometry;
 mod project_relation_tests;
 #[cfg(test)]
 mod project_void_tests;
+#[cfg(test)]
+mod wall_quantity_tests;
 
 #[cfg(test)]
 mod ods_catalogue_tests;

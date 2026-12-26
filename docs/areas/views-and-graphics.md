@@ -243,8 +243,9 @@ control points are the original's; a spline through points becomes two through t
 cut, leaving it along the original's tangent, with points of the original added where it strays most until it is within
 `FIT_TOL` (QCAD turns the halves into control-point splines instead; Revit won't split a spline at all). A closed curve opens
 where it's cut. Commands: `split` (detail lines as walls), `join_polyline` (PJ), `explode` (EX), `fillet` (FL), `corner`
-(TR, two detail lines as two walls), `trim_extend` (detail lines to a boundary: Revit's Trim/Extend Single and Multiple
-Elements) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
+(TR, two detail lines as two walls), `trim_extend` (detail lines and straight walls to a boundary, itself either: Trim/Extend Single and Multiple
+Elements; a wall's doors, vertical sweeps, hand-placed curtain grid lines and what hangs on its sides stay where they stand, and one
+with an edited profile is refused, `commands::trimmed_wall`) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
 lines or arcs cross, run on along their lines or circles, and `draw::trim_to` brings one to it, keeping the part picked.
 `draw.rs` is Revit's Draw panel as data: each `Shape` (Line, Rectangle, Inscribed and Circumscribed Polygon, Circle,
 Start-End-Radius, Center-ends and Tangent End Arc, Fillet Arc, Spline, Spline Through Points, Ellipse, Partial Ellipse,
@@ -973,8 +974,9 @@ goes from the plan's own level at the height it was (`view_range::rebased`). A t
 (`view_range::relative`).
 
 What a plan draws of an element follows where its heights stand in the range (`PlanRange::zone`, `Zone`): over the cut plane and
-under the top, only doors, windows, casework and generic models (`shown_over_cut`), and the dashed overhead lines of roofs, runs and
-bars; a door or a window all over the cut in a wall the plane cuts is drawn by its jambs and a line between them, the wall not opened
+under the top, only doors, windows, casework and generic models (`shown_over_cut`; one that starts on the top itself stands on the
+level above and is left out), and the dashed overhead lines of roofs, runs and bars; a door or a window all over the cut in a wall
+the plane cuts is drawn by its jambs and a line between them, the wall not opened
 (`render::opening_over`). What the plane passes through is cut. What lies under it with its top at or over the bottom is seen in
 projection (a floor whose top touches the bottom too). What lies under the bottom with its top over the view depth is the underlay:
 drawn as it would be, then every line and fill of it lightened (`Drawing::fade_owned`, after `Look::dress`). Walls, columns, runs,

@@ -21,7 +21,11 @@ triangles turned out, and reads one family per family name the file gives.
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
 one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space
 partitions, built and walked with a worklist rather than recursion and bounded by a `Meter`, so a hostile shape ends in an error;
-a cut piece keeps its uncut outline in plan). A family of category `door` or `window` is hosted: its `Width` and `Height` (English
+a cut piece keeps its uncut outline in plan). For extrusion forms on parallel planes, a void that reaches across both caps
+and fits inside the solid's profile gives the extrusion a profile hole. Every void whose bounds reach the solid must qualify,
+and the holes must stay clear of all the profile boundaries and each other. When these checks or the closed mesh cannot be
+completed, the mesh kernel subtracts the voids in form order. An ignored `geo_bench` test measures family builds with mesh
+subtraction and profile holes. A family of category `door` or `window` is hosted: its `Width` and `Height` (English
 names, whatever the project's language) size the wall's opening, `Sill Height` is a window's default sill, its forms are drawn in
 the opening's axes (x along the wall from the middle of the opening, y across it from the wall's middle plane and + toward its
 exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
@@ -35,7 +39,9 @@ rectangle as before. `Model::opening_voids_local` gives them in the family's axe
 stands. The wall's prisms leave such an opening out (`walls::prisms_in`; `prisms_rect_in` keeps every rectangle) and
 `view3d::wall_solids` takes each prism a void reaches as triangles less it (`csg::subtract`), a `Solid::Mesh` a section cuts
 (`cut: true`), so the 3D view and sections show an arch as an arch and a void deeper than the wall goes right through it;
-should cutting fail, every opening cuts its rectangle. On a straight wall the flat faces keep their planes across the cut
+should cutting fail, every opening cuts its rectangle. A straight wall is cut across halfway between openings with voids
+first (`walls::between_voids`), so each void meets its own stretch of wall and the cost of a wall grows with its openings, not
+with their square: a long wall of arched windows stays within what one wall's cuts may cost. On a straight wall the flat faces keep their planes across the cut
 and adjoining prisms. A long triangle edge can meet several shorter ones after subtraction without drawing a seam in
 elevation or shaded 3D. `view3d::layered` keeps those planes when splitting the piece into the wall type's layers (each
 the piece within its two boundaries in plan, `walls::layer_lines`), and a section's lines between layers follow the cut round
@@ -617,7 +623,9 @@ shape's lines (its family, type, mirroring and values) are solved once and kept 
 
 A form's `host` is a `PlaneRef`, `{"plane": guid}` or `{"line": guid, "face": …}`, Ref. Level when none: its profile is
 drawn in the host's axes and `from` and `to` run along its normal (Revit's Extrusion Start and End); a revolve turns in it
-(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). `plane` (`xy`, `xz`, `yz`) is the
+(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). An extrusion's sketch of several
+outlines makes a solid for each (`Family::extruded`), so a plan draws each where it lies, with its holes, and nothing between them; a
+void's are one, which cuts as one. `plane` (`xy`, `xz`, `yz`) is the
 shorthand from before (`family::Plane`), read as it always was by the command and by a file of 17 (`FormIn`): `xy` and `yz`
 are Ref. Level and Center (Left/Right) as they were; `xz` swept along +y and Center (Front/Back)'s normal is -y, so its
 `from` and `to` are negated and swap places (a formula wrapped as `-(…)`), a revolve's angles kept. The starter families

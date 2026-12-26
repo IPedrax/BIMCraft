@@ -251,3 +251,26 @@ fn a_takeoff_is_saved_with_the_project_and_placed_on_a_sheet() {
     let out = back.execute("refresh_takeoff", &serde_json::json!({"name": "Materials"})).unwrap();
     assert_eq!(row(&out, "OSB-3")["area_m2"], serde_json::json!(60.0), "{out}");
 }
+
+#[test]
+fn only_older_files_infer_cleared_material_weights_from_names() {
+    use crate::model::{FORMAT, Model};
+
+    let mut s = Session::new();
+    for spec in [
+        serde_json::json!({"name": "Concrete", "density": 2300}),
+        serde_json::json!({"name": "Concrete", "density": 0}),
+        serde_json::json!({"name": "Membrane", "mass_per_m2": 0}),
+        serde_json::json!({"name": "Timber", "density": 485}),
+    ] {
+        s.execute("material", &spec).unwrap();
+    }
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    for (format, density, per_area) in [(20, 2400.0, 1.0), (21, 0.0, 0.0), (FORMAT, 0.0, 0.0)] {
+        file["format"] = serde_json::json!(format);
+        let back = Model::from_json(&file.to_string()).unwrap();
+        assert_eq!(back.materials["Concrete"].density, density, "format {format}");
+        assert_eq!(back.materials["Membrane"].mass_per_m2, per_area, "format {format}");
+        assert_eq!(back.materials["Timber"].density, 485.0, "format {format}");
+    }
+}

@@ -1081,6 +1081,9 @@ pub struct Material {
     /// 0, not a sheet given so, and its `density` weighs it by its volume.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub mass_per_m2: f64,
+    /// Its structural grade or strength class (for example "C30/37", "S355", "C24"); none when not specified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<String>,
     /// Its values of the parameters every material has and of the project parameters for materials, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, serde_json::Value>,
@@ -1121,6 +1124,7 @@ impl Default for Material {
             transparency: 0,
             density: 0.0,
             mass_per_m2: 0.0,
+            grade: None,
             parameters: BTreeMap::new(),
         }
     }
@@ -2234,7 +2238,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.
@@ -2844,6 +2848,14 @@ pub struct Run {
     pub offset: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_offset: Option<f64>,
+    /// Signed physical extension (mm) at the start end beyond its trimmed/mitred cap; positive extends outward,
+    /// negative cuts back inward, leaving the analytical line (`start`..`end`) unchanged. Beams only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_extension: f64,
+    /// Signed physical extension (mm) at the end beyond its trimmed/mitred cap; positive extends outward,
+    /// negative cuts back inward, leaving the analytical line (`start`..`end`) unchanged. Beams only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub end_extension: f64,
     #[serde(default)]
     pub justify: Justify,
     /// Whether it joins its neighbours at its ends (Revit's Allow Join): on unless turned off, so its ends mitre against
@@ -8453,12 +8465,14 @@ impl Model {
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
         crate::materials::tidy(self);
-        // A material's `density` and `mass_per_m2` (FORMAT 21) need no step either: a file without them is weighed by the
-        // density its name says it has, as the starter library weighs one.
-        for (name, material) in self.materials.iter_mut() {
-            if material.density == 0.0 && material.mass_per_m2 == 0.0 {
-                let mass = crate::takeoff::density_of(name);
-                (material.density, material.mass_per_m2) = (mass.density, mass.per_area);
+        // A project older than format 21 had no material weights. From 21 onward a
+        // missing weight may have been cleared, so leave it unknown.
+        if self.format < 21 {
+            for (name, material) in self.materials.iter_mut() {
+                if material.density == 0.0 && material.mass_per_m2 == 0.0 {
+                    let mass = crate::takeoff::density_of(name);
+                    (material.density, material.mass_per_m2) = (mass.density, mass.per_area);
+                }
             }
         }
         // A file from before #502 keeps a utility's or a country's changed method among the project's changes: into its layer.
@@ -10782,14 +10796,14 @@ impl Model {
         self.quantities(id).map(|q| q.volume)
     }
 
-    /// A wall's areas and net volume: its prisms with and without its openings, their volumes over
-    /// its thickness. None where the type is unknown, as no side can be measured from no thickness.
+    /// A wall's areas and net volume: its solid with and without its openings, their volumes over
+    /// its thickness, so a slanted wall's areas are along its slope. None where the type is unknown, as no side can be measured from no thickness.
     fn wall_quantities(&self, id: Id, w: &Wall) -> Option<Quantities> {
         let thickness = self.thickness(w);
         if thickness <= 0.0 {
             return None;
         }
-        let volume = |openings| walls::prisms(self, id, openings).iter().map(walls::prism_volume).sum::<f64>();
+        let volume = |openings| crate::view3d::wall_volume(self, id, openings);
         let (gross, net) = (volume(false), volume(true));
         Some(Quantities { areas: Areas { net: net / thickness, openings: ((gross - net) / thickness).max(0.0) }, plan: None, volume: net })
     }
@@ -14352,6 +14366,7 @@ impl Model {
             project_info,
             grouped,
             panel_cells,
+            run_index,
         } = t;
         let who = format!("{} {id}", e.category());
         // What Join Geometry cuts it with (T23): walls, floors, roofs and ceilings, never itself, none twice, none it cuts back;
@@ -15841,7 +15856,7 @@ impl Model {
             }
             run_arm!(r) => {
                 let (category, none) = (e.category(), BTreeMap::new());
-                let t = known(&who, &r.type_name, self.types.runs.get(category).unwrap_or(&none))?;
+                let rt = known(&who, &r.type_name, self.types.runs.get(category).unwrap_or(&none))?;
                 level_ok(r.level)?;
                 point(&format!("{who} start"), r.start)?;
                 point(&format!("{who} end"), r.end)?;
@@ -15849,8 +15864,18 @@ impl Model {
                 if let Some(o) = r.end_offset {
                     coord(&format!("{who} end_offset"), o)?;
                 }
+                coord(&format!("{who} start_extension"), r.start_extension)?;
+                coord(&format!("{who} end_extension"), r.end_extension)?;
+                if category != "beam" && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+                    return Err(format!("{who}: `start_extension` and `end_extension` apply only to beams"));
+                }
                 text(&who, "system", &r.system)?;
-                crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                let g = crate::runs::Geom::of(self, r, rt);
+                crate::runs::check(&who, category, &g)?;
+                if r.start_extension != 0.0 || r.end_extension != 0.0 {
+                    let idx = run_index.get_or_insert_with(|| crate::walls::Index::new(self));
+                    crate::runs::check_extensions(&who, self, id, &g, r.start_extension, r.end_extension, Some(idx))?;
+                }
             }
             Element::Stair(st) => {
                 if !st.type_name.is_empty() {
@@ -16666,6 +16691,8 @@ struct Tally<'a> {
     grouped: BTreeMap<Guid, Id>,
     /// The curtain wall cells a wall stands in so far.
     panel_cells: BTreeSet<(Guid, i64, i64)>,
+    /// Spatial index for checking joined beam end extensions without O(N^2) neighbor scans; built lazily.
+    run_index: Option<crate::walls::Index>,
 }
 
 #[cfg(test)]

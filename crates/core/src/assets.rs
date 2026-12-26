@@ -188,8 +188,14 @@ pub fn names(m: &Model, kind: &str) -> Vec<String> {
 }
 
 /// The list for each kind `kind` names, or for every kind: `{materials: [row, …], …}`, a row `{name, id, guid, uses,
-/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with.
+/// used_by}`, a picture's `size` (px) and `label`, and a material's `density`, `mass_per_m2`, `grade`
+/// and `parameters` when set.
 pub fn list(m: &Model, kind: Option<&str>) -> Value {
+    list_with(m, kind, false)
+}
+
+/// [`list`], omitting the `used_by` array on each row when `brief` is true (keeping `uses` and asset metadata).
+pub fn list_with(m: &Model, kind: Option<&str>, brief: bool) -> Value {
     let users = users(m);
     let mut out = serde_json::Map::new();
     for k in KINDS.iter().filter(|k| kind.is_none_or(|want| want == **k)) {
@@ -197,15 +203,43 @@ pub fn list(m: &Model, kind: Option<&str>) -> Value {
         let rows: Vec<Value> = names(m, k)
             .into_iter()
             .map(|name| {
-                let by: Vec<Value> = users.get(&(lk.clone(), name.clone())).into_iter().flatten().map(|u| u.json(m)).collect();
-                let mut row = json!({
-                    "name": name,
-                    "id": m.library.id(&lk, &name),
-                    "guid": m.library.guid(&lk, &name),
-                    "uses": by.len(),
-                    "used_by": by,
-                });
-                if let Some(p) = m.images.get(&name) {
+                let mut row = if brief {
+                    let uses = users.get(&(lk.clone(), name.clone())).map_or(0, Vec::len);
+                    json!({
+                        "name": name,
+                        "id": m.library.id(&lk, &name),
+                        "guid": m.library.guid(&lk, &name),
+                        "uses": uses,
+                    })
+                } else {
+                    let by: Vec<Value> = users.get(&(lk.clone(), name.clone())).into_iter().flatten().map(|u| u.json(m)).collect();
+                    json!({
+                        "name": name,
+                        "id": m.library.id(&lk, &name),
+                        "guid": m.library.guid(&lk, &name),
+                        "uses": by.len(),
+                        "used_by": by,
+                    })
+                };
+                if *k == "materials"
+                    && let Some(mat) = m.materials.get(&name)
+                {
+                    if mat.density.is_finite() && mat.density > 0.0 {
+                        row["density"] = json!(mat.density);
+                    }
+                    if mat.mass_per_m2.is_finite() && mat.mass_per_m2 > 0.0 {
+                        row["mass_per_m2"] = json!(mat.mass_per_m2);
+                    }
+                    if let Some(grade) = &mat.grade {
+                        row["grade"] = json!(grade);
+                    }
+                    if !mat.parameters.is_empty() {
+                        row["parameters"] = json!(&mat.parameters);
+                    }
+                }
+                if *k == "pictures"
+                    && let Some(p) = m.images.get(&name)
+                {
                     let (w, h) = p.size();
                     row["size"] = json!([w, h]);
                     row["label"] = json!(p.name());

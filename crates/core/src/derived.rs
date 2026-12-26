@@ -158,10 +158,18 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
     }
     let r = e.run()?;
     let base = elevation_in(elements, r.level);
-    let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
+    let (mut z0, mut z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
     let plan = r.start.dist(r.end);
-    if plan > crate::model::TOL && (z1 - z0).hypot(plan) / plan > STEEP {
+    let len = (z1 - z0).hypot(plan);
+    if plan > crate::model::TOL && len / plan > STEEP {
         return None;
+    }
+    if len > crate::model::TOL && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+        let dz = (z1 - z0) / len;
+        let a = z0 - dz * r.start_extension.max(0.0);
+        let b = z1 + dz * r.end_extension.max(0.0);
+        z0 = z0.min(a).min(b);
+        z1 = z1.max(a).max(b);
     }
     Some((Group::Run { category: e.category(), type_name: r.type_name.clone() }, z0.min(z1), z0.max(z1)))
 }
@@ -712,6 +720,9 @@ pub struct Derived {
     /// Each dimension's direction and where its references stand along it ([`crate::model::Model::stations`]), with what they
     /// were found from: a snap asks every dimension of the view at each move of the pointer.
     anchors: Mutex<Option<KeptAnchors>>,
+    /// What each wall holds, whole and net of its openings ([`crate::view3d::wall_volume`]), with what it was measured of: a
+    /// takeoff on screen asks every wall at each draw, and measuring a solid that leans or is cut costs milliseconds.
+    wall_volumes: Mutex<Option<KeptVolumes>>,
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
@@ -821,6 +832,13 @@ type KeptAnchors = (
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     HashMap<Id, Anchors>,
+);
+type KeptVolumes = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<(Id, bool), f64>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1039,6 +1057,32 @@ impl Derived {
         made
     }
 
+    /// Wall `id`'s volume in `m`, net of its openings or whole, measured by `make` and kept until the elements, the types or the
+    /// families change.
+    pub(crate) fn wall_volume(&self, m: &crate::model::Model, id: Id, openings: bool, make: impl FnOnce() -> f64) -> f64 {
+        let (token, version) = m.elements.state();
+        let kept = |t: &u64, v: &u64, types: &crate::shared::Identity<_>, families: &crate::shared::Identity<_>| {
+            (*t, *v) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families)
+        };
+        if let Ok(now) = self.wall_volumes.lock()
+            && let Some((t, v, types, families, all)) = now.as_ref()
+            && kept(t, v, types, families)
+            && let Some(volume) = all.get(&(id, openings))
+        {
+            return *volume;
+        }
+        let made = make();
+        if let Ok(mut now) = self.wall_volumes.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, families, _)| !kept(t, v, types, families)) {
+                *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((.., all)) = now.as_mut() {
+                all.insert((id, openings), made);
+            }
+        }
+        made
+    }
+
     /// What `make` finds of `level`'s tags of no view, kept until the elements change.
     pub(crate) fn level_tags(&self, elements: &Elements, level: Guid, make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
         let (token, version) = elements.state();
@@ -1213,7 +1257,7 @@ impl Derived {
         Some(made)
     }
 
-    /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
+    /// Let go of the kept plans, tables, anchors, wall volumes, tags and framing: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
@@ -1223,6 +1267,9 @@ impl Derived {
         }
         if let Ok(mut anchors) = self.anchors.lock() {
             *anchors = None;
+        }
+        if let Ok(mut volumes) = self.wall_volumes.lock() {
+            *volumes = None;
         }
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
@@ -1429,6 +1476,7 @@ impl Clone for Derived {
             plans: Mutex::new(None),
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
+            wall_volumes: Mutex::new(None),
             level_tags: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),

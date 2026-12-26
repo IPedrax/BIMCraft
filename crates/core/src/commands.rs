@@ -249,13 +249,13 @@ pub static ALL: &[Command] = &[
     other(
         "assets",
         ui_msg!("Asset Manager"),
-        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures} what the project draws with, as the \
-         Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, library `id` \
-         and `guid`, `uses` and `used_by`, where it is used: `{kind: element, id, category}` (a detail line its style, a face \
-         painted its material, a filled region its type), `{kind: type, category, name, what}` (a wall type's layer, a pipe \
-         type's material), or `{kind, name}` of a family, a material (its picture and fill patterns), a fill_type (its \
-         patterns), a line_style (its pattern), a grid_type, a view_template, a group (a member of its type) or a \
-         phase_override. A picture has its `size`, px, and `label`, the name it came in with. It changes nothing",
+        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures, brief?: bool} what the project draws \
+         with, as the Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, \
+         library `id` and `guid`, `uses` and `used_by` (`brief: true` omits `used_by`): `{kind: element, id, category}` (detail \
+         line, painted face, filled region), `{kind: type, category, name, what}` (wall layer, pipe material), or `{kind, name}` \
+         (family, material, fill_type, line_style, grid_type, view_template, group, phase_override). A material includes its \
+         `density`, `mass_per_m2`, `grade` and `parameters` when set; a picture has its `size`, px, and `label`, the name it came in \
+         with. It changes nothing",
         assets,
     )
     .menu("Manage > Asset Manager"),
@@ -2047,10 +2047,11 @@ pub static ALL: &[Command] = &[
         "beam",
         ui_msg!("Beam"),
         &["BM"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?} a beam for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?} a beam for each \
          segment of the points: its section the type's (category beam: `width` across, `depth` deep, or round), its `justify` \
          line (top by default) `offset` mm over the level at its start (0: at the level, so it hangs below) and `end_offset` at \
-         its end (the same: level), for a single segment; `system` names the system it belongs to. It slopes up to 75°",
+         its end (the same: level), for a single segment; `start_extension` and `end_extension` (mm, signed) extend or cut back \
+         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°",
         beam,
     ),
     edit(
@@ -2877,7 +2878,7 @@ pub static ALL: &[Command] = &[
          which stands a horizontal mullion on a sloped face as on an upright one. A corner mullion's \
          is the same with `rotation`, degrees from the wall that holds it toward the other, `auto_rotation` to add half the corner's turn to it, \
          which keeps a rotation of 0 square to the corner's diagonal at any angle, and its offsets from the two walls' grid planes. A column's, a structural column's or \
-         a footing's type is a `width` by `depth`, or `round` (`width` across); a run's (a beam's, a pipe's, a cable tray's…) too, \
+         a footing's type is a `width` by `depth`, or `round` (`width` across), with no `material`; a run's (a beam's, a pipe's, a cable tray's…) too, \
          made of a `material` of the library. Set `clear_section` to {diameter} for a round conduit or {width, depth, enclosure?:blind_box|lidded_box} \
          for a rectangular cable tray (mm), or null to clear it. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
          e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
@@ -2901,7 +2902,7 @@ pub static ALL: &[Command] = &[
         "material",
         ui_msg!("Materials"),
         &[],
-        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
+        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, density?: 0-30000 | null, mass_per_m2?: 0-1000 | null, grade?: text | null, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
          surface_color?, surface_background?, surface_background_color?, texture?: {kind?, size?: [w, h], angle?, offset?: [x, y], path?, \
          image?} | null, cut_image?: {size?, angle?, offset?, path?, image?} | null, surface_image?: (the same) | null, \
          parameters?: {name: value | null}, rename?, duplicate?: new name, delete?: true} a material of the project's \
@@ -3839,8 +3840,9 @@ pub static ALL: &[Command] = &[
         "trim_extend",
         ui_msg!("Trim/Extend Single Element"),
         &[],
-        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line of `ids` (lines and arcs) to where it \
-         meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each its `keep` point is on: \
+        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line (a line or an arc) and each straight \
+         wall of `ids` to where it meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each \
+         its `keep` point is on; the walls that met a wall there, and its doors and windows, stay where they are: \
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
         trim_extend,
     ),
@@ -3924,9 +3926,9 @@ pub static ALL: &[Command] = &[
         "line_style",
         ui_msg!("Line Styles"),
         &[],
-        "{name?, pen?, color?: \"#rrggbb\" | [r, g, b], pattern?: name | \"Solid\", rename?, delete?: true} a line style of \
-         the project's, as Revit's: the pen (0, a hairline, to 16) its lines draw in, their colour (black unless told) and \
-         their line pattern. A new one needs `pen`; one changed keeps what it isn't given. A project starts with Hairline, \
+        "{name?, pen?, color?: \"#rrggbb\" | [r, g, b], pattern?: name | \"Solid\", cap?: \"round\" | \"square\" | \"butt\" | \"diamond\" | null, rename?, delete?: true} a line style of \
+         the project's, as Revit's: the pen (0, a hairline, to 16) its lines draw in, their colour (black unless told), \
+         their line pattern and their end cap (round unless told). A new one needs `pen`; one changed keeps what it isn't given. A project starts with Hairline, \
          Thin Lines, Medium Lines, Wide Lines, Hidden Lines, Centre Lines and Overhead Lines. `rename` renames it, the lines \
          drawn in it following; `delete` takes it away, while no line is drawn in it. Without `name`, it lists every style",
         line_style,
@@ -5869,16 +5871,41 @@ fn runs(extra: &mut Map<String, Value>, l: &stairs::Layout) {
     extra.insert("runs".into(), json!(runs));
 }
 
-/// A planar element's areas and volume as agents read them: `area_m2` (net), `openings_area_m2`,
-/// `plan_area_m2` where it has a plan, and `volume_m3` (net).
+/// A planar element's areas, volume, and self-weight as agents read them: `area_m2` (net), `openings_area_m2`,
+/// `plan_area_m2` where it has a plan, `volume_m3` (net), and `weight_kg` when its type's layers carry densities.
 fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     let Some(q) = m.quantities(id) else { return };
+    let area_m2 = q.areas.net / 1e6;
     extra.insert("area_m2".into(), json!(m2(q.areas.net)));
     extra.insert("openings_area_m2".into(), json!(m2(q.areas.openings)));
     if let Some(plan) = q.plan {
         extra.insert("plan_area_m2".into(), json!(m2(plan)));
     }
     extra.insert("volume_m3".into(), json!((q.volume / 1e6).round() / 1e3));
+    let layers = m.elements.get(id).and_then(|e| match e {
+        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()),
+        Element::Floor(f) => m.types.floor.get(&f.type_name).map(|t| t.layers.as_slice()),
+        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| t.layers.as_slice()),
+        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| t.layers.as_slice()),
+        _ => None,
+    });
+    if let Some(layers) = layers {
+        let mut total_kg = 0.0;
+        let mut weighed = false;
+        for layer in layers {
+            let Some(mat) = m.materials.get(&layer.material) else { continue };
+            if mat.mass_per_m2 > 0.0 {
+                total_kg += area_m2 * mat.mass_per_m2;
+                weighed = true;
+            } else if mat.density > 0.0 {
+                total_kg += area_m2 * (layer.thickness / 1000.0) * mat.density;
+                weighed = true;
+            }
+        }
+        if weighed {
+            extra.insert("weight_kg".into(), json!(hundredth(total_kg)));
+        }
+    }
 }
 
 pub(crate) fn hundredth(x: f64) -> f64 {
@@ -6663,9 +6690,17 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("length".into(), json!(hundredth(g.length())));
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 if let Some(pr) = &t.profile {
-                    // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
-                    let steel = t.material.is_empty() || t.material == m.language.word("Metal");
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
+                    // A material of the project weighs what it says, unknown where it says nothing; a section of none is steel.
+                    let density = match m.materials.get(&t.material) {
+                        Some(mat) => Some(mat.density).filter(|&d| d > 0.0),
+                        None => (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY),
+                    };
+                    profile_take_off(&mut extra, pr, (t.width, t.depth), g.length(), density);
+                } else if let Some(mat) = m.materials.get(&t.material).filter(|mat| mat.density > 0.0) {
+                    let area = if t.round { std::f64::consts::PI * (t.width / 2.0).powi(2) } else { t.width * t.depth };
+                    let per_metre = area * 1e-6 * mat.density;
+                    extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
+                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * g.length() / 1000.0)));
                 }
             }
         }
@@ -7827,13 +7862,15 @@ fn unload(s: &mut Session, p: &Value) -> R {
 
 fn assets(s: &mut Session, p: &Value) -> R {
     let c = "assets";
+    only(c, p, &["kind", "brief"])?;
     let kind = string(c, p, "kind")?;
+    let brief = flag(c, p, "brief")?;
     if let Some(k) = &kind
         && !crate::assets::KINDS.contains(&k.as_str())
     {
         return Err(bad(c, format!("`kind` is {}, not `{k}`", crate::assets::KIND_NAMES)));
     }
-    Ok(crate::assets::list(&s.model, kind.as_deref()))
+    Ok(crate::assets::list_with(&s.model, kind.as_deref(), brief))
 }
 
 /// Which assets an export or an import takes: by kind, a list of names or true for all of the kind; none named, every one.
@@ -21338,7 +21375,13 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
 
 /// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when it is
 /// `steel`, its weight per metre (kg/m) and its weight (kg) over `length` mm.
-fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
+fn profile_take_off(
+    extra: &mut Map<String, Value>,
+    p: &crate::model::Profile,
+    (width, depth): (f64, f64),
+    length: f64,
+    density: Option<f64>,
+) {
     let name = if p.name.is_empty() {
         let size = |x: f64| format!("{}", hundredth(x));
         format!("{} {} x {}", p.shape.word(), size(depth), size(width))
@@ -21346,13 +21389,17 @@ fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (wi
         p.name.clone()
     };
     let area = p.area(width, depth);
-    let per_metre = area * 1e-6 * crate::profiles::STEEL_DENSITY;
     extra.insert("profile".into(), json!(name));
     extra.insert("section_area_cm2".into(), json!(hundredth(area / 100.0)));
-    if steel {
+    if let Some(density) = density.filter(|&d| d > 0.0) {
+        let per_metre = area * 1e-6 * density;
         extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
         extra.insert("weight_kg".into(), json!(hundredth(per_metre * length / 1000.0)));
     }
+}
+
+fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
+    profile_take_off(extra, p, (width, depth), length, steel.then_some(crate::profiles::STEEL_DENSITY));
 }
 
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
@@ -21420,6 +21467,16 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if end_offset.is_some() && pts.len() != 2 {
         return Err(bad(c, "`end_offset` is the height of one run's end: give 2 points"));
     }
+    let start_ext_opt = num(c, p, "start_extension")?;
+    let end_ext_opt = num(c, p, "end_extension")?;
+    if (start_ext_opt.is_some() || end_ext_opt.is_some()) && category != "beam" {
+        return Err(bad(c, "`start_extension` and `end_extension` apply only to beams"));
+    }
+    if (start_ext_opt.is_some() || end_ext_opt.is_some()) && pts.len() != 2 {
+        return Err(bad(c, "`start_extension` and `end_extension` apply to one beam's ends: give 2 points"));
+    }
+    let start_extension = start_ext_opt.unwrap_or(0.0);
+    let end_extension = end_ext_opt.unwrap_or(0.0);
     let justify = match string(c, p, "justify")? {
         None => crate::runs::default_justify(category),
         Some(n) => serde_json::from_value(Value::String(n.to_lowercase()))
@@ -21438,6 +21495,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                     end: *b,
                     offset,
                     end_offset,
+                    start_extension,
+                    end_extension,
                     justify,
                     join: true,
                     system: system.clone(),
@@ -24057,6 +24116,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             "transparency",
             "density",
             "mass_per_m2",
+            "grade",
             "cut",
             "cut_color",
             "cut_background",
@@ -24141,12 +24201,31 @@ fn material(s: &mut Session, p: &Value) -> R {
     for (key, slot, max) in
         [("density", &mut mat.density, crate::takeoff::MAX_DENSITY), ("mass_per_m2", &mut mat.mass_per_m2, crate::takeoff::MAX_MASS_PER_M2)]
     {
-        if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
-            *slot = v
-                .as_f64()
-                .filter(|x| x.is_finite() && (0.0..=max).contains(x))
-                .ok_or_else(|| bad(c, format!("`{key}` is a number from 0 to {max}, not {v}")))?;
+        match p.get(key) {
+            None => {}
+            Some(Value::Null) => *slot = 0.0,
+            Some(v) => {
+                *slot = v
+                    .as_f64()
+                    .filter(|x| x.is_finite() && (0.0..=max).contains(x))
+                    .ok_or_else(|| bad(c, format!("`{key}` is a number from 0 to {max}, not {v}")))?;
+            }
         }
+    }
+    match p.get("grade") {
+        None => {}
+        Some(Value::Null) => mat.grade = None,
+        Some(Value::String(g)) => {
+            let g = g.trim();
+            if g.is_empty() {
+                mat.grade = None;
+            } else if g.chars().count() > crate::model::MAX_TEXT {
+                return Err(bad(c, format!("`grade` is longer than {} characters", crate::model::MAX_TEXT)));
+            } else {
+                mat.grade = Some(g.to_string());
+            }
+        }
+        Some(v) => return Err(bad(c, format!("`grade` is text or null, not {v}"))),
     }
     // A pattern drawn in code by its name, or one of the project's fill patterns.
     for (key, slot, fill) in [("cut", &mut mat.cut, &mut mat.cut_pattern), ("surface", &mut mat.surface, &mut mat.surface_pattern)] {
@@ -26774,6 +26853,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
+    // Their types hold none: taking one and dropping it would look done.
+    if matches!(cat.as_str(), "column" | "structuralcolumn" | "footing") && !absent(p.get("material")) {
+        return Err(bad(c, "a column's or a footing's type has no `material`"));
+    }
     let need = |what: &str| bad(c, format!("a new {cat} type needs `{what}`"));
     let m = s.model_mut();
     let t = match cat.as_str() {
@@ -27587,9 +27670,9 @@ fn layered(
         Some(_) => return Err(bad(c, format!("`layers` is a list of at most {} layers", crate::model::MAX_LAYERS))),
         None => None,
     };
-    // Each layer at a place it had keeps its id and GUID.
+    // Each layer that was there keeps its id and GUID.
     let layers = layers.map(|mut new| {
-        crate::library::keep_parts(&mut old.map(|(_, l)| l.to_vec()).unwrap_or_default(), &mut new);
+        crate::library::keep_layers(old.map_or(&[][..], |(_, l)| l), &mut new);
         new
     });
     match (layers, thickness) {
@@ -27650,6 +27733,8 @@ const PLACED_BY: &[&str] = &[
     "pattern_origin",
     "pattern_angle",
     "join",
+    "start_extension",
+    "end_extension",
     "attach_top",
     "attach_base",
     "base_offset",
@@ -31352,7 +31437,14 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
     }
     let mut done = Vec::new();
     for (&id, &k) in ids.iter().zip(&keep) {
-        let Some(Element::DetailLine(l)) = m.elements.get(id) else { return Err(bad(c, format!("{id} is not a detail line"))) };
+        let l = match m.elements.get(id) {
+            Some(Element::DetailLine(l)) => l,
+            Some(Element::Wall(w)) => {
+                done.extend(trimmed_wall(c, m, id, w, (boundary, &edge), k)?);
+                continue;
+            }
+            _ => return Err(bad(c, format!("{id} is not a detail line or a wall"))),
+        };
         if !drawn_in_view(m, l, boundary) {
             return Err(bad(
                 c,
@@ -31362,13 +31454,79 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
         let x = crate::draw::meet(&l.curve, &edge, k).ok_or_else(|| bad(c, format!("detail line {id} never meets {boundary}")))?;
         let curve = crate::draw::trim_to(&l.curve, k, x)
             .ok_or_else(|| bad(c, format!("detail line {id} can't be cut there: nothing would be left")))?;
-        done.push((id, DetailLine { curve: curve.map(micron), ..l.clone() }));
+        done.push((id, Element::DetailLine(DetailLine { curve: curve.map(micron), ..l.clone() })));
     }
     let m = s.model_mut();
-    for (id, l) in done {
-        m.elements.insert(id, Element::DetailLine(l));
+    for (id, e) in done {
+        m.elements.insert(id, e);
     }
     Ok(json!({"ids": ids}))
+}
+
+/// Straight wall `w` (`id`) trimmed or extended to where it meets `boundary`, drawn along `edge`, keeping the part `keep` is
+/// on; and what is on it, which stays where it is in the plan. The walls that met the end moved are left as they are.
+fn trimmed_wall(
+    c: &str,
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    (boundary, edge): (Id, &crate::curves::Curve),
+    keep: P2,
+) -> Result<Vec<(Id, Element)>, String> {
+    if w.arc != 0.0 {
+        return Err(bad(
+            c,
+            format!("wall {id} is curved: it trims and extends straight walls; a curved one changes by its ends or its `arc`"),
+        ));
+    }
+    if matches!(m.elements.get(boundary), Some(Element::DetailLine(l)) if m.plan_level(l.view).is_none()) {
+        return Err(bad(c, format!("{boundary} is drawn in another view than a plan; trim wall {id} to a line of a plan")));
+    }
+    if !w.profile.is_empty() {
+        return Err(bad(
+            c,
+            format!("wall {id} has an edited profile, which runs from end to end; reset it (`modify {{id, profile: []}}`) before trimming"),
+        ));
+    }
+    let axis = crate::curves::Curve::line(w.start, w.end);
+    let x = crate::draw::meet(&axis, edge, keep).ok_or_else(|| bad(c, format!("wall {id} never meets {boundary}")))?;
+    let cut = crate::draw::trim_to(&axis, keep, x)
+        .ok_or_else(|| bad(c, format!("wall {id} can't be cut there: nothing would be left")))?
+        .map(micron);
+    let mut after = Wall { start: cut.start(), end: cut.end(), ..w.clone() };
+    if (after.start, after.end) == (w.start, w.end) {
+        return Ok(Vec::new());
+    }
+    massing::detach(&mut after.params);
+    let mut out = keep_openings(c, m, id, w, &after)?;
+    // How far along the wall its start went: what is measured from there is that much nearer to it.
+    let went = (after.start - w.start).dot(Axis::of(w).tangent(0.0));
+    let (was, now) = (w.start.dist(w.end), after.start.dist(after.end));
+    for sw in after.sweeps.iter_mut().filter(|sw| sw.vertical) {
+        let along = ((sw.along - went) * 1e3).round() / 1e3;
+        // One past the wall's end already isn't built until the wall reaches it again, trimmed or not.
+        if sw.along <= was + TOL && !(-TOL..=now + TOL).contains(&along) {
+            return Err(bad(
+                c,
+                format!("a vertical sweep is in the part of wall {id} the trim cuts away; move it along the wall or take it off first"),
+            ));
+        }
+        sw.along = along.max(0.0);
+    }
+    if went != 0.0 {
+        for g in after.curtain.iter_mut().flat_map(|e| &mut e.grids).filter(|g| g.way == crate::curtain::GridWay::Vertical) {
+            g.at -= went;
+        }
+        for side in face_hosted(m, &[id]).1 {
+            let Some(Element::Component(mut cp)) = m.elements.get(side).cloned() else { continue };
+            if let Some(h) = cp.host.as_mut() {
+                h.uv[0] -= went;
+            }
+            out.push((side, Element::Component(cp)));
+        }
+    }
+    out.push((id, Element::Wall(after)));
+    Ok(out)
 }
 
 /// The doors and windows of straight wall `id` as they are once it is `before` becomes `after` (cut back at an end): each
@@ -31386,7 +31544,11 @@ fn keep_openings(c: &str, m: &Model, id: Id, before: &Wall, after: &Wall) -> Res
         if along - half < -TOL || along + half > now.length() + TOL {
             return Err(bad(
                 c,
-                format!("{} {oid} is in the part of wall {id} the fillet cuts away; move it along the wall first", e.category()),
+                format!(
+                    "{} {oid} is in the part of wall {id} the {} cuts away; move it along the wall first",
+                    e.category(),
+                    if c == "fillet" { "fillet" } else { "trim" }
+                ),
             ));
         }
         let o = Opening { offset: along, ..o.clone() };
@@ -33819,7 +33981,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
 
 fn line_style(s: &mut Session, p: &Value) -> R {
     let c = "line_style";
-    only(c, p, &["name", "pen", "color", "pattern", "rename", "delete"])?;
+    only(c, p, &["name", "pen", "color", "pattern", "cap", "rename", "delete"])?;
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"styles": s.model.line_styles}));
     };
@@ -33865,7 +34027,7 @@ fn line_style(s: &mut Session, p: &Value) -> R {
     }
     let mut style = match (m.line_styles.get(&name), p.get("pen")) {
         (Some(was), _) => was.clone(),
-        (None, Some(_)) => LineStyle { pen: crate::pen::Pen::FINE, color: [0, 0, 0], pattern: None },
+        (None, Some(_)) => LineStyle { pen: crate::pen::Pen::FINE, color: [0, 0, 0], pattern: None, cap: crate::lines::LineCap::Round },
         (None, None) => return Err(bad(c, format!("there's no line style `{name}`; make one with `pen`"))),
     };
     if let Some(v) = p.get("pen").filter(|v| !v.is_null()) {
@@ -33880,6 +34042,14 @@ fn line_style(s: &mut Session, p: &Value) -> R {
             Value::String(n) if n.trim().eq_ignore_ascii_case(crate::lines::SOLID) => None,
             Value::String(n) => Some(n.trim().to_string()),
             v => return Err(bad(c, format!("`pattern` is a line pattern's name, or \"{}\", not {v}", crate::lines::SOLID))),
+        };
+    }
+    if let Some(v) = p.get("cap") {
+        style.cap = match v {
+            Value::Null => crate::lines::LineCap::Round,
+            Value::String(s) => crate::lines::LineCap::parse(s)
+                .ok_or_else(|| bad(c, format!("`cap` is \"round\", \"square\", \"butt\" or \"diamond\", not {v}")))?,
+            v => return Err(bad(c, format!("`cap` is \"round\", \"square\", \"butt\" or \"diamond\", not {v}"))),
         };
     }
     let name = match name_param(c, p, "rename")? {

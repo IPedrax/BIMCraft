@@ -644,3 +644,90 @@ fn the_starter_library_has_ground_and_finishes_shown_by_a_picture() {
     let back = crate::model::Model::read(&serde_json::to_string(&s.model).unwrap()).unwrap().0;
     assert_eq!(back.images, s.model.images);
 }
+
+#[test]
+fn material_physical_properties_grade_density_schedules_and_ifc_round_trip() {
+    let mut s = Session::new();
+    // Set density and structural grade on a custom concrete material and a steel material.
+    let c30 = run(&mut s, "material", json!({"name": "Concrete C30", "color": "#a8a8a8", "density": 2400.0, "grade": "C30/37"}));
+    assert_eq!(c30["material"]["density"], 2400.0);
+    assert_eq!(c30["material"]["grade"], "C30/37");
+
+    // Hostile/invalid grade or density values are rejected without mutating the model.
+    assert!(s.execute("material", &json!({"name": "Concrete C30", "grade": 123})).is_err());
+    assert!(s.execute("material", &json!({"name": "Concrete C30", "grade": "x".repeat(crate::model::MAX_TEXT + 1)})).is_err());
+    assert!(s.execute("material", &json!({"name": "Concrete C30", "density": -1.0})).is_err());
+    assert!(s.execute("material", &json!({"name": "Concrete C30", "density": 50000.0})).is_err());
+    assert_eq!(s.model.materials["Concrete C30"].grade.as_deref(), Some("C30/37"));
+    assert_eq!(s.model.materials["Concrete C30"].density, 2400.0);
+
+    // Clearing grade with null or empty string, and density with null, removes them.
+    let cleared = run(&mut s, "material", json!({"name": "TempMat", "density": 1800.0, "grade": "S355"}));
+    assert_eq!(cleared["material"]["grade"], "S355");
+    let cleared = run(&mut s, "material", json!({"name": "TempMat", "grade": null, "density": null}));
+    assert!(cleared["material"].get("grade").is_none(), "{cleared}");
+    assert!(cleared["material"].get("density").is_none(), "{cleared}");
+
+    // Project JSON round-trip preserves density and grade.
+    let saved = serde_json::to_string(&s.model).unwrap();
+    let back = crate::model::Model::read(&saved).unwrap().0;
+    assert_eq!(back.materials["Concrete C30"].density, 2400.0);
+    assert_eq!(back.materials["Concrete C30"].grade.as_deref(), Some("C30/37"));
+
+    // Create a concrete beam (300 x 500 mm, 4000 mm long => 0.6 m^3 * 2400 = 1440 kg) and check schedule carries self-weight, density, grade.
+    run(&mut s, "type", json!({"category": "beam", "name": "RC 300x500", "width": 300, "depth": 500, "material": "Concrete C30"}));
+    run(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "RC 300x500"}));
+    let sc = run(&mut s, "schedule", json!({"category": "beam", "fields": ["Type", "Weight", "Material Density", "Material Grade"]}));
+    let row = &sc["rows"][0];
+    assert_eq!(row[0], "RC 300x500");
+    assert_eq!(row[1], 1440.0);
+    assert_eq!(row[2], 2400.0);
+    assert_eq!(row[3], "C30/37");
+
+    // Layered wall schedule carries self-weight, material density, and grade.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "RC Wall 200", "layers": [{"function": "structure", "material": "Concrete C30", "thickness": 200}]}),
+    );
+    run(&mut s, "wall", json!({"points": [[0, 2000], [5000, 2000]], "type": "RC Wall 200", "height": 3000}));
+    let wsc = run(&mut s, "schedule", json!({"category": "wall", "fields": ["Type", "Weight", "Material Density", "Material Grade"]}));
+    let wrow = &wsc["rows"][0];
+    assert_eq!(wrow[0], "RC Wall 200");
+    // 5m * 3m * 0.2m = 3.0 m^3 * 2400 kg/m^3 = 7200 kg
+    assert_eq!(wrow[1], 7200.0);
+    assert_eq!(wrow[2], 2400.0);
+    assert_eq!(wrow[3], "C30/37");
+
+    // IFC4 export emits IFCMATERIALPROPERTIES with Pset_MaterialCommon MassDensity and BIMCraft_Material Grade,
+    // and IFC import round-trips both back onto the material.
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.contains("IFCMATERIALPROPERTIES('Pset_MaterialCommon'"), "{ifc}");
+    assert!(ifc.contains("IFCMASSDENSITYMEASURE(2400.)"), "{ifc}");
+    assert!(ifc.contains("IFCMATERIALPROPERTIES('BIMCraft_Material'"), "{ifc}");
+    assert!(ifc.contains("IFCLABEL('C30/37')"), "{ifc}");
+
+    let imported = crate::import::ifc(ifc.as_bytes(), "test.ifc").unwrap().model;
+    let mat = imported.materials.get("Concrete C30").expect("Concrete C30 imported");
+    assert_eq!(mat.density, 2400.0);
+    assert_eq!(mat.grade.as_deref(), Some("C30/37"));
+}
+
+#[test]
+fn a_cleared_weight_stays_unknown_wherever_a_material_is_weighed() {
+    let mut s = Session::new();
+    // A steel section, of the starter's Metal.
+    let ids = run(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "IPE 300"}))["ids"].clone();
+    let beam = serde_json::from_value::<Vec<crate::ids::Id>>(ids).unwrap()[0];
+    let weight = |s: &Session| crate::commands::element_json(&s.model, beam)["weight_kg"].clone();
+    assert!(weight(&s).as_f64().is_some_and(|kg| kg > 0.0), "steel by its density");
+    run(&mut s, "material", json!({"name": "Metal", "density": null, "grade": "S355"}));
+    assert!(weight(&s).is_null(), "a cleared density isn't guessed from the material's name: {}", weight(&s));
+    // Saved and opened, it is still unknown, and the asset list says no weight and the grade it has.
+    s.model = std::sync::Arc::new(crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap());
+    assert!(weight(&s).is_null());
+    let list = run(&mut s, "assets", json!({"kind": "materials", "brief": true}));
+    let metal = list["materials"].as_array().unwrap().iter().find(|r| r["name"] == "Metal").unwrap();
+    assert!(metal.get("density").is_none() && metal.get("mass_per_m2").is_none(), "{metal}");
+    assert_eq!(metal["grade"], "S355");
+}

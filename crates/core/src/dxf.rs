@@ -1060,6 +1060,32 @@ impl<'a> Reader<'a> {
                     continue;
                 }
                 "HATCH" => hatch(e)?,
+                "LEADER" => {
+                    for s in leader(e)? {
+                        out.push(Entity {
+                            layer: style.layer.clone(),
+                            color: style.color,
+                            linetype: style.linetype.clone(),
+                            weight: style.weight,
+                            shape: transformed(s, xf),
+                            z: None,
+                        })?;
+                    }
+                    continue;
+                }
+                "MULTILEADER" | "MLEADER" => {
+                    for s in mleader(e)? {
+                        out.push(Entity {
+                            layer: style.layer.clone(),
+                            color: style.color,
+                            linetype: style.linetype.clone(),
+                            weight: style.weight,
+                            shape: transformed(s, xf),
+                            z: None,
+                        })?;
+                    }
+                    continue;
+                }
                 "SOLID" | "TRACE" => match (e.point(10)?, e.point(11)?, e.point(12)?, e.point(13)?) {
                     (Some(a), Some(b), Some(c), d) => {
                         let mut ring = vec![a, b];
@@ -1329,7 +1355,7 @@ fn de_boor(degree: usize, knots: &[f64], controls: &[(P2, f64)], u: f64) -> Opti
         }
     }
     let [x, y, w] = *d.get(degree)?;
-    (w.abs() > 1e-12).then(|| P2(x / w, y / w))
+    (w.abs() > 1e-12).then_some(P2(x / w, y / w))
 }
 
 /// The colour a multi-line text's formatting sets before its first word (`\C1;` an index, `\c255;` a true colour as
@@ -1534,6 +1560,322 @@ fn mtext(e: &Ent) -> Result<Vec<Shape>, String> {
             tag: None,
         })
         .collect())
+}
+
+/// Closed filled arrowhead triangle at `tip`, pointing away from `next` along the first leader segment.
+fn arrowhead(tip: P2, next: P2, size_hint: Option<f64>) -> Option<Shape> {
+    let seg = tip.dist(next);
+    if !seg.is_finite() || seg <= 1e-6 {
+        return None;
+    }
+    let max_len = seg * 0.45;
+    let len = match size_hint.filter(|h| h.is_finite() && *h > 0.0) {
+        Some(h) => h.min(max_len),
+        None => (seg * 0.15).clamp(max_len.min(1.5), max_len),
+    };
+    if !len.is_finite() || len <= 1e-6 {
+        return None;
+    }
+    let dir = P2((next.0 - tip.0) / seg, (next.1 - tip.1) / seg);
+    let perp = P2(-dir.1, dir.0);
+    let base = tip + dir * len;
+    let half_w = len / 6.0;
+    let a = base + perp * half_w;
+    let b = base - perp * half_w;
+    if !(tip.0.is_finite() && tip.1.is_finite() && a.0.is_finite() && a.1.is_finite() && b.0.is_finite() && b.1.is_finite()) {
+        return None;
+    }
+    Some(Shape::Fill { rings: vec![vec![tip, a, b]], solid: true })
+}
+
+/// Emit a leader's stroke (line or polyline) plus optional arrowhead at its first vertex.
+fn push_leader_stroke(out: &mut Vec<Shape>, pts: Vec<P2>, arrow: bool, arrow_size: Option<f64>) {
+    let mut clean: Vec<P2> = Vec::with_capacity(pts.len());
+    for p in pts {
+        if clean.last().is_none_or(|q| q.dist(p) > 1e-9) {
+            clean.push(p);
+        }
+    }
+    if clean.len() < 2 {
+        return;
+    }
+    if arrow && let Some(head) = arrowhead(clean[0], clean[1], arrow_size) {
+        out.push(head);
+    }
+    if clean.len() == 2 {
+        out.push(Shape::Line(clean[0], clean[1]));
+    } else {
+        out.push(Shape::Polyline { pts: clean, closed: false });
+    }
+}
+
+/// A DXF LEADER entity: its path vertices (code 10/20, from tip to annotation attachment) and optional arrowhead (code 71).
+fn leader(e: &Ent) -> Result<Vec<Shape>, String> {
+    let pts: Vec<P2> = e.points(10, 0)?.into_iter().map(|(p, _)| p).collect();
+    if pts.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let arrow = e.int(71)?.unwrap_or(1) != 0;
+    let arrow_size = e.num(40)?.filter(|h| h.is_finite() && *h > 0.0).map(|h| h * 0.9);
+    let mut out = Vec::new();
+    push_leader_stroke(&mut out, pts, arrow, arrow_size);
+    Ok(out)
+}
+
+/// A DXF MULTILEADER / MLEADER entity: its leader branches (each with arrowhead, leader lines, and optional dogleg)
+/// plus its MTEXT content positioned at its attachment point.
+fn mleader(e: &Ent) -> Result<Vec<Shape>, String> {
+    let mut out = Vec::new();
+    let mut leader_type: i64 = 1;
+    let mut entity_dogleg = true;
+    let mut entity_dogleg_len = 0.0_f64;
+    let mut entity_arrow_size: Option<f64> = None;
+
+    // Parse entity-level codes before CONTEXT_DATA{ and the CONTEXT_DATA{ ... } block containing MTEXT content
+    // and one or more LEADER{ ... } branches.
+    let mut in_context = false;
+    let mut seen_context = false;
+    let mut in_leader = false;
+    let mut in_line = false;
+
+    let mut content_scale = 1.0_f64;
+    let mut has_mtext = false;
+    let mut text_raw = String::new();
+    let mut text_height: Option<f64> = None;
+    let mut text_at_x: Option<f64> = None;
+    let mut text_at_y: Option<f64> = None;
+    let mut text_dir_x: Option<f64> = None;
+    let mut text_dir_y: Option<f64> = None;
+    let mut text_rot_rad: Option<f64> = None;
+    let mut text_just: i64 = 1;
+
+    struct Branch {
+        last_pt: Option<P2>,
+        dogleg_vec: Option<P2>,
+        dogleg_len: Option<f64>,
+        has_dogleg: Option<bool>,
+        lines: Vec<Vec<P2>>,
+    }
+    let mut branches: Vec<Branch> = Vec::new();
+    let mut cur_branch: Option<Branch> = None;
+    let mut cur_line: Vec<P2> = Vec::new();
+    let mut pending_x: Option<f64> = None;
+    let mut pending_lx: Option<f64> = None;
+    let mut pending_dx: Option<f64> = None;
+
+    let parse_num = |v: &str| number(e.line, v);
+    let parse_int = |v: &str| number(e.line, v).map(|x| x as i64);
+    for &(code, val) in &e.codes {
+        let trimmed = val.trim();
+        if code == 300 && trimmed == "CONTEXT_DATA{" {
+            in_context = true;
+            seen_context = true;
+            continue;
+        }
+        if !in_context {
+            if !seen_context {
+                match code {
+                    170 => leader_type = parse_int(val)?,
+                    291 => entity_dogleg = parse_int(val)? != 0,
+                    41 => entity_dogleg_len = parse_num(val)?,
+                    42 => {
+                        let a = parse_num(val)?;
+                        if a.is_finite() && a > 0.0 {
+                            entity_arrow_size = Some(a);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        if code == 301 && trimmed == "}" {
+            if in_line {
+                if let Some(b) = cur_branch.as_mut()
+                    && !cur_line.is_empty()
+                {
+                    b.lines.push(std::mem::take(&mut cur_line));
+                }
+                in_line = false;
+            }
+            if let Some(b) = cur_branch.take() {
+                branches.push(b);
+            }
+            in_leader = false;
+            in_context = false;
+            continue;
+        }
+        if code == 302 && trimmed == "LEADER{" {
+            in_leader = true;
+            cur_branch = Some(Branch { last_pt: None, dogleg_vec: None, dogleg_len: None, has_dogleg: None, lines: Vec::new() });
+            pending_lx = None;
+            pending_dx = None;
+            continue;
+        }
+        if code == 303 && trimmed == "}" && in_leader {
+            if in_line {
+                if let Some(b) = cur_branch.as_mut()
+                    && !cur_line.is_empty()
+                {
+                    b.lines.push(std::mem::take(&mut cur_line));
+                }
+                in_line = false;
+            }
+            if let Some(b) = cur_branch.take() {
+                branches.push(b);
+            }
+            in_leader = false;
+            continue;
+        }
+        if in_leader && code == 304 && trimmed == "LEADER_LINE{" {
+            in_line = true;
+            cur_line.clear();
+            pending_x = None;
+            continue;
+        }
+        if in_line && code == 305 && trimmed == "}" {
+            if let Some(b) = cur_branch.as_mut()
+                && !cur_line.is_empty()
+            {
+                b.lines.push(std::mem::take(&mut cur_line));
+            }
+            in_line = false;
+            pending_x = None;
+            continue;
+        }
+
+        if in_line {
+            match code {
+                10 => pending_x = Some(parse_num(val)?),
+                20 => {
+                    if let Some(x) = pending_x.take() {
+                        cur_line.push(P2(x, parse_num(val)?));
+                    }
+                }
+                _ => {}
+            }
+        } else if in_leader {
+            if let Some(b) = cur_branch.as_mut() {
+                match code {
+                    10 => pending_lx = Some(parse_num(val)?),
+                    20 => {
+                        if let Some(x) = pending_lx.take() {
+                            b.last_pt = Some(P2(x, parse_num(val)?));
+                        }
+                    }
+                    11 => pending_dx = Some(parse_num(val)?),
+                    21 => {
+                        if let Some(x) = pending_dx.take() {
+                            b.dogleg_vec = Some(P2(x, parse_num(val)?));
+                        }
+                    }
+                    40 => b.dogleg_len = Some(parse_num(val)?),
+                    291 => b.has_dogleg = Some(parse_int(val)? != 0),
+                    _ => {}
+                }
+            }
+        } else {
+            match code {
+                40 => {
+                    let s = parse_num(val)?;
+                    if s.is_finite() && s > 0.0 {
+                        content_scale = s;
+                    }
+                }
+                41 => {
+                    let h = parse_num(val)?;
+                    if h.is_finite() && h > 0.0 {
+                        text_height = Some(h);
+                    }
+                }
+                42 => text_rot_rad = Some(parse_num(val)?),
+                12 => text_at_x = Some(parse_num(val)?),
+                22 => text_at_y = Some(parse_num(val)?),
+                13 => text_dir_x = Some(parse_num(val)?),
+                23 => text_dir_y = Some(parse_num(val)?),
+                171 => text_just = parse_int(val)?,
+                290 => has_mtext = parse_int(val)? != 0,
+                304 => text_raw.push_str(val),
+                _ => {}
+            }
+        }
+    }
+
+    let show_leader = leader_type != 0;
+    let arrow_size = entity_arrow_size.map(|a| a * content_scale).or_else(|| text_height.map(|h| h * 0.9));
+    let mut fallback_text_at: Option<P2> = None;
+
+    for branch in branches {
+        let dogleg_enabled = branch.has_dogleg.unwrap_or(entity_dogleg);
+        let dogleg_len = branch.dogleg_len.unwrap_or(entity_dogleg_len);
+        let dogleg_end = branch.last_pt.and_then(|last| {
+            if !dogleg_enabled || !dogleg_len.is_finite() || dogleg_len <= 1e-6 {
+                return None;
+            }
+            let v = branch.dogleg_vec.unwrap_or(P2(1.0, 0.0));
+            let vl = v.length();
+            if !vl.is_finite() || vl <= 1e-9 {
+                return None;
+            }
+            Some(last + P2(v.0 / vl, v.1 / vl) * dogleg_len)
+        });
+        if fallback_text_at.is_none() {
+            fallback_text_at = dogleg_end.or(branch.last_pt);
+        }
+        if show_leader {
+            for mut pts in branch.lines {
+                if let Some(last) = branch.last_pt
+                    && pts.last().is_none_or(|p| p.dist(last) > 1e-9)
+                {
+                    pts.push(last);
+                }
+                push_leader_stroke(&mut out, pts, true, arrow_size);
+            }
+            if let (Some(last), Some(end)) = (branch.last_pt, dogleg_end)
+                && last.dist(end) > 1e-9
+            {
+                out.push(Shape::Line(last, end));
+            }
+        }
+    }
+
+    let words = decode(&text_raw, true);
+    let lines: Vec<&str> = words.lines().collect();
+    if (has_mtext || !text_raw.is_empty()) && !lines.iter().all(|l| l.trim().is_empty()) {
+        let at = match (text_at_x, text_at_y) {
+            (Some(x), Some(y)) => Some(P2(x, y)),
+            _ => fallback_text_at,
+        };
+        if let Some(at) = at {
+            let height = text_height.unwrap_or(2.5 * content_scale);
+            if height.is_finite() && height > 0.0 {
+                let angle = match (text_rot_rad, text_dir_x, text_dir_y) {
+                    (Some(r), _, _) if r.is_finite() => r.to_degrees(),
+                    (_, Some(dx), Some(dy)) if P2(dx, dy).length() > 1e-9 => dy.atan2(dx).to_degrees(),
+                    _ => 0.0,
+                };
+                let h = match text_just {
+                    2 => Horizontal::Center,
+                    3 => Horizontal::Right,
+                    _ => Horizontal::Left,
+                };
+                let spacing = height * 5.0 / 3.0;
+                let up = P2(-angle.to_radians().sin(), angle.to_radians().cos());
+                for (i, line) in lines.iter().enumerate() {
+                    out.push(Shape::Text {
+                        at: at - up * (spacing * i as f64),
+                        height,
+                        angle,
+                        text: (*line).to_string(),
+                        align: Align { h, v: Vertical::Baseline },
+                        tag: None,
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(out)
 }
 
 /// A hatch's boundary paths, each a ring: a polyline's (bulges flattened) or edges joined end to end.
@@ -2899,5 +3241,103 @@ mod tests {
         let d = read_text(&file("", "", &blocks, &pairs(&[(0, "INSERT"), (2, "BIG"), (10, "0"), (20, "0")]))).unwrap();
         assert!(d.left_out.get("past what a drawing holds").is_some_and(|n| *n > 0), "{:?}", d.left_out);
         assert!(d.entities.iter().all(|e| e.shape.fits()));
+    }
+
+    #[test]
+    fn leader_imports_path_and_arrowhead_without_leaving_out() {
+        let d = drawing(&pairs(&[
+            (0, "LEADER"),
+            (8, "NOTES"),
+            (71, "1"),
+            (40, "3.0"),
+            (10, "10.0"),
+            (20, "20.0"),
+            (10, "40.0"),
+            (20, "50.0"),
+            (10, "80.0"),
+            (20, "50.0"),
+        ]));
+        assert!(d.left_out.is_empty(), "{:?}", d.left_out);
+        assert_eq!(d.entities.len(), 2, "arrowhead fill + leader polyline: {:?}", d.entities);
+        assert!(
+            matches!(&d.entities[0].shape, Shape::Fill { rings, solid: true } if rings[0].len() == 3 && rings[0][0].dist(P2(10.0, 20.0)) < 1e-6)
+        );
+        assert!(
+            matches!(&d.entities[1].shape, Shape::Polyline { pts, closed: false } if pts.len() == 3 && pts[0] == P2(10.0, 20.0) && pts[2] == P2(80.0, 50.0))
+        );
+        assert_eq!(d.entities[0].layer, "NOTES");
+
+        // Arrowhead disabled (code 71 = 0) emits only the stroke.
+        let no_arrow = drawing(&pairs(&[(0, "LEADER"), (71, "0"), (10, "0"), (20, "0"), (10, "50"), (20, "0")]));
+        assert!(no_arrow.left_out.is_empty());
+        assert_eq!(no_arrow.entities.len(), 1);
+        assert!(matches!(no_arrow.entities[0].shape, Shape::Line(P2(0.0, 0.0), P2(50.0, 0.0))));
+
+        // Short segment (seg = 1.0 < 3.333) without code 40 never panics on arrowhead clamp bounds.
+        let short = drawing(&pairs(&[(0, "LEADER"), (71, "1"), (10, "0"), (20, "0"), (10, "1.0"), (20, "0")]));
+        assert!(short.left_out.is_empty());
+        assert_eq!(short.entities.len(), 2);
+        assert!(matches!(&short.entities[0].shape, Shape::Fill { rings, solid: true } if rings[0].len() == 3));
+        assert!(matches!(short.entities[1].shape, Shape::Line(P2(0.0, 0.0), P2(1.0, 0.0))));
+    }
+
+    #[test]
+    fn multileader_imports_branches_arrowhead_dogleg_and_mtext() {
+        let d = drawing(&pairs(&[
+            (0, "MULTILEADER"),
+            (8, "CALLOUTS"),
+            (170, "1"),
+            (291, "1"),
+            (41, "10.0"),
+            (42, "4.0"),
+            (300, "CONTEXT_DATA{"),
+            (40, "1.0"),
+            (290, "1"),
+            (304, "RC BEAM\\PC30/37"),
+            (41, "3.5"),
+            (12, "112.0"),
+            (22, "60.0"),
+            (171, "1"),
+            (302, "LEADER{"),
+            (291, "1"),
+            (10, "100.0"),
+            (20, "60.0"),
+            (11, "1.0"),
+            (21, "0.0"),
+            (40, "10.0"),
+            (304, "LEADER_LINE{"),
+            (10, "20.0"),
+            (20, "10.0"),
+            (10, "60.0"),
+            (20, "60.0"),
+            (305, "}"),
+            (303, "}"),
+            (301, "}"),
+        ]));
+        assert!(d.left_out.is_empty(), "{:?}", d.left_out);
+        // Arrowhead fill + leader polyline (to landing) + dogleg line + 2 text lines.
+        assert_eq!(d.entities.len(), 5, "{:?}", d.entities);
+        assert!(matches!(&d.entities[0].shape, Shape::Fill { rings, solid: true } if rings[0][0].dist(P2(20.0, 10.0)) < 1e-6));
+        assert!(matches!(&d.entities[1].shape, Shape::Polyline { pts, closed: false } if pts.len() == 3 && pts[2] == P2(100.0, 60.0)));
+        assert!(matches!(d.entities[2].shape, Shape::Line(P2(100.0, 60.0), P2(110.0, 60.0))));
+        assert!(matches!(&d.entities[3].shape, Shape::Text { text, at, .. } if text == "RC BEAM" && at.dist(P2(112.0, 60.0)) < 1e-6));
+        assert!(matches!(&d.entities[4].shape, Shape::Text { text, .. } if text == "C30/37"));
+        assert!(d.entities.iter().all(|e| e.layer == "CALLOUTS"));
+
+        // Hostile / malformed MULTILEADER with unclosed blocks and extreme coords is refused cleanly without panicking.
+        let hostile = read(
+            pairs(&[
+                (0, "MLEADER"),
+                (300, "CONTEXT_DATA{"),
+                (302, "LEADER{"),
+                (304, "LEADER_LINE{"),
+                (10, "1e20"),
+                (20, "0"),
+                (10, "0"),
+                (20, "0"),
+            ])
+            .as_bytes(),
+        );
+        assert!(hostile.is_err());
     }
 }

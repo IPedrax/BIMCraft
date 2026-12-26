@@ -16,9 +16,9 @@ face set, a mapped item, a box, a boolean result's first operand (and its second
 rest that BIMCraft builds:
 
 - **Turned** (`IfcRevolvedAreaSolid`, tapered as its first profile): the profile turned about its axis in 32 steps a turn,
-  its holes cut in convex pieces as an extrusion's. A positive angle turns it as IfcOpenShell does, against the right hand
-  about the axis (about y, from x toward z): the IFC page couldn't be read from here, and IfcOpenShell is what exporters
-  are checked against (it agreed on volume and bounds, `import::shapes` and `ifc_geometry_tests.rs`).
+  its holes cut in convex pieces as an extrusion's. A positive angle turns it as the right hand turns
+  about the axis (about y, from z toward x), as IFC4.3 says: clockwise, looking along the axis. IfcOpenShell does the same
+  where the file gives its plane angle unit; without one it reads the angle otherwise, so check with a file that has it.
 - **Swept along a curve** (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid` on a plane): the profile square
   to the curve, its x toward the fixed direction or the plane's normal, as ISO 10303-42 lays a swept area. Along a polyline
   each segment's ring is mitred at the bends, and a bend that turns back on itself ends one piece; along a curve drawn as

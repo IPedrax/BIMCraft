@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::engine::Session;
 use crate::family::sketch::{FormCurve, MAX_SKETCH};
 use crate::family::{Expr, Family};
+use crate::geom::{self, P2};
 use crate::model::{FORMAT, Model};
 use crate::view3d::{P3, cross, dot};
 
@@ -87,8 +88,25 @@ fn built(m: &Model) -> BTreeMap<String, Value> {
         .lines()
         .filter(|l| l.contains("IFCCARTESIANPOINTLIST3D") || l.contains("FACESET") || l.contains("IFCINDEXEDPOLYGONALFACE"))
         .collect();
-    out.insert("ifc".into(), json!(geometry));
+    out.insert("ifc".into(), json!(renumbered(&geometry)));
     out
+}
+
+/// IFC lines with their entities numbered from 1 as they come: what else the file holds before them moves the numbers.
+fn renumbered(lines: &[&str]) -> Vec<String> {
+    let mut seen = BTreeMap::new();
+    let number = |part: &str| part.chars().take_while(char::is_ascii_digit).collect::<String>();
+    let mut line = |l: &str| {
+        let mut parts = l.split('#');
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let of = number(part);
+            let next = seen.len() + 1;
+            out += &format!("#{}{}", seen.entry(of.clone()).or_insert(next), &part[of.len()..]);
+        }
+        out
+    };
+    lines.iter().map(|l| line(l)).collect()
 }
 
 /// Whether two JSON values are the same, numbers within a millionth.
@@ -116,7 +134,10 @@ fn alike(a: &Value, b: &Value, at: &str) -> Result<(), String> {
 }
 
 fn golden() -> Value {
-    serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap()
+    let mut g: Value = serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap();
+    let ifc: Vec<&str> = g["ifc"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    g["ifc"] = json!(renumbered(&ifc));
+    g
 }
 
 /// The legacy project as a file of 17 holds it: its forms as profiles, circles and axes.
@@ -625,4 +646,89 @@ fn a_short_line_lying_on_a_plane_is_a_line_on_it() {
     assert!(on_plane(&frame, ([0.0, 0.0, 0.0], [0.5, 0.0, 0.0])).is_ok(), "half a millimetre along the plane");
     assert!(on_plane(&frame, ([0.0, 0.0, 0.0], [0.0, 0.0, 0.5])).is_err(), "along what it faces");
     assert!(on_plane(&frame, ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0])).is_err(), "no length");
+}
+
+/// The lines the plan of Level 1 draws of the one component of family `S`, mm.
+fn plan_of(s: &mut Session) -> Vec<Vec<P2>> {
+    use crate::render::{self, Prim, View};
+    let id = run(s, "component", json!({"family": "S", "type": "A", "at": [0, 0]}))["id"].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let d = render::draw(&s.model, level, View { angle: 0.0, scale: 0.4, cx: 1500.0, cy: 300.0, width: 1600, height: 1200 });
+    let drawn = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id));
+    drawn
+        .filter_map(|(p, _)| match p {
+            Prim::Line { pts, .. } => Some(pts.iter().map(|p| d.view.mm(*p)).collect()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a line of `lines` runs along the edge from `a` to `b`, the whole of it.
+fn along(lines: &[Vec<P2>], a: P2, b: P2) -> bool {
+    lines
+        .iter()
+        .flat_map(|l| l.windows(2))
+        .any(|w| geom::dist_to_segment(a, w[0], w[1]) < 2.0 && geom::dist_to_segment(b, w[0], w[1]) < 2.0)
+}
+
+#[test]
+fn a_plan_draws_each_loop_of_a_sketch_and_nothing_between_them() {
+    // Three rectangles apart, the last higher up the page, on a level plane.
+    let boxes = [[0.0, 0.0, 400.0, 300.0], [1000.0, 0.0, 1400.0, 300.0], [2500.0, 700.0, 3000.0, 900.0]];
+    let lines: Vec<Value> = boxes.iter().flat_map(|[x0, y0, x1, y1]| rect(*x0, *y0, *x1, *y1)).collect();
+    let (mut s, r) = sketched(json!([{"sketch": lines, "to": 200}]));
+    r.unwrap();
+    let drawn = plan_of(&mut s);
+    for l in &drawn {
+        let mid = |w: &[P2]| (w[0] + w[1]) * 0.5;
+        for m in l.windows(2).map(mid) {
+            let on = |[x0, y0, x1, y1]: &[f64; 4]| (x0 - 2.0..=x1 + 2.0).contains(&m.0) && (y0 - 2.0..=y1 + 2.0).contains(&m.1);
+            assert!(boxes.iter().any(on), "a line at {m:?}, between the rectangles");
+        }
+    }
+    for [x0, y0, x1, y1] in boxes {
+        for (a, b) in geom::ring_edges(&[P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)]) {
+            assert!(along(&drawn, a, b), "no line from {a:?} to {b:?}");
+        }
+    }
+    // Still one form, in one solid's worth of triangles.
+    let (_, volume) = solid(family(&s), 0);
+    assert!((volume - (2.0 * 400.0 * 300.0 + 500.0 * 200.0) * 200.0).abs() < 1e-3, "{volume}");
+}
+
+#[test]
+fn a_plan_draws_the_hole_in_a_sketch_and_what_shows_through_it() {
+    let mut lines = rect(0.0, 0.0, 1000.0, 600.0);
+    lines.extend(rect(300.0, 200.0, 700.0, 400.0));
+    // A block lower down, half of it under the ring and half in its hole.
+    let (mut s, r) = sketched(json!([{"sketch": lines, "from": 100, "to": 200}, {"sketch": rect(400.0, 250.0, 500.0, 500.0), "to": 50}]));
+    r.unwrap();
+    let drawn = plan_of(&mut s);
+    for (a, b) in geom::ring_edges(&[P2(300.0, 200.0), P2(700.0, 200.0), P2(700.0, 400.0), P2(300.0, 400.0)]) {
+        assert!(along(&drawn, a, b), "the hole's edge from {a:?} to {b:?}");
+    }
+    assert!(along(&drawn, P2(400.0, 250.0), P2(500.0, 250.0)), "the block shows through the hole");
+    assert!(!along(&drawn, P2(400.0, 500.0), P2(500.0, 500.0)), "and not through the ring");
+}
+
+#[test]
+fn a_drilled_extrusion_keeps_its_sketch_s_hole_in_a_plan() {
+    // A void drills the ring beside the hole its sketch has: the plan draws that hole still, and the ring's outline once.
+    let mut lines = rect(0.0, 0.0, 1000.0, 600.0);
+    lines.extend(rect(300.0, 200.0, 500.0, 400.0));
+    let (mut s, r) = sketched(json!([
+        {"sketch": lines, "from": 0, "to": 100},
+        {"sketch": rect(700.0, 200.0, 900.0, 400.0), "from": -10, "to": 110, "void": true}
+    ]));
+    r.unwrap();
+    let f = family(&s);
+    let pieces = f.pieces(&f.values("A", &Default::default()).unwrap()).unwrap();
+    assert_eq!((pieces.len(), pieces[0].holes.len()), (1, 1));
+    let drawn = plan_of(&mut s);
+    for ring in [[0.0, 0.0, 1000.0, 600.0], [300.0, 200.0, 500.0, 400.0]] {
+        let [x0, y0, x1, y1] = ring;
+        for (a, b) in geom::ring_edges(&[P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)]) {
+            assert!(along(&drawn, a, b), "no line from {a:?} to {b:?}");
+        }
+    }
 }

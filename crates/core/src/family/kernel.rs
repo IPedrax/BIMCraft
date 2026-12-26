@@ -3,7 +3,7 @@
 //! become mesh pieces for existing consumers. Adaptive and project-view booleans have separate builders.
 
 use super::faces::{self, FormFace, Table};
-use super::{Family, Form, Node, Piece, Val, heights};
+use super::{Family, Form, Node, Piece, Val, drill, heights};
 use crate::csg;
 use crate::ids::Guid;
 use crate::view3d::P3;
@@ -28,6 +28,18 @@ pub(super) trait FormKernel {
     /// Capture a solid's original geometry and face keys while retaining the solid for its own cuts.
     fn solid_cutter(&self, form: &Form, solid: &Self::Solid) -> Self::Cutter;
 
+    /// Apply all the relevant implicit voids as profile holes, or leave the solid for mesh subtraction. `form` is the solid's
+    /// form and which of that form's solids it is.
+    fn drill<'c>(
+        &self,
+        solid: &mut Self::Solid,
+        form: (usize, usize),
+        cutters: impl Iterator<Item = (usize, &'c Self::Cutter)>,
+        profiles: &mut drill::Profiles<'_, '_>,
+    ) -> bool
+    where
+        Self::Cutter: 'c;
+
     /// Subtract this cutter using the CSG budget shared by the family build.
     fn cut(&self, solid: &mut Self::Solid, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String>;
 }
@@ -44,17 +56,24 @@ pub struct Mesh {
     pub keys: Vec<FormFace>,
 }
 
-impl Mesh {
+pub(super) struct MeshCutter {
+    pub(super) tris: Vec<[P3; 3]>,
+    pub(super) bounds: (P3, P3),
+    faces: Vec<u32>,
+    keys: Vec<FormFace>,
+}
+
+impl MeshCutter {
     /// Name the faces a cutter makes in another solid under the cutter's GUID.
-    fn cutter(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
+    fn new(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
         let keys = keys.iter().map(|key| cut_key(by, key)).collect();
-        Self { tris, caps: 0, faces, keys }
+        Self { bounds: csg::bounds(&tris), tris, faces, keys }
     }
 }
 
 impl FormKernel for MeshKernel {
     type Solid = Piece;
-    type Cutter = Mesh;
+    type Cutter = MeshCutter;
 
     fn form<'a>(
         &self,
@@ -66,15 +85,33 @@ impl FormKernel for MeshKernel {
         family.mesh_form(form, values, read)
     }
 
-    fn cutter(&self, form: &Form, solid: Piece) -> Mesh {
-        Mesh::cutter(form.guid, solid.tris, solid.faces, &solid.keys)
+    fn cutter(&self, form: &Form, solid: Piece) -> MeshCutter {
+        MeshCutter::new(form.guid, solid.tris, solid.faces, &solid.keys)
     }
 
-    fn solid_cutter(&self, form: &Form, solid: &Piece) -> Mesh {
-        Mesh::cutter(form.guid, solid.tris.clone(), solid.faces.clone(), &solid.keys)
+    fn solid_cutter(&self, form: &Form, solid: &Piece) -> MeshCutter {
+        MeshCutter::new(form.guid, solid.tris.clone(), solid.faces.clone(), &solid.keys)
     }
 
-    fn cut(&self, solid: &mut Piece, cutter: &Mesh, budget: &mut csg::Meter) -> Result<(), String> {
+    fn drill<'c>(
+        &self,
+        solid: &mut Piece,
+        form: (usize, usize),
+        cutters: impl Iterator<Item = (usize, &'c MeshCutter)>,
+        profiles: &mut drill::Profiles<'_, '_>,
+    ) -> bool
+    where
+        Self::Cutter: 'c,
+    {
+        let Some(mesh) = profiles.mesh(form, &solid.tris, cutters) else { return false };
+        (solid.bottom, solid.top) = heights(&mesh.tris);
+        solid.caps = mesh.tris.len();
+        solid.round = false;
+        (solid.tris, solid.faces, solid.keys) = (mesh.tris, mesh.faces, mesh.keys);
+        true
+    }
+
+    fn cut(&self, solid: &mut Piece, cutter: &MeshCutter, budget: &mut csg::Meter) -> Result<(), String> {
         // Tagged where the solid is: the cutter's keys joined to the solid's, its triangles' tags moved to theirs; an
         // untagged cutter's, and a tag that names none of its keys, all (never the key numbered 0).
         let tagged = solid.faces.len() == solid.tris.len();
@@ -104,6 +141,6 @@ impl FormKernel for MeshKernel {
 }
 
 /// A cutter's face as it appears on the solid it cuts. Cutters from files without GUIDs use [`FormFace::All`].
-fn cut_key(by: Guid, face: &FormFace) -> FormFace {
+pub(super) fn cut_key(by: Guid, face: &FormFace) -> FormFace {
     if by.is_nil() { FormFace::All } else { FormFace::Cut { by, face: Box::new(face.clone()) } }
 }
