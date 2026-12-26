@@ -9,20 +9,25 @@ use crate::popup::Modal;
 use bimcraft_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
-use bimcraft_core::element_json_with;
+use bimcraft_core::element_exact;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
+use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
     Scope, WallArea, named_paper, paper as paper_mm,
 };
+use bimcraft_core::photos;
+use bimcraft_core::ready_made;
 use bimcraft_core::rooms::Rooms;
+use bimcraft_core::schedule::matching::Match;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
+use bimcraft_core::type_mark::TYPE_MARK;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
@@ -37,6 +42,7 @@ pub(crate) struct RoofSlopeDialog {
 }
 
 use crate::icons::{self, Icon};
+use crate::key_tables;
 use crate::lang::{self, t, tf};
 use crate::style::{GuideStyle, pal};
 use crate::typeprops::{self, Head, Naming};
@@ -207,6 +213,9 @@ const SUBDIVISION: &[Row] = &[
     ("Other", "host", msg!("Toposolid"), Link),
 ];
 
+/// What a room not placed yet has: no level, no size and no place.
+const UNPLACED_ROOM: &[Row] = &[("Identity Data", "number", "Number", Text), ("Identity Data", "name", "Name", Text)];
+
 fn rows(category: &str) -> &'static [Row] {
     match category {
         "wall" => &[
@@ -233,6 +242,7 @@ fn rows(category: &str) -> &'static [Row] {
         "door" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
+            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -247,6 +257,7 @@ fn rows(category: &str) -> &'static [Row] {
         "window" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
+            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -330,6 +341,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "level" => &[
             ("Constraints", "elevation", "Elevation", Length),
+            ("Constraints", "building_story", msg!("Building Story"), Flag),
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
@@ -1198,7 +1210,8 @@ pub(crate) fn parameter_shown(kind: ParameterKind, v: &Value, m: &Model, show_un
         ParameterKind::Volume => shown(VolumeShown, v, &f),
         ParameterKind::Angle => shown(Angle, v, &f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
-        ParameterKind::Text | ParameterKind::YesNo => shown(Text, v, &f),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::YesNo => shown(Text, v, &f),
+        ParameterKind::Image => shown(Text, &photos::told(m, v.clone()), &f),
     }
 }
 
@@ -1213,7 +1226,7 @@ pub(crate) fn parameter_parsed(kind: ParameterKind, typed: &str, units: Units) -
         ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
         ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
-        ParameterKind::Text | ParameterKind::YesNo => parse(Text, typed, units),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::YesNo | ParameterKind::Image => parse(Text, typed, units),
     }
 }
 
@@ -1615,6 +1628,8 @@ pub(crate) type TypeField = (&'static str, &'static str, &'static str, String, O
 pub(crate) struct TypeValue {
     name: String,
     kind: ParameterKind,
+    /// The key table a pick picks from.
+    table: Option<String>,
     group: String,
     read_only: bool,
     was: String,
@@ -1631,7 +1646,8 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
         ParameterKind::Area => area_shown(v, f),
         ParameterKind::Volume => shown(VolumeShown, v, f),
         ParameterKind::Angle => shown(Angle, v, f),
-        ParameterKind::Text => shown(Text, v, f),
+        // Its picture's name, which `photos::told` puts in its place.
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => shown(Text, v, f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, f),
     }
 }
@@ -1639,36 +1655,76 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
 fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
     let f = Format::of(m, show_units);
+    // The type mark stands there before any type has one.
+    let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
+        name: TYPE_MARK.into(),
+        kind: ParameterKind::Text,
+        table: None,
+        group: "Identity Data".into(),
+        read_only: false,
+        was: String::new(),
+        typed: String::new(),
+    });
     m.parameters
         .iter()
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
         .map(|(n, p)| {
-            let v = guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null);
+            let v = photos::told(m, guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null));
             let typed = match p.kind {
                 ParameterKind::YesNo => (if v.as_bool().unwrap_or(false) { "1" } else { "0" }).to_string(),
-                ParameterKind::Text => shown(Text, &v, &f),
+                ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => shown(Text, &v, &f),
                 _ => value_shown(p.kind, &v, &f),
             };
             TypeValue {
                 name: n.clone(),
                 kind: p.kind,
+                table: p.table.clone(),
                 group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
                 read_only: p.read_only,
                 was: typed.clone(),
                 typed,
             }
         })
+        .chain(mark)
         .collect()
 }
 
+/// A field in Schedule Properties' lists: one a key table gives says so after it, weak ("from Use"), and the pick says "key".
+fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
+    let picks = m.parameters.get(name).is_some_and(|p| p.table.is_some());
+    let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| tf("from {}", &[l.pick])) };
+    let Some(from) = from else { return ui.selectable_label(on, t(name)) };
+    let r = ui.add(Button::selectable(on, (name, RichText::new(format!("· {from}")).color(pal().muted))));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
+    r
+}
+
 /// The rows of a Type Properties table for `values`, each under its group, or Project Parameters.
-fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], f: &Format) {
+fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Model, f: &Format) {
     let mut groups: Vec<String> = values.iter().map(|v| v.group.clone()).collect();
     groups.sort();
     groups.dedup();
     for g in groups {
         tb.group(if g.is_empty() { "Project Parameters" } else { g.as_str() });
         for v in values.iter_mut().filter(|v| v.group == g) {
+            if let Some(table) = v.table.clone() {
+                let now = Some(v.typed.clone()).filter(|k| !k.is_empty());
+                if v.read_only {
+                    tb.shown(&v.name, &v.typed);
+                } else {
+                    let name = v.name.clone();
+                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name);
+                    match tb.row(&name, list).flatten() {
+                        Some(key_tables::Picked::Nothing) => v.typed.clear(),
+                        Some(key_tables::Picked::Key(k)) => v.typed = k,
+                        Some(key_tables::Picked::EditTable) | None => {}
+                    }
+                }
+                for (name, says) in key_tables::row_said(m, &table, now.as_deref()) {
+                    tb.shown(&format!("    {name}"), &says);
+                }
+                continue;
+            }
             match v.kind {
                 _ if v.read_only && v.kind == ParameterKind::YesNo => tb.shown(&v.name, t(if v.typed == "1" { "Yes" } else { "No" })),
                 _ if v.read_only => tb.shown(&v.name, &v.typed),
@@ -1696,7 +1752,8 @@ pub(crate) fn parameter_text(kind: ParameterKind, v: &Value, m: &Model, show_uni
         ParameterKind::Volume => shown(VolumeShown, v, &f),
         ParameterKind::Angle => shown(Angle, v, &f),
         ParameterKind::Length => shown(Length, v, &f),
-        ParameterKind::Text => shown(Text, v, &f),
+        ParameterKind::Text | ParameterKind::Key => shown(Text, v, &f),
+        ParameterKind::Image => shown(Text, &photos::told(m, v.clone()), &f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
     }
 }
@@ -1710,7 +1767,7 @@ pub(crate) fn parameter_value(kind: ParameterKind, typed: &str, units: Units) ->
         ParameterKind::Volume => volume_parsed(typed, units),
         ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
-        ParameterKind::Text => Ok(json!(typed)),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => Ok(json!(typed)),
         ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
     }
 }
@@ -1726,7 +1783,7 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
             ParameterKind::Volume => volume_parsed(&v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Angle => angle_parsed(&v.typed).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Length => parse(Length, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
-            ParameterKind::Text => json!(v.typed),
+            ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => json!(v.typed),
             _ => parse(Number, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
         };
         out.insert(v.name.clone(), value);
@@ -2686,12 +2743,12 @@ impl BimApp {
         if narrowed.is_empty() { self.selection.clone() } else { narrowed }
     }
 
-    /// What `element_json` says of each of `ids`, kept for the model it was found in: the palette reads it every frame, and a
+    /// What `element_json` says of each of `ids`, its measures unrounded, kept for the model it was found in: the palette reads it every frame, and a
     /// component's room costs its level's room boundaries. What isn't kept yet is found together, among one `Rooms`; of a
     /// model other than the window's (a copy a frame took before a change), found and not kept.
     pub(crate) fn elements_json(&self, model: &Model, ids: &[Id]) -> Vec<Arc<Value>> {
         let rooms = Rooms::new(model);
-        let found = |id: &Id| Arc::new(element_json_with(model, *id, &rooms));
+        let found = |id: &Id| Arc::new(element_exact(model, *id, &rooms));
         let current = &self.session.model;
         let kept = self.palette_json.try_borrow_mut().ok().filter(|_| std::ptr::eq(model, Arc::as_ptr(current)));
         let Some(mut kept) = kept else { return ids.iter().map(found).collect() };
@@ -3020,6 +3077,7 @@ impl BimApp {
                     match e {
                         _ if camera_view => &[][..],
                         Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        Element::UnplacedRoom(_) => UNPLACED_ROOM,
                         _ => rows(e.category()),
                     },
                 ),
@@ -3856,6 +3914,9 @@ impl BimApp {
                     let name = ui.label(label);
                     // A row whose name doesn't say all it does: what it means, on hover.
                     let name = match model.elements.get(id) {
+                        Some(Element::Level(_)) if key == "building_story" => {
+                            name.on_hover_text(t("Unticked: a height that is no floor, such as the top of a footing"))
+                        }
                         Some(Element::ModelGroup(_)) if key == "flexible" => name.on_hover_text(t(crate::groups::FLEXIBLE_TIP)),
                         _ => name,
                     };
@@ -5205,8 +5266,11 @@ impl BimApp {
                 family.is_some_and(|f| f.parameters.iter().any(|q| q.name == n))
             })
         };
+        // Mark and Comments stand there before anything has one.
+        let given: Vec<(String, ProjectParameter)> =
+            bimcraft_core::type_mark::unset_of(model, cat).map(|g| (g.name.to_string(), g.parameter(model))).collect();
         let mut groups: BTreeMap<&str, Vec<(&String, &ProjectParameter)>> = BTreeMap::new();
-        for (n, p) in &model.parameters {
+        for (n, p) in model.parameters.iter().chain(given.iter().map(|(n, p)| (n, p))) {
             if cats.len() == 1 && p.categories.iter().any(|c| c == cat) && p.scope == Scope::Instance && !familys(n) {
                 groups.entry(p.group.as_ref().map_or("Project Parameters", |u| u.label())).or_default().push((n, p));
             }
@@ -5223,13 +5287,49 @@ impl BimApp {
                 continue;
             }
             let mut change: Option<(String, Result<Value, String>)> = None;
+            let mut table_asked: Option<(String, Option<String>)> = None;
             grid(ui, ("project-parameters", id, group), |ui| {
                 for &(name, p) in &params {
-                    let val = value(name);
+                    let val = photos::told(model, value(name));
                     // Its group type's, for a held member: greyed, name and value.
                     let theirs = held && !p.vary_by_group;
-                    let label = ui.add_enabled(!theirs, egui::Label::new(name.as_str()));
+                    // Mark and Comments are the app's own words; a parameter the project named keeps its name.
+                    let own = bimcraft_core::type_mark::is_given(model, name);
+                    let label = ui.add_enabled(!theirs, egui::Label::new(if own { t(name) } else { name.as_str() }));
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
+                    if let Some(table) = &p.table {
+                        // A row picked from a key table, and what it says under it.
+                        let keys: BTreeSet<Option<&str>> = ids
+                            .iter()
+                            .filter_map(|i| model.elements.get(i))
+                            .map(|e| e.params().and_then(|p| p.get(name)).and_then(Value::as_str))
+                            .collect();
+                        let (varies, now) = (keys.len() > 1, val.as_str());
+                        if p.read_only || theirs {
+                            ui.add_enabled(false, egui::Label::new(if varies { t("<varies>") } else { now.unwrap_or_default() }));
+                        } else {
+                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name) {
+                                Some(key_tables::Picked::Nothing) => change = Some((name.to_string(), Ok(Value::Null))),
+                                Some(key_tables::Picked::Key(k)) => change = Some((name.to_string(), Ok(json!(k)))),
+                                Some(key_tables::Picked::EditTable) => table_asked = Some((table.clone(), now.map(str::to_string))),
+                                None => {}
+                            }
+                        }
+                        ui.end_row();
+                        let rows: Vec<Vec<(String, String)>> = keys.iter().map(|k| key_tables::row_said(model, table, *k)).collect();
+                        let tip = tf("From table {}. Change it in Manage > Key Tables.", &[table]);
+                        for (i, (column, says)) in rows.first().into_iter().flatten().enumerate() {
+                            let same = rows.iter().all(|r| r.get(i).is_some_and(|(_, s)| s == says));
+                            let weak = |s: &str| egui::Label::new(RichText::new(s).color(pal().muted)).truncate();
+                            ui.horizontal(|ui| {
+                                ui.add_space(12.0);
+                                ui.add(weak(column)).on_hover_text(&tip);
+                            });
+                            ui.add(weak(if same { says } else { t("<varies>") })).on_hover_text(&tip);
+                            ui.end_row();
+                        }
+                        continue;
+                    }
                     if p.read_only {
                         // Shown, and changed only by a command.
                         ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, &f)));
@@ -5266,7 +5366,7 @@ impl BimApp {
                         ParameterKind::Volume => VolumeShown,
                         ParameterKind::Angle => Angle,
                         ParameterKind::Number | ParameterKind::Integer => Number,
-                        ParameterKind::Text => Text,
+                        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => Text,
                     };
                     if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, &f), label.id, "") {
                         let v = if typed.trim().is_empty() { Ok(Value::Null) } else { parse(field, &typed, units) };
@@ -5275,6 +5375,9 @@ impl BimApp {
                     ui.end_row();
                 }
             });
+            if let Some((table, key)) = table_asked {
+                self.open_key_tables(Some(&table), key.as_deref());
+            }
             match change {
                 Some((name, Ok(v))) => {
                     self.run("modify", json!({"ids": ids, "params": {name: v}}));
@@ -5614,6 +5717,11 @@ impl BimApp {
         }
     }
 
+    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked.
+    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>) {
+        self.schedule_dialog = Some(ScheduleDialog { tab, scheduled: field, ..ScheduleDialog::default() });
+    }
+
     /// The Type Properties dialog, while it's open: the type's parameters, Duplicate, and OK,
     /// Cancel and Apply. Changing a type changes every element of it.
     pub(crate) fn type_properties(&mut self, ctx: &Context) {
@@ -5897,7 +6005,7 @@ impl BimApp {
                         ramp.show(tb, &model);
                     }
                     let f = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &f);
+                    type_value_rows(tb, &mut d.project, &model, &f);
                 });
                 });
                 if let Some(f) = &mut d.framing {
@@ -6407,7 +6515,7 @@ impl BimApp {
                         }
                     }
                     let fmt = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &fmt);
+                    type_value_rows(tb, &mut d.project, &model, &fmt);
                     // A plant type's look as it is drawn, its plan symbol and its 3D model.
                     let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
                     if plant {
@@ -6669,113 +6777,357 @@ impl BimApp {
     /// The rows of a filter editor, as Schedule Properties' Filter tab and the Filters dialog have
     /// them: each a field of `names`, how to compare it, and a value, with Remove, and Add Filter
     /// under them. `kind_of` says what a field holds, and `key` names the element whose field is
-    /// being typed in. Whether `filters` changed.
+    /// being typed in. A schedule's also have how they join (`matching`): all or any above them,
+    /// and a button beside each (`+ Or`; where any will do, `+ And`) that starts or lengthens its
+    /// group. Whether anything changed.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn filter_rows(
         &mut self,
         ui: &mut Ui,
         key: Id,
         filters: &mut Vec<Filter>,
+        mut matching: Option<&mut Match>,
         names: &[String],
         kind_of: &dyn Fn(&str) -> schedule::Kind,
         units: Units,
     ) -> bool {
         let mut edited = false;
-        Grid::new("schedule-filters").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-            let mut gone = None;
-            for (i, f) in filters.iter_mut().enumerate() {
-                let kind = kind_of(&f.field);
-                // Each row's caption names its field, its comparison and its value.
-                let caption = ui.label(t(if i == 0 { msg!("Filter by:") } else { msg!("And:") }));
-                let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
-                    for n in names {
-                        if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
-                            (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+        // Drawn with each group's together, and written so once something is changed.
+        schedule::matching::tidy(filters);
+        if let Some(how) = matching.as_deref_mut()
+            && filters.len() > 1
+        {
+            ui.horizontal(|ui| {
+                let l = ui.label(t(msg!("Show the rows that match")));
+                let word = |how: Match| t(if how.is_all() { msg!("All of these") } else { msg!("Any of these") });
+                let c = ComboBox::from_id_salt("filter-match").selected_text(word(*how)).width(140.0).show_ui(ui, |ui| {
+                    for one in [Match::All, Match::Any] {
+                        edited |= ui.selectable_value(how, one, word(one)).changed();
+                    }
+                });
+                c.response.labelled_by(l.id);
+            });
+            ui.add_space(6.0);
+        }
+        let all = matching.as_deref().is_none_or(Match::is_all);
+        let grouped = matching.is_some();
+        // What joins the filters that stand alone and the groups, and what joins those in a group.
+        let (between, within) = if all { (msg!("And:"), msg!("Or:")) } else { (msg!("Or:"), msg!("And:")) };
+        let (mut gone, mut more) = (None, None);
+        let mut start = 0;
+        while let Some(group) = filters.get(start).map(|f| f.group) {
+            let len = filters.iter().skip(start).take_while(|f| group != 0 && f.group == group).count().max(1);
+            // A group stands in a frame, its rows in line with the others.
+            let stroke = if len > 1 { Stroke::new(1.0, pal().border) } else { Stroke::new(1.0, egui::Color32::TRANSPARENT) };
+            egui::Frame::new().stroke(stroke).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
+                for (i, f) in filters.iter_mut().enumerate().skip(start).take(len) {
+                    let caption = match i {
+                        0 => msg!("Filter by:"),
+                        _ if i == start => between,
+                        _ => within,
+                    };
+                    ui.horizontal(|ui| {
+                        edited |= self.filter_row(ui, key, i, f, caption, names, kind_of, units);
+                        if ui.button(t("Remove")).clicked() {
+                            gone = Some(i);
+                        }
+                        if grouped {
+                            let (label, tip) = if all {
+                                (msg!("+ Or"), msg!("Add another filter this one may match instead"))
+                            } else {
+                                (msg!("+ And"), msg!("Add another filter this one must also match"))
+                            };
+                            if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
+                                more = Some(i);
+                            }
+                        }
+                    });
+                }
+            });
+            start += len;
+        }
+        if let Some(i) = gone {
+            filters.remove(i);
+            schedule::matching::tidy(filters);
+            edited = true;
+        }
+        if let Some(i) = more {
+            let free = schedule::matching::free(filters);
+            if let Some(f) = filters.get_mut(i) {
+                if f.group == 0 {
+                    f.group = free;
+                }
+                // The same again, which changes no row until something else is asked of it.
+                let same = f.clone();
+                filters.insert(i + 1, same);
+                edited = true;
+            }
+        }
+        if ui.button(t("Add Filter")).clicked()
+            && let Some(first) = names.first()
+        {
+            // Where any will do, one that every row matches would show them all: one there is again shows none more.
+            let same = filters.iter().rev().find(|f| !all && f.group == 0).cloned();
+            let op = if all || filters.is_empty() { Op::HasValue } else { Op::HasNoValue };
+            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, group: 0 }));
+            edited = true;
+        }
+        edited
+    }
+
+    /// Filter `f`, the `i`th, on a row: its field, its comparison and its value, after `caption`. Whether it changed.
+    #[allow(clippy::too_many_arguments)]
+    fn filter_row(
+        &mut self,
+        ui: &mut Ui,
+        key: Id,
+        i: usize,
+        f: &mut Filter,
+        caption: &str,
+        names: &[String],
+        kind_of: &dyn Fn(&str) -> schedule::Kind,
+        units: Units,
+    ) -> bool {
+        let mut edited = false;
+        let kind = kind_of(&f.field);
+        let height = ui.spacing().interact_size.y;
+        // Each row's caption names its field, its comparison and its value.
+        let left = Layout::left_to_right(Align::Center);
+        let caption = ui.allocate_ui_with_layout(vec2(70.0, height), left, |ui| {
+            ui.set_min_width(70.0);
+            ui.label(t(caption))
+        });
+        let caption = caption.inner;
+        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
+            for n in names {
+                if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
+                    (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+                    edited = true;
+                }
+            }
+        });
+        c.response.labelled_by(caption.id);
+        let now = OPS.iter().find(|(op, _)| *op == f.op).map_or(msg!("equals"), |(_, n)| n);
+        let c = ComboBox::from_id_salt(("filter-op", i)).selected_text(t(now)).width(190.0).show_ui(ui, |ui| {
+            for (op, label) in ops(kind) {
+                if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
+                    f.op = op;
+                    let fits = match kind {
+                        schedule::Kind::Text | schedule::Kind::Image => f.value.is_string(),
+                        schedule::Kind::YesNo => f.value.is_boolean(),
+                        _ => f.value.is_number(),
+                    };
+                    if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
+                        f.value = blank(kind);
+                    }
+                    edited = true;
+                }
+            }
+        });
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Comparison")));
+        match (f.op, kind) {
+            (Op::HasValue | Op::HasNoValue, _) => {
+                ui.allocate_space(vec2(170.0, height));
+            }
+            (_, schedule::Kind::YesNo) => {
+                let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
+                let c = ComboBox::from_id_salt(("filter-yes", i)).selected_text(t(now)).width(170.0).show_ui(ui, |ui| {
+                    for (b, label) in [(true, "Yes"), (false, "No")] {
+                        if ui.selectable_label(f.value.as_bool() == Some(b), t(label)).clicked() {
+                            f.value = json!(b);
                             edited = true;
                         }
                     }
                 });
                 c.response.labelled_by(caption.id);
-                let now = OPS.iter().find(|(op, _)| *op == f.op).map_or(msg!("equals"), |(_, n)| n);
-                let c = ComboBox::from_id_salt(("filter-op", i)).selected_text(t(now)).width(190.0).show_ui(ui, |ui| {
-                    for (op, label) in ops(kind) {
-                        if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
-                            f.op = op;
-                            let fits = match kind {
-                                schedule::Kind::Text => f.value.is_string(),
-                                schedule::Kind::YesNo => f.value.is_boolean(),
-                                _ => f.value.is_number(),
-                            };
-                            if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
-                                f.value = blank(kind);
-                            }
+            }
+            (_, kind) => {
+                let now = match (kind, f.value.as_f64()) {
+                    (schedule::Kind::Length, Some(x)) => units.length(x),
+                    (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
+                    _ => text(&f.value),
+                };
+                // A field of its own width: a grid cell would only be as wide as the last frame's.
+                let typed =
+                    ui.allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption.id, "")).inner;
+                if let Some(typed) = typed {
+                    match filter_value(kind, &typed, units) {
+                        Ok(v) => {
+                            f.value = v;
                             edited = true;
                         }
-                    }
-                });
-                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Comparison")));
-                match (f.op, kind) {
-                    (Op::HasValue | Op::HasNoValue, _) => {
-                        ui.label("");
-                    }
-                    (_, schedule::Kind::YesNo) => {
-                        let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
-                        let c = ComboBox::from_id_salt(("filter-yes", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
-                            for (b, label) in [(true, "Yes"), (false, "No")] {
-                                if ui.selectable_label(f.value.as_bool() == Some(b), t(label)).clicked() {
-                                    f.value = json!(b);
-                                    edited = true;
-                                }
-                            }
-                        });
-                        c.response.labelled_by(caption.id);
-                    }
-                    (_, kind) => {
-                        let now = match (kind, f.value.as_f64()) {
-                            (schedule::Kind::Length, Some(x)) => units.length(x),
-                            (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
-                            _ => text(&f.value),
-                        };
-                        // A field of its own width: a grid cell would only be as wide as the last frame's.
-                        let height = ui.spacing().interact_size.y;
-                        let typed = ui
-                            .allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption.id, ""))
-                            .inner;
-                        if let Some(typed) = typed {
-                            match filter_value(kind, &typed, units) {
-                                Ok(v) => {
-                                    f.value = v;
-                                    edited = true;
-                                }
-                                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
-                            }
-                        }
+                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                     }
                 }
-                if ui.button(t("Remove")).clicked() {
-                    gone = Some(i);
-                }
-                ui.end_row();
             }
-            if let Some(i) = gone {
-                filters.remove(i);
-                edited = true;
-            }
-        });
-        if ui.button(t("Add Filter")).clicked()
-            && let Some(first) = names.first()
-        {
-            filters.push(Filter { field: first.clone(), op: Op::HasValue, value: Value::Null });
-            edited = true;
         }
         edited
     }
 }
 
-/// View > Schedules > Schedule/Quantities: the category picked, and the name typed.
+/// What a formula's numbers with no unit of their own are: an older formula's, mm and m² whatever the project's units.
+fn counted_in(units: Option<schedule::reckon::FormulaUnits>) -> String {
+    match units {
+        Some(u) => tf("Numbers without a unit are in {}, {} and {}", &[u.length.name(), u.area.symbol(), u.volume.symbol()]),
+        None => t("An older formula, worked out in mm, m² and m³").to_string(),
+    }
+}
+
+/// View > Schedules > Schedule/Quantities: the ready-made schedule or the category picked, and the name typed.
 #[derive(Default)]
 pub(crate) struct NewSchedule {
     category: Option<&'static str>,
+    /// A ready-made one, and what making it would do, worked out when it was picked: nothing changes behind the window.
+    ready: Option<(&'static ready_made::Ready, ready_made::Plan)>,
     name: String,
+    /// The ready-made ones the project has a schedule named as, worked out when the window opened.
+    there: Vec<&'static str>,
+    /// Why OK didn't make it, as the status says it until the window closes.
+    refused: Option<String>,
+}
+
+/// What a ready-made schedule had to leave out, over its table until it is dismissed, and the columns there can be now.
+pub(crate) struct ScheduleNote {
+    sheet: Sheet,
+    ready: &'static ready_made::Ready,
+    /// The columns left out that it still has none of, by the recipe's names.
+    left: Vec<&'static str>,
+    /// What it says and offers, worked out again only when the project changed: the names of the columns, and the
+    /// schedule's fields with them.
+    model: Weak<Model>,
+    lines: Vec<String>,
+    offer: Option<(Vec<String>, Vec<Field>)>,
+}
+
+impl ScheduleNote {
+    /// The note of what making `ready` by `plan` left out; none where it left out nothing.
+    fn new(sheet: Sheet, ready: &'static ready_made::Ready, plan: &ready_made::Plan) -> Option<ScheduleNote> {
+        let left = plan.left.iter().map(|(column, _)| *column).collect();
+        let note = ScheduleNote { sheet, ready, left, model: Weak::new(), lines: Vec::new(), offer: None };
+        (!plan.left.is_empty()).then_some(note)
+    }
+
+    /// Bring it up to `model`, where `sc` is its schedule.
+    fn refresh(&mut self, model: &Arc<Model>, sc: &bimcraft_core::model::Schedule) {
+        if self.model.as_ptr() == Arc::as_ptr(model) {
+            return;
+        }
+        self.model = Arc::downgrade(model);
+        (self.lines, self.offer) = (Vec::new(), None);
+        // Undone, it is the project's own again, with nothing left out.
+        if ready_made::untouched(model, sc) {
+            return;
+        }
+        let plan = ready_made::plan(model, self.ready);
+        self.lines = plan.left.iter().filter(|(c, _)| self.left.contains(c)).map(|(_, why)| why.clone()).collect();
+        self.offer = ready_made::add_left(&plan, &self.left, &sc.fields);
+    }
+}
+
+impl NewSchedule {
+    pub(crate) fn new(model: &Model) -> NewSchedule {
+        let named = |r: &&'static ready_made::Ready| schedule::named(model, model.language.word(r.name)).is_some();
+        NewSchedule {
+            there: ready_made::ALL.iter().filter(|r| r.offered()).filter(named).map(|r| r.key).collect(),
+            ..NewSchedule::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn there(&self) -> &[&'static str] {
+        &self.there
+    }
+
+    fn pick_ready(&mut self, model: &Model, ready: &'static ready_made::Ready) {
+        let plan = ready_made::plan(model, ready);
+        (self.category, self.name) = (None, plan.name.clone());
+        self.ready = Some((ready, plan));
+    }
+
+    /// As it was left for another window, by what the project is now: a name typed stays.
+    fn again(self, model: &Model) -> NewSchedule {
+        let mut d = NewSchedule { refused: self.refused, ..NewSchedule::new(model) };
+        match (self.ready, self.category) {
+            (Some((ready, plan)), _) => {
+                d.pick_ready(model, ready);
+                if self.name != plan.name {
+                    d.name = self.name;
+                }
+            }
+            (None, category) => (d.category, d.name) = (category, self.name),
+        }
+        d
+    }
+
+    fn pick_category(&mut self, model: &Model, cat: &'static str) {
+        (self.category, self.ready) = (Some(cat), None);
+        // Named after it, as one of its kind there isn't yet.
+        let base = match cat {
+            "keynote" => t("Keynote Legend").to_string(),
+            _ => tf("{} Schedule", &[&lang::category(cat, false)]),
+        };
+        self.name = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base} {n}")))
+            .find(|n| {
+                schedule::builtin(Some(n), None).is_none() && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
+            })
+            .unwrap_or(base);
+    }
+}
+
+/// What a ready-made schedule is, beside its name: what it is for, its headings over a few empty rows, and what it adds. Whether
+/// Project Parameters was asked for.
+fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::Plan, name: &str) -> bool {
+    ui.add(egui::Label::new(RichText::new(t(ready.says)).weak()).wrap());
+    ui.add_space(8.0);
+    ScrollArea::horizontal().id_salt(("ready-made", ready.key)).show(ui, |ui| {
+        let stroke = Stroke::new(1.0, pal().border);
+        let font = FontId::proportional(11.0);
+        let headings: Vec<_> = plan
+            .fields
+            .iter()
+            .map(|f| ui.painter().layout_no_wrap(t(&f.name).to_string(), font.clone(), ui.visuals().strong_text_color()))
+            .collect();
+        let (pad, high) = (7.0, 20.0);
+        let wide: f32 = headings.iter().map(|g| g.size().x + 2.0 * pad).sum();
+        let (r, sample) = ui.allocate_exact_size(vec2(wide + 1.0, high * 4.0 + 1.0), Sense::hover());
+        let columns: Vec<&str> = plan.fields.iter().map(|f| t(&f.name)).collect();
+        sample.widget_info(|| WidgetInfo::labeled(Role::Label, true, columns.join(", ")));
+        let table = Rect::from_min_size(r.min, vec2(wide, high * 4.0));
+        ui.painter().rect_filled(Rect::from_min_size(table.min, vec2(wide, high)), 0.0, ui.visuals().faint_bg_color);
+        for row in 0..=4 {
+            ui.painter().hline(table.x_range(), table.top() + high * row as f32, stroke);
+        }
+        let mut x = table.left();
+        ui.painter().vline(x, table.y_range(), stroke);
+        for g in headings {
+            let size = g.size();
+            ui.painter().galley(pos2(x + pad, table.top() + (high - size.y) / 2.0), g, ui.visuals().strong_text_color());
+            x += size.x + 2.0 * pad;
+            ui.painter().vline(x, table.y_range(), stroke);
+        }
+        ui.add_space(8.0);
+    });
+    let line = |ui: &mut Ui, text: String, ink: egui::Color32| {
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(RichText::new(text).color(ink)).wrap());
+    };
+    if plan.fills && name.trim() == plan.name {
+        line(ui, tf("Fills the project's {}.", &[&plan.name]), pal().muted);
+    }
+    if !plan.adds.is_empty() {
+        line(ui, tf("Adds to the project: {}", &[&plan.adds.join(", ")]), pal().muted);
+    }
+    if !plan.widens.is_empty() {
+        line(ui, tf("Uses what the project has: {}", &[&plan.widens.join(", ")]), pal().muted);
+    }
+    for (_, why) in &plan.left {
+        line(ui, why.clone(), pal().error);
+    }
+    for hint in &plan.first {
+        line(ui, hint.clone(), pal().muted);
+    }
+    !(plan.left.is_empty() && plan.first.is_empty()) && ui.link(t("Project Parameters")).clicked()
 }
 
 /// Schedule Properties' tabs.
@@ -6836,17 +7188,74 @@ const OPS: [(Op, &str); 14] = [
 /// whether it is.
 fn ops(kind: schedule::Kind) -> Vec<(Op, &'static str)> {
     let fits = |op: Op| match kind {
-        schedule::Kind::Text => true,
+        schedule::Kind::Text | schedule::Kind::Image => true,
         schedule::Kind::YesNo => matches!(op, Op::Equals | Op::NotEquals | Op::HasValue | Op::HasNoValue),
         _ => !matches!(op, Op::Contains | Op::NotContains | Op::BeginsWith | Op::NotBeginsWith | Op::EndsWith | Op::NotEndsWith),
     };
     OPS.into_iter().filter(|(op, _)| fits(*op)).collect()
 }
 
+/// The Filter tab's List: everything, what the plans on its sheet show, or what some by name show. What `visible_in` becomes,
+/// when it changes.
+fn visible_in(ui: &mut Ui, key: Id, model: &Model, now: Option<&schedule::VisibleIn>) -> Option<Value> {
+    let mut out = None;
+    let picked: Vec<Id> = match now {
+        Some(schedule::VisibleIn::Views(views)) => views.iter().filter_map(|g| model.elements.id(*g)).collect(),
+        _ => Vec::new(),
+    };
+    let on_sheet = now.is_some_and(schedule::VisibleIn::is_sheet);
+    // These plans, chosen before the first of them is.
+    let asked = UiId::unique(("schedule-these-plans", key));
+    let by_name = !picked.is_empty() || ui.data(|d| d.get_temp::<bool>(asked)).unwrap_or(false);
+    ui.label(RichText::new(t("List")).strong());
+    if ui.radio(!on_sheet && !by_name, t("Everything")).clicked() {
+        ui.data_mut(|d| d.remove::<bool>(asked));
+        out = now.is_some().then_some(Value::Null);
+    }
+    let tip = t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything.");
+    if ui.radio(on_sheet && !by_name, t("What the plans on its sheet show")).on_hover_text(tip).clicked() {
+        ui.data_mut(|d| d.remove::<bool>(asked));
+        out = (!on_sheet).then(|| json!("sheet"));
+    }
+    ui.horizontal(|ui| {
+        let caption = ui.radio(by_name, t("What these plans show:"));
+        if caption.clicked() && !by_name {
+            ui.data_mut(|d| d.insert_temp(asked, true));
+            // Until one is ticked it lists everything, as it says.
+            out = now.is_some().then_some(Value::Null);
+        }
+        let names: Vec<&str> = picked.iter().filter_map(|id| model.view_name(*id)).collect();
+        let said = if names.is_empty() { t("None").to_string() } else { names.join(", ") };
+        ui.add_enabled_ui(by_name, |ui| {
+            let c = ComboBox::from_id_salt("schedule-visible-in")
+                .selected_text(said)
+                .width(300.0)
+                .truncate()
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show_ui(ui, |ui| {
+                    let plans = model.elements.keys().filter(|id| schedule::is_plan(model, **id));
+                    for (id, name) in plans.filter_map(|id| Some((*id, model.view_name(*id)?))) {
+                        let mut on = picked.contains(&id);
+                        let callout = matches!(model.elements.get(id), Some(Element::DetailView(_)));
+                        let name = format!("{}: {name}", t(if callout { msg!("Callout") } else { msg!("Floor Plan") }));
+                        if ui.checkbox(&mut on, name).changed() {
+                            let views: Vec<Id> = picked.iter().copied().filter(|v| *v != id).chain(on.then_some(id)).collect();
+                            // The last one unticked, the list is still what is chosen.
+                            ui.data_mut(|d| d.insert_temp(asked, true));
+                            out = Some(if views.is_empty() { Value::Null } else { json!(views) });
+                        }
+                    }
+                });
+            c.response.labelled_by(caption.id);
+        });
+    });
+    out
+}
+
 /// A filter's value as typed, for a field holding `kind`: lengths in `units`, areas in m² or ft².
 fn filter_value(kind: schedule::Kind, typed: &str, units: Units) -> Result<Value, String> {
     match kind {
-        schedule::Kind::Text => Ok(json!(typed.trim())),
+        schedule::Kind::Text | schedule::Kind::Image => Ok(json!(typed.trim())),
         schedule::Kind::Length => units.parse(typed).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[typed.trim()])),
         // Typed as the schedule shows it; kept in m².
         schedule::Kind::Area => {
@@ -6960,7 +7369,7 @@ fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool
 /// A value of a field holding `kind` that a filter can compare with, when it has none yet.
 fn blank(kind: schedule::Kind) -> Value {
     match kind {
-        schedule::Kind::Text => json!(""),
+        schedule::Kind::Text | schedule::Kind::Image => json!(""),
         schedule::Kind::YesNo => json!(true),
         _ => json!(0.0),
     }
@@ -6975,8 +7384,9 @@ pub(crate) fn new_schedule_categories() -> Vec<&'static str> {
 }
 
 /// The rows of a field format panel: Decimal places, Units (when the field's kind has units) and Thousands separator.
-/// `salt` tells the cells' panel from the totals' panel. Whether anything changed.
-fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool) -> bool {
+/// A length of a project in feet or inches (`sizes`) may also read as tags letter sizes. `salt` tells the cells' panel from the
+/// totals' panel. Whether anything changed.
+fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool, sizes: bool) -> bool {
     let mut edited = false;
     Grid::new((salt, "grid", index))
         .num_columns(2)
@@ -7040,6 +7450,19 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
                 edited = true;
             }
             ui.end_row();
+
+            if sizes {
+                ui.label("");
+                let mut raised = fmt.feet_inches.unwrap_or(false);
+                let r = ui
+                    .checkbox(&mut raised, t("Feet and small inches"))
+                    .on_hover_text(t("Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."));
+                if r.changed() {
+                    fmt.feet_inches = raised.then_some(true);
+                    edited = true;
+                }
+                ui.end_row();
+            }
         });
     if has_units {
         ui.add(
@@ -7056,63 +7479,173 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
 }
 
 impl BimApp {
-    /// View > Schedules > Schedule/Quantities: a category and a name, and OK makes the schedule,
-    /// opens it, and opens its properties on Fields.
+    /// View > Schedules > Schedule/Quantities: a ready-made schedule, or a category and a name. OK makes the schedule and
+    /// opens it; one by category opens its properties on Fields too, a ready-made one having nothing left to choose.
     pub(crate) fn new_schedule_window(&mut self, ctx: &Context) {
+        // Back from Project Parameters, with what was picked there.
+        if self.parameter_manager.is_none()
+            && let Some(d) = self.new_schedule_after.take()
+        {
+            self.new_schedule = Some(d.again(&self.session.model));
+        }
         let Some(mut d) = self.new_schedule.take() else { return };
-        let (mut ok, mut cancel) = (false, false);
+        let (mut ok, mut cancel, mut parameters) = (false, false, false);
         let model = Arc::clone(&self.session.model);
-        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
+        // A row of the list, picked across its whole width.
+        let wide = |ui: &mut Ui, on: bool, name: &str| {
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| ui.selectable_label(on, name)).inner
+        };
+        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                ui.label(t("Category:"));
-                ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    // Multi-Category first, as Revit's list has it; the rest as the window names them.
-                    for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
-                        if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
-                            d.category = Some(cat);
-                            // Named after it, as one of its kind there isn't yet.
-                            let base = tf("{} Schedule", &[&lang::category(cat, false)]);
-                            d.name = std::iter::once(base.clone())
-                                .chain((2..).map(|n| format!("{base} {n}")))
-                                .find(|n| {
-                                    schedule::builtin(Some(n), None).is_none()
-                                        && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
-                                })
-                                .unwrap_or(base);
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(230.0);
+                        ScrollArea::vertical().id_salt("new-schedule-list").max_height(330.0).auto_shrink([false, false]).show(ui, |ui| {
+                            ui.label(RichText::new(t("Ready-made")).color(pal().muted));
+                            for ready in ready_made::ALL.iter().filter(|r| r.offered()) {
+                                let picked = d.ready.as_ref().is_some_and(|(r, _)| r.key == ready.key);
+                                let r = wide(ui, picked, t(ready.name));
+                                if d.there.contains(&ready.key) {
+                                    let at = r.rect.right_center() - vec2(8.0, 0.0);
+                                    let font = egui::TextStyle::Body.resolve(ui.style());
+                                    ui.painter().text(at, Align2::RIGHT_CENTER, t("In project"), font, pal().muted);
+                                }
+                                if r.clicked() {
+                                    d.pick_ready(&model, ready);
+                                }
+                                ok |= r.double_clicked();
+                            }
+                            ui.separator();
+                            ui.label(RichText::new(t("By category")).color(pal().muted));
+                            // Multi-Category first, as Revit's list has it; the rest as the window names them.
+                            for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
+                                let r = wide(ui, d.category == Some(cat), &lang::category(cat, true));
+                                if r.clicked() {
+                                    d.pick_category(&model, cat);
+                                }
+                                ok |= r.double_clicked();
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        let l = ui.label(t("Name:"));
+                        ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
+                        ui.add_space(8.0);
+                        if let Some((ready, plan)) = &d.ready {
+                            parameters = ready_made_sample(ui, ready, plan, &d.name);
                         }
-                    }
+                    });
                 });
-                ui.add_space(6.0);
-                let l = ui.label(t("Name:"));
-                ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    let picked = d.category.is_some() || d.ready.is_some();
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    let line = Stroke::new(1.0, pal().accent);
+                    let button = Button::new(RichText::new(t("OK")).color(pal().accent_ink)).fill(pal().select_fill).stroke(line);
+                    ok |= ui.add_enabled(picked && !d.name.trim().is_empty(), button).clicked();
+                    ok |= picked && ui.input(|i| i.key_pressed(Key::Enter));
                 });
             });
         });
-        if ok && let Some(cat) = d.category {
-            let name = d.name.trim().to_string();
-            if let Some(made) = self.run("schedule", json!({"name": name, "category": cat})) {
-                let sheet = match (schedule::builtin(Some(&name), None), made["id"].as_u64()) {
-                    (Some((cat, _)), _) => crate::SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
-                    (None, Some(id)) => Some(Sheet::Table(id)),
-                    (None, None) => None,
-                };
-                if let Some(sheet) = sheet {
-                    self.open_sheet(sheet);
-                    self.schedule_dialog = Some(ScheduleDialog::default());
-                }
+        if ok && !cancel && !d.name.trim().is_empty() {
+            if self.make_new_schedule(&d) {
                 return;
             }
+            d.refused = Some(self.status.text.clone());
         }
-        // Refused, it stays open, the status saying why, to be named again.
+        if parameters {
+            self.parameter_manager = Some(crate::parameters::ParameterManager::new(&model));
+            self.new_schedule_after = Some(d);
+            return;
+        }
+        // Refused, it stays open, the status saying why, to be named again; given up, there's nothing more to say.
         if !(cancel || r.should_close()) {
             self.new_schedule = Some(d);
+        } else if d.refused.is_some_and(|why| why == self.status.text) {
+            self.status = Status::default();
         }
+    }
+
+    /// Make the schedule New Schedule's `d` says and open it. Whether it could.
+    fn make_new_schedule(&mut self, d: &NewSchedule) -> bool {
+        let name = d.name.trim().to_string();
+        let made = match (&d.ready, d.category) {
+            // Under its own name it is made or fills the one there; under another, only a new one, never one there is.
+            (Some((ready, plan)), _) if name == plan.name => self.run("schedule", json!({"template": ready.key})),
+            (Some((ready, _)), _) => {
+                if schedule::builtin(Some(&name), None).is_some() || self.session.model.view_named(&name).is_some() {
+                    self.status = Status { text: tf("There's a view named {} already", &[&name]), error: true, folders: Vec::new() };
+                    return false;
+                }
+                self.run("schedule", json!({"template": ready.key, "name": name}))
+            }
+            (None, Some(cat)) => self.run("schedule", json!({"name": name, "category": cat})),
+            (None, None) => None,
+        };
+        let Some(made) = made else { return false };
+        let sheet = match (schedule::builtin(Some(&name), None), made["id"].as_u64()) {
+            (Some((cat, _)), _) => crate::SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
+            (None, Some(id)) => Some(Sheet::Table(id)),
+            (None, None) => None,
+        };
+        if let Some(sheet) = sheet {
+            self.open_sheet(sheet);
+            if d.ready.is_none() {
+                self.schedule_dialog = Some(ScheduleDialog::default());
+            }
+            self.schedule_notes.retain(|n| n.sheet != sheet);
+            self.schedule_notes.extend(d.ready.as_ref().and_then(|(ready, plan)| ScheduleNote::new(sheet, ready, plan)));
+        }
+        true
+    }
+
+    /// Over the schedule on screen, `sc`: what a ready-made one had to leave out, the way to Project Parameters, and the
+    /// column once there can be one. Whether it was added: `sc` is then the schedule before.
+    pub(crate) fn schedule_note(&mut self, ui: &mut Ui, sc: &bimcraft_core::model::Schedule) -> bool {
+        let Some(at) = self.schedule_notes.iter().position(|n| n.sheet == self.sheet) else { return false };
+        let note = &mut self.schedule_notes[at];
+        note.refresh(&self.session.model, sc);
+        if note.lines.is_empty() && note.offer.is_none() {
+            return false;
+        }
+        let (mut seen, mut parameters, mut add) = (false, false, false);
+        ui.add_space(6.0);
+        Frame::new().fill(ui.visuals().faint_bg_color).stroke(Stroke::new(1.0, pal().border)).inner_margin(8.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    for line in &note.lines {
+                        ui.label(RichText::new(line).color(pal().error));
+                    }
+                    if let Some((names, _)) = &note.offer {
+                        let listed = names.join(", ");
+                        ui.label(match names.len() {
+                            1 => tf("{} can be a column now.", &[&listed]),
+                            _ => tf("{} can be columns now.", &[&listed]),
+                        });
+                    }
+                    if !note.lines.is_empty() {
+                        parameters = ui.link(t("Project Parameters")).clicked();
+                    }
+                });
+                ui.add_space(12.0);
+                add = note.offer.is_some() && ui.button(t("Add Column")).clicked();
+                seen = ui.button(t("Dismiss")).clicked();
+            });
+        });
+        if add && let Some((_, fields)) = &note.offer {
+            let p = json!({"template": note.ready.key, "name": sc.name, "fields": fields});
+            self.run("schedule", p);
+        }
+        if seen {
+            self.schedule_notes.remove(at);
+        }
+        if parameters {
+            self.parameter_manager = Some(crate::parameters::ParameterManager::new(&self.session.model));
+        }
+        add
     }
 
     /// Schedule Properties, for the schedule on screen: its Fields (its category's, and calculated
@@ -7138,7 +7671,7 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(760.0).show(ctx, |ui| {
             ui.add_space(6.0);
             // The tabs sit above the one scrolling body: they stay fixed and clickable whatever the tab or its scroll.
             ui.horizontal(|ui| {
@@ -7178,7 +7711,7 @@ impl BimApp {
                                     ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                                         ui.set_width(210.0);
                                         for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
-                                            if ui.selectable_label(d.available.as_ref() == Some(name), t(name)).clicked() {
+                                            if field_label(ui, &model, &cat, d.available.as_ref() == Some(name), name).clicked() {
                                                 d.available = Some(name.clone());
                                             }
                                         }
@@ -7218,7 +7751,7 @@ impl BimApp {
                                     ScrollArea::vertical().max_height(190.0).min_scrolled_height(190.0).show(ui, |ui| {
                                         ui.set_width(210.0);
                                         for (i, f) in fields.iter().enumerate() {
-                                            if ui.selectable_label(d.scheduled == Some(i), t(&f.name)).clicked() {
+                                            if field_label(ui, &model, &cat, d.scheduled == Some(i), &f.name).clicked() {
                                                 d.scheduled = Some(i);
                                             }
                                         }
@@ -7274,6 +7807,16 @@ impl BimApp {
                                         change = Some(json!({"fields": fields}));
                                     }
                                     ui.end_row();
+                                    // What the formula's bare numbers count, and an older one put in the project's units.
+                                    ui.label("");
+                                    ui.horizontal(|ui| {
+                                        ui.weak(counted_in(fields[i].units));
+                                        if fields[i].units.is_none() && ui.button(t("Use Project Units")).clicked() {
+                                            fields[i].units = Some(schedule::reckon::FormulaUnits::of(&model));
+                                            change = Some(json!({"fields": fields}));
+                                        }
+                                    });
+                                    ui.end_row();
                                 }
                             });
                         }
@@ -7298,6 +7841,9 @@ impl BimApp {
                                 let l = ui.label(t("Formula"));
                                 ui.add(TextEdit::singleline(formula).desired_width(240.0).hint_text("Area * 120")).labelled_by(l.id);
                                 ui.end_row();
+                                ui.label("");
+                                ui.weak(counted_in(Some(schedule::reckon::FormulaUnits::of(&model))));
+                                ui.end_row();
                             });
                             ui.horizontal(|ui| {
                                 add = ui.add_enabled(!name.trim().is_empty() && !formula.trim().is_empty(), Button::new(t("OK"))).clicked();
@@ -7320,8 +7866,16 @@ impl BimApp {
                     }
                     1 => {
                         let mut filters: Vec<Filter> = sc.filters.clone();
-                        if self.filter_rows(ui, key, &mut filters, &names, &|n| kind_of(&fields, n), units) {
-                            change = Some(json!({"filters": filters}));
+                        let mut matching = sc.matching;
+                        if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
+                            change = Some(json!({"filters": filters, "match": matching}));
+                        }
+                        if schedule::shows_in_plans(&cat) {
+                            ui.add_space(8.0);
+                            ui.separator();
+                            if let Some(v) = visible_in(ui, key, &model, sc.visible_in.as_ref()) {
+                                change = Some(json!({"visible_in": v}));
+                            }
                         }
                     }
                     2 => {
@@ -7374,6 +7928,11 @@ impl BimApp {
                         let mut every = !sc.grouped;
                         if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
                             change = Some(json!({"grouped": !every}));
+                        }
+                        let mut shown = sc.calculate == schedule::Calculate::Shown;
+                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
+                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
+                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
                         }
                     }
                     3 => {
@@ -7479,6 +8038,7 @@ impl BimApp {
                                         schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
                                     );
                                     let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                    let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                     Grid::new("schedule-formatting-field")
                                         .num_columns(2)
                                         .spacing(vec2(12.0, 6.0))
@@ -8021,7 +8581,7 @@ impl BimApp {
                                                 });
                                                 if numeric {
                                                     let mut fmt = fields[i].format.clone().unwrap_or_default();
-                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units) {
+                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units, imperial_length) {
                                                         fields[i].format = (!fmt.is_empty()).then_some(fmt);
                                                         change = Some(json!({"fields": fields}));
                                                     }
@@ -8571,6 +9131,7 @@ impl BimApp {
                                             );
                                             let has_units =
                                                 matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                            let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                             if numeric {
                                                 let mut sep = fields[picked].total_format.is_some();
                                                 if ui
@@ -8588,7 +9149,7 @@ impl BimApp {
                                                     totals_fields_changed = true;
                                                 }
                                                 if let Some(mut fmt) = fields[picked].total_format.clone()
-                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units)
+                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units, imperial_length)
                                                 {
                                                     fields[picked].total_format = (!fmt.is_empty()).then_some(fmt);
                                                     totals_fields_changed = true;

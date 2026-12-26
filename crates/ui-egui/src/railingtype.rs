@@ -777,7 +777,7 @@ pub(crate) fn part_params(ui: &mut Ui, m: &Model, category: &str, scope: Scope, 
                         let mut on = now.as_ref().and_then(Value::as_bool).unwrap_or(false);
                         ui.checkbox(&mut on, "").changed().then(|| json!(on))
                     }
-                    ParameterKind::Text => {
+                    ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => {
                         let mut text = now.as_ref().and_then(Value::as_str).unwrap_or_default().to_string();
                         ui.add(TextEdit::singleline(&mut text).desired_width(190.0)).changed().then(|| json!(text))
                     }
