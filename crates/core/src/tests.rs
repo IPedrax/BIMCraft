@@ -1426,12 +1426,12 @@ fn a_tag_names_any_element_by_a_field_of_it() {
     // A field its category hasn't is refused, naming the ones it has.
     let e = s.execute("tag", &json!({"ids": [ids[0]], "label": "Colour"})).unwrap_err();
     assert!(e.contains("Colour") && e.contains("Height") && e.contains("Type"), "{e}");
-    // A floor's is where its outline is centred; a room's, its name; a level or a grid isn't a host.
+    // A floor's is where its outline is centred; a room's says what its label did; a level or a grid isn't a host.
     let floor = run(&mut s, "floor", json!({}))["id"].as_u64().unwrap();
     let room = run(&mut s, "room", json!({"point": [4000, 3000], "name": "Living"}))["id"].as_u64().unwrap();
     let both = run(&mut s, "tag", json!({"ids": [floor, room]}))["ids"].clone();
     let [on_floor, on_room] = [0, 1].map(|i| element(&mut s, both[i].as_u64().unwrap()));
-    assert_eq!((on_floor["at"].clone(), on_room["text"].clone()), (json!([4400.0, 3400.0]), json!("Living")));
+    assert_eq!((on_floor["at"].clone(), on_room["text"].clone()), (json!([4400.0, 3400.0]), json!("Living\n1\n48.00 m²")));
     let level = s.model.levels()[0].0;
     assert!(s.execute("tag", &json!({"ids": [level]})).unwrap_err().contains("level"));
     // Tag All takes a category: its elements on the level not tagged yet (the first wall has two tags already).

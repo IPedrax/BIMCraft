@@ -41,6 +41,17 @@ is on, else the highest building story at or below it, worked out and never stor
 elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
 wall's, a column's or a stair's base, a floor's top, a ceiling's underside, a run's centre line at its lower end.
 
+Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
+until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or
+their sills in line, or one over the other with a side in line; a wider gap holds a stud, and they are two. They must stand in the same phases and
+design option, and a window that touches a door is of no unit. The text value Window Unit (a parameter of windows under one GUID, made
+when a window is first given it by `modify {params: {"Window Unit": "A"}}`) joins windows next to each other up to 300 mm apart that have the
+same text, and parts those whose texts differ. Every window has the fields Unit Width, Unit Height, Unit Count, Unit Size ("(3) 3⁰5⁰", or "(2) 3⁰5⁰, 5⁰5⁰" where they differ), Unit Overall Size ("9⁰5⁰"), Unit Mark (the text, else the mark of the first
+along the wall), Unit Head Height and Unit Sill Height, its own where it stands alone; a project parameter of the name is read instead. These always describe the whole
+unit: a filter that hides one of its windows doesn't change them. A window schedule with `by_unit`
+(One Row per Unit) lists each unit once: Count counts it as one, Unit Count its windows, a totalled field adds its windows up, and one that
+differs among them reads `<varies>`.
+
 A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
 project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
 

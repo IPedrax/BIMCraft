@@ -1840,6 +1840,12 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
+    // A material's own, which a tag of it says.
+    if cat == crate::materials::CATEGORY {
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
+        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
+        return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
+    }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();
     let mut add = |n: &str, k: Kind| {
@@ -1872,6 +1878,12 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
     }
+    for (n, k) in crate::window_units::fields(m, cat) {
+        add(n, k);
+    }
+    if crate::window_units::unset(m, cat, crate::window_units::WINDOW_UNIT) {
+        add(crate::window_units::WINDOW_UNIT, Kind::Text);
+    }
     for g in crate::type_mark::unset_of(m, cat) {
         add(g.name, Kind::Text);
     }
@@ -1884,6 +1896,29 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     out
 }
 
+/// What a column of a parameter of kind `kind` holds.
+pub(crate) fn kind_of(kind: ParameterKind) -> Kind {
+    match kind {
+        ParameterKind::Text => Kind::Text,
+        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
+        ParameterKind::Volume => Kind::Volume,
+        ParameterKind::Length => Kind::Length,
+        ParameterKind::Area => Kind::Area,
+        ParameterKind::YesNo => Kind::YesNo,
+    }
+}
+
+/// What element `id` is made of, as a schedule's Material has it: its structure layer's, its type's or its family's; none where it says
+/// none.
+pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String> {
+    let id = m.elements.id(id)?;
+    let e = m.elements.get(id)?;
+    let formulas = BTreeMap::new();
+    let json = element_json_with(m, id, &Rooms::new(m));
+    let row = Row { m, e, cat: e.category(), json, formulas: &formulas, done: BTreeMap::new() };
+    row.material().as_str().map(String::from)
+}
+
 /// Field `name` of element `id` as its category's schedule shows it (a length or an area in the project's units, a yes or no as
 /// `Yes` or `No`): what a tag shows. None where the element has no such field, or no value for it.
 pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<String> {
@@ -1892,12 +1927,15 @@ pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<Str
 
 /// Field `name` of element `id`, and what it holds, as its category's schedule works it out: a
 /// length in mm, an area in m², a yes or no as a boolean. None where the element has no such
-/// field, or no value for it.
+/// field, or no value for it. One its own category lacks is a multi-category schedule's, such as `Category`, where it has it.
 pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let cat = e.category();
-    let kind = fields(m, cat).into_iter().find(|(n, _)| n == name)?.1;
+    let of = |cat: &str| fields(m, cat).into_iter().find(|(n, _)| n == name).map(|(_, kind)| kind);
+    let (cat, kind) = match of(e.category()) {
+        Some(kind) => (e.category(), kind),
+        None => (MULTI, of(MULTI)?),
+    };
     let by = Reckoning::default();
     let parts = Parts { told: false, quantities: measured(name) };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
@@ -1919,6 +1957,32 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
         return Some(ramp_slope(m, percent));
     }
     Some(shown_to(m.units, m.decimals, kind, &v))
+}
+
+/// [`field_text_with`] as words of their own say it, with no heading over them: an area or a volume with its unit, unless the
+/// project's units leave it off.
+pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
+    let id = m.elements.id(id)?;
+    match field_value_with(m, id, name, rooms)? {
+        // A room that isn't enclosed has none; the plan says so at the room.
+        (Kind::Area | Kind::Volume, v) if v.as_f64() == Some(0.0) && matches!(m.elements.get(id), Some(Element::Room(_))) => None,
+        (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
+        (kind @ (Kind::Area | Kind::Volume), v) => {
+            let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+            Some(shown_style(show, kind, &v))
+        }
+        _ => field_text_with(m, id, name, rooms),
+    }
+}
+
+/// An area of `mm2` as words of their own say it, a room's label and a tag of it alike: in the project's unit, and as its Area
+/// format writes it (Project Units: `129.17 ft²`, `129 SF`).
+pub(crate) fn area_said(m: &Model, mm2: f64) -> String {
+    let options = m.display.options(crate::units::Quantity::Area);
+    let (area, unit) = m.area(mm2);
+    let number = format!("{:.*}", usize::from(options.decimals.unwrap_or(2)), options.round_value(area));
+    let number = m.display.decimal_style.apply(options.without_trailing_zeros(number), options.digit_grouping);
+    if options.show_units == Some(false) { number } else { options.with_unit(number, unit) }
 }
 
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
@@ -2034,6 +2098,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return crate::takeoff::check(m, t);
     }
     let cat = category(&sc.of);
+    if sc.by_unit && cat != "window" {
+        return Err(format!("`by_unit` is of windows joined into one, not of `{}`", sc.of));
+    }
     if own(&cat).1.is_empty() {
         return Err(format!("there's no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
@@ -2842,6 +2909,9 @@ impl Row<'_> {
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
+        if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+            return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
+        }
         Value::Null
     }
 
@@ -3326,10 +3396,14 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows = made(&rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort });
+    let maker = rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort };
+    let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
     if let Some(only) = listed_only(m, sc, on) {
         rows.retain(|r| only.contains(&r.id));
+    }
+    if sc.by_unit {
+        rows = by_unit(&maker, rows);
     }
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
@@ -3356,7 +3430,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                 _ => groups.push(vec![made]),
             }
         }
-        let ids = groups.iter().map(|g| g.iter().map(|r| r.id).collect()).collect();
+        let ids = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
         let kinds: Vec<Option<Kind>> = fields.iter().map(|f| kind_of(&f.name)).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
@@ -3390,7 +3464,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             .collect();
         (rows, ids)
     } else {
-        rows.iter().map(|r| (r.cells.clone(), vec![r.id])).unzip()
+        rows.iter().map(|r| (r.cells.clone(), r.ids().collect())).unzip()
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
@@ -3814,6 +3888,48 @@ fn cell(v: &Value) -> String {
         Value::Null => String::new(),
         v => v.to_string(),
     }
+}
+
+/// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
+/// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
+fn by_unit(maker: &rows::Maker, rows: Vec<Arc<rows::Made>>) -> Vec<Arc<rows::Made>> {
+    let (m, by) = (maker.m, maker.by);
+    let mut units: BTreeMap<Id, Vec<Arc<rows::Made>>> = BTreeMap::new();
+    for row in rows {
+        let first = m.window_unit(row.id).and_then(|u| u.members.first().copied()).unwrap_or(row.id);
+        units.entry(first).or_default().push(row);
+    }
+    let kinds: Vec<Option<Kind>> = maker.fields.iter().map(|f| maker.kind(&f.name)).collect();
+    let one = |(first, mut rows): (Id, Vec<Arc<rows::Made>>)| {
+        // The unit's first window where the filters keep it, else the first they do.
+        rows.sort_by_key(|r| r.id != first);
+        let cells = (maker.fields.iter().enumerate())
+            .map(|(i, f)| {
+                let mut column = rows.iter().filter_map(|r| r.cells.get(i));
+                let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
+                if !own && f.total {
+                    return sum(column.map(|v| by.counted(m, &f.name, v.clone())));
+                }
+                if !own && f.middle {
+                    return average(column.map(|v| by.counted(m, &f.name, v.clone())));
+                }
+                let first = column.next().cloned().unwrap_or(Value::Null);
+                if own || column.all(|v| natural(&alike(kinds[i], v), &alike(kinds[i], &first)) == Ordering::Equal) {
+                    return first;
+                }
+                Value::String(match &f.varies {
+                    Some(Varies::Custom(text)) => text.clone(),
+                    _ => "<varies>".into(),
+                })
+            })
+            .collect();
+        let (id, keys) = rows.first().map(|r| (r.id, r.keys.clone())).unwrap_or((first, Vec::new()));
+        let with = rows.iter().skip(1).map(|r| r.id).collect();
+        Arc::new(rows::Made { id, with, cells, keys })
+    };
+    let mut rows: Vec<Arc<rows::Made>> = units.into_iter().map(one).collect();
+    rows.sort_by(|a, b| maker.order(a, b));
+    rows
 }
 
 /// The units a schedule's file is written in.

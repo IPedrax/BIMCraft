@@ -28,6 +28,8 @@ pub enum Arrowhead {
     /// A filled triangle, its tip on the point.
     #[default]
     Filled,
+    /// A filled triangle, wider for its length: what a text note's leader ends with unless its type says otherwise.
+    FilledWide,
     /// A triangle's outline.
     Empty,
     /// A filled dot on the point.
@@ -38,7 +40,16 @@ pub enum Arrowhead {
 }
 
 impl Arrowhead {
-    pub const ALL: [Arrowhead; 5] = [Arrowhead::Filled, Arrowhead::Empty, Arrowhead::Dot, Arrowhead::EmptyDot, Arrowhead::None];
+    pub const ALL: [Arrowhead; 6] =
+        [Arrowhead::Filled, Arrowhead::FilledWide, Arrowhead::Empty, Arrowhead::Dot, Arrowhead::EmptyDot, Arrowhead::None];
+
+    /// Half how wide a triangle is at its back, for each unit of its length.
+    pub fn half_width(self) -> f64 {
+        match self {
+            Arrowhead::FilledWide => 0.4,
+            _ => 0.268,
+        }
+    }
 }
 
 /// What marks the point itself: Revit's Symbol.

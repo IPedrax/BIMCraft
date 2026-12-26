@@ -2663,6 +2663,7 @@ fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     // Tag All, back on the Annotate tab: the window too.
     press(&mut h, "Annotate");
     press_in_panel(&mut h, "Tag", "Tag All");
+    press(&mut h, "OK");
     assert_eq!(ids(&h, "tag").len(), 4);
     // A tag drags like anything else; it sat outside, the door swinging in.
     key(&mut h, Key::Escape);
@@ -4396,6 +4397,14 @@ fn type_properties_build_a_wall_types_layers() {
     let t = &h.state().session.model.types.wall["Generic - 200mm"];
     assert_eq!((t.thickness, t.layers.len()), (300.0, 2));
     assert_eq!((t.layers[0].material.as_str(), t.layers[0].thickness, t.layers[1].thickness), ("Brick", 100.0, 200.0));
+    // Each is the layer it was after another is put in front of them.
+    let were: Vec<_> = t.layers.iter().map(|l| l.guid).collect();
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    let now: Vec<_> = h.state().session.model.types.wall["Generic - 200mm"].layers.iter().map(|l| l.guid).collect();
+    assert_eq!((now.len(), &now[1..]), (3, &were[..]));
+    assert!(!were.contains(&now[0]));
 }
 
 #[test]
@@ -7913,6 +7922,7 @@ mod steel;
 mod stormwater;
 mod surface_tools;
 mod tag_orientation;
+mod tag_types;
 mod templates;
 mod texttypes;
 mod themes;
@@ -9027,6 +9037,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
 }
 mod background_grid;
 mod stair_display;
+mod tag_drawn;
 
 mod extrusion_properties;
 mod family_align_forms;

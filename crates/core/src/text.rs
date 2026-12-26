@@ -19,6 +19,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub mod system;
 
 use crate::language::Language;
+use crate::spots::Arrowhead;
+use crate::tag_types::MAX_HEAD;
 
 /// IBM Plex Sans, its weights from 100 to 700 (OFL).
 pub const PLEX_SANS: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Variable.ttf");
@@ -27,6 +29,8 @@ pub const PLEX_MONO: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-mono
 
 /// The text size a project's first text type has, mm on paper.
 pub const DEFAULT_SIZE: f64 = 2.5;
+/// How long the arrowhead a text type's leaders end with is unless told, mm on paper.
+pub const ARROWHEAD_SIZE: f64 = 2.0;
 /// Range of a text type's letter spacing, mm on paper.
 pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f64> = -2.0..=20.0;
 /// Formatting runs one note may have.
@@ -172,7 +176,7 @@ pub fn families() -> Vec<String> {
 
 /// A text type: the font its notes are lettered in, their capitals' height on paper (mm), whether they are bold, italic
 /// and underlined, how much wider than the font draws them, their colour, and the border drawn round them `border_offset`
-/// mm on paper out from their text (from which a leader starts too) in pen `border_pen`.
+/// mm on paper out from their text (from which a leader starts too) in pen `border_pen`, and what its notes' leaders end with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextType {
@@ -199,6 +203,25 @@ pub struct TextType {
     pub border_offset: f64,
     #[serde(default = "default_pen")]
     pub border_pen: crate::pen::Pen,
+    /// What its notes' leaders end with.
+    #[serde(default = "wide_head", skip_serializing_if = "is_wide_head")]
+    pub leader_arrowhead: Arrowhead,
+    /// How long an arrowhead is, or twice how wide a dot, mm on paper.
+    #[serde(default = "arrowhead_size", skip_serializing_if = "is_arrowhead_size")]
+    pub arrowhead_size: f64,
+}
+
+fn wide_head() -> Arrowhead {
+    Arrowhead::FilledWide
+}
+fn is_wide_head(a: &Arrowhead) -> bool {
+    *a == wide_head()
+}
+fn arrowhead_size() -> f64 {
+    ARROWHEAD_SIZE
+}
+fn is_arrowhead_size(x: &f64) -> bool {
+    *x == ARROWHEAD_SIZE
 }
 
 fn sans() -> String {
@@ -237,6 +260,8 @@ impl Default for TextType {
             border: false,
             border_offset: default_offset(),
             border_pen: default_pen(),
+            leader_arrowhead: wide_head(),
+            arrowhead_size: arrowhead_size(),
         }
     }
 }
@@ -271,6 +296,9 @@ impl TextType {
         if !(0.0..=50.0).contains(&self.border_offset) {
             return Err(format!("{who}: its border offset, {} mm, isn't from 0 to 50", self.border_offset));
         }
+        if !(0.0..=MAX_HEAD).contains(&self.arrowhead_size) {
+            return Err(format!("{who}: its arrowhead size, {} mm, isn't from 0 to {MAX_HEAD}", self.arrowhead_size));
+        }
         Ok(())
     }
 
@@ -283,9 +311,22 @@ impl TextType {
     /// every setting is kept and those measured from the text's height scale with it. The pattern names every field so
     /// that one added to `TextType` has to be looked at here.
     pub fn scaled(&self, factor: f64) -> TextType {
-        let TextType { font, size, bold, italic, underline, width_factor, letter_spacing, color, border, border_offset, border_pen } =
-            self.clone();
-        // The letter spacing is a setting in paper mm like `border_offset`: kept as typed, not scaled with the size.
+        let TextType {
+            font,
+            size,
+            bold,
+            italic,
+            underline,
+            width_factor,
+            letter_spacing,
+            color,
+            border,
+            border_offset,
+            border_pen,
+            leader_arrowhead,
+            arrowhead_size,
+        } = self.clone();
+        // The letter spacing and the arrowhead's size are settings in paper mm like `border_offset`: kept as typed, not scaled with the size.
         TextType {
             font,
             size: size * factor,
@@ -298,6 +339,8 @@ impl TextType {
             border,
             border_offset,
             border_pen,
+            leader_arrowhead,
+            arrowhead_size,
         }
     }
 }
@@ -322,6 +365,8 @@ pub enum TextTypeFieldKind {
     Border,
     BorderOffset,
     BorderPen,
+    LeaderArrowhead,
+    ArrowheadSize,
 }
 
 /// What a [`TextTypeField`] is: its widget, its group and label in the interface, and, for a number, its range and steps.
@@ -356,6 +401,8 @@ impl TextTypeField {
             TextTypeFieldKind::Border => "border",
             TextTypeFieldKind::BorderOffset => "border_offset",
             TextTypeFieldKind::BorderPen => "border_pen",
+            TextTypeFieldKind::LeaderArrowhead => "leader_arrowhead",
+            TextTypeFieldKind::ArrowheadSize => "arrowhead_size",
         }
     }
 }
@@ -400,6 +447,26 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         label: "Leader/Border Offset",
         min: 0.0,
         max: 50.0,
+        speed: 0.1,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::LeaderArrowhead,
+        group: "Graphics",
+        label: "Leader Arrowhead",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::ArrowheadSize,
+        group: "Graphics",
+        label: "Arrowhead Size",
+        min: 0.0,
+        max: MAX_HEAD,
         speed: 0.1,
         decimals: 2,
         mm: true,

@@ -48,11 +48,18 @@ impl Key {
 #[derive(Debug)]
 pub(super) struct Made {
     pub(super) id: Id,
+    /// The other elements it lists: the windows of its unit, where a schedule has one row for windows joined into one. None in a row kept.
+    pub(super) with: Vec<Id>,
     pub(super) cells: Vec<Value>,
     pub(super) keys: Vec<Key>,
 }
 
 impl Made {
+    /// The elements it lists.
+    pub(super) fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        std::iter::once(self.id).chain(self.with.iter().copied())
+    }
+
     /// Whether the two come together where rows are grouped.
     pub(super) fn groups_with(&self, other: &Made) -> bool {
         self.keys.iter().zip(&other.keys).all(|(a, b)| a.order(b) == Ordering::Equal)
@@ -106,7 +113,7 @@ impl Maker<'_> {
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
-    fn kind(&self, name: &str) -> Option<Kind> {
+    pub(super) fn kind(&self, name: &str) -> Option<Kind> {
         self.by.formulas.get(name).map(|f| f.kind).or_else(|| self.by.kinds.get(name).copied())
     }
 
@@ -119,7 +126,7 @@ impl Maker<'_> {
         }
         let cells = self.fields.iter().map(|f| row.get(&f.name)).collect();
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
-        Some(Made { id, cells, keys })
+        Some(Made { id, with: Vec::new(), cells, keys })
     }
 
     /// The rows of elements `ids`, in their order, on every core where they are many.
@@ -153,7 +160,7 @@ impl Maker<'_> {
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
-    fn order(&self, a: &Made, b: &Made) -> Ordering {
+    pub(super) fn order(&self, a: &Made, b: &Made) -> Ordering {
         for ((_, down), (x, y)) in self.sort.iter().zip(a.keys.iter().zip(&b.keys)) {
             let o = x.order(y);
             if o != Ordering::Equal {
@@ -247,6 +254,10 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
 /// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
 fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
     let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
+    // A sheet's scale is its viewports', and what stands on it says its revisions: anything drawn may reach a schedule of sheets.
+    if cat == "sheet" && !changed.is_empty() {
+        return None;
+    }
     if cat == KEYNOTE && changed.iter().any(tag) {
         return None;
     }
