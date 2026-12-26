@@ -369,6 +369,44 @@ fn ifc_carries_its_shape_and_its_areas() {
 }
 
 #[test]
+fn ifc_brings_it_back() {
+    let l = json!([[0, 0], [9000, 0], [9000, 4000], [4000, 4000], [4000, 8000], [0, 8000]]);
+    let hole = json!([[[3000, 1000], [3500, 1000], [3500, 1500], [3000, 1500]]]);
+    for more in [
+        json!({"slopes": [30, 0, 30, 0]}),
+        json!({"slopes": [20, 0, 50, 0]}),
+        json!({"slopes": [15, 0, 0, 0]}),
+        json!({"slopes": [18.4349, 0, 18.4349, 0], "flat_at": 3000}),
+        json!({"slopes": 45, "flat_at": 2900}),
+        json!({"slopes": 30, "boundary": l}),
+        json!({"slopes": [30, 0, 30, 0], "openings": hole}),
+    ] {
+        let (s, c, _) = room(more.clone());
+        let read = crate::import::ifc(crate::ifc::export(&s.model).as_bytes(), "x").unwrap_or_else(|e| panic!("{more}: {e}"));
+        let back: Vec<(Id, &Ceiling)> =
+            read.model.elements.iter().filter_map(|(id, e)| if let Element::Ceiling(c) = e { Some((*id, c)) } else { None }).collect();
+        let [(id, b)] = back.as_slice() else { panic!("{more}: {} ceilings, {:?}", back.len(), read.skipped) };
+        let was = get(&s.model, c);
+        // Its corners may start elsewhere: the slope of each edge, by the edge.
+        let edges = |c: &Ceiling| {
+            let mut e: Vec<[i64; 5]> = crate::geom::ring_edges(&c.boundary)
+                .zip(&c.slopes)
+                .map(|((a, b), s)| [a.0, a.1, b.0, b.1, *s * 1000.0].map(|x| x.round() as i64))
+                .collect();
+            e.sort_unstable();
+            e
+        };
+        assert_eq!(edges(b), edges(was), "{more}");
+        near(b.offset, was.offset, 0.1);
+        assert_eq!(b.flat_at.is_some(), was.flat_at.is_some(), "{more}");
+        near(b.flat_at.unwrap_or_default(), was.flat_at.unwrap_or_default(), 0.1);
+        near(read.model.ceiling_thickness(b), s.model.ceiling_thickness(was), 0.05);
+        let area = |m: &Model, id: Id| m.quantities(id).map_or(0.0, |q| q.areas.net);
+        near(area(&read.model, *id), area(&s.model, c), 2000.0);
+    }
+}
+
+#[test]
 fn it_is_worked_out_once_until_it_changes() {
     let (mut s, c, _) = room(json!({"slopes": 30, "flat_at": 3400}));
     let count = || SOLVED.with(std::cell::Cell::get);

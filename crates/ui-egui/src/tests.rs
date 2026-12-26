@@ -9083,19 +9083,19 @@ fn the_window_at_a_retina_scale() {
 /// Edit Slopes: an edge clicked slopes as the Options Bar says, one that slopes is picked, and clicked again stops.
 #[test]
 fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
-    let ceiling = r#"ceiling {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "offset": 2400}"#;
+    let ceiling = r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400}"#;
     let mut h = app(&format!("{BOX}\n{ceiling}"));
     let c = ids(&h, "ceiling")[0];
     h.state_mut().open_sheet(Sheet::Ceiling(100000));
     h.run();
-    click(&mut h, P2(0.0, 3000.0));
+    click(&mut h, P2(500.0, 3000.0));
     assert_eq!(h.state().selection, vec![c]);
     press(&mut h, "Edit Slopes");
     assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
     // The first click works: the slope is there to begin with.
-    click(&mut h, P2(3000.0, 0.0));
+    click(&mut h, P2(3000.0, 500.0));
     assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
-    click(&mut h, P2(3000.0, 6000.0));
+    click(&mut h, P2(3000.0, 5500.0));
     assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 30.0, 0.0]));
     assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[c][..], &Tool::CeilingSlopes(Some(2))), "it stays selected");
     assert!(painted(&h).iter().filter(|s| *s == "30°").count() >= 2, "each slope is written by its edge");
@@ -9109,9 +9109,9 @@ fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
     h.run();
     assert_eq!((field(&h, c, "flat_at"), field(&h, c, "peak")), (json!(3000.0), json!(3000.0)), "{}", h.state().status.text);
     // Picked, the other edge shows its slope; clicked again, it stops sloping.
-    click(&mut h, P2(3000.0, 0.0));
+    click(&mut h, P2(3000.0, 500.0));
     assert_eq!((&h.state().tool, h.state().ceiling_slopes.slope.as_str()), (&Tool::CeilingSlopes(Some(0)), "30°"));
-    click(&mut h, P2(3000.0, 0.0));
+    click(&mut h, P2(3000.0, 500.0));
     assert_eq!(field(&h, c, "slopes"), json!([0.0, 0.0, 45.0, 0.0]));
     press(&mut h, "Slope All Edges");
     assert_eq!(field(&h, c, "slopes"), json!([30.0, 30.0, 30.0, 30.0]));
@@ -9133,7 +9133,9 @@ fn edit_slopes_in_three_looks() {
         h.set_size(vec2(1600., 1000.));
         h.state_mut().open_sheet(Sheet::Ceiling(100000));
         h.run();
-        click(&mut h, P2(0.0, 3000.0));
+        // The edge of its flat top is a line of its own to click.
+        click(&mut h, P2(600.0 / 30f64.to_radians().tan(), 3000.0));
+        assert_eq!(h.state().selection, ids(&h, "ceiling"));
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("ceiling-{name}.png"))).unwrap();
         press(&mut h, "Edit Slopes");
         click(&mut h, P2(3000.0, 0.0));

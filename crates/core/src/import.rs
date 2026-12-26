@@ -3368,11 +3368,20 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             leave(&mut skipped, &mut seen, id, NO_BODY);
             continue;
         };
-        let Some(geom::Region { outer: ring, holes }) = outline(&faces, Plane::flat(z1), true) else {
-            leave(&mut skipped, &mut seen, id, "its top isn't level");
-            continue;
+        // One that slopes comes in as its edges' slopes; a wedge under a level top, as a level one as before.
+        let sloped = ceiling_from(&r, &m, &faces);
+        let level_top = || outline(&faces, Plane::flat(z1), true).filter(|o| sloped.is_none() || covers(&faces, &o.outer));
+        let (read, geom::Region { outer: ring, holes }) = match &sloped {
+            Some(Ok(read)) => (Some(read), read.region.clone()),
+            _ => match level_top() {
+                Some(region) => (None, region),
+                None => {
+                    leave(&mut skipped, &mut seen, id, sloped.and_then(Result::err).unwrap_or("its top isn't level"));
+                    continue;
+                }
+            },
         };
-        let t = ((z1 - z0) * 100.0).round() / 100.0;
+        let t = ((read.map_or(z1 - z0, |c| c.t)) * 100.0).round() / 100.0;
         let base = label(id).unwrap_or_else(|| format!("Imported - {}mm", num(t)));
         let Some((t, layers)) = top_down(id, t) else {
             seen.remove(&id);
@@ -3396,8 +3405,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
-            slopes: Vec::new(),
-            flat_at: None,
+            slopes: read.map(|c| c.slopes.clone()).unwrap_or_default(),
+            flat_at: read.and_then(|c| c.flat).map(|rise| ((offset + rise) * 1000.0).round() / 1000.0),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         }));
@@ -5929,6 +5938,103 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     let moved = (r.shift != P2(0.0, 0.0)).then_some(r.shift * -1.0);
     Ok(Imported { model: m, schema: file.schema.clone(), skipped, moved })
+}
+
+/// A sloped ceiling as `ceiling_from` reads it: its underside's outline in the file's coordinates and the holes in it, the
+/// slope of each edge, how far over its sloped edges it goes level, if it does, and its thickness.
+struct CeilingRead {
+    region: geom::Region,
+    slopes: Vec<f64>,
+    flat: Option<f64>,
+    t: f64,
+}
+
+/// The faces of `faces` turned down, but for a mesh's slivers, each with its plane.
+fn undersides(faces: &[Vec<P3>]) -> Vec<(&Vec<P3>, Plane)> {
+    faces.iter().filter(|f| f.len() >= 3 && normal(f)[2] < -0.01 && area3(f) > 1.0).filter_map(|f| Some((f, Plane::of(f)?))).collect()
+}
+
+/// Whether `ring` is all of what `faces` cover in plan, to one part in a hundred, the holes in them aside.
+fn covers(faces: &[Vec<P3>], ring: &[P2]) -> bool {
+    let plan = |f: &[P3]| geom::area(&f.iter().map(|p| P2(p[0], p[1])).collect::<Vec<P2>>()).abs();
+    geom::area(ring).abs() >= 0.99 * undersides(faces).iter().map(|(f, _)| plan(f)).sum::<f64>()
+}
+
+/// The ceiling whose underside `faces` have, when any of it slopes: each edge of its outline that lies along its lowest, and
+/// from which the underside rises square to it, slopes; the rest stand upright. Worked out again as `Model::ceiling_shape`
+/// does, its underside must be the file's, or it isn't one BIMCraft draws.
+fn ceiling_from(r: &Reader, m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'static str>> {
+    const OTHER: &str = "its slopes don't make a ceiling BIMCraft draws: each rising square to an edge at its lowest";
+    let under = undersides(faces);
+    let &(main, along) = under.iter().filter(|(_, p)| p.g.length() > 0.02).max_by(|a, b| area3(a.0).total_cmp(&area3(b.0)))?;
+    let read = || {
+        let low = under.iter().flat_map(|(f, _)| f.iter().map(|p| p[2])).fold(f64::INFINITY, f64::min);
+        // Its thickness: square to its largest slope, up to the top parallel to it.
+        let n = normal(main);
+        let bottom = dot(n, main.first().copied()?);
+        let t = faces
+            .iter()
+            .filter(|f| f.len() >= 3 && dot(normal(f), n) < -0.999)
+            .filter_map(|f| Some((bottom - dot(n, f.first().copied()?)).abs()))
+            .filter(|t| *t > 0.1)
+            .fold(f64::INFINITY, f64::min);
+        let mut rings: Vec<Vec<P2>> =
+            loops(under.iter().map(|(f, _)| *f)).into_iter().map(|l| geom::corners(&l)).filter(|l| l.len() >= 3).collect();
+        rings.sort_by(|a, b| geom::area(b).abs().total_cmp(&geom::area(a).abs()));
+        let mut rings = rings.into_iter();
+        let mut outer = rings.next()?;
+        if geom::area(&outer) < 0.0 {
+            outer.reverse();
+        }
+        let holes: Vec<Vec<P2>> = rings.filter(|h| h.iter().all(|p| geom::contains(&outer, *p))).collect();
+        let touches = |f: &[P3], q: P2| {
+            let ring: Vec<P2> = f.iter().map(|p| P2(p[0], p[1])).collect();
+            geom::contains(&ring, q) || geom::ring_edges(&ring).any(|(a, b)| geom::dist_to_segment(q, a, b) < 1.0)
+        };
+        let slopes: Vec<f64> = geom::ring_edges(&outer)
+            .map(|(a, b)| {
+                let (middle, inward) = ((a + b) * 0.5, (b - a).unit().perp());
+                under
+                    .iter()
+                    .filter(|(f, p)| touches(f, middle) && p.at(a) <= low + 1.0 && p.at(b) <= low + 1.0)
+                    .map(|(_, p)| p.g.dot(inward))
+                    .filter(|tan| *tan > 0.001)
+                    .fold(0.0, f64::max)
+            })
+            .map(|tan| (tan.atan().to_degrees() * 1e4).round() / 1e4)
+            .collect();
+        let flat = under
+            .iter()
+            .filter(|(_, p)| p.g.length() < 1e-4)
+            .map(|(f, p)| p.at(f.first().map_or(P2(0.0, 0.0), |q| P2(q[0], q[1]))) - low)
+            .filter(|rise| *rise > 1.0)
+            .reduce(f64::max);
+        let made = Ceiling {
+            imported: None,
+            params: Default::default(),
+            sketch: Vec::new(),
+            type_name: String::new(),
+            level: Default::default(),
+            boundary: outer.clone(),
+            openings: Vec::new(),
+            offset: 0.0,
+            slopes: slopes.clone(),
+            flat_at: flat,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
+        };
+        let shape = m.ceiling_shape(&made).ok()??;
+        // Every corner of every underside lies on the one worked out, and on nothing past it.
+        let fits = |p: &P3| {
+            let q = P2(p[0], p[1]);
+            let near = |ring: &[P2]| geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) < 1.0);
+            shape.under.iter().any(|(ring, plane)| near(ring) && (plane.at(q) - (p[2] - low)).abs() < 1.0 + plane.g.length())
+        };
+        let rise = under.iter().flat_map(|(f, _)| f.iter().map(|p| p[2] - low)).fold(0.0, f64::max);
+        let whole = under.iter().all(|(f, _)| f.iter().all(fits)) && (shape.rise - rise).abs() < 2.0 && along.g.length() <= 10.0;
+        (whole && t.is_finite()).then(|| CeilingRead { region: geom::Region { outer, holes }, slopes, flat, t })
+    };
+    Some(read().ok_or(OTHER))
 }
 
 /// A roof as `roof_from` reads it: over its footprint, round its courtyards, less its openings,
