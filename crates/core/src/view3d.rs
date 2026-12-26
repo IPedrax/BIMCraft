@@ -8603,6 +8603,17 @@ impl Image {
         self.hit.get(i).is_none_or(|t| *t == u32::MAX) && self.rgba.get(i * 4..i * 4 + 3) == Some(&[PAPER.0, PAPER.1, PAPER.2][..])
     }
 
+    /// Clears the paper round the model, so what is painted under the picture shows there.
+    pub fn clear_paper(&mut self) {
+        for i in 0..self.rgba.len() / 4 {
+            if self.empty_at(i)
+                && let Some(px) = self.rgba.get_mut(i * 4..i * 4 + 4)
+            {
+                px.fill(0);
+            }
+        }
+    }
+
     /// The picture's pixel at view point `(x, y)`: the view's coordinates, which a scaled picture maps to its own.
     fn index(&self, x: f64, y: f64) -> Option<usize> {
         let (vw, vh) = (f64::from(self.view_width.max(1)), f64::from(self.view_height.max(1)));

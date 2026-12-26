@@ -1213,7 +1213,7 @@ pub struct BimApp {
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
-    pub(crate) image_grip: Option<(Id, usize)>,
+    pub(crate) image_grip: Option<(Id, image_grips::Grip)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
@@ -7858,7 +7858,7 @@ impl BimApp {
         }
         // Revit's Modify panel: small buttons in rows. Those taking the selection need one.
         let some = !self.selection.is_empty();
-        // Images and PDFs alone: what they take, moving, copying, mirroring and deleting, and nothing that trims or paints.
+        // Images and PDFs alone: what they take, moving, copying, turning, mirroring and deleting, and nothing that trims or paints.
         let images = some && self.images_selected();
         // The button lit while its tool is on (the two Mirrors told apart by how they take the axis).
         let on = |t: &Tool, other: &Tool| match (t, other) {
@@ -8318,7 +8318,11 @@ impl BimApp {
                 for row in rows {
                     ui.horizontal(|ui| {
                         let taken = |tool: &Option<Tool>| {
-                            !images || matches!(tool, None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Scale(_) | Tool::Mirror { .. }))
+                            !images
+                                || matches!(
+                                    tool,
+                                    None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. })
+                                )
                         };
                         for (icon, label, tip, tool, enabled) in row.iter().filter(|b| taken(&b.3)) {
                             let active = tool.as_ref().is_some_and(|t| on(t, &self.tool) && *t != Tool::Modify);

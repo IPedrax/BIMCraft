@@ -1881,6 +1881,32 @@ pub fn scale_text(m: &Model, id: impl Key) -> String {
     scale_value(&scaled, m.language, m.units)
 }
 
+/// The picture `img` of section, elevation or detail `id`, its corner at `(ox, oy)`, over the pictures placed at its back, if any,
+/// as [`view_into`] draws them.
+fn section_image(
+    d: &mut Drawing,
+    m: &Model,
+    id: crate::ids::Guid,
+    view: View,
+    mut img: view3d::Image,
+    (ox, oy): (f32, f32),
+    drawn: &mut Vec<(usize, Id)>,
+) {
+    if let Some(behind) = render::section_behind(m, id, view) {
+        img.clear_paper();
+        let part = d.part;
+        for ((prim, owner), p) in behind.prims.into_iter().zip(behind.owners).zip(behind.parts) {
+            if let Some(owner) = owner {
+                drawn.push((d.prims.len(), owner));
+            }
+            d.part(p);
+            d.push(prim.moved(ox, oy));
+        }
+        d.part(part);
+    }
+    d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0, full: None });
+}
+
 /// View `id` drawn into `d` in its frame `view`, whose top left corner is at `(ox, oy)` of `d`: a plan's or a section's lines,
 /// a section's and a 3D view's pictures, or a schedule's table; its own title left out (a sheet titles it under the frame).
 /// `on` is the sheet it stands on, if any. Whether it takes a title under its frame (a schedule's is its first row); none when it is no view a sheet holds. `drawn`
@@ -1909,15 +1935,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image {
-                    at: (ox, oy),
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.rgba,
-                    ink: false,
-                    angle: 0.0,
-                    full: None,
-                });
+                section_image(d, m, id, view, img, (ox, oy), drawn);
             }
             drawing
         }
@@ -1932,15 +1950,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image {
-                    at: (ox, oy),
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.rgba,
-                    ink: false,
-                    angle: 0.0,
-                    full: None,
-                });
+                section_image(d, m, id, view, img, (ox, oy), drawn);
             }
             drawing
         }

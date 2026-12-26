@@ -20,8 +20,8 @@ use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
 use bimcraft_core::{floor_outline_faces, opening_of};
 use egui::{
-    Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Role,
-    Sense, Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shape,
+    Stroke, StrokeKind, TextEdit, TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -85,7 +85,7 @@ struct NumberInk {
 pub(crate) struct PlanCache {
     shown: Option<PlanShot>,
     /// The pictures (a scan's) of the drawing shown, on the graphics card.
-    pub(crate) pictures: Option<(Weak<Drawing>, Vec<TextureHandle>)>,
+    pub(crate) pictures: pictures::Loaded,
     /// Its triangles on the graphics card.
     pub(crate) retained: crate::retained::Retained,
     /// Who makes the next drawing while a view moves.
@@ -370,24 +370,7 @@ impl PlanCache {
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
     pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
-        if !matches!(&self.pictures, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
-            let k = f64::from(ctx.pixels_per_point());
-            let loaded = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    // A placed picture is the project's own, sent once for all the views.
-                    Prim::Image { full: Some(_), .. } => pictures::side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
-                    }
-                    _ => None,
-                })
-                .collect();
-            self.pictures = Some((Arc::downgrade(d), loaded));
-        }
-        self.pictures.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()
+        self.pictures.of(ctx, d, sent)
     }
 }
 
@@ -3089,7 +3072,7 @@ impl BimApp {
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
-        self.image_grip_drag(ui, &response, rect, &view, key);
+        self.image_grip_drag(ui, &response, rect, &view, key, None);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
@@ -3795,6 +3778,11 @@ impl BimApp {
             }
         }
         shapes
+    }
+
+    /// Whether a drag holds the crop region or a Callout's boundary or mark.
+    pub(crate) fn framing_dragged(&self) -> bool {
+        self.canvas.crop_drag.is_some() || self.canvas.callout_drag.is_some() || self.canvas.callout_mark_drag.is_some()
     }
 
     /// The boundary, its grips and the mark of the Callout selected alone with Modify: on the view it is placed on (`current`

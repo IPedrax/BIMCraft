@@ -140,7 +140,7 @@ fn where_no_picture_goes_a_paste_says_so_and_changes_nothing() {
     let mut h = app(BOX);
     let before = Arc::clone(&h.state().session.model);
     for (view, says) in [
-        (Sheet::View3D, "Pictures go in plans and sheets"),
+        (Sheet::View3D, "Pictures go in floor plans"),
         (Sheet::Ceiling(LEVEL), "A ceiling plan shows no pictures"),
         (Sheet::Schedule("door"), "A photo goes in a column of photos"),
     ] {
@@ -359,7 +359,11 @@ fn one_picture_copied_is_a_picture_for_other_programs_and_itself_for_this_one() 
     h.event(Event::Copy);
     h.step();
     let image = copied_image(&h).expect("a picture on the system clipboard");
-    assert_eq!((image.size(), image.pixels()[95], image.pixels()[0]), ([96, 48], Color32::BLUE, Color32::RED), "as it stands, mirrored");
+    assert_eq!(
+        (image.resolution(), image.pixels()[95], image.pixels()[0]),
+        ([96, 48], Color32::BLUE, Color32::RED),
+        "as it stands, mirrored"
+    );
     let image = Arc::new(image);
     // Back in a plan it is the element it was, at its size, and follows the pointer.
     h.event(Event::PasteImage(Arc::clone(&image)));
@@ -426,6 +430,103 @@ fn a_corner_dragged_resizes_a_picture_on_a_sheet() {
     let now = placed(&h)[0].1.clone();
     assert!((now.width - 2.0 * was.width).abs() < 2.0, "{now:?}");
     assert!(near(now.at - P2(now.width / 2.0, now.width / 4.0), was.at - P2(w, tall), 0.5), "{now:?}");
+}
+
+/// The app with a section open that looks at a wall 9 m long from 2 m in front of it, with room beside it.
+fn section() -> (Harness<'static, BimApp>, Id) {
+    let mut h = app(
+        "wall {\"points\": [[0, 0], [9000, 0]], \"height\": 3000}\nsection {\"start\": [-9000, -2000], \"end\": [18000, -2000], \"depth\": 5000}",
+    );
+    let id = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(id));
+    h.run();
+    (h, id)
+}
+
+#[test]
+fn a_picture_pasted_in_a_section_comes_in_front_and_drags_there() {
+    let (mut h, id) = section();
+    let at = P2(12000.0, 1500.0);
+    hover(&mut h, at);
+    paste(&mut h, 192, 96);
+    let (pic, im) = placed(&h).pop().expect("a picture in the section");
+    assert_eq!((im.level, im.view, im.front), (None, Some(h.state().session.model.guid(id)), true));
+    assert!(near(im.at, at, 60.0), "{:?}", im.at);
+    assert_eq!(h.state().selection, [pic]);
+    assert_eq!(h.state().pictures.uploads, 1);
+    assert_eq!(["Constraints", "Draw in Front of Model"].map(|l| h.query_by_label(l).is_some()), [false, true], "its properties");
+    drag(&mut h, im.at, im.at + P2(0.0, 2000.0));
+    let now = placed(&h)[0].1.clone();
+    assert!(near(now.at, im.at + P2(0.0, 2000.0), 60.0), "{now:?} {}", h.state().status.text);
+    // Sent to the back it is under the wall, seen and picked where no wall stands.
+    h.state_mut().act(Action::SendToBack);
+    h.run();
+    h.state_mut().selection.clear();
+    click(&mut h, now.at);
+    assert_eq!(h.state().selection, [pic], "picked behind");
+    h.state_mut().run("modify", json!({"id": pic, "at": [13500, 1500]}));
+    h.run();
+    click(&mut h, P2(17500.0, 1500.0));
+    let wall = ids(&h, "wall")[0];
+    assert_eq!(h.state().selection, [wall], "the wall is over it");
+    assert_eq!(h.state().pictures.uploads, 1, "sent once, behind and in front");
+}
+
+#[test]
+fn a_picture_in_a_detail_of_a_section_goes_where_the_pointer_is() {
+    let (mut h, id) = section();
+    let v = h.state_mut().run("detail_view", json!({"parent": id, "region": [[10000, 0], [16000, 4000]]})).unwrap();
+    let detail = v["id"].as_u64().unwrap();
+    h.state_mut().open_sheet(Sheet::Section(detail));
+    h.run();
+    // The detail starts at 0 where its region does.
+    hover(&mut h, P2(2000.0, 2000.0));
+    paste(&mut h, 192, 96);
+    let im = placed(&h).pop().expect("a picture in the detail").1;
+    assert!(near(im.at, P2(12000.0, 2000.0), 60.0), "{im:?}");
+    drag(&mut h, P2(2000.0, 2000.0), P2(3000.0, 2000.0));
+    let now = placed(&h)[0].1.clone();
+    assert!(near(now.at, P2(13000.0, 2000.0), 60.0), "{now:?}");
+}
+
+#[test]
+fn a_pictures_grips_crop_it_and_turn_it() {
+    let (mut h, id) = sheet();
+    hover(&mut h, P2(200.0, 150.0));
+    paste(&mut h, 384, 192);
+    let was = placed(&h)[0].1.clone();
+    let w = was.width / 2.0;
+    // Its right edge half way in: the left half is left, where it was.
+    drag(&mut h, was.at + P2(w, 0.0), was.at);
+    let cut = placed(&h)[0].1.clone();
+    assert!(cut.crop.is_some_and(|c| (c[2] - 0.5).abs() < 0.01 && c[0] == 0.0), "{cut:?}");
+    assert!((cut.width - w).abs() < 1.0 && near(cut.at, was.at - P2(w / 2.0, 0.0), 0.5), "{cut:?}");
+    // What the clipboard gets is what shows.
+    let copied = h.state().selected_picture().unwrap().0;
+    assert!(copied.resolution()[0].abs_diff(192) <= 4 && copied.resolution()[1] == 192, "{:?}", copied.resolution());
+    // Whole again, where it was.
+    assert!(h.state().context_items().concat().iter().any(|i| i.action == Action::ResetCrop && i.enabled));
+    h.state_mut().act(Action::ResetCrop);
+    h.run();
+    let whole = placed(&h)[0].1.clone();
+    assert!(whole.crop.is_none() && (whole.width - was.width).abs() < 1e-3 && near(whole.at, was.at, 1e-3), "{whole:?}");
+    // The round grip over its top, a quarter turn clockwise: it stops square.
+    let (rect, view) = (h.state().canvas.rect, h.state().canvas.view(id).unwrap());
+    let spot = |h: &Harness<BimApp>| {
+        let q = h.state().image_grip_spots(rect, &view, id).into_iter().find(|(g, _)| *g == crate::image_grips::Grip::Turn).unwrap().1;
+        view.mm((q.x - rect.min.x, q.y - rect.min.y))
+    };
+    let from = spot(&h);
+    let reach = from.dist(was.at);
+    drag(&mut h, from, was.at + P2(reach, 1.0));
+    let turned = placed(&h)[0].1.clone();
+    assert_eq!((turned.angle, turned.width), (-90.0, whole.width), "{turned:?}");
+    // A corner still resizes it, about the one across, along its own sides.
+    let c = turned.corners(&h.state().session.model).unwrap();
+    drag(&mut h, c[2], c[2] + (c[2] - c[0]));
+    let now = placed(&h)[0].1.clone();
+    assert!((now.width - 2.0 * turned.width).abs() < 3.0, "{now:?}");
+    assert!(near(now.corners(&h.state().session.model).unwrap()[0], c[0], 0.5), "{now:?}");
 }
 
 /// A made-up house's plan and its sheet with a picture pasted, to look at: `BIMCRAFT_PICTURES_DUMP=<folder>`, in both layouts, light and

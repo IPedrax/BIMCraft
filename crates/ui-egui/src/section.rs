@@ -15,6 +15,7 @@ use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
 use crate::orbit::rgb;
+use crate::pictures::Loaded;
 use crate::project_tab;
 use crate::section_worker::{Frame, PickWork, Renderer, Request};
 use crate::style::canvas_pal;
@@ -59,6 +60,9 @@ pub struct Cut {
     ground: Color32,
     #[cfg(test)]
     overlay: Option<render::SectionOverlay>,
+    /// The pictures placed at the section's back, and the textures of those in the drawing over it.
+    behind: Behind,
+    textures: Loaded,
     mode: Mode,
     worker: Option<Latest<Request, Frame>>,
     /// The drawing over the picture as triangles kept on the card, as a plan's are.
@@ -74,6 +78,46 @@ pub struct Cut {
     /// The elements this frame showed moving, from the picture; none while Move shows nothing.
     #[cfg(test)]
     ghost_now: Option<Vec<Id>>,
+}
+
+/// The pictures at a section's back, drawn under its own picture: kept while the model and the framing are the same.
+#[derive(Default)]
+struct Behind {
+    /// Whether the section has any.
+    any: Option<(std::sync::Weak<Model>, Id, bool)>,
+    drawn: Option<(std::sync::Weak<Model>, Id, View, Option<Arc<render::Drawing>>)>,
+    pictures: Loaded,
+}
+
+impl Behind {
+    fn any(&mut self, model: &Arc<Model>, id: Id) -> bool {
+        let weak = Arc::downgrade(model);
+        match &self.any {
+            Some((m, of, any)) if m.ptr_eq(&weak) && *of == id => *any,
+            _ => {
+                let any = render::section_has_behind(model, id);
+                self.any = Some((weak, id, any));
+                any
+            }
+        }
+    }
+
+    fn drawing(&mut self, model: &Arc<Model>, id: Id, view: View) -> Option<Arc<render::Drawing>> {
+        let weak = Arc::downgrade(model);
+        if !self.any(model, id) {
+            self.drawn = None;
+            return None;
+        }
+        if !matches!(&self.drawn, Some((m, of, v, _)) if m.ptr_eq(&weak) && *of == id && *v == view) {
+            self.drawn = Some((weak, id, view, render::section_behind(model, id, view).map(Arc::new)));
+        }
+        self.drawn.as_ref().and_then(|(.., d)| d.clone())
+    }
+
+    /// The picture under `at`, a pixel of the view it was drawn for.
+    fn pick(&self, id: Id, at: (f32, f32), tol: f32) -> Option<Id> {
+        self.drawn.as_ref().filter(|(_, of, ..)| *of == id).and_then(|(.., d)| d.as_ref()?.pick(at, tol))
+    }
 }
 
 // UI harnesses use deterministic inline execution; worker tests exercise real threads.
@@ -288,7 +332,8 @@ impl BimApp {
         let model = self.view_model();
         let ground = color(render::PAPER);
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
-        let grid_background = self.background_grid().shown() || crate::underlay::Layer::behind(&model, id);
+        let grid_background =
+            self.background_grid().shown() || crate::underlay::Layer::behind(&model, id) || self.cut.behind.any(&model, id);
         if self.cut.mode.0 {
             self.cut.poll(ui.ctx(), &model, id, ground, grid_background);
             if !self.canvas.has_view(id) {
@@ -337,7 +382,8 @@ impl BimApp {
         let ground = color(render::PAPER);
         // Framing/model changes rebuild visibility; interaction changes only paint.
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
-        let grid_background = self.background_grid().shown() || crate::underlay::Layer::behind(&model, id);
+        let grid_background =
+            self.background_grid().shown() || crate::underlay::Layer::behind(&model, id) || self.cut.behind.any(&model, id);
         // A new canvas colour, or the background grid shown or hidden, paints the same picture's paper again.
         if self.cut.ground != ground || self.cut.grid_background != grid_background {
             self.cut.upload(ui.ctx(), ground, grid_background);
@@ -366,11 +412,14 @@ impl BimApp {
         let offset = view.px(source.mm((0.0, 0.0)));
         let place = Place { origin: rect.min + egui::vec2(offset.0, offset.1), k, hide: self.writing(), ..Place::at(rect.min) };
         let unproject = |(x, y): (f32, f32)| ((x - offset.0) / k, (y - offset.1) / k);
-        // Under the cursor: what's drawn over the picture, else what the picture shows.
+        // The pictures at its back, framed as the picture over them is.
+        let behind = self.cut.behind.drawing(&model, id, source);
+        // Under the cursor: what's drawn over the picture, else what the picture shows, else what is behind it.
         let pick = |cut: &Cut, d: &render::Drawing, (x, y): (f32, f32)| {
             let (x, y) = unproject((x, y));
             d.pick((x, y), PICK / k)
                 .or_else(|| cut.image.as_ref().filter(|_| displaying)?.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]))
+                .or_else(|| cut.behind.pick(id, (x, y), PICK / k))
         };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
@@ -597,6 +646,10 @@ impl BimApp {
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        if let Some(b) = &behind {
+            let textures = self.cut.behind.pictures.of(ui.ctx(), b, &mut self.pictures);
+            paint(&p, place, b, &lit, lit_hover, self.thin, &textures);
+        }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -608,12 +661,15 @@ impl BimApp {
         }
         // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
         let pipeline = self.card.canvas();
-        let kept = pipeline
-            .as_ref()
-            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &[]));
+        let textures = self.cut.textures.of(ui.ctx(), &d, &mut self.pictures);
+        let kept = pipeline.as_ref().is_some_and(|pipeline| {
+            self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
+        });
         if !kept {
-            paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+            paint(&p, place, &d, &lit, lit_hover, self.thin, &textures);
         }
+        let own = crate::pictures::own_place(&model, id, view);
+        self.image_frames(&p, rect, &own, id, hovered);
         if modifying && let Some((x, y)) = local {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
@@ -723,6 +779,17 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        // A placed picture's grips, and a drag from it moves it.
+        if !picking {
+            let from = response
+                .drag_started_by(egui::PointerButton::Primary)
+                .then(|| ui.input(|i| i.pointer.press_origin()))
+                .flatten()
+                .filter(|_| !self.framing_dragged())
+                .and_then(|o| pick(&self.cut, &d, (o.x - rect.min.x, o.y - rect.min.y)));
+            self.image_grip_drag(ui, &response, rect, &own, id, from);
+            self.image_grip_overlay(ui, &p, rect, &own, id);
+        }
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
@@ -731,6 +798,7 @@ impl BimApp {
             let (a, b) = (unproject(a), unproject(b));
             let scaled = |q: (f32, f32)| (f64::from(q.0) * source_ppp[0], f64::from(q.1) * source_ppp[1]);
             let mut found = d.in_box(a, b, crossing);
+            found.extend(behind.as_ref().map(|d| d.in_box(a, b, crossing)).unwrap_or_default());
             found.extend(image.map(|i| i.in_box(scaled(a), scaled(b), crossing)).unwrap_or_default());
             found.sort_unstable();
             found.dedup();
@@ -742,7 +810,7 @@ impl BimApp {
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let boxed = if gripped || self.image_grip.is_some() { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);

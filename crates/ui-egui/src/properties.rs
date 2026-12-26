@@ -703,6 +703,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "height", "Height", Length),
             ("Dimensions", "paper", msg!("Paper Size"), Shown),
             ("Dimensions", "scale", msg!("Scale (1 : n)"), Number),
+            ("Dimensions", "angle", "Rotation", Angle),
             ("Graphics", "front", msg!("Draw in Front of Model"), Flag),
             ("Graphics", "snaps", msg!("Snap to Its Lines"), Flag),
             ("Other", "at", msg!("Position"), Point),
@@ -3844,10 +3845,10 @@ impl BimApp {
             _ => false,
         });
         let mut groups: Vec<&'static str> = Vec::new();
-        // An image on a sheet has no level, the one constraint an image has.
-        let on_sheet = first["category"] == "image" && first["level"].is_null();
+        // An image on a sheet or in a section has no level, the one constraint an image has.
+        let no_level = first["category"] == "image" && first["level"].is_null();
         for (g, ..) in rows {
-            if !groups.contains(g) && !(on_sheet && *g == "Constraints") {
+            if !groups.contains(g) && !(no_level && *g == "Constraints") {
                 groups.push(g);
             }
         }
@@ -3906,7 +3907,8 @@ impl BimApp {
                         continue;
                     }
                     // On a sheet there is no model to be in front of.
-                    let on_paper = first["category"] == "image" && key == "front" && first["level"].is_null();
+                    let on_paper =
+                        first["category"] == "image" && key == "front" && id_of(&first["view"]).is_some_and(|v| model.sheet(v).is_some());
                     let label = if on_paper { msg!("Draw in Front of Lines") } else { label };
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,

@@ -278,4 +278,135 @@ mod tests {
         let v = run(&mut s, "image", json!({"data": data(1200, 1200, RED, BLUE)}));
         assert!(!s.model.images[v["picture"].as_str().unwrap()].is_jpeg());
     }
+
+    /// A house's front wall, 4 m long and 3 m tall, and an elevation looking at it from the south.
+    fn with_elevation() -> (Session, u64) {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}));
+        let id = run(&mut s, "section", json!({"start": [-6000, -2000], "end": [10000, -2000], "depth": 5000}))["id"].as_u64().unwrap();
+        (s, id)
+    }
+
+    /// The colour of section `id` at `at`, along its line and up, in its PNG.
+    fn in_section(s: &Session, id: u64, at: P2) -> [u8; 3] {
+        let view = View { angle: 0.0, scale: 0.05, cx: at.0, cy: at.1, width: 300, height: 300 };
+        let pm = tiny_skia::Pixmap::decode_png(&render::section_png(&s.model, id, view).unwrap()).unwrap();
+        let (x, y) = view.px(at);
+        let c = pm.pixel(x as u32, y as u32).unwrap();
+        [c.red(), c.green(), c.blue()]
+    }
+
+    #[test]
+    fn a_picture_in_a_section_stands_behind_the_model_or_in_front_of_it() {
+        let (mut s, id) = with_elevation();
+        // Along the line from its start: the wall stands from 6000 to 10000.
+        let (wall, sky) = (P2(7000.0, 1333.0), P2(3000.0, 1333.0));
+        let (wall_was, view) =
+            (in_section(&s, id, wall), json!({"data": data(96, 48, RED, RED), "view": id, "at": [6000, 1000], "width": 12000}));
+        assert_eq!(in_section(&s, id, sky), WHITE);
+        let v = run(&mut s, "image", view);
+        let im = placed(&s, &v);
+        assert_eq!((im.level, im.view, im.front), (None, Some(s.model.guid(id)), false));
+        assert_eq!((in_section(&s, id, wall), in_section(&s, id, sky)), (wall_was, RED), "behind the wall, and seen beside it");
+        // On a sheet too, in the drawing and the PDF.
+        let sheet_id = run(&mut s, "sheet", json!({"name": "Front"}))["id"].as_u64().unwrap();
+        run(&mut s, "place_view", json!({"sheet": sheet_id, "view": id, "at": [300, 200], "scale": 100}));
+        let d = sheet::draw(&s.model, sheet_id).unwrap();
+        let red = |d: &Drawing| {
+            let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();
+            pm.pixels().iter().filter(|c| [c.red(), c.green(), c.blue()] == RED).count()
+        };
+        let behind = red(&d);
+        assert!(behind > 1000, "{behind}");
+        run(&mut s, "modify", json!({"id": v["id"], "front": true}));
+        assert_eq!((in_section(&s, id, wall), in_section(&s, id, sky)), (RED, RED), "in front, over the wall");
+        assert!(red(&sheet::draw(&s.model, sheet_id).unwrap()) > behind);
+        // It is that section's own: gone with it, and in no plan.
+        assert!(
+            render::draw(&s.model, PLAN, View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 })
+                .prims
+                .iter()
+                .all(|p| !matches!(p, Prim::Image { .. }))
+        );
+        let e = fails(&mut s, "modify", json!({"id": v["id"], "snaps": true}));
+        assert!(e.contains("snaps"), "{e}");
+        run(&mut s, "delete", json!({"ids": [id]}));
+        assert!(s.model.elements.get(v["id"].as_u64().unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_section_with_no_picture_behind_is_drawn_as_it_was() {
+        let (mut s, id) = with_elevation();
+        let view = View { angle: 0.0, scale: 0.05, cx: 8000.0, cy: 1500.0, width: 400, height: 300 };
+        assert!(render::section_behind(&s.model, id, view).is_none());
+        run(&mut s, "image", json!({"data": data(96, 48, RED, RED), "view": id, "front": true}));
+        assert!(render::section_behind(&s.model, id, view).is_none(), "one in front leaves the picture whole");
+        run(&mut s, "image", json!({"data": data(96, 48, RED, RED), "view": id}));
+        assert!(render::section_behind(&s.model, id, view).is_some());
+    }
+
+    #[test]
+    fn a_detail_shows_its_own_picture_where_its_parent_would() {
+        let (mut s, id) = with_elevation();
+        let detail = run(&mut s, "detail_view", json!({"parent": id, "region": [[5000, 0], [9000, 4000]]}))["id"].as_u64().unwrap();
+        let v =
+            run(&mut s, "image", json!({"data": data(96, 96, RED, RED), "view": detail, "at": [7000, 1333], "width": 1000, "front": true}));
+        assert_eq!(placed(&s, &v).level, None);
+        // The detail's own view starts where its region does.
+        assert_eq!(in_section(&s, detail, P2(2000.0, 1333.0)), RED);
+        assert_ne!(in_section(&s, id, P2(7000.0, 1333.0)), RED, "not in the section it is a detail of");
+        let plan = run(&mut s, "detail_view", json!({"parent": PLAN, "region": [[-3000, -3000], [3000, 3000]]}))["id"].as_u64().unwrap();
+        let v = run(&mut s, "image", json!({"data": data(96, 96, BLUE, BLUE), "view": plan, "at": [0, -1000], "width": 1000}));
+        assert_eq!(placed(&s, &v).level, Some(s.model.guid(PLAN)));
+        assert_eq!(in_plan(&s, plan, P2(100.0, -1000.0)), BLUE);
+        assert_eq!(in_plan(&s, PLAN, P2(100.0, -1000.0)), WHITE);
+    }
+
+    #[test]
+    fn a_picture_turns_and_mirrors_about_any_line() {
+        let (mut s, _) = with_sheet();
+        let v = run(&mut s, "image", json!({"data": data(80, 40, RED, BLUE), "view": PLAN, "width": 4000}));
+        let id = v["id"].clone();
+        run(&mut s, "rotate", json!({"ids": [id], "center": [0, 0], "angle": 90}));
+        assert_eq!(placed(&s, &v).angle, 90.0);
+        // Its left is now at the bottom.
+        assert_eq!((in_plan(&s, PLAN, P2(0.0, -1500.0)), in_plan(&s, PLAN, P2(0.0, 1500.0))), (RED, BLUE));
+        assert_eq!(in_plan(&s, PLAN, P2(1500.0, 0.0)), WHITE);
+        let d = render::draw(&s.model, PLAN, View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 600, height: 600 });
+        assert_eq!(d.pick(d.view.px(P2(0.0, 1800.0)), 1.0), id.as_u64());
+        assert_ne!(d.pick(d.view.px(P2(1800.0, 0.0)), 1.0), id.as_u64());
+        // About the line x = y: what was at the bottom comes to the left.
+        run(&mut s, "mirror", json!({"ids": [id], "axis": [[0, 0], [1000, 1000]], "copy": false}));
+        assert_eq!((in_plan(&s, PLAN, P2(-1500.0, 0.0)), in_plan(&s, PLAN, P2(1500.0, 0.0))), (RED, BLUE));
+        assert_eq!(placed(&s, &v).angle, 0.0);
+        run(&mut s, "modify", json!({"id": id, "angle": 30}));
+        let (sin, cos) = 30f64.to_radians().sin_cos();
+        assert_eq!(in_plan(&s, PLAN, P2(-1800.0 * cos, -1800.0 * sin)), RED);
+        assert_eq!(in_plan(&s, PLAN, P2(1800.0 * cos, 1800.0 * sin)), BLUE);
+        assert!(s.execute("modify", &json!({"id": id, "angle": 1e300})).is_err());
+    }
+
+    #[test]
+    fn a_cropped_picture_keeps_what_is_left_where_it_was() {
+        let (mut s, _) = with_sheet();
+        let v = run(&mut s, "image", json!({"data": data(80, 40, RED, BLUE), "view": PLAN, "width": 4000}));
+        let id = v["id"].clone();
+        run(&mut s, "modify", json!({"id": id, "crop": [0.25, 0, 0, 0.5]}));
+        let im = placed(&s, &v);
+        assert_eq!((im.width, im.at), (3000.0, P2(500.0, 500.0)), "1 m off its left, 1 m off its foot");
+        assert!((im.height(&s.model).unwrap() - 1000.0).abs() < 1e-9);
+        assert_eq!((in_plan(&s, PLAN, P2(-700.0, 500.0)), in_plan(&s, PLAN, P2(700.0, 500.0))), (RED, BLUE), "the rest where it was");
+        assert_eq!((in_plan(&s, PLAN, P2(-1500.0, 500.0)), in_plan(&s, PLAN, P2(700.0, -500.0))), (WHITE, WHITE));
+        // Turned and mirrored the same, and whole again where it was.
+        run(&mut s, "rotate", json!({"ids": [id], "center": [0, 0], "angle": 180}));
+        assert_eq!((in_plan(&s, PLAN, P2(700.0, -500.0)), in_plan(&s, PLAN, P2(1500.0, -500.0))), (RED, WHITE));
+        run(&mut s, "mirror", json!({"ids": [id], "axis": [[0, 0], [0, 1000]], "copy": false}));
+        assert_eq!((in_plan(&s, PLAN, P2(-700.0, -500.0)), in_plan(&s, PLAN, P2(-1500.0, -500.0))), (RED, WHITE));
+        run(&mut s, "modify", json!({"id": id, "crop": null}));
+        let im = placed(&s, &v);
+        assert!((im.width - 4000.0).abs() < 1e-6 && im.at.dist(P2(0.0, 0.0)) < 1e-6 && im.crop.is_none(), "{im:?}");
+        for crop in [json!([0.5, 0, 0.5, 0]), json!([-0.1, 0, 0, 0]), json!([0, 0, 0]), json!("half")] {
+            fails(&mut s, "modify", json!({"id": id, "crop": crop}));
+        }
+    }
 }
