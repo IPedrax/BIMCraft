@@ -88,8 +88,25 @@ fn built(m: &Model) -> BTreeMap<String, Value> {
         .lines()
         .filter(|l| l.contains("IFCCARTESIANPOINTLIST3D") || l.contains("FACESET") || l.contains("IFCINDEXEDPOLYGONALFACE"))
         .collect();
-    out.insert("ifc".into(), json!(geometry));
+    out.insert("ifc".into(), json!(renumbered(&geometry)));
     out
+}
+
+/// IFC lines with their entities numbered from 1 as they come: what else the file holds before them moves the numbers.
+fn renumbered(lines: &[&str]) -> Vec<String> {
+    let mut seen = BTreeMap::new();
+    let number = |part: &str| part.chars().take_while(char::is_ascii_digit).collect::<String>();
+    let mut line = |l: &str| {
+        let mut parts = l.split('#');
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let of = number(part);
+            let next = seen.len() + 1;
+            out += &format!("#{}{}", seen.entry(of.clone()).or_insert(next), &part[of.len()..]);
+        }
+        out
+    };
+    lines.iter().map(|l| line(l)).collect()
 }
 
 /// Whether two JSON values are the same, numbers within a millionth.
@@ -117,7 +134,10 @@ fn alike(a: &Value, b: &Value, at: &str) -> Result<(), String> {
 }
 
 fn golden() -> Value {
-    serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap()
+    let mut g: Value = serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap();
+    let ifc: Vec<&str> = g["ifc"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    g["ifc"] = json!(renumbered(&ifc));
+    g
 }
 
 /// The legacy project as a file of 17 holds it: its forms as profiles, circles and axes.
