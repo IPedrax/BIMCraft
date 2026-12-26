@@ -1317,6 +1317,30 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
     graphics_of_element(m.elements.get(m.plan_source(view))?)
 }
 
+/// The phase a view shows: its graphics' phase, or the project's last phase when it names none
+/// (as [`Each`] resolves it). Geometry that varies by phase — a floor's composition — is built
+/// for this phase, never for another view's.
+pub(crate) fn phase_of<'a>(m: &'a Model, own: &'a Graphics) -> Option<&'a str> {
+    let g = own.resolved(m);
+    // `resolved` may borrow a template's graphics; its phase name still names a project phase.
+    match g.phase.as_deref() {
+        Some(name) => m.phases.iter().find(|p| p.as_str() == name).map(String::as_str),
+        None => m.phases.last().map(String::as_str),
+    }
+}
+
+/// How a view through graphics `g` draws demolished work, by its phase filter.
+fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+    let filter = g.phase_filter.as_deref().and_then(|n| m.phase_filters.get(n));
+    match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(crate::phasing::Status::Demolished)) {
+        crate::phasing::Presentation::NotDisplayed => None,
+        crate::phasing::Presentation::Overridden => {
+            Some(m.phase_overrides.get(&crate::phasing::Status::Demolished).cloned().unwrap_or_default())
+        }
+        crate::phasing::Presentation::ByCategory => Some(Override::default()),
+    }
+}
+
 /// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
 /// a hidden opening must not keep cutting its host wall.
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
@@ -1332,11 +1356,45 @@ pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
         .collect()
 }
 
+/// Shafts that do not cut geometry in this view: before creation, after demolition (unless a
+/// legacy floor patch still fills the historic opening), hidden by the phase filter, or in an
+/// unselected design option. A shaft remains a cutter in its demolition phase so its opening can
+/// be shown with the demolition override there.
+pub(crate) fn shafts_not_cutting(m: &Model, own: &Graphics) -> BTreeSet<Id> {
+    let g = own.resolved(m);
+    let each = Each::of(m, &g);
+    // Keep the historic cutter for projects made by the first retrofit prototype: those files have
+    // a floor patch naming the shaft, and the patch fills the opening while the original stays cut.
+    let legacy_fills: BTreeSet<Id> = m
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Floor(f) => Some(f.shaft_exclusions.iter().filter_map(|guid| m.elements.id(*guid))),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    m.rare("shaft")
+        .into_iter()
+        .filter(|&id| {
+            let Some(e) = m.elements.get(id) else { return false };
+            let created = crate::phasing::value(m, e, crate::phasing::CREATED).and_then(|name| crate::phasing::index(m, name)).unwrap_or(0);
+            let demolished = crate::phasing::value(m, e, crate::phasing::DEMOLISHED).and_then(|name| crate::phasing::index(m, name));
+            let outside_phases = created > each.at || (demolished.is_some_and(|at| at < each.at) && !legacy_fills.contains(&id));
+            let hidden_by_filter = crate::phasing::status(m, e, each.at)
+                .is_some_and(|status| each.filter.is_some_and(|filter| filter.of(status) == crate::phasing::Presentation::NotDisplayed));
+            outside_phases || hidden_by_filter || !crate::phasing::option_shown(m, &g, e)
+        })
+        .collect()
+}
+
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
 /// model ([`crate::derived::Derived::look`]) and brought up to date by what an edit changed.
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Look {
     hidden: Arc<BTreeSet<Id>>,
+    /// Shafts that do not cut in this view: before creation, after demolition, or in another option.
+    shaft_cutters: Arc<BTreeSet<Id>>,
     /// The layers of each CAD drawing it hides, by the drawing's name.
     layers: BTreeMap<String, BTreeSet<String>>,
     paint: Arc<BTreeMap<Id, Override>>,
@@ -1373,6 +1431,44 @@ pub struct Look {
     hidden_subs: Arc<BTreeSet<&'static str>>,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
+    /// The phase the view shows (none: the project's last), which a floor's composition is read in.
+    phase: Option<String>,
+    /// How demolished work is drawn in this view, by its phase filter: none where the filter
+    /// doesn't display it, the project's demolished override where it overrides, and the plain
+    /// override where it draws by category. A floor layer demolished in the view's phase is
+    /// drawn with this, as a demolished element is.
+    demolished: Option<Override>,
+}
+
+impl Default for Look {
+    /// A look that says nothing: demolished work drawn by category, as a view with no phase
+    /// filter draws it — never hidden for want of a filter.
+    fn default() -> Look {
+        Look {
+            hidden: Default::default(),
+            shaft_cutters: Default::default(),
+            layers: Default::default(),
+            paint: Default::default(),
+            sub_paint: Default::default(),
+            linked: false,
+            plain: Default::default(),
+            style: Default::default(),
+            section: None,
+            display: Default::default(),
+            forms: Default::default(),
+            parts_hidden: None,
+            parts: Default::default(),
+            fade: Default::default(),
+            unframed: false,
+            hidden_functions: 0,
+            unframed_floors: false,
+            unframed_roofs: false,
+            hidden_subs: Default::default(),
+            fascias_hidden: false,
+            phase: None,
+            demolished: Some(Override::default()),
+        }
+    }
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1631,6 +1727,9 @@ impl Look {
     fn bare(m: &Model, own: &Graphics, g: &Graphics) -> Look {
         let forms = crate::family::visibility::FormView { detail: g.detail, ..Default::default() };
         let mut look = Look {
+            shaft_cutters: Arc::new(shafts_not_cutting(m, g)),
+            phase: phase_of(m, g).map(str::to_string),
+            demolished: demolished_presentation(m, g),
             style: g.style,
             layers: own.layers.clone(),
             forms,
@@ -1704,7 +1803,25 @@ impl Look {
             }
         }
         look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        look.shaft_cutters = Arc::new(shafts_not_cutting(m, &g));
+        look.phase = phase_of(m, &g).map(str::to_string);
+        look.demolished = demolished_presentation(m, &g);
         Some(look)
+    }
+
+    /// Shafts that do not cut in this view, by phase, phase filter and design option.
+    pub(crate) fn shafts_not_cutting(&self) -> &BTreeSet<Id> {
+        &self.shaft_cutters
+    }
+
+    /// The phase the view shows (none: the project's last phase).
+    pub(crate) fn phase(&self) -> Option<&str> {
+        self.phase.as_deref()
+    }
+
+    /// How demolished work is drawn here (none: the phase filter doesn't display it).
+    pub(crate) fn demolished(&self) -> Option<&Override> {
+        self.demolished.as_ref()
     }
 
     /// How the view draws surfaces in 3D.
@@ -1808,6 +1925,7 @@ impl Look {
             && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
             && self.parts.iter().all(Override::is_empty)
+            && self.demolished.as_ref().is_some_and(Override::is_empty)
     }
 
     /// What the view's row says of a part of a curtain wall.

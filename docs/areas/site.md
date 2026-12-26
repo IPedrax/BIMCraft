@@ -211,7 +211,8 @@ ground itself. Remove Excavation works on an excavated toposolid alone (everythi
 `graded_region {id, phase?}` is Revit's Graded Region: the ground as it stands is kept and demolished in a phase
 (its Phase Demolished), and a copy of it, made in that phase, is the proposed ground to shape, its sub-divisions copied
 onto it and the old ones demolished with the old ground. The phase is the one named, else the session's (`phase
-{now}`), else the one after the ground's own; it must come after the ground's, so a project of one phase needs another
+{now}`), else the one after the ground's own, past a Demolition phase (the proposed ground is new work, never made
+in Demolition unless that phase is named); it must come after the ground's, so a project of one phase needs another
 first. The copy remembers what it was graded from (`Toposolid::graded_from`); each of its points, split lines and labels
 is a part with an id of its own.
 

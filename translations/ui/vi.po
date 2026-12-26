@@ -1199,6 +1199,10 @@ msgstr ""
 msgid "Add Landings Due"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3580
+msgid "Add Layer"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:410
 #: crates/ui-rune/src/discipline/patternlines.rs:159
 msgid "Add Line"
@@ -2297,6 +2301,10 @@ msgstr ""
 msgid "Apply copies the value of {} from each type to its elements."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3427
+msgid "Apply from phase"
+msgstr ""
+
 #: crates/ui-egui/src/texttypes.rs:313
 msgid "Apply or Cancel your changes first."
 msgstr ""
@@ -2332,6 +2340,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4351
 msgid "Apply to all defining edges"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3604
+msgid "Apply to this phase"
 msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:231
@@ -5903,6 +5915,10 @@ msgstr ""
 msgid "Close Project"
 msgstr ""
 
+#: crates/core/src/commands.rs:739
+msgid "Close Shaft"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:1340
 msgid "Close Table"
 msgstr ""
@@ -8020,6 +8036,10 @@ msgstr "Phá dỡ (DW): nhấp một cấu kiện để phá dỡ nó trong giai
 msgid "Demolished"
 msgstr "Đã phá dỡ"
 
+#: crates/ui-egui/src/properties.rs:3544
+msgid "Demolished in this phase: shown in red here, gone from the next phase"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:75
 msgid "Demolition"
 msgstr "Phá dỡ"
@@ -9343,6 +9363,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:744
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3084
+msgid "Edit Instance Composition…"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:205
@@ -11188,9 +11212,17 @@ msgstr "Nổi"
 msgid "Floor"
 msgstr "Sàn"
 
+#: crates/core/src/commands.rs:692
+msgid "Floor Composition"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:195
 msgid "Floor Drain"
 msgstr "Phễu thu sàn"
+
+#: crates/ui-egui/src/properties.rs:3423
+msgid "Floor ID: {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1859
 #: crates/ui-egui/src/properties.rs:1897
@@ -13374,6 +13406,10 @@ msgstr ""
 msgid "Indoor temperatures and humidity for heating and cooling."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3449
+msgid "Inherited from Floor Type until applied"
+msgstr ""
+
 #: crates/ui-egui/src/editor/selection.rs:359
 #: crates/ui-egui/src/lib.rs:7690
 #: crates/ui-rune/src/messages.rs:176
@@ -13492,11 +13528,19 @@ msgstr ""
 msgid "Instance (z) then Host (xy)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3419
+msgid "Instance Floor Composition"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1091
 #: crates/ui-egui/src/parameters.rs:1420
 #: crates/ui-egui/src/parameters.rs:1702
 #: crates/ui-egui/src/parameters.rs:2088
 msgid "Instance or Type of {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3447
+msgid "Instance-specific composition"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1053
@@ -16568,6 +16612,14 @@ msgstr "Chuyển lên"
 msgid "Move down"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3555
+msgid "Move layer down"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3548
+msgid "Move layer up"
+msgstr ""
+
 #: crates/ui-egui/src/site/map.rs:306
 msgid "Move map"
 msgstr ""
@@ -17211,6 +17263,10 @@ msgstr "Không có máy chủ nào trên mạng này có mã đó: hãy nhập c
 msgid "No landing is due: every flight is within what the building code allows."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3470
+msgid "No layers. Add a layer to define this floor build-up."
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:571
 msgid "No map system"
 msgstr ""
@@ -17237,6 +17293,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:464
 msgid "No parameters yet: pick one on the left and add it with →."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3430
+msgid "No phase"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:641
@@ -22689,6 +22749,10 @@ msgstr ""
 #: crates/ui-egui/src/titlebar.rs:84
 msgid "Restore Down"
 msgstr "Khôi phục kích thước"
+
+#: crates/ui-egui/src/properties.rs:3584
+msgid "Restore Floor Type composition"
+msgstr ""
 
 #: crates/core/src/commands.rs:897
 #: crates/ui-egui/src/properties.rs:3013
@@ -28736,6 +28800,10 @@ msgstr ""
 msgid "Thickness"
 msgstr "Chiều dày"
 
+#: crates/ui-egui/src/properties.rs:3485
+msgid "Thickness (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/structure.rs:313
 msgid "Thickness:"
 msgstr "Chiều dày:"
@@ -29344,6 +29412,10 @@ msgstr ""
 msgid "Top offset"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3458
+msgid "Top offset from level (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:759
 #: crates/ui-egui/src/site/landscape.rs:806
 msgid "Top over the ground"
@@ -29894,6 +29966,10 @@ msgstr "Kiểu:"
 
 #: crates/ui-egui/src/texttypes.rs:409
 msgid "Type: {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3424
+msgid "Type: {} (shared type is not modified)"
 msgstr ""
 
 #: crates/ui-egui/src/table_edit.rs:331
@@ -32710,6 +32786,10 @@ msgstr "không có giá trị"
 
 #: crates/core/src/codes.rs:122
 msgid "historical"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3462
+msgid "inherits the floor's offset, {} mm"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:686

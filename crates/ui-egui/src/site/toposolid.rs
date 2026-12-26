@@ -558,7 +558,8 @@ impl BimApp {
         }
     }
 
-    /// The Graded Region box opened on ground `id`: the phases after the one the ground was made in, the first chosen.
+    /// The Graded Region box opened on ground `id`: the phases after the one the ground was made in, the first
+    /// that is not Demolition chosen (the proposed ground is new work), as `graded_region` defaults.
     pub(crate) fn open_graded_region(&mut self, id: Id) {
         let m = &self.session.model;
         let made = match m.elements.get(id) {
@@ -571,7 +572,15 @@ impl BimApp {
             _ => return,
         };
         let phases: Vec<String> = m.phases.iter().skip(made + 1).cloned().collect();
-        let phase = self.session.phase.clone().filter(|p| phases.contains(p)).or_else(|| phases.first().cloned()).unwrap_or_default();
+        let demolition = m.language.word(msg!("Demolition"));
+        let phase = self
+            .session
+            .phase
+            .clone()
+            .filter(|p| phases.contains(p))
+            .or_else(|| phases.iter().find(|p| p.as_str() != demolition).cloned())
+            .or_else(|| phases.first().cloned())
+            .unwrap_or_default();
         self.site.graded = Some(GradedBox { id, phases, phase, error: None });
     }
 

@@ -230,6 +230,14 @@ msgstr "Основний напис за замовчуванням"
 msgid "Demand Factor"
 msgstr "Коефіцієнт попиту"
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Знесення"
+
 #: crates/core/src/schedule.rs:1378
 msgid "Density"
 msgstr "Щільність"

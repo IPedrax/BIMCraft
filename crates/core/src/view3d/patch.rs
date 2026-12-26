@@ -39,7 +39,14 @@ impl Scene {
         // A phase change alters which elements the view omits, and with them joins and hosted openings
         // beyond what the edit touched: the whole scene, as `update_for_view_cancellable` has it.
         let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
-        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase {
+        let own_before = self.geometry_view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
+        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
+            || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
+            || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
+                && [before, after]
+                    .iter()
+                    .any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty()))))
+        {
             return Patched::Whole;
         }
         let made = match made_again(self, before, after, cancelled) {
@@ -87,11 +94,17 @@ impl Scene {
                 _ => None,
             })
             .collect();
-        // The model lines (FE-15) of what it made again, in id order as the scene brought up to date has them.
+        // Model lines and shaft opening contours of what it made again, in element order. A host slab edit also
+        // refreshes shaft strokes because their 3D contour elevations follow the host surface.
+        let refresh_shafts =
+            gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))));
         let mut strokes = Vec::new();
-        if after.families.values().any(|f| !f.model_lines.is_empty()) {
-            for &id in &gone {
-                if let Some(e) = after.elements.get(id) {
+        if after.families.values().any(|f| !f.model_lines.is_empty())
+            || refresh_shafts
+            || gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Shaft(_))))
+        {
+            for (&id, e) in &after.elements {
+                if gone.contains(&id) || (refresh_shafts && matches!(e, Element::Shaft(_))) {
                     super::strokes_of_element(after, id, e, &mut strokes);
                 }
             }
@@ -99,6 +112,7 @@ impl Scene {
         let scene = Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
+            shafts_not_cutting: self.shafts_not_cutting.clone(),
             tris,
             planes,
             smooth,

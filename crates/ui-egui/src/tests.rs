@@ -4037,6 +4037,7 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     let extra = r#"parameter {"name": "Finish Height", "kind": "length", "categories": ["wall"]}
 schedule {"name": "Areas", "category": "walls", "fields": ["Type", {"name": "Length", "total": true}, {"name": "Twice", "formula": "Length * 2"}], "filters": [{"field": "Length", "op": "greater", "value": 1}], "sort": ["Length"]}
 phase {"name": "Existing", "rename": "Survey"}
+phase {"name": "Demolition", "rename": "Strip-out"}
 phase {"name": "New Construction", "rename": "Works"}
 phase_filter {"name": "Show All", "delete": true}
 phase_filter {"name": "Show Complete", "delete": true}
@@ -6964,25 +6965,25 @@ fn the_phasing_dialog_adds_renames_and_combines_phases() {
     shortcut(&mut h, "PH");
     // After the one picked.
     pick(&mut h, Role::Button, "Existing");
-    type_into(&mut h, "Name:", "Demolition");
+    type_into(&mut h, "Name:", "Enabling");
     press(&mut h, "Insert After");
-    assert_eq!(phases(&h), ["Existing", "Demolition", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Enabling", "Demolition", "New Construction"]);
     // The new one is picked: renamed, it keeps the elements made in it.
-    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Demolition"}})).unwrap();
+    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Enabling"}})).unwrap();
     type_into(&mut h, "Name:", "Interim");
     press(&mut h, "Rename");
-    assert_eq!(phases(&h), ["Existing", "Interim", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Interim", "Demolition", "New Construction"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Interim")));
     // Before it, and at the end.
     type_into(&mut h, "Name:", "Survey");
     press(&mut h, "Insert Before");
     type_into(&mut h, "Name:", "Handover");
     press(&mut h, "Add at End");
-    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "Demolition", "New Construction", "Handover"]);
     // Combined into its neighbour, a phase leaves what was made in it there.
     pick(&mut h, Role::Button, "Interim");
     press(&mut h, "Combine with Previous");
-    assert_eq!(phases(&h), ["Existing", "Survey", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Demolition", "New Construction", "Handover"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Survey")));
     // The first has no one before it; the last none after.
     pick(&mut h, Role::Button, "Existing");
@@ -7279,7 +7280,7 @@ fn demolished(h: &Harness<BimApp>, id: Id) -> Option<Value> {
 #[test]
 fn demolish_takes_what_is_clicked_down_in_the_views_phase_and_a_second_click_takes_it_back() {
     use bimcraft_core::phasing::{self, Status};
-    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nphase {{\"name\": \"Demolition\", \"before\": \"New Construction\"}}"));
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
     let east = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(8000.0, 0.0)));
     let door = find(&h, |e| matches!(e, Element::Door(_)));

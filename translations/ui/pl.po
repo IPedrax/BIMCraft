@@ -1199,6 +1199,10 @@ msgstr "Dodaj spocznik"
 msgid "Add Landings Due"
 msgstr "Dodaj wymagane spoczniki"
 
+#: crates/ui-egui/src/properties.rs:3580
+msgid "Add Layer"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:410
 #: crates/ui-rune/src/discipline/patternlines.rs:159
 msgid "Add Line"
@@ -2297,6 +2301,10 @@ msgstr "Zastosuj ustawienie wstępne"
 msgid "Apply copies the value of {} from each type to its elements."
 msgstr "Zastosuj kopiuje wartość {} z każdego typu do jego elementów."
 
+#: crates/ui-egui/src/properties.rs:3427
+msgid "Apply from phase"
+msgstr ""
+
 #: crates/ui-egui/src/texttypes.rs:313
 msgid "Apply or Cancel your changes first."
 msgstr ""
@@ -2333,6 +2341,10 @@ msgstr "Zastosuj do wystąpienia: wystąpienie, na którym otwarto rodzinę, prz
 #: crates/ui-egui/src/properties.rs:4351
 msgid "Apply to all defining edges"
 msgstr "Zastosuj do wszystkich krawędzi definiujących"
+
+#: crates/ui-egui/src/properties.rs:3604
+msgid "Apply to this phase"
+msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:231
 msgid "Apply updates all pending edges. Cancel discards them."
@@ -5903,6 +5915,10 @@ msgstr "Zamknij nieaktywne widoki: pozostaw ten widok i po jednym widoku każdej
 msgid "Close Project"
 msgstr ""
 
+#: crates/core/src/commands.rs:739
+msgid "Close Shaft"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:1340
 msgid "Close Table"
 msgstr "Zamknij tabelę"
@@ -8020,6 +8036,10 @@ msgstr "Wyburz (DW): kliknij element, aby oznaczyć go jako wyburzony w fazie wi
 msgid "Demolished"
 msgstr "Wyburzone"
 
+#: crates/ui-egui/src/properties.rs:3544
+msgid "Demolished in this phase: shown in red here, gone from the next phase"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:75
 msgid "Demolition"
 msgstr "Wyburzenie"
@@ -9344,6 +9364,10 @@ msgstr "Edytuj elementy nadrzędne"
 #: crates/ui-egui/src/railingtype.rs:744
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
 msgstr "Edytuj elementy nadrzędne: wskaż schody, rampy, stropy, dachy i bryły terenu, na których opiera się balustrada"
+
+#: crates/ui-egui/src/properties.rs:3084
+msgid "Edit Instance Composition…"
+msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:205
 #: crates/ui-egui/src/editor.rs:1739
@@ -11188,9 +11212,17 @@ msgstr "Pływający"
 msgid "Floor"
 msgstr "Podłoga"
 
+#: crates/core/src/commands.rs:692
+msgid "Floor Composition"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:195
 msgid "Floor Drain"
 msgstr "Odpływ podłogowy"
+
+#: crates/ui-egui/src/properties.rs:3423
+msgid "Floor ID: {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1859
 #: crates/ui-egui/src/properties.rs:1897
@@ -13374,6 +13406,10 @@ msgstr "Wskaźnik jako prefiks / sufiks"
 msgid "Indoor temperatures and humidity for heating and cooling."
 msgstr "Temperatury i wilgotność wewnątrz budynku do ogrzewania i chłodzenia."
 
+#: crates/ui-egui/src/properties.rs:3449
+msgid "Inherited from Floor Type until applied"
+msgstr ""
+
 #: crates/ui-egui/src/editor/selection.rs:359
 #: crates/ui-egui/src/lib.rs:7690
 #: crates/ui-rune/src/messages.rs:176
@@ -13492,12 +13528,20 @@ msgstr "Wystąpienie (xyz)"
 msgid "Instance (z) then Host (xy)"
 msgstr "Wystąpienie (z), a następnie element nadrzędny (xy)"
 
+#: crates/ui-egui/src/properties.rs:3419
+msgid "Instance Floor Composition"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1091
 #: crates/ui-egui/src/parameters.rs:1420
 #: crates/ui-egui/src/parameters.rs:1702
 #: crates/ui-egui/src/parameters.rs:2088
 msgid "Instance or Type of {}"
 msgstr "Wystąpienie lub typ {}"
+
+#: crates/ui-egui/src/properties.rs:3447
+msgid "Instance-specific composition"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1053
 #: crates/ui-egui/src/parameters.rs:1664
@@ -16568,6 +16612,14 @@ msgstr "Przesuń w górę"
 msgid "Move down"
 msgstr "Przesuń w dół"
 
+#: crates/ui-egui/src/properties.rs:3555
+msgid "Move layer down"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3548
+msgid "Move layer up"
+msgstr ""
+
 #: crates/ui-egui/src/site/map.rs:306
 msgid "Move map"
 msgstr "Przesuń mapę"
@@ -17211,6 +17263,10 @@ msgstr "Żaden gospodarz w tej sieci nie ma tego kodu: wpisz też adres gospodar
 msgid "No landing is due: every flight is within what the building code allows."
 msgstr "Nie trzeba dodawać spocznika: każdy bieg spełnia wymagania przepisów budowlanych."
 
+#: crates/ui-egui/src/properties.rs:3470
+msgid "No layers. Add a layer to define this floor build-up."
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:571
 msgid "No map system"
 msgstr "Brak układu mapy"
@@ -17237,6 +17293,10 @@ msgstr "Brak parametru `{}`. Utwórz go w Typach rodziny lub użyj jednego z: {}
 
 #: crates/ui-egui/src/editor/edit_label.rs:464
 msgid "No parameters yet: pick one on the left and add it with →."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3430
+msgid "No phase"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:641
@@ -22689,6 +22749,10 @@ msgstr "Przywróć wszystkie wykluczone elementy: przywróć każdy element wykl
 #: crates/ui-egui/src/titlebar.rs:84
 msgid "Restore Down"
 msgstr "Przywróć w dół"
+
+#: crates/ui-egui/src/properties.rs:3584
+msgid "Restore Floor Type composition"
+msgstr ""
 
 #: crates/core/src/commands.rs:897
 #: crates/ui-egui/src/properties.rs:3013
@@ -28736,6 +28800,10 @@ msgstr "Podążają za kursorem po płaszczyźnie roboczej widoku; kliknij, aby 
 msgid "Thickness"
 msgstr "Grubość"
 
+#: crates/ui-egui/src/properties.rs:3485
+msgid "Thickness (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/structure.rs:313
 msgid "Thickness:"
 msgstr "Grubość:"
@@ -29344,6 +29412,10 @@ msgstr "Góra balustrady"
 msgid "Top offset"
 msgstr "Odsunięcie górne"
 
+#: crates/ui-egui/src/properties.rs:3458
+msgid "Top offset from level (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:759
 #: crates/ui-egui/src/site/landscape.rs:806
 msgid "Top over the ground"
@@ -29894,6 +29966,10 @@ msgstr "Wpisz:"
 
 #: crates/ui-egui/src/texttypes.rs:409
 msgid "Type: {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3424
+msgid "Type: {} (shared type is not modified)"
 msgstr ""
 
 #: crates/ui-egui/src/table_edit.rs:331
@@ -32711,6 +32787,10 @@ msgstr "nie ma wartości"
 #: crates/core/src/codes.rs:122
 msgid "historical"
 msgstr "historyczny"
+
+#: crates/ui-egui/src/properties.rs:3462
+msgid "inherits the floor's offset, {} mm"
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:686
 msgid "interior"
