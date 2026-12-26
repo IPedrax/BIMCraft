@@ -191,7 +191,7 @@ fn an_edit_that_leaves_nothing_to_cut_is_refused_and_says_what_stops_it() {
     let mut h = house();
     let cut = h.cut("inside");
     let e = err(&mut h.s, "move", json!({"ids": [h.dormer], "by": [0, 0, 5000]}));
-    assert!(e.contains(&format!("dormercut {cut}")) && e.contains("stands clear"), "{e}");
+    assert!(e.contains(&format!("dormer cut {cut}")) && e.contains("stands clear"), "{e}");
     let e = err(&mut h.s, "move", json!({"ids": [h.dormer], "by": [0, 0, -4000]}));
     assert!(e.contains("under its top"), "{e}");
     let e = err(&mut h.s, "move", json!({"ids": [h.front, h.west, h.east], "by": [0, 3000]}));
@@ -543,7 +543,7 @@ fn an_edit_that_opens_a_side_of_the_hole_is_refused() {
     let cut = h.cut("inside");
     // The front wall back past the hole's peak: what is left would run out in front of it, under no wall.
     let e = err(&mut h.s, "move", json!({"ids": [h.front], "by": [0, 1700]}));
-    assert!(e.contains(&format!("dormercut {cut}")), "{e}");
+    assert!(e.contains(&format!("dormer cut {cut}")), "{e}");
     // A little way back, and the dormer moved whole, are fine.
     run(&mut h.s, "move", json!({"ids": [h.front], "by": [0, 300]}));
     run(&mut h.s, "undo", json!({}));
@@ -583,4 +583,26 @@ fn the_valley_that_shows_is_picked_as_the_line_the_hole_ends_on() {
         assert!(matches!(aim, Some(Aim::Meeting(_))) && aim == there, "{aim:?} {there:?}");
     }
     h.cut("inside");
+}
+
+#[test]
+fn a_plan_breaks_the_eave_where_a_wall_dormer_cuts_through_it() {
+    let mut h = wall_dormer();
+    let walls = json!([{"wall": h.west, "face": "outside"}, {"wall": h.east, "face": "outside"}]);
+    run(&mut h.s, "dormer_cut", json!({"roof": h.main, "dormer": h.dormer, "walls": walls, "edges": [0]}));
+    let r = h.roof(h.main);
+    let runs = crate::dormer_cut::broken_edge(r, &r.boundary).expect("a broken eave");
+    let on = |x: f64, y: f64| runs.iter().flat_map(|l| l.windows(2)).any(|w| geom::dist_to_segment(P2(x, y), w[0], w[1]) < 0.1);
+    assert!(!on(6000.0, 0.0) && !on(4950.0, 0.0) && !on(7050.0, 0.0));
+    assert!(on(4850.0, 0.0) && on(7150.0, 0.0) && on(0.0, 4000.0) && on(6000.0, 8000.0));
+    // The notch's two sides show from the eave to the dormer roof's own, 200 mm up.
+    let sides = crate::dormer_cut::notch_sides(&h.s.model, h.s.model.guid(h.main));
+    assert_eq!(sides.len(), 2, "{sides:?}");
+    assert!(sides.iter().all(|(a, b)| (a.0 - b.0).abs() < 0.5 && (a.dist(*b) - 201.0).abs() < 0.5), "{sides:?}");
+    // A hole that stays inside the roof breaks nothing.
+    let mut h = house();
+    h.cut("inside");
+    let r = h.roof(h.main);
+    assert!(crate::dormer_cut::broken_edge(r, &r.boundary).is_none());
+    assert!(crate::dormer_cut::notch_sides(&h.s.model, h.s.model.guid(h.main)).is_empty());
 }
