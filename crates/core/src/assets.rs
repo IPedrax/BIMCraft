@@ -188,7 +188,8 @@ pub fn names(m: &Model, kind: &str) -> Vec<String> {
 }
 
 /// The list for each kind `kind` names, or for every kind: `{materials: [row, …], …}`, a row `{name, id, guid, uses,
-/// used_by}`, a picture's `size` (px) and `label`, and a material's `density`, `mass_per_m2`, and `parameters` when set.
+/// used_by}`, a picture's `size` (px) and `label`, and a material's `density`, `mass_per_m2`, `grade`
+/// and `parameters` when set.
 pub fn list(m: &Model, kind: Option<&str>) -> Value {
     list_with(m, kind, false)
 }
@@ -228,6 +229,9 @@ pub fn list_with(m: &Model, kind: Option<&str>, brief: bool) -> Value {
                     }
                     if mat.mass_per_m2.is_finite() && mat.mass_per_m2 > 0.0 {
                         row["mass_per_m2"] = json!(mat.mass_per_m2);
+                    }
+                    if let Some(grade) = &mat.grade {
+                        row["grade"] = json!(grade);
                     }
                     if !mat.parameters.is_empty() {
                         row["parameters"] = json!(&mat.parameters);

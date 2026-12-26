@@ -690,3 +690,25 @@ fn a_plan_draws_the_hole_in_a_sketch_and_what_shows_through_it() {
     assert!(along(&drawn, P2(400.0, 250.0), P2(500.0, 250.0)), "the block shows through the hole");
     assert!(!along(&drawn, P2(400.0, 500.0), P2(500.0, 500.0)), "and not through the ring");
 }
+
+#[test]
+fn a_drilled_extrusion_keeps_its_sketch_s_hole_in_a_plan() {
+    // A void drills the ring beside the hole its sketch has: the plan draws that hole still, and the ring's outline once.
+    let mut lines = rect(0.0, 0.0, 1000.0, 600.0);
+    lines.extend(rect(300.0, 200.0, 500.0, 400.0));
+    let (mut s, r) = sketched(json!([
+        {"sketch": lines, "from": 0, "to": 100},
+        {"sketch": rect(700.0, 200.0, 900.0, 400.0), "from": -10, "to": 110, "void": true}
+    ]));
+    r.unwrap();
+    let f = family(&s);
+    let pieces = f.pieces(&f.values("A", &Default::default()).unwrap()).unwrap();
+    assert_eq!((pieces.len(), pieces[0].holes.len()), (1, 1));
+    let drawn = plan_of(&mut s);
+    for ring in [[0.0, 0.0, 1000.0, 600.0], [300.0, 200.0, 500.0, 400.0]] {
+        let [x0, y0, x1, y1] = ring;
+        for (a, b) in geom::ring_edges(&[P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)]) {
+            assert!(along(&drawn, a, b), "no line from {a:?} to {b:?}");
+        }
+    }
+}
