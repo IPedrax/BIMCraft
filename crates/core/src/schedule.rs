@@ -2085,7 +2085,7 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     // A material's own, which a tag of it says.
     if cat == crate::materials::CATEGORY {
-        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
         let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
         return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
     }
