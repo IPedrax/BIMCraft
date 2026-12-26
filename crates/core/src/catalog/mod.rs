@@ -165,9 +165,10 @@ pub fn is_id(entry: Option<&Value>, filter: &str) -> bool {
     entry.and_then(|e| e.get("id")).and_then(Value::as_str).is_some_and(|id| id.eq_ignore_ascii_case(filter.trim()))
 }
 
-/// What a search found, short enough to read: with no `filter`, or more than `most` matches, each entry with only its `keep`
-/// fields, but the one whose id `filter` is, which stays whole. None when they are few enough to give whole.
+/// What a search found, short enough to read: each entry with only its `keep` fields, when there is no `filter`, when it
+/// matches more than `most`, or when it is an entry's id, which stays whole. None when they are few enough to give whole.
 pub fn listed(found: &[Value], filter: &str, most: usize, keep: &[&str]) -> Option<Vec<Value>> {
+    let most = if is_id(found.first(), filter) { most.min(1) } else { most };
     if !filter.trim().is_empty() && found.len() <= most {
         return None;
     }
@@ -317,10 +318,12 @@ mod tests {
     }
 
     #[test]
-    fn many_matches_are_listed_by_their_headings_but_the_one_whose_id_it_is() {
+    fn matches_are_listed_by_their_headings_when_many_or_beside_the_one_whose_id_it_is() {
         let found = [json!({"id": "wall", "params": "{}"}), json!({"id": "wall_sweep", "params": "{}"})];
-        assert_eq!(listed(&found, "wall", 2, &["id"]), None);
-        assert_eq!(listed(&found, "Wall", 1, &["id"]), Some(vec![found[0].clone(), json!({"id": "wall_sweep"})]));
+        assert_eq!(listed(&found, "wal", 2, &["id"]), None);
+        assert_eq!(listed(&found, "wal", 1, &["id"]), Some(vec![json!({"id": "wall"}), json!({"id": "wall_sweep"})]));
+        assert_eq!(listed(&found[..1], "wall", 9, &["id"]), None);
+        assert_eq!(listed(&found, "Wall", 9, &["id"]), Some(vec![found[0].clone(), json!({"id": "wall_sweep"})]));
         assert_eq!(listed(&found, "", 9, &["id"]), Some(vec![json!({"id": "wall"}), json!({"id": "wall_sweep"})]));
     }
 

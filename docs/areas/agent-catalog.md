@@ -5,8 +5,8 @@ server, the CLI, the assistant and scripts; none changes the model.
 
 - **Search** (`catalog/mod.rs`, `filter_catalog`): `list_commands {filter}` and `bimcraft-cli commands --search`. A command is found by
   its id, label, menu or shortcut, then by its `keywords`, `phrases` and localized keywords (`translations/ru.json`), then by
-  `see_also`, and with `docs: true` by its parameters' text. The command whose id the words are comes first. Many matches (over 40)
-  come as headings, but that one stays whole (`listed`); `brief: true` keeps id, label and menu, `details: true` gives all of it.
+  `see_also`, and with `docs: true` by its parameters' text. The command whose id the words are comes first
+  and whole, the others as headings; with no such command, over 40 matches come as headings (`listed`); `brief: true` keeps id, label and menu, `details: true` gives all of it.
   This `brief` is the catalog's: `assets {brief}` and the family library's own search are other commands' and look for library
   entries, not commands.
 - **Schema** (`schema.rs`): `schema {category}` for the fields `modify` takes, with a table for walls and glazing held to the `Wall`

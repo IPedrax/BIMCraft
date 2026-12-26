@@ -275,7 +275,7 @@ fn with_more(mut answer: Value, more: &str) -> Value {
 
 /// What `list_commands` answers. The catalog search finds commands by id, label, menu, shortcut, keywords, phrases, `see_also`
 /// and, with `docs`, parameter text. With no `filter`, or more than [`MAX_DETAILED`] matches, headings come one a line
-/// ([`HEADING`]), but a command whose id `filter` is comes first and whole ([`catalog::listed`]). `brief` keeps only id, label and
+/// ([`HEADING`]); a command whose id `filter` is comes first and whole, the others as headings ([`catalog::listed`]). `brief` keeps only id, label and
 /// menu; `details` gives every match whole with its parameters.
 fn list_commands(all: &Value, filter: &str, details: bool, docs: bool, brief: bool) -> Value {
     let found = catalog::filter_catalog(all, filter, docs, brief);
@@ -290,7 +290,7 @@ fn list_commands(all: &Value, filter: &str, details: bool, docs: bool, brief: bo
     let what = match filter {
         "" => format!("{count} commands,"),
         _ if catalog::is_id(rows.first(), filter) => {
-            format!("{count} commands match `{filter}`, and more than {MAX_DETAILED} come, but for the one whose id it is,")
+            format!("{count} commands match `{filter}`: all but the one whose id it is come")
         }
         _ => format!("{count} commands match `{filter}`, and more than {MAX_DETAILED} come"),
     };
@@ -1049,12 +1049,12 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             assert!(said[0].chars().count() < 50_000, "{}", said[0].chars().count());
             assert!(said[1].contains("`filter`") && said[1].contains("`details: true`"), "{said:?}");
             assert_eq!(texts(&mut s, "list_commands", json!({"filter": ""})), said, "an empty filter is none");
-            // A command's id, in any case, brings that command first and whole; what else it matches comes as headings when it is much.
+            // A command's id, in any case, brings that command first and whole; what else it matches comes as headings.
             let wall = all.iter().find(|c| c["id"] == "wall").unwrap();
             let said = texts(&mut s, "list_commands", json!({"filter": "Wall"}));
             let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
             assert_eq!(&found[0], wall);
-            assert!(found.len() > MAX_DETAILED && found[1..].iter().all(|c| c.get("params").is_none()), "{}", found.len());
+            assert!(found.len() > 1 && found[1..].iter().all(|c| c.get("params").is_none()), "{}", found.len());
             assert!(said[1].contains("whose id it is") && said[1].contains("`details: true`"), "{said:?}");
             // Part of an id, label or shortcut: each command it matches, whole.
             let said = texts(&mut s, "list_commands", json!({"filter": "wal"}));
