@@ -1427,6 +1427,7 @@ impl Phased {
     }
 
     /// Whether it leaves the model whole.
+    #[cfg(test)]
     pub(crate) fn is_whole(&self) -> bool {
         *self == Phased::default()
     }
