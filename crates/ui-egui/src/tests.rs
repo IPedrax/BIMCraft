@@ -206,8 +206,14 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 /// File > New > Family…'s category `name`, then OK: the row in the dialog, under its "Category:", not a ribbon button of the name.
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
-    let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
+    // In the dialog's own column: the list is tall enough for a ribbon tool of the category's name (Door) to stand below its
+    // heading, beside it.
+    let head = h.get_by_label("Category:").rect();
+    let row = h
+        .get_all_by_label(name)
+        .map(|n| n.rect())
+        .filter(|r| r.top() > head.top() && (r.left() - head.left()).abs() < 20.0)
+        .min_by(|a, b| a.top().total_cmp(&b.top()));
     click_at(h, row.expect("the category is listed").center());
     press_near(h, "OK", "Category:");
 }
