@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLanguage: pl\nLast-Translator: OpenAI\nMIM
 msgid "AS INDICATED"
 msgstr "WEDŁUG RYSUNKU"
 
+#: crates/core/src/commands.rs:3778
+msgid "Add Starter Gutters"
+msgstr ""
+
 #: crates/core/src/commands.rs:3745
 msgid "Add Starter Fascias"
 msgstr ""
@@ -42,6 +46,14 @@ msgstr "Szerokość podłokietnika"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
 #: crates/core/src/model.rs:7439
 msgid "Bark"
 msgstr ""
@@ -53,6 +65,10 @@ msgstr "Szafka dolna"
 #: crates/core/src/family.rs:4597
 msgid "Bathtub"
 msgstr "Wanna"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:161
 msgid "Beam"
@@ -68,6 +84,10 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1341
 msgid "Botanical Name"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
 msgstr ""
 
 #: crates/core/src/model.rs:7420
@@ -430,6 +450,10 @@ msgstr "Szerokość ościeżnicy"
 msgid "Framing Type"
 msgstr "Typ konstrukcji"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr "Funkcja"
@@ -535,6 +559,12 @@ msgstr ""
 msgid "Hairline"
 msgstr "Linia bardzo cienka"
 
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1362
 msgid "Hardiness Zones"
 msgstr ""
@@ -592,6 +622,12 @@ msgstr "Wewnętrzne"
 
 #: crates/core/src/schedule.rs:1373
 msgid "Invasive In"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
 msgstr ""
 
 #: crates/core/src/framing/tags.rs:163
@@ -744,6 +780,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3753
 msgid "Modify Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:3787
+msgid "Modify Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:3669
@@ -983,6 +1023,10 @@ msgstr "Oprawa wpuszczana"
 msgid "Remove Fascia"
 msgstr ""
 
+#: crates/core/src/commands.rs:3798
+msgid "Remove Gutter"
+msgstr ""
+
 #: crates/core/src/commands.rs:3704
 msgid "Remove Wall Sweep"
 msgstr ""
@@ -1014,8 +1058,16 @@ msgstr "Roleta"
 msgid "Roof tiles"
 msgstr "Dachówki"
 
+#: crates/core/src/commands.rs:3806
+msgid "Roof: Downspout"
+msgstr ""
+
 #: crates/core/src/commands.rs:3713
 msgid "Roof: Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:3754
+msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:18301

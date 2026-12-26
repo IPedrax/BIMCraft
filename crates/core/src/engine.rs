@@ -1006,18 +1006,29 @@ impl Session {
                 let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
-                    // gave the outline again, else travelling with their edges.
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
-                    crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
+                    // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
+                    // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
+                    crate::fascia::keep(self, &before, redrawn);
+                    crate::gutter::keep(self, &before, redrawn);
                     // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680),
-                    // and a roof's, with what it holds by its edges' numbers: its fascias too, so this comes after `keep`.
-                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
+                    // and a roof's, with what it holds by its edges' numbers: its fascias and gutters too, so this comes after `keep`.
+                    let followed = crate::pick_walls::follow(self, &before)?;
+                    layer_notes.extend(followed.said);
                     // An eave made a gable under its fascia: the board runs up it now, and the reply says so.
                     let turned = crate::fascia::rake::turned(&self.model, &before);
                     if !turned.is_empty() && v.is_object() {
                         v["fascias_on_rakes"] = json!(turned);
+                    }
+                    // A soffit's locked lines follow the roof edges and wall faces they are locked to, as the roofs stand now.
+                    crate::soffit::keep(self, &before, redrawn, &followed.roofs);
+                    // A downspout keeps to its gutter and its wall; the reply says what became of one that couldn't.
+                    let drained = crate::downspout::keep(self, &before, redrawn, &followed.roofs);
+                    if !drained.is_empty()
+                        && let Some(o) = v.as_object_mut()
+                    {
+                        o.insert("downspouts".into(), Value::Array(drained));
                     }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;

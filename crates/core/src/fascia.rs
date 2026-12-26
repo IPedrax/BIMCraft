@@ -193,7 +193,7 @@ pub fn eaves(m: &Model, r: &Roof) -> Vec<usize> {
 
 /// The eaves of roof `r`, by its edges' numbers, each the way a fascia runs along it: the roof on its left, so the profile's +x
 /// (out from the roof) is to its right. As far along its edge as its own slope reaches (`Model::eave_extents`).
-fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
+pub(crate) fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
     // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning counter-clockwise and of
     // a courtyard turning clockwise.
     let turned = std::iter::once((&r.boundary, true))
@@ -417,6 +417,29 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     Ok(out)
 }
 
+/// The corners of the first of roof `r`'s fascias that runs along its level eave `k`, if one does: each point of its placed
+/// profile's outlines (offsets, angle and flips taken, and in from the edge and turned as the eave's cut has it, as it is
+/// built), as how far out from the roof's edge it stands and how high. Each is a horizontal edge of the fascia along the eave,
+/// which a gutter can hang on ([`crate::gutter`]).
+pub(crate) fn corners(m: &Model, r: &Roof, k: usize) -> Vec<(f64, f64)> {
+    if not_an_eave(m, r, k).is_some() {
+        return Vec::new();
+    }
+    r.fascias
+        .iter()
+        .filter(|f| f.edges.contains(&k))
+        .find_map(|f| {
+            let t = m.types.fascia.get(&f.type_name)?;
+            let regions = m.profile_outline(&t.profile, &t.profile_type)?.ok()?.to_vec();
+            let (angle, flip) = (f.angle + if f.upside_down { 180.0 } else { 0.0 }, f.flip != f.upside_down);
+            let on = eave_origin(m, r, k, f.at);
+            let regions = on_eave(&crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, flip), on);
+            let out: Vec<(f64, f64)> = regions.iter().flat_map(|g| g.outer.iter()).map(|q| (q.0, on.z + q.1)).collect();
+            (!out.is_empty() && out.iter().all(|q| q.0.is_finite() && q.1.is_finite())).then_some(out)
+        })
+        .unwrap_or_default()
+}
+
 /// How long fascia `n` of roof `id` is (Revit's Length): its origin's path, along each run it builds, out to its mitres, and up
 /// each rake from cut to cut.
 pub fn length(m: &Model, id: Id, n: usize) -> f64 {
@@ -481,7 +504,7 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
 }
 
 /// How far point `p` is from triangle `t`: to its plane where it stands over the triangle, else to its nearest side.
-fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
+pub(crate) fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
     let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -736,22 +759,33 @@ pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize], redrawn: bool) -> Ve
 /// `fascias` of a roof whose edges are numbered again as it follows its walls: `from` says, for each edge now, which it was.
 /// Each keeps to its own; one left on none goes, and an edge two came to that are the same fascia is the first's.
 pub(crate) fn carried(fascias: &[Fascia], from: &[Vec<usize>]) -> Vec<Fascia> {
-    let mut out: Vec<Fascia> = Vec::with_capacity(fascias.len());
-    for f in fascias {
-        // In the order the fascia names them, as it had them.
+    carried_edges(fascias, from, |f| &f.edges, Fascia::same).map(|(f, edges)| Fascia { edges, ..f.clone() }).collect()
+}
+
+/// What [`carried`] makes of anything that names a roof's `edges` by number, a gutter too: each of `all` left on some with its
+/// edges now, an edge the first's of two that are the `same`.
+pub(crate) fn carried_edges<'a, T>(
+    all: &'a [T],
+    from: &[Vec<usize>],
+    edges_of: impl Fn(&T) -> &Vec<usize>,
+    same: impl Fn(&T, &T) -> bool,
+) -> impl Iterator<Item = (&'a T, Vec<usize>)> {
+    let mut out: Vec<(&T, Vec<usize>)> = Vec::with_capacity(all.len());
+    for f in all {
+        // In the order it names them, as it had them.
         let mut edges: Vec<usize> = Vec::new();
-        for k in &f.edges {
+        for k in edges_of(f) {
             for (j, _) in from.iter().enumerate().filter(|(_, was)| was.contains(k)) {
-                if !edges.contains(&j) && !out.iter().any(|o| o.same(f) && o.edges.contains(&j)) {
+                if !edges.contains(&j) && !out.iter().any(|(o, on)| same(o, f) && on.contains(&j)) {
                     edges.push(j);
                 }
             }
         }
         if !edges.is_empty() {
-            out.push(Fascia { edges, ..f.clone() });
+            out.push((f, edges));
         }
     }
-    out
+    out.into_iter()
 }
 
 /// After a command: the fascias of each roof it changed the footprint of numbered again for its edges now

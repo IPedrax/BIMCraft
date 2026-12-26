@@ -289,6 +289,23 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
+        "soffit" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", msg!("Height Offset From Level"), Length),
+            ("Dimensions", "slope", "Slope", Slope),
+            ("Dimensions", "perimeter_m", "Perimeter", MetresShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+        ],
+        "downspout" => &[
+            ("Constraints", "level", "Base Level", Level),
+            ("Constraints", "offset", "Base Offset", Length),
+            ("Constraints", "wall", "Host Wall", Link),
+            ("Constraints", "back", msg!("Distance Back from Gutter"), Limit(msg!("Automatic"))),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Identity Data", "mark", "Mark", Text),
+        ],
         "hardscape" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "host", msg!("Toposolid"), Shown),
@@ -863,7 +880,9 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "door" | "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
+        "downspout" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
+        "soffit" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
         "railing" => &[(C, "height", msg!("Height")), (C, "spacing", msg!("Baluster Spacing"))],
         "ramp" => &[(C, "thickness", msg!("Thickness"))],
@@ -927,6 +946,8 @@ fn icon(category: &str) -> Icon {
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
         "fascia" => Icon::Fascia,
+        "gutter" => Icon::Gutter,
+        "downspout" => Icon::Downspout,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -1817,7 +1838,8 @@ pub(crate) struct TypeDialog {
     /// A run type's section: whether it is round (then it has a diameter and no depth) and what it is made of ("" for nothing).
     /// A curtain panel's or a mullion's too, which is never round.
     shape: Option<(bool, String)>,
-    /// A fascia type's profile, as `Family : Type` (Revit's Fascia type's Profile); its material is `shape`'s.
+    /// A fascia type's or a gutter type's profile, as `Family : Type` (Revit's Fascia or Gutter type's Profile); its material
+    /// is `shape`'s.
     pub(crate) fascia_profile: Option<String>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
@@ -2466,10 +2488,17 @@ impl TypeDialog {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
             "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "downspout" => {
+                m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
+            }
+            "gutter" => Some((false, m.types.gutter.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
-        let fascia_profile = (category == "fascia")
-            .then(|| m.types.fascia.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default());
+        let fascia_profile = match category {
+            "fascia" => Some(m.types.fascia.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default()),
+            "gutter" => Some(m.types.gutter.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default()),
+            _ => None,
+        };
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
@@ -2686,7 +2715,7 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() && self.curb_shape.is_none() && self.category != "fascia" {
+            if !self.curtain_part() && self.curb_shape.is_none() && !matches!(self.category, "fascia" | "gutter") {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
@@ -2695,7 +2724,7 @@ impl TypeDialog {
             p["shape"] = json!(shape);
         }
         if let Some(profile) = &self.fascia_profile {
-            let (family, ty) = profile.split_once(" : ").ok_or_else(|| t("Pick the fascia's Profile").to_string())?;
+            let (family, ty) = profile.split_once(" : ").ok_or_else(|| t("Pick the type's Profile").to_string())?;
             p["profile"] = json!(family);
             p["profile_type"] = json!(ty);
         }
@@ -2782,6 +2811,13 @@ impl BimApp {
             }
             _ => {}
         }
+        // A soffit's boundary being sketched: the Type Selector and Properties of the soffit Finish makes, as Revit's.
+        if let Some(crate::sketch::Of::Contour(draft)) = self.sketch.as_ref().map(|sk| sk.of)
+            && matches!(draft.target, crate::contour::ContourTarget::Soffit { .. })
+            && self.palette_ids().is_empty()
+        {
+            return Subject::New("soffit");
+        }
         let ids = self.palette_ids();
         match (ids.as_slice(), &self.tool, self.sheet) {
             (&[id], _, _) => Subject::Element(id),
@@ -2816,9 +2852,12 @@ impl BimApp {
             ([], Tool::Railing(_), _) => Subject::New("railing"),
             ([], Tool::Roof | Tool::ExtrusionRoof(_), _) => Subject::New("roof"),
             ([], Tool::Fascia, _) => Subject::New("fascia"),
+            ([], Tool::Gutter, _) => Subject::New("gutter"),
+            ([], Tool::Downspout, _) => Subject::New("downspout"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
+            ([], Tool::Soffit, _) => Subject::New("soffit"),
             ([], Tool::Shaft(_), _) => Subject::New("shaft"),
             ([], Tool::Mass(_), _) => Subject::New("mass"),
             // A section's or an elevation's view shows its own parameters.
@@ -2879,6 +2918,10 @@ impl BimApp {
         if let Some((roof, n)) = self.fascia_in_hand() {
             let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
             return r.fascias.get(n).map(|f| ("fascia", f.type_name.clone(), Vec::new()));
+        }
+        if let Some((roof, n)) = self.gutter_sel {
+            let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
+            return r.gutters.get(n).map(|g| ("gutter", g.type_name.clone(), Vec::new()));
         }
         let category = match self.subject() {
             Subject::Element(id) => m.elements.get(id)?.category(),
@@ -3017,6 +3060,10 @@ impl BimApp {
         // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
         if let Some((roof, n)) = self.fascia_in_hand() {
             self.fascia_properties(ui, roof, n);
+            return;
+        }
+        if let Some((roof, n)) = self.gutter_sel {
+            self.gutter_properties(ui, roof, n);
             return;
         }
         if self.roof_edge_launcher(ui) {
@@ -5880,6 +5927,14 @@ impl BimApp {
                         }
                         match (g, &mut d.shape) {
                             ("Dimensions", Some((round, _))) if !part && d.curb_shape.is_none() => tb.check(t("Round"), round),
+                            // With none, a gutter or a fascia looks as its roof does: said, rather than an empty box.
+                            ("Materials and Finishes", Some((_, material))) if matches!(d.category, "fascia" | "gutter") => {
+                                let roofs = t(msg!("As its roof")).to_string();
+                                let options: Vec<String> = std::iter::once(roofs.clone()).chain(materials.iter().cloned()).collect();
+                                let mut shown = if material.is_empty() { roofs.clone() } else { material.clone() };
+                                tb.pick(t("Material"), &mut shown, &options);
+                                *material = if shown == roofs { String::new() } else { shown };
+                            }
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }

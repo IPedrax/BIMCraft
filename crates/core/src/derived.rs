@@ -177,6 +177,10 @@ pub const RARE: &[&str] = &[
     "toposolid",
     // Roofs: a fascia's ends look for the same fascia on any roof.
     "roof",
+    // Soffits: each command looks for the ones whose lines are locked to what it changed.
+    "soffit",
+    // Downspouts: each command looks for the ones on what it changed.
+    "downspout",
     "pointcloud",
     "cadimport",
     "image",

@@ -480,7 +480,7 @@ fn held_under(runs: &mut Vec<RakeRun>, first: usize) -> usize {
 
 /// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
 /// roof) is to its right.
-pub(super) fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
+pub(crate) fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
     let mut first = 0;
     for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
         let n = ring.len();

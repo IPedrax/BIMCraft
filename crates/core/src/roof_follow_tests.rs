@@ -370,3 +370,112 @@ fn a_board_on_a_low_roof_follows_it_where_a_wall_it_bears_on_is_retyped() {
     let cam = fresh.fit(20.0, -10.0, 500, 400);
     assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
 }
+
+/// The gutter, downspout and soffit types the next tests hang on [`round_house`], with a fascia under each: on its north eave
+/// and round its round end. Gives the two downspouts and the two soffits, the north one's first.
+fn hung(s: &mut Session, w: &[Id], id: Id, north: usize, round: &[usize]) -> [Id; 4] {
+    run(s, "fascia", json!({"roof": id, "edges": [north], "type": "1x8"}));
+    run(s, "fascia", json!({"roof": id, "edges": round, "type": "1x6"}));
+    run(s, "gutter", json!({"roof": id, "edges": [north], "type": "K-Style 5 in"}));
+    run(s, "gutter", json!({"roof": id, "edges": round, "type": "Half Round 5 in"}));
+    let made = |r: Value| r["id"].as_u64().unwrap();
+    let north_pipe = made(run(s, "downspout", json!({"roof": id, "at": [2000, 6700]})));
+    let round_pipe = made(run(s, "downspout", json!({"roof": id, "at": [4000, -4700]})));
+    let north_soffit = made(run(
+        s,
+        "soffit",
+        json!({"offset": 2500, "loops": [[
+            {"roof": id, "edge": north}, [[1000, 0], [1000, 100]], {"wall": w[1]}, [[7000, 0], [7000, 100]]
+        ]]}),
+    ));
+    let mut picks: Vec<Value> = round.iter().map(|k| json!({"roof": id, "edge": k})).collect();
+    picks.push(json!([[0, -500], [100, -500]]));
+    let round_soffit = made(run(s, "soffit", json!({"offset": 2500, "loops": [picks]})));
+    [north_pipe, round_pipe, north_soffit, round_soffit]
+}
+
+fn north_of(r: &Roof) -> usize {
+    edge_at(r, r.boundary.iter().map(|p| p.1).fold(f64::MIN, f64::max)).expect("the north edge")
+}
+
+fn round_of(r: &Roof) -> Vec<usize> {
+    r.edges().enumerate().filter(|(_, (a, b))| a.1.min(b.1) < -1.0).map(|(k, _)| k).collect()
+}
+
+/// Everything [`hung`] on roof `id` is on its own eave as the roof stands now: nothing on another, nothing left behind.
+fn all_on_their_eaves(s: &Session, w: &[Id], id: Id, [north_pipe, round_pipe, north_soffit, round_soffit]: [Id; 4], what: &str) {
+    let r = roof_of(s, id);
+    let (north, round) = (north_of(&r), round_of(&r));
+    let sorted = |edges: &[usize]| {
+        let mut e = edges.to_vec();
+        e.sort_unstable();
+        e
+    };
+    assert_eq!(r.fascias.iter().map(|f| sorted(&f.edges)).collect::<Vec<_>>(), [vec![north], round.clone()], "{what}: the fascias");
+    assert_eq!(r.gutters.iter().map(|g| sorted(&g.edges)).collect::<Vec<_>>(), [vec![north], round.clone()], "{what}: the gutters");
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    let top = edges[north].0.1;
+    let pipe = |id: Id| match s.model.elements.get(id) {
+        Some(Element::Downspout(d)) => d.clone(),
+        _ => panic!("{what}: downspout {id} is gone"),
+    };
+    let d = pipe(north_pipe);
+    assert!((d.at.1 - top).abs() < 1e-6, "{what}: the north pipe hangs from the north eave: {:?}, {top}", d.at);
+    assert_eq!(d.wall, Some(s.model.guid(w[1])), "{what}: before the north wall");
+    let d = pipe(round_pipe);
+    let off = round.iter().map(|k| crate::geom::dist_to_segment(d.at, edges[*k].0, edges[*k].1)).fold(f64::MAX, f64::min);
+    assert!(off < 1e-6 && (d.at.0 - 4000.0).abs() < 400.0, "{what}: the round pipe hangs from the round eave: {:?}, {off}", d.at);
+    let soffit = |id: Id| match s.model.elements.get(id) {
+        Some(Element::Soffit(so)) => so.clone(),
+        _ => panic!("{what}: soffit {id} is gone"),
+    };
+    // The north one from the wall's face to the eave.
+    let so = soffit(north_soffit);
+    assert_eq!(so.locks.iter().filter_map(|k| k.edge).collect::<Vec<_>>(), [north], "{what}: the north soffit's lock");
+    let face = crate::walls::face_line(&s.model, w[1], crate::walls::Face::ExteriorFinish, 0.0).unwrap().start().1;
+    let (lo, hi) = so.boundary.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
+    assert!((lo - face).abs() < 1e-6 && (hi - top).abs() < 1e-6, "{what}: the north soffit is from {lo} to {hi}, not {face} to {top}");
+    // The round one is the round eave's own shape: a line on each of its edges, a corner at each of its corners.
+    let so = soffit(round_soffit);
+    assert_eq!(
+        sorted(&so.locks.iter().filter_map(|k| k.edge).collect::<Vec<_>>()),
+        round,
+        "{what}: a line on every edge of the round eave"
+    );
+    assert_eq!(so.sketch.len(), round.len() + 1, "{what}: and the line across");
+    for p in so.boundary.iter().filter(|p| (p.1 + 500.0).abs() > 1e-6) {
+        assert!(r.boundary.iter().any(|q| q.dist(*p) < 1e-3), "{what}: {p:?} is no corner of the eave");
+    }
+    assert!(so.sketch.iter().all(|l| l.id != 0 && !l.guid.is_nil()), "{what}: each line a part with an id");
+}
+
+#[test]
+fn all_that_hangs_on_a_roof_stays_on_its_eaves_where_a_round_wall_followed_is_drawn_in_another_number_of_edges() {
+    let mut s = Session::new();
+    let (w, id) = round_house(&mut s);
+    let r = roof_of(&s, id);
+    let (north, round, count) = (north_of(&r), round_of(&r), r.edges().count());
+    let hung = hung(&mut s, &w, id, north, &round);
+    all_on_their_eaves(&s, &w, id, hung, "as made");
+    let drawn = s.model.clone();
+    let scene = crate::view3d::Scene::new(&s.model);
+    // Thicker walls: a longer radius, more edges, the north eave another number.
+    let said = run(&mut s, "modify", json!({"ids": w, "type": "Studs, thick siding"}));
+    let r = roof_of(&s, id);
+    assert!(
+        r.edges().count() > count && north_of(&r) != north,
+        "the round eave is drawn in more edges, so the north one has another number"
+    );
+    all_on_their_eaves(&s, &w, id, hung, "walls thicker");
+    assert!(said.get("downspouts").is_none(), "nothing became of a downspout: {said}");
+    let (now, fresh) = (scene.update(&drawn, &s.model), crate::view3d::Scene::new(&s.model));
+    let cam = fresh.fit(20.0, -10.0, 500, 400);
+    assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
+    // Thin again: fewer edges, all where it was.
+    run(&mut s, "modify", json!({"ids": w, "type": "Studs"}));
+    assert_eq!(roof_of(&s, id).edges().count(), count);
+    all_on_their_eaves(&s, &w, id, hung, "walls thin again");
+    // One wall moved: its eave takes its own with it.
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [0, 750]}));
+    all_on_their_eaves(&s, &w, id, hung, "the north wall moved");
+}

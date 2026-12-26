@@ -238,6 +238,9 @@ impl JoinMode {
     }
 }
 
+/// How many tools Recent Commands lists, as Revit's five.
+const RECENT_TOOLS: usize = 5;
+
 /// What clicks on the plan do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tool {
@@ -254,6 +257,14 @@ pub enum Tool {
     /// Roof: Fascia: a click on a line of a roof's level eave or gable edge (its underside or its top, as Revit's), lit before,
     /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
     Fascia,
+    /// Roof: Gutter: a click on a horizontal edge of a roof's eave or of a fascia hangs the profile along it, the edge lit
+    /// as a strip before; a click on one that has it takes it off (`orbit/gutters.rs`).
+    Gutter,
+    /// Roof: Soffit: in a plan or a ceiling plan, the soffit's boundary sketched at once (Create Soffit Boundary), with Pick
+    /// Roof Edges and Pick Walls, whose lines lock to the roof's edge and the wall's face (`contour.rs`).
+    Soffit,
+    /// Roof: Downspout: a click on a roof's gutter runs a pipe from it down to the ground (`orbit/downspouts.rs`).
+    Downspout,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
     SweepReturns {
         wall: Id,
@@ -496,6 +507,8 @@ pub enum Tool {
     SketchLine(Vec<P2>),
     /// Sketch mode's Pick Walls: a line along each wall clicked.
     SketchPick,
+    /// Sketch mode's Pick Roof Edges (a soffit's): a line along each roof edge clicked, the edge under the pointer lit.
+    SketchPickRoof,
     /// Fill Patterns' New Pattern > Custom: the tile's corners, the first once clicked (the lines are picked already).
     PatternCorner(Option<P2>),
 }
@@ -1050,6 +1063,10 @@ pub struct BimApp {
     pub(crate) pick_offset: String,
     /// Pick Walls' line on the other side of its wall, as Space flips it: its face mirrored across the wall.
     pub(crate) pick_flip: bool,
+    /// A soffit's Pick Walls and Pick Roof Edges: the Options Bar's Lock, whether a picked line comes in locked (Revit's default).
+    pub(crate) pick_lock: bool,
+    /// Define Slope, of a roof footprint's Pick Walls: whether the lines picked next slope the roof.
+    pub(crate) pick_slope: bool,
     /// Walls' Outline: the line of the walls the contour follows (their centre line, their interior or their exterior
     /// face), which component of a wall that face is (its finish or its core) and how far out from it the line lies.
     pub(crate) outline_side: crate::sketch::OutlineSide,
@@ -1129,6 +1146,12 @@ pub struct BimApp {
     pub(crate) slope_unit: SlopeUnit,
     /// How the Ceiling tool's ceilings are; the Slope Arrow's slope; the Shaft tool's top.
     ceiling_height: String,
+    /// A soffit's Height Offset From Level, as typed in its Options Bar while its boundary is sketched.
+    soffit_offset: String,
+    /// Whether that height was typed in this sketch, which then keeps it; else the first eave picked sets it, to its underside,
+    /// held to the millimetre here as the Options Bar shows it rounded.
+    soffit_typed: bool,
+    soffit_eave: Option<f64>,
     floor_slope: String,
     /// Add Point's elevation: above the floor's top as it would be without its shape, or with `shape_absolute`, above its
     /// level; empty, the top's height where it's clicked.
@@ -1569,17 +1592,24 @@ pub struct BimApp {
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Which way Roof: Fascia goes along a gable's edge: its Options Bar's.
     fascia_gable: bimcraft_core::fascia::GableRun,
+    /// The gutter Roof: Gutter's clicks go on with (its roof and GUID) until Restart Gutter; none, the next click starts one.
+    gutter_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
     sweep_sel: Option<(Id, usize)>,
     /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
     fascia_sel: Option<(Id, usize)>,
+    /// The gutter picked in the 3D view, as a fascia is: its roof and its index in the roof's gutters.
+    gutter_sel: Option<(Id, usize)>,
     /// Modify Returns' Return Options, and the Angle as typed.
     sweep_return: orbit::ReturnOptions,
     sweep_angle_text: String,
     /// Wall: Sweep's height in the model, held from the last sweep placed until Restart Wall Sweep.
     sweep_lock: Option<f64>,
+    /// The tools started last, newest first, each once (at most five): what the right-click menu's Repeat and Recent
+    /// Commands, and Enter in Modify, start again.
+    pub(crate) recent_tools: Vec<Tool>,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -1845,7 +1875,7 @@ fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
     for (i, line) in lines.iter().enumerate() {
         ui.painter().text(top + vec2(0.0, 13.0 * i as f32), Align2::CENTER_CENTER, line, font.clone(), ink);
     }
-    r.on_hover_text(tip)
+    tooltip(r, tip)
 }
 
 /// A plugin's button in its panel's list: its row is text alone, as its ribbon button has no icon.
@@ -1862,7 +1892,7 @@ fn plugin_row(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let p = ui.painter();
     p.rect(rect, 4.0, fill, stroke, StrokeKind::Inside);
     p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(12.5), ink);
-    r.on_hover_text(t(tip))
+    tooltip(r, t(tip))
 }
 
 fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, context: &str, own: Option<Color32>) -> Response {
@@ -1915,7 +1945,25 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    r.on_hover_text(tip)
+    tooltip(r, tip)
+}
+
+/// A tool's tooltip, laid out as Revit's: its name in bold, then what it does on a line of its own. `tip` is "Name: what it
+/// does", as every tool's is written; one without a name is shown as it is.
+pub(crate) fn tooltip(r: Response, tip: &str) -> Response {
+    let Some((name, does)) = tip.split_once(": ").filter(|(name, _)| name.chars().count() <= 48 && !name.contains('.')) else {
+        return r.on_hover_text(tip);
+    };
+    let mut does = does.to_string();
+    if let Some(first) = does.chars().next() {
+        does.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+    }
+    let name = name.to_string();
+    r.on_hover_ui(move |ui| {
+        ui.set_max_width(320.0);
+        ui.label(RichText::new(&name).strong());
+        ui.label(&does);
+    })
 }
 
 /// A small ribbon button: an icon alone, as in Revit's Modify panel; its name in its tooltip.
@@ -1932,7 +1980,9 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     }
     let (label, tip) = (t(label), t(tip));
     let tip = crate::shortcuts::tip_with_shortcuts(name, tip);
-    let (rect, r) = ui.allocate_exact_size(vec2(30.0, 25.0), Sense::click());
+    // A gallery's cell is smaller, so three rows stand where two buttons do (`ribbon::gallery`).
+    let (size, side, round) = if ribbon::in_gallery() { (ribbon::GALLERY_CELL, 16.0, 4.0) } else { (vec2(30.0, 25.0), 19.0, 6.0) };
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, label));
     let (fill, stroke, ink) = match (active, r.hovered() && enabled) {
@@ -1941,12 +1991,12 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
-    ui.painter().rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
-    icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(19.0, 19.0)), ink);
+    ui.painter().rect(rect, round, fill, stroke, StrokeKind::Inside);
+    icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(side, side)), ink);
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    r.on_hover_text(tip)
+    tooltip(r, &tip)
 }
 
 /// A ribbon button in its panel's list: a row of its icon and its name.
@@ -2004,7 +2054,7 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, co
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    r.on_hover_text(tip)
+    tooltip(r, tip)
 }
 
 /// In Edit Tools a tool's button or row is a box to tick, what the ribbon or the Tools palette shows: a click ticks or clears it and
@@ -2073,7 +2123,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    r.on_hover_text(tip)
+    tooltip(r, tip)
 }
 
 /// A small icon button, named for screen readers and tests.
@@ -2106,7 +2156,7 @@ fn toggle_button(ui: &mut Ui, icon: Icon, label: &str, on: bool, tip: &str) -> R
         ui.painter().rect_stroke(rect, 6.0, style::focus_ring(), StrokeKind::Inside);
     }
     icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), if on { Color32::WHITE } else { ink });
-    r.on_hover_text(tip)
+    tooltip(r, tip)
 }
 
 /// An undo step as Undo's list names it: what it made (Create Walls) or took away (Delete Door), or else its command.
@@ -2371,6 +2421,17 @@ const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
 const FASCIA_TIP: &str =
     msg!("Roof: Fascia: in a 3D view, click a roof's eaves and gable edges to run a profile along them under the deck; corners mitre");
+const GUTTER_TOOL: &str = msg!("Roof: Gutter");
+const GUTTER_TIP: &str =
+    msg!("Roof: Gutter: in a 3D view, click a roof's eave edge or a fascia's edge to hang a profile on it; corners mitre");
+const SOFFIT_TOOL: &str = msg!("Roof: Soffit");
+/// Said in the box over the view, as other refusals are, not only in the status bar, when the tool starts where it can't sketch.
+const SOFFIT_IN_PLAN: &str = msg!("Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser.");
+const SOFFIT_TIP: &str =
+    msg!("Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them");
+const DOWNSPOUT_TOOL: &str = msg!("Roof: Downspout");
+const DOWNSPOUT_TIP: &str =
+    msg!("Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
@@ -2485,6 +2546,8 @@ impl BimApp {
             dim_prefer: bimcraft_core::dims::Prefer::default(),
             pick_offset: String::new(),
             pick_flip: false,
+            pick_lock: true,
+            pick_slope: true,
             outline_side: crate::sketch::OutlineSide::Interior,
             outline_core: true,
             outline_offset: String::new(),
@@ -2534,6 +2597,9 @@ impl BimApp {
             ramp_line: Default::default(),
             slope_unit: SlopeUnit::Percent,
             ceiling_height: units.length(CEILING_HEIGHT),
+            soffit_offset: units.length(0.0),
+            soffit_typed: false,
+            soffit_eave: None,
             floor_slope: "5".into(),
             shape_z: String::new(),
             shape_base: crate::shape::Base::default(),
@@ -2783,12 +2849,15 @@ impl BimApp {
             sweep_pick: None,
             fascia_current: None,
             fascia_gable: Default::default(),
+            gutter_current: None,
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
+            gutter_sel: None,
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
+            recent_tools: Vec::new(),
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -2899,6 +2968,10 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                // Downspouts the command left other than as asked, or as they were: into their wall, or straight down.
+                let said = v["downspouts"].as_array().into_iter().flatten();
+                let said = said.filter_map(|d| Some(tf("Downspout {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
+                self.status.text = said.take(4).collect::<Vec<_>>().join("\n");
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -2996,12 +3069,10 @@ impl BimApp {
         result
     }
 
-    /// The contextual tab's name while a tool is on or something is selected.
-    fn context(&self) -> Option<String> {
-        if let Some(sk) = &self.sketch {
-            return Some(format!("{} | {}", t("Modify"), t(sk.title())));
-        }
-        let place = match self.tool {
+    /// What a placing tool is called on its contextual tab (`Place Wall`), in English; none for the tools that edit or
+    /// pick. Repeat and Recent Commands name tools by it.
+    pub(crate) fn place_title(&self, tool: &Tool) -> Option<&'static str> {
+        match tool {
             Tool::Modify
             | Tool::Move(_)
             | Tool::Copy(_)
@@ -3029,6 +3100,8 @@ impl BimApp {
             | Tool::AddSplitLine(_)
             | Tool::SketchLine(_)
             | Tool::SketchPick
+            | Tool::SketchPickRoof
+            | Tool::Soffit
             | Tool::PatternCorner(_)
             | Tool::SpecifyPoint
             | Tool::ExportRegion(_)
@@ -3045,6 +3118,8 @@ impl BimApp {
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
             Tool::Fascia => Some(msg!("Place Fascia")),
+            Tool::Downspout => Some(msg!("Place Downspout")),
+            Tool::Gutter => Some(msg!("Place Gutter")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
             Tool::Room => Some(msg!("Place Room")),
@@ -3085,7 +3160,7 @@ impl BimApp {
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(&self.tool),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(tool),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -3099,7 +3174,15 @@ impl BimApp {
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
             Tool::Mass(_) => Some(msg!("Create Mass")),
             Tool::ToposolidPoints { .. } => Some(msg!("Create Toposolid by Points")),
-        };
+        }
+    }
+
+    /// The contextual tab's name while a tool is on or something is selected.
+    fn context(&self) -> Option<String> {
+        if let Some(sk) = &self.sketch {
+            return Some(format!("{} | {}", t("Modify"), t(sk.title())));
+        }
+        let place = self.place_title(&self.tool);
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
         }
@@ -3108,6 +3191,9 @@ impl BimApp {
         }
         if self.fascia_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Fascias")));
+        }
+        if self.gutter_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Gutters")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3595,6 +3681,8 @@ impl BimApp {
         // A fascia picked stays while its roof is alone selected and the fascia is still there.
         let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
         self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
+        let has_gutter = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.gutters.len());
+        self.gutter_sel = self.gutter_sel.filter(|(id, i)| selected == [*id] && has_gutter(*id, *i));
         if let Tool::FasciaSegments { roof, fascia } = self.tool
             && !has_fascia(roof, fascia)
         {
@@ -3973,6 +4061,18 @@ impl BimApp {
         }
         if enter && self.dimension_refs_edit.is_some() {
             self.commit_dimension_refs();
+            enter = false;
+        }
+        // Enter in Modify with nothing to take or finish starts the last tool again, as Revit's Repeat.
+        if enter
+            && self.tool == Tool::Modify
+            && self.sketch.is_none()
+            && self.selection.is_empty()
+            && self.typed_length.is_empty()
+            && self.drawing.other.is_empty()
+            && !self.recent_tools.is_empty()
+        {
+            self.repeat_tool(0);
             enter = false;
         }
         if enter && let Some(level) = self.plan_level() {
@@ -4374,6 +4474,7 @@ impl BimApp {
             Some(Element::Window(_)) => Tool::Window,
             Some(Element::Floor(_)) => Tool::Floor,
             Some(Element::Ceiling(_)) => Tool::Ceiling,
+            Some(Element::Soffit(_)) => Tool::Soffit,
             Some(Element::Shaft(_)) => Tool::Shaft(None),
             Some(Element::Mass(_)) => Tool::Mass(Vec::new()),
             Some(Element::Roof(r)) if r.extrusion.is_some() => Tool::ExtrusionRoof(Vec::new()),
@@ -4529,6 +4630,9 @@ impl BimApp {
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.project_tab.clear();
+        if self.status.text == t(SOFFIT_IN_PLAN) {
+            self.status = Status::default();
+        }
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true, folders: Vec::new() };
             return;
@@ -4685,6 +4789,7 @@ impl BimApp {
         self.snap_once = None;
         self.door_flip_hand = false;
         self.window_flip_facing = false;
+        self.remember_tool(&tool);
         self.tool = tool;
         // With no fascia type there is nothing to place yet: said now, not after a click.
         if self.fascia_wants_type() {
@@ -4692,7 +4797,7 @@ impl BimApp {
         }
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
-        if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_))
+        if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_) | Tool::Soffit)
             && self.sketch.is_none()
             && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
             && let Some(level) = self.plan_level()
@@ -4701,10 +4806,14 @@ impl BimApp {
                 Tool::Floor => crate::contour::ContourTarget::Floor { level },
                 Tool::Ceiling => crate::contour::ContourTarget::Ceiling { level },
                 Tool::Roof => crate::contour::ContourTarget::Roof { level },
+                Tool::Soffit => crate::contour::ContourTarget::Soffit { level },
                 _ => crate::contour::ContourTarget::Shaft { level },
             };
             self.begin_contour(target);
             return;
+        }
+        if self.tool == Tool::Soffit && self.sketch.is_none() {
+            self.status = Status { text: t(SOFFIT_IN_PLAN).into(), error: true, folders: Vec::new() };
         }
         // In the 3D view the tools that sketch an outline sketch it on the work plane at once.
         if self.sheet == Sheet::View3D
@@ -5201,6 +5310,27 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        // Place Fascia, Place Gutter and Place Wall Sweep: the first Esc ends the run being placed and keeps the tool (the
+        // next click starts another, as after Restart), the second goes back to Modify, as Revit's two Esc presses do.
+        let run = match self.tool {
+            Tool::Fascia => self.fascia_current.take().is_some(),
+            Tool::Gutter => self.gutter_current.take().is_some(),
+            Tool::WallSweep => self.sweep_lock.take().is_some(),
+            _ => false,
+        };
+        if run {
+            self.status = Status::default();
+            return;
+        }
+        // Pick Walls' Tab chain goes before the tool does.
+        if self.tool == Tool::SketchPick
+            && let Some(sk) = self.sketch.as_mut()
+            && !sk.pick_chain.is_empty()
+        {
+            sk.pick_chain.clear();
+            self.status = Status::default();
+            return;
+        }
         // Add/Remove Segments ends with its fascia still selected.
         if let Tool::FasciaSegments { roof, fascia } = self.tool {
             self.set_tool(Tool::Modify);
@@ -5378,6 +5508,45 @@ impl BimApp {
         };
     }
 
+    /// A placing tool started goes first in Recent Commands, once, as it starts afresh. A tool that edits one element
+    /// (Modify Returns, Add/Remove Segments, a curtain wall's grid, Pick New Host, and Excavate and the others that start
+    /// on one toposolid) is left out: that element may no longer be selected, or there, when the tool is repeated.
+    fn remember_tool(&mut self, tool: &Tool) {
+        let on_one = matches!(
+            tool,
+            Tool::SweepReturns { .. }
+                | Tool::SweepWalls { .. }
+                | Tool::FasciaSegments { .. }
+                | Tool::CurtainGrid { .. }
+                | Tool::CurtainSegment { .. }
+                | Tool::PickNewHost
+                | Tool::Excavate(..)
+                | Tool::Grade(..)
+                | Tool::LabelContours(..)
+                | Tool::InterpolatePoint(..)
+        );
+        if on_one || self.sketch.is_some() || self.place_title(tool).is_none() || self.tool == *tool {
+            return;
+        }
+        let same = |t: &Tool| std::mem::discriminant(t) == std::mem::discriminant(tool) && self.place_title(t) == self.place_title(tool);
+        let kept: Vec<Tool> = self.recent_tools.iter().filter(|t| !same(t)).cloned().collect();
+        self.recent_tools = std::iter::once(tool.clone()).chain(kept).take(RECENT_TOOLS).collect();
+    }
+
+    /// Repeat: the `i`th of the tools started last, started again.
+    pub(crate) fn repeat_tool(&mut self, i: usize) {
+        if let Some(tool) = self.recent_tools.get(i).cloned() {
+            self.set_tool(tool);
+        }
+    }
+
+    /// A click on white space while placing fascias, gutters or wall sweeps: placing is finished, as Revit's, and the tool
+    /// goes back to Modify with nothing changed and nothing said.
+    pub(crate) fn finish_placing(&mut self) {
+        self.set_tool(Tool::Modify);
+        self.status = Status::default();
+    }
+
     fn delete(&mut self) {
         // A dimension segment picked out of a chain goes, not the whole dimension.
         if let Some((id, segment)) = self.dimension_segment.take() {
@@ -5405,6 +5574,11 @@ impl BimApp {
             if self.run("fascia_remove", json!({"roof": roof, "fascia": fascia})).is_some() {
                 self.selection.clear();
             }
+            return;
+        }
+        // With a gutter picked, that gutter, and never the roof.
+        if let Some((roof, gutter)) = self.gutter_sel.take() {
+            self.delete_gutter(roof, gutter);
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -6725,7 +6899,13 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL || *label == EXTRUSION_TOOL)
+                if (*label == CURTAIN_TOOL
+                    || *label == SWEEP_TOOL
+                    || *label == FASCIA_TOOL
+                    || *label == GUTTER_TOOL
+                    || *label == SOFFIT_TOOL
+                    || *label == DOWNSPOUT_TOOL
+                    || *label == EXTRUSION_TOOL)
                     && !ribbon::listing()
                 {
                     continue;
@@ -6860,8 +7040,15 @@ impl BimApp {
             }
             // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
             ui.separator();
-            if menu_row(ui, Icon::Fascia, FASCIA_TOOL, FASCIA_TIP).clicked() {
-                picked = Some(FASCIA_TOOL);
+            for (icon, label, tip) in [
+                (Icon::Soffit, SOFFIT_TOOL, SOFFIT_TIP),
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP),
+                (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP),
+            ] {
+                if menu_row(ui, icon, label, tip).clicked() {
+                    picked = Some(label);
+                }
             }
         });
         match picked {
@@ -6869,6 +7056,9 @@ impl BimApp {
             Some(EXTRUSION_TOOL) => self.set_tool(Tool::ExtrusionRoof(Vec::new())),
             Some(BY_FACE_TOOL) => self.by_mass("roof_by_face"),
             Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
+            Some(GUTTER_TOOL) => self.set_tool(Tool::Gutter),
+            Some(SOFFIT_TOOL) => self.set_tool(Tool::Soffit),
+            Some(DOWNSPOUT_TOOL) => self.set_tool(Tool::Downspout),
             _ => {}
         }
         on_name
@@ -6974,7 +7164,10 @@ impl BimApp {
                     ),
                     Tool::ExtrusionRoof(Vec::new()),
                 ),
+                (Icon::Soffit, SOFFIT_TOOL, SOFFIT_TIP, Tool::Soffit),
                 (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP, Tool::Fascia),
+                (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP, Tool::Gutter),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP, Tool::Downspout),
                 (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
@@ -7792,11 +7985,19 @@ impl BimApp {
     fn modify_tab(&mut self, ui: &mut Ui) {
         self.select_panel(ui);
         if self.sketch.is_some() {
+            // As Revit's sketch tabs run: Mode, Draw, what the tool in hand adds, then the sketch's Modify tools. (In a
+            // panel's list and the Tools palette, Mode is still last, as its rows were.)
+            if !ribbon::listing() {
+                self.mode_panel(ui);
+            }
             self.sketch_draw(ui);
             self.ramp_sketch_panel(ui);
             self.walls_outline_panel(ui);
+            self.pick_walls_panels(ui);
             self.sketch_modify_panel(ui);
-            self.mode_panel(ui);
+            if ribbon::listing() {
+                self.mode_panel(ui);
+            }
             return;
         }
         self.sketch_starters(ui);
@@ -8208,11 +8409,12 @@ impl BimApp {
         self.curtain_grid_panel(ui);
         self.sweep_panels(ui);
         self.fascia_panels(ui);
+        self.gutter_panels(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some() || self.gutter_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -8274,6 +8476,7 @@ impl BimApp {
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge | Tool::JoinRoofs) || shaping)
             && self.fascia_sel.is_none()
+            && self.gutter_sel.is_none()
         {
             // Kept whole where the ribbon is narrow, Modify Roof beside it folding under its name.
             ribbon::kept(ui, msg!("Shape Editing"), |ui| {
@@ -9254,6 +9457,19 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
+            (Sheet::View3D, Tool::Gutter) => {
+                return msg!(
+                    "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
+                );
+            }
+            (Sheet::View3D, Tool::Downspout) => {
+                return msg!("Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends.");
+            }
+            (Sheet::Section(_), Tool::Downspout) => {
+                return msg!("Roof: Downspout works in 3D views: open one from the Project Browser.");
+            }
+            (Sheet::Section(_), Tool::Gutter) => return msg!("Roof: Gutter works in 3D views: open one from the Project Browser."),
+            (Sheet::View3D | Sheet::Section(_), Tool::Soffit) => return SOFFIT_IN_PLAN,
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
@@ -9334,6 +9550,9 @@ impl BimApp {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::Fascia => msg!("In a 3D view, click a roof's eaves and gable edges to run a fascia along them."),
+            Tool::Downspout => msg!("In a 3D view, click a gutter to run a downspout from it."),
+            Tool::Gutter => msg!("In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."),
+            Tool::Soffit => msg!("Click in the plan to sketch the soffit's boundary."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),
@@ -9592,6 +9811,12 @@ impl BimApp {
             Tool::DetailLine(_) => msg!(
                 "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
             ),
+            Tool::SlopeArrow(None) if self.sketching_soffit() => {
+                msg!("Click the slope arrow's tail: where the soffit's underside stays at its height offset.")
+            }
+            Tool::SlopeArrow(Some(_)) if self.sketching_soffit() => {
+                msg!("Click its head: the soffit rises toward it at the Options Bar's slope. Esc cancels.")
+            }
             Tool::SlopeArrow(None) => msg!("Click the slope arrow's tail: where the floor's top stays at its height offset."),
             Tool::SlopeArrow(Some(_)) => msg!("Click its head: the floor rises toward it at the Options Bar's slope. Esc cancels."),
             Tool::ModifySubElements => {
@@ -9614,6 +9839,7 @@ impl BimApp {
             Tool::AddSplitLine(None) => msg!("Click where the split line starts: a point, a corner or an edge of the top."),
             Tool::AddSplitLine(Some(_)) => msg!("Click where it ends: the top folds along it. Esc cancels."),
             Tool::SketchLine(_) | Tool::SketchPick => msg!("Click where the line starts."),
+            Tool::SketchPickRoof => msg!("Pick Roof Edges: point to a roof's edge, it lights along its length; click to put a line on it."),
             Tool::PatternCorner(_) => msg!("Click on Bottom Left Corner"),
         }
     }
@@ -9676,7 +9902,7 @@ impl BimApp {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let candidate =
                         (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
+                            .then(|| self.gutter_hot_label().or_else(|| self.project_tab.label(&self.session.model)))
                             .flatten();
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
@@ -10059,7 +10285,7 @@ impl BimApp {
         }
         let Some((id, sc)) = self.shown_schedule() else { return };
         let groups = self.context_items();
-        let levels = self.level_choices();
+        let levels = self.menu_lists();
         let mut chosen = None;
         Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
             ui.set_min_size(ui.available_size());

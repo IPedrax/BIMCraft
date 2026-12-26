@@ -366,7 +366,11 @@ and the status bar says `Chain: 4 lines`, with the keys that step and take it. A
 a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
 cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
 lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
-or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
+or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. In a sketch's
+Pick Walls, `Tab` lights the chain of walls joined end to end with the wall under the pointer, at any angle, as Revit's
+"Chain of walls or lines" (`bimcraft_core::chain::wall_chain`, `Sketch::pick_chain`): it stops where three or more walls meet and goes
+round once when they close. A click takes a line on every wall in it, joined at the corners, each on the side of the chain
+the click was on (inside or outside a room); a second `Tab`, `Esc` or the pointer leaving it goes back to one wall. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of
 the three — while a point marked at a corner is a reference of its own. A marked edge lends its own line (a `Collinear`
 guide, "On Line"), its direction parallel or square, and its middle; a marked point lends its X and Y and the directions
@@ -1121,7 +1125,21 @@ projects onto the line's normal); it never slides along itself.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
-and `error` (`inked_button`). The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
+and `error` (`inked_button`). On the ribbon a sketch's tab reads as Revit's does, left to right: Mode first, Cancel Edit Mode over Finish
+Edit Mode (`BimApp::mode_panel`, `sketch::mode_button`; in the Tools palette they keep their place at the list's end), then Draw, whose
+shapes stand in a gallery five across and three down in a darker well, the rest two scroll arrows away (`ribbon::gallery`,
+`Drawing::gallery_top`; a list shows them all). While Pick Walls is on, its options come to the ribbon as panels
+(`BimApp::pick_walls_panels`, `pick_on_ribbon`) and leave the Options Bar: a soffit's and a floor's Set Offset (Extend Into Wall, which measures from the
+core's face and not the finish's, and Offset), a roof footprint's Slope (Define Slope: whether the lines picked from now on, and the ones
+selected, slope) and Create Roof (Extend Into Wall, Overhang, from the same face). Pick Roof Edges brings none. A sketched roof's lines are
+its edges: Finish sends `overhang` 0 and the sketch's Options Bar has no Overhang of its own, Pick Walls' Overhang being what sets a line out
+from its wall (the Roof tool that takes its outline from walls keeps its Overhang). A roof whose lines were all picked with one Overhang
+is the exception, as Revit's: Finish sends the lines on their walls' faces and that Overhang as the roof's own (`picked_overhang`), so the
+roof meets its walls at its base height and its eaves hang lower. Lines picked with overhangs that differ stay the roof's edges, at its
+base height, and the status bar says so, until a roof's edges have overhangs of their own. A picked line run on to its neighbour's at a
+corner is still its wall's pick (`forget_moved_picks`). In the Tools palette Pick Walls' options stay on the
+Options Bar. A button's tooltip written as "Name: what it does" shows the name in bold over the description (`tooltip` in `lib.rs`); any
+other tip shows as written. The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
 Line Styles dialog and Visibility/Graphics' dashes (`sample_row`). A padlock open is hollow with its shackle swung clear; shut, it is
 filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
@@ -1422,3 +1440,16 @@ whose file is gone marked "(not found)", and Add… (at the end), Remove (the en
 File > Save As is a submenu, as Revit's: **Project…** (Ctrl+Shift+S, as before) and **Template…**, which asks for a `.bimt` and
 lists it. A `.bimt` typed in the project's dialog saves a template the same way, and what waited on the save (closing, New)
 waits on, the project still being unsaved.
+
+## Finishing and repeating tools
+
+Place Wall Sweep, Place Fascia and Place Gutter end as Revit's do (checked in Revit 2027,
+`bimcraft-contribution/interactions/gap-list.md`): a click on nothing pickable places nothing and goes back to Modify
+(`BimApp::finish_placing`), and the sweep's aim is dropped as soon as the pointer leaves every wall, so it never lands on the
+last wall hovered. The first `Esc` ends the run being placed (`fascia_current`, `gutter_current`, the sweep's held height)
+and keeps the tool; the next one leaves it.
+
+A placing tool started (one with a `Place …` or `Create …` contextual tab, `BimApp::place_title`) goes first in
+`recent_tools`, once, at most five. The view's right-click menu offers `Repeat [Place Wall]` and `Recent Commands`, its list
+newest first, and `Enter` in Modify with nothing selected, Tab-lit or typed starts the last tool again, as Revit's Repeat.
+Inside a sketch neither is offered.

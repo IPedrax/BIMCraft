@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nConten
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
+#: crates/core/src/commands.rs:3778
+msgid "Add Starter Gutters"
+msgstr "Додати початкові жолоби"
+
 #: crates/core/src/commands.rs:3745
 msgid "Add Starter Fascias"
 msgstr "Додати початкові лобові дошки"
@@ -42,6 +46,14 @@ msgstr "Ширина підлокітника"
 msgid "Aspect"
 msgstr "Експозиція"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr "Висота задньої стінки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr "Підйом задньої стінки"
+
 #: crates/core/src/model.rs:7439
 msgid "Bark"
 msgstr "Кора"
@@ -53,6 +65,10 @@ msgstr "Нижня шафа"
 #: crates/core/src/family.rs:4597
 msgid "Bathtub"
 msgstr "Ванна"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr "Валик"
 
 #: crates/core/src/commands/rebar_detail.rs:161
 msgid "Beam"
@@ -69,6 +85,10 @@ msgstr "Місяці цвітіння"
 #: crates/core/src/schedule.rs:1341
 msgid "Botanical Name"
 msgstr "Ботанічна назва"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr "Ширина дна"
 
 #: crates/core/src/model.rs:7420
 msgid "Brick"
@@ -430,6 +450,10 @@ msgstr "Ширина рами"
 msgid "Framing Type"
 msgstr "Тип каркаса"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr "Висота передньої стінки"
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr "Функція"
@@ -535,6 +559,12 @@ msgstr "Форма росту"
 msgid "Hairline"
 msgstr "Надтонка"
 
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr "Напівкруглий жолоб"
+
 #: crates/core/src/schedule.rs:1362
 msgid "Hardiness Zones"
 msgstr "Зони морозостійкості"
@@ -593,6 +623,12 @@ msgstr "Внутрішній"
 #: crates/core/src/schedule.rs:1373
 msgid "Invasive In"
 msgstr "Інвазивна в"
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr "Жолоб K-типу"
 
 #: crates/core/src/framing/tags.rs:163
 msgid "JOISTS"
@@ -745,6 +781,10 @@ msgstr "Мінімальна температура"
 #: crates/core/src/commands.rs:3753
 msgid "Modify Fascia"
 msgstr "Змінити лобову дошку"
+
+#: crates/core/src/commands.rs:3787
+msgid "Modify Gutter"
+msgstr "Змінити ринву"
 
 #: crates/core/src/commands.rs:3669
 msgid "Modify Returns"
@@ -983,6 +1023,10 @@ msgstr "Вбудований світильник"
 msgid "Remove Fascia"
 msgstr "Видалити лобову дошку"
 
+#: crates/core/src/commands.rs:3798
+msgid "Remove Gutter"
+msgstr "Видалити ринву"
+
 #: crates/core/src/commands.rs:3704
 msgid "Remove Wall Sweep"
 msgstr "Видалити профіль стіни"
@@ -1014,9 +1058,17 @@ msgstr "Рулонні"
 msgid "Roof tiles"
 msgstr "Покрівельна черепиця"
 
+#: crates/core/src/commands.rs:3806
+msgid "Roof: Downspout"
+msgstr "Дах: водостічна труба"
+
 #: crates/core/src/commands.rs:3713
 msgid "Roof: Fascia"
 msgstr "Дах: лобова дошка"
+
+#: crates/core/src/commands.rs:3754
+msgid "Roof: Gutter"
+msgstr "Дах: ринва"
 
 #: crates/core/src/commands.rs:18301
 msgid "Room"
@@ -1484,4 +1536,3 @@ msgstr "Так"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "просторовий"
-

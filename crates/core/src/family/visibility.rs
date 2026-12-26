@@ -180,6 +180,9 @@ pub const ROOF: u32 = 1 << 27;
 pub const SWEEP: u32 = 1 << 7;
 /// A roof's fascia's piece ([`crate::fascia`]): a sweep that Roofs > Fascias shows and hides.
 pub const FASCIA: u32 = SWEEP | ROOF;
+/// A roof's gutter's piece ([`crate::gutter`]): a sweep that Roofs > Gutters shows and hides. It holds [`FASCIA`]'s bits
+/// too, so it is asked about first.
+pub const GUTTER: u32 = SWEEP | ROOF | FLOOR;
 
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.

@@ -458,8 +458,9 @@ fn a_scan_with_a_colour_of_its_own_keeps_it_and_the_buttons_tip_says_so() {
     for _ in 0..4 {
         h.run();
     }
-    let said = painted_text(&h).into_iter().find(|t| t.starts_with("High Contrast Point Clouds:")).unwrap_or_default();
-    assert!(said.contains("a colour of its own in Visibility/Graphics keeps it"), "{said:?}");
+    // Its name is the tip's first line, in bold; what it does is the line under it.
+    let said = painted_text(&h).into_iter().find(|t| t.contains("a colour of its own in Visibility/Graphics keeps it"));
+    assert!(said.is_some(), "{:?}", painted_text(&h));
 }
 
 /// A scan file big enough to be read on a thread of its own: a wall face like [`face`]'s, its points 1 cm apart.

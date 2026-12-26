@@ -1,5 +1,5 @@
 //! Pick Walls lines that stay on their walls (#680): Revit's sketch line associated with the wall it was picked from. A
-//! floor's lines and a roof's follow their walls alike; a roof's edges keep their slopes, plate offsets and gables.
+//! floor's lines and a roof's follow their walls alike; a roof's edges keep their slopes, plate offsets, gables, fascias and gutters.
 //!
 //! A floor's sketch line made by Pick Walls holds the wall, the face of it it was picked on (finish or core, either side, or
 //! the centre line) and the Offset out from that face ([`Picked`]). The line lies on that face's line ([`walls::face_line`]),
@@ -301,11 +301,37 @@ fn unchanged(m: &Model, before: &Model, g: Guid) -> bool {
     }
 }
 
+/// What [`follow`] did: what the reply's `warning` says, and the roofs it gave another outline.
+#[derive(Default)]
+pub(crate) struct Followed {
+    pub said: Vec<String>,
+    pub roofs: Roofs,
+}
+
+/// The roofs that followed their walls in this command, by id, each as it was just before it did, and for each of its edges
+/// now, those it was then ([`edges_from`]).
+pub(crate) type Roofs = std::collections::BTreeMap<Id, (crate::model::Roof, Vec<Vec<usize>>)>;
+
+/// The edges now of roof `id` that its edge `edge` before the command is: `was` then and `now` after it, by what the command
+/// did to its outline ([`crate::fascia::remap_edges`]), and then, where the roof `followed` its walls, by its sketch's lines.
+/// What names a roof's edge by number from another element (a soffit's lock, a downspout) keeps to it by this.
+pub(crate) fn edges_now(
+    followed: &Roofs,
+    id: Id,
+    (was, now): (&crate::model::Roof, &crate::model::Roof),
+    edge: usize,
+    redrawn: bool,
+) -> Vec<usize> {
+    let Some((then, from)) = followed.get(&id) else { return crate::fascia::remap_edges(was, now, &[edge], redrawn) };
+    let then = crate::fascia::remap_edges(was, then, &[edge], redrawn);
+    from.iter().enumerate().filter(|(_, was)| was.iter().any(|k| then.contains(k))).map(|(j, _)| j).collect()
+}
+
 /// After a command: each floor whose picked walls it changed follows them ([`fit`]), its outline solved again from its sketch;
 /// a floor whose own sketch it changed keeps only the picks that still lie on their walls. A wall flipped (run the other way)
 /// keeps the floor on the same side of it: the pick names the face on its other side. Says which floors' lines lost their
 /// walls, for the reply's `warning`; a floor the change leaves no outline refuses the command, naming it.
-pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<Vec<String>, String> {
+pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<Followed, String> {
     let m = &s.model;
     let candidates: Vec<Id> = match m.changed_since(before) {
         crate::ids::Changed::Ids(ids) => {
@@ -326,6 +352,7 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
         crate::ids::Changed::All => picked_floors(m),
     };
     let mut said = Vec::new();
+    let mut roofs = Roofs::new();
     let mut changes: Vec<(Id, Element)> = Vec::new();
     for id in candidates {
         let Some(e) = m.elements.get(id).filter(|e| follows(Some(e))) else { continue };
@@ -379,25 +406,29 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
                 let (shape, _) = crate::commands::shape_within(m, f, &r.outer, &r.holes);
                 Element::Floor(crate::model::Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f.clone() })
             }
-            Element::Roof(old) => Element::Roof(roof_on(old, r.outer, r.holes, lines)),
+            Element::Roof(old) => {
+                let (new, from) = roof_on(old, r.outer, r.holes, lines);
+                roofs.insert(id, (old.clone(), from));
+                Element::Roof(new)
+            }
             _ => continue,
         };
         changes.push((id, next));
     }
     if !changes.is_empty() {
-        let fascias = |e: Option<&Element>| if let Some(Element::Roof(r)) = e { r.fascias.len() } else { 0 };
+        let hung = |e: Option<&Element>| if let Some(Element::Roof(r)) = e { r.fascias.len() + r.gutters.len() } else { 0 };
         let model = s.model_mut();
         let mut dropped = false;
         for (id, e) in changes {
-            dropped |= fascias(Some(&e)) < fascias(model.elements.get(id));
+            dropped |= hung(Some(&e)) < hung(model.elements.get(id));
             model.elements.insert(id, e);
         }
-        // A fascia gone takes its id and GUID out of the library, as in `fascia::keep`.
+        // A fascia or a gutter gone takes its id and GUID out of the library, as in `fascia::keep`.
         if dropped && !model.library_in_step() {
             model.sync_library();
         }
     }
-    Ok(said)
+    Ok(Followed { said, roofs })
 }
 
 /// Whether `e` is of a kind whose picked lines follow their walls: a floor's and a roof's.
@@ -406,9 +437,15 @@ fn follows(e: Option<&Element>) -> bool {
 }
 
 /// Roof `old` on its sketch's `lines` as they follow their walls, solved into `outer` and `courtyards`: what each edge held
-/// (its slope, plate offset, being a gable, its fascias) stays with the edge made from the same line, as Revit's footprint lines keep
-/// their properties when a wall moves them; an edge of a line no edge was made from before takes the roof's.
-fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, lines: Vec<SketchLine>) -> crate::model::Roof {
+/// (its slope, plate offset, being a gable, its fascias, its gutters) stays with the edge made from the same line, as Revit's footprint
+/// lines keep their properties when a wall moves them; an edge of a line no edge was made from before takes the roof's. With
+/// it, for each edge, those it was before.
+fn roof_on(
+    old: &crate::model::Roof,
+    outer: Vec<P2>,
+    courtyards: Vec<Vec<P2>>,
+    lines: Vec<SketchLine>,
+) -> (crate::model::Roof, Vec<Vec<usize>>) {
     // A roof's outline is its lines moved out by its overhang, as the `roof` command makes it (a picked roof's overhang is in
     // its picks' offsets, and 0 here, but a file may say otherwise).
     let d = old.overhang;
@@ -426,7 +463,8 @@ fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, l
     new.plate_offsets = carry(&old.plate_offsets);
     new.gables = from.iter().enumerate().filter(|(_, i)| i.first().is_some_and(|i| old.gables.contains(i))).map(|(j, _)| j).collect();
     new.fascias = crate::fascia::carried(&old.fascias, &from);
-    new
+    new.gutters = crate::gutter::carried(&old.gutters, &from);
+    (new, from)
 }
 
 /// For each edge of `new`, the edges of `old` it was before: those made from the same line of the sketch, in their order along

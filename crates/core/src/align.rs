@@ -56,6 +56,8 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }
         Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
+        // Its place along its gutter.
+        Element::Downspout(d) => axes(d.at, 0.0, 100.0),
         Element::Component(c) => {
             let mut out: Vec<Line> = m.component_pieces(c).into_iter().filter(|p| !p.round).flat_map(|p| path(&p.outline, true)).collect();
             out.extend(axes(c.at, c.angle, 100.0));
@@ -74,6 +76,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Shaft(s) => path(&s.boundary, true),
         Element::Mass(ms) => path(&ms.boundary, true),
         Element::Toposolid(t) => path(&t.boundary, true),
+        Element::Soffit(so) => std::iter::once(&so.boundary).chain(&so.openings).flat_map(|r| path(r, true)).collect(),
         Element::Toposurface(t) => t.edges().iter().flat_map(|r| path(r, true)).collect(),
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
