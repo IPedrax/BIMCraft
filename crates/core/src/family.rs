@@ -1069,10 +1069,28 @@ impl VAlign {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     /// A line through `pts`, in the project's line style `style`; none, its category's lines.
-    Line { pts: Vec<P2>, style: Option<String> },
-    Dot { centre: P2, radius: f64 },
-    Label { at: P2, height: f64, text: String, align: Align },
-    Fill { shape: FillShape, type_name: Option<String>, pattern: Option<String>, style: Option<String>, origin: P2, x: P2 },
+    Line {
+        pts: Vec<P2>,
+        style: Option<String>,
+    },
+    Dot {
+        centre: P2,
+        radius: f64,
+    },
+    Label {
+        at: P2,
+        height: f64,
+        text: String,
+        align: Align,
+    },
+    Fill {
+        shape: FillShape,
+        type_name: Option<String>,
+        pattern: Option<String>,
+        style: Option<String>,
+        origin: P2,
+        x: P2,
+    },
 }
 
 /// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
