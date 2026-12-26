@@ -95,7 +95,7 @@ msgstr ""
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "0 表示任意空闲端口；已打开的端口会移到新端口"
 
-#: crates/ui-egui/src/browser_org.rs:243
+#: crates/ui-egui/src/browser_org.rs:245
 msgid "0 groups by the whole value."
 msgstr ""
 
@@ -839,7 +839,7 @@ msgstr "平面的剖切面切过扫描处的点，用于描绘测得的内容"
 msgid "A scan's points, which a family has none of"
 msgstr ""
 
-#: crates/ui-egui/src/browser_org.rs:194
+#: crates/ui-egui/src/browser_org.rs:195
 msgid "A scheme of its own, grouped as the one in force is to begin with."
 msgstr ""
 
@@ -1337,7 +1337,7 @@ msgstr "添加电压"
 msgid "Add Wire Type"
 msgstr "添加导线类型"
 
-#: crates/ui-egui/src/browser_org.rs:252
+#: crates/ui-egui/src/browser_org.rs:254
 msgid "Add a Level"
 msgstr ""
 
@@ -7849,7 +7849,7 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:816
 #: crates/ui-egui/src/browser.rs:238
 #: crates/ui-egui/src/browser.rs:1121
-#: crates/ui-egui/src/browser_org.rs:206
+#: crates/ui-egui/src/browser_org.rs:207
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes.rs:1039
 #: crates/ui-egui/src/coordinates.rs:648
@@ -11109,7 +11109,7 @@ msgstr ""
 msgid "First End"
 msgstr "第一端点"
 
-#: crates/ui-egui/src/browser_org.rs:240
+#: crates/ui-egui/src/browser_org.rs:242
 msgid "First characters"
 msgstr ""
 
@@ -12315,7 +12315,7 @@ msgstr ""
 msgid "Group Values"
 msgstr ""
 
-#: crates/ui-egui/src/browser_org.rs:231
+#: crates/ui-egui/src/browser_org.rs:232
 msgid "Group by"
 msgstr ""
 
@@ -12348,7 +12348,7 @@ msgstr ""
 msgid "Group:"
 msgstr "组："
 
-#: crates/ui-egui/src/browser_org.rs:217
+#: crates/ui-egui/src/browser_org.rs:218
 msgid "Grouped by type, as the browser always has."
 msgstr ""
 
@@ -16943,7 +16943,7 @@ msgstr "未封闭"
 #: crates/core/src/model.rs:2752
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:814
-#: crates/ui-egui/src/browser_org.rs:223
+#: crates/ui-egui/src/browser_org.rs:224
 #: crates/ui-egui/src/cad.rs:92
 #: crates/ui-egui/src/clouds.rs:108
 #: crates/ui-egui/src/codes.rs:975
@@ -17113,7 +17113,7 @@ msgid "Never"
 msgstr "从不"
 
 #: crates/core/src/commands.rs:122
-#: crates/ui-egui/src/browser_org.rs:194
+#: crates/ui-egui/src/browser_org.rs:195
 #: crates/ui-egui/src/colour.rs:60
 #: crates/ui-egui/src/graphics.rs:588
 #: crates/ui-egui/src/lib.rs:7013
@@ -22538,7 +22538,7 @@ msgstr ""
 msgid "Remove last interior grid"
 msgstr ""
 
-#: crates/ui-egui/src/browser_org.rs:244
+#: crates/ui-egui/src/browser_org.rs:246
 msgid "Remove the Level"
 msgstr ""
 
@@ -24920,7 +24920,7 @@ msgstr "图纸"
 msgid "Sheets (all)"
 msgstr "图纸（全部）"
 
-#: crates/ui-egui/src/browser_org.rs:216
+#: crates/ui-egui/src/browser_org.rs:217
 msgid "Sheets are listed by number."
 msgstr ""
 
@@ -28890,7 +28890,7 @@ msgstr ""
 msgid "Theme"
 msgstr "主题"
 
-#: crates/ui-egui/src/browser_org.rs:231
+#: crates/ui-egui/src/browser_org.rs:232
 msgid "Then by"
 msgstr ""
 
@@ -34528,7 +34528,7 @@ msgstr ""
 msgid "{} rule problems in the project"
 msgstr ""
 
-#: crates/ui-egui/src/browser_org.rs:199
+#: crates/ui-egui/src/browser_org.rs:200
 msgid "{} scheme"
 msgstr ""
 

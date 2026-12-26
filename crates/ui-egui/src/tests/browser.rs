@@ -322,7 +322,9 @@ fn browser_organization_turns_the_groups_into_folders_and_back() {
     press(&mut h, "New Folder");
     rename_with(&mut h, "Working");
     assert!(h.state().session.model.browser.find_path(bimcraft_core::browser::Tree::Views, &["Working"]).is_some());
-    // Back to parameters: a warning, then the default again.
+    // Back to parameters: a warning, then the default again. The new folder was scrolled to, so the top row is brought back.
+    h.get_by_label("Views (all)").scroll_to_me();
+    h.run();
     let row = h.get_by_label("Views (all)").rect().center();
     right_click_at(&mut h, row);
     press(&mut h, "Browser Organization…");

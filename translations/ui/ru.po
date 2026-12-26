@@ -95,7 +95,7 @@ msgstr "+ Ригель"
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "Укажите 0 для выбора свободного порта. Если порт уже открыт, подключение переключится на новый"
 
-#: crates/ui-egui/src/browser_org.rs:243
+#: crates/ui-egui/src/browser_org.rs:245
 msgid "0 groups by the whole value."
 msgstr "Укажите 0, чтобы группировать по полному значению."
 
@@ -839,7 +839,7 @@ msgstr "Точки облака сканирования в секущей пл�
 msgid "A scan's points, which a family has none of"
 msgstr "Точки скана в семействах отсутствуют"
 
-#: crates/ui-egui/src/browser_org.rs:194
+#: crates/ui-egui/src/browser_org.rs:195
 msgid "A scheme of its own, grouped as the one in force is to begin with."
 msgstr "Создать схему на основе текущей группировки."
 
@@ -1337,7 +1337,7 @@ msgstr "Добавить напряжение"
 msgid "Add Wire Type"
 msgstr "Добавить тип провода"
 
-#: crates/ui-egui/src/browser_org.rs:252
+#: crates/ui-egui/src/browser_org.rs:254
 msgid "Add a Level"
 msgstr "Добавить уровень"
 
@@ -7849,7 +7849,7 @@ msgstr "Угол в градусах, 6:12 или 50%. Нажмите Enter, з�
 #: crates/ui-egui/src/adaptive_editor.rs:816
 #: crates/ui-egui/src/browser.rs:238
 #: crates/ui-egui/src/browser.rs:1121
-#: crates/ui-egui/src/browser_org.rs:206
+#: crates/ui-egui/src/browser_org.rs:207
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes.rs:1039
 #: crates/ui-egui/src/coordinates.rs:648
@@ -11109,7 +11109,7 @@ msgstr "Огнестойкость элементов, пожарные отсе
 msgid "First End"
 msgstr "Первый конец"
 
-#: crates/ui-egui/src/browser_org.rs:240
+#: crates/ui-egui/src/browser_org.rs:242
 msgid "First characters"
 msgstr "Первые символы"
 
@@ -12315,7 +12315,7 @@ msgstr "Поместить в группу"
 msgid "Group Values"
 msgstr "Значения в группах"
 
-#: crates/ui-egui/src/browser_org.rs:231
+#: crates/ui-egui/src/browser_org.rs:232
 msgid "Group by"
 msgstr "Группировать по"
 
@@ -12348,7 +12348,7 @@ msgstr "Значения «{}» в группах"
 msgid "Group:"
 msgstr "Группа:"
 
-#: crates/ui-egui/src/browser_org.rs:217
+#: crates/ui-egui/src/browser_org.rs:218
 msgid "Grouped by type, as the browser always has."
 msgstr "Стандартная группировка по типу."
 
@@ -16943,7 +16943,7 @@ msgstr "НЕ ЗАМКНУТО"
 #: crates/core/src/model.rs:2752
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:814
-#: crates/ui-egui/src/browser_org.rs:223
+#: crates/ui-egui/src/browser_org.rs:224
 #: crates/ui-egui/src/cad.rs:92
 #: crates/ui-egui/src/clouds.rs:108
 #: crates/ui-egui/src/codes.rs:975
@@ -17113,7 +17113,7 @@ msgid "Never"
 msgstr "Никогда"
 
 #: crates/core/src/commands.rs:122
-#: crates/ui-egui/src/browser_org.rs:194
+#: crates/ui-egui/src/browser_org.rs:195
 #: crates/ui-egui/src/colour.rs:60
 #: crates/ui-egui/src/graphics.rs:588
 #: crates/ui-egui/src/lib.rs:7013
@@ -22538,7 +22538,7 @@ msgstr "Удалить последнюю"
 msgid "Remove last interior grid"
 msgstr "Удалить последнюю внутреннюю линию сетки"
 
-#: crates/ui-egui/src/browser_org.rs:244
+#: crates/ui-egui/src/browser_org.rs:246
 msgid "Remove the Level"
 msgstr "Удалить уровень"
 
@@ -24920,7 +24920,7 @@ msgstr "Листы"
 msgid "Sheets (all)"
 msgstr "Все листы"
 
-#: crates/ui-egui/src/browser_org.rs:216
+#: crates/ui-egui/src/browser_org.rs:217
 msgid "Sheets are listed by number."
 msgstr "Листы упорядочены по номеру."
 
@@ -28890,7 +28890,7 @@ msgstr "Здесь настраиваются единицы, точность, 
 msgid "Theme"
 msgstr "Тема"
 
-#: crates/ui-egui/src/browser_org.rs:231
+#: crates/ui-egui/src/browser_org.rs:232
 msgid "Then by"
 msgstr "Затем по"
 
@@ -34528,7 +34528,7 @@ msgstr ""
 msgid "{} rule problems in the project"
 msgstr "Нарушений норм в проекте: {}"
 
-#: crates/ui-egui/src/browser_org.rs:199
+#: crates/ui-egui/src/browser_org.rs:200
 msgid "{} scheme"
 msgstr "Схема «{}»"
 
