@@ -9250,6 +9250,10 @@ msgstr ""
 msgid "Duplicate View"
 msgstr "复制视图"
 
+#: crates/ui-egui/src/lib.rs:7238
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7257
 msgid "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
 msgstr "复制视图 (DP)：创建此标高的新平面视图，带有自己的注释；“带详图复制”沿用此平面的详图；“作为相关视图复制”跟随此平面的范围和图形"

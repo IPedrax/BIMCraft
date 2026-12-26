@@ -9250,6 +9250,10 @@ msgstr ""
 msgid "Duplicate View"
 msgstr "Duplica vista"
 
+#: crates/ui-egui/src/lib.rs:7238
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7257
 msgid "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
 msgstr "Duplica vista (DP): una nuova pianta di questo piano con le sue annotazioni; con dettagli parte da quelle di questa pianta; come dipendente segue l'intervallo e la grafica di questa pianta"
