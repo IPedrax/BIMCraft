@@ -4299,7 +4299,7 @@ msgstr "瓷砖"
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8900
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "链"
@@ -11499,7 +11499,7 @@ msgstr ""
 msgid "Formwork Area"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr "基础"
 
@@ -13611,7 +13611,7 @@ msgstr "隔离图元 (HI)"
 msgid "Isolated Footing"
 msgstr "独立基础"
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "独立基础 (FI)：单击基础的位置"
 
@@ -13875,7 +13875,7 @@ msgstr "刚刚"
 msgid "Justification"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr "对正："
 
@@ -15792,7 +15792,7 @@ msgid "Medium Lines"
 msgstr "中粗线"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr ""
@@ -15803,7 +15803,7 @@ msgstr ""
 msgid "Members ({})"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr ""
 
@@ -18088,7 +18088,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8880
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr "偏移："
@@ -20112,14 +20112,14 @@ msgid "Place Lighting Fixture"
 msgstr "放置照明设备"
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
@@ -24164,14 +24164,14 @@ msgstr ""
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr ""
 
@@ -28664,7 +28664,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "厚度"
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr "厚度："
 
@@ -29215,8 +29215,8 @@ msgstr "顶部标高"
 msgid "Top Offset"
 msgstr "顶部偏移"
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr "顶部偏移："
 
@@ -30939,7 +30939,7 @@ msgstr ""
 msgid "Wall Footing"
 msgstr "条形基础"
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "条形基础 (FW)：在墙下单击起点和终点，或连续单击"
 
@@ -31054,7 +31054,7 @@ msgid "Warnings"
 msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr ""
 
@@ -32397,7 +32397,7 @@ msgstr ""
 msgid "code or title"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr "柱：{}"
 
@@ -33556,11 +33556,11 @@ msgstr "{} 个文件，作为一个扫描的各测站引入"
 msgid "{} findings in {} elements"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr ""
 
@@ -34007,7 +34007,7 @@ msgstr ""
 msgid "{} redefined from lines"
 msgstr "由线重新定义的 {}"
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr ""
 
@@ -34145,15 +34145,15 @@ msgstr ""
 msgid "{} walls"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr ""
 
@@ -34161,7 +34161,7 @@ msgstr ""
 msgid "{} walls, {} floors and {} roofs"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
@@ -34333,8 +34333,8 @@ msgstr ""
 msgid "{}: Type"
 msgstr "{}：类型"
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr "{}：`{}` 不是有效的高度"
 
@@ -34503,7 +34503,7 @@ msgid "{}: valid"
 msgstr ""
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr "{}：{}"
