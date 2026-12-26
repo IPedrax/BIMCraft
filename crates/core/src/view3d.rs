@@ -2421,15 +2421,15 @@ pub(crate) fn removes_material(mesh: &[[P3; 3]], tool: &[[P3; 3]], meter: &mut c
 /// Validate the complete edit against the material left after existing cuts, with one CSG work budget.
 pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Result<bool, String> {
     let index = m.wall_index();
-    let own = own_meshes(m, id, Some(&index));
-    let mut existing = if m.wall(id).is_some() {
-        let mut voids = walls::host_voids_in(m, id, Some(&index));
-        voids.extend(walls::sweeps::reveals::meshes(m, id, Some(&index)));
-        voids
-    } else {
-        m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect()
-    };
+    let wall = m.wall(id).is_some();
+    let mut existing =
+        if wall { walls::host_voids_in(m, id, Some(&index)) } else { m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect() };
     existing.extend(join_voids(m, id, Some(&index)));
+    // A wall is cut a stretch at a time, as it is drawn: what a long one of many arched windows can take is what it is drawn with.
+    let own = own_meshes_apart(m, id, Some(&index), &walls::between_voids(m, id, &existing));
+    if wall {
+        existing.extend(walls::sweeps::reveals::meshes(m, id, Some(&index)));
+    }
     let mut meter = crate::csg::Meter::default();
     let mut removed = 0.0;
     for mut mesh in own {
@@ -2452,6 +2452,11 @@ pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Re
 /// The closed meshes used for cutting and joining, before other elements cut them. Use the same wall lofts
 /// as the view, including the ends of upright walls that follow a slanted neighbour.
 pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Vec<[P3; 3]>> {
+    own_meshes_apart(m, id, index, &[])
+}
+
+/// [`own_meshes`], a wall's cut across at `between` too ([`walls::between_voids`]).
+fn own_meshes_apart(m: &Model, id: Id, index: Option<&walls::Index>, between: &[f64]) -> Vec<Vec<[P3; 3]>> {
     if let Some(Element::Component(c)) = m.elements.get(id) {
         let place = m.component_placement(c);
         return m
@@ -2476,9 +2481,9 @@ pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
     let valid = |v: &Vec<[P3; 3]>| !v.is_empty() && v.iter().flatten().all(|p| p.iter().all(|x| x.is_finite()));
     let solids: Vec<Solid> = match m.elements.get(id) {
         Some(Element::Wall(_)) if walls::slant::lofted(m, id, index) => {
-            return walls::slant::pieces(m, id, true, index).into_iter().filter(valid).collect();
+            return walls::slant::pieces_apart(m, id, index, between).into_iter().filter(valid).collect();
         }
-        Some(Element::Wall(_)) => walls::prisms_in(m, id, true, index)
+        Some(Element::Wall(_)) => walls::prisms_apart(m, id, index, between)
             .into_iter()
             .map(|p| Solid::Prism {
                 owner: id,

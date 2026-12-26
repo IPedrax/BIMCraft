@@ -5943,7 +5943,7 @@ fn runs(extra: &mut Map<String, Value>, l: &stairs::Layout) {
 }
 
 /// A planar element's areas, volume, and self-weight as agents read them: `area_m2` (net), `openings_area_m2`,
-/// `plan_area_m2` where it has a plan, `volume_m3` (net), and `weight_kg` when its type's layers carry densities.
+/// `plan_area_m2` where it has a plan, `volume_m3` (net), and `weight_kg` when its layers carry densities.
 fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     let Some(q) = m.quantities(id) else { return };
     let area_m2 = q.areas.net / 1e6;
@@ -5955,7 +5955,8 @@ fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     extra.insert("volume_m3".into(), json!((q.volume / 1e6).round() / 1e3));
     let layers = m.elements.get(id).and_then(|e| match e {
         Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()),
-        Element::Floor(f) => m.types.floor.get(&f.type_name).map(|t| t.layers.as_slice()),
+        // Of its composition in the last phase, as its volume is.
+        Element::Floor(f) => Some(m.floor_layers_at(f, None)),
         Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| t.layers.as_slice()),
         Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| t.layers.as_slice()),
         _ => None,
@@ -5963,7 +5964,8 @@ fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     if let Some(layers) = layers {
         let mut total_kg = 0.0;
         let mut weighed = false;
-        for layer in layers {
+        // One coming down in that phase isn't counted, as a takeoff doesn't.
+        for layer in layers.iter().filter(|l| !l.demolished) {
             let Some(mat) = m.materials.get(&layer.material) else { continue };
             if mat.mass_per_m2 > 0.0 {
                 total_kg += area_m2 * mat.mass_per_m2;

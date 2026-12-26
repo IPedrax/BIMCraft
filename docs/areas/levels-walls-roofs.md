@@ -196,7 +196,8 @@ already taken the wall away, and the groove goes on past it. A vertical reveal r
 top included. A reveal never stops a sweep: trim is set over a joint, so `sweeps::voids` doesn't read reveals. Curved walls take
 them; slanted and curtain walls don't.
 Reveals cut the wall's solid (`view3d::wall_solids`) after its openings' and niches' voids and in a step of their own, so a groove
-that can't be cut costs the wall nothing else. The command refuses one that takes nothing from the wall, and one that would cut it
+that can't be cut costs the wall nothing else. The command tries the groove on the stretches the wall is drawn in
+(`view3d::takes_from_target`, `walls::between_voids`), so a long wall of many arched windows takes it too. The command refuses one that takes nothing from the wall, and one that would cut it
 in two with a reveal on its other face (`reveals::through`). A curved wall's cut is held to a number of faces (`csg`): 120° on a 6 m chord takes at least 13 square grooves, fewer with more corners in the profile, and the next is refused in the wall's words; a straight wall takes all 32 (`MAX_SWEEPS`). A wall changed after is never refused for its grooves: one that no
 longer fits stays in the model uncut, and `check` warns of it (`reveals::warnings`). A curved wall's strips are cut one by
 one, and each triangle keeps the curved face it came from (`MeshDetails::Curves`), layer by layer too, so the wall and the groove

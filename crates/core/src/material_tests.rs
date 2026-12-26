@@ -731,3 +731,31 @@ fn a_cleared_weight_stays_unknown_wherever_a_material_is_weighed() {
     assert!(metal.get("density").is_none() && metal.get("mass_per_m2").is_none(), "{metal}");
     assert_eq!(metal["grade"], "S355");
 }
+
+/// A floor of a composition of its own is weighed by it, and its schedule row says what it is made of, not what its type is: the
+/// last phase's, as its volume is, less what comes down in it, as the takeoff counts it.
+#[test]
+fn a_floor_of_its_own_composition_is_weighed_by_it_and_not_by_its_type() {
+    let mut s = Session::new();
+    for (name, density, grade) in [("Heavy", 2000.0, "H1"), ("Light", 1000.0, "L1"), ("Tile", 500.0, "T1")] {
+        run(&mut s, "material", json!({"name": name, "density": density, "grade": grade}));
+    }
+    let layer = |material: &str, thickness: f64| json!({"function": "structure", "material": material, "thickness": thickness});
+    run(&mut s, "type", json!({"category": "floor", "name": "Slab", "layers": [layer("Heavy", 200.0)]}));
+    let boundary = json!([[0, 0], [5000, 0], [5000, 2000], [0, 2000]]);
+    let floor = run(&mut s, "floor", json!({"boundary": boundary, "type": "Slab"}))["id"].as_u64().unwrap();
+    // What it weighs, and its row's weight, material density and grade.
+    let said = |s: &mut Session| {
+        let weight = crate::commands::element_json(&s.model, floor)["weight_kg"].clone();
+        let r = run(s, "schedule", json!({"category": "floor", "fields": ["Weight", "Material Density", "Material Grade"]}));
+        (weight, r["rows"][0].clone())
+    };
+    assert_eq!(said(&mut s), (json!(4000.0), json!([4000.0, 2000.0, "H1"])));
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": [layer("Light", 100.0)]}));
+    assert_eq!(said(&mut s), (json!(1000.0), json!([1000.0, 1000.0, "L1"])));
+    // A tile coming down over it is no part of what stands.
+    let mut tile = layer("Tile", 20.0);
+    tile["demolished"] = json!(true);
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": [tile, layer("Light", 100.0)]}));
+    assert_eq!(said(&mut s), (json!(1000.0), json!([1000.0, 1000.0, "L1"])));
+}

@@ -2456,20 +2456,25 @@ impl Row<'_> {
         }
     }
 
-    /// What its element is made of: its type's structure layer's material, or its thickest's; a run's type's; or its
-    /// family's first material parameter's value.
+    /// What its element is made of: its structure layer's material, or its thickest's (a floor's of its own composition, the
+    /// others' of their type); a run's type's; or its family's first material parameter's value.
     fn material_name(&self) -> Option<String> {
         let (m, e) = (self.m, self.e);
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
-            "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
-            "roof" => m.types.roof.get(ty).map(|t| &t.layers),
-            "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
-            "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
+            "wall" => m.types.wall.get(ty).map(|t| t.layers.as_slice()),
+            // A floor's in the last phase, which may be its own composition and not its type's.
+            "floor" | "hardscape" => match e {
+                Element::Floor(f) => Some(m.floor_layers_at(f, None)),
+                _ => None,
+            },
+            "roof" => m.types.roof.get(ty).map(|t| t.layers.as_slice()),
+            "ceiling" => m.types.ceiling.get(ty).map(|t| t.layers.as_slice()),
+            "toposolid" => m.types.toposolid.get(ty).map(|t| t.layers.as_slice()),
             _ => None,
         };
-        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty();
+        // Not one that comes down in that phase.
+        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty() && !l.demolished;
         let name = match layers {
             Some(ls) => ls
                 .iter()
