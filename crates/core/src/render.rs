@@ -2462,7 +2462,7 @@ pub(crate) fn plan_extent(m: &Model, level: impl Key) -> Vec<P2> {
 }
 
 /// Everything a plan of `level` shows, uncropped: its walls, floors, rooms, dimensions, tags,
-/// notes and spot elevations, the grids, the marks of the sections and elevations, and its CAD imports.
+/// notes and spot elevations, the grids, the marks of the sections and elevations, its CAD imports and its pictures.
 pub(crate) fn plan_shows(m: &Model, plan: impl Key) -> Vec<P2> {
     let key = m.guid(plan);
     let shows = plan_shows_among(m, key, true);
@@ -2544,6 +2544,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
         match e {
             Element::CadImport(ci) if ci.level == level && ci.view.is_none_or(|v| v == key) => {
                 extent.extend(m.cad_box(*id).into_iter().flatten())
+            }
+            Element::Image(im) if im.level == Some(level) && im.view.is_none_or(|v| v == key) => {
+                extent.extend(im.bounds(m).into_iter().flatten())
             }
             Element::Floor(Floor { level: l, boundary, .. })
             | Element::Ceiling(Ceiling { level: l, boundary, .. })
