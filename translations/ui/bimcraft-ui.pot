@@ -4299,7 +4299,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr ""
@@ -4536,8 +4536,8 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr ""
 
-#: crates/core/src/commands.rs:7407
-#: crates/core/src/import.rs:5835
+#: crates/core/src/commands.rs:7392
+#: crates/core/src/import.rs:5876
 msgid "Checking the model"
 msgstr ""
 
@@ -8037,7 +8037,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23227
+#: crates/core/src/commands.rs:23212
 msgid "Dependent"
 msgstr ""
 
@@ -8143,7 +8143,7 @@ msgstr ""
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23020
+#: crates/core/src/commands.rs:23005
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -11499,7 +11499,7 @@ msgstr ""
 msgid "Formwork Area"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr ""
 
@@ -13611,7 +13611,7 @@ msgstr ""
 msgid "Isolated Footing"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr ""
 
@@ -13842,7 +13842,7 @@ msgstr ""
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:2989
+#: crates/core/src/import.rs:3030
 msgid "Joining walls"
 msgstr ""
 
@@ -13875,7 +13875,7 @@ msgstr ""
 msgid "Justification"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr ""
 
@@ -15792,7 +15792,7 @@ msgid "Medium Lines"
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr ""
@@ -15803,7 +15803,7 @@ msgstr ""
 msgid "Members ({})"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr ""
 
@@ -18088,7 +18088,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8877
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr ""
@@ -20112,14 +20112,14 @@ msgid "Place Lighting Fixture"
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
@@ -20314,7 +20314,7 @@ msgstr ""
 msgid "Placing"
 msgstr ""
 
-#: crates/core/src/import.rs:2994
+#: crates/core/src/import.rs:3035
 msgid "Placing walls"
 msgstr ""
 
@@ -20382,7 +20382,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8634
+#: crates/core/src/commands.rs:8619
 msgid "Plant List"
 msgstr ""
 
@@ -21190,7 +21190,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14593
+#: crates/core/src/commands.rs:14578
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21548,23 +21548,23 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr ""
 
-#: crates/core/src/import.rs:3846
+#: crates/core/src/import.rs:3887
 msgid "Reading beams, pipes and ducts"
 msgstr ""
 
-#: crates/core/src/import.rs:3360
+#: crates/core/src/import.rs:3401
 msgid "Reading ceilings"
 msgstr ""
 
-#: crates/core/src/import.rs:3729
+#: crates/core/src/import.rs:3770
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4386
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4967
 msgid "Reading doors and windows"
 msgstr ""
 
@@ -21572,39 +21572,39 @@ msgstr ""
 msgid "Reading elements"
 msgstr ""
 
-#: crates/core/src/import.rs:3200
+#: crates/core/src/import.rs:3241
 msgid "Reading floors"
 msgstr ""
 
-#: crates/core/src/import.rs:3669
+#: crates/core/src/import.rs:3710
 msgid "Reading masses"
 msgstr ""
 
-#: crates/core/src/import.rs:3034
+#: crates/core/src/import.rs:3075
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5504
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4784
 msgid "Reading railings"
 msgstr ""
 
-#: crates/core/src/import.rs:3409
+#: crates/core/src/import.rs:3450
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5066
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4592
 msgid "Reading stairs"
 msgstr ""
 
-#: crates/core/src/import.rs:3106
+#: crates/core/src/import.rs:3147
 msgid "Reading terrain"
 msgstr ""
 
@@ -21612,8 +21612,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7339
-#: crates/core/src/commands.rs:7364
+#: crates/core/src/commands.rs:7324
+#: crates/core/src/commands.rs:7349
 msgid "Reading the file"
 msgstr ""
 
@@ -21626,7 +21626,7 @@ msgstr ""
 msgid "Reading the project"
 msgstr ""
 
-#: crates/core/src/import.rs:2868
+#: crates/core/src/import.rs:2884
 msgid "Reading walls"
 msgstr ""
 
@@ -24164,14 +24164,14 @@ msgstr ""
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr ""
 
@@ -28664,7 +28664,7 @@ msgstr ""
 msgid "Thickness"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr ""
 
@@ -29215,8 +29215,8 @@ msgstr ""
 msgid "Top Offset"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr ""
 
@@ -29308,7 +29308,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14676
+#: crates/core/src/commands.rs:14661
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30130,11 +30130,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:23600
+#: crates/core/src/commands.rs:23585
 msgid "Unnamed"
 msgstr ""
 
-#: crates/core/src/commands.rs:7381
+#: crates/core/src/commands.rs:7366
 msgid "Unpacking the project"
 msgstr ""
 
@@ -30939,7 +30939,7 @@ msgstr ""
 msgid "Wall Footing"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr ""
 
@@ -31054,7 +31054,7 @@ msgid "Warnings"
 msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr ""
 
@@ -32397,7 +32397,7 @@ msgstr ""
 msgid "code or title"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr ""
 
@@ -33556,11 +33556,11 @@ msgstr ""
 msgid "{} findings in {} elements"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr ""
 
@@ -34007,7 +34007,7 @@ msgstr ""
 msgid "{} redefined from lines"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr ""
 
@@ -34145,15 +34145,15 @@ msgstr ""
 msgid "{} walls"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr ""
 
@@ -34161,7 +34161,7 @@ msgstr ""
 msgid "{} walls, {} floors and {} roofs"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
@@ -34333,8 +34333,8 @@ msgstr ""
 msgid "{}: Type"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr ""
 
@@ -34503,7 +34503,7 @@ msgid "{}: valid"
 msgstr ""
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr ""
