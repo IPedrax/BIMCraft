@@ -1050,3 +1050,22 @@ fn curved_sweep_rejects_a_profile_crossing_the_axis_centre() {
     let e = err(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","height":150,"offset":4000}));
     assert!(e.contains("radius"), "{e}");
 }
+
+#[test]
+fn a_vertical_sweep_stays_where_it_stands_as_its_wall_is_trimmed_and_one_in_the_part_cut_away_is_refused() {
+    let mut s = Session::new();
+    band(&mut s);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 4000}));
+    let mut at = |x: i64| run(&mut s, "wall", json!({"points": [[x, -500], [x, 500]]}))["ids"][0].as_u64().unwrap();
+    let (a, b, c, d) = (at(1000), at(7000), at(5000), at(3000));
+    run(&mut s, "trim_extend", json!({"boundary": a, "ids": [w], "keep": [[5000, 0]]}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[0].along, 3000.0);
+    run(&mut s, "trim_extend", json!({"boundary": b, "ids": [w], "keep": [[5000, 0]]}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[0].along, 3000.0);
+    // Past it from either end.
+    for (to, keep) in [(c, 6000), (d, 2000)] {
+        let e = err(&mut s, "trim_extend", json!({"boundary": to, "ids": [w], "keep": [[keep, 0]]}));
+        assert!(e.contains("vertical sweep") && e.contains("the trim cuts away"), "{e}");
+    }
+}
