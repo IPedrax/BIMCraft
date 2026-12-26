@@ -368,38 +368,41 @@ impl BimApp {
     pub(crate) fn plugin_update_window(&mut self, ctx: &Context) {
         let Some(prompt) = self.plugin_update_prompt.clone() else { return };
         let (mut install, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.plugin)).strong());
-                ui.label(tf("Version {} → {}", &[prompt.current.as_str(), prompt.next.as_str()]));
-                ui.label(tf("Channel: {} · key {}", &[prompt.host.as_str(), prompt.key.as_str()])).on_hover_text(&prompt.key);
-                ui.label(tf("Size: {} KB · released {}", &[&(prompt.size / 1024).to_string(), prompt.released.as_str()]));
-                if !prompt.reasons.is_empty() {
+        let r = Modal::new(UiId::unique("plugin-update"), t("Install the update?")).icon(crate::icons::Icon::Options).width(640.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(t("Installing agrees to this:")).strong());
-                    for reason in &prompt.reasons {
-                        ui.label(format!("• {reason}"));
+                    ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.plugin)).strong());
+                    ui.label(tf("Version {} → {}", &[prompt.current.as_str(), prompt.next.as_str()]));
+                    ui.label(tf("Channel: {} · key {}", &[prompt.host.as_str(), prompt.key.as_str()])).on_hover_text(&prompt.key);
+                    ui.label(tf("Size: {} KB · released {}", &[&(prompt.size / 1024).to_string(), prompt.released.as_str()]));
+                    if !prompt.reasons.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t("Installing agrees to this:")).strong());
+                        for reason in &prompt.reasons {
+                            ui.label(format!("• {reason}"));
+                        }
                     }
-                }
-                if !prompt.notes.is_empty() {
+                    if !prompt.notes.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t("What's new")).strong());
+                        ui.label(&prompt.notes);
+                    }
                     ui.add_space(6.0);
-                    ui.label(RichText::new(t("What's new")).strong());
-                    ui.label(&prompt.notes);
-                }
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(t("The new version takes effect at the next start. The old folder is kept as a backup."))
-                        .color(pal().muted),
-                );
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    install = ui.button(t("Install")).clicked();
-                    close = ui.button(t("Cancel")).clicked();
+                    ui.label(
+                        RichText::new(t("The new version takes effect at the next start. The old folder is kept as a backup."))
+                            .color(pal().muted),
+                    );
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        install = ui.button(t("Install")).clicked();
+                        close = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         if install {
             self.plugin_update_prompt = None;
             self.install_plugin_update(&prompt);
@@ -541,33 +544,34 @@ impl BimApp {
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
         let (mut close, mut copy) = (false, false);
-        let r = Modal::new(UiId::unique("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
-            crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
-                ui.add_space(6.0);
-                for warning in &report.warnings {
-                    ui.add(Label::new(RichText::new(warning).color(pal().error)).selectable(true));
-                    ui.add_space(4.0);
-                }
-                match (report.format, report.parsed.as_ref()) {
-                    (ReportFormat::Markdown, Some(document)) => markdown::show(ui, document),
-                    _ => {
-                        for line in report.text.lines() {
-                            if line.is_empty() {
-                                ui.add_space(6.0);
-                            } else {
-                                ui.add(Label::new(RichText::new(line).monospace()).selectable(true));
+        let r =
+            Modal::new(UiId::unique("plugin-report"), report.title.clone()).icon(crate::icons::Icon::Code).width(680.0).show(ctx, |ui| {
+                crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
+                    ui.add_space(6.0);
+                    for warning in &report.warnings {
+                        ui.add(Label::new(RichText::new(warning).color(pal().error)).selectable(true));
+                        ui.add_space(4.0);
+                    }
+                    match (report.format, report.parsed.as_ref()) {
+                        (ReportFormat::Markdown, Some(document)) => markdown::show(ui, document),
+                        _ => {
+                            for line in report.text.lines() {
+                                if line.is_empty() {
+                                    ui.add_space(6.0);
+                                } else {
+                                    ui.add(Label::new(RichText::new(line).monospace()).selectable(true));
+                                }
                             }
                         }
                     }
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy") })).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                        copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy") })).clicked();
+                    });
                 });
             });
-        });
         if copy {
             ctx.copy_text(report.source().to_string());
             // The button says it was pressed in the next frame, which nothing else asks for.
@@ -616,7 +620,7 @@ impl BimApp {
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).icon(crate::icons::Icon::Code).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());

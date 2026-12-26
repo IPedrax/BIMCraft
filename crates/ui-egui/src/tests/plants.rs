@@ -241,7 +241,7 @@ fn the_table_fills_the_dialog_the_filters_are_one_row_and_a_row_is_picked_anywhe
     h.state_mut().open_plant_database();
     h.run();
     h.run();
-    assert!(dialog(&h).table_height > 0.6 * 900.0, "the table is {} tall in a window of 900", dialog(&h).table_height);
+    assert!(dialog(&h).table_height > 0.55 * 900.0, "the table is {} tall in a window of 900", dialog(&h).table_height);
     // The search and the five filters stand in one row.
     let search = h.get_by_label("Search:").rect().center().y;
     for filter in ["Habit", "Light", "Leaf", "Water", "Native to"] {

@@ -476,76 +476,79 @@ impl BimApp {
         let mut ok = false;
         let mut reset = false;
         let mut update = false;
-        let r = crate::popup::Modal::new(egui::Id::unique("preset-editor"), title).width(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(t("This preset keeps its own palettes, panels and profile")).color(pal().muted));
-                ui.add_space(4.0);
-                crate::settings::heading(ui, msg!("Profile"));
-                ui.horizontal(|ui| {
-                    for profile in Profile::ALL {
-                        // A preset from before profiles were kept in them has none: neither is picked until the user picks one.
-                        if ui.radio(draft.profile == Some(profile), profile.name()).clicked() {
-                            draft.profile = Some(profile);
-                        }
-                    }
-                });
-                crate::settings::heading(ui, msg!("Discipline"));
-                ui.horizontal(|ui| {
-                    for d in Discipline::ALL {
-                        if ui.radio(draft.discipline == d, t(d.name())).on_hover_text(t(d.about())).clicked() {
-                            (draft.discipline, draft.tabs_hidden) = (d, d.tabs_hidden());
-                        }
-                    }
-                });
-                crate::settings::heading(ui, msg!("Tabs"));
-                ui.horizontal_wrapped(|ui| {
-                    for (tab, label, _) in TABS {
-                        let mut on = !draft.tabs_hidden.contains(&self.tab_name(tab));
-                        if ui.checkbox(&mut on, t(label)).changed() {
-                            if on {
-                                draft.tabs_hidden.remove(&self.tab_name(tab));
-                            } else {
-                                draft.tabs_hidden.insert(self.tab_name(tab));
+        let r = crate::popup::Modal::new(egui::Id::unique("preset-editor"), title).icon(crate::icons::Icon::Interface).width(560.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(t("This preset keeps its own palettes, panels and profile")).color(pal().muted));
+                    ui.add_space(4.0);
+                    crate::settings::heading(ui, msg!("Profile"));
+                    ui.horizontal(|ui| {
+                        for profile in Profile::ALL {
+                            // A preset from before profiles were kept in them has none: neither is picked until the user picks one.
+                            if ui.radio(draft.profile == Some(profile), profile.name()).clicked() {
+                                draft.profile = Some(profile);
                             }
                         }
+                    });
+                    crate::settings::heading(ui, msg!("Discipline"));
+                    ui.horizontal(|ui| {
+                        for d in Discipline::ALL {
+                            if ui.radio(draft.discipline == d, t(d.name())).on_hover_text(t(d.about())).clicked() {
+                                (draft.discipline, draft.tabs_hidden) = (d, d.tabs_hidden());
+                            }
+                        }
+                    });
+                    crate::settings::heading(ui, msg!("Tabs"));
+                    ui.horizontal_wrapped(|ui| {
+                        for (tab, label, _) in TABS {
+                            let mut on = !draft.tabs_hidden.contains(&self.tab_name(tab));
+                            if ui.checkbox(&mut on, t(label)).changed() {
+                                if on {
+                                    draft.tabs_hidden.remove(&self.tab_name(tab));
+                                } else {
+                                    draft.tabs_hidden.insert(self.tab_name(tab));
+                                }
+                            }
+                        }
+                    });
+                    crate::settings::heading(ui, msg!("Palettes"));
+                    // The Tools palette is the tools' surface, not a palette: as the ribbon, it is not a box here; a preset keeps the
+                    // layout's Tools as it is when it is saved or updated.
+                    for p in Palette::switchable() {
+                        let mut on = draft.docking.shown(p);
+                        if ui.checkbox(&mut on, p.title()).changed() {
+                            draft.docking.show(p, on);
+                        }
                     }
+                    crate::settings::heading(ui, msg!("Panels"));
+                    ui.label(RichText::new(t("Tick the panels this preset shows; Find still has their tools")).small().color(pal().muted));
+                    self.panel_tree(ui, &mut draft.panels_hidden);
+                    crate::settings::heading(ui, msg!("Tools"));
+                    ui.label(crate::lang::tf("{} hidden; edit them in Edit Tools after Use", &[&draft.hidden.len().to_string()]));
                 });
-                crate::settings::heading(ui, msg!("Palettes"));
-                // The Tools palette is the tools' surface, not a palette: as the ribbon, it is not a box here; a preset keeps the
-                // layout's Tools as it is when it is saved or updated.
-                for p in Palette::switchable() {
-                    let mut on = draft.docking.shown(p);
-                    if ui.checkbox(&mut on, p.title()).changed() {
-                        draft.docking.show(p, on);
-                    }
-                }
-                crate::settings::heading(ui, msg!("Panels"));
-                ui.label(RichText::new(t("Tick the panels this preset shows; Find still has their tools")).small().color(pal().muted));
-                self.panel_tree(ui, &mut draft.panels_hidden);
-                crate::settings::heading(ui, msg!("Tools"));
-                ui.label(crate::lang::tf("{} hidden; edit them in Edit Tools after Use", &[&draft.hidden.len().to_string()]));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.button(t("Cancel")).clicked() {
-                        close = true;
-                    }
-                    if ui.button(t("OK")).clicked() {
-                        ok = true;
-                    }
-                    if ui
-                        .button(t("Reset to Standard View"))
-                        .on_hover_text(t("Reset the preset to the standard view, keeping its profile"))
-                        .clicked()
-                    {
-                        reset = true;
-                    }
-                    if ui.button(t("Update from Current Layout")).clicked() {
-                        update = true;
-                    }
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        if ui.button(t("Cancel")).clicked() {
+                            close = true;
+                        }
+                        if ui.add(crate::popup::primary(t("OK"))).clicked() {
+                            ok = true;
+                        }
+                        if ui
+                            .button(t("Reset to Standard View"))
+                            .on_hover_text(t("Reset the preset to the standard view, keeping its profile"))
+                            .clicked()
+                        {
+                            reset = true;
+                        }
+                        if ui.button(t("Update from Current Layout")).clicked() {
+                            update = true;
+                        }
+                    });
                 });
-            });
-        });
+            },
+        );
         if update {
             draft = self.preset_now(&editor.name);
         }

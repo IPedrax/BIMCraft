@@ -58,6 +58,9 @@ fn next_goes_through_the_pages_each_choice_changes_the_window_at_once_and_the_se
     press(&mut h, "Next");
     choose(&mut h, "Dark");
     assert_eq!(h.ctx.options(|o| o.theme_preference), egui::ThemePreference::Dark);
+    choose(&mut h, "DTG Light");
+    assert_eq!(h.state().scheme, Scheme::Dtg);
+    assert_eq!(h.ctx.options(|o| o.theme_preference), egui::ThemePreference::Light);
     choose(&mut h, "Midnight");
     assert_eq!(h.state().scheme, Scheme::Midnight);
 

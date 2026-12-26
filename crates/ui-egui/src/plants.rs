@@ -427,7 +427,7 @@ impl BimApp {
             (false, false, false, false, false, false, false, false);
         let mut place = false;
         let planting: Vec<String> = m.families.iter().filter(|(_, f)| f.category == Category::Planting).map(|(n, _)| n.clone()).collect();
-        let r = Modal::new(UiId::unique("plant-database-dialog"), t("Plant Database")).width(1180.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plant-database-dialog"), t("Plant Database")).icon(crate::icons::Icon::Tree).width(1180.0).min_height(560.0).show(ctx, |ui| {
             // The columns stand as tall as the window leaves the dialog, as a browser's do.
             let room = popup::body_room(ui);
             popup::body(ui, |ui| {
@@ -770,18 +770,21 @@ impl BimApp {
             return;
         }
         let mut close = false;
-        let r = Modal::new(UiId::unique("plant-sources-dialog"), t("Plant Library: Sources and Licences")).width(760.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(bimcraft_core::plants::SOURCES).monospace().small()).wrap());
+        let r = Modal::new(UiId::unique("plant-sources-dialog"), t("Plant Library: Sources and Licences"))
+            .icon(crate::icons::Icon::Tree)
+            .width(760.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(bimcraft_core::plants::SOURCES).monospace().small()).wrap());
+                    });
+                });
+                popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                    });
                 });
             });
-            popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                });
-            });
-        });
         if (close || r.should_close())
             && let Some(d) = self.plants_dialog.as_mut()
         {

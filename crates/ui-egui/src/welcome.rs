@@ -157,25 +157,26 @@ impl BimApp {
         };
         let mut act = None;
         // Not dimmed: the window behind is what the pages change.
-        let r = crate::popup::Modal::new(Id::unique("welcome"), t("Welcome")).width(PAGE.x).over_the_window().show(ctx, |ui| {
-            // Smaller where the window is, and then the page scrolls.
-            let size = vec2(ui.available_width(), PAGE.y.min(crate::popup::body_room(ui)));
-            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            let age = age(ui, turns);
-            let mut inner = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(SIDE, 0.0))).id_salt(("welcome", turns)));
-            inner.set_opacity(((age / FADE) as f32).clamp(0.0, 1.0));
-            ScrollArea::vertical().auto_shrink([false, false]).show(&mut inner, |ui| match page {
-                Page::Hello => hello(ui, age),
-                Page::Layout => layouts(ui, &now, &mut act),
-                Page::Colours => colours(ui, &now, &mut act),
-                Page::Preset => disciplines(ui, &now, &mut act),
-                Page::Keys => keys(ui, &now, &mut act),
-                Page::Done => done(ui, age),
-            });
-            ui.add_space(8.0);
-            foot(ui, page, &mut act);
-            ui.add_space(8.0);
-        });
+        let r = crate::popup::Modal::new(Id::unique("welcome"), t("Welcome")).icon(Icon::Home).width(PAGE.x).over_the_window().show(
+            ctx,
+            |ui| {
+                // Smaller where the window is, and then the page scrolls.
+                let size = vec2(ui.available_width(), PAGE.y.min(crate::popup::body_room(ui)));
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let age = age(ui, turns);
+                let mut inner = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(SIDE, 0.0))).id_salt(("welcome", turns)));
+                inner.set_opacity(((age / FADE) as f32).clamp(0.0, 1.0));
+                ScrollArea::vertical().auto_shrink([false, false]).show(&mut inner, |ui| match page {
+                    Page::Hello => hello(ui, age),
+                    Page::Layout => layouts(ui, &now, &mut act),
+                    Page::Colours => colours(ui, &now, &mut act),
+                    Page::Preset => disciplines(ui, &now, &mut act),
+                    Page::Keys => keys(ui, &now, &mut act),
+                    Page::Done => done(ui, age),
+                });
+                crate::popup::footer(ui, |ui| foot(ui, page, &mut act));
+            },
+        );
         if r.should_close() {
             self.leave_welcome(ctx);
         } else if let Some(act) = act {
@@ -346,7 +347,7 @@ fn colours(ui: &mut Ui, now: &Now, act: &mut Option<Act>) {
     title(ui, t("Pick your colours"), t("The window behind changes as you choose"));
     let size = vec2(151.0, 136.0);
     let mut one = |ui: &mut Ui, choice: ThemeChoice, size: Vec2| {
-        let r = card(ui, size, choice.is(now.theme), t(choice.label), None, |p, rect| {
+        let r = card(ui, size, choice.is(now.theme), &choice.name(), None, |p, rect| {
             let draw = |p: &Painter, dark: bool| {
                 let look = style::Look { scheme: choice.scheme, ..style::Look::default() };
                 window(p, rect, now.profile, style::palette(dark, look), dark && !choice.light_canvas);
@@ -368,7 +369,8 @@ fn colours(ui: &mut Ui, now: &Now, act: &mut Option<Act>) {
     let (first, rest) = THEMES.split_at(4);
     cards(ui, first.len(), size, |ui, i, size| one(ui, first[i], size));
     ui.add_space(10.0);
-    cards(ui, rest.len(), size, |ui, i, size| one(ui, rest[i], size));
+    // Five of them: narrower, and as much lower as their pictures come out.
+    cards(ui, rest.len(), vec2(118.0, 114.0), |ui, i, size| one(ui, rest[i], size));
 }
 
 fn disciplines(ui: &mut Ui, now: &Now, act: &mut Option<Act>) {
@@ -479,7 +481,7 @@ fn done(ui: &mut Ui, age: f64) {
 
 /// The dots, one for each page, the one open drawn long; and Next.
 fn foot(ui: &mut Ui, page: Page, act: &mut Option<Act>) {
-    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
     let bar = bar.shrink2(vec2(SIDE, 0.0));
     let n = Page::ALL.len();
     // The long one's room is kept wherever it is, so no dot moves but beside it.
@@ -510,9 +512,7 @@ fn foot(ui: &mut Ui, page: Page, act: &mut Option<Act>) {
     }
     let mut right = ui.new_child(UiBuilder::new().max_rect(bar).layout(Layout::right_to_left(Align::Center)));
     let (label, then) = page.next().map_or((t("Get started"), Act::Finish), |p| (t("Next"), Act::Turn(p)));
-    // White reads on the accent of every theme but Dracula's pale one, whose own ground does.
-    let ink = if style::contrast(Color32::WHITE, pal().accent) >= 3.0 { Color32::WHITE } else { Color32::BLACK };
-    let next = Button::new(RichText::new(label).font(style::semibold(14.0)).color(ink)).fill(pal().accent).min_size(vec2(108.0, 32.0));
+    let next = crate::popup::primary(label).min_size(vec2(108.0, 32.0));
     if right.add(next).clicked() {
         *act = Some(then);
     }

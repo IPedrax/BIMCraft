@@ -15843,9 +15843,17 @@ msgstr "Malzeme Metrajı"
 msgid "Material Takeoff…"
 msgstr "Malzeme Metrajı…"
 
+#: crates/ui-egui/src/materials.rs:406
+msgid "Material library"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:711
 msgid "Material preview"
 msgstr "Malzeme önizlemesi"
+
+#: crates/ui-egui/src/materials.rs:571
+msgid "Material properties"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1344
 msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
@@ -16763,6 +16771,14 @@ msgstr "Haritayı kaydır"
 msgid "Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading."
 msgstr ""
 
+#: crates/ui-egui/src/editor/types_dialog.rs:803
+msgid "Move the parameter down in its group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:800
+msgid "Move the parameter up in its group"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:722
 #: crates/ui-egui/src/coordinates.rs:1537
 msgid "Move the point only"
@@ -17465,6 +17481,10 @@ msgstr ""
 #: crates/ui-rune/src/discipline/plugins.rs:91
 msgid "No plugins in the folder."
 msgstr "Klasörde eklenti yok."
+
+#: crates/ui-egui/src/editor/types_dialog.rs:272
+msgid "No preview yet"
+msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:518
 msgid "No printers"
@@ -21407,6 +21427,10 @@ msgstr "Proje Birimleri: projenin, her değer türünün gösterildiği birimler
 #: crates/ui-egui/src/shape.rs:102
 msgid "Project Zero"
 msgstr "Proje Sıfırı"
+
+#: crates/ui-egui/src/materials.rs:457
+msgid "Project materials"
+msgstr ""
 
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
@@ -30139,6 +30163,10 @@ msgstr "Tip veya eleman"
 msgid "Type or paste an ID, a GUID or an IFC GlobalId."
 msgstr "Bir kimlik, GUID veya IFC GlobalId yazın ya da yapıştırın."
 
+#: crates/ui-egui/src/editor/types_dialog.rs:252
+msgid "Type preview"
+msgstr ""
+
 #: crates/ui-egui/src/steel.rs:94
 #: crates/ui-rune/src/discipline/quantities.rs:340
 msgid "Type the length of a stock bar first: it is a purchase, and yours to say."
@@ -34374,6 +34402,10 @@ msgstr "{} dış hat korundu: parçaları onların çok azını kaplıyor"
 #: crates/ui-egui/src/site/mod.rs:537
 msgid "{} outlines replaced by their building parts"
 msgstr "{} dış hat bina parçalarıyla değiştirildi"
+
+#: crates/ui-egui/src/editor/types_dialog.rs:338
+msgid "{} parameters"
+msgstr ""
 
 #: crates/ui-egui/src/classification.rs:289
 msgid "{} parameters are in the project."

@@ -16,7 +16,10 @@ use bimcraft_i18n::msg;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Color32, ComboBox, Context, Id as UiId, Layout, RichText, ScrollArea, ThemePreference, Ui, vec2};
+use egui::{
+    Align, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, ThemePreference, Ui,
+    WidgetInfo, pos2, vec2,
+};
 use serde_json::{Value, json};
 
 use bimcraft_assistant::{Provider, Usage, model_ok, seal};
@@ -108,7 +111,7 @@ pub struct Settings {
     /// The Compact layout: the bars and palettes flush to the window's edges, not floating cards.
     pub compact: bool,
     pub profile: Profile,
-    /// A preset's colours when dark, and the user's accent.
+    /// The chosen scheme and the user's accent.
     pub scheme: Scheme,
     pub accent: Option<[u8; 3]>,
     /// The user's own panel, canvas and text colours, over any scheme.
@@ -411,6 +414,10 @@ fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&staged, path).map_err(|e| e.to_string())
 }
 
+/// The height of the Settings window's body, and the width of its rail of pages.
+const SIZE: f32 = 520.0;
+const RAIL: f32 = 177.0;
+
 /// A page of the Settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -544,23 +551,39 @@ impl ThemeChoice {
         ThemeChoice { label, theme, light_canvas, scheme: Scheme::Own }
     }
 
-    /// A preset's, all of them dark: picked, it puts the window dark in its colours.
+    /// DTG's colours, in its light or its dark.
+    const fn dtg(label: &'static str, theme: ThemePreference) -> ThemeChoice {
+        ThemeChoice { label, theme, light_canvas: false, scheme: Scheme::Dtg }
+    }
+
+    /// One of `Scheme::DARK_PRESETS`: picked, it puts the window dark in its colours.
     const fn preset(scheme: Scheme) -> ThemeChoice {
         ThemeChoice { label: scheme.name(), theme: ThemePreference::Dark, light_canvas: false, scheme }
     }
 
+    /// What it is called: a preset by its name alone, which is never translated, and DTG with its light or dark after it.
+    pub(crate) fn name(self) -> String {
+        match self.scheme {
+            Scheme::Own => t(self.label).to_owned(),
+            Scheme::Dtg => format!("{} {}", self.scheme.name(), t(self.label)),
+            Scheme::Dracula | Scheme::Midnight | Scheme::Amoled => self.label.to_owned(),
+        }
+    }
+
     /// Whether the window, in `theme`, with its canvas light or not and in `scheme`, wears this one.
     pub(crate) fn is(self, (theme, light_canvas, scheme): (ThemePreference, bool, Scheme)) -> bool {
-        self.scheme == scheme && (scheme != Scheme::Own || (self.theme, self.light_canvas) == (theme, light_canvas))
+        self.scheme == scheme && self.theme == theme && (scheme != Scheme::Own || self.light_canvas == light_canvas)
     }
 }
 
 /// The themes, as Settings, the View tab's popup and the welcome list them.
-pub(crate) const THEMES: [ThemeChoice; 7] = [
+pub(crate) const THEMES: [ThemeChoice; 9] = [
     ThemeChoice::own(msg!("As the System"), ThemePreference::System, false),
     ThemeChoice::own(msg!("Light"), ThemePreference::Light, false),
     ThemeChoice::own(msg!("Dark"), ThemePreference::Dark, false),
     ThemeChoice::own(msg!("Dark UI, Light Canvas"), ThemePreference::Dark, true),
+    ThemeChoice::dtg(msg!("Light"), ThemePreference::Light),
+    ThemeChoice::dtg(msg!("Dark"), ThemePreference::Dark),
     ThemeChoice::preset(Scheme::Dracula),
     ThemeChoice::preset(Scheme::Midnight),
     ThemeChoice::preset(Scheme::Amoled),
@@ -741,37 +764,59 @@ impl BimApp {
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
         let mut close = false;
-        let r = Modal::new(UiId::unique("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next.
-                ui.allocate_ui_with_layout(vec2(660.0, 380.0), Layout::left_to_right(Align::Min), |ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(150.0);
-                        for p in Page::ALL {
-                            if ui.selectable_label(page == p, t(p.name())).clicked() {
-                                page = p;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(ui, |ui| match page {
-                            Page::Interface => self.interface_page(ui, ctx),
-                            Page::Performance => self.performance_page(ui),
-                            Page::Graphics => self.graphics_page(ui),
-                            Page::Files => self.files_page(ui),
-                            Page::Templates => self.templates_page(ui, ctx),
-                            Page::Agents => self.agents_page(ui),
-                            Page::Assistant => self.assistant_page(ui),
-                            Page::Cowork => self.cowork_page(ui),
-                            Page::Updates => self.updates_page(ui),
-                        });
-                    });
-                });
+        let r = Modal::new(UiId::unique("settings"), t("Settings")).icon(crate::icons::Icon::Settings).width(760.0).show(ctx, |ui| {
+            // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next; shorter
+            // where the window is.
+            let height = SIZE.min(crate::popup::body_room(ui) - 2.0).max(300.0);
+            let line = ui.available_rect_before_wrap();
+            let (row, _) = ui.allocate_exact_size(vec2(line.width(), height), Sense::hover());
+            // The rail of pages runs from the title's hairline to the footer's and out to the window's edge, as the Studio
+            // dialogs set it; the page is beside it.
+            let gap = crate::popup::gap(ctx);
+            let top = crate::popup::title_line(ctx).map_or(row.top() - gap, |y| y + 1.0);
+            let (edge_left, edge_right) = (line.left() - crate::popup::PAD, line.right() + crate::popup::PAD);
+            let rail = Rect::from_min_max(pos2(edge_left, top), pos2(edge_left + RAIL, row.bottom() + gap));
+            let clip = ctx.content_rect();
+            let out = ui.painter().clone().with_clip_rect(clip);
+            out.rect_filled(rail, 0.0, pal().panel);
+            out.vline(rail.right(), rail.y_range(), Stroke::new(1.0, crate::popup::soft_line()));
+            let mut pages = ui.new_child(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(10.0, 14.0))));
+            pages.set_clip_rect(clip);
+            pages.spacing_mut().item_spacing.y = 0.0;
+            for p in Page::ALL {
+                let on = page == p;
+                let (spot, r) = pages.allocate_exact_size(vec2(pages.available_width(), 30.0), Sense::click());
+                let label = t(p.name());
+                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
+                if on || r.hovered() {
+                    pages.painter().rect_filled(spot, 3.0, if on { pal().select_fill } else { pal().hover_fill });
+                }
+                if on {
+                    pages.painter().rect_filled(Rect::from_min_size(spot.min, vec2(2.0, spot.height())), 0.0, pal().accent);
+                }
+                let (ink, font) =
+                    if on { (pal().accent_ink, crate::style::semibold(13.0)) } else { (pal().muted, egui::FontId::proportional(13.0)) };
+                pages.painter().text(pos2(spot.left() + 9.0, spot.center().y), egui::Align2::LEFT_CENTER, label, font, ink);
+                if r.clicked() {
+                    page = p;
+                }
+            }
+            let form = Rect::from_min_max(pos2(rail.right() + 1.0 + 22.0, top + 18.0), pos2(edge_right - 22.0, row.bottom() + gap - 14.0));
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(form));
+            inside.set_clip_rect(clip);
+            ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
+                Page::Interface => self.interface_page(ui, ctx),
+                Page::Performance => self.performance_page(ui),
+                Page::Graphics => self.graphics_page(ui),
+                Page::Files => self.files_page(ui),
+                Page::Templates => self.templates_page(ui, ctx),
+                Page::Agents => self.agents_page(ui),
+                Page::Assistant => self.assistant_page(ui),
+                Page::Cowork => self.cowork_page(ui),
+                Page::Updates => self.updates_page(ui),
             });
             crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.add(crate::popup::primary(t("Close"))).clicked());
             });
         });
         self.settings_page = if close || r.should_close() { None } else { Some(page) };
@@ -781,7 +826,7 @@ impl BimApp {
     pub(crate) fn theme_choices(&mut self, ui: &mut Ui, menu: bool) {
         let now = (ui.ctx().options(|o| o.theme_preference), self.light_canvas, self.scheme);
         for choice in THEMES {
-            if ui.radio(choice.is(now), t(choice.label)).clicked() {
+            if ui.radio(choice.is(now), choice.name()).clicked() {
                 self.pick_theme(ui.ctx(), choice);
                 if menu {
                     ui.close();
@@ -1267,7 +1312,7 @@ impl BimApp {
 /// A group's heading on a page.
 pub(crate) fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t(text)).strong());
+    crate::style::section(ui, t(text));
 }
 
 /// Settings still to come: shown as they will be, greyed out.
