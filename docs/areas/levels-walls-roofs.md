@@ -203,8 +203,10 @@ dragged), so a fascia travels with its edge; where the command gave the outline 
 `boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
 number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
 cut in two), one that is gone is dropped, and a fascia left on none goes. A roof that follows its walls does so after that
-step, so `roof_on` (`pick_walls.rs`) carries its fascias itself (`fascia::carried`), each on the edges made from the same
-sketch lines, whatever their numbers now. Two runs
+step, so `roof_on` (`pick_walls.rs`) carries its fascias and gutters itself (`fascia::carried`, `gutter::carried`), each on
+the edges made from the same sketch lines, whatever their numbers now. What names a roof's edge from another element goes
+after that, by `pick_walls::edges_now`: a soffit's locks, a downspout, how the pattern on a slope lies and a pattern's lock to
+one. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
 their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
 once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner, its own roof's first, so two roofs sharing an edge or a corner each mitre round
@@ -369,7 +371,9 @@ each lock that still lies along its host, takes the edge or face it lies along n
 and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
 face now there. A host deleted leaves its line where it was, unlocked, and a roof whose
 footprint is drawn again takes each lock to the edge its line still lies along (drawn from another corner, or the edge cut
-in two), else with its edge to its new number (`fascia::remap_edges`), letting go where the edge is gone. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
+in two), else with its edge to its new number (`fascia::remap_edges`), letting go where the edge is gone. On a roof that
+followed its walls each lock goes with its edge, and where a round eave is drawn in another number of edges the sketch gets
+as many lines on it (`soffit::divided_again`), so the soffit keeps the eave's shape. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
 offset, slope and arrow; `type {category: "soffit"}` makes a type; move, rotate, mirror, scale, Change Base Level, copy and
 Insert from File take it; groups don't (it follows its hosts). A floor plan draws its outline in the cut pen where the cut
 passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
@@ -665,12 +669,14 @@ not cut by its joins (`walls::face_line_plan`), since the joins need the walls' 
 takes its top from the roof: walls attached to the roof picked on them stop under it, as in Revit. Left out, on a line drawn by hand, a curved or skewed face, or
 a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
 command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
-kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset, gable and fascias stay
+kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset, gable, fascias and gutters stay
 with the edge made from the same line (`roof_on`, `edges_from`): a round wall's eave may be drawn in another number of edges
 at its new radius, which numbers every edge after it again. A roof's Overhang given over a sketch with picked lines becomes their offsets, and
 the straight lines drawn between them move out with them, each away from the roof whichever face it was picked on
 (`pick_walls::push_out`). In the desktop, Finish on a roof sent with Pick Walls lines sends their picks, Edit Boundary opens
-with them, and Properties has Rafter or Truss (None: at the eave).
+with them, and Properties has Rafter or Truss (None: at the eave). A new roof whose every line is picked with one Overhang has
+its base height at its walls: Finish makes it a `truss`, so its eaves hang the overhang's fall lower and still follow. No edge
+bears on a curved wall's face, so with one among them its `offset` is lowered by that fall instead.
 
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,

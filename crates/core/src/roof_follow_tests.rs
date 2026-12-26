@@ -479,3 +479,28 @@ fn all_that_hangs_on_a_roof_stays_on_its_eaves_where_a_round_wall_followed_is_dr
     run(&mut s, "move", json!({"ids": [w[1]], "by": [0, 750]}));
     all_on_their_eaves(&s, &w, id, hung, "the north wall moved");
 }
+
+#[test]
+fn a_slopes_pattern_and_a_lock_to_it_stay_with_their_slope_where_a_followed_roof_numbers_its_edges_again() {
+    let mut s = Session::new();
+    let (w, id) = round_house(&mut s);
+    let north = north_of(&roof_of(&s, id));
+    run(&mut s, "modify", json!({"id": id, "surface_patterns": [{"edge": north, "start": [1000, 100], "angle": 20}]}));
+    // A wall of its own, its siding locked to the north slope.
+    let free = run(&mut s, "wall", json!({"points": [[12000, 0], [12000, 4000]], "type": "Studs"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "align_pattern", json!({"id": free, "side": "exterior", "lock": {"id": id, "face": {"edge": north}}}));
+    let laid = |s: &Session| {
+        let r = roof_of(s, id);
+        assert_eq!(r.surface_patterns.iter().map(|p| (p.edge as usize, p.angle)).collect::<Vec<_>>(), [(north_of(&r), 20.0)]);
+        let to = s.model.wall(free).unwrap().surface_patterns.exterior.lock.map(|l| l.to.face);
+        assert_eq!(to, Some(crate::model::Face::Edge(north_of(&r) as u32)), "the lock names the north slope");
+        crate::fills::slope::of(&s.model, id, north_of(&r) as u32).unwrap().starts()
+    };
+    let was = laid(&s);
+    for (to, moved) in [("Studs, thick siding", true), ("Studs", false)] {
+        let said = run(&mut s, "modify", json!({"ids": w, "type": to}));
+        assert!(said.get("patterns_dropped").is_none() && said.get("unlocked").is_none(), "{said}");
+        assert_eq!(north_of(&roof_of(&s, id)) != north, moved, "{to}: the north edge's number");
+        assert!((laid(&s)[0] - was[0]).abs() < 0.01, "{to}: its joints stay where they were along the eave");
+    }
+}

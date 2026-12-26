@@ -462,6 +462,8 @@ pub mod step;
 pub mod storm;
 pub mod styles;
 #[cfg(test)]
+mod surface_pattern_tests;
+#[cfg(test)]
 mod symbol_region_tests;
 pub mod symbol_set;
 pub mod table;

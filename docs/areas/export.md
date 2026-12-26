@@ -84,6 +84,7 @@ back with `dxf.rs`, a JPEG XL is decoded pixel for pixel, and a zip is opened. O
 ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.ifc`, `house-2x3.ifc` and
 `coverage-2x3.ifc`), and ODS by opening it in LibreOffice.
 
+- **OpenDocument spreadsheets** (`ods.rs`): a schedule as one.
 - **IFC2x3** (`ifc/v2x3.rs`) is the IFC4 writer's file turned as it is written: `Step::add` passes each entity through
   `v2x3::downgrade`, so an element kind added to the writer goes out in IFC2x3 with no code of its own. `v2x3/table.rs`
   (made by `ci/ifc2x3_table.py` from the two schemas IfcOpenShell carries; run it again when the writer names a new

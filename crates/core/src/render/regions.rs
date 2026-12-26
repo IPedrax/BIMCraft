@@ -87,6 +87,10 @@ impl Layers {
         self.end
     }
 
+    pub(super) fn section(&self) -> Option<Id> {
+        self.section
+    }
+
     /// Whether the model layer was finished before the regions.
     pub(super) fn on(&self) -> bool {
         self.on
