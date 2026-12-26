@@ -24,7 +24,8 @@ partitions, built and walked with a worklist rather than recursion and bounded b
 a cut piece keeps its uncut outline in plan). A family of category `door` or `window` is hosted: its `Width` and `Height` (English
 names, whatever the project's language) size the wall's opening, `Sill Height` is a window's default sill, its forms are drawn in
 the opening's axes (x along the wall from the middle of the opening, y across it from the wall's middle plane and + toward its
-exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
+exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing), or in
+elevation on an upright plane ([below](#symbolic-lines-in-elevation)). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
 `Opening` holds a `family`, or none (one of the project's own types): `Model::opening_dims` gives its size either way
 (`opening_type` returns it by value), its flips are mirrors (`opening_local`), and `Element::family()` is the one way to ask what
 family a component or an opening is of. A section cuts a family opening's forms where its line passes through them.
@@ -252,7 +253,7 @@ Depth (End less Start: typed, Start stays and End moves; greyed while End is tie
 and Edit Work Plane run `family` (its `form` patch) and `edit_work_plane` on a private session holding the draft, as Save Family
 does, and take the form back with the id and GUID it had: the form moves with the plane. Its shape is its sketch's: Edit
 Extrusion and the like draw it again, and its dimensions flex it; Properties have no field of its corners. A symbol selected (from
-the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
+the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's or an arc's Work Plane and, on an upright one, Seen From; a line's points, as typed; an arc's, a text's or a dot's
 centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's boundary Line Style, Invisible lines by
 default, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type; its lines are Edit Boundary's), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
 unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a fill's Edit Boundary).
@@ -265,7 +266,7 @@ while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sk
 the rest. Edit Boundary has the project's sketch mode's tools: the Draw panel in two rows (`draw::shape_rows`, which the
 project's Draw panel and the Family Editor's Line tool share) and, with Modify, a box from nothing picking the sketch's lines
 (`Sketch::in_screen_box`, the project's: from the left those wholly inside, from the right those it touches). A region moves
-whole and has no grips: its shape changes by Edit Boundary, as a drafting region's does. Symbols draw in plan only.
+whole and has no grips: its shape changes by Edit Boundary, as a drafting region's does. Symbols draw in plan, or, on an upright plane, in elevation ([symbolic lines in elevation](#symbolic-lines-in-elevation)).
 
 Groups and arrays of symbols are the project's (`family/groups.rs` in the core, `editor/groups.rs` in the window). Create
 Group (GP, Modify's Create panel) makes the symbols selected one `Group`, named the next free "Group n", which names them by
@@ -555,7 +556,38 @@ the session's, Fine when a family opens). Its views draw a form its settings lea
 project would. The plans and elevations take it into the ghost component of forms the type hides (`views.rs::ghosts`), which a
 door's or a window's now has too: a generic copy of the family, its wall's thickness a parameter, placed at the opening's
 frame. {3D} ghosts the forms its Detail Level leaves out in the ghost material. The family editor has no tool yet to draw
-model lines (the `family` command adds them, below), model text or symbolic lines in elevations.
+model text.
+
+### Symbolic lines in elevation
+
+A symbol's `line` or `arc` may be drawn on an upright plane of its family (`Symbol::host`, a `PlaneRef` as a form's; a reference
+line's faces too) in place of Ref. Level, its points in the plane's own axes: along it, then up. Then the elevations and sections
+draw it and no plan does (`family/elevation.rs`): a window's opening lines, a door's panels, a cabinet's drawers. It is notation,
+so 3D, IFC and quantities never have it. A text, a dot and a fill stay the plan's, a level plane's symbols are the plan's too, and
+paper and profile families have no such lines (`Family::check_symbol_host`).
+
+A view draws it until it sees the plane nearly edge on (85 degrees, `FACING`), so an angled bay's side lights keep theirs,
+foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors
+(the editor's row names the two by the views that show them, `front_in`; a level plane has no sides);
+`both`, the default, for a window. Its Visible, Subcategory (Windows > Opening, which Visibility/Graphics hides or restyles),
+Colour and detail levels (Medium and Fine without settings) work as a plan symbol's. Its `style`, one of the project's line
+styles (Hidden Lines), gives it that style's colour and its dashes, as long as the view's scale prints them (`Dashes`), so an
+opening line reads the same at 1:50 and 1:100; one pixel wide, as an elevation's other lines.
+
+The lines are strokes of the section's scene (`Scene::with_symbols`), as model lines are, so what stands in front hides them. A line
+lies in or on its own element, whose solids mustn't: it is drawn moved toward the eye just past the solids over it as the view
+sees it (`toward_eye`), no farther, so an appliance standing in a corner cabinet's notch still hides the panels behind it. It is
+moved in runs, each past what is over that run alone: on an angled bay a sill nose under one end of an opening line doesn't
+bring its other end out over the wall.
+"Its own element" is the one placed, nested families and all. A section whose line has passed the plane draws none of it.
+
+`Derived::facing_lines` keeps a shape's lines and `FacingLines::lifts` how far they move for each way of looking, so windows of one
+type are worked out once, and an edit to one element makes no other's again. A 3D view has none to draw or turn.
+
+In the family document, Annotate > Symbolic Line in an elevation draws on the view's work plane, or, where the view sees that edge
+on, on the centre plane it looks at (`editor/line_tool.rs`, `OnPlane`): the clicks, snaps and preview are the view's, and what they
+make is turned into the plane's own axes, mirrored where the view sees its back. Its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
+and drag it along its plane; `Family::own_facing_lines`, kept with the staged family, is what they outline.
 
 ## Manage in the family document
 
@@ -639,6 +671,12 @@ an optional `host` (default Ref. Level), and a part id and GUID. Both endpoints 
 with `model_lines`, patch a line by id or GUID with `model_line`, or remove it with `delete_model_line`. Removing a line
 takes it out of any dimension that references it. Earlier families open with an empty list. In the family editor, a
 model line goes with the plane or line it is drawn on when that is moved, rotated, mirrored or scaled.
+
+Create > Model Line draws them in a plan or an elevation with Symbolic Line's tool (`editor/line_tool.rs`) and its straight shapes:
+on the view's work plane where the view looks at it, else on Ref. Level or the centre plane it does look at. A model line is
+`Picked::ModelLine`: a click takes it before the form it lies on (`Scene::drawn_line`), a box takes it, a drag moves it along its
+plane, Ctrl and a drag copies it, Delete removes it with the dimensions to it, and Properties shows its Work Plane, Length and
+Subcategory. Rotate, Mirror, Scale and the clipboard don't take one yet, it has no pin, and {3D} draws it but doesn't pick it.
 
 A family dimension references a model line with `{"model_line": guid}` for its edge or
 `{"model_line": guid, "point": "start" | "end"}` for an endpoint. An aligned dimension measures to the plane through the
@@ -2490,6 +2528,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 `family/`:
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
+- `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).

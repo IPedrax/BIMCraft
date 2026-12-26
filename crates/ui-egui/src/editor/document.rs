@@ -213,7 +213,7 @@ impl Draft {
                 let tag = tags.get(i)?;
                 ed.forms.iter().position(|f| f.tag == *tag).map(Picked::Form)
             }
-            Picked::Plane(_) | Picked::Line(_) | Picked::Dimension(_) => Some(p),
+            Picked::Plane(_) | Picked::Line(_) | Picked::ModelLine(_) | Picked::Dimension(_) => Some(p),
             Picked::Symbol(i) => followed(&symbols, &ed.symbols, i, |s| s.ident.1).map(Picked::Symbol),
             Picked::Connector(i) => followed(&connectors, &ed.connectors, i, |c| c.guid()).map(Picked::Connector),
             Picked::Nested(i) => followed(&nested, &ed.nested_instances, i, |n| n.guid).map(Picked::Nested),
@@ -550,7 +550,13 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
             return Some(msg!("Modify | Array"));
         }
         if ed.drawing_lines() {
-            return Some(if ed.category.is_paper() { msg!("Modify | Place Lines") } else { msg!("Modify | Place Symbolic Lines") });
+            return Some(if ed.drawing_model_lines() {
+                msg!("Modify | Place Model Lines")
+            } else if ed.category.is_paper() {
+                msg!("Modify | Place Lines")
+            } else {
+                msg!("Modify | Place Symbolic Lines")
+            });
         }
         // Paint and Remove Paint, named as the project names the tool.
         if let Some(remove) = ed.views.painting {
@@ -592,6 +598,9 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
         }
         if ed.selected_line().is_some() {
             return Some(msg!("Modify | Reference Lines"));
+        }
+        if ed.selected_model_line().is_some() {
+            return Some(msg!("Modify | Model Lines"));
         }
         if ed.selected_symbol().is_some() {
             return Some(msg!("Modify | Symbols"));
@@ -880,6 +889,14 @@ impl BimApp {
                     {
                         ed.component_tool();
                     }
+                    if !adaptive && !ed.category.is_paper() && ed.category != Category::Profile {
+                        let tip = msg!(
+                            "Model Line: straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
+                        );
+                        if big_button(ui, Icon::Line, msg!("Model Line"), ed.drawing_model_lines(), tip).clicked() {
+                            ed.start_model_line_tool();
+                        }
+                    }
                     later(ui, Icon::ModelText, msg!("Model Text"));
                 });
                 ribbon::yielding(ui, msg!("Datum"), |ui| {
@@ -929,10 +946,17 @@ impl BimApp {
                     use super::Part;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
                         // The project's Detail Line in the family's plan: the Draw panel's shapes, in the Line Style chosen.
-                        let tip = msg!(
-                            "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
-                        );
-                        if big_button(ui, Icon::Line, msg!("Symbolic Line"), ed.drawing_lines(), tip).clicked() {
+                        let tip = if matches!(ed.views.shown, Some(bimcraft_core::family::views::Which::Elevation(_))) {
+                            msg!(
+                                "Symbolic Line: lines and arcs on the work plane that the family's elevations draw, not part of its forms (a window's opening lines, a door's panels), drawn with the Draw panel's shapes"
+                            )
+                        } else {
+                            msg!(
+                                "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
+                            )
+                        };
+                        if big_button(ui, Icon::Line, msg!("Symbolic Line"), ed.drawing_lines() && !ed.drawing_model_lines(), tip).clicked()
+                        {
                             ed.start_line_tool();
                         }
                         let tip = msg!("Text: a label the family's plans draw");
@@ -1632,6 +1656,15 @@ impl BimApp {
             if let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }
+            self.put_family(ed);
+            return;
+        }
+        // A model line selected: the plane it is on, how long it is and its subcategory.
+        if let Some(g) = ed.selected_model_line() {
+            let i = ed.model_lines.iter().position(|l| l.guid == g).unwrap_or_default();
+            selector(ui, Icon::Line, &tf("Model Line {}", &[&(i + 1).to_string()]));
+            ui.add_space(6.0);
+            ed.model_line_properties(ui, i, self.session.model.units);
             self.put_family(ed);
             return;
         }

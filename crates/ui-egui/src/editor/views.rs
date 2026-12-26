@@ -130,11 +130,15 @@ pub(crate) struct SymbolDraw {
     pub(crate) kind: SymbolKind,
     pub(crate) points: Vec<P2>,
     pub(crate) last: Option<(P2, P2)>,
+    /// What the view draws lines on, when it is an elevation: none, Ref. Level, the plan's.
+    pub(super) on: Option<super::line_tool::OnPlane>,
+    /// Whether it makes model lines (Model Line).
+    pub(super) model: bool,
 }
 
 impl SymbolDraw {
     pub(crate) fn new(kind: SymbolKind) -> SymbolDraw {
-        SymbolDraw { kind, points: Vec::new(), last: None }
+        SymbolDraw { kind, points: Vec::new(), last: None, on: None, model: false }
     }
 }
 
@@ -394,6 +398,9 @@ pub(crate) struct Views {
     /// Each view's fitted frame, and the size it was fitted for: kept while the family changes, so a drag leaves the frame
     /// where it was, and each view keeps its own while another is shown. Zoom to Fit lets the shown view's go (`refit`).
     fitted: std::collections::HashMap<Which, ([u32; 2], View)>,
+    /// Where each view last drawn has the family's origin across it: an elevation measures from the edge of the room the
+    /// family takes up, which moves as the family grows.
+    across: std::collections::HashMap<Which, f64>,
     /// Each view fitted to the room the family takes up and to the marks round it, and what it was fitted for (the room, the
     /// size, the view's graphics): worked out again only when one of those changes, as the fit draws the view a few times.
     room_fit: std::collections::HashMap<Which, RoomFit>,
@@ -552,6 +559,18 @@ pub(super) struct Cached {
     picture: Option<bimcraft_core::view3d::Image>,
 }
 
+impl Cached {
+    /// The view in `pane`: the paper, an elevation's picture, and the drawing over it.
+    fn paint(&self, painter: &egui::Painter, pane: Rect, thin: bool) {
+        painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+        if let Some(t) = &self.texture {
+            let at = Rect::from_min_size(pane.min, vec2(self.view.width as f32, self.view.height as f32));
+            painter.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        crate::canvas::paint(painter, crate::canvas::Place::at(pane.min), &self.drawing, &[], None, thin, &[]);
+    }
+}
+
 #[derive(Default)]
 struct Tile2d {
     cache: Option<Cached>,
@@ -593,7 +612,7 @@ pub(crate) fn view_tab(which: Option<Which>) -> String {
 
 /// The plane a view draws on until another is Set, as Revit's: Ref. Level in plan and in {3D} (none), the Center plane an
 /// elevation faces.
-fn default_work_plane(which: Option<Which>) -> PlaneRef {
+pub(super) fn default_work_plane(which: Option<Which>) -> PlaneRef {
     match which {
         None | Some(Which::Plan | Which::Ceiling) => PlaneRef::Plane(REF_LEVEL),
         Some(Which::Elevation(Side::Front | Side::Back)) => PlaneRef::Plane(CENTER_FRONT_BACK),
@@ -984,9 +1003,18 @@ impl FamilyEditor {
             || self.views.param_drag.is_some()
             || self.views.drag.is_some()
             || self.views.grip.is_some();
+        // Lines drawn by clicks hold an elevation still as a drag does, however far past the family they go.
+        let drawing = matches!(which, Which::Elevation(_)) && self.drawing_lines();
+        let across = self.views.across.get(&which).copied();
+        let holding = dragging || drawing;
         let graphics = self.views.kept.key(Some(which));
         let room_fit = self.views.room_fit.get(&which).copied();
         let drawn = self.staged(base, which).and_then(|mut st| {
+            let now = st.to_view(which, [0.0; 3]).0;
+            let kept = kept.map(|v| match across {
+                Some(was) if drawing => View { cx: v.cx + now - was, ..v },
+                _ => v,
+            });
             // A view is fitted to the room the family takes up when it is first shown at this size and when Zoom to Fit asks
             // (`refit`), and keeps that frame while the family changes: a drag that takes a form past the room would
             // otherwise zoom the view out under the hand, frame after frame. Once nothing is dragged, a family grown past the
@@ -999,14 +1027,14 @@ impl FamilyEditor {
                 h.finish()
             };
             let room = match (kept, room_fit) {
-                (Some(v), _) if dragging => RoomFit { key: fit_key, bounds: st.room, view: v },
+                (Some(v), _) if holding => RoomFit { key: fit_key, bounds: st.room, view: v },
                 (_, Some(fit)) if fit.key == fit_key => fit,
                 _ => RoomFit { key: fit_key, bounds: st.room, view: st.fitted(which, size[0], size[1]) },
             };
             // Hiding or revealing the host changes the fit of the visible elements, but the family hasn't grown.
             // Keep the frame until an explicit fit, a resize or an edit that takes the family past its bounds.
             let fitted = match kept {
-                Some(v) if dragging || room_fit.is_some_and(|last| last.bounds == st.room) || holds(&v, &room.view) => v,
+                Some(v) if holding || room_fit.is_some_and(|last| last.bounds == st.room) || holds(&v, &room.view) => v,
                 _ => room.view,
             };
             let shown = st.draw_lines_at(which, fitted, zoom, P2(pan.0, pan.1))?;
@@ -1015,8 +1043,9 @@ impl FamilyEditor {
         match drawn {
             Ok((staged, mut shown, fitted, room)) => {
                 self.views.fitted.insert(which, (size, fitted));
-                // A drag's frame is the kept one, no fit of the room: what was fitted before stays.
-                if !(dragging && kept.is_some()) {
+                self.views.across.insert(which, staged.to_view(which, [0.0; 3]).0);
+                // A drag's or a drawn line's frame is the kept one, no fit of the room: what was fitted before stays.
+                if !(holding && kept.is_some()) {
                     self.views.room_fit.insert(which, room);
                 }
                 // A plane the view hides, revealed: its trace in magenta, as a form is (the drawing draws every plane in
@@ -1071,11 +1100,18 @@ impl FamilyEditor {
         which: Which,
         staged: &Staged,
     ) -> Option<String> {
-        if which != Which::Plan {
+        // Snaps and points stay the view's; what is made of them goes on the plane.
+        let on = self.lines_on(staged, which);
+        if which != Which::Plan && (on.is_none() || !self.drawing_lines()) {
             self.views.symbol = None;
             return Some(t("annotation symbols are drawn in the plan").to_string());
         }
         let mut draw = self.views.symbol.take()?;
+        // The points clicked stay where they are in the family, though the view now measures from elsewhere.
+        if let (Some(was), Some(on)) = (&draw.on, &on) {
+            on.keep(was, draw.points.iter_mut().chain(draw.last.iter_mut().map(|(end, _)| end)));
+        }
+        draw.on = on;
         let screen = |q: P2| {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)
@@ -1482,12 +1518,18 @@ impl FamilyEditor {
         self.views.dimensioning = None;
         self.views.aligning = None;
         self.views.witnessing = None;
+        self.views.modify = None;
+        self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
+        self.views.picking = None;
+        self.views.pivoting = None;
+        self.views.pasting = None;
     }
 
     /// Trim/Extend to Corner (TR) in the plan, on the symbols' lines: any other tool put down.
     pub(crate) fn corner_start(&mut self) {
         self.begin_plan_tool();
-        self.views.modify = None;
         self.views.corner = Some(None);
     }
 
@@ -1599,11 +1641,7 @@ impl FamilyEditor {
         let painter = ui.painter_at(pane);
         painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
         if let Some(c) = self.views.cache.as_ref().filter(|c| c.which == which) {
-            if let Some(texture) = &c.texture {
-                let at = Rect::from_min_size(pane.min, vec2(c.view.width as f32, c.view.height as f32));
-                painter.image(texture.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            }
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &c.drawing, &[], None, thin, &[]);
+            c.paint(&painter, pane, thin);
         }
         std::mem::swap(&mut self.views.cache, &mut tile.cache);
         self.views.tiles_2d.insert(which, tile);
@@ -1665,8 +1703,7 @@ impl FamilyEditor {
             let cache = self.views.cache.take().filter(|c| c.which == which)?;
             let view = cache.view;
             let painter = ui.painter_at(pane);
-            painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            cache.paint(&painter, pane, thin);
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
@@ -1679,8 +1716,7 @@ impl FamilyEditor {
             let cache = self.views.cache.take().filter(|c| c.which == which)?;
             let view = cache.view;
             let painter = ui.painter_at(pane);
-            painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            cache.paint(&painter, pane, thin);
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
@@ -1691,12 +1727,7 @@ impl FamilyEditor {
         let c = self.views.cache.as_ref().filter(|c| c.which == which)?;
         let view = c.view;
         let painter = ui.painter_at(pane);
-        painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-        if let Some(t) = &c.texture {
-            let at = Rect::from_min_size(pane.min, vec2(view.width as f32, view.height as f32));
-            painter.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        }
-        crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &c.drawing, &[], None, thin, &[]);
+        c.paint(&painter, pane, thin);
         let screen = |q: P2| {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)
@@ -2978,7 +3009,7 @@ impl FamilyEditor {
                 let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
                 // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
-                let body = scene.as_ref().and_then(|s| s.body_hit(q));
+                let body = scene.as_ref().and_then(|s| s.drawn_line(p).or_else(|| s.body_hit(q)));
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -3590,8 +3621,16 @@ fn snap_targets(
     avoid: &[Picked],
 ) -> SnapTargets {
     let SnapTargets { traces, mut segments, .. } = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
-    // The symbols, drawn in the plan alone: each line, arc, dot, region and text, but those moving.
+    // The symbols a plan draws: each line, arc, dot, region and text, but those moving.
     let (mut curves, mut anchors) = (Vec::new(), Vec::new());
+    if let Which::Elevation(_) = which {
+        // What an elevation draws of them: those on the upright planes it looks at, but for one that is moving.
+        let lines = st.facing_lines.iter().filter(|(i, l)| !avoid.contains(&Picked::Symbol(*i)) && l.faces(which.back()));
+        segments.extend(lines.map(|(_, l)| {
+            let [a, b] = l.ends.map(|p| st.to_view(which, p));
+            (a, b)
+        }));
+    }
     if which == Which::Plan
         && let Ok(shapes) = f.snap_shapes(values)
     {
@@ -3605,6 +3644,8 @@ fn snap_targets(
             }
         }
     }
+    let drawn = f.model_lines.iter().filter(|l| !avoid.contains(&Picked::ModelLine(l.guid)) && st.sees_model_line(which, l));
+    segments.extend(drawn.map(|l| (st.to_view(which, l.start), st.to_view(which, l.end))));
     for i in 0..f.forms.len() {
         if avoid.contains(&Picked::Form(i)) {
             continue;

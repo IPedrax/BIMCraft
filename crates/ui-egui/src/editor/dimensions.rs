@@ -739,6 +739,8 @@ impl FamilyEditor {
 
     /// Every tool of the views put down and the selection let go.
     pub(super) fn drop_tools(&mut self) {
+        self.views.symbol = None;
+        self.views.corner = None;
         self.views.drawing = None;
         self.views.measuring = None;
         self.views.cutting = None;
@@ -1022,7 +1024,7 @@ impl FamilyEditor {
         let moved = match target {
             DimRef::Plane(g) => Some(Picked::Plane(g)),
             DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
-            DimRef::ModelLine(_) | DimRef::ModelLinePoint(..) => None,
+            DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => Some(Picked::ModelLine(g)),
             DimRef::Symbol(g, ..) => f.symbols.iter().position(|y| y.guid == g).map(Picked::Symbol),
             DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
         };

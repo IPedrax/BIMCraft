@@ -393,7 +393,7 @@ pub fn move_picked(work: &mut Family, values: &BTreeMap<String, Val>, items: &[P
                     }
                 }
             }
-            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) => {}
+            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::ModelLine(_) => {}
         }
     }
     Ok(())
@@ -406,6 +406,8 @@ pub fn copying_of(items: &[Picked]) -> Copying {
         match *p {
             Picked::Plane(g) => c.planes.push(g),
             Picked::Line(g) => c.lines.push(g),
+            // The core's copies have no model lines.
+            Picked::ModelLine(_) => {}
             Picked::Form(i) => c.forms.push(i),
             Picked::Symbol(i) => c.symbols.push(i),
             Picked::Connector(i) => c.connectors.push(i),
@@ -532,6 +534,12 @@ pub fn transform(f: &Family, values: &BTreeMap<String, Val>, items: &[Picked], h
             Picked::Line(g) => taking.lines.push(g),
             Picked::Form(i) => taking.forms.push(i),
             Picked::Dimension(_) => {}
+            Picked::ModelLine(_) => {
+                return Err(Refusal::Said(tf(
+                    "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                    &[label],
+                )));
+            }
             Picked::Symbol(_) | Picked::Connector(_) | Picked::Nested(_) => {
                 return Err(Refusal::Said(tf(
                     "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them.",
