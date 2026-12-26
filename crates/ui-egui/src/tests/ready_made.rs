@@ -203,7 +203,13 @@ fn the_ready_made_schedules_in_their_looks() {
         h.set_size(vec2(1280., 800.));
         h.run();
         save(&mut h, format!("opened-{name}"));
-        for (label, file) in [("Room Finish Schedule", "finishes"), ("Window Schedule", "windows"), ("Door Schedule", "doors")] {
+        for (label, file) in [
+            ("Room Finish Schedule", "finishes"),
+            ("Room Finish Quantities", "finish-quantities"),
+            ("Wall Finish Totals", "wall-finish-totals"),
+            ("Window Schedule", "windows"),
+            ("Door Schedule", "doors"),
+        ] {
             choose(&mut h, label);
             save(&mut h, format!("{file}-{name}"));
         }

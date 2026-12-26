@@ -125,7 +125,11 @@ impl Maker<'_> {
     /// The rows of elements `ids`, in their order, on every core where they are many.
     fn of(&self, ids: &[Id]) -> Vec<Arc<Made>> {
         let names = self.names();
-        let parts = Parts { told: false, quantities: names.iter().any(|n| super::measured(n)) };
+        let parts = Parts {
+            told: false,
+            quantities: names.iter().any(|n| super::measured(n)),
+            finishes: super::of_finishes(names.iter().map(String::as_str)),
+        };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);
             ids.iter()

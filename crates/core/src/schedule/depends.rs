@@ -17,6 +17,8 @@ pub(super) enum Reach {
     Room,
     /// A wall's solid: the walls near it, the openings in it and what cuts it.
     Wall,
+    /// A room's boundary: every wall, column and line that bounds the rooms of its level, and the openings in those walls.
+    Storey,
     /// Anything.
     Whole,
 }
@@ -60,6 +62,7 @@ const KEPT: &[&str] = &[
     "footing",
     "groundconductor",
     "pipe",
+    "room",
     "stripfooting",
     "structuralcolumn",
     "wall",
@@ -100,6 +103,7 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
     let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     match from {
         None if near(m, cat, name) => Reach::Near,
+        None if super::finish(m, cat, name).is_some() => Reach::Storey,
         None => Reach::Whole,
         Some(
             From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Placed | From::Operation,
@@ -112,7 +116,7 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
             .iter()
             .find(|(n, _, _)| *n == name)
             .map_or(Reach::Near, |(_, _, from)| if let From::Key(k) = from { key(cat, k) } else { Reach::Whole }),
-        Some(From::Key(k)) => key(cat, k),
+        Some(From::Key(k) | From::Metres(k)) => key(cat, k),
         Some(_) => Reach::Whole,
     }
 }
@@ -127,6 +131,8 @@ fn key(cat: &str, key: &str) -> Reach {
         "shared_east" | "shared_north" | "shared_elevation" => Reach::Near,
         "room_number" | "room_name" => Reach::Room,
         "area_m2" | "openings_area_m2" | "volume_m3" if cat == "wall" => Reach::Wall,
+        "number" | "unbounded_height" if cat == "room" => Reach::Near,
+        "area_m2" | "perimeter_m" | "volume_m3" if cat == "room" => Reach::Storey,
         _ => Reach::Whole,
     }
 }
@@ -166,6 +172,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         return Some(out);
     }
     let lookup = m.lookup();
+    let mut built = BTreeSet::new();
     let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
     for &id in changed {
         let states = [before.elements.get(id), m.elements.get(id)];
@@ -174,6 +181,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         if drawn || matches!(states, [Some(Element::Level(a)), Some(Element::Level(b))] if only_its_plan(a, b)) {
             continue;
         }
+        built.insert(id);
         // A level holds up every element on it, by its name and its height.
         if reach == Reach::Whole || states.iter().flatten().any(|e| matches!(e, Element::Level(_))) {
             return None;
@@ -188,7 +196,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
             if let Some(g) = model.elements.guid(id) {
                 out.extend(lookup.referrers(&g));
             }
-            let Some(e) = state.filter(|_| reach == Reach::Wall) else { continue };
+            let Some(e) = state.filter(|_| reach >= Reach::Wall) else { continue };
             // What it cuts, or stands in.
             out.extend(e.refs().iter().filter_map(|g| m.elements.id(*g)));
             // A wall is cut back where another meets it, within the thickest wall's thickness of its end.
@@ -196,6 +204,11 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
                 let (lo, hi) = crate::walls::heights(model, w);
                 out.extend(lookup.walls_near_at(&[(crate::derived::axis_box(w), lo, hi)], 2.0 * thickest + 1.0));
             }
+        }
+    }
+    if reach == Reach::Storey {
+        for level in crate::rooms::reached(m, before, &built)? {
+            out.extend(lookup.referrers(&level).filter(|id| matches!(m.elements.get(*id), Some(Element::Room(_)))));
         }
     }
     Some(out)
@@ -217,5 +230,13 @@ mod tests {
             assert_eq!(of(near), Reach::Near, "{near}");
         }
         assert_eq!(of("Some New Field"), Reach::Whole);
+        // A room's size and its finishes read the walls and the openings round it; its name does not.
+        let of = |name: &str| reach(&s.model, "room", &[], [name].into_iter());
+        for name in ["Area", "Perimeter", "Volume", "Wall Finish Area", "Floor Finish Area", "Ceiling Finish Area", "Base Length"] {
+            assert_eq!(of(name), Reach::Storey, "{name}");
+        }
+        for name in ["Number", "Name", "Level", "Placed", "Unbounded Height", "Finish Code"] {
+            assert_eq!(of(name), if name == "Finish Code" { Reach::Whole } else { Reach::Near }, "{name}");
+        }
     }
 }
