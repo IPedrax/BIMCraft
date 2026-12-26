@@ -44719,6 +44719,10 @@ msgstr ""
 msgid "{} is out of {}."
 msgstr ""
 
+#: crates/ui-egui/src/site/planting.rs:147
+msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

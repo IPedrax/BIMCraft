@@ -13423,9 +13423,9 @@ impl Model {
     /// phase's composition puts it.
     pub fn floor_faces_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Vec<P2>, walls::Plane)> {
         if !f.shape.is_empty()
-            && let Ok(planes) = self.shape_planes_at(f, phase)
+            && let Ok(planes) = self.kept_planes_at(f, phase).as_ref()
         {
-            return planes.into_iter().flat_map(|(loops, plane)| solid(&loops, &[]).into_iter().map(move |r| (r, plane))).collect();
+            return planes.iter().flat_map(|(loops, plane)| solid(loops, &[]).into_iter().map(move |r| (r, *plane))).collect();
         }
         let top = self.floor_top_at(f, phase);
         solid(&[ccw(&f.boundary)], &f.openings).into_iter().map(|ring| (ring, top)).collect()
@@ -13435,16 +13435,48 @@ impl Model {
     /// 0.01 mm) made one. Each plane is the loops round it, its outline counter-clockwise first and then its holes
     /// clockwise; a plane whose edges don't make such loops (it touches itself at a corner) stays its triangles.
     pub fn shape_planes(&self, f: &Floor) -> Result<Vec<Slope>, String> {
-        self.shape_planes_at(f, None)
+        self.kept_planes(f).as_ref().clone()
     }
 
     /// [`shape_planes`](Self::shape_planes) in `phase` (none: last phase).
     pub fn shape_planes_at(&self, f: &Floor, phase: Option<&str>) -> Result<Vec<Slope>, String> {
-        let (t, lifted, planes) = self.shape_mesh_at(f, &f.openings, phase)?;
-        let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
-        Ok(crate::triangulation::merge(&t, &planes, &|plane: &walls::Plane, i: usize| {
-            (plane.at(P2(at(i)[0], at(i)[1])) - at(i)[2]).abs() <= 0.01
-        }))
+        self.kept_planes_at(f, phase).as_ref().clone()
+    }
+
+    /// [`shape_planes`](Self::shape_planes), kept by all they are made of ([`crate::derived::Derived::planes`]).
+    pub(crate) fn kept_planes(&self, f: &Floor) -> crate::derived::KeptPlanes {
+        self.kept_planes_at(f, None)
+    }
+
+    /// [`kept_planes`](Self::kept_planes) in `phase`: the top its composition puts there is part of what they are made of.
+    pub(crate) fn kept_planes_at(&self, f: &Floor, phase: Option<&str>) -> crate::derived::KeptPlanes {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let (_, plan) = Model::shape_stamp(f, &f.openings);
+        let top = self.floor_top_at(f, phase);
+        (plan, top.g.0.to_bits(), top.g.1.to_bits(), top.z.to_bits()).hash(&mut h);
+        f.shape.points.iter().for_each(|p| p.z.to_bits().hash(&mut h));
+        self.derived.planes(h.finish(), || {
+            let (t, lifted, planes) = self.shape_mesh_at(f, &f.openings, phase)?;
+            let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
+            Ok(crate::triangulation::merge(&t, &planes, &|plane: &walls::Plane, i: usize| {
+                (plane.at(P2(at(i)[0], at(i)[1])) - at(i)[2]).abs() <= 0.01
+            }))
+        })
+    }
+
+    /// How high floor `f`'s top lies at places on it, for many asked in a row: at a point of its shape its own height, found
+    /// by its place, and elsewhere by the plane over it.
+    pub fn shape_tops<'a>(&'a self, f: &'a Floor) -> impl Fn(P2) -> f64 + 'a {
+        let top = self.floor_top(f);
+        let planes = self.kept_planes(f);
+        let mut points: Vec<(P2, f64)> = if planes.is_ok() { f.shape.points.iter().map(|p| (p.at, p.z)).collect() } else { Vec::new() };
+        points.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        move |q: P2| {
+            let from = points.partition_point(|(p, _)| p.0 < q.0 - TOL);
+            let beside = points.iter().skip(from).take_while(|(p, _)| p.0 <= q.0 + TOL).find(|(p, _)| p.dist(q) <= TOL);
+            top.at(q) + beside.map_or_else(|| self.shape_height(f, q), |(_, z)| *z)
+        }
     }
 
     /// A shaped floor's slab as one closed solid: its top's planes (`shape_planes`), under them the same planes
@@ -13608,6 +13640,23 @@ impl Model {
     /// corners and its split lines as edges), kept by what it is made of there ([`crate::derived::Derived::top_plan`]): the
     /// heights are no part of it, so a point raised or lowered triangulates nothing anew.
     pub(crate) fn triangulated(&self, f: &Floor, openings: &[Vec<P2>]) -> crate::derived::KeptPlan {
+        let (frame, plan) = Model::shape_stamp(f, openings);
+        self.derived.top_plan(plan, || {
+            let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
+            let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
+            self.derived
+                .net(
+                    frame,
+                    |net| net.edited(&f.boundary, openings, &points, &lines),
+                    || crate::triangulation::Net::new(&f.boundary, openings, &points, &lines),
+                )
+                .map(|net| net.triangulation())
+        })
+    }
+
+    /// The stamps of what a shaped top's triangulation in plan is made of: its outline and `openings`, and with them its
+    /// points' places and its split lines.
+    fn shape_stamp(f: &Floor, openings: &[Vec<P2>]) -> (u64, u64) {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let at = |h: &mut std::collections::hash_map::DefaultHasher, q: &P2| (q.0.to_bits(), q.1.to_bits()).hash(h);
@@ -13616,6 +13665,8 @@ impl Model {
             0xB0u8.hash(&mut h);
             ring.iter().for_each(|q| at(&mut h, q));
         }
+        (f.boundary.len(), openings.len()).hash(&mut h);
+        let frame = h.finish();
         0xB1u8.hash(&mut h);
         f.shape.points.iter().for_each(|p| at(&mut h, &p.at));
         0xB2u8.hash(&mut h);
@@ -13623,12 +13674,8 @@ impl Model {
             at(&mut h, &l.a);
             at(&mut h, &l.b);
         }
-        (f.boundary.len(), openings.len(), f.shape.points.len(), f.shape.lines.len()).hash(&mut h);
-        self.derived.top_plan(h.finish(), || {
-            let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
-            let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-            crate::triangulation::constrained(&f.boundary, openings, &points, &lines)
-        })
+        (f.shape.points.len(), f.shape.lines.len()).hash(&mut h);
+        (frame, h.finish())
     }
 
     fn shape_mesh(&self, f: &Floor, openings: &[Vec<P2>]) -> Result<ShapeMesh, String> {
@@ -13638,8 +13685,13 @@ impl Model {
     fn shape_mesh_at(&self, f: &Floor, openings: &[Vec<P2>], phase: Option<&str>) -> Result<ShapeMesh, String> {
         let t = self.triangulated(f, openings).as_ref().clone()?;
         let top = self.floor_top_at(f, phase);
+        // The points west to east: a corner's is among the few beside it.
+        let mut points: Vec<(P2, f64)> = f.shape.points.iter().map(|p| (p.at, p.z)).collect();
+        points.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
         let height = |q: P2| {
-            f.shape.points.iter().filter(|p| p.at.dist(q) <= TOL).min_by(|a, b| a.at.dist(q).total_cmp(&b.at.dist(q))).map_or(0.0, |p| p.z)
+            let from = points.partition_point(|(p, _)| p.0 < q.0 - TOL);
+            let near = points.iter().skip(from).take_while(|(p, _)| p.0 <= q.0 + TOL).filter(|(p, _)| p.dist(q) <= TOL);
+            near.min_by(|a, b| a.0.dist(q).total_cmp(&b.0.dist(q))).map_or(0.0, |(_, z)| *z)
         };
         let lifted: Vec<[f64; 3]> = t.points.iter().map(|&q| [q.0, q.1, top.at(q) + height(q)]).collect();
         let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
@@ -13656,10 +13708,11 @@ impl Model {
             return Vec::new();
         }
         let key = |p: [f64; 3]| [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i64);
-        let mut seen = BTreeSet::new();
+        let mut seen = std::collections::HashSet::new();
         let mut creases = Vec::new();
-        for (loops, plane) in self.shape_planes(f).unwrap_or_default() {
-            for ring in &loops {
+        let kept = self.kept_planes(f);
+        for (loops, plane) in kept.as_ref().as_deref().unwrap_or_default() {
+            for ring in loops {
                 for (a, b) in geom::ring_edges(ring) {
                     let (a, b) = ([a.0, a.1, plane.at(a)], [b.0, b.1, plane.at(b)]);
                     let k = if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
@@ -13692,8 +13745,13 @@ impl Model {
             return 0.0;
         }
         let top = self.floor_top(f);
-        let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.floor_faces(f).iter().find(|(r, _)| near(r)).map_or(0.0, |(_, plane)| plane.at(q) - top.at(q))
+        let edge = |r: &[P2]| geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
+        let over = |(loops, _): &&Slope| {
+            let Some((outline, holes)) = loops.split_first() else { return false };
+            (geom::contains(outline, q) || edge(outline)) && !holes.iter().any(|h| geom::contains(h, q) && !edge(h))
+        };
+        let planes = self.kept_planes(f);
+        planes.as_ref().as_deref().unwrap_or_default().iter().find(over).map_or(0.0, |(_, plane)| plane.at(q) - top.at(q))
     }
 
     /// A shaped floor's points with the heights shape editing labels them with in plan: each above (negative, below) the

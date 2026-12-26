@@ -123,7 +123,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
   dimension's snap anchors, each level's outlines round its walls (area lines) and each level's tags of no view and what tags of a type say and where they stand kept for the elements' state (a command's copy makes them
-  again). The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
+  again); and large tops' planes and triangulations, which an edit changes only where it touches. The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
   what went into the cut, compared whole, and shared by a model's copies.
 - `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
   (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
