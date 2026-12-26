@@ -87,9 +87,17 @@ msgstr ""
 msgid "({} rows not in the file will go)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6838
+msgid "+ And"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:224
 msgid "+ Baluster"
 msgstr "+ Korkuluk Dikmesi"
+
+#: crates/ui-egui/src/properties.rs:6836
+msgid "+ Or"
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:227
 msgid "+ Panel"
@@ -1462,6 +1470,14 @@ msgstr "Bir küpeşte ekle"
 msgid "Add amendment"
 msgstr "Ek hüküm ekle"
 
+#: crates/ui-egui/src/properties.rs:6836
+msgid "Add another filter this one may match instead"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6838
+msgid "Add another filter this one must also match"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:683
 msgid "Add at End"
 msgstr "Sona Ekle"
@@ -2183,10 +2199,6 @@ msgstr ""
 msgid "Anchor"
 msgstr "Ankraj"
 
-#: crates/ui-egui/src/properties.rs:6838
-msgid "And"
-msgstr ""
-
 #: crates/ui-egui/src/properties.rs:6815
 msgid "And:"
 msgstr "Ve:"
@@ -2333,14 +2345,6 @@ msgstr "Not simgeleri bir paftaya veya düz bir görünüme konur: Proje Ağacı
 #: crates/ui-egui/src/properties.rs:1944
 msgid "Another colour"
 msgstr "Başka bir renk"
-
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Another filter beside this one: a row matches when either does"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:6838
-msgid "Another filter with this one: a row matches when both do"
-msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:120
 msgid "Another has the same value"
@@ -8438,7 +8442,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23666
+#: crates/core/src/commands.rs:23669
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -8544,7 +8548,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:23459
+#: crates/core/src/commands.rs:23462
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -19369,10 +19373,6 @@ msgstr "Seçenek kümesi:"
 msgid "Options:"
 msgstr "Seçenekler:"
 
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Or"
-msgstr ""
-
 #: crates/ui-egui/src/editor/types_dialog.rs:689
 #: crates/ui-rune/src/family/dialogs/param.rs:210
 msgid "Or a heading of its own:"
@@ -22122,7 +22122,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Proje Ağacı'nın üzerinde solda Özellikler; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
 #: crates/core/src/commands.rs:1043
-#: crates/core/src/commands.rs:14989
+#: crates/core/src/commands.rs:14992
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Mülkiyet Sınırı"
@@ -30582,7 +30582,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topoloji: {} ({} üçgen)"
 
 #: crates/core/src/commands.rs:1093
-#: crates/core/src/commands.rs:15072
+#: crates/core/src/commands.rs:15075
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -31429,7 +31429,7 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:24039
+#: crates/core/src/commands.rs:24042
 msgid "Unnamed"
 msgstr "Adsız"
 
@@ -39741,3 +39741,15 @@ msgstr "Üst"
 #: crates/ui-egui/src/mesh.rs:51
 #~ msgid "Images (PNG, JPEG)"
 #~ msgstr "Resimler (PNG, JPEG)"
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "And"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Another filter beside this one: a row matches when either does"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "Another filter with this one: a row matches when both do"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Or"
+#~ msgstr ""

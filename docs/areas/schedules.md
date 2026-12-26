@@ -296,7 +296,7 @@ every schedule that isn't on that sheet. Deleting the schedule takes it off ever
 **Filters joined by and and by or** (`schedule/matching.rs`). A schedule lists the elements that match all of its filters, or any of
 them (`Schedule.matching`, `match` in the command). Filters of one `group` count as one and join the other way round, so all with a
 group is `(A or B) and C`, and any with one `(A and B) or C`. On the Filter tab the first list says all or any, a frame holds a group,
-and Or (And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
+and + Or (+ And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
 by This Value and Leave Out This Value narrow what is listed (`Match::narrowed`): where any will do they go with every choice. A
 view's filter (`ViewFilter`) holds every rule and refuses a group.
 

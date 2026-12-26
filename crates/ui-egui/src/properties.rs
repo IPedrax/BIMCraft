@@ -6777,9 +6777,9 @@ impl BimApp {
     /// The rows of a filter editor, as Schedule Properties' Filter tab and the Filters dialog have
     /// them: each a field of `names`, how to compare it, and a value, with Remove, and Add Filter
     /// under them. `kind_of` says what a field holds, and `key` names the element whose field is
-    /// being typed in. A schedule's also have how they join (`matching`): all or any above them, and
-    /// Or (And, where any will do) beside each, which starts or lengthens its group. Whether
-    /// anything changed.
+    /// being typed in. A schedule's also have how they join (`matching`): all or any above them,
+    /// and a button beside each (`+ Or`; where any will do, `+ And`) that starts or lengthens its
+    /// group. Whether anything changed.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn filter_rows(
         &mut self,
@@ -6818,7 +6818,7 @@ impl BimApp {
         while let Some(group) = filters.get(start).map(|f| f.group) {
             let len = filters.iter().skip(start).take_while(|f| group != 0 && f.group == group).count().max(1);
             // A group stands in a frame, its rows in line with the others.
-            let stroke = if len > 1 { Stroke::new(1.0, pal().border) } else { Stroke::NONE };
+            let stroke = if len > 1 { Stroke::new(1.0, pal().border) } else { Stroke::new(1.0, egui::Color32::TRANSPARENT) };
             egui::Frame::new().stroke(stroke).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
                 for (i, f) in filters.iter_mut().enumerate().skip(start).take(len) {
                     let caption = match i {
@@ -6833,9 +6833,9 @@ impl BimApp {
                         }
                         if grouped {
                             let (label, tip) = if all {
-                                (msg!("Or"), msg!("Another filter beside this one: a row matches when either does"))
+                                (msg!("+ Or"), msg!("Add another filter this one may match instead"))
                             } else {
-                                (msg!("And"), msg!("Another filter with this one: a row matches when both do"))
+                                (msg!("+ And"), msg!("Add another filter this one must also match"))
                             };
                             if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
                                 more = Some(i);

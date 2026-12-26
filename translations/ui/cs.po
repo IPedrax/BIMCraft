@@ -86,8 +86,16 @@ msgstr ""
 msgid "({} rows not in the file will go)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6838
+msgid "+ And"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:224
 msgid "+ Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6836
+msgid "+ Or"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:227
@@ -1461,6 +1469,14 @@ msgstr ""
 msgid "Add amendment"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6836
+msgid "Add another filter this one may match instead"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6838
+msgid "Add another filter this one must also match"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:683
 msgid "Add at End"
 msgstr "Přidat na konec"
@@ -2182,10 +2198,6 @@ msgstr ""
 msgid "Anchor"
 msgstr "Kotvení"
 
-#: crates/ui-egui/src/properties.rs:6838
-msgid "And"
-msgstr ""
-
 #: crates/ui-egui/src/properties.rs:6815
 msgid "And:"
 msgstr "A:"
@@ -2332,14 +2344,6 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1944
 msgid "Another colour"
 msgstr "Jiná barva"
-
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Another filter beside this one: a row matches when either does"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:6838
-msgid "Another filter with this one: a row matches when both do"
-msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:120
 msgid "Another has the same value"
@@ -8437,7 +8441,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23666
+#: crates/core/src/commands.rs:23669
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -8543,7 +8547,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23459
+#: crates/core/src/commands.rs:23462
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -19368,10 +19372,6 @@ msgstr "Sada možností:"
 msgid "Options:"
 msgstr "Možnosti:"
 
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Or"
-msgstr ""
-
 #: crates/ui-egui/src/editor/types_dialog.rs:689
 #: crates/ui-rune/src/family/dialogs/param.rs:210
 msgid "Or a heading of its own:"
@@ -22121,7 +22121,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1043
-#: crates/core/src/commands.rs:14989
+#: crates/core/src/commands.rs:14992
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -30581,7 +30581,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1093
-#: crates/core/src/commands.rs:15072
+#: crates/core/src/commands.rs:15075
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -31428,7 +31428,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:24039
+#: crates/core/src/commands.rs:24042
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -47287,4 +47287,16 @@ msgstr "Horní"
 #~ msgstr ""
 #: crates/ui-egui/src/mesh.rs:51
 #~ msgid "Images (PNG, JPEG)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "And"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Another filter beside this one: a row matches when either does"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "Another filter with this one: a row matches when both do"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Or"
 #~ msgstr ""
