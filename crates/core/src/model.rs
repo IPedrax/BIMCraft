@@ -20738,3 +20738,12 @@ thread_local! {
 pub(crate) fn roof_prisms_made() -> usize {
     ROOF_PRISMS.with(|n| n.get())
 }
+
+/// What `make` finds, the roofs it works out left out of [`roof_prisms_made`]: a kept roof's twin.
+#[cfg(test)]
+pub(crate) fn roofs_uncounted<T>(make: impl FnOnce() -> T) -> T {
+    let before = roof_prisms_made();
+    let made = make();
+    ROOF_PRISMS.with(|n| n.set(before));
+    made
+}
