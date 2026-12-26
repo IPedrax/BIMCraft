@@ -595,3 +595,41 @@ fn groove_timing() {
     .into();
     println!("6 grooves on 4 walls, first: {:?}, then: {:?}, {:?}", time(&s.model), time(&s.model), time(&s.model));
 }
+
+/// A long wall of arched windows is cut a stretch at a time ([`crate::walls::between_voids`]), and its reveal is cut from those
+/// stretches as one groove; in the phase before the windows it is one groove from end to end.
+#[test]
+fn a_reveal_runs_past_the_many_arched_windows_of_a_long_wall_in_each_phase() {
+    let mut s = Session::new();
+    profiles(&mut s);
+    crate::host_void_tests::stepped_arch(&mut s);
+    let (count, pitch) = (16, 2200.0);
+    let long = pitch * f64::from(count);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [long, 0]], "height": 3300}))["ids"][0].as_u64().unwrap() as Id;
+    s.phase = Some("New Construction".into());
+    for k in 0..count {
+        run(&mut s, "window", json!({"at": [pitch * (f64::from(k) + 0.5), 0], "family": "Stepped"}));
+    }
+    s.phase = None;
+    let views = ["Existing", "New Construction"].map(|phase| {
+        let v = run(&mut s, "section", json!({"start": [0, -1500], "end": [long, -1500]}))["id"].as_u64().unwrap() as Id;
+        run(&mut s, "graphics", json!({"view": v, "phase": phase}));
+        v
+    });
+    let drawn = |m: &Model| {
+        views.map(|v| {
+            let own = crate::view3d::solids_phased(m, &crate::graphics::Phased::in_view(m, v));
+            own.iter().filter(|x| x.owner() == w).map(|x| crate::ifc_geometry_tests::volume(&x.triangles())).sum::<f64>()
+        })
+    };
+    let before = drawn(&s.model);
+    assert!(before[0] > before[1] + 1e8, "the windows are in the second only: {before:?}");
+    run(&mut s, "wall_reveal", json!({"walls": [w], "profile": "Joint", "type": "Small", "height": 1500, "face": "exterior"}));
+    assert!(!crate::view3d::grooves_fail(&s.model, w, &s.model.wall_index()));
+    let after = drawn(&s.model);
+    // The windows are 1160 wide through the wall's outer part, straight up at the groove's height.
+    for (k, gaps) in [(0, 0.0), (1, 1160.0 * f64::from(count))] {
+        let (cut, groove) = (before[k] - after[k], (long - gaps) * 20.0 * 50.0);
+        assert!((cut - groove).abs() < 100.0, "view {k}: {cut} cut, not {groove}");
+    }
+}

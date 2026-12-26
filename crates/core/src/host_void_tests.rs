@@ -546,7 +546,7 @@ fn arched_door_and_window_sketches_cut_the_host_in_section_and_exterior_elevatio
 
 /// A window whose arched opening is stepped, as a brick wall's round a sheathed frame is: two voids of 48 sides to the arch,
 /// one 1000 wide through the wall's inner part and one 1160 wide through its outer, 1 mm into each other.
-fn stepped_arch(s: &mut Session) {
+pub(super) fn stepped_arch(s: &mut Session) {
     let arch = |r: f64| {
         let mut profile = vec![json!([-r, 500.0 - r]), json!([r, 500.0 - r])];
         for k in 0..=48 {
