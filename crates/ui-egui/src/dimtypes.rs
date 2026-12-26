@@ -231,17 +231,15 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.dimension_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("dimension_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("dimension_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
                 .copied()
                 .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Dimension(x)) if x.type_name != d.name))
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),
