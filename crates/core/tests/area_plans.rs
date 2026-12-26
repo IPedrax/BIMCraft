@@ -515,14 +515,36 @@ mod tests {
         let mut s = Session::new();
         run(&mut s, "language", json!({"code": "de"}));
         let mut old = serde_json::to_value(&*s.model).unwrap_or_else(|e| panic!("{e}"));
-        old["format"] = json!(22);
         if let Some(o) = old.as_object_mut() {
             o.remove("area_sets");
             o.remove("area_types");
         }
-        let (read, _) = Model::read(&old.to_string()).unwrap_or_else(|e| panic!("{e}"));
-        assert!(read.area_types.contains_key("Wohnfläche"), "{:?}", read.area_types.keys());
-        assert_eq!(read.area_types.len(), 6);
+        // 23 to 27 are other changes', whose files hold no areas either.
+        for format in 22..=27 {
+            old["format"] = json!(format);
+            let (read, _) = Model::read(&old.to_string()).unwrap_or_else(|e| panic!("{format}: {e}"));
+            assert!(read.area_types.contains_key("Wohnfläche"), "{format}: {:?}", read.area_types.keys());
+            assert_eq!(read.area_types.len(), 6, "{format}");
+        }
+    }
+
+    #[test]
+    fn a_file_the_area_plans_own_builds_marked_23_keeps_its_types_and_areas() {
+        // Areas were 23 before they were 28. Such a file in German may hold types of its own, or areas of the English starters.
+        for own in [true, false] {
+            let mut s = Session::new();
+            measured(&mut s);
+            run(&mut s, "language", json!({"code": "de"}));
+            if own {
+                run(&mut s, "area_type", json!({"name": "Werkstatt", "set": "Gross Building"}));
+            }
+            let mut old = serde_json::to_value(&*s.model).unwrap_or_else(|e| panic!("{e}"));
+            old["format"] = json!(23);
+            let (read, left_out) = Model::read(&old.to_string()).unwrap_or_else(|e| panic!("{e}"));
+            assert!(left_out.is_empty(), "{left_out:?}");
+            assert_eq!((&read.area_sets, &read.area_types), (&s.model.area_sets, &s.model.area_types));
+            assert!(read.check().is_ok(), "{:?}", read.check());
+        }
     }
 
     fn line(s: &mut Session, id: Id) -> Value {

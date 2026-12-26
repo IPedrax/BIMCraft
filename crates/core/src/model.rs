@@ -346,12 +346,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-/// 23: areas. A project holds area sets and area types (`Model::area_sets`, `Model::area_types`), areas and area lines (the
+/// 23 to 27 are other changes', under way when this was made, and this build holds none of them: 23 and 24 detail items' (#939),
+/// 25 floors by project phase (#1002), 26 a family's texts, pictures and prices as parameters (#1023), 27 the schedules' (#1096).
+/// 28: areas. A project holds area sets and area types (`Model::area_sets`, `Model::area_types`), areas and area lines (the
 /// `area` and `arealine` categories), area plans (`PlanView::area_set`), and a schedule may total each group of rows
-/// (`Sort::footer`) and leave its grand total out (`Schedule::no_grand_total`). A build that reads up to 22 refuses a file of 23
+/// (`Sort::footer`) and leave its grand total out (`Schedule::no_grand_total`). A build that reads up to 22 refuses a file of 28
 /// as newer, where it would have left the areas out and lost them on save. A file of 22 needs no step: it holds none of them, and
-/// opens with the sets and types a new project starts with.
-pub const FORMAT: u32 = 23;
+/// opens with the sets and types a new project starts with, in its language.
+pub const FORMAT: u32 = 28;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -8547,9 +8549,9 @@ impl Model {
         if self.language != Language::English && self.grid_types == crate::grids::default_types() {
             self.grid_types = crate::grids::types(self.language);
         }
-        // 22 to 23: a file from before areas leaves its area sets and types out, so it holds the English starters, whatever its
-        // language.
-        if self.format < 23 && self.language != Language::English {
+        // 22 to 28: a file from before areas leaves its area sets and types out, so it holds the English starters, whatever its
+        // language. One of the area plans' own builds before this number was theirs is marked 23, and keeps the ones it has.
+        if self.format < 28 && self.language != Language::English && !crate::areas::used(self) {
             (self.area_sets, self.area_types) = (crate::areas::sets(self.language), crate::areas::types(self.language));
         }
         // 4 to 5 (scans, and the point clouds that place them) has no step: a file of 4 holds none of it, or holds it as 5 does.

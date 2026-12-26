@@ -191,6 +191,18 @@ pub fn default_types() -> BTreeMap<String, AreaType> {
     types(Language::English)
 }
 
+/// Whether `m` has areas of its own: sets or types other than the English starters a file without any is read with, or an
+/// area, an area line or an area plan, which name theirs.
+pub(crate) fn used(m: &Model) -> bool {
+    m.area_sets != default_sets()
+        || m.area_types != default_types()
+        || m.elements.values().any(|e| match e {
+            Element::Area(_) | Element::AreaLine(_) => true,
+            Element::PlanView(v) => v.area_set.is_some(),
+            _ => false,
+        })
+}
+
 /// The set a command works in when it names none: the one sheets read, else the first.
 pub fn default_set(m: &Model) -> Option<&str> {
     m.area_sets.iter().find(|(_, s)| s.sheet).or_else(|| m.area_sets.iter().next()).map(|(n, _)| n.as_str())
