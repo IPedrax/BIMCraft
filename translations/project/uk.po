@@ -326,7 +326,7 @@ msgstr "Подвійне навісне"
 
 #: crates/core/src/commands.rs:23833
 msgid "Drafting"
-msgstr ""
+msgstr "Креслення"
 
 #: crates/core/src/title_starters.rs:64
 #: crates/core/src/title_starters.rs:84
