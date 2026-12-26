@@ -3505,6 +3505,9 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                             average(column.map(|v| counted(f, v)))
                         } else if areas.contains(&i) && f.total {
                             area_total(f, &mut { column })
+                        } else if summed(f) && cat == "area" {
+                            // What is worked out from an open area isn't known, and isn't nothing.
+                            sum_known(m, column.map(|v| counted(f, v)))
                         } else if summed(f) {
                             sum(column.map(|v| counted(f, v)))
                         } else {
