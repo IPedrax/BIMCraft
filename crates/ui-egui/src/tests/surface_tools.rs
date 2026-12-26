@@ -324,7 +324,13 @@ fn a_ground_points_drag_shows_its_contours_live_and_changes_that_point_alone() {
 /// A held drag beside an open pit: its contours stop at the pit's edge, as the plan's and the model's do.
 #[test]
 fn a_held_drag_draws_no_contour_over_an_open_pit() {
-    let (mut h, id) = on_slope();
+    // A type with no Contour Display of its own: a line every 250 mm, none of them through a point of the ground.
+    let plain = json!({"category": "toposolid", "name": "Generic - 300mm", "thickness": 300, "layers": [], "contours": []});
+    let points: Vec<_> =
+        (0..25).map(|k| (f64::from(k / 5) * 2500.0, f64::from(k % 5) * 2500.0)).map(|(x, y)| json!([x, y, 0.2 * x + 130.0])).collect();
+    let ground = json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "points": points, "interval": 250});
+    let mut h = app(&format!("type {plain}\ntoposolid {ground}"));
+    let id = ids(&h, "toposolid")[0];
     let slab = json!({"boundary": [[5500, 3000], [7000, 3000], [7000, 4500], [5500, 4500]], "offset": -1000});
     let slab = h.state_mut().session.execute("floor", &slab).unwrap()["id"].clone();
     h.state_mut().session.execute("excavate", &json!({"id": id, "by": [slab], "open": true})).unwrap();
@@ -345,7 +351,7 @@ fn a_held_drag_draws_no_contour_over_an_open_pit() {
     let Some(Element::Toposolid(t)) = m.elements.get(id) else { panic!("no ground") };
     let held = bimcraft_core::model::Toposolid { shape, ..t.clone() };
     let whole = bimcraft_core::site::contours::lines(m, &held);
-    assert!(whole.iter().flat_map(|c| &c.lines).any(|(a, b)| over_the_pit(*a, *b)));
+    assert!(whole.iter().flat_map(|c| &c.lines).any(|(a, b)| over_the_pit(*a, *b)), "{whole:?} of {:?}", held.shape.points);
     let change = h.state().shape_cache.shown().expect("what the drag changes");
     assert!(!change.contours.is_empty());
     assert!(!change.contours.iter().any(|[a, b]| over_the_pit(P2(a[0], a[1]), P2(b[0], b[1]))), "{:?}", change.contours);
