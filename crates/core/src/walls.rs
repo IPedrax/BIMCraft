@@ -1454,12 +1454,45 @@ pub fn prisms(m: &Model, id: Id, openings: bool) -> Vec<Prism> {
 }
 
 pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, openings, true, index)
+    prisms_holed(m, id, openings, true, index, &[])
+}
+
+/// [`prisms_in`] with its openings, cut across at `between` too ([`between_voids`]).
+pub(crate) fn prisms_apart(m: &Model, id: Id, index: Option<&Index>, between: &[f64]) -> Vec<Prism> {
+    prisms_holed(m, id, true, true, index, between)
+}
+
+/// Where along straight wall `id` to cut it across so that each stretch holds the voids of one opening (or of several that
+/// overlap along it), mm from its start: halfway between those next to each other. Cutting a solid by a void costs more the
+/// more faces the voids before it left, so a long wall of arched windows cut whole costs far more than its stretches do.
+pub(crate) fn between_voids(m: &Model, id: Id, voids: &[Vec<[crate::view3d::P3; 3]>]) -> Vec<f64> {
+    /// The least room between two voids worth cutting in, mm.
+    const APART: f64 = 1.0;
+    let Some(w) = m.wall(id).filter(|w| w.arc == 0.0) else { return Vec::new() };
+    let axis = Axis::of(w);
+    let mut spans: Vec<(f64, f64)> = voids
+        .iter()
+        .map(|v| {
+            let along = v.iter().flatten().map(|p| axis.project(P2(p[0], p[1])).0);
+            along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)))
+        })
+        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Vec::new();
+    let mut reached = f64::INFINITY;
+    for (lo, hi) in spans {
+        if lo - reached > APART {
+            out.push((reached + lo) / 2.0);
+        }
+        reached = if reached.is_finite() { reached.max(hi) } else { hi };
+    }
+    out
 }
 
 /// [`prisms_in`], every opening its rectangle, voids or none: what stands where cutting by the voids fails.
 pub(crate) fn prisms_rect_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, true, false, index)
+    prisms_holed(m, id, true, false, index, &[])
 }
 
 /// The doors and windows in wall `id`, in order of id: the openings `index` lists in it, or the wall's referrers in the
@@ -1482,14 +1515,14 @@ fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn It
 
 /// The voids wall `id`'s doors and windows cut it with, in the model's axes ([`Model::opening_voids`]): those of the
 /// openings whose families have their own, which cut the wall in their shape in place of a rectangle; and those of the
-/// components on its faces ([`Model::hosted_voids`]).
+/// components on its faces ([`Model::hosted_voids`]). Not its reveals, cut in a step of their own ([`sweeps::reveals`]).
 pub(crate) fn host_voids_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
     let mut out: Vec<_> = openings_of(m, id, index).flat_map(|e| m.opening_voids(e)).collect();
     out.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
     out
 }
 
-fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>) -> Vec<Prism> {
+fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, between: &[f64]) -> Vec<Prism> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let guid = m.guid(id);
     let axis = Axis::of(w);
@@ -1510,7 +1543,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         })
         .collect();
     let mut cuts = axis.stations(0.0, len);
-    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).filter(|s| *s > 0.0 && *s < len));
+    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).chain(between.iter().copied()).filter(|s| *s > 0.0 && *s < len));
     // An edited profile turns at its corners: each stretch between two has its own bottom and top.
     cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
     cuts.sort_by(f64::total_cmp);

@@ -76,6 +76,12 @@ impl Route {
         }
     }
 
+    fn submit(self, s: &mut App) {
+        if self == Route::Project {
+            s.discipline_submit();
+        }
+    }
+
     fn close(self, s: &mut App) {
         match self {
             Route::Project => s.close_dialogs(),
@@ -152,6 +158,7 @@ fn area(edit: usize, name: &str, hint: &str, width: f32, rows: usize, o: &Shown,
         .width(Some(width))
         .rows(rows)
         .on_edit(move |s: &mut App| route.edit(s, edit))
+        .on_submit(move |s: &mut App, _: &mut Tx| route.submit(s))
         .build(k)
         .key(format!("discipline-area-{edit}"))
 }

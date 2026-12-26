@@ -285,6 +285,10 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
+        // The click that opens this one finished another as it was pressed: when the view hides that, it is the news, and stays.
+        if self.status.text == t(crate::ANNOTATION_HIDDEN) {
+            return;
+        }
         self.status = Status {
             text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(),
             error: false,
@@ -512,12 +516,10 @@ pub(crate) fn leader_type(ui: &mut Ui, kind: &mut LeaderKind) {
 /// the notes it opened for on the type shown. Opened from a family document (`family`), it is the same dialog on that
 /// family's own text types: what it changes is the document's draft, and OK puts the texts and labels it opened for on the
 /// type shown.
-/// What Text Type Properties changes: the notes it was opened for (on OK they take the type shown), or the viewports
-/// whose title uses it (on OK or Apply they take it, and a new type is made for a built-in title).
+/// What Text Type Properties changes: the notes it was opened for (on OK they take the type shown).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TextTypeTargets {
     Notes(Vec<Id>),
-    Viewports(Vec<Id>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -540,26 +542,6 @@ impl TextTypeDialog {
             name,
             t,
             targets: TextTypeTargets::Notes(elements),
-            family: None,
-            naming: Naming::None,
-            error: None,
-            find: String::new(),
-        }
-    }
-
-    /// Text Type Properties for a viewport's title: the type `type_name` when it names one of the project's, else the
-    /// built-in title lettering under a free "View Title" name, made and put on the viewports on OK or Apply.
-    pub(crate) fn for_title(m: &Model, type_name: Option<&str>, viewports: Vec<Id>) -> TextTypeDialog {
-        let existing = type_name.filter(|n| m.text_types.contains_key(*n));
-        let name = match existing {
-            Some(n) => n.to_string(),
-            None => bimcraft_core::text::title_type_name(&m.text_types),
-        };
-        let t = m.text_types.get(&name).cloned().unwrap_or_else(bimcraft_core::text::builtin_title);
-        TextTypeDialog {
-            name,
-            t,
-            targets: TextTypeTargets::Viewports(viewports),
             family: None,
             naming: Naming::None,
             error: None,
@@ -727,18 +709,6 @@ impl BimApp {
                         if !moved.is_empty() {
                             commands.push(("modify", json!({"ids": moved, "type": d.name})));
                         }
-                    }
-                }
-                TextTypeTargets::Viewports(viewports) => {
-                    let moved: Vec<Id> = viewports
-                        .iter()
-                        .copied()
-                        .filter(|id| {
-                            matches!(self.session.model.elements.get(*id), Some(Element::Viewport(v)) if v.title_type.as_deref() != Some(d.name.as_str()))
-                        })
-                        .collect();
-                    if !moved.is_empty() {
-                        commands.push(("modify", json!({"ids": moved, "title_type": d.name})));
                     }
                 }
             }

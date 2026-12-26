@@ -58,6 +58,15 @@ pub struct GutterType {
     pub material: String,
 }
 
+impl GutterType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let GutterType { profile, profile_type, material } = self;
+        crate::names::profile(profile, profile_type, f);
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+}
+
 /// A gutter along a roof's eaves: of gutter type `type_name` ([`GutterType`]: its profile and material), along the footprint's `edges` (numbered as
 /// `gables` numbers them), its origin on the edge it hangs `on` (the fascia's `corner`; none, its outermost), moved
 /// `horizontal` mm out and `vertical` mm up, its profile turned `angle` degrees about its origin (counter-clockwise, looking

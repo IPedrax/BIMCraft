@@ -316,6 +316,7 @@ pub struct Owner {
     pub transparency: u8,
     /// The element's pattern frame as the card takes it: where its surface pattern starts (x, y) and its turn's sine and
     /// cosine, so a ground's top is textured on the plan's axes, as the processor draws it ([`crate::view3d::basis`]).
+    /// All zero for anything else (a roof, a wall): its texture runs along its own face.
     pub frame: [f32; 4],
 }
 
@@ -409,6 +410,8 @@ pub struct Mesh {
     pub texels: Vec<u32>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
+    /// Where the view's light comes from, worked out: the card shades with it as the processor does.
+    pub light: super::light::Lit,
     /// The triangles drawn of their own, in runs a view can leave out.
     pub groups: Vec<Group>,
     /// Each group's and each copy's middle, from the origin, and how far from it it reaches (a copy's shape as the card places
@@ -546,13 +549,9 @@ impl Mesh {
                     out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
-                        *a = if lines {
-                            0
-                        } else if plain {
-                            t.clearness()
-                        } else {
-                            t.clearness().max(look.transparency_of(t.curtain_part(), span.id))
-                        };
+                        // As the processor shades it, a demolished floor layer's own
+                        // transparency included: only that layer is seen through.
+                        *a = if lines { 0 } else { t.alpha(look) };
                     }
                     let [lo, hi] = span.bounds;
                     out.2 = widen(out.2, (lo, hi));
@@ -740,6 +739,7 @@ impl Mesh {
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
+            light: look.lit(),
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,
@@ -783,9 +783,12 @@ impl Mesh {
                 return n;
             }
             let n = *owners.entry(key).or_insert_with(|| {
-                let [ox, oy, turn] = frames.get(&id).copied().unwrap_or([0.0, 0.0, 0.0]);
-                let (sin, cos) = turn.to_radians().sin_cos();
-                mesh.owners.push(Owner { id, edge, transparency: alpha, frame: [ox as f32, oy as f32, sin as f32, cos as f32] });
+                // No ground (no pattern frame): a zero turn, which the shader reads as "its own face's axes".
+                let frame = frames.get(&id).map_or([0.0; 4], |&[ox, oy, turn]| {
+                    let (sin, cos) = turn.to_radians().sin_cos();
+                    [ox as f32, oy as f32, sin as f32, cos as f32]
+                });
+                mesh.owners.push(Owner { id, edge, transparency: alpha, frame });
                 mesh.owners.len() as u32
             });
             last = Some((key, n));

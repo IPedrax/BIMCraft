@@ -26,7 +26,7 @@ pub(crate) fn paint_symbol(painter: &Painter, rect: Rect, name: &str, ink: Color
     let stroke = Stroke::new(1.0, ink);
     for (mark, _, _) in symbol::marks(name, 1000.0, 60.0, 7) {
         match mark {
-            Mark::Line(pts) => {
+            Mark::Line { pts, .. } => {
                 painter.add(Shape::line(pts.iter().map(|p| at(p.0, p.1)).collect(), stroke));
             }
             Mark::Dot { centre, radius } => {

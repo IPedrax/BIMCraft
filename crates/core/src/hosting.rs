@@ -267,21 +267,35 @@ impl Placement {
         Piece { tris, outline: Vec::new(), holes: Vec::new(), bottom, top, ..pc.clone() }
     }
 
+    /// The upright piece's plan rings and exact heights, with no triangle placement.
+    pub(crate) fn plan_piece(&self, pc: &Piece) -> Piece {
+        let ring = |r: &[P2]| r.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect();
+        Piece {
+            outline: ring(&pc.outline),
+            holes: pc.holes.iter().map(|h| ring(h)).collect(),
+            bottom: self.origin[2] + pc.bottom,
+            top: self.origin[2] + pc.top,
+            tris: Vec::new(),
+            caps: pc.caps,
+            material: pc.material.clone(),
+            round: pc.round,
+            vis: pc.vis,
+            nested: pc.nested.clone(),
+            faces: Vec::new(),
+            keys: Vec::new(),
+            paint: Vec::new(),
+            form: pc.form,
+            path: pc.path.clone(),
+        }
+    }
+
     /// A piece of the family's (mirrored already, if it is) where the component stands. Upright, its outline is placed and
     /// its bottom and top are its own over the origin's height; tilted, its outline is what its triangles cover seen from
     /// above (their hull) and its bottom and top theirs.
     pub fn piece(&self, pc: &Piece) -> Piece {
         let tris: Vec<[P3; 3]> = pc.tris.iter().map(|t| t.map(|p| self.place(p))).collect();
         if self.upright {
-            let base = self.origin[2];
-            return Piece {
-                outline: pc.outline.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect(),
-                holes: pc.holes.iter().map(|h| h.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect()).collect(),
-                bottom: base + pc.bottom,
-                top: base + pc.top,
-                tris,
-                ..pc.clone()
-            };
+            return Piece { tris, faces: pc.faces.clone(), keys: pc.keys.clone(), paint: pc.paint.clone(), ..self.plan_piece(pc) };
         }
         let all = tris.iter().flatten();
         let (bottom, top) = all.clone().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
@@ -732,6 +746,24 @@ impl Model {
         }
     }
 
+    /// Column `c` as tall as its levels make it, its `Height` worked out; its top let go, as tall as it stood, where its family
+    /// is no longer a column's. None where nothing changes, or where its levels leave it no height ([`Model::check`] says so).
+    fn column_settled(&self, c: &Component, before: Option<&Model>) -> Option<Component> {
+        let rise = self.column_rise(c)?;
+        if !self.is_column(c) {
+            let was = before.is_some_and(|b| b.is_column(c));
+            return was.then(|| Component { top_level: None, top_offset: 0.0, ..c.clone() });
+        }
+        let rise = (rise * 1e6).round() / 1e6;
+        let held = c.params.get(crate::family::HEIGHT).and_then(serde_json::Value::as_f64);
+        if !rise.is_finite() || rise <= TOL || held.is_some_and(|h| (h - rise).abs() <= SAME) {
+            return None;
+        }
+        let mut next = c.clone();
+        next.params.insert(crate::family::HEIGHT.to_string(), serde_json::json!(rise));
+        Some(next)
+    }
+
     /// What [`Model::settle_hosts`] changes: each component, as it is to be. What a command changed is looked into, what
     /// points at it, and what a wall, a floor, a ceiling or a roof among those hosts (a level moved moves its walls' faces).
     pub(crate) fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
@@ -761,12 +793,32 @@ impl Model {
                 }
                 out.into_iter().collect()
             }
-            _ => self.elements.iter().filter(|(_, e)| matches!(e, Element::Component(c) if c.host.is_some())).map(|(id, _)| *id).collect(),
+            _ => self
+                .elements
+                .iter()
+                .filter(|(_, e)| matches!(e, Element::Component(c) if c.host.is_some() || c.top_level.is_some()))
+                .map(|(id, _)| *id)
+                .collect(),
+        };
+        // A family edited may have become a column's, or stopped being one.
+        let refiled = before.is_some_and(|b| !b.families.same_allocation(&self.families));
+        let candidates = match refiled {
+            true => {
+                let mut all: std::collections::BTreeSet<Id> = candidates.into_iter().collect();
+                all.extend(
+                    self.elements.iter().filter(|(_, e)| matches!(e, Element::Component(c) if c.top_level.is_some())).map(|(id, _)| *id),
+                );
+                all.into_iter().collect()
+            }
+            false => candidates,
         };
         let mut out = Vec::new();
         for id in candidates {
             let Some(Element::Component(c)) = self.elements.get(id) else { continue };
-            let Some(h) = c.host else { continue };
+            let Some(h) = c.host else {
+                out.extend(self.column_settled(c, before).map(|next| (id, next)));
+                continue;
+            };
             // An adaptive component is where its points put it: no host moves it.
             if self.placed_by_points(c) || self.host_at(&h).is_none() {
                 continue;

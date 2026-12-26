@@ -759,10 +759,12 @@ enum Land {
 }
 
 impl BimApp {
-    /// A stack as this frame draws it: in Rev the ribbon is the tools, so the Tools palette is left out of the drawing and takes no
-    /// room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to draw.
+    /// A stack as this frame draws it: in Rev the ribbon is the tools, and on a family's tab the family document's own ribbon is, in
+    /// either profile (the palette's tools work on the project, out of sight), so there the Tools palette is left out of the drawing
+    /// and takes no room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to
+    /// draw.
     fn drawn_stack(&self, stack: &Stack) -> Option<Stack> {
-        if !crate::style::rev() || !stack.tabs.contains(&Palette::Tools) {
+        if !(crate::style::rev() || self.family_doc()) || !stack.tabs.contains(&Palette::Tools) {
             return Some(stack.clone());
         }
         let tabs: Vec<Palette> = stack.tabs.iter().copied().filter(|p| *p != Palette::Tools).collect();
@@ -869,10 +871,12 @@ impl BimApp {
                 Side::Bottom => Panel::left(id).default_size(ui.available_width() * share),
                 _ => Panel::top(id).default_size(ui.available_height() * share).max_size(most.max(80.0)),
             };
-            panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
+            let _shown = panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.stack_ui(ui, stack, false);
             });
+            #[cfg(test)]
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("dock-stack-rect", id)), _shown.response.rect));
         }
     }
 

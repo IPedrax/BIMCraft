@@ -252,7 +252,7 @@ fn boxes_of(m: &Model, raw: &Raw, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f
     let ids: Vec<Id> = raw.elements.iter().copied().filter(|id| only.is_none_or(|o| o.contains(id))).collect();
     ids.into_par_iter()
         .filter_map(|id| {
-            let own = m.elements.get(id).and_then(|e| plan_box(m, id, e));
+            let own = m.elements.get(id).filter(|e| !matches!(e, Element::Component(_))).and_then(|e| plan_box(m, id, e));
             union(own, drawn.get(&id).copied()).map(|b| (id, b))
         })
         .collect()
@@ -308,6 +308,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         }
     }
     let range = plan_range_of(m, how.key, level, how.up);
+    let components = super::plan_components(m, level, &range, how.up, how.near, true);
     let old_elements: BTreeSet<Id> = old.elements.iter().copied().collect();
     let lookups = [m.lookup(), before.lookup()];
     let changed_set: HashSet<Id> = changed.iter().copied().collect();
@@ -316,13 +317,15 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     let mut base = Old::new(std::mem::replace(&mut old.d, Drawing::new(how.view)), HashSet::new(), again_under);
     for _ in 0..TRIES {
         // Which of them the plan shows now: the rest look at what they did.
-        let mut components = crate::component_geometry::Components::for_view(m, &how.view);
         let candidates: Vec<(Id, &Element)> = only.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
         let near = near_only(m, candidates, how.near);
         let shown: BTreeSet<Id> = if how.up {
-            near.into_iter().map(|(id, _)| id).collect()
+            near.into_iter()
+                .filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id))
+                .map(|(id, _)| id)
+                .collect()
         } else {
-            plan_filter(m, how.key, level, &range, &mut components, near.into_iter()).into_iter().map(|(id, _)| id).collect()
+            plan_filter(m, how.key, level, &range, &components, near.into_iter()).into_iter().map(|(id, _)| id).collect()
         };
         let ids: BTreeSet<Id> = old_elements.iter().copied().filter(|id| !only.contains(id)).chain(shown).collect();
         let elements: Vec<(Id, &Element)> = ids.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
@@ -333,7 +336,8 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         let outlines = old.outlines.iter().filter(|(id, _)| !only.contains(id)).cloned().collect();
         let only_set: HashSet<Id> = only.iter().copied().collect();
         base.only.clone_from(&only_set);
-        let redraw = Redraw { elements, only: only_set, outlines, coloured, under: again_under, base: Some(&mut base) };
+        let redraw =
+            Redraw { components: &components, elements, only: only_set, outlines, coloured, under: again_under, base: Some(&mut base) };
         let new = plan_raw(m, how.key, how.view, how.up, how.k, how.n, true, how.near, Some(redraw));
         if new.whole || (coloured || !new.coloured.is_empty()) != !old.coloured.is_empty() {
             return None;
@@ -395,8 +399,8 @@ fn to_draw(
     only.extend(changed.iter().flat_map(|&id| [room(m, id), room(before, id)]).flatten().filter(|h| m.elements.get(*h).is_some()));
     let mut todo: Vec<Id> = only.iter().copied().chain(changed.iter().copied()).collect();
     while let Some(id) = todo.pop() {
-        let g = m.elements.guid(id).or_else(|| before.elements.guid(id));
-        for r in lookups.iter().flat_map(|l| g.into_iter().flat_map(|g| l.referrers(&g).collect::<Vec<_>>())) {
+        let guids = [m.elements.guid(id), before.elements.guid(id)];
+        for r in lookups.iter().zip(guids).flat_map(|(lookup, g)| g.into_iter().flat_map(|g| lookup.referrers(&g).collect::<Vec<_>>())) {
             if m.elements.get(r).is_some() && only.insert(r) {
                 todo.push(r);
             }
@@ -407,7 +411,7 @@ fn to_draw(
     }
     // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
     let in_the_way = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
-    if changed.iter().any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
+    if only.iter().chain(changed).any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
         only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::RefPlane(_)))));
     }
     only
@@ -428,6 +432,7 @@ fn whole_pass(stage: u16) -> bool {
 pub(crate) struct Old {
     d: Drawing,
     subs: Vec<Option<&'static str>>,
+    caps: Vec<crate::lines::LineCap>,
     /// Those taken already.
     taken: Vec<bool>,
     /// The elements drawn again, whose primitives aren't kept.
@@ -440,8 +445,9 @@ impl Old {
     fn new(mut d: Drawing, only: HashSet<Id>, under: bool) -> Old {
         d.mark();
         let subs = d.take_subs();
+        let caps = d.take_caps();
         let taken = vec![false; d.prims.len()];
-        Old { d, subs, taken, only, under }
+        Old { d, subs, caps, taken, only, under }
     }
 
     /// Whether its primitive `i` is kept, `again` saying whether an element is drawn again; none where it is of no pass, or of
@@ -504,6 +510,7 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
     }
     picks.extend(later.into_iter().map(|j| (false, j)));
     let subs_new = new.take_subs();
+    let caps_new = new.take_caps();
     let n = picks.len();
     let mut prims_new: Vec<Option<Prim>> = std::mem::take(&mut new.prims).into_iter().map(Some).collect();
     let (owners_new, parts_new, pens_new) =
@@ -514,6 +521,7 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
     new.parts.reserve(n);
     new.pens.reserve(n);
     new.subs.reserve(n);
+    new.caps.reserve(n);
     new.stages.reserve(n);
     new.drawers.reserve(n);
     for (from_old, k) in picks {
@@ -529,6 +537,7 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
             new.parts.push(old.d.parts[k]);
             new.pens.push(old.d.pens[k]);
             new.subs.push(old.subs.get(k).copied().flatten());
+            new.caps.push(old.caps.get(k).copied().unwrap_or_default());
             new.stages.push(old.d.stages[k]);
             new.drawers.push(old.d.drawers[k]);
         } else {
@@ -537,6 +546,7 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
             new.parts.push(parts_new[k]);
             new.pens.push(pens_new[k]);
             new.subs.push(subs_new.get(k).copied().flatten());
+            new.caps.push(caps_new.get(k).copied().unwrap_or_default());
             new.stages.push(stages_new[k]);
             new.drawers.push(drawers_new[k]);
         }
@@ -583,6 +593,7 @@ pub(crate) fn first_difference(a: &Drawing, b: &Drawing) -> Option<usize> {
             || a.parts.get(i) != b.parts.get(i)
             || a.pens.get(i) != b.pens.get(i)
             || a.subs.get(i).copied().flatten() != b.subs.get(i).copied().flatten()
+            || a.cap(i) != b.cap(i)
     })
 }
 
@@ -599,15 +610,23 @@ mod tests {
         s.script(
             r#"wall {"points": [[60000, 0], [60000, 5000], [84000, 5000], [84000, 0]], "closed": true, "type": "Exterior - 300mm"}
             wall {"points": [[64000, 0], [64000, 5000]], "type": "Interior - 100mm"}
-            wall {"points": [[72000, 0], [72000, 5000]], "type": "Interior - 100mm"}
+            wall {"points": [[72000, 0], [72000, 5000]], "type": "Timber Frame - 134mm"}
             door {"at": [62000, 0], "type": "Single 800 x 2100"}
             door {"at": [64000, 2500], "type": "Single 800 x 2100"}
-            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]]}
+            type {"category": "floor", "name": "Joists", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            type {"category": "roof", "name": "Rafters", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Joists"}
+            roof {"footprint": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Rafters", "offset": 2400}
             room {"point": [62000, 2500], "name": "Far"}
             room {"point": [78000, 2500], "name": "Farther"}
             tag {}"#,
         )
         .unwrap();
+        // The far building's wall, floor and roof are framed: their members are drawn again with them.
+        for kind in ["wall", "floor", "roof"] {
+            let last = of_kind(&s, kind).last().copied().unwrap();
+            s.execute("frame", &json!({"id": last, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
         let level = s.model.levels().into_iter().next().unwrap().0;
         (s, level)
     }
@@ -679,6 +698,46 @@ mod tests {
         ]
     }
 
+    /// A column made as a family is cut in its turn among the walls: the plan drawn again after an edit of it, or of the wall
+    /// beside it, is the whole plan, and works out the cut of no column whose shape stayed as it was.
+    #[test]
+    fn a_column_made_as_a_family_beside_a_wall_is_drawn_again_as_the_whole_plan() {
+        let (mut s, level) = house();
+        let square =
+            |lo: &str, hi: &str, from: &str, to: &str| json!({"profile": [[lo, lo], [hi, lo], [hi, hi], [lo, hi]], "from": from, "to": to});
+        let post = json!({"name": "Post", "category": "column", "types": {"A": {}, "B": {"Width": 320}},
+            "parameters": [{"name": "Width", "kind": "length", "value": 200}, {"name": "Height", "kind": "length", "value": 2400, "instance": true}],
+            "forms": [square("0", "Width + 100", "0", "200"), square("50", "Width + 50", "200", "Height")]});
+        s.execute("family", &post).unwrap();
+        s.script(
+            r#"column {"family": "Post", "at": [66000, 4700]}
+            column {"family": "Post", "at": [67000, 2500]}
+            column {"family": "Post", "at": [68000, 2500]}"#,
+        )
+        .unwrap();
+        let columns: Vec<Id> = s.model.elements.iter().filter(|(_, e)| s.model.filed_category(e) == "column").map(|(id, _)| *id).collect();
+        let post = *columns.iter().find(|id| matches!(&s.model.elements[id], Element::Component(c) if c.at.0 == 66000.0)).unwrap();
+        let walls = of_kind(&s, "wall");
+        let beside = *walls.iter().find(|id| matches!(&s.model.elements[id], Element::Wall(w) if w.start.0 == 64000.0)).unwrap();
+        let fit = plan_fit(&s.model, level, 900, 600, false);
+        let view = View { scale: fit.scale * 4.0, cx: 66000.0, cy: 3000.0, ..fit };
+        let made = || crate::derived::COLUMN_CUTS_MADE.with(std::cell::Cell::get);
+        draw_near(&s.model, level, view);
+        let before = made();
+        let moves = [("move", json!({"ids": [post], "by": [300, 150]})), ("move", json!({"ids": [beside], "by": [400, 0]}))];
+        assert!(edits(&mut s, level, view, false, &moves) > 0);
+        assert_eq!(made(), before, "nothing changed any column's shape");
+        let list = [
+            ("modify", json!({"id": post, "type": "B"})),
+            ("modify", json!({"id": post, "height": 900})),
+            ("undo", json!({})),
+            ("delete", json!({"ids": [beside]})),
+            ("delete", json!({"ids": [post]})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0);
+        assert!(made() > before, "another type is another cut");
+    }
+
     /// A plane's name cuts the traces it lies on and keeps off an elevation mark: drawn again, each piece of a cut trace is in its
     /// place and the names stand where the whole plan puts them.
     #[test]
@@ -719,5 +778,52 @@ mod tests {
         let moved = View { cx: view.cx + 100.0, ..view };
         let (_, kept) = super::super::draw_near_kept(&s.model, level, moved, false, Some(kept));
         assert!(!kept.again);
+    }
+
+    /// A framed wall's studs are drawn after every wall's layers: an edit away from the wall keeps them, and one that draws the
+    /// wall again draws them once.
+    #[test]
+    fn framed_walls_keep_their_studs_when_a_plan_is_drawn_again() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true, "type": "Timber Frame - 134mm"}
+            window {"at": [3000, 0]}
+            door {"at": [6000, 2000]}"#,
+        )
+        .unwrap();
+        let walls = of_kind(&s, "wall");
+        for wall in walls {
+            s.execute("frame", &json!({"id": wall, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
+        let level = s.model.levels().into_iter().next().unwrap().0;
+        let view = plan_fit(&s.model, level, 900, 600, false);
+        let studs = |d: &Drawing| d.subs.iter().filter(|s| s.is_some()).count();
+        assert!(studs(&draw_near(&s.model, level, view)) > 0, "the plan draws no studs to lose");
+        let (window, door) = (of_kind(&s, "window")[0], of_kind(&s, "door")[0]);
+        let list = [
+            ("tag", json!({"ids": [window]})),
+            ("tag", json!({"ids": [door]})),
+            ("undo", json!({})),
+            ("text", json!({"at": [3000, 2000], "text": "Kitchen"})),
+            ("move", json!({"ids": [window], "by": [400, 0]})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0, "every edit drew the whole plan");
+    }
+
+    #[test]
+    fn line_style_cap_change_is_detected_and_matches_whole_plan() {
+        let mut s = Session::new();
+        s.execute("line_style", &json!({"name": "Cap Test", "pen": 8, "color": "#112233", "cap": "square"})).unwrap();
+        s.execute("detail_line", &json!({"points": [[0, 0], [3000, 0]], "style": "Cap Test"})).unwrap();
+        let level = s.model.levels().into_iter().next().unwrap().0;
+        let view = plan_fit(&s.model, level, 600, 400, false);
+        let (d_square, kept) = super::super::draw_near_kept(&s.model, level, view, false, None);
+        // Changing cap on a line style must produce a different drawing and match a whole-plan redraw.
+        s.execute("line_style", &json!({"name": "Cap Test", "cap": "diamond"})).unwrap();
+        let (d_diamond, _) = super::super::draw_near_kept(&s.model, level, view, false, Some(kept));
+        let whole = draw_near(&s.model, level, view);
+        assert!(first_difference(&d_square, &d_diamond).is_some(), "cap change must be detected by first_difference");
+        assert!(first_difference(&d_diamond, &whole).is_none(), "cached redraw must match whole plan after cap change");
+        assert!(rgba(&d_diamond, None).unwrap() == rgba(&whole, None).unwrap());
     }
 }

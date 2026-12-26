@@ -292,6 +292,17 @@ impl Sketch {
         self.chain_candidates.get(self.chain_index).map(|c| c.members()).unwrap_or_default()
     }
 
+    /// The lines the selection box being dragged to pixel `q` would pick, were it let go there, that aren't picked yet: in a
+    /// plan Shift adds as Ctrl does (`BimApp::sketch_drag`).
+    pub(crate) fn boxed(&self, view: &View, q: (f32, f32)) -> Vec<usize> {
+        match self.drag {
+            Some(Drag::Box(from)) if (from.0 - q.0).abs().max((from.1 - q.1).abs()) >= crate::canvas::STILL => {
+                self.in_box(view, from, q).into_iter().filter(|i| !self.picked.contains(i)).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub(crate) fn chain_length(&self) -> usize {
         self.chain_members().len()
     }
@@ -1057,11 +1068,8 @@ impl BimApp {
     /// Edit Path: the selected railing's line redrawn in plan, each stretch of it a line, its arcs as drawn.
     pub(crate) fn edit_railing_path(&mut self, id: Id) {
         let Some(Element::Railing(rl)) = self.session.model.elements.get(id) else { return };
-        // The line as it was drawn, a flight one line: not the points its heights are found at.
-        let plan = bimcraft_core::stairs::railing_plan(&self.session.model, rl);
-        let mut pts = plan;
-        pts.dedup_by(|b, a| a.dist(*b) <= TOL);
-        let lines = pts.windows(2).map(|w| SketchLine::new(w[0], w[1])).collect();
+        // The line as it was drawn, a flight one line and a curve one arc: not the points its heights are found at.
+        let lines = bimcraft_core::stairs::railing_curves(&self.session.model, rl).into_iter().map(SketchLine::from).collect();
         self.start_sketch(Of::RailingPath(id), lines);
         self.drawing.sketch = draw::Shape::Line;
     }
@@ -1695,6 +1703,16 @@ impl BimApp {
     /// go (snapped); from anywhere else a box, picking the lines in it (from the left, wholly inside; from the right,
     /// touching too), or a line where it began if it hardly moved. True when one ended this frame: that's no click.
     pub(crate) fn sketch_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, level: Id) -> bool {
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back. A plan drawn beside
+        // the active one has the same sketch and no drag of its own: the box isn't its to drop.
+        if !self.passive
+            && !response.dragged()
+            && !response.drag_stopped()
+            && let Some(sk) = &mut self.sketch
+            && matches!(sk.drag, Some(Drag::Box(_)))
+        {
+            sk.drag = None;
+        }
         // Walls' Outline with Ctrl draws a box over walls (`canvas.rs`); without it the sketch's lines are boxed as usual.
         // The click's own modifiers count too, as they do there.
         let ctrl = crate::canvas::click_modifiers(ui);
@@ -2044,6 +2062,9 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
+        if (sketching || points) && !ribbon::listing() {
+            self.mode_shown = ui.ctx().cumulative_pass_nr();
+        }
         let drawn = ui.scope(|ui| {
             // Kept whole while the tab makes room, as Revit's: Finish and Cancel never hand over to a list.
             ribbon::kept(ui, "Mode", |ui| {
@@ -2090,6 +2111,16 @@ impl BimApp {
                         let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
                         // A family the project has otherwise asks first: Family Already Exists.
                         self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
+                    }
+                    let tip = msg!("Asset Manager: a family of BIMCraft's, or of a library file of yours, brought in to place");
+                    if big_button(ui, Icon::StarterLibrary, "Asset Manager", false, tip).clicked() {
+                        let category = self
+                            .component
+                            .as_ref()
+                            .and_then(|(f, _)| self.session.model.families.get(f))
+                            .and_then(|f| serde_json::to_value(f.category).ok())
+                            .and_then(|c| c.as_str().map(str::to_string));
+                        self.open_library(ui.ctx(), category.as_deref().or(Some("furniture")), crate::asset_manager::Back::Component);
                     }
                 }
                 if unloaded {
@@ -2325,6 +2356,55 @@ impl BimApp {
                 self.begin_contour(target);
             }
         });
+    }
+
+    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group or a railing's Edit
+    /// Hosts is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
+    pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
+        let points = matches!(self.tool, Tool::ToposolidPoints { .. });
+        let group = self.editing_group().is_some();
+        let hosts = self.railing_hosts.is_some();
+        if self.sketch.is_none() && !points && !group && !hosts {
+            return;
+        }
+        // The ribbon's own pair, at its right end, is enough while it shows: a second pair under it would be noise.
+        if self.profile == crate::style::Profile::Rev && self.mode_shown == ui.ctx().cumulative_pass_nr() {
+            return;
+        }
+        let (finish, cancel) = (pal().context, pal().error);
+        if self.sketch.is_some() || points {
+            let tip = msg!("Finish Edit Mode: make what was sketched");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Sketch"), finish, tip).clicked() {
+                if points { self.finish_toposolid_points() } else { self.finish_sketch() }
+            }
+            let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), cancel, tip).clicked() {
+                if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+            }
+        } else if group {
+            let tip = msg!("Finish Edit Group: the group's type becomes what it now is");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Group"), finish, tip).clicked()
+                && self.run("finish_group", json!({})).is_some()
+            {
+                self.selection.clear();
+                self.group_pick = None;
+            }
+            let tip = msg!("Cancel Edit Group: the group and everything else as it was when the edit began");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Group"), cancel, tip).clicked()
+                && self.run("cancel_group", json!({})).is_some()
+            {
+                self.selection.clear();
+                self.group_pick = None;
+            }
+        } else if let Some(edit) = self.railing_hosts {
+            let tip = msg!("Finish: stop editing the railing's hosts");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Hosts"), finish, tip).clicked() {
+                self.railing_hosts = None;
+                self.selection = vec![edit.railing];
+            }
+        }
+        ui.add_space(4.0);
     }
 
     /// The Options Bar while sketching: a region's line style, and the face Pick Walls takes and its offset, which the
@@ -2721,4 +2801,29 @@ fn mode_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str, own: Color32) ->
     ui.painter().rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
     crate::icons::paint(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
     crate::tooltip(r, &tip)
+}
+
+/// One of the Options Bar's two mode buttons: an icon and a word in `ink`, framed in it, `named` for a screen reader.
+fn mode_chip(ui: &mut Ui, icon: Icon, label: &str, named: &str, ink: egui::Color32, tip: &str) -> egui::Response {
+    let font = egui::FontId::proportional(13.0);
+    let galley = ui.painter().layout_no_wrap(t(label).to_string(), font, ink);
+    let size = egui::vec2(galley.size().x + 36.0, 22.0);
+    let (r, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let named = t(named).to_string();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &named));
+    if ui.is_rect_visible(r) {
+        let fill = if response.is_pointer_button_down_on() {
+            ink.gamma_multiply(0.30)
+        } else if response.hovered() || response.has_focus() {
+            ink.gamma_multiply(0.18)
+        } else {
+            ink.gamma_multiply(0.08)
+        };
+        let stroke = if response.has_focus() { crate::style::focus_ring() } else { egui::Stroke::new(1.0, ink) };
+        ui.painter().rect(r, 6.0, fill, stroke, egui::StrokeKind::Inside);
+        let cell = egui::Rect::from_center_size(egui::pos2(r.left() + 15.0, r.center().y), egui::vec2(14.0, 14.0));
+        crate::icons::paint(ui.painter(), icon, cell, ink);
+        ui.painter().galley(egui::pos2(r.left() + 27.0, r.center().y - galley.size().y / 2.0), galley, ink);
+    }
+    response.on_hover_text(t(tip)).on_hover_cursor(egui::CursorIcon::PointingHand)
 }

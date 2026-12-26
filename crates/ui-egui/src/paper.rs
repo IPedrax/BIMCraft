@@ -23,8 +23,9 @@ use crate::lang::tf;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
-/// A viewport's title being dragged by hand: the viewport, its offset when picked up, and the paper point picked up at.
-#[derive(Clone, Copy)]
+/// A viewport's title being dragged by hand: the viewport, its type, its type's offset when picked up, and the paper point
+/// picked up at.
+#[derive(Clone)]
 struct TitleDrag {
     viewport: Id,
     start_offset: P2,
@@ -79,10 +80,15 @@ impl BimApp {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
         let Some(size) = model.sheet_paper(id) else { return };
-        // The whole paper, 24 points clear of the edges.
+        // The whole paper and what stands past its edge, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
+            let frames = model.on_sheet(id).into_iter().filter_map(|v| bimcraft_core::sheet::corners(&model, v)).flatten();
+            let far = frames.filter(|p| p.0.is_finite() && p.1.is_finite());
+            let (lo, hi) =
+                far.fold((P2(0.0, 0.0), size), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1))));
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
-            View { angle: 0.0, scale: room(w, size.0).min(room(h, size.1)), cx: size.0 / 2.0, cy: size.1 / 2.0, width: w, height: h }
+            let scale = room(w, hi.0 - lo.0).min(room(h, hi.1 - lo.1));
+            View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width: w, height: h }
         };
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Title block corners take a schedule's own corners, as object snap does in a plan.
@@ -153,7 +159,8 @@ impl BimApp {
             }
             None
         };
-        // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
+        // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
+        // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -178,7 +185,7 @@ impl BimApp {
         if papers.title_drag.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             papers.title_drag = None;
         }
-        let title_by = papers.title_drag.zip(now).map(|(td, to)| {
+        let title_by = papers.title_drag.as_ref().zip(now).map(|(td, to)| {
             let d = to - td.from;
             P2(d.0.round(), d.1.round())
         });
@@ -238,7 +245,7 @@ impl BimApp {
             }
         }
         // Where a dragged title would go: its box, moved.
-        if let (Some(td), Some(by)) = (self.paper.title_drag, title_by)
+        if let (Some(td), Some(by)) = (&self.paper.title_drag, title_by)
             && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
         {
             let corners =
@@ -373,6 +380,23 @@ impl BimApp {
         }
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);
+    }
+
+    /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no
+    /// room for stands past the paper's edge: it is selected, to be moved, and the status bar says so.
+    pub(crate) fn place_view(&mut self, sheet: Id, name: &str, params: serde_json::Value) {
+        let Some(reply) = self.run("place", params) else { return };
+        if reply["warning"].is_string() {
+            if let Some(id) = reply["id"].as_u64() {
+                self.selection = vec![id];
+            }
+            let sheet = self.session.model.sheet(sheet).map_or_else(String::new, |s| format!("{} - {}", s.number, s.name));
+            let text = tf(
+                "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale",
+                &[name, &sheet],
+            );
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
     }
 
     /// A view or a schedule let go on sheet `sheet` at paper point `at`: `place` makes the viewport there,

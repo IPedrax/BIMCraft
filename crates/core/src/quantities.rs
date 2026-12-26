@@ -261,17 +261,17 @@ fn floor_take(m: &Model, ix: &Index, f: &Floor) -> Take {
         .flat_map(|(ring, under, _)| ring.iter().map(move |q| under.at(*q)))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), z| (l.min(z), h.max(z)));
     let carrying: Vec<&Member> = ix.columns.iter().chain(&ix.beams).filter(|s| s.span.1 >= low - TOL && s.span.0 < high - TOL).collect();
-    let formwork_m2 = (soffit(m, &prisms, &carrying) + edges(m, f, &carrying)) / 1e6;
+    let formwork_m2 = (soffit(m, &prisms, &carrying, &f.shaft_exclusions) + edges(m, f, &carrying)) / 1e6;
     Take { volume_m3, formwork_m2, ..Take::default() }
 }
 
 /// The true area of a floor's underside (mm²): each piece of it less the shafts through it and less where a column or a beam
 /// that carries it lies, which is formed by that member.
-fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member]) -> f64 {
+fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member], shaft_exclusions: &[crate::ids::Guid]) -> f64 {
     let mut total = 0.0;
     for (ring, under, over) in prisms {
         let rise = ring.iter().map(|q| over.at(*q) - under.at(*q)).fold(0.0, f64::max);
-        let mut pieces = m.less_shafts(&under.lift(ring), rise).0;
+        let mut pieces = m.less_shafts_excluding(&under.lift(ring), rise, None, shaft_exclusions).0;
         for member in carrying {
             pieces = pieces
                 .into_iter()

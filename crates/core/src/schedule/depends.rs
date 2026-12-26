@@ -112,7 +112,17 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
         None if near(m, cat, name) => Reach::Near,
         None => Reach::Whole,
         Some(
-            From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Placed | From::Operation,
+            From::Level
+            | From::TopLevel
+            | From::Count
+            | From::Param
+            | From::Category
+            | From::Material
+            | From::MaterialDensity
+            | From::MaterialGrade
+            | From::Flag(_)
+            | From::Placed
+            | From::Operation,
         ) => Reach::Near,
         Some(From::FamilyArea(_)) => Reach::Near,
         Some(From::Ref(k)) if matches!(*k, "host" | "host_element" | "supply_from") => Reach::Near,
@@ -130,8 +140,10 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
 /// How far an element of `cat`'s value `key` of its JSON reads.
 fn key(cat: &str, key: &str) -> Reach {
     match key {
-        "id" | "type" | "family" | "mark" | "name" | "offset" | "system" | "sill" | "width" | "depth" | "height" | "length"
-        | "thickness" => Reach::Near,
+        // What a wall's layers weigh is of its solid; a section's weight is its length's.
+        "weight_kg" if cat == "wall" => Reach::Wall,
+        "id" | "type" | "family" | "mark" | "name" | "offset" | "base_offset" | "top_offset" | "system" | "sill" | "width" | "depth"
+        | "height" | "length" | "thickness" => Reach::Near,
         "profile" | "section_area_cm2" | "weight_kg_m" | "weight_kg" => Reach::Near,
         "work_plane" | "offset_from_host" | "distribution_system" | "mains" | "slots" => Reach::Near,
         "shared_east" | "shared_north" | "shared_elevation" => Reach::Near,

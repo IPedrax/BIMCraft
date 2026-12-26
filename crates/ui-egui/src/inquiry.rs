@@ -1,4 +1,4 @@
-//! Manage > Inquiry: Select by ID and IDs of Selection, as Revit's, and more. An element is found by its id, its GUID or its
+//! Manage > Settings: Select by ID and IDs of Selection, as Revit's, and more. An element is found by its id, its GUID or its
 //! IFC GlobalId, as many as are pasted at once, and what isn't found is said; the plan that shows them opens, zoomed to them.
 //! What names the selection is each element's id, GUID and IFC GlobalId, to read or copy one, a column, or all.
 

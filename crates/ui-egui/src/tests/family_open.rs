@@ -156,6 +156,24 @@ fn edit_family_is_on_the_contextual_tab_of_a_family_instance_and_of_place_compon
     assert_eq!(open_family(&h), Some(placing));
 }
 
+#[test]
+fn new_family_has_the_keys_while_it_is_open_and_esc_closes_it() {
+    let mut h = app(BOX);
+    h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+    h.run();
+    shortcut(&mut h, "RO");
+    assert!(h.state().status.text.is_empty(), "Rotate isn't started behind it: {}", h.state().status.text);
+    shortcut(&mut h, "WA");
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().new_family_dialog.is_some());
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(h.state().new_family_dialog.is_none());
+    // Closed, the project has them again.
+    shortcut(&mut h, "WA");
+    assert!(matches!(h.state().tool, Tool::Wall(_)));
+}
+
 /// The notes of the open family document's profile.
 fn profile_notes(h: &Harness<BimApp>) -> Vec<String> {
     let f = h.state().active_family().expect("the family document is open").draft_family().unwrap();

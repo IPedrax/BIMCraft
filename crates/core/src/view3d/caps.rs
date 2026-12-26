@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub,
-    unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, cross, dot, layered_with_omitting, mix, mul, outline, solids_cancellable_for_view,
+    sub, unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -154,6 +154,8 @@ impl CapSource {
     /// [`CapSource::new_for_view`], given up when `cancelled` says so.
     pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
+        let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
         for solid in solids_cancellable_for_view(m, view, cancelled)? {
             if cancelled() {
                 return None;
@@ -166,7 +168,7 @@ impl CapSource {
             if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) && matches!(solid, Solid::Mesh { .. }) {
                 continue;
             }
-            for (solid, layer) in layered_with(m, solid) {
+            for (solid, layer) in layered_with_omitting(m, solid, Some(&shafts_not_cutting), crate::graphics::phase_of(m, &own)) {
                 let corners = solid.corners();
                 let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
                     let (lo, hi) = b.unwrap_or((*p, *p));
@@ -265,14 +267,23 @@ impl CapSource {
                         continue;
                     }
                     let ring: Vec<P2> = if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner).get(k));
+                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner, look.phase()).get(k));
                     // A framing member's in the framing type's material, where it has one of its own.
                     let framing = member.filter(|m| *m).and(layer).zip(crate::framing::material_of(m, owner));
                     let own = framing.map(|(l, material)| Layer { material: material.to_string(), ..l.clone() });
                     let layer = own.as_ref().or(layer);
                     let u = if axis == 2 { p.along } else { P2(1.0, 0.0) };
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
-                    let color = base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) });
+                    // A layer marked demolished in the view's phase is capped in the demolished
+                    // override's cut colour, as a section bands it; the rest of the floor as it stands.
+                    let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
+                    let color = if demolished && !plain {
+                        look.demolished()
+                            .and_then(|o| o.cut.fill.or(o.cut.color))
+                            .map_or_else(|| look.cut_fill(owner, p.solid_color()), |[r, g, b]| Rgb(r, g, b))
+                    } else {
+                        base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) })
+                    };
                     // What is cut in pieces that are one (the ground's slabs, a mesh's cut round a hole) is one cap, outlined as one.
                     let ground = matches!(m.elements.get(owner), Some(Element::Toposolid(_)));
                     let part = if ground { None } else { Some(*i) };
@@ -290,7 +301,13 @@ impl CapSource {
                         let p = if dot(cross(sub(y, x), sub(z, x)), normal) < 0.0 { [x, z, y] } else { [x, y, z] };
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
-                    let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
+                    let edge = if demolished && !plain {
+                        look.demolished().and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
+                    } else if plain {
+                        EDGE
+                    } else {
+                        look.edge(owner, EDGE)
+                    };
                     if one {
                         seams.push(Outline { owner, layer: p.layer, part, face: (axis, at), edge, ring: ring.clone() });
                     } else {
@@ -428,11 +445,11 @@ impl Piece {
     }
 }
 
-/// The layers of `owner`'s type, which a piece's layer is the place of.
-fn layers_of(m: &Model, owner: Id) -> &[Layer] {
+/// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
+fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
     match m.elements.get(owner) {
         Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
-        Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
+        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
         Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
@@ -450,13 +467,13 @@ impl Image {
             return;
         }
         let flat = look.style() != VisualStyle::Shaded;
-        let (back, right, up) = cam.axes();
+        let (back, ..) = cam.axes();
         let eye = cam.eye();
-        let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
+        let shade = super::light::Shade::new(look.lit(), cam);
         let lit = |n: P3, at: P3| {
             let toward = eye.map_or(back, |e| sub(e, at));
             let n = if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n };
-            0.62 + 0.38 * dot(n, light).max(0.0)
+            shade.of(n)
         };
         let paint = |c: Rgb, k: f64| {
             let v = |x: u8| (f64::from(x) * k).round() as u8;
@@ -480,7 +497,13 @@ impl Image {
             };
             let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
             let n = if dot(face, t.normal) < 0.0 { mul(face, -1.0) } else { face };
-            let color = tinted(t.owner, if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) });
+            let base = if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) };
+            let color = tinted(t.owner, base);
+            // Seen from the side the camera is on, for the shadow cast on it.
+            let seen = {
+                let toward = eye.map_or(back, |e| sub(e, t.p[0]));
+                if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n }
+            };
             let (parts, count) = project.in_front(&t.p);
             for part in parts.iter().take(count) {
                 let [a, b, c] = weighed(&t.p, part).map(|p| project.at(p));
@@ -508,6 +531,14 @@ impl Image {
                             && z > *d
                         {
                             (*d, *s) = (z, slot);
+                            // A cap takes the shadow cast on it, as the faces round it do.
+                            let color = match self.cast.as_deref() {
+                                Some(map) => {
+                                    let p = super::shadow::on_plane(cam, (x, y), z, t.p[0], face);
+                                    tinted(t.owner, paint(base, map.leaves(&shade, flat, p, seen)))
+                                }
+                                None => color,
+                            };
                             rgb.copy_from_slice(&[color.0, color.1, color.2]);
                         }
                     }

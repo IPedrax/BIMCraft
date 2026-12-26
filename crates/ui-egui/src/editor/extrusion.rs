@@ -221,7 +221,8 @@ fn column(ui: &Ui) -> f32 {
 }
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
-/// "2"), shown as `shown` otherwise: what was typed, read by `parse`, when it changed and reads.
+/// "2"), shown as `shown` otherwise: what was typed, read by `parse` on Enter or once the field is left, if it reads: a `3` on its way
+/// to `3 1/2"` moves nothing. Esc leaves it as it was.
 pub(super) fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: impl Fn(&str) -> Option<f64>) -> Option<f64> {
     typed_field(ui, key, shown, w, parse, |r| r.labelled_by(label))
 }
@@ -235,15 +236,43 @@ pub(super) fn typed_field(
     parse: impl Fn(&str) -> Option<f64>,
     name: impl FnOnce(egui::Response) -> egui::Response,
 ) -> Option<f64> {
+    typed_text(ui, key, shown, w, name).and_then(|text| parse(&text)).filter(|x| x.is_finite() && x.abs() <= LIMIT)
+}
+
+/// What was typed into such a field, once it is left with something else in it than it showed.
+fn typed_text(ui: &mut Ui, key: UiId, shown: String, w: f32, name: impl FnOnce(egui::Response) -> egui::Response) -> Option<String> {
+    let was = shown.clone();
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
     let r = name(ui.add(TextEdit::singleline(&mut text).desired_width(w)));
-    let read = r.changed().then(|| parse(&text)).flatten().filter(|x| x.is_finite() && x.abs() <= LIMIT);
+    let left = r.lost_focus() && text != was && !ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let read = left.then(|| text.clone());
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, text));
     } else {
         ui.data_mut(|d| d.remove::<String>(key));
     }
     read
+}
+
+/// A row of the form being sketched, one of its ends: a number shown and typed in the project's units (a revolve's angles,
+/// `units` none, in degrees), or a formula (`formulas`). Finish checks what it is.
+pub(super) fn end_row(ui: &mut Ui, units: Option<Units>, formulas: &super::Formulas, label: &str, text: &mut String) {
+    let l = ui.label(t(label));
+    let number = text.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+    let shown = match (number, units) {
+        (Some(x), Some(u)) => u.field(x),
+        (None, Some(_)) => formulas.shown(text, Holds::Length),
+        _ => text.clone(),
+    };
+    if let Some(typed) = typed_text(ui, ui.make_persistent_id(("sketch-end", label)), shown, 120.0, |r| r.labelled_by(l.id)) {
+        let read = units.and_then(|u| u.parse(&typed)).filter(|x| x.is_finite() && x.abs() <= LIMIT);
+        *text = match read {
+            Some(x) => number_text(x),
+            None if units.is_some() => formulas.typed(&typed, Holds::Length),
+            None => typed,
+        };
+    }
+    ui.end_row();
 }
 
 /// A row of a form's lengths (or a revolve's angles, `units` none) with Revit's "=" at its end: a number is typed in the
@@ -306,6 +335,11 @@ impl BimApp {
         // dimensions change it, not a field here.
         let held = held_forms(ed, &values).get(i).is_some_and(Option::is_some);
         let type_name = ed.types.get(ed.picked).map(|(n, _)| n.clone()).unwrap_or_default();
+        // The subcategories a solid form may be drawn in, as a symbol may: its category's built-in ones, then its own.
+        let subs: Vec<String> = bimcraft_core::graphics::subcategories(ed.category.graphics_category())
+            .map(|s| s.name.to_string())
+            .chain(ed.subcategories.iter().map(|s| s.name.clone()))
+            .collect();
         let Some(f) = ed.forms.get_mut(i) else { return };
         if held {
             let edit = t(edit_label(f.original.kind()));
@@ -342,16 +376,22 @@ impl BimApp {
             if kind.swept() {
                 let lines = |n: usize| tf("Sketch, {} lines and arcs", &[&n.to_string()]);
                 let sweep = f.original.sweep.clone().unwrap_or_default();
-                let mut rows = vec![(msg!("Path"), f.original.sketch.len())];
-                if kind == FormKind::SweptBlend {
-                    rows.push((msg!("Profile 1"), sweep.profile.len()));
-                    rows.push((msg!("Profile 2"), sweep.end.len()));
-                } else {
-                    rows.push((msg!("Profile"), sweep.profile.len()));
+                let path = match sweep.path.len() {
+                    0 => lines(f.original.sketch.len()),
+                    n => tf("Edges picked: {}", &[&n.to_string()]),
+                };
+                let mut rows = vec![(msg!("Path"), path)];
+                // One taken from a profile family has a group of its own (`family_sweep_properties`).
+                let blends = kind == FormKind::SweptBlend;
+                if sweep.family.is_none() {
+                    rows.push((if blends { msg!("Profile 1") } else { msg!("Profile") }, lines(sweep.profile.len())));
                 }
-                for (label, n) in rows {
+                if blends && sweep.end_family.is_none() {
+                    rows.push((msg!("Profile 2"), lines(sweep.end.len())));
+                }
+                for (label, said) in rows {
                     ui.label(t(label));
-                    ui.label(RichText::new(lines(n)).color(pal().muted));
+                    ui.label(RichText::new(said).color(pal().muted));
                     ui.end_row();
                 }
             } else {
@@ -362,6 +402,9 @@ impl BimApp {
             ui.label(&host);
             ui.end_row();
         });
+        // A sweep's profile, taken from a profile family.
+        self.family_sweep_properties(ui, ed, i);
+        let Some(f) = ed.forms.get_mut(i) else { return };
         group(ui, msg!("Graphics"), |ui| {
             visible = visible_row(ui, &mut f.visible, t("Visible").to_string(), &values);
             // F8: Family Element Visibility Settings.
@@ -397,6 +440,24 @@ impl BimApp {
             ui.end_row();
         });
         group(ui, msg!("Identity Data"), |ui| {
+            // Drawn in a subcategory a view hides or restyles apart, or the category; a void is never drawn, and has none.
+            let sub = f.original.subcategory.clone().unwrap_or_default();
+            if !f.void && (!subs.is_empty() || !sub.is_empty()) {
+                let l = ui.label(t("Subcategory"));
+                let shown = if sub.is_empty() { t("None").to_string() } else { t(&sub).to_string() };
+                let mut picked = sub.clone();
+                let c = ComboBox::from_id_salt(("form-sub", i)).selected_text(shown).width(width(ui)).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut picked, String::new(), t("None"));
+                    for name in &subs {
+                        ui.selectable_value(&mut picked, name.clone(), t(name));
+                    }
+                });
+                c.response.labelled_by(l.id);
+                if picked != sub {
+                    f.original.subcategory = (!picked.is_empty()).then_some(picked);
+                }
+                ui.end_row();
+            }
             let l = ui.label(t("Solid/Void"));
             let name = |v: bool| if v { t("Void") } else { t("Solid") };
             let c =
@@ -449,7 +510,14 @@ impl BimApp {
         if let Some(v) = void {
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
-                ed.through(&base, i, "family", |name, guid| json!({"name": name, "form": {"guid": guid, "void": v, "cuts": null}}))
+                // A void has no subcategory: made one, it leaves the one it had.
+                ed.through(&base, i, "family", |name, guid| {
+                    let mut form = json!({"guid": guid, "void": v, "cuts": null});
+                    if v {
+                        form["subcategory"] = serde_json::Value::Null;
+                    }
+                    json!({"name": name, "form": form})
+                })
             {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }

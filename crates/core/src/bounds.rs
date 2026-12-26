@@ -201,11 +201,12 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         let top = lo + (hi - lo);
         return padded(m.column_outline(e).into_iter().flat_map(|p| [[p.0, p.1, lo], [p.0, p.1, top]]));
     }
-    if e.run().is_some() {
+    if let Some(r) = e.run() {
         if let Some(b) = crate::site::curb::Swept::of(m, e) {
             return padded(b.mesh().0.into_iter().flatten());
         }
         let Some(g) = m.run_geom(e) else { return Bounds::Unknown };
+        let g = g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0));
         if g.width <= 0.0 || g.depth <= 0.0 {
             return Bounds::Unknown;
         }
@@ -243,10 +244,13 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
 }
 
 pub(crate) fn place_component(m: &Model, c: &crate::model::Component, bounds: [P3; 2]) -> Bounds {
-    let placed = m.component_placement(c);
+    place_box(&m.component_placement(c), bounds, c.mirrored)
+}
+
+pub(crate) fn place_box(placed: &crate::hosting::Placement, bounds: [P3; 2], mirrored: bool) -> Bounds {
     padded((0..8).map(|k| {
         let [x, y, z] = [bounds[k & 1][0], bounds[(k >> 1) & 1][1], bounds[(k >> 2) & 1][2]];
-        placed.place([x, if c.mirrored { -y } else { y }, z])
+        placed.place([x, if mirrored { -y } else { y }, z])
     }))
 }
 
@@ -334,6 +338,8 @@ mod tests {
                                 end,
                                 offset: 100.0,
                                 end_offset,
+                                start_extension: 0.0,
+                                end_extension: 0.0,
                                 justify,
                                 join: true,
                                 system: String::new(),

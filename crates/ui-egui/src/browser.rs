@@ -262,6 +262,8 @@ enum Act {
     Place(String, String),
     /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
+    /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
+    Duplicate3D(Option<Id>, &'static str),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
     DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
@@ -1243,10 +1245,11 @@ impl BimApp {
             Act::StartingView(pick) => self.make_starting_view(pick),
             Act::Publisher => self.open_publisher(),
             Act::Place(family, ty) => {
-                self.component = Some((family, ty));
-                self.set_tool(Tool::Component);
+                let tool = self.pick_to_place(family, ty);
+                self.set_tool(tool);
             }
             Act::Duplicate(view, mode) => self.duplicate_view_of(view, mode),
+            Act::Duplicate3D(view, mode) => self.duplicate_3d(view, mode),
             Act::Underlay(source) => self.show_as_underlay(source),
             Act::DeleteSel => self.browser_delete(),
             Act::Do(command, params) => {
@@ -1986,6 +1989,10 @@ impl BimApp {
                     (None, _) => leaf.renamed(Ren::Default3D).not_deletable(),
                     (Some(id), _) => leaf.renamed(Ren::View(id)),
                 }
+                .with_menu(vec![
+                    (msg!("Duplicate"), Act::Duplicate3D(view, "duplicate")),
+                    (msg!("Duplicate with Detailing"), Act::Duplicate3D(view, "detailing")),
+                ])
                 .with_drag(drag)
             }
             (RowKind::Elevation | RowKind::Section, Opens::Section(id)) => {
@@ -2531,6 +2538,13 @@ fn marked(ui: &Ui, label: &str, words: &[String], underline: bool) -> egui::Widg
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_system_family_is_listed_by_a_name_not_its_key() {
+        for c in SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES) {
+            assert_ne!(crate::lang::category(c, true), *c);
+        }
+    }
 
     #[test]
     fn a_word_matches_anywhere_case_aside_and_marks_each_place() {

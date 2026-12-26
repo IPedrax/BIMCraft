@@ -5,9 +5,10 @@
 //! (`section.rs`) the face the cursor's ray meets first takes it the same way (`sweeps::wall_on_ray`).
 
 use super::*;
+use crate::profile_pick::Profiles;
+use bimcraft_core::family::profile::{self, Choice};
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
 use bimcraft_core::walls::{self, Axis};
-use egui::ComboBox;
 use serde_json::Value;
 
 /// The sweep a click in the 3D view would add: what `wall_sweep` would be given, and its triangles where it builds.
@@ -20,9 +21,9 @@ impl BimApp {
     /// The profile family and type the Wall: Sweep tool places: the one picked in the Options Bar while the project still has
     /// it, else its first profile's first type.
     pub(crate) fn sweep_profile(&self) -> Option<(String, String)> {
-        let all = sweeps::profiles(&self.session.model);
-        let picked = self.sweep_pick.as_ref().filter(|(f, t)| all.iter().any(|(name, types)| name == f && types.contains(t)));
-        picked.cloned().or_else(|| all.into_iter().find_map(|(f, types)| types.into_iter().next().map(|t| (f, t))))
+        let m = &self.session.model;
+        let picked = self.sweep_pick.clone().filter(|c| profile::has(m, c)).or_else(|| profile::choices(m).into_iter().next());
+        picked.map(|c| (c.family, c.type_name))
     }
 
     /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on, and none
@@ -102,13 +103,7 @@ impl BimApp {
     /// The sweep a click would add, halftone, over the picture.
     pub(crate) fn paint_sweep(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let Some(aim) = self.orbit.sweep.as_ref() else { return };
-        let fill = Color32::from_rgba_unmultiplied(128, 128, 128, 110);
-        for t in &aim.tris {
-            let q = t.map(screen);
-            if q.iter().all(|v| v.is_finite()) {
-                p.add(egui::Shape::convex_polygon(q.to_vec(), fill, Stroke::NONE));
-            }
-        }
+        p.add(ghost(aim.tris.iter().map(|t| t.map(screen))));
     }
 
     /// A click of Wall: Sweep in the 3D view: the sweep aimed at under the cursor, added. Says why where it can't be.
@@ -139,21 +134,10 @@ impl BimApp {
 impl BimApp {
     /// Wall: Sweep's Options Bar: the profile and its type, and Horizontal or Vertical.
     pub(crate) fn sweep_options(&mut self, ui: &mut Ui) {
-        let all = sweeps::profiles(&self.session.model);
-        let now = self.sweep_profile();
-        let l = ui.label(t("Profile:"));
-        let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f} : {ty}"));
-        let c = ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-            for (f, types) in &all {
-                for ty in types {
-                    let on = now.as_ref().is_some_and(|(a, b)| a == f && b == ty);
-                    if ui.selectable_label(on, format!("{f} : {ty}")).clicked() {
-                        self.sweep_pick = Some((f.clone(), ty.clone()));
-                    }
-                }
-            }
-        });
-        c.response.labelled_by(l.id);
+        let now = self.sweep_profile().map(|(f, ty)| Choice::new(f, ty));
+        if let Some(picked) = Profiles::of(&self.session.model).bar(ui, "sweep-profile", now.as_ref()) {
+            self.sweep_pick = Some(picked);
+        }
         ui.separator();
         ui.label(t("Placement:"));
         if ui.selectable_label(!self.sweep_vertical, t("Horizontal")).clicked() {
@@ -162,5 +146,48 @@ impl BimApp {
         if ui.selectable_label(self.sweep_vertical, t("Vertical")).clicked() {
             self.sweep_vertical = true;
         }
+    }
+}
+
+/// The sweep to come, halftone, as one mesh. A polygon for each triangle would have its edges smoothed, which pushes the corners
+/// of a thin one (a curved profile is full of them) far out of it, as stray lines over the picture.
+fn ghost(tris: impl Iterator<Item = [Pos2; 3]>) -> egui::Shape {
+    let fill = Color32::from_rgba_unmultiplied(128, 128, 128, 110);
+    let mut mesh = egui::Mesh::default();
+    for t in tris.filter(|t| t.iter().all(|v| v.is_finite())) {
+        let i = mesh.vertices.len() as u32;
+        for q in t {
+            mesh.colored_vertex(q, fill);
+        }
+        mesh.add_triangle(i, i + 1, i + 2);
+    }
+    egui::Shape::mesh(mesh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_needle_of_a_curved_profile_paints_inside_itself() {
+        // Triangles as thin as a round profile's are on screen, seen nearly edge on: a hair wide and 400 px long.
+        let needles = [
+            [Pos2::new(100.0, 100.0), Pos2::new(500.0, 100.2), Pos2::new(500.0, 100.25)],
+            [Pos2::new(100.0, 200.0), Pos2::new(300.0, 200.01), Pos2::new(500.0, 200.0)],
+        ];
+        let shape = egui::epaint::ClippedShape::new(Rect::EVERYTHING, ghost(needles.into_iter()));
+        let ctx = egui::Context::default();
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+        let mut drawn = Rect::NOTHING;
+        for p in ctx.tessellate(vec![shape], 1.0) {
+            if let egui::epaint::Primitive::Mesh(mesh) = p.primitive {
+                assert!(!mesh.vertices.is_empty());
+                drawn = drawn.union(mesh.calc_bounds());
+            }
+        }
+        assert!(
+            drawn.is_positive() && Rect::from_min_max(Pos2::new(98.0, 98.0), Pos2::new(502.0, 202.0)).contains_rect(drawn),
+            "{drawn:?}"
+        );
     }
 }

@@ -148,6 +148,7 @@ struct Ink {
     owner: Option<Id>,
     part: Part,
     pen: Option<Pen>,
+    cap: crate::lines::LineCap,
 }
 
 /// What may keep ink above a region, in the order a region keeps it: the picture's ink, then the model layer's lines and
@@ -221,7 +222,7 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
             (Some(ink), _) => ink,
             (made, Source::Prim(i)) => made.insert(visible_one(
                 d.prims.as_slice(),
-                (&d.owners, &d.parts, &d.pens),
+                (&d.owners, &d.parts, &d.pens, &d.caps),
                 view,
                 m,
                 (&sources.covers, &sources.cover_grid),
@@ -232,7 +233,13 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
         for ink in ink.iter() {
             // A section's picture is no element's: its ink is the region's now, as its pattern is.
             let (owner, part) = if ink.owner.is_some() { (ink.owner, ink.part) } else { (owner, Part::Pattern) };
-            restored.extend(area.clip(&ink.prim, view, *stroke).into_iter().map(|prim| Ink { prim, owner, part, pen: ink.pen }));
+            restored.extend(area.clip(&ink.prim, view, *stroke).into_iter().map(|prim| Ink {
+                prim,
+                owner,
+                part,
+                pen: ink.pen,
+                cap: ink.cap,
+            }));
         }
     }
     // Its twin, which tests hold it to: every ink of the model layer worked out and clipped, the same lines and fills in the
@@ -245,7 +252,14 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
                 let fresh;
                 let ink: &[Ink] = match source {
                     Source::Prim(i) => {
-                        fresh = visible_one(&d.prims, (&d.owners, &d.parts, &d.pens), view, m, (&sources.covers, &sources.cover_grid), *i);
+                        fresh = visible_one(
+                            &d.prims,
+                            (&d.owners, &d.parts, &d.pens, &d.caps),
+                            view,
+                            m,
+                            (&sources.covers, &sources.cover_grid),
+                            *i,
+                        );
                         &fresh
                     }
                     Source::Picture => made.as_deref().unwrap_or_default(),
@@ -258,7 +272,7 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
         assert!(every == kept, "a region keeps other ink through the grid than among all of it");
     }
     for ink in restored {
-        keep(d, ink.prim, ink.owner, ink.part, ink.pen);
+        keep(d, ink.prim, ink.owner, ink.part, ink.pen, ink.cap);
     }
 }
 
@@ -379,7 +393,11 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         for prim in parts {
             let stroke = if let Prim::Line { width, .. } = &prim { *width } else { 0.0 };
             boxes.push(reach(&prim, d.view, stroke));
-            of.push((Source::Picture, stroke, Some(vec![Ink { prim, owner: None, part: Part::Projection, pen: None }])));
+            of.push((
+                Source::Picture,
+                stroke,
+                Some(vec![Ink { prim, owner: None, part: Part::Projection, pen: None, cap: crate::lines::LineCap::Round }]),
+            ));
         }
     }
     for (i, (((prim, owner), part), pen)) in d.prims.iter().zip(&d.owners).zip(&d.parts).zip(&d.pens).take(end).enumerate() {
@@ -390,7 +408,7 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         // the box it reaches, which an area's clip asks first.
         let pen = pen.map(|p| {
             let st = style_of(m, *owner, None);
-            if p == BY_CATEGORY { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
+            if crate::styles::by_category(p) { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
         });
         let stroke = match (prim, pen) {
             (Prim::Line { width, .. }, None) => *width,
@@ -428,10 +446,12 @@ fn near_covers<'a>(covers: &'a [Cover], grid: &Grid, extent: Option<Extent>) -> 
     extent.map_or_else(Vec::new, |e| grid.near(e, covers.len()).into_iter().filter_map(|k| covers.get(k)).collect())
 }
 
+type PrimMeta<'a> = (&'a [Option<Id>], &'a [Part], &'a [Option<Pen>], &'a [crate::lines::LineCap]);
+
 /// The visible ink of the model layer's primitive `i`: the parts of it no fill of another element drawn after it covers.
 fn visible_one(
     prims: &[Prim],
-    (owners, parts, pens): (&[Option<Id>], &[Part], &[Option<Pen>]),
+    (owners, parts, pens, caps): PrimMeta<'_>,
     view: View,
     m: &Model,
     (covers, grid): (&[Cover], &Grid),
@@ -440,6 +460,7 @@ fn visible_one(
     let (Some(prim), Some(owner), Some(part), Some(pen)) = (prims.get(i), owners.get(i), parts.get(i), pens.get(i)) else {
         return Vec::new();
     };
+    let cap = caps.get(i).copied().unwrap_or_default();
     if !keeps_ink(m, prim, *owner, *part) {
         return Vec::new();
     }
@@ -451,7 +472,7 @@ fn visible_one(
             break;
         }
     }
-    out.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen }).collect()
+    out.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen, cap }).collect()
 }
 
 /// A box: its lowest corner and its highest.

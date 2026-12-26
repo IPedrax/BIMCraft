@@ -250,6 +250,8 @@ pub fn one(m: &Model, level: Guid, share: &PlantShare) -> Component {
         host: None,
         panel: None,
         void_cuts: Vec::new(),
+        top_level: None,
+        top_offset: 0.0,
         face_paint: Vec::new(),
     }
 }

@@ -88,6 +88,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Bänkskåp"
 
+#: crates/core/src/schedule.rs:888
+msgid "Base Offset"
+msgstr ""
+
 #: crates/core/src/ready_made.rs:34
 msgid "Base Finish"
 msgstr ""
@@ -144,6 +148,10 @@ msgstr "Tegel"
 #: crates/core/src/fills.rs:431
 msgid "Brick 225 x 75"
 msgstr "Tegel 225 x 75"
+
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1702
 msgid "Building Story"
@@ -371,6 +379,14 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Rivning"
+
 #: crates/core/src/schedule.rs:1552
 msgid "Density"
 msgstr ""
@@ -414,6 +430,10 @@ msgstr "Diagonal uppåt"
 #: crates/core/src/fixtures.rs:216
 msgid "Diameter"
 msgstr "Diameter"
+
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
@@ -956,6 +976,14 @@ msgstr ""
 msgid "Material"
 msgstr ""
 
+#: crates/core/src/schedule.rs:916
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:917
+msgid "Material Grade"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:1521
 msgid "Material Tag"
 msgstr ""
@@ -1290,12 +1318,20 @@ msgstr "Infälld armatur"
 msgid "Remove Fascia"
 msgstr ""
 
+#: crates/core/src/commands.rs:3977
+msgid "Remove Wall Reveal"
+msgstr ""
+
 #: crates/core/src/commands.rs:4469
 msgid "Remove Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:4357
 msgid "Remove Wall Sweep"
+msgstr ""
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
 msgstr ""
 
 #: crates/core/src/areas.rs:161
@@ -1401,6 +1437,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:897
 msgid "Room Schedule"
 msgstr "Rumsförteckning"
+
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
 
 #: crates/core/src/tag_types.rs:1513
 msgid "Room Tag"
@@ -1629,6 +1669,10 @@ msgstr ""
 msgid "Spare"
 msgstr ""
 
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1670
 msgid "Species"
 msgstr ""
@@ -1717,6 +1761,14 @@ msgstr "Trä"
 
 #: crates/core/src/schedule.rs:1727
 msgid "Title Block"
+msgstr ""
+
+#: crates/core/src/schedule.rs:889
+msgid "Top Level"
+msgstr ""
+
+#: crates/core/src/schedule.rs:890
+msgid "Top Offset"
 msgstr ""
 
 #: crates/core/src/commands.rs:16606
@@ -1858,6 +1910,14 @@ msgstr "WC"
 #: crates/core/src/tag_types.rs:913
 msgid "Wall"
 msgstr "Vägg"
+
+#: crates/core/src/commands.rs:3949
+msgid "Wall Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3967
+msgid "Wall Reveal Properties"
+msgstr ""
 
 #: crates/core/src/ready_made.rs:39
 msgid "Wall Finish"

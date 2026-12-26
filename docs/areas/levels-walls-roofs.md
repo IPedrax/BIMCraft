@@ -117,9 +117,14 @@ from it, the profile's +x away from the wall and +y up, mirrored when `flip`. `w
 to each wall named, and `wall_sweep_remove {wall, sweep}` takes one off. A sweep's ends mitre with the same sweep on a wall
 joined there (`walls::joined`): the same profile family and type, face, offset and flip, its origin at the same place (the
 same height in the model, the two face lines meeting end to end). That is the only rule, as in Revit, and anything else is
-cut square to the wall, butting or overlapping. A door or window whose hole (`walls::hole`) reaches the sweep's height
-stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, each cut square at the jamb
-(`sweeps::pieces`), and one wholly above or below the hole runs on over it. A free end, one at the wall's start or end that
+cut square to the wall, butting or overlapping. A door or window whose hole (`walls::hole`) the sweep's origin line runs
+through stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, each cut square at the jamb
+(`sweeps::pieces`), and one whose origin passes above or below the hole runs on over it, all of its profile, even where the
+rest of the profile (a hanging piece, a second loop) crosses the hole (`sweeps::origin_crosses`). The origin must run more
+than `sweeps::OPENING_EDGE` (0.15 mm) inside the hole: set on its head, or a rounding error under it, the sweep runs on
+whole. On the bottom edge it is cut when the profile stands up into the hole from there. A door's hole counts down to the
+floor it opens onto (the highest level at or under its bottom, never under the wall's foot), whatever the door's sill, so a
+baseboard always stops at a door, and a door high in a tall wall leaves the sweeps of the floors under it whole. A level or the wall's foot less than the sweep's own height under that floor, a subfloor's under the finish floor's, counts as the same floor for a sweep that stands on it and reaches over the floor; a band whose origin is lower runs on. The wall's real voids cut a sweep the same way, each in its own shape (`sweeps::voids`): those of a door's or window's family (which then leave its rectangle to them, an arched window cutting a band only as wide as its arch at the band's height), a face-hosted component's (a niche, a drain) and a cutter's from Cut Geometry. The origin line, `voids::INSET` (1 mm) inside the face, is followed through each void's closed mesh `OPENING_EDGE` over and under the origin, and the edge rule above holds: so a niche on the other face, which never reaches the line, leaves the sweep whole. A door with a void of its own still stops a baseboard: the strip from its floor up to where the void begins (a raised sill, a threshold left under the void) counts as its hole. A free end, one at the wall's start or end that
 mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
 `wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
 turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
@@ -131,8 +136,8 @@ end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse of
 shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
-shortened wall's end, rather than refusing the edit; a door's or window's hole across its width stops it at the head and
-the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
+shortened wall's end, rather than refusing the edit; a door's or window's hole its origin line crosses, more than
+`OPENING_EDGE` inside a jamb, stops it at the head and the sill. A void crosses it where a line up the face each side of the origin, `OPENING_EDGE` off it, is inside the void. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
 (`profile::spans_at_height`, the uncovered stretches gaps as openings are), and a vertical one where the outline covers it
 up the wall (`profile::heights_at`). An end mitres only with a sweep that reaches the corner: one cut back from it, or
 stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
@@ -157,7 +162,7 @@ library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's swee
 sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
 Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. The [wall sweep schedule](schedules.md) reports developed length and nominal volume.
-Selecting returns jamb by jamb, continuing through openings, reveals and sweeps on slanted walls remain open.
+Selecting returns jamb by jamb, continuing through openings and sweeps on slanted walls remain open.
 In IFC each sweep, on a straight or a curved wall, is a product of its own covering its wall ([IFC exchange](ifc-exchange.md#wall-sweeps)).
 The desktop's Wall: Sweep tool in the Build panel places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
@@ -177,6 +182,42 @@ goes back to the sweep selected. A selected sweep's ends at the wall's start and
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
+
+Upright walls also carry reveals, the grooves of a joint, a rustication line or a drip (`walls/sweeps/reveals.rs`). `Wall::reveals`
+holds each as `{profile, type, face?, height | vertical + along, start_offset?, end_offset?, comments?, mark?}`: the same profile
+families as sweeps, turned the other way, so what a sweep would stand out from the face (the profile's +x) a reveal presses into
+the wall. What a profile has at -x cuts nothing, and one that doesn't reach its origin's line is refused, since it would be a
+hollow nobody sees. `wall_reveal {walls, …}` cuts the same one in each wall named; with no `profile` it makes and uses the
+starter family "Reveal" (`reveals::starter`: 3/4" square in a project in feet and inches, 20 mm in others), so the first click
+works in an empty project. `wall_reveal_set` changes one and `wall_reveal_remove` fills it in.
+The same reveal on two walls meeting at the same height mitres at the corner, inside and out; an end that joins nothing runs out
+through the wall's end, and a corner the next wall's reveal doesn't meet is cut square. Openings need no rule: the door has
+already taken the wall away, and the groove goes on past it. A vertical reveal runs from the wall's base to its top, an attached
+top included. A reveal never stops a sweep: trim is set over a joint, so `sweeps::voids` doesn't read reveals. Curved walls take
+them; slanted and curtain walls don't.
+Reveals cut the wall's solid (`view3d::wall_solids`) after its openings' and niches' voids and in a step of their own, so a groove
+that can't be cut costs the wall nothing else. The command tries the groove on the stretches the wall is drawn in
+(`view3d::takes_from_target`, `walls::between_voids`), so a long wall of many arched windows takes it too. The command refuses one that takes nothing from the wall, and one that would cut it
+in two with a reveal on its other face (`reveals::through`). A curved wall's cut is held to a number of faces (`csg`): 120° on a 6 m chord takes at least 13 square grooves, fewer with more corners in the profile, and the next is refused in the wall's words; a straight wall takes all 32 (`MAX_SWEEPS`). A wall changed after is never refused for its grooves: one that no
+longer fits stays in the model uncut, and `check` warns of it (`reveals::warnings`). A curved wall's strips are cut one by
+one, and each triangle keeps the curved face it came from (`MeshDetails::Curves`), layer by layer too, so the wall and the groove
+still shade as one surface with no line at each strip. The groove turns where the wall's strips do, so one as deep as a
+layer takes the whole of it. A section cuts what the solid is; a plan
+shows only the vertical ones, at Medium and Fine (`render::plan_reveals`), since one along the wall would cut its outline or not
+by a hair of the view's height. Each is a part of its wall ("wall reveal") with an id and a GUID, and Flip, Mirror, Split and
+Scale carry it as they carry sweeps. Quantities stay the wall's nominal ones. In IFC each is a recess
+([IFC exchange](ifc-exchange.md#wall-reveals)). Reveals that belong to a wall type, and an object style of their own, remain open.
+The desktop's Wall: Reveal (`orbit/reveals.rs`) shows the strip a click would cut on the face under the cursor, in a 3D view, a
+section or an elevation, and cuts it at one click; with several walls selected it cuts every one that can take it at once, and says which were left out and why (`reveals::refusal`). The height shows by the pointer and lands on a round step for the zoom, 1" to 1/8" in feet and inches (`reveals::step`).
+The Options Bar has the profile and a typed Height; Horizontal, Vertical and Restart Wall Reveal are on the ribbon. A groove in
+Modify lights and is picked ahead of its wall in the same views (Tab goes on to the wall), with its own Properties; Delete takes
+it alone and leaves nothing selected, so that Delete again doesn't take the wall. The height the last one was cut at, which the
+next ones keep, and one typed in the Options Bar end with the tool or at Restart (`RevealUi::finish`). On a wall
+that has that groove already the next is at the cursor's height, so a second goes on it with no Restart; a click on the groove
+itself is refused. The cursor's height snaps to a groove of another wall the view shows within a snap's reach (`reveals::level_with`), and the label by the pointer names that wall.
+Started in a plan the tool says where it places, and it stays in hand when a 3D view, a section or an elevation is opened. While it
+places, Properties shows the new reveal's profile. A wall's cut is kept while its solid and its grooves are the same
+(`Derived::grooved`), so a view drawn again, or an edit elsewhere, cuts none again.
 
 A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
@@ -819,7 +860,9 @@ over the lower part until it meets that part's line, higher there than it need b
 `extra`, 200 mm, the most it allows) and within a going and a half; where it would not meet (an inner corner's flight
 running beside the other) a joining slope steeper than the lower line meets it instead (`railings::envelope`). A
 `gooseneck` runs level to the step and goes straight up or down there, the higher side running on over the lower by
-`extension`; `separate` ends each rail there. Past a stair's flights, landings and winders the stair is no host; over a
+`extension`; `separate` ends each rail there. Two flights across each other, one less than the headroom over the other, are
+warned of (`stairs::crowded`; `flights_overlap` and `warnings` in the stair's facts, "Flights overlap by" in the desktop in
+place of "Inside the rules"). Past a stair's flights, landings and winders the stair is no host; over a
 floor, a roof or a toposolid it is their top as the 3D view has it (`view3d::top_solids`: slopes, shape points and survey
 points). Posts and balusters on the host stand on the tread, landing or surface under them (`railings::Ground`), or one
 moved past a stair's side on the tread the railing's line is over there; lifted by a `bottom_offset`, they stand that far
@@ -830,7 +873,8 @@ its corner), on each flight's first and last step with `flight_ends`, and with `
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
 the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
-(`single`). A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+(`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
+`SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
 plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
 is under it, as its `plan` says on the level below, its own
 and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line
@@ -840,10 +884,31 @@ stretch a straight prism of the section, level across (unturned up an upright st
 (`path::stretches`), so a bend that turns in plan and in slope at once is a clean mitre, each side closed on it. A new project has three railing types (`model::starter_railings`): Railing - 1000mm, the plain one a railing takes
 when none is named; Stick Railing - 1000mm, a top rail, a rail 150 up with balusters standing on it and a post every third
 tread; and Panel Railing - 1000mm, glass between the same posts; both of RAL 7035 Light grey, a material of their own. A railing type stacks its parts (`railings.rs`, the desktop's Edit Railing):
-named rails, each a rectangle or a circle, its top `height` over the line and `offset` to its left; posts on the host at the
+named rails, each a rectangle, a circle or a profile family's type (`profile`: {family, type}, Revit's rail Profile), its top
+`height` over the line and `offset` to its left; posts on the host at the
 ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
-underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
-railing's ends (`path::extended`). Its `height` is worked out, the top of its highest rail; a type
+underside or the railing's top; and a panel in each bay. A post or a baluster may be shaped by a family of category
+`baluster` ("Balusters and Newels", `PostPart.family`: {family, type}, `railings/uprights.rs`): it stands on the family's
+origin, its x along the railing, and the railing sets the family's `Height` parameter to the height each one has there, so
+the family's formulas say what stretches (a square end) and what keeps its size (a turning). Its width and depth are what
+the family builds. The posts at a railing's start and end may be of other families (`start_family`, `end_family`): the
+newels at the foot and the head of a stair. On a slope it stands where the line is lowest under it and goes up to where it is highest over it, so
+neither end leaves a gap; what is over is inside the rail. Each height is built once and kept (`Derived::shape`), up to
+`MAX_HEIGHTS` in one railing. What doesn't fit is said (`railings::fit`, `warnings` in the replies of `railing` and of the
+element): a height the family can't be built at (that one is drawn plain), a family without a `Height` that ends over or
+under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
+own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
+the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
+spacing. A railing's line down a stair's side is 50 mm in from its edge, so balusters meant to stand over an open stringer take
+an `offset` outward: 31 mm centres them on one 38 mm thick. A rail runs on, level, `extend_start` and `extend_end` past the
+railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
+the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
+(plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the
+height). The railing type's `height` is the top of its highest rail as placed. The outlines' box is the rail's width and depth, so balusters and panels that
+go up to it meet its underside, and the plan and IFC draw it (IFC as boxes along it, as every rail is for now). A flipped
+railing mirrors the profile. Holes in a profile are left out (a rail is closed). The sweep closes the ends of a section that
+isn't convex by ears (`geom::triangulate`), a convex one's by a fan. The profile must be the project's, a profile family,
+and of that type, or the type is refused; renaming the family or its type follows into the rail, and Purge keeps it. Its `height` is worked out, the top of its highest rail; a type
 without parts is the older one rail and balusters (`railings::stack`). Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
@@ -884,7 +949,23 @@ next riser or its own outline; `stair_sketch` (`stairs::as_sketch`) makes one of
 treads are pieces of a ring (`stairs::spiral`), all of them `Layout::pads`. A stair type's `construction` (`Construction`: monolithic, stringers, a centre
 stringer or treads fixed in a wall; none, read from its sizes by `StairType::built`) says what carries its treads, and
 `landing_stringers` runs a stringed stair's stringers round its landings' free edges; `stairs::parts_tagged` names each solid's
-part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+part, and `stairs::solids` the same as they are built (`stairs::Shape`: a prism, or a mesh for what no prism is), which the 3D
+view and IFC read. Each side of a stringed stair is its own (`left_stringer`, `right_stringer`, `StringerSide`): closed, the
+treads between the boards; open, cut under the treads, the risers mitred to it; or none, the treads running to the edge. A
+stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
+sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
+`finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
+flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
+to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
+same lines with their corners mitred (`trim::along`): both origins are on the riser's finished face, the nosing's at the tread's
+top and the cove's at its underside, and both are drawn to the right. A drawn nosing is everything past that face, a solid of its
+own, and its family's `Thickness` parameter, where it has one, is set to the tread's (or its cover's), so one profile does for
+every type. How far they reach sets the sizes the rules, the plans and the railings read (`trim::sized`, after any command that
+changed a family or a type). `nosing_material` and `cove_material` are theirs, the tread's and the riser's with none
+(`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. In IFC
+each that has its own material is an `IfcCovering .MOLDING.` of the stair's, with that material. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair

@@ -963,6 +963,8 @@ enum From {
     /// The id of the element it points at under a key (by GUID in its JSON).
     Ref(&'static str),
     Level,
+    /// The level its top is held to; blank where it is held to none.
+    TopLevel,
     Metres(&'static str),
     PathLength,
     Count,
@@ -981,6 +983,10 @@ enum From {
     /// What its element is made of: its type's structure layer's material (or its thickest's), a run's type's, or a
     /// family's first material parameter's.
     Material,
+    /// The density (kg/m³) of its element's primary material, when set (> 0).
+    MaterialDensity,
+    /// The structural grade or strength class of its element's primary material, when set.
+    MaterialGrade,
     /// Its element's own category's field of the same name, holding the same; for an area, a wall's length by its
     /// height, a door's or a window's width by its height, a roof's plan area.
     Shared,
@@ -992,6 +998,9 @@ const ID: Own = ("Id", Kind::Number, From::Key("id"));
 const TYPE: Own = ("Type", Kind::Text, From::Key("type"));
 const FAMILY: Own = (msg!("Family"), Kind::Text, From::Key("family"));
 const LEVEL: Own = ("Level", Kind::Text, From::Level);
+const BASE_OFFSET: Own = (msg!("Base Offset"), Kind::Length, From::Key("base_offset"));
+const TOP_LEVEL: Own = (msg!("Top Level"), Kind::Text, From::TopLevel);
+const TOP_OFFSET: Own = (msg!("Top Offset"), Kind::Length, From::Key("top_offset"));
 const AREA: Own = (msg!("Area"), Kind::Area, From::Key("area_m2"));
 const OPENINGS_AREA: Own = (msg!("Openings Area"), Kind::Area, From::Key("openings_area_m2"));
 const OPENING_AREA: Own = (msg!("Opening Area"), Kind::Area, From::FamilyArea(crate::family::OPENING_AREA));
@@ -1017,6 +1026,8 @@ const PROFILE: Own = (msg!("Profile"), Kind::Text, From::Key("profile"));
 const SECTION_AREA: Own = (msg!("Section Area"), Kind::Number, From::Key("section_area_cm2"));
 const WEIGHT_PER_METRE: Own = (msg!("Weight per Metre"), Kind::Number, From::Key("weight_kg_m"));
 const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
+const MATERIAL_DENSITY: Own = (msg!("Material Density"), Kind::Number, From::MaterialDensity);
+const MATERIAL_GRADE: Own = (msg!("Material Grade"), Kind::Text, From::MaterialGrade);
 
 /// The room a component stands in (`room_number`, `room_name` in its JSON), as Revit's Room: Number and Room: Name.
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
@@ -1058,6 +1069,9 @@ const SHARED: (&str, usize, &[Own]) = (
         (msg!("Area"), Kind::Area, From::Shared),
         OPENINGS_AREA,
         (msg!("Material"), Kind::Text, From::Material),
+        MATERIAL_DENSITY,
+        MATERIAL_GRADE,
+        WEIGHT,
         ID,
         (crate::type_mark::MARK, Kind::Text, From::Shared),
         NAME,
@@ -1140,7 +1154,24 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "wall",
         6,
-        &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            LENGTH,
+            HEIGHT,
+            THICKNESS,
+            AREA,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
     ),
     // A keynote legend: a row for each element whose type has a keynote, grouped by its key.
     (
@@ -1199,6 +1230,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1222,6 +1256,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1230,7 +1267,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "ceiling",
         5,
-        &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            OFFSET,
+            AREA,
+            THICKNESS,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
     ),
     (
         "soffit",
@@ -1276,6 +1329,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             AREA,
             OPENINGS_AREA,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             OFFSET,
             COUNT,
             PHASE_CREATED,
@@ -1294,9 +1350,13 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Depth", Kind::Length, From::Key("depth")),
             HEIGHT,
             COUNT,
+            FAMILY,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+            BASE_OFFSET,
+            TOP_LEVEL,
+            TOP_OFFSET,
             SHARED_EAST,
             SHARED_NORTH,
             SHARED_ELEVATION,
@@ -1324,6 +1384,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SECTION_AREA,
             WEIGHT_PER_METRE,
             WEIGHT,
+            BASE_OFFSET,
+            TOP_LEVEL,
+            TOP_OFFSET,
             SHARED_EAST,
             SHARED_NORTH,
             SHARED_ELEVATION,
@@ -1375,6 +1438,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SECTION_AREA,
             WEIGHT_PER_METRE,
             WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             VOLUME,
             FORMWORK,
             REBAR_WEIGHT,
@@ -1415,6 +1480,10 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT_PER_METRE,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1907,11 +1976,12 @@ pub(crate) fn held(kind: ParameterKind) -> Kind {
     }
 }
 
-/// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
-/// for windows.
+/// The families whose parameters are fields of category `cat`: any for components, those of columns for
+/// columns, of doors for doors and of windows for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
     m.families.values().filter(move |f| match cat {
         "component" => true,
+        "column" => f.category == family::Category::Column,
         "door" => f.category == family::Category::Door,
         "window" => f.category == family::Category::Window,
         _ => false,
@@ -1964,11 +2034,17 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             &p.name,
             match p.kind {
                 family::Kind::Length => Kind::Length,
-                family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
+                // A price is a number here, so a schedule sorts and totals it.
+                family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
                 family::Kind::Volume => Kind::Volume,
                 family::Kind::Area => Kind::Area,
                 family::Kind::YesNo => Kind::YesNo,
-                family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
+                family::Kind::Material
+                | family::Kind::Text
+                | family::Kind::MultilineText
+                | family::Kind::Image
+                | family::Kind::Url
+                | family::Kind::FamilyType => Kind::Text,
             },
         );
     }
@@ -2003,7 +2079,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
     let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
-    let row = Row { m, e, cat: e.category(), json, by: &by, done: BTreeMap::new() };
+    let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
 
@@ -2020,8 +2096,8 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let of = |cat: &str| fields(m, cat).into_iter().find(|(n, _)| n == name).map(|(_, kind)| kind);
-    let (cat, kind) = match of(e.category()) {
-        Some(kind) => (e.category(), kind),
+    let (cat, kind) = match of(m.filed_category(e)) {
+        Some(kind) => (m.filed_category(e), kind),
         None => (MULTI, of(MULTI)?),
     };
     let by = Reckoning::default();
@@ -2725,8 +2801,9 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let rooms = Rooms::new(m);
     let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
     for (&id, e) in &m.elements {
-        let Some(of) = kinds.get(e.category()) else { continue };
-        let mut row = Row { m, e, cat: e.category(), json: element_facts_of(m, id, &rooms, parts), by: &by, done: BTreeMap::new() };
+        let cat = m.filed_category(e);
+        let Some(of) = kinds.get(cat) else { continue };
+        let mut row = Row { m, e, cat, json: element_facts_of(m, id, &rooms, parts), by: &by, done: BTreeMap::new() };
         if rules.iter().all(|f| keeps(f, &row.get(&f.field), of.get(&f.field).copied(), m.units)) {
             out.insert(id);
         }
@@ -2948,8 +3025,8 @@ impl Row<'_> {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
                     serde_json::json!(to.and_then(|g| m.elements.id(g)).map_or(0.0, |id| id as f64))
                 }
-                From::Level => j
-                    .get("level")
+                From::Level | From::TopLevel => j
+                    .get(if matches!(from, From::Level) { "level" } else { "top_level" })
                     .and_then(|l| serde_json::from_value::<crate::model::Guid>(l.clone()).ok())
                     .and_then(|l| m.level(l))
                     .map_or(Value::Null, |l| Value::String(l.name.clone())),
@@ -2973,8 +3050,20 @@ impl Row<'_> {
                     _ if name == phasing::CREATED => m.phases.first().map_or(Value::Null, |p| Value::String(p.clone())),
                     _ => Value::Null,
                 },
-                From::Category => Value::String(self.e.category().to_string()),
+                From::Category => Value::String(crate::graphics::named_category(m, self.e).to_string()),
                 From::Material => self.material(),
+                From::MaterialDensity => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .map(|mat| mat.density)
+                    .filter(|&d| d > 0.0)
+                    .map_or(Value::Null, |d| serde_json::json!(fine(d))),
+                From::MaterialGrade => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .and_then(|mat| mat.grade.as_deref())
+                    .filter(|g| !g.is_empty())
+                    .map_or(Value::Null, |g| Value::String(g.to_string())),
                 From::FamilyArea(k) => {
                     j.get("values").and_then(|v| v.get(k)).and_then(Value::as_f64).map_or(Value::Null, |x| serde_json::json!(fine(x / 1e6)))
                 }
@@ -2989,6 +3078,13 @@ impl Row<'_> {
                 // A family's areas and volumes are in mm² and mm³; schedules show m² and m³.
                 (family::Kind::Area, Some(x)) => serde_json::json!(fine(x / 1e6)),
                 (family::Kind::Volume, Some(x)) => serde_json::json!(fine(x / 1e9)),
+                // A price, its exact decimal as a number; a picture, by the name it came in with.
+                (family::Kind::Currency, _) => {
+                    v.as_str().and_then(|a| family::Currency::parse(a).ok()).map_or(Value::Null, |a| serde_json::json!(a.number()))
+                }
+                (family::Kind::Image, _) => {
+                    v.as_str().and_then(|k| m.images.get(k)).map_or(Value::Null, |p| Value::String(p.name().to_string()))
+                }
                 // A family type (T24) as `Family : Type`.
                 (family::Kind::FamilyType, _) => match (v.get("family").and_then(Value::as_str), v.get("type").and_then(Value::as_str)) {
                     (Some(f), Some(t)) => Value::String(format!("{f} : {t}")),
@@ -3040,7 +3136,7 @@ impl Row<'_> {
 
     /// Field `name`, holding `kind`, as its element's own category has it; else an area worked out from its sizes.
     fn shared(&self, name: &str, kind: Kind, exact: bool) -> Value {
-        let cat = self.e.category();
+        let cat = self.m.filed_category(self.e);
         if own(cat).1.iter().any(|(n, k, _)| *n == name && *k == kind) {
             return self.field_of(cat, name, exact);
         }
@@ -3062,21 +3158,26 @@ impl Row<'_> {
         }
     }
 
-    /// What its element is made of: its type's structure layer's material, or its thickest's; a run's type's; or its
-    /// family's first material parameter's value. `null` where it says none.
-    fn material(&self) -> Value {
+    /// What its element is made of: its structure layer's material, or its thickest's (a floor's of its own composition, the
+    /// others' of their type); a run's type's; or its family's first material parameter's value.
+    fn material_name(&self) -> Option<String> {
         let (m, e) = (self.m, self.e);
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
-            "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
-            "roof" => m.types.roof.get(ty).map(|t| &t.layers),
-            "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
-            "soffit" => m.types.soffit.get(ty).map(|t| &t.layers),
-            "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
+            "wall" => m.types.wall.get(ty).map(|t| t.layers.as_slice()),
+            // A floor's in the last phase, which may be its own composition and not its type's.
+            "floor" | "hardscape" => match e {
+                Element::Floor(f) => Some(m.floor_layers_at(f, None)),
+                _ => None,
+            },
+            "roof" => m.types.roof.get(ty).map(|t| t.layers.as_slice()),
+            "ceiling" => m.types.ceiling.get(ty).map(|t| t.layers.as_slice()),
+            "soffit" => m.types.soffit.get(ty).map(|t| t.layers.as_slice()),
+            "toposolid" => m.types.toposolid.get(ty).map(|t| t.layers.as_slice()),
             _ => None,
         };
-        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty();
+        // Not one that comes down in that phase.
+        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty() && !l.demolished;
         let name = match layers {
             Some(ls) => ls
                 .iter()
@@ -3095,7 +3196,11 @@ impl Row<'_> {
                 _ => None,
             },
         };
-        name.filter(|n| !n.trim().is_empty()).map_or(Value::Null, Value::String)
+        name.filter(|n| !n.trim().is_empty())
+    }
+
+    fn material(&self) -> Value {
+        self.material_name().map_or(Value::Null, Value::String)
     }
 }
 
@@ -3347,7 +3452,8 @@ fn measured(name: &str) -> bool {
 }
 
 /// The values of an element's JSON [`measured`] says.
-const MEASURED: &[&str] = &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "formwork_m2", "rebar_kg", "rebar_ratio"];
+const MEASURED: &[&str] =
+    &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "weight_kg", "formwork_m2", "rebar_kg", "rebar_ratio"];
 
 /// A row for each member of each framed wall, floor and roof, each its host's: what the member is, its section as sawn (`38 x 89`,
 /// a header of two plies `2 x 38 x 184`, in mm whatever the project's units), its cut length to the millimetre and the stock

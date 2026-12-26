@@ -300,7 +300,7 @@ impl Family {
 
     /// Whether its plan draws any symbol of its own.
     pub fn draws_in_plan(&self) -> bool {
-        self.symbols.iter().any(|s| !s.hosted() || self.frame(&s.host).is_ok_and(|f| level(&f)))
+        self.symbols.iter().filter(|s| s.flip.is_none()).any(|s| !s.hosted() || self.frame(&s.host).is_ok_and(|f| level(&f)))
     }
 
     /// `mark`, drawn on symbol `sym`'s host, in the family's x and y as its plan has it; none where that plane isn't level.
@@ -330,7 +330,7 @@ impl Family {
         if level(&on) {
             return Ok(Vec::new());
         }
-        let Some((Mark::Line(pts), subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
+        let Some((Mark::Line { pts, .. }, subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
         let visibility = sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT);
         let style: Option<Arc<str>> = sym.style.as_deref().map(Arc::from);
         let line = |w: &[crate::geom::P2]| {

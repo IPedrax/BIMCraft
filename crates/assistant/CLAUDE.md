@@ -9,7 +9,7 @@ manifest for that and for `ureq`. How it works for the user, and what it sends w
 The modules: `anthropic.rs`, `openai.rs`, `gemini.rs`, `openrouter.rs` the provider clients (pure: a conversation to a request, a reply
 to a `Reply`); `net.rs` HTTPS to the four API hosts; `seal.rs` the saved key, scrambled under a secret built in; `tools.rs` the model's
 tools, run through `bridge::run`; `chat.rs` the turn loop on a `Session`; `testing.rs` a fake network; `attach.rs`, `saved.rs` and
-`wire.rs` as below.
+`wire.rs` as below. The Classification Manager asks through `complete` too.
 
 What comes from the network is hostile, and what goes out is the user's:
 

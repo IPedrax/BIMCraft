@@ -52,7 +52,7 @@ const BY_LEVEL: &str = ui_msg!("Its height is up to a level: change its top cons
 
 /// Where field `name` of element `e` is kept, or why it can't be written.
 fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
-    let cat = e.category();
+    let cat = m.filed_category(e);
     let from = |cat: &str| own(cat).1.iter().find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     if let Some(from) = from(cat) {
         return own_field(m, e, from);
@@ -109,7 +109,7 @@ fn own_field(m: &Model, e: &Element, from: &From) -> Result<Kept, &'static str> 
 /// The parameter field `name` of `e` is of: a schedule of several categories calls the marks and comments by their first names,
 /// whatever the project calls them now.
 fn held<'a>(m: &'a Model, e: &Element, name: &'a str) -> &'a str {
-    if m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == e.category())) {
+    if m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == m.filed_category(e))) {
         return name;
     }
     crate::type_mark::named(m, name).unwrap_or(name)
@@ -133,7 +133,7 @@ fn family_parameter(m: &Model, e: &Element, p: &family::Parameter) -> Result<Kep
 
 /// Where what an element's JSON says under `key` is kept.
 fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
-    let cat = e.category();
+    let cat = m.filed_category(e);
     let of_type = |k: &'static str| match (e.family(), crate::parameters::type_entry(e)) {
         // A family's sizes are its parameters of the name.
         (Some(_), _) => {
@@ -194,6 +194,8 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
         ("height", Element::Column(c) | Element::StructuralColumn(c)) => {
             if c.top_level.is_some() || c.attach_top.is_some() || c.attach_base.is_some() { Err(BY_LEVEL) } else { Ok(Kept::Own("height")) }
         }
+        // A column family's between two levels is as tall as they are apart.
+        ("height", Element::Component(c)) if c.top_level.is_some() => Err(BY_LEVEL),
         ("width", Element::Door(o) | Element::Window(o)) if o.cell.is_none() => of_type("width"),
         ("height", Element::Door(o) | Element::Window(o)) if o.cell.is_none() => of_type("height"),
         ("width", Element::Column(_) | Element::Footing(_)) => of_type("width"),
@@ -216,13 +218,13 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     let e = m.elements.get(id).ok_or(NONE_HERE)?;
     // A curtain wall's parts, a wall's sweeps, a mass's floors and a roof's boards are rows of their host's.
     let listed = category(&sc.of);
-    if listed != MULTI && listed != e.category() {
+    if listed != MULTI && listed != m.filed_category(e) {
         return Err(WORKED_OUT);
     }
     // In a schedule of several categories a size is what each has of its own; a family's parameter that happens to be called so
     // isn't shown there.
     if listed == MULTI
-        && !own(e.category()).1.iter().any(|(n, _, _)| *n == name)
+        && !own(m.filed_category(e)).1.iter().any(|(n, _, _)| *n == name)
         && own(MULTI).1.iter().any(|(n, _, from)| *n == name && matches!(from, From::Shared))
         && crate::type_mark::named(m, name).is_none()
     {
@@ -279,7 +281,7 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
         // What was typed there before.
         (Kept::Params | Kept::Own(_) | Kept::TypeParameter(..), _) => {
             let mut said = BTreeSet::new();
-            for x in m.elements.values().filter(|x| x.category() == e.category()) {
+            for x in m.elements.values().filter(|x| m.filed_category(x) == m.filed_category(e)) {
                 let own = match x {
                     Element::Room(r) if name == "Name" => Some(r.name.as_str()),
                     Element::UnplacedRoom(r) if name == "Name" => Some(r.name.as_str()),
@@ -435,7 +437,8 @@ fn write(s: &mut Session, id: Id, name: &str, at: &Kept, value: &Value) -> Resul
         Kept::Name => run(s, "rename", &json!({"id": id, "rename": value.as_str().unwrap_or_default()})),
         // Nothing is let go of where the project has no parameter for it yet.
         Kept::Params | Kept::TypeParameter(..)
-            if value.is_null() && before.elements.get(id).is_some_and(|e| crate::type_mark::unset(&before, e.category(), name)) =>
+            if value.is_null()
+                && before.elements.get(id).is_some_and(|e| crate::type_mark::unset(&before, before.filed_category(e), name)) =>
         {
             return Ok(());
         }
@@ -588,8 +591,8 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
         }
         for id in ids {
             let Some(e) = m.elements.get(id) else { continue };
-            let known = kinds.entry((e.category().to_string(), field.to_string())).or_insert_with(|| {
-                super::fields(m, e.category()).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
+            let known = kinds.entry((m.filed_category(e).to_string(), field.to_string())).or_insert_with(|| {
+                super::fields(m, m.filed_category(e)).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
             });
             let ready = || -> Result<Option<Cell>, String> {
                 editable(m, sc, id, field).map_err(String::from)?;
@@ -687,7 +690,7 @@ pub(super) fn type_of(m: &Model, id: Id, name: &str) -> Option<String> {
     if !matches!(kept(m, e, name).ok()?, Kept::Type(..) | Kept::TypeParameter(..) | Kept::FamilyType(..)) {
         return None;
     }
-    crate::parameters::type_entry(e).map(|(_, label)| format!("{}: {label}", e.category()))
+    crate::parameters::type_entry(e).map(|(_, label)| format!("{}: {label}", m.filed_category(e)))
 }
 
 /// The schedule command `c`'s parameter `schedule` names ([`find_schedule`]).

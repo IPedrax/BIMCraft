@@ -2,8 +2,10 @@
 //! whether a level's name shows, and the lettering of the label. A preview reads three heights as the type does.
 
 use bimcraft_core::elevation_types::{ElevationFormat, LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
+use bimcraft_core::level_heads::Sides;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::units::Units;
+use bimcraft_i18n::msg;
 use egui::{ComboBox, Context, DragValue, Id as UiId, RichText, TextEdit};
 use serde_json::{Value, json};
 
@@ -11,6 +13,17 @@ use crate::BimApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::typeprops::{self, Head, Naming, Table};
+
+/// The ends a level type may put its heads at, as its pick lists them.
+pub(crate) const SIDES: [Sides; 3] = [Sides::Left, Sides::Right, Sides::Both];
+
+pub(crate) fn side_name(side: Sides) -> &'static str {
+    match side {
+        Sides::Left => t("Left"),
+        Sides::Right => t("Right"),
+        Sides::Both => t("Both"),
+    }
+}
 
 fn units_names() -> Vec<String> {
     std::iter::once(t("Project").to_string())
@@ -149,6 +162,8 @@ impl LevelTypeDialog {
             for k in ["units", "decimals"] {
                 o.entry(k).or_insert(Value::Null);
             }
+            // The default is left out when the type is serialized: sent, or going back to it would change nothing.
+            o.insert("heads".into(), json!(self.t.heads));
             for (k, v) in [("bold", self.t.bold), ("italic", self.t.italic), ("underline", self.t.underline)] {
                 o.insert(k.into(), json!(v));
             }
@@ -283,7 +298,7 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.spot_elevation_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("spot_elevation_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("spot_elevation_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
@@ -292,10 +307,8 @@ impl BimApp {
                     matches!(self.session.model.elements.get(*id), Some(Element::Spot(x)) if !x.coordinate && x.type_name.as_deref() != Some(d.name.as_str()))
                 })
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),
@@ -364,6 +377,11 @@ impl BimApp {
                             LevelSymbol::AnnotationFamily
                         };
                         tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
+                        let mut heads = side_name(d.t.heads).to_string();
+                        tb.pick(t(msg!("Heads")), &mut heads, &SIDES.map(|s| side_name(s).to_string()));
+                        if let Some(side) = SIDES.into_iter().find(|s| side_name(*s) == heads) {
+                            d.t.heads = side;
+                        }
                         let mut form = TextForm {
                             font: &mut d.t.font,
                             size: &mut d.t.text_size,
@@ -420,17 +438,15 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.level_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("level_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("level_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
                 .copied()
                 .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Level(l)) if l.type_name.as_deref() != Some(d.name.as_str())))
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),

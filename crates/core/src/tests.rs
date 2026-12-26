@@ -146,6 +146,8 @@ fn a_conditional_command_says_which_parameters_reach_the_disk() {
     assert!(given("family", json!({"save": "door.json"})), "a family written to a file");
     assert!(given("family", json!({"path": "door.json"})), "a family read from a file");
     assert!(!given("family", json!({"category": "door"})), "a family made in the project");
+    assert!(given("starters", json!({"path": "library.bimc"})), "a library read from a file");
+    assert!(!given("starters", json!({"category": "door"})), "BIMCraft's own library is no file");
     // The binary writers: any path they take is a file they write.
     for id in ["schedule", "export_fill_patterns", "export_crosscheck"] {
         assert!(given(id, json!({"path": "out.bin"})), "`{id}` writes a file");
@@ -2579,6 +2581,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"elevation": "high"}),
         json!({"cloud": "x", "path": 5, "index": "maybe"}),
         json!({"path": "/nowhere/scan.las", "index": true}),
+        json!({"names": [{"category": "x", "name": 5}], "existing": "replace", "path": 5}),
+        json!({"category": "wall", "names": [], "path": "/nowhere/library.bimc"}),
         json!({"elevation": 1e300}),
         json!({"crs": "EPSG:31983", "eastings": 1e300, "rotation": "x", "scale": -1, "clear": "yes", "map_zone": 5}),
         json!({"crs": "EPSG:31983", "northings": 1e12, "height": -1e12, "rotation": 359, "scale": 1e-300, "description": "a\nb"}),
@@ -3203,6 +3207,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
         ("select_instances", json!({"family":[], "type":true})),
+        // Annotation crops, on a plan it crops and one it doesn't, with margins past what a view may have.
+        ("crop", json!({"view": 100000, "region": [[0, 0], [1000, 1000]]})),
+        ("annotation_crop", json!({"view": 100000, "on": true, "margin": 25})),
+        ("annotation_crop", json!({"view": 100000, "left": 1e300, "top": -1, "right": null, "bottom": "x"})),
+        ("modify", json!({"id": 100000, "annotation_crop": {"on": 1, "left": [], "far": 3}})),
         // Elevation label types, with their real keys, and the labels that name them.
         ("spot_elevation_type", json!({"name":"Metres 3", "units":"m", "decimals":3, "symbol":"triangle", "font":"Arial"})),
         ("level_type", json!({"name":"GB/T 50001", "units":"m", "decimals":3, "show_name":true, "symbol":"triangle"})),
@@ -3299,6 +3308,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::key_tables::tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::wall_reveal_tests::sweep_payloads(&mut base));
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));
@@ -6647,7 +6657,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
     let e = s.execute("material", &json!({"name": "Ceramic tile", "delete": true})).unwrap_err();
-    assert!(e.contains("paint of floor"), "{e}");
+    assert!(e.contains("is used by floor 1"), "{e}");
     run(&mut s, "material", json!({"name": "Ceramic tile", "rename": "Glazed"}));
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.
@@ -7681,9 +7691,54 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 }
 
 #[test]
+fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_takes_the_format_step() {
+    use crate::model::{FORMAT, Model};
+
+    let mut s = Session::new();
+    desk(&mut s);
+    run(&mut s, "family", json!({"name": "Work Desk", "parameter": {"name": "Label", "kind": "text", "value": "Worktop"}}));
+    // A file of the format before: nothing in it changes but its number, and it writes back the same.
+    let mut old: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    old["format"] = json!(FORMAT - 1);
+    let (migrated, left_out) = Model::read(&old.to_string()).unwrap();
+    assert_eq!(migrated.format, FORMAT);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(migrated.families["Work Desk"], s.model.families["Work Desk"]);
+    let mut again: Value = serde_json::from_str(&migrated.to_json().unwrap()).unwrap();
+    again["format"] = json!(FORMAT - 1);
+    assert_eq!(again, old, "a file without the new kinds round-trips unchanged");
+    s.model = migrated.into();
+
+    for parameter in [
+        json!({"name": "Instructions", "kind": "multilinetext", "value": "First line\nSecond line"}),
+        json!({"name": "Illustration", "kind": "image", "value": null}),
+        json!({"name": "Price", "kind": "currency", "value": "9.4321"}),
+    ] {
+        run(&mut s, "family", json!({"name": "Work Desk", "parameter": parameter}));
+    }
+    let text = s.model.to_json().unwrap();
+    let mut file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(file["format"], FORMAT);
+    let parameters = &file["families"]["Work Desk"]["parameters"];
+    for kind in ["text", "multilinetext", "image", "currency"] {
+        assert!(parameters.as_array().unwrap().iter().any(|p| p["kind"] == kind), "{parameters}");
+    }
+    let (opened, left_out) = Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(opened.families["Work Desk"], s.model.families["Work Desk"]);
+
+    // A reader one step behind says the file is newer before it reads a parameter kind it doesn't know.
+    file["format"] = json!(FORMAT + 1);
+    file["families"]["Work Desk"]["parameters"][0]["kind"] = json!("future_parameter_kind");
+    let err = Model::read(&file.to_string()).unwrap_err();
+    let said = format!("saved by a newer BIMCraft (file format {}; this one reads up to {FORMAT})", FORMAT + 1);
+    assert!(err.contains(&said) && !err.contains("unknown variant"), "{err}");
+}
+
+#[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 28 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 29 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
@@ -7693,7 +7748,9 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Curtain walls' panel openings and a type's typical panel are 22's too.
     // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
-    // 23 sheet types (its title block its type's); 24 a family's region a sketch.
+    // 23 sheet types (its title block its type's); 24 a family's region a sketch. 25 historic shaft exclusions on
+    // floor patches, and floors' compositions by phase.
+    // 26 is family parameters' multiline text, images and currency amounts.
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
@@ -7887,7 +7944,6 @@ fn a_file_with_a_great_many_unknown_fields_lists_the_first_hundred_and_counts_th
 fn a_project_as_written_reads_back_with_nothing_left_out() {
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();
-    run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
     run(&mut s, "option", json!({"set": "Entrance", "options": ["Canopy", "Porch"]}));
     run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));
     let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();

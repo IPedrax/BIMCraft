@@ -46,6 +46,14 @@ pub struct DownspoutType {
     pub material: String,
 }
 
+impl DownspoutType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let DownspoutType { round: _, width: _, depth: _, material } = self;
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+}
+
 /// A downspout of type `type_name` on `roof`'s gutter, at the place along its eave nearest `at`; against `wall`, or straight
 /// down without one; its foot `offset` mm above `level`. Its pipe runs `back` mm behind the gutter's outlet, centre to centre,
 /// where given, whatever the wall; else as far as the wall has it, 0 with none.

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::tris;
 use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_of, rules_of, skins_for};
-use crate::model::{Id, Model};
+use crate::model::{Element, Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {
@@ -39,7 +39,15 @@ impl Scene {
         // A phase change alters which elements the view omits, and with them joins and hosted openings
         // beyond what the edit touched: the whole scene, as `update_for_view_cancellable` has it.
         let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
-        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase || own.plants != self.plants {
+        let own_before = self.geometry_view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
+        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
+            || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
+            || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
+                && [before, after]
+                    .iter()
+                    .any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty()))))
+            || own.plants != self.plants
+        {
             return Patched::Whole;
         }
         let made = match made_again(self, before, after, cancelled) {
@@ -80,11 +88,17 @@ impl Scene {
         }
         let frames: BTreeMap<Id, [f64; 3]> =
             gone.iter().filter_map(|&id| Some((id, super::pattern_frame(after, after.elements.get(id)?)?))).collect();
-        // The model lines (FE-15) of what it made again, in id order as the scene brought up to date has them.
+        // Model lines and shaft opening contours of what it made again, in element order. A host slab edit also
+        // refreshes shaft strokes because their 3D contour elevations follow the host surface.
+        let refresh_shafts =
+            gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))));
         let mut strokes = Vec::new();
-        if after.families.values().any(|f| !f.model_lines.is_empty()) {
-            for &id in &gone {
-                if let Some(e) = after.elements.get(id) {
+        if after.families.values().any(|f| !f.model_lines.is_empty())
+            || refresh_shafts
+            || gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Shaft(_))))
+        {
+            for (&id, e) in &after.elements {
+                if gone.contains(&id) || (refresh_shafts && matches!(e, Element::Shaft(_))) {
                     super::strokes_of_element(after, id, e, &mut strokes);
                 }
             }
@@ -94,6 +108,7 @@ impl Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
             plants: self.plants,
+            shafts_not_cutting: self.shafts_not_cutting.clone(),
             tris,
             planes,
             smooth,
@@ -104,6 +119,8 @@ impl Scene {
             edges: OnceLock::new(),
             near: OnceLock::new(),
             masses: BTreeSet::new(),
+            grounds: BTreeSet::new(),
+            shadows: super::shadow::Kept::default(),
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),

@@ -71,6 +71,12 @@ connected to the host by their aggregation, not by a group.
 A computed framing that the wall, floor or roof still has is written as before; a plugin that materializes it should `unframe`
 the host, since the core does not guess which of the two is the one to export. IfcOpenShell reads both.
 
+## Wall reveals
+
+Each reveal that cuts its wall (`Wall::reveals`) is an `IfcOpeningElement` of predefined type `RECESS`, its object type too, so
+IFC2x3, which has only the object type, says the same. It voids its wall through `IfcRelVoidsElement`; its body is the groove's
+own closed mesh, its GlobalId the reveal's GUID. One that can't be cut writes nothing.
+
 ## Wall sweeps
 
 Each of a wall's sweeps (`Wall::sweeps`) is a product of its own, never part of the wall's body, as Revit writes a wall sweep

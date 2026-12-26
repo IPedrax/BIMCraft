@@ -38,6 +38,8 @@ modules:
       # Already has the release's version and date put in by package.sh.
       - install -Dm644 share/metainfo/io.github.ipedrax.bimcraft.metainfo.xml /app/share/metainfo/io.github.ipedrax.bimcraft.metainfo.xml
       - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/bimcraft /app/share/doc/
+      # The family library Insert > Insert Family shows.
+      - cp -R share/bimcraft /app/share/
     sources:
       - type: dir
         path: stage

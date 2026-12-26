@@ -315,7 +315,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
             });
             if let (true, Some(e), Some(id), Some(runs)) = (open, e, ids.first(), stretches.get_mut(i)) {
                 let (list, only) = offered
-                    .entry((e.category().to_string(), e.family().map(|(f, _)| f.to_string()), c.field.clone()))
+                    .entry((m.filed_category(e).to_string(), e.family().map(|(f, _)| f.to_string()), c.field.clone()))
                     .or_insert_with(|| {
                         if c.kind == Kind::YesNo {
                             (["Yes", "No"].map(|w| m.language.word(w).to_string()).to_vec(), true)

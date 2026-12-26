@@ -51,7 +51,7 @@ fn edit_named(app: &App, name: &str) -> usize {
     cells(app)
         .into_iter()
         .find_map(|c| match c {
-            Cell::Field { edit, name: n, .. } if n == name => Some(edit),
+            Cell::Field { edit, name: n, .. } | Cell::Area { edit, name: n, .. } if n == name => Some(edit),
             _ => None,
         })
         .unwrap_or_else(|| panic!("a box named {name}"))
@@ -138,6 +138,86 @@ fn a_value_typed_for_a_type_is_the_types_own_and_ok_is_one_undo_step() {
     type_into(&mut app, "Parameter Value Width", "");
     assert!(!press(&mut app, "ok", 0));
     assert!(!draft(&app).types["B"].contains_key("Width"), "blank: the type goes by the family's");
+}
+
+#[test]
+fn family_types_preserve_multiline_whitespace_and_exact_currency() {
+    let mut app = with(
+        r#"{"name":"Details","category":"generic","types":{"A":{}},"parameters":[
+            {"name":"Instructions","kind":"multilinetext","instance":true,"value":"Existing"},
+            {"name":"Price","kind":"currency","value":"3.0000"},
+            {"name":"Credit","kind":"currency","formula":"-0.1234"}
+        ],"forms":[{"profile":[[0,0],[1000,0],[1000,500],[0,500]],"to":500}]}"#,
+        "Details",
+    );
+    let before = draft(&app);
+    open(&mut app, Kind::Types);
+    assert!(cells(&app).iter().any(|c| matches!(c, Cell::Area { name, .. } if name == "Parameter Value Instructions")));
+    assert!(has_text(&app, "-0.1234"));
+    type_into(&mut app, "Parameter Value Instructions", "  First\r\n\r\nLast  \n");
+    type_into(&mut app, "Parameter Value Price", "1.23456");
+    assert!(press(&mut app, "apply", 0));
+    assert!(!error(&app).is_empty());
+    assert_eq!(draft(&app), before);
+
+    type_into(&mut app, "Parameter Value Price", "922337203685477.5807");
+    assert!(!press(&mut app, "ok", 0));
+    let family = draft(&app);
+    assert_eq!(family.parameters[place(&app, "Instructions")].value, json!("  First\n\nLast  \n"));
+    assert_eq!(family.types["A"]["Price"], json!("922337203685477.5807"));
+}
+
+#[test]
+fn a_types_note_cleared_goes_back_to_the_familys() {
+    let mut app = with(
+        r#"{"name":"Details","category":"generic","types":{"A":{"Notes":"Own note"}},"parameters":[
+            {"name":"Notes","kind":"multilinetext","value":"Family note"}
+        ],"forms":[{"profile":[[0,0],[1000,0],[1000,500],[0,500]],"to":500}]}"#,
+        "Details",
+    );
+    open(&mut app, Kind::Types);
+    type_into(&mut app, "Parameter Value Notes", "");
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(draft(&app).types["A"].get("Notes"), None, "the type inherits the family's note again");
+}
+
+#[test]
+fn family_types_pick_embedded_images_and_carry_them_into_the_project() {
+    let png = include_bytes!("../../../../../assets/app-icon/hicolor/16x16/apps/io.github.ipedrax.bimcraft.png");
+    let picture = bimcraft_core::texture::Picture::import("Photo.png", png).expect("the embedded picture");
+    let key = picture.id();
+    let mut app = with(
+        &json!({"name":"Details","category":"generic","types":{"A":{}},"parameters":[
+            {"name":"Photo","kind":"image","value":key}],"images":{(key.clone()):picture},
+            "forms":[{"profile":[[0,0],[1000,0],[1000,500],[0,500]],"to":500}]})
+        .to_string(),
+        "Details",
+    );
+    open(&mut app, Kind::Types);
+    let pick = cells(&app)
+        .into_iter()
+        .filter_map(|cell| match cell {
+            Cell::Pick { pick, .. } => Some(pick),
+            _ => None,
+        })
+        .find(|pick| dialog(&app).choice(*pick).is_some_and(|c| c.name == "Parameter Value Photo"))
+        .expect("an image picker");
+    let choice = dialog(&app).choice(pick).expect("the pictures in the draft");
+    // The list holds the project's pictures too: the family's is found by its name.
+    let photo = choice.options.iter().position(|o| o == "Photo.png").expect("the family's picture is listed");
+    assert_eq!(choice.current, Some(photo));
+    app.family_dialog_choose(pick, 0);
+    assert!(press(&mut app, "apply", 0));
+    assert_eq!(draft(&app).types["A"].get("Photo"), Some(&serde_json::Value::Null));
+    app.family_dialog_choose(pick, photo);
+    assert!(!press(&mut app, "ok", 0));
+
+    let doc = app.families.active_doc().expect("the draft document");
+    let params = doc.load_params(None).expect("the family load parameters");
+    let mut fresh = bimcraft_core::engine::Session::new();
+    fresh.execute("family", &params).expect("a project that does not have the picture yet can load the family");
+    assert!(fresh.model.images.contains_key(&key));
+    assert_eq!(fresh.model.families["Details"].types["A"]["Photo"], json!(key));
 }
 
 #[test]
