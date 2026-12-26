@@ -77,7 +77,7 @@ fn narrowing_goes_with_every_choice() {
         assert!(Match::Any.keeps(&of, |f| held.contains(&f.field)), "{held}");
     }
     assert_eq!(Match::Any.narrowed(&of, &f), of, "it is there already");
-    assert_eq!(Match::Any.narrowed(&[], &f), [f.clone()]);
+    assert_eq!(Match::Any.narrowed(&[], &f), filters(&[("X", 0)]));
     assert_eq!(Match::All.narrowed(&filters(&[("A", 0)]), &f), filters(&[("A", 0), ("X", 0)]));
 }
 
@@ -128,6 +128,30 @@ fn the_rows_kept_follow_an_edit_and_the_file_keeps_the_match() {
 }
 
 #[test]
+fn filters_that_go_leave_no_group_of_one_and_no_match_behind() {
+    let mut s = doors();
+    run(&mut s, "parameter", json!({"name": "Zone", "categories": ["door"]}));
+    let zone = |group: u8| json!({"field": "Zone", "op": "equals", "value": "N", "group": group});
+    let mark = |m: &str, group: u8| json!({"field": "Mark", "op": "equals", "value": m, "group": group});
+    let of = |s: &Session, name: &str| {
+        let sc = s.model.elements.values().find_map(|e| match e {
+            crate::model::Element::Schedule(sc) if sc.name == name => Some(sc.clone()),
+            _ => None,
+        });
+        sc.map(|sc| (sc.matching, sc.filters.iter().map(|f| f.group).collect::<Vec<_>>())).unwrap()
+    };
+    made(&mut s, json!([zone(1), mark("A", 1), mark("D", 0)]), json!("any"));
+    let all = json!({"name": "Zoned", "category": "door", "fields": ["Mark"], "filters": [zone(0)], "match": "any"});
+    run(&mut s, "schedule", all);
+    run(&mut s, "parameter", json!({"name": "Zone", "delete": true}));
+    assert_eq!(of(&s, "Doors"), (Match::Any, vec![0, 0]));
+    assert_eq!(of(&s, "Zoned"), (Match::All, vec![]));
+    // The window sends the match with the last filter's going.
+    run(&mut s, "schedule", json!({"name": "Doors", "filters": [], "match": "any"}));
+    assert_eq!(of(&s, "Doors"), (Match::All, vec![]));
+}
+
+#[test]
 fn what_cannot_be_joined_is_refused() {
     let mut s = doors();
     let rule = |group: Value| json!([{"field": "Mark", "op": "has-value", "group": group}]);
@@ -139,4 +163,8 @@ fn what_cannot_be_joined_is_refused() {
     // A view's filter holds every one of its rules, so it has no groups.
     let e = s.execute("filter", &json!({"name": "Marked", "categories": ["door"], "rules": rule(json!(1))})).unwrap_err();
     assert!(e.contains("group"), "{e}");
+    let e = s.execute("filter", &json!({"name": "Marked", "categories": ["door"], "match": "any"})).unwrap_err();
+    assert!(e.contains("holds every rule"), "{e}");
+    let e = s.execute("schedule", &json!({"name": "Doors", "category": "door", "filters": rule(json!(-1))})).unwrap_err();
+    assert!(e.contains("1 to 64"), "{e}");
 }

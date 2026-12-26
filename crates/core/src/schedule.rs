@@ -797,7 +797,7 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
     /// The group of a schedule's filters it joins (1 to [`MAX_FIELDS`]), none being 0: see [`matching::Match`].
-    #[serde(default, skip_serializing_if = "alone")]
+    #[serde(default, skip_serializing_if = "alone", deserialize_with = "matching::group")]
     pub group: u8,
 }
 

@@ -1,9 +1,12 @@
 //! How a schedule's filters join: all of them, or any, and in groups that join the other way round, which says every
 //! `(A or B) and C` and every `(A and B) or C`.
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 use super::{Filter, MAX_FIELDS};
+use crate::model::Schedule;
 
 /// What a schedule's rows match of its filters. Those of one [`Filter::group`] stand as one filter, and join the other way:
 /// where all must hold, any of a group does; where any will do, all of a group must.
@@ -94,6 +97,26 @@ pub fn tidy(filters: &mut Vec<Filter>) {
         filters.push(first);
         filters.extend(with);
         left = rest;
+    }
+}
+
+/// Settles how `sc`'s filters join after some are gone: a group left with one filter is none, and with no filters left the next
+/// ones must all hold, as a new schedule's.
+pub fn settle(sc: &mut Schedule) {
+    tidy(&mut sc.filters);
+    if sc.filters.is_empty() {
+        sc.matching = Match::All;
+    }
+}
+
+/// Reads a filter's group; null is none.
+pub(super) fn group<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    match Value::deserialize(d)? {
+        Value::Null => Ok(0),
+        v => v
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .ok_or_else(|| D::Error::custom(format!("a filter's `group` is a whole number, 1 to {MAX_FIELDS}, not {v}"))),
     }
 }
 
