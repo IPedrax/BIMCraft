@@ -164,6 +164,16 @@ impl Drawing {
                         keep(&mut d, i, Prim::Fill { rings, color: *color });
                     }
                 }
+                Prim::Image { at, width, height, rgba, ink, angle, full } if angle.is_finite() && *angle != 0.0 => {
+                    let cut = Prim::cut_turned((*at, *width, *height, *angle), rgba, full, (lo, hi));
+                    if let Some((rgba, full)) = cut {
+                        keep(
+                            &mut d,
+                            i,
+                            Prim::Image { at: shift(*at), width: *width, height: *height, rgba, ink: *ink, angle: *angle, full },
+                        );
+                    }
+                }
                 Prim::Image { at, width, height, rgba, ink, angle, full } => {
                     // The picture's pixels inside, whole ones.
                     let x0 = (lo.0 - at.0).floor().max(0.0) as u32;

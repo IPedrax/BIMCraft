@@ -1150,7 +1150,12 @@ section's coordinates: `render::section_shift`). One in front is drawn over the 
 at the back is behind the model, a sky or a site photo: the section's own picture then has its paper cleared where no model stands
 (`Image::clear_paper`) and is laid over `render::section_behind`, in a PNG, on a sheet and in the window (`section.rs`, `Behind`,
 which keeps it with the model and the framing). A section with none at the back is drawn exactly as before. In a PDF/A-1 file, which
-allows nothing see-through, the section's paper hides what is behind it.
+allows nothing see-through, the section's own picture is laid on what is under it first (`Drawing::under_image`). A section that
+isn't cropped takes in its pictures as a plan does (`render::section_bare`).
+
+A turned picture can't be cut to a box by a smaller part of it, so `Full::cut` is the ring of it that shows: its view's edges
+(which on a sheet are its frame), a crop region's or a print's region's. `Prim::cut_turned` makes it; a PDF clips to it and the
+window draws it as that ring.
 
 A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empty `rgba`, and in `full` the project's `Picture` and
 the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
@@ -1159,7 +1164,8 @@ for each of the project's pictures, sent once however many plans, sheets and sch
 (`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
 when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
 carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
-lines on the card as they were kept (`retained::under`). Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
+lines on the card as they were kept (`retained::under`). What a plan takes in (`render::plan_shows`: its print, its place on a
+sheet, Zoom to Fit) reaches round its pictures, so one beside the building isn't cut off. Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 

@@ -14266,7 +14266,7 @@ msgstr ""
 msgid "Intersection"
 msgstr "Kesişim"
 
-#: crates/ui-egui/src/canvas.rs:1398
+#: crates/ui-egui/src/canvas.rs:1401
 #: crates/ui-rune/src/snapping.rs:44
 msgid "Intersection: {}, {}"
 msgstr "Kesişim: {}, {}"
