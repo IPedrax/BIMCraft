@@ -366,7 +366,7 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   a floor, their coverage and symbols; I-3: pumps and taps, zone and master valves, valve boxes, zones and what each pipe
   carries, their checks, sizing by velocity and colours; I-4: the sprinkler, valve and zone schedules, run times from the plants'
   water need, Irrigation Check; [irrigation](docs/areas/irrigation.md)). No Revit plugin does it natively.
-- **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting
+- **Plants** (S-9a: the library itself, `plants.rs`, 4,739 plants from open sources, read on demand; S-9b: the planting
   category, a type's plant and its parameters, the project's plant databases with search, import and export, and Manage >
   Plant Database; S-9c: the generic families and their plan symbols, growth with age, planting areas, the planting
   schedule and the Plant List, Site > Planting; then ages, IFC and a season for planting areas, lighter shapes by detail level, New Plant and Duplicate; then a 3D view's plants as none, simple or low poly; left: outline, a flat picture turned to the camera, and high poly):
