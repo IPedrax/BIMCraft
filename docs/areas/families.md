@@ -903,7 +903,7 @@ the others taken away, each of the family's planes but Ref. Level a project refe
 north, so its right is east, Back south, Left east and Right west, as Revit's. The mapping lives in the scratch model alone:
 the project gets no element and no step from a view, and the family only the planes drawn and moved in one. A view's scale is
 the one at which, fitted, its annotation and pens are their size on paper, so names read as on a sheet and grow when it is
-zoomed (the wheel; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
+zoomed (the wheel, about the point under the pointer; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
 at any height and, where a form crosses the level's cut plane (1200), its outline there in the cut pen (`render::family_plan`,
 `plan_cut`, the section's slicing turned on its side); a project's plans never cut a component. The ceiling plan is the project's.
 An elevation is a section's picture and drawing (`section_picture`, `section_over`): forms seen, Ref. Level a level with its name.
