@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use crate::draw;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
+use crate::pictures::{self, Pictures};
 use crate::properties::number;
 use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, lit_pal, pal};
 use crate::{BimApp, JoinMode, Sheet, Status, Tool, icon_button, top_params};
@@ -368,12 +369,15 @@ impl PlanCache {
     }
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
-    pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>) -> Vec<TextureId> {
+    pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
         if !matches!(&self.pictures, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
+            let k = f64::from(ctx.pixels_per_point());
             let loaded = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
+                    // A placed picture is the project's own, sent once for all the views.
+                    Prim::Image { full: Some(_), .. } => pictures::side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
@@ -1132,8 +1136,13 @@ pub(crate) fn paint_prim(
                 }
             }
         }
-        Prim::Image { at: corner, width, height, ink, angle, .. } => {
-            if let Some(texture) = pictures.next() {
+        Prim::Image { at: corner, width, height, ink, angle, full, .. } => {
+            // What it shows of its texture: all of it, or the part of the project's picture that lies on it.
+            let shows = match full {
+                Some(full) => full.there().map(|there| (there, full.part)),
+                None => Some(([0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0])),
+            };
+            if let (Some(texture), Some(([x0, y0, x1, y1], [l, t, r, b]))) = (pictures.next(), shows) {
                 // On a dark canvas a plan's picture (a scan's) is dimmed, so the ink lightened over it still reads; a sheet's
                 // paper stays white, and so does a scan the view fills with a colour of its own, which is ink itself.
                 let plain = if !at.paper && !*ink && crate::style::canvas_dark() { Color32::from_gray(120) } else { Color32::WHITE };
@@ -1145,12 +1154,11 @@ pub(crate) fn paint_prim(
                     let (dx, dy) = (x - middle.0, y - middle.1);
                     (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
                 };
-                let local = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)];
-                let uv = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)];
                 let mut mesh = Mesh { texture_id: *texture, ..Default::default() };
-                for ((x, y), (u, v)) in local.iter().zip(uv) {
-                    let (x, y) = turn((corner.0 + x, corner.1 + y));
-                    mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv: pos2(u, v), color: tint });
+                for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+                    let uv = pos2((l + (r - l) * x) as f32, (t + (b - t) * y) as f32);
+                    let (x, y) = turn((corner.0 + w * x as f32, corner.1 + h * y as f32));
+                    mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv, color: tint });
                 }
                 mesh.add_triangle(0, 1, 2);
                 mesh.add_triangle(2, 1, 3);
@@ -3081,7 +3089,7 @@ impl BimApp {
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
-        self.image_grip_drag(ui, &response, rect, &view);
+        self.image_grip_drag(ui, &response, rect, &view, key);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
@@ -3324,7 +3332,7 @@ impl BimApp {
         {
             marked.push(first);
         }
-        let pictures = self.canvas.drawing.pictures(ui.ctx(), &d.drawing);
+        let pictures = self.canvas.drawing.pictures(ui.ctx(), &d.drawing, &mut self.pictures);
         // Fillet Arc's lines picked so far, in the selection's colour.
         marked.extend(self.drawing.fillet.iter().filter_map(|(l, _)| match l {
             draw::Picked::Element(id) => Some(*id),
@@ -3342,7 +3350,18 @@ impl BimApp {
         // every sketch line is over the model.
         let kept = self.sketch.is_none()
             && pipeline.as_ref().is_some_and(|pipeline| {
-                self.canvas.drawing.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d.drawing, &marked, painted_hover, self.thin)
+                self.canvas.drawing.retained.paint(
+                    ui.ctx(),
+                    pipeline,
+                    &p,
+                    place,
+                    rect.min,
+                    &d.drawing,
+                    &marked,
+                    painted_hover,
+                    self.thin,
+                    &pictures,
+                )
             });
         if !kept {
             paint(&p, place, &d, &marked, painted_hover, self.thin, &pictures);
@@ -3630,8 +3649,8 @@ impl BimApp {
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
             .map(|q| self.snap(&model, level, &view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
-        self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
-        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.image_frames(&ui.painter_at(rect), rect, &view, key, hovered);
+        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view, key);
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
@@ -4256,8 +4275,7 @@ impl BimApp {
                 }
             }
             Tool::Room => {
-                let p = self.typed("room", json!({"point": point(round(v.mm(at))), "level": level}));
-                self.run("room", p);
+                self.place_room(json!(point(round(v.mm(at)))), level);
             }
             Tool::Level => {}
             Tool::Elevation => match hovered {

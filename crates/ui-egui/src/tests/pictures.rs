@@ -1,0 +1,276 @@
+//! A picture another program copied, pasted into plans and onto sheets, and each picture on the graphics card once.
+
+use super::*;
+use bimcraft_core::model::PlacedImage;
+use egui::{Color32, ColorImage};
+
+const LEVEL: Id = 100000;
+
+fn image(w: usize, h: usize) -> Arc<ColorImage> {
+    Arc::new(ColorImage::filled([w, h], Color32::from_rgb(200, 30, 30)))
+}
+
+fn paste(h: &mut Harness<BimApp>, w: usize, high: usize) {
+    h.event(Event::PasteImage(image(w, high)));
+    h.run();
+}
+
+fn placed(h: &Harness<BimApp>) -> Vec<(Id, PlacedImage)> {
+    let of = |(id, e): (&Id, &Element)| if let Element::Image(im) = e { Some((*id, im.clone())) } else { None };
+    h.state().session.model.elements.iter().filter_map(of).collect()
+}
+
+/// The app with sheet A101 open.
+fn sheet() -> (Harness<'static, BimApp>, Id) {
+    let mut h = app("sheet {\"name\": \"Site\"}");
+    let id = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(id));
+    h.run();
+    (h, id)
+}
+
+fn near(a: P2, b: P2, by: f64) -> bool {
+    (a.0 - b.0).abs() < by && (a.1 - b.1).abs() < by
+}
+
+#[test]
+fn a_picture_pasted_in_a_plan_goes_under_the_pointer_and_is_selected() {
+    let mut h = app(BOX);
+    let held = h.state().session.model.images.len();
+    let at = P2(3000.0, 2000.0);
+    hover(&mut h, at);
+    paste(&mut h, 96, 48);
+    let (id, im) = placed(&h).pop().expect("a picture in the plan");
+    let level = h.state().session.model.guid(LEVEL);
+    assert_eq!((im.level, im.view), (Some(level), Some(level)), "in this plan only");
+    assert!(near(im.at, at, 30.0), "{:?}", im.at);
+    let scale = bimcraft_core::graphics::scale_of(&h.state().session.model, LEVEL);
+    assert!((im.width - 25.4 * scale).abs() < 1e-6, "an inch of paper: {}", im.width);
+    assert!(!im.front);
+    assert_eq!(h.state().selection, [id]);
+    assert_eq!(h.state().tool, Tool::Modify);
+    // One step back.
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert!(placed(&h).is_empty() && h.state().session.model.images.len() == held);
+}
+
+#[test]
+fn a_large_picture_takes_two_thirds_of_what_the_view_shows() {
+    let mut h = app(BOX);
+    paste(&mut h, 4000, 40);
+    let (_, im) = placed(&h).pop().unwrap();
+    let shown = f64::from(h.state().canvas.rect.width()) / h.state().canvas.current_view(LEVEL).unwrap().scale;
+    assert!((im.width / shown - 2.0 / 3.0).abs() < 0.01, "{} of {shown}", im.width);
+}
+
+#[test]
+fn a_picture_pasted_on_a_sheet_stands_on_its_paper_and_drags_there() {
+    let (mut h, id) = sheet();
+    hover(&mut h, P2(200.0, 150.0));
+    paste(&mut h, 192, 96);
+    let (pic, im) = placed(&h).pop().expect("a picture on the sheet");
+    assert_eq!((im.level, im.view), (None, Some(h.state().session.model.guid(id))));
+    assert!(near(im.at, P2(200.0, 150.0), 2.0) && (im.width - 50.8).abs() < 1e-6, "{im:?}");
+    assert_eq!(h.state().selection, [pic]);
+    let rows = ["Constraints", "Scale (1 : n)", "Draw in Front of Model"].map(|l| h.query_by_label(l).is_some());
+    assert_eq!(rows, [false, false, true], "its properties");
+    drag(&mut h, P2(200.0, 150.0), P2(260.0, 180.0));
+    let to = placed(&h)[0].1.at;
+    assert!(near(to, im.at + P2(60.0, 30.0), 2.0), "{to:?} {}", h.state().status.text);
+    // Off the paper's edge, it stays whole on it.
+    let P2(wide, _) = h.state().session.model.sheet(id).and_then(|s| s.paper()).unwrap();
+    hover(&mut h, P2(wide - 2.0, 150.0));
+    paste(&mut h, 192, 96);
+    let last = placed(&h).pop().unwrap().1;
+    assert!((last.at.0 + last.width / 2.0 - wide).abs() < 1e-6, "{last:?}");
+}
+
+#[test]
+fn bimcrafts_own_copy_pastes_as_elements_and_other_text_gives_way_to_a_picture() {
+    let mut h = app(BOX);
+    h.state_mut().clipboard_picture = || Some(Arc::new(ColorImage::filled([96, 48], Color32::BLUE)));
+    click(&mut h, P2(4000.0, 0.0));
+    h.event(Event::Copy);
+    h.run();
+    let own = h.state().copied.clone().unwrap();
+    h.event(Event::Paste(own));
+    h.run();
+    assert_eq!(h.state().tool, Tool::Paste, "the wall follows the pointer");
+    assert!(placed(&h).is_empty());
+    key(&mut h, Key::Escape);
+    // Cells copied from a spreadsheet: text, and a picture of them.
+    h.event(Event::Paste("Room\tArea".into()));
+    h.run();
+    assert_eq!(placed(&h).len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn the_right_click_menus_paste_goes_where_it_was_opened() {
+    let mut h = app(BOX);
+    let pos = h.state().screen(P2(2000.0, 4000.0));
+    right_click_at(&mut h, pos);
+    assert_eq!(h.state().menu_at, Some(pos));
+    h.get_all_by(|n| n.label().is_some_and(|x| x.starts_with("Paste"))).last().unwrap().click();
+    // Before the window gives up waiting for the system clipboard.
+    while h.state().paste_asked.is_none() {
+        h.step();
+    }
+    // The system clipboard's answer.
+    paste(&mut h, 96, 48);
+    let im = placed(&h).pop().unwrap().1;
+    assert!(near(im.at, P2(2000.0, 4000.0), 30.0), "{:?}", im.at);
+}
+
+#[test]
+fn a_paste_while_a_note_is_written_goes_to_the_note() {
+    let mut h = app(BOX);
+    h.state_mut().clipboard_picture = || Some(Arc::new(ColorImage::filled([96, 48], Color32::BLUE)));
+    h.state_mut().set_tool(Tool::Text);
+    click(&mut h, P2(3000.0, 3000.0));
+    h.event(Event::Paste("SEE DETAIL".into()));
+    h.run();
+    paste(&mut h, 96, 48);
+    assert!(placed(&h).is_empty());
+    assert!(h.state().note_edit.as_ref().is_some_and(|e| e.chars.iter().collect::<String>() == "SEE DETAIL"));
+}
+
+#[test]
+fn where_no_picture_goes_a_paste_says_so_and_changes_nothing() {
+    let mut h = app(BOX);
+    let before = Arc::clone(&h.state().session.model);
+    for (view, says) in [
+        (Sheet::View3D, "Pictures go in plans and sheets"),
+        (Sheet::Ceiling(LEVEL), "A ceiling plan shows no pictures"),
+        (Sheet::Schedule("door"), "A photo goes in a column of photos"),
+    ] {
+        h.state_mut().open_sheet(view);
+        h.run();
+        paste(&mut h, 96, 48);
+        assert!(h.state().status.text.contains(says) && h.state().status.error, "{view:?}: {}", h.state().status.text);
+        assert!(Arc::ptr_eq(&before, &h.state().session.model), "{view:?}");
+    }
+}
+
+#[test]
+fn a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Site\"}}"));
+    let held = h.state().session.model.images.len();
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 96, 48);
+    assert_eq!(h.state().pictures.uploads, 1);
+    // Zoom, pan, and an edit elsewhere.
+    h.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, 150.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.run();
+    let from = h.state().screen(P2(3000.0, 2000.0));
+    drag_screen(&mut h, from, from + vec2(80.0, 40.0), PointerButton::Middle);
+    h.state_mut().run("wall", json!({"points": [[0, 9000], [4000, 9000]]}));
+    h.run();
+    // The same picture in another view: the sheet.
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    paste(&mut h, 96, 48);
+    assert_eq!(placed(&h).len(), 2);
+    assert_eq!(h.state().session.model.images.len(), held + 1, "one picture in the project");
+    h.state_mut().open_sheet(Sheet::Plan(LEVEL));
+    h.run();
+    assert_eq!(h.state().pictures.uploads, 1);
+    // Another is one more.
+    paste(&mut h, 48, 96);
+    assert_eq!(h.state().pictures.uploads, 2);
+}
+
+#[test]
+fn pictures_past_the_room_kept_for_them_stay_while_a_view_shows_them() {
+    let (mut h, id) = sheet();
+    // Room for two of the three.
+    h.state_mut().pictures.room = Some(2 * 96 * 48 * 4);
+    for (i, colour) in [Color32::RED, Color32::GREEN, Color32::BLUE].into_iter().enumerate() {
+        hover(&mut h, P2(100.0 + 60.0 * i as f64, 150.0));
+        h.event(Event::PasteImage(Arc::new(ColorImage::filled([96, 48], colour))));
+        h.run();
+    }
+    assert_eq!(h.state().pictures.uploads, 3);
+    for x in 0..3 {
+        h.state_mut().run("text", json!({"view": id, "at": [100 + x * 20, 60], "text": "NOTE"}));
+        h.run();
+    }
+    assert_eq!((placed(&h).len(), h.state().pictures.uploads), (3, 3), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_large_picture_is_sent_whole_only_once_a_view_zooms_in_on_it() {
+    let (mut h, id) = sheet();
+    // What a graphics card takes, of which a test's window has none to say.
+    h.input_mut().max_texture_side = Some(8192);
+    hover(&mut h, P2(200.0, 150.0));
+    paste(&mut h, 3000, 30);
+    let sizes = |h: &Harness<BimApp>| -> Vec<usize> {
+        let textures = h.ctx.tex_manager();
+        let textures = textures.read();
+        textures.allocated().filter(|(_, m)| m.name == "picture").map(|(_, m)| m.resolution[0]).collect()
+    };
+    assert_eq!(sizes(&h), [2048]);
+    h.state_mut().canvas.set_view(id, 200.0, 150.0, 40.0);
+    h.run();
+    assert_eq!((sizes(&h), h.state().pictures.uploads), (vec![3000], 2));
+    h.state_mut().canvas.set_view(id, 200.0, 150.0, 2.0);
+    h.run();
+    assert_eq!(h.state().pictures.uploads, 2, "kept zoomed out");
+}
+
+#[test]
+fn a_picture_selected_in_one_view_is_framed_and_gripped_in_no_other() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Site\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 96, 48);
+    let picked = h.state().selection.clone();
+    assert!(h.state().image_gripped(LEVEL).is_some());
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    assert_eq!(h.state().selection, picked, "the selection is every view's");
+    assert!(h.state().image_gripped(sheet).is_none());
+    paste(&mut h, 96, 48);
+    assert!(h.state().image_gripped(sheet).is_some() && h.state().image_gripped(LEVEL).is_none());
+}
+
+/// A made-up house's plan and its sheet with a picture pasted, to look at: `BIMCRAFT_PICTURES_DUMP=<folder>`, in both layouts, light and
+/// dark. `BIMCRAFT_PICTURES_FILE`, a PNG or JPEG to paste.
+#[test]
+fn pasted_pictures_in_every_look() {
+    let (Ok(folder), Ok(file)) = (std::env::var("BIMCRAFT_PICTURES_DUMP"), std::env::var("BIMCRAFT_PICTURES_FILE")) else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let picture = bimcraft_core::texture::Picture::import_at("photo", &std::fs::read(file).unwrap(), 4096).unwrap();
+    let (w, hi) = picture.size();
+    let photo = Arc::new(ColorImage::from_rgba_unmultiplied([w, hi], &picture.rgba(w as u32, hi as u32)));
+    let script = format!(
+        "{BOX}\nwall {{\"points\": [[4500, 0], [4500, 6000]]}}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [6500, 0]}}\n\
+         window {{\"at\": [2000, 6000]}}\nsheet {{\"name\": \"Site\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\", \"at\": [120, 190]}}"
+    );
+    for (layout, profile) in [("bimcraft", crate::style::Profile::BimCraft), ("ribbon", crate::style::Profile::Rev)] {
+        let mut h = harness(&script, 0.25, profile);
+        h.set_size(vec2(1500.0, 950.0));
+        h.run();
+        let id = ids(&h, "sheet")[0];
+        for (view, name, at) in [(Sheet::Plan(LEVEL), "plan", P2(4000.0, 3000.0)), (Sheet::Paper(id), "sheet", P2(290.0, 190.0))] {
+            h.state_mut().open_sheet(view);
+            h.run();
+            hover(&mut h, at);
+            h.event(Event::PasteImage(Arc::clone(&photo)));
+            h.run();
+            for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+                h.ctx.set_theme(theme);
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}.png"))).unwrap();
+            }
+        }
+    }
+}

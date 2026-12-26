@@ -257,7 +257,7 @@ fn every_system_says_what_it_fills_and_none_ships_a_table() {
     let mut s = Session::new();
     let r = run(&mut s, "classification_systems", json!({}));
     let ids: Vec<&str> = r["systems"].as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
-    for id in ["uniclass", "omniclass", "uniformat", "masterformat", "nbr15965", "coclass", "cci", "nlsfb", "cobie"] {
+    for id in ["uniclass", "omniclass", "uniformat", "masterformat", "nbr15965", "coclass", "cci", "nlsfb", "keynote", "cobie"] {
         assert!(ids.contains(&id), "{id}");
     }
     for sys in classification::SYSTEMS {

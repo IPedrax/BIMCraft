@@ -1077,7 +1077,7 @@ picture's nearest pixel to each of the view's, clipped to the view, as one `Prim
 moved (`transform` moves its middle; a turn keeps it upright, a mirror is refused) and deleted as any element. Linked, it keeps
 its file (`path`), which `reload_image {id, path?}` reads again for every image of that picture and file, and Manage Links lists on
 its Images tab; the picture it showed goes when nothing else shows it. The Asset Manager lists it among the picture's users.
-A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024):
+A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024; a texture of a larger one is looked up from the level that fits, `Sampler`):
 `Picture::import_at`. A file that fits is kept byte for byte, so a JPEG stays the JPEG it came in as (`Picture::is_jpeg`), as
 small as it was; one halved to fit is written again as what it was (a JPEG at quality 90 through jpeg-encoder, or a PNG). A
 project file holds either under the picture's `png` key, which every version reads (both are known by their first bytes).
@@ -1127,8 +1127,23 @@ slanted axis is refused: it stands square to the plan). `modify` takes its `widt
 fields: `height`, and a PDF's `scale` (1 : n, its paper's size n times), each setting the width at its aspect; `elements` shows
 a PDF's `paper` and `scale`. In the desktop its corners are grips (`image_grips.rs`): a drag resizes it about the corner
 across, keeping its aspect, and the Modify tab offers only Move, Copy, the Mirrors and Delete while images alone are
-selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: on sheets and in sections, turned, and a PDF's clip
+selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: in sections, turned, and a PDF's clip
 paths (everything on a page is drawn, clipped or not).
+
+A picture goes on a sheet too: `image {view: "A101"}`, with the paper's millimetres for `at` and `width` (96 px to the inch
+unless given). `PlacedImage::level` is then none and `view` the sheet, which `Model::check` holds it to. `sheet::draw` draws it over
+the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all. `image` takes
+a file's bytes as `data` (base64) besides a `path`: what a paste gives, so it reads no file, and a plugin or a Co-Work guest may
+([copy and paste](copy-paste.md#pictures-from-other-programs)).
+
+A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empty `rgba`, and in `full` the project's `Picture` and
+the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
+300 dpi (`pdf.rs`, `placed`); the window draws a quad of the picture's texture. `pictures.rs` in the window holds the textures: one
+for each of the project's pictures, sent once however many plans, sheets and schedule cells show it, through pans, zooms and edits
+(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
+when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
+carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
+lines on the card as they were kept (`retained::under`). Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 

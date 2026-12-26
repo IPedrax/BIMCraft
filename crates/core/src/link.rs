@@ -56,6 +56,7 @@ fn built(e: &Element) -> bool {
             | Element::DetailView(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
+            | Element::ColumnSchedule(_)
             | Element::ProjectInfo(_)
             | Element::Link(_)
             | Element::Circuit(_)

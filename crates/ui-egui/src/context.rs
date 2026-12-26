@@ -6,7 +6,7 @@
 
 use bimcraft_i18n::msg;
 
-use egui::{Button, Response};
+use egui::{Button, Response, Ui};
 
 use crate::lang::t;
 use crate::{BimApp, Sheet, Tool};
@@ -183,46 +183,49 @@ pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
 /// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
 pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
-    response.context_menu(|ui| {
-        for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
-            if i > 0 {
-                ui.separator();
+    response.context_menu(|ui| menu_body(ui, groups, levels, chosen));
+}
+
+/// What the menu holds: for one that offers more besides.
+pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
+    for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
+        if i > 0 {
+            ui.separator();
+        }
+        for item in group {
+            if item.action == Action::SelectAllInstances {
+                if let Some(scope) = instances_menu(ui, item.enabled, true) {
+                    *chosen = Some(Action::SelectInstances(scope));
+                }
+                continue;
             }
-            for item in group {
-                if item.action == Action::SelectAllInstances {
-                    if let Some(scope) = instances_menu(ui, item.enabled, true) {
-                        *chosen = Some(Action::SelectInstances(scope));
-                    }
-                    continue;
-                }
-                if item.action == Action::ChangeLevel(None) {
-                    ui.add_enabled_ui(item.enabled, |ui| {
-                        ui.menu_button(t(item.action.label()), |ui| {
-                            for (id, name, on) in levels {
-                                // The level it is on already is said, and changes nothing.
-                                if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
-                                    *chosen = Some(Action::ChangeLevel(Some(*id)));
-                                    ui.close();
-                                }
+            if item.action == Action::ChangeLevel(None) {
+                ui.add_enabled_ui(item.enabled, |ui| {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for (id, name, on) in levels {
+                            // The level it is on already is said, and changes nothing.
+                            if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
+                                *chosen = Some(Action::ChangeLevel(Some(*id)));
+                                ui.close();
                             }
-                        });
+                        }
                     });
-                    continue;
-                }
-                let mut button = Button::new(t(item.action.label()));
-                let live = crate::shortcuts::hint_for_label(item.action.label());
-                if !live.is_empty() {
-                    button = button.shortcut_text(live.join(", "));
-                } else if let Some(keys) = item.action.shortcut() {
-                    button = button.shortcut_text(keys);
-                }
-                if ui.add_enabled(item.enabled, button).clicked() {
-                    *chosen = Some(item.action);
-                    ui.close();
-                }
+                });
+                continue;
+            }
+            let mut button = Button::new(t(item.action.label()));
+            let live = crate::shortcuts::hint_for_label(item.action.label());
+            if !live.is_empty() {
+                button = button.shortcut_text(live.join(", "));
+            } else if let Some(keys) = item.action.shortcut() {
+                button = button.shortcut_text(keys);
+            }
+            if ui.add_enabled(item.enabled, button).clicked() {
+                *chosen = Some(item.action);
+                ui.close();
             }
         }
-    });
+    }
 }
 
 impl BimApp {
@@ -363,7 +366,10 @@ impl BimApp {
             Action::Cancel => self.escape(),
             Action::Cut => self.clip_request = Some(crate::clipboard::Request::Cut),
             Action::CopyToClipboard => self.clip_request = Some(crate::clipboard::Request::Copy),
-            Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
+            Action::Paste => {
+                self.paste_point = self.menu_at;
+                self.clip_request = Some(crate::clipboard::Request::Paste);
+            }
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
             Action::ZoomToFit => self.fit(),
@@ -476,6 +482,9 @@ impl BimApp {
 
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
+        if response.secondary_clicked() {
+            self.menu_at = response.interact_pointer_pos().or_else(|| response.ctx.pointer_latest_pos());
+        }
         let groups = self.context_items();
         let levels = self.level_choices();
         let mut chosen = None;

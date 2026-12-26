@@ -26,6 +26,7 @@ egui = { workspace = true }
 resvg = { version = "0.45.1", default-features = false }
 eframe = { workspace = true }
 egui-winit = { workspace = true }
+arboard = { workspace = true }
 softbuffer = { workspace = true }
 pollster = "1"
 rayon = { workspace = true }
