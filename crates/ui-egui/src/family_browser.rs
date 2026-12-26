@@ -369,7 +369,7 @@ impl BimApp {
         let (mut close, mut insert, mut from_file) = (false, false, false);
         let room = crate::popup::room(ctx);
         let width = WIDTH.min(room.x - 60.0).max(420.0);
-        let r = Modal::new(UiId::unique("family-browser"), t("Insert Family")).width(width).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-browser"), t("Insert Family")).icon(crate::icons::Icon::InsertFamily).width(width).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if b.entries.is_empty() {
                     let said = match &b.root {

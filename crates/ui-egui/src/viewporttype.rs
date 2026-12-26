@@ -59,7 +59,7 @@ impl BimApp {
         let fonts = bimcraft_core::text::families();
         let mut find = std::mem::take(&mut d.find);
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("viewport-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("viewport-type-properties"), t("Type Properties")).icon(crate::icons::Icon::TypeProperties).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(
                     ui,
@@ -104,7 +104,7 @@ impl BimApp {
                         tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
                         let mut title_format = draft.title_format.clone().unwrap_or_else(bimcraft_core::text::builtin_title);
                         let before_format = title_format.clone();
-                        crate::textformat::text_format_controls(tb, &mut title_format, &fonts, &mut find);
+                        crate::textformat::text_format_controls(tb, &mut title_format, &fonts, &mut find, model.units);
                         if title_format != before_format {
                             draft.title_format = Some(title_format);
                         }
