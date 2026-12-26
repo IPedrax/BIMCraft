@@ -9115,7 +9115,8 @@ impl BimApp {
                 || self.line_styles_dialog.is_some()
                 || self.fill_patterns_dialog.is_some()
                 || self.text_types_dialog.is_some()
-                || self.halftone_dialog.is_some();
+                || self.halftone_dialog.is_some()
+                || self.keynotes_dialog.is_some();
             let tip = msg!("Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone");
             let r = big_button(ui, Icon::AnnotationSettings, "Annotation Settings", open, tip);
             ribbon::choices(ui, &r, false, |ui| {
@@ -9149,6 +9150,11 @@ impl BimApp {
                 );
                 if list_row(ui, Icon::Halftone, "Halftone/Underlay", false, tip).clicked() {
                     self.open_halftone();
+                }
+                // Here, not on the ribbon: one tool more, handed over or not, leaves Settings no room for its last shown column.
+                let tip = msg!("Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file");
+                if list_row(ui, Icon::Tag, "Keynotes", false, tip).clicked() {
+                    self.open_keynotes();
                 }
             });
             let now_std = self.session.model.standard();
@@ -9236,10 +9242,6 @@ impl BimApp {
             );
             if big_button(ui, Icon::Classify, "Classification Manager", self.classification.is_some(), tip).clicked() {
                 self.open_classification();
-            }
-            let tip = msg!("Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file");
-            if big_button(ui, Icon::Tag, "Keynotes", self.keynotes_dialog.is_some(), tip).clicked() {
-                self.open_keynotes();
             }
             // Inquiry's two dialogs stand at the end of Settings, small and stacked, so they are at hand at every
             // project scale (the Inquiry panel itself is hidden for Studio and Sketch, where its team tools are left out).

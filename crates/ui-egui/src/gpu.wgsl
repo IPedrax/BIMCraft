@@ -764,7 +764,7 @@ fn cs_near(@builtin(global_invocation_id) id: vec3<u32>) {
 // The plane a pixel showing a scan's point holds: past any surface's.
 const DOT_PLANE: u32 = 0xffffffffu;
 // The bit of a soft surface's plane: the core's `SOFT_PLANE`.
-const SOFT_PLANE: u32 = 0x80000000u;
+const SOFT_PLANE: u32 = 0x40000000u;
 
 struct DotIn {
     @location(0) at: vec3<f32>,

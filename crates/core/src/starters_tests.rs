@@ -201,7 +201,9 @@ fn a_project_file_is_a_library_and_its_types_bring_their_profile_and_material() 
     let (folder, path) = library_file("whole");
     let mut s = Session::new();
     let r = run(&mut s, "starters", json!({"path": path}));
-    assert_eq!(r["library"]["fascia"], json!([{"name": "House Fascia", "what": "type", "have": "no"}]));
+    // Beside the fascia types every new project starts with, which this one has too.
+    let new: Vec<&Value> = r["library"]["fascia"].as_array().unwrap().iter().filter(|i| i["have"] != "same").collect();
+    assert_eq!(new, [&json!({"name": "House Fascia", "what": "type", "have": "no"})]);
     let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
     assert_eq!(names(&r["added"]), ["House Fascia"]);
     let mut with = names(&r["with"]);

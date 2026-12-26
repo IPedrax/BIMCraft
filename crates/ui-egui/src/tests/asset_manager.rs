@@ -113,7 +113,8 @@ fn a_long_name_leaves_the_asset_manager_its_width() {
     let mut h = app(&format!("material {{\"name\": \"{long}\", \"color\": \"#a0522d\"}}"));
     open(&mut h, "Materials");
     let w = h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).unwrap().width();
-    assert!(w < 940.0, "{w} wide");
+    // Its 900 and the Studio frame's padding, a long name adding nothing.
+    assert!(w < 960.0, "{w} wide");
 }
 
 #[test]

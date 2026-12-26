@@ -124,6 +124,8 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
 /// How far an element of `cat`'s value `key` of its JSON reads.
 fn key(cat: &str, key: &str) -> Reach {
     match key {
+        // A wall's weight is its layers over its area, which its openings and joins change.
+        "weight_kg" if cat == "wall" => Reach::Wall,
         "id" | "type" | "family" | "mark" | "name" | "offset" | "system" | "sill" | "width" | "depth" | "height" | "length"
         | "thickness" => Reach::Near,
         "profile" | "section_area_cm2" | "weight_kg_m" | "weight_kg" => Reach::Near,
@@ -152,6 +154,7 @@ fn only_its_plan(a: &Level, b: &Level) -> bool {
     let plan = Level {
         crop: b.crop,
         crop_visible: b.crop_visible,
+        annotation_crop: b.annotation_crop,
         graphics: b.graphics.clone(),
         section_box: b.section_box,
         underlay: b.underlay.clone(),

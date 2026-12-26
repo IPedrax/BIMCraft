@@ -273,9 +273,10 @@ fn what_a_sheets_plans_show_is_left_out_of_the_kept_rows_and_makes_none_again() 
     let levels: Vec<Id> = m.elements.keys().copied().filter(|id| m.level(*id).is_some_and(|l| with.contains(&l.name))).collect();
     assert!(levels.len() > 1, "doors on two floors");
     let sc = json!({"name": "Doors", "category": "door", "fields": ["Mark", "Level"], "visible_in": "sheet"});
+    // The sheets first: the project's first one adds the sheet type it is of, a setting, which makes rows kept before it anew.
+    let sheets: Vec<Id> = (0..2).map(|i| id(s.execute("sheet", &json!({"number": format!("T{i}")})).unwrap())).collect();
     let schedule = id(s.execute("schedule", &sc).unwrap());
-    for (i, level) in levels.iter().take(2).enumerate() {
-        let sheet = id(s.execute("sheet", &json!({"number": format!("T{i}")})).unwrap());
+    for (sheet, level) in sheets.into_iter().zip(&levels) {
         run(&mut s, "place", json!({"sheet": sheet, "view": level, "at": [200, 200]}));
         run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "at": [500, 200]}));
         on.push(sheet);

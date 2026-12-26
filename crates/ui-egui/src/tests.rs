@@ -3240,7 +3240,7 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
 
 #[test]
 fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
-    let mut h = app(BOX);
+    let mut h = app_wide(BOX);
     let new_sheet = |h: &mut Harness<BimApp>| {
         press(h, "View");
         press(h, "Sheet");

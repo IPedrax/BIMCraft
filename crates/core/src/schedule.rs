@@ -2007,7 +2007,19 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 36] = [
+const OVER_LEVEL: [&str; 48] = [
+    "area",
+    "soffit",
+    "gutter",
+    "downspout",
+    "pipefitting",
+    "ductfitting",
+    "conduitfitting",
+    "cabletrayfitting",
+    "irrigationpipe",
+    "irrigationsprinkler",
+    "irrigationvalve",
+    "irrigationzone",
     "propertyline",
     "room",
     "door",
@@ -3539,7 +3551,8 @@ fn measured(name: &str) -> bool {
 }
 
 /// The values of an element's JSON [`measured`] says.
-const MEASURED: &[&str] = &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "formwork_m2", "rebar_kg", "rebar_ratio"];
+const MEASURED: &[&str] =
+    &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "weight_kg", "formwork_m2", "rebar_kg", "rebar_ratio"];
 
 /// A row for each member of each framed wall, floor and roof, each its host's: what the member is, its section as sawn (`38 x 89`,
 /// a header of two plies `2 x 38 x 184`, in mm whatever the project's units), its cut length to the millimetre and the stock

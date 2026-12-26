@@ -1538,9 +1538,9 @@ fn a_baseboard_at_a_walls_foot_under_the_finish_floor_level_stops_at_its_doors()
     let p = json!({"points": [[0, 0], [5000, 0]], "height": 3000, "base_offset": -20});
     let w = run(&mut s, "wall", p)["ids"][0].as_u64().unwrap() as Id;
     assert!((s.model.base_z(s.model.wall(w).unwrap()) + 20.0).abs() < 1e-6);
-    // One door on the level, one with a raised sill.
-    let flush = run(&mut s, "door", json!({"wall": w, "offset": 1200, "sill": 20}))["id"].as_u64().unwrap();
-    run(&mut s, "door", json!({"wall": w, "offset": 3500, "sill": 170}));
+    // One door on the level, one with a raised sill, each told from the level.
+    let flush = run(&mut s, "door", json!({"wall": w, "offset": 1200, "sill": 0}))["id"].as_u64().unwrap();
+    run(&mut s, "door", json!({"wall": w, "offset": 3500, "sill": 150}));
     assert!(hole_of(&s, w, flush).bottom.abs() < 1e-6);
     for height in [0.0, 5.0, 20.0] {
         assert_eq!(gaps_at(&mut s, w, height, "exterior").len(), 2, "at {height}");

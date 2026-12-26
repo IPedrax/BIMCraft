@@ -25,7 +25,8 @@ fn using(path: &std::path::Path) -> Harness<'static, BimApp> {
     let mut h = app(BOX);
     h.state_mut().run("link", json!({"path": path.to_string_lossy()})).unwrap();
     press(&mut h, "Manage");
-    from_list(&mut h, "Settings", "Keynotes");
+    press(&mut h, "Annotation Settings");
+    press(&mut h, "Keynotes");
     assert!(h.state().keynotes_dialog.is_some());
     h.get_by_role_and_label(Role::ComboBox, "Keynotes from").click();
     h.run();

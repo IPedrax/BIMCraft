@@ -5194,8 +5194,9 @@ fn plane_number(k: usize) -> u32 {
 }
 
 /// The bit of a plane's number that says its surface is soft: never outlined, but in Hidden Line and in a wireframe. A scene
-/// numbers its planes far below it (`update.rs`). `gpu.wgsl`'s `SOFT_PLANE` is the same.
-pub const SOFT_PLANE: u32 = 1 << 31;
+/// numbers its planes far below it (`update.rs`), and a section box's caps number theirs from the bit above (`gpu.rs`'s
+/// `CAP_PLANE`). `gpu.wgsl`'s `SOFT_PLANE` is the same.
+pub const SOFT_PLANE: u32 = 1 << 30;
 
 /// The number triangle `t` holds of plane `k`: with [`SOFT_PLANE`] where it is a low-poly plant's.
 fn plane_of(t: &Tri, k: usize) -> u32 {

@@ -763,6 +763,8 @@ impl Scene<'_> {
         let lines = self.staged.lines_at(self.which, q, reach);
         hits.extend(lines.into_iter().filter_map(|i| self.family.lines.get(i)).map(|l| Picked::Line(l.guid)));
         hits.extend(super::views::planes_under(self.drawing, self.staged, px).into_iter().map(Picked::Plane));
+        // A line drawn over the forms, as `hit` has it: an elevation's symbolic line or a model line, before the forms under it.
+        hits.extend(self.drawn_line(p));
 
         hits.extend(faces.into_iter().map(|part| match part {
             fv::Part::Form(i) => Picked::Form(i),

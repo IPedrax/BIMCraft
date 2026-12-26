@@ -116,7 +116,7 @@ material's GUID beside the types' values (`materials::values`).
 ### A linked file's keynotes
 
 One file (an office's standards, the lead discipline's project) can hold the keynotes, and every project that links it use
-them, edit them and write the edits back. `classification/keynote_links.rs`; the window is Manage > Keynotes
+them, edit them and write the edits back. `classification/keynote_links.rs`; the window is Manage > Annotation Settings > Keynotes
 (`crates/ui-egui/src/keynotes.rs`).
 
 - **Every keynote has a GUID** (`Item::guid`), the same in the file it is from and in each project that uses it. It is what an

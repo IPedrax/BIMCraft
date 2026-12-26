@@ -11161,7 +11161,9 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => c.base_offset,
             run_arm!(r) => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
             Element::Stair(st) => st.base_offset,
-            Element::Ramp(_) | Element::PropertyLine(_) => 0.0,
+            Element::Soffit(so) => so.offset,
+            Element::Downspout(d) => d.offset,
+            Element::Ramp(_) | Element::PropertyLine(_) | Element::Area(_) => 0.0,
             Element::Railing(r) => match r.host.and_then(|h| self.elements.get(h)) {
                 Some(host) => self.elevation_from_level(host)?,
                 None => r.base_offset,

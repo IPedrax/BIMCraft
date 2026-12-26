@@ -3,6 +3,7 @@
 //! whose the number is before it changes every tag of that. What a tag says is the core's (`bimcraft_core::classification::keynotes::tags`).
 
 use bimcraft_core::classification::Table;
+use bimcraft_core::classification::keynotes::KEYNOTE;
 use bimcraft_core::classification::keynotes::tags::{self as keynotes, Keeper, Note};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, Tag};
@@ -10,6 +11,7 @@ use bimcraft_i18n::msg;
 use egui::{Align, Context, Id as UiId, Layout, RichText, Ui, vec2};
 use serde_json::json;
 
+use crate::classification::{ClassificationManager, Tab};
 use crate::key_tables::{Picked, Words, pick_row};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -192,9 +194,10 @@ impl BimApp {
         self.run("tag", p).is_some()
     }
 
-    /// Manage > Keynotes, opened on the project's list, saying what to do there.
+    /// The Classification Manager, on the project's keynotes.
     pub(crate) fn open_keynotes_to_number(&mut self) {
-        self.open_keynotes();
+        let d = self.classification.get_or_insert_with(|| ClassificationManager::new(&self.session.model));
+        (d.system, d.tab) = (KEYNOTE.to_string(), Tab::Setup);
         self.status = Status {
             text: t("Load your keynotes here, or write them, then number the drawing.").into(),
             error: false,
