@@ -835,3 +835,7 @@ With a complete section on the type, omit the measurement parameters from
 for one check. Use `clear_section: null` to remove the saved measurements.
 Existing projects can keep using explicit measurements.
 Use `conduit` (CN) and `cable_tray` (CT) to place the elements.
+
+## Sizing and checking commands
+
+Each is by its standard, in a file of its own (`crates/core/src`): `hydrant.rs` (`hydrant_size`), `loads.rs` (`load_points`), `dr.rs` (`dr_check`), `bath.rs` (`bath_volumes`), `demand.rs` (`demand`; `entrance.rs`, other utilities' categories as data), `building_demand.rs` (`building_demand`), `dps.rs` (`dps_check`), `conduit.rs` (`conduit_fill`), `nbr5410.rs` (`circuit`), `storm.rs` (`storm_size`), `drainage.rs` (`drain_size`, `vent_size`); their rules are the project's building codes' (`data/codes/`).

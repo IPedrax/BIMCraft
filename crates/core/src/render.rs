@@ -1425,6 +1425,7 @@ fn plan_filter<'a>(
 ) -> Vec<(Id, &'a Element)> {
     // What reaches from the view depth (and a hair under it: a footing's or a run's top flush with it) to the range's top.
     let reaches = |bottom: f64, top: f64| bottom <= r.top && top > r.depth - TOL;
+    let area_set = crate::areas::set_shown(m, key);
     candidates
         .filter(|(id, e)| match e {
             Element::Wall(w) => m.base_z(w) <= r.cut && m.top_z(w) > r.depth - TOL,
@@ -1440,6 +1441,9 @@ fn plan_filter<'a>(
             }
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
+            // An area plan's own: the areas of its set, and what bounds them.
+            Element::Area(a) => a.level == level && area_set.is_some() && a.set(m) == area_set,
+            Element::AreaLine(l) => l.level == level && area_set == Some(l.set.as_str()),
             Element::PropertyLine(pl) => pl.level == level,
             Element::PlantingArea(a) => a.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
@@ -2328,6 +2332,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Grid(g) => extent.extend([g.start, g.end]),
             Element::ScopeBox(b) if b.drawn_in(Some(key), b.crossed_at(r.cut)) => extent.extend(&b.outline),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
+            Element::AreaLine(l) if l.level == level && crate::areas::set_shown(m, key) == Some(l.set.as_str()) => {
+                extent.extend(l.curve.points())
+            }
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
@@ -2432,6 +2439,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         }
         Element::Railing(rl) => d.line(&stairs::railing(m, rl).into_iter().map(|(p, _)| p).collect::<Vec<_>>(), Pen::MEDIUM, INK, false),
         Element::RoomSeparator(rs) => d.line(&[rs.start, rs.end], Pen::PROJECTION, INK, false),
+        Element::AreaLine(l) => d.line(&l.curve.points(), Pen::HEAVY, INK, false),
         Element::PropertyLine(pl) => {
             property_outline(&mut d, pl);
             property_label(&mut d, m, pl, &[]);
@@ -4979,11 +4987,27 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
 
+/// The tags of room or area `id` in plan `key`, or its ceiling plan where `up`.
+fn tags_of(m: &Model, id: Id, (key, up): (Guid, bool)) -> Vec<(Id, &Tag)> {
+    let lookup = m.lookup();
+    let tag = |tag: Id| match m.elements.get(tag) {
+        Some(e @ Element::Tag(t)) if m.annotation_in(e, key, up) => Some((tag, t)),
+        _ => None,
+    };
+    lookup.referrers(&m.guid(id)).filter_map(tag).collect()
+}
+
+/// How far under a room's or an area's point the word `half` its width each way that it has no area goes: `rest`, or under the tags
+/// of it, in `boxes`, whose words would lie on it.
+fn under_tags(boxes: impl Iterator<Item = [f32; 4]>, half: f32, rest: f32) -> f32 {
+    boxes.filter(|b| b[0] < half && b[2] > -half && b[1] < 20.0 && b[3] > 8.0).fold(rest, |y, b| b[3].max(y - 8.0) + 8.0)
+}
+
 /// Whether plan `key`, or its ceiling plan where `up`, letters `t`, the tag `e`, which its graphics show: one of its own, of what it
 /// shows, standing inside its crop.
 fn plan_letters(m: &Model, (key, up): (Guid, bool), look: &Look, crop: Option<Crop>, (e, t): (&Element, &Tag)) -> bool {
     m.annotation_in(e, key, up)
-        && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| look.shows(h)))
+        && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| look.shows(h) && crate::areas::drawn_in(m, key, h)))
         && m.tag_head(t).is_some_and(|(_, head)| crop.is_none_or(|c| c.inside(head)))
 }
 
@@ -5156,6 +5180,9 @@ pub fn annotation(m: &Model, id: impl Key, view: View) -> f32 {
 fn annotation_of(n: f64, scale: f64) -> f32 {
     (n * scale / sheet::DENSITY).clamp(0.1, 10.0) as f32
 }
+
+/// An area's name and what it covers, as an area plan writes them: how far below its place each is, and how tall, in px.
+pub(crate) const AREA_LABEL: [(f32, f32); 2] = [(-9.0, 13.0), (9.0, 12.0)];
 
 /// A dash, 2 mm on and 1 mm off on the paper.
 pub(crate) const DASHED: [f32; 2] = [10.0, 5.0];
@@ -6022,6 +6049,26 @@ pub(crate) fn plan_raw(
         }
         bounded.insert(id, (region, redundant));
     }
+    // An area plan's areas, filled in their types' colours under the building, as rooms' colours are.
+    let area_set = if up { None } else { crate::areas::set_shown(m, key) };
+    // One line moved changes loops all over: an area plan is drawn whole each time.
+    whole |= area_set.is_some();
+    let mut measured: std::collections::BTreeMap<Id, Result<f64, crate::model::Unbound>> = std::collections::BTreeMap::new();
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        let Element::Area(a) = e else { continue };
+        if area_set.is_none() || a.level != level || a.set(m) != area_set {
+            continue;
+        }
+        let region = rooms.areas().bound(id, a);
+        if let (Ok(g), Some(t)) = (&region, m.area_types.get(&a.type_name)) {
+            let rings = holed(&g.outer, &g.holes);
+            let [red, green, blue] = t.color;
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            d.fill(&rings, Rgb(red, green, blue));
+        }
+        measured.insert(id, region.map(|g| g.area()));
+    }
     let coloured = coloured_others || !coloured_rooms.is_empty();
     let room_boxes: std::collections::BTreeMap<Id, Option<[f64; 4]>> =
         bounded.iter().map(|(id, (g, _))| (*id, g.as_ref().map(|g| geom::ring_box(&g.outer, 0.0)))).collect();
@@ -6621,28 +6668,15 @@ pub(crate) fn plan_raw(
                 let from = d.prims.len();
                 // A tag of it in this plan says what somebody chose to say of it, so its own label would say it twice; one hidden
                 // here was hidden for fewer words. That it has no area is said here alone, whatever its tag says.
-                let lookup = m.lookup();
-                let tags: Vec<(Id, &Tag)> = if room_label {
-                    (lookup.referrers(&m.guid(id)))
-                        .filter_map(|tag| match m.elements.get(tag) {
-                            Some(e @ Element::Tag(t)) if m.annotation_in(e, key, up) => Some((tag, t)),
-                            _ => None,
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                let tags = if room_label { tags_of(m, id, (key, up)) } else { Vec::new() };
                 if room_label && tags.is_empty() {
                     d.text(&r.name, (x, y - 16.0), 13.0, INK);
                     d.text(&r.number, (x, y), 10.0, INK);
                     d.text(&area, (x, y + 14.0), 10.0, INK);
                 } else if room_label && region.is_none() {
                     // Where the label would say it, or under a tag whose words would lie on it.
-                    let half = font::width(&area, 10.0) / 2.0;
-                    let under = (tags.iter().filter(|(tag, _)| shown(*tag)))
-                        .map(|(_, t)| tag_box(&d, m, t, &rooms, r.point))
-                        .filter(|b| b[0] < half && b[2] > -half && b[1] < 20.0 && b[3] > 8.0)
-                        .fold(14.0, |y, b| b[3].max(y - 8.0) + 8.0);
+                    let over = tags.iter().filter(|(tag, _)| shown(*tag)).map(|(_, t)| tag_box(&d, m, t, &rooms, r.point));
+                    let under = under_tags(over, font::width(&area, 10.0) / 2.0, 14.0);
                     d.text(&area, (x, y + under), 10.0, INK);
                 }
                 d.grow(from, (x, y));
@@ -6855,6 +6889,32 @@ pub(crate) fn plan_raw(
         d.drawing(Some(id));
         d.owner = Some(id);
         match e {
+            // An area plan's lines, over the building, and each area's name over what it covers, in the size of a room's.
+            Element::AreaLine(l) if l.level == level && area_set == Some(l.set.as_str()) => {
+                d.line(&l.curve.points(), BY_CATEGORY, INK, false);
+            }
+            Element::Area(a) if measured.contains_key(&id) && inside(a.label.unwrap_or(a.point)) => {
+                let covers = match measured.get(&id) {
+                    Some(Ok(mm2)) => crate::areas::shown(m, *mm2),
+                    Some(Err(crate::model::Unbound::Shared(_))) => m.language.word(msg!("REDUNDANT")).to_string(),
+                    _ => crate::areas::open_word(m),
+                };
+                let (x, y) = d.view.px(a.label.unwrap_or(a.point));
+                let from = d.prims.len();
+                let [name, number] = AREA_LABEL;
+                // A tag of it takes its label's place, as a room's does. That it has no area is said here, whatever its tag says.
+                let tags = tags_of(m, id, (key, up));
+                if tags.is_empty() {
+                    d.text(&a.name, (x, y + name.0), name.1, INK);
+                    d.text(&covers, (x, y + number.0), number.1, INK);
+                } else if !matches!(measured.get(&id), Some(Ok(_))) {
+                    let at = a.label.unwrap_or(a.point);
+                    let over = tags.iter().filter(|(tag, _)| shown(*tag)).map(|(_, t)| tag_box(&d, m, t, &rooms, at));
+                    let under = under_tags(over, font::width(&covers, number.1) / 2.0, number.0);
+                    d.text(&covers, (x, y + under), number.1, INK);
+                }
+                d.grow(from, (x, y));
+            }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
             Element::Tag(t) if plan_letters(m, (key, up), &look, crop, (e, t)) => tag(&mut d, m, t, &rooms, false),
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
@@ -6935,6 +6995,7 @@ pub(crate) fn plan_finish(
                     e,
                     Element::Grid(_)
                         | Element::Room(_)
+                        | Element::Area(_)
                         | Element::Dimension(_)
                         | Element::Tag(_)
                         | Element::Circuit(_)

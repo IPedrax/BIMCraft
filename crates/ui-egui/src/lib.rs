@@ -14,6 +14,7 @@ use bimcraft_i18n::msg;
 mod adaptive_editor;
 mod adaptive_place;
 mod adaptive_view;
+mod areas;
 mod assistant;
 mod background;
 mod background_grid;
@@ -284,6 +285,10 @@ pub enum Tool {
     Room,
     /// Room separation lines, one a click from the point before: the last point clicked, while the chain goes on.
     RoomSeparator(Option<P2>),
+    /// Area: a click names the loop of area lines round it, on an area plan (`areas.rs`).
+    Area,
+    /// Area Line's Pick Walls: a click lays an area line along a side of the wall under it (`areas.rs`).
+    AreaWalls,
     /// The Options Bar asks for the new level's elevation.
     Level,
     /// The grid's start, once clicked.
@@ -1497,6 +1502,8 @@ pub struct BimApp {
     line_styles_dialog: Option<linestyles::LineStylesDialog>,
     /// Select Title Block (New Sheet, and the Title Block tool on a sheet), while open.
     select_title_block: Option<select_title_block::SelectTitleBlock>,
+    /// What the area tools have in hand (`areas.rs`).
+    areas: areas::AreaTools,
     fill_patterns_dialog: Option<fillpatterns::FillPatternsDialog>,
     /// Sketch mode: the lines of an outline being drawn, until Finish or Cancel.
     pub sketch: Option<sketch::Sketch>,
@@ -2774,6 +2781,7 @@ impl BimApp {
             object_styles_dialog: None,
             line_styles_dialog: None,
             select_title_block: None,
+            areas: areas::AreaTools::default(),
             fill_patterns_dialog: None,
             sketch: None,
             mode_width: 0.0,
@@ -2949,7 +2957,8 @@ impl BimApp {
                     Sheet::Plan(id) | Sheet::Ceiling(id) => Some(id),
                     _ => None,
                 };
-                let said = self.retagged(&v).or_else(|| tagdrawn::told(&self.session.model, &v, here));
+                let left = areas::left_behind(&self.session.model, &v);
+                let said = left.or_else(|| self.retagged(&v)).or_else(|| tagdrawn::told(&self.session.model, &v, here));
                 self.status = said.map_or_else(Status::default, |text| Status { text, error: false, folders: Vec::new() });
                 Some(v)
             }
@@ -3116,6 +3125,9 @@ impl BimApp {
             Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
+            Tool::Area => Some(msg!("Place Area")),
+            Tool::AreaWalls => Some(msg!("Place Area Lines")),
+            Tool::DetailLine(_) if self.drawing.area => Some(msg!("Place Area Lines")),
             Tool::Level => Some(msg!("Place Level")),
             Tool::Grid(_) => Some(msg!("Place Grid")),
             Tool::ReferencePlane(_) => Some(msg!("Place Reference Plane")),
@@ -3237,6 +3249,7 @@ impl BimApp {
     fn view_title(&self, sheet: Sheet) -> String {
         let kind = match sheet {
             Sheet::Plan(id) if matches!(self.session.model.elements.get(id), Some(Element::DetailView(_))) => msg!("Callout"),
+            Sheet::Plan(id) if self.session.model.plan_view(id).is_some_and(|v| v.area_set.is_some()) => msg!("Area Plan"),
             Sheet::Plan(_) => "Floor Plan",
             Sheet::Ceiling(_) => "Ceiling Plan",
             Sheet::View3D => "3D View",
@@ -3792,6 +3805,7 @@ impl BimApp {
             || self.work_plane.as_ref().is_some_and(|d| d.picking.is_none())
             || self.ids_of_selection.is_some()
             || self.selection_filter.is_some()
+            || self.areas.asking()
             || self.settings_page.is_some()
             // New Project's popup takes the keys while it's up: Enter is its default button (Empty Project), and Esc
             // closes it rather than the tool behind it.
@@ -4141,7 +4155,7 @@ impl BimApp {
         let plain_space =
             |e: &Event| matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers: Modifiers::NONE, .. });
         // Space on a component or a column taken up again, dragged or alone in the selection: a quarter turn, as Revit's.
-        if ctx.input(|i| i.events.iter().any(plain_space)) && self.space_turn() {
+        if ctx.input(|i| i.events.iter().any(plain_space)) && self.area_set().is_none() && self.space_turn() {
             pressed(Modifiers::NONE, Key::Space);
         }
         if matches!(self.tool, Tool::Door | Tool::Window | Tool::Modify)
@@ -4204,6 +4218,10 @@ impl BimApp {
         // Space while Pick Walls is on: its line goes to the other face of the wall.
         if matches!(self.tool, Tool::SketchPick) && pressed(Modifiers::NONE, Key::Space) {
             self.pick_flip = !self.pick_flip;
+        }
+        // And on area lines' Pick Walls.
+        if self.tool == Tool::AreaWalls && pressed(Modifiers::NONE, Key::Space) {
+            self.areas.flip = !self.areas.flip;
         }
         // Space while a Draw tool is on: its Offset goes to the other side, in the preview and in what the click makes.
         if self.target().is_some() && self.shape().takes_offset() && pressed(Modifiers::NONE, Key::Space) {
@@ -4489,6 +4507,11 @@ impl BimApp {
             Some(Element::Railing(_)) => Tool::Railing(Vec::new()),
             Some(Element::Room(_)) => Tool::Room,
             Some(Element::RoomSeparator(_)) => Tool::RoomSeparator(None),
+            Some(Element::AreaLine(_)) => return self.area_line_tool(),
+            Some(Element::Area(a)) => {
+                (self.areas.name, _) = (a.name.clone(), self.types.insert("area", a.type_name.clone()));
+                return self.area_tool();
+            }
             Some(Element::Level(_)) => Tool::Level,
             Some(Element::Grid(_)) => Tool::Grid(None),
             Some(Element::RefPlane(_)) => Tool::ReferencePlane(None),
@@ -4764,7 +4787,7 @@ impl BimApp {
         // Insulation and Revision Cloud are the Detail Line tool's; the lines Fillet Arc and Trim/Extend have picked were
         // picked for them, and are not for the tool that comes next. A tool picked anew (Detail Line itself included)
         // leaves its cloud/insulation behind; its own button sets them again after this.
-        (self.drawing.insulation, self.drawing.cloud) = (None, None);
+        (self.drawing.insulation, self.drawing.cloud, self.drawing.area) = (None, None, false);
         self.forget_picks();
         // The Floor tool makes structural floors only when the Structure tab asks (`structural_floor`).
         self.floor_structural = false;
@@ -5022,12 +5045,16 @@ impl BimApp {
     /// The selected elements Space and Flip turn over: walls, stairs, and doors and windows whose type flips.
     fn flippable(&self) -> Vec<Id> {
         let m = &self.session.model;
+        // An area plan measures the building and never changes it: Space there turns area lines only.
+        let building = self.area_set().is_none();
         self.selection
             .iter()
             .copied()
+            .filter(|id| matches!(m.elements.get(*id), Some(Element::AreaLine(_))) || building)
             .filter(|id| {
                 m.wall(*id).is_some()
                     || matches!(m.elements.get(*id), Some(Element::Stair(_) | Element::Ramp(_)))
+                    || matches!(m.elements.get(*id), Some(Element::AreaLine(l)) if l.picked.is_some())
                     || m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| flips.any())
             })
             .collect()
@@ -7037,19 +7064,28 @@ impl BimApp {
                 ),
             ],
         );
-        self.tools(
-            ui,
-            msg!("Room & Area"),
-            &[
-                (Icon::Room, "Room", msg!("Room (RM): click inside walls"), Tool::Room),
-                (
-                    Icon::RoomSeparator,
-                    msg!("Room Separator"),
-                    msg!("Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"),
-                    Tool::RoomSeparator(None),
-                ),
-            ],
-        );
+        // The area tools came after the tab was laid out: a window too narrow for them hands them over to the panel's list
+        // before any other panel gives a tool up, so Room, Room Separator and the panels after them stay where they were.
+        // On an area plan its own two tools are the next step, so they come first and are the ones kept.
+        let on_area_plan = self.area_set().is_some();
+        ribbon::yielding_past(ui, msg!("Room & Area"), 2, |ui| {
+            if on_area_plan {
+                self.area_tool_buttons(ui);
+                self.area_plan_button(ui);
+            }
+            let tip = msg!("Room (RM): click inside walls");
+            if big_button(ui, Icon::Room, "Room", self.tool == Tool::Room, tip).clicked() {
+                self.set_tool(Tool::Room);
+            }
+            let tip = msg!("Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point");
+            if big_button(ui, Icon::RoomSeparator, msg!("Room Separator"), matches!(self.tool, Tool::RoomSeparator(_)), tip).clicked() {
+                self.set_tool(Tool::RoomSeparator(None));
+            }
+            if !on_area_plan {
+                self.area_plan_button(ui);
+                self.area_tool_buttons(ui);
+            }
+        });
         self.tools(
             ui,
             msg!("Opening"),
@@ -7422,6 +7458,12 @@ impl BimApp {
                 }
                 if ui.button(t("Graphical Column Schedule")).clicked() {
                     self.make_column_schedule();
+                }
+                // Once made it is one of the schedules listed below, by the same name.
+                if let Some((title, set)) = self.area_summary_to_make()
+                    && ui.button(title).on_hover_text(t("A schedule of the areas with their totals")).clicked()
+                {
+                    self.make_area_summary(&set);
                 }
                 ui.separator();
                 for (cat, name) in SCHEDULES {
@@ -8041,6 +8083,11 @@ impl BimApp {
         // The Wall tool's and the Detail Line tool's Draw panels: lines, rectangles, polygons, circles, arcs and the rest.
         match self.tool {
             Tool::Wall(_) => self.draw_panel(ui, draw::Target::Wall),
+            // From Walls first: it is the main way to lay area lines, and the Tools palette lists it above Draw's long list.
+            Tool::DetailLine(_) | Tool::AreaWalls if self.drawing.area || self.tool == Tool::AreaWalls => {
+                self.area_walls_panel(ui);
+                self.draw_panel(ui, draw::Target::Detail);
+            }
             Tool::DetailLine(_) => self.draw_panel(ui, draw::Target::Detail),
             _ => {}
         }
@@ -8881,6 +8928,8 @@ impl BimApp {
                 }
                 Tool::Room => self.room_options(ui),
                 Tool::DetailLine(_) => self.line_style_options(ui),
+                Tool::Area => self.area_options(ui),
+                Tool::AreaWalls => self.area_walls_options(ui),
                 // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
                 Tool::Dimension(mode, _) => {
                     ui.label(t("Place:"));
@@ -9367,6 +9416,13 @@ impl BimApp {
             Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
+            Tool::Area if self.areas.name.trim().is_empty() => {
+                msg!("Type the area's name on the Options Bar, then click inside a loop of area lines.")
+            }
+            Tool::Area => msg!("Click inside a loop of area lines to place the area. Esc ends."),
+            Tool::AreaWalls => msg!(
+                "Click a wall: the blue strip is where its area line goes. Space turns it to the other side, Tab takes the walls joined to it too; Esc ends."
+            ),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),
             Tool::Level => "Type the new level's elevation in the Options Bar, then Create.",
             Tool::Grid(None) => msg!("Click to enter the grid's start point."),
@@ -9619,6 +9675,9 @@ impl BimApp {
             Tool::Mass(pts) if pts.is_empty() => msg!("Click the first corner of the mass's footprint."),
             Tool::Mass(pts) if pts.len() < 3 => msg!("Click the footprint's next corner. Esc cancels."),
             Tool::Mass(_) => msg!("Click the next corner; Enter, or the first corner again, finishes the mass. Esc cancels."),
+            Tool::DetailLine(pts) if pts.is_empty() && self.drawing.area => {
+                msg!("Click where the area line starts, or take lines from walls with Pick Walls or All Exterior Walls.")
+            }
             Tool::DetailLine(pts) if pts.is_empty() => msg!("Click where the detail line starts; Q pins a guide there."),
             Tool::DetailLine(_) => msg!(
                 "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
@@ -10094,6 +10153,7 @@ impl BimApp {
         self.type_properties(ctx);
         self.curtain_location_window(ctx);
         self.delete_rooms_window(ctx);
+        self.areas_joined_window(ctx);
         self.group_conflict_window(ctx);
         self.group_split_window(ctx);
         self.keep_to_group();
@@ -10214,6 +10274,8 @@ impl BimApp {
         self.stair_display_window(ctx);
         self.tag_drawn_window(ctx);
         self.underlay_window(ctx);
+        self.area_plan_window(ctx);
+        self.area_types_window(ctx);
         self.installing_box(ctx);
         self.importing_box(ctx);
         self.opening_box(ctx);

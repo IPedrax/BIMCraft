@@ -146,12 +146,16 @@ fn format_of(m: &Model, c: &Column, no_zero: bool) -> String {
     }
 }
 
-/// The key of each row: its first element's GUID, and which of them where one element has several rows.
+/// The key of each row: its first element's GUID, and which of them where one element has several rows; a group's totals, [`TOTAL`].
 fn keys(m: &Model, t: &Table) -> Vec<String> {
     let mut seen: BTreeMap<Guid, usize> = BTreeMap::new();
     t.ids
         .iter()
-        .map(|ids| {
+        .enumerate()
+        .map(|(r, ids)| {
+            if t.is_footer(r) {
+                return TOTAL.to_string();
+            }
             let Some(first) = ids.first() else { return String::new() };
             let guid = m.guid(*first);
             let n = seen.entry(guid).or_insert(0);
@@ -262,7 +266,26 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
         crate::photos::in_table(m, t).iter().map(|((r, c), picture)| out.place(picture, r + 1, c + 1)).collect();
     let pictured: BTreeSet<(usize, usize)> = photos.iter().map(|p| (p.row, p.col)).collect();
     let heights: BTreeMap<usize, f64> = photos.iter().map(|p| (p.row, book::PICTURE_ROW)).collect();
+    let total_row = |cells: Vec<Cell>, out: &mut Book| -> Vec<Put> {
+        let put = |(i, (cell, c)): (usize, (Cell, &Column))| {
+            let style = out.style(Style {
+                bold: true,
+                fill: sc.appearance.total.background,
+                across: across(c.total_alignment, c.kind),
+                format: formats.get(i).cloned().unwrap_or_default(),
+                ..Style::default()
+            });
+            Put { cell, formula: None, style }
+        };
+        std::iter::once(wrote(TOTAL)).chain(cells.into_iter().zip(&t.columns).enumerate().map(put)).collect()
+    };
     for (r, ((row, ids), key)) in t.rows.iter().zip(&t.ids).zip(&keys).enumerate() {
+        // A group's totals: nothing to type in, and nothing to read back.
+        if t.is_footer(r) {
+            let sums = row.iter().zip(&units).map(|(v, u)| told(m.language, u.0, v)).collect();
+            rows.push(total_row(sums, out));
+            continue;
+        }
         let e = ids.first().and_then(|id| m.elements.get(*id));
         let mut line = vec![wrote(key.clone())];
         let mut said = vec![wrote("row"), wrote(key.clone())];
@@ -333,18 +356,11 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
     }
     let filter = (!t.rows.is_empty()).then(|| format!("A1:{}", book::place(t.rows.len(), t.columns.len())));
     if let Some(sums) = totals(m, sc, t) {
-        let mut line = vec![wrote(TOTAL)];
-        for (i, (cell, c)) in sums.into_iter().zip(&t.columns).enumerate() {
-            let style = out.style(Style {
-                bold: true,
-                fill: sc.appearance.total.background,
-                across: across(c.total_alignment, c.kind),
-                format: formats.get(i).cloned().unwrap_or_default(),
-                ..Style::default()
-            });
-            // Added up in the spreadsheet too, where its column's cells are what the total adds.
-            let added = match cell {
-                Cell::Number(sum) => {
+        let mut line = total_row(sums, out);
+        for (i, put) in line.iter_mut().skip(1).enumerate() {
+            // Added up in the spreadsheet too, where its column's cells are what the total adds: with groups' totals among them, not.
+            put.formula = match put.cell {
+                Cell::Number(sum) if t.footers.is_empty() => {
                     let of = |r: &Vec<Value>| r.get(i).and_then(Value::as_f64).unwrap_or(0.0) / units.get(i).map_or(1.0, |u| u.0);
                     let cells: f64 = t.rows.iter().map(of).sum();
                     (!t.rows.is_empty() && (cells - sum).abs() <= 1e-6 * sum.abs().max(1.0))
@@ -352,7 +368,6 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
                 }
                 _ => None,
             };
-            line.push(Put { cell, formula: added, style });
         }
         rows.push(line);
     }

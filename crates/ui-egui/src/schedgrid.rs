@@ -187,8 +187,14 @@ impl Reads<'_> {
             return self.sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(self.sc)).to_string());
         }
         let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
-        let text = schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text);
+        // A label isn't a sum: it takes no prefix, as on the sheet.
+        let text = if v.is_string() { text } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text) };
         if self.cased { schedule::in_case(&text, c.total_case) } else { text }
+    }
+
+    /// Row `r` of `table` under its column `i`: a group's totals read as the table's own do.
+    fn row(&self, table: &Table, r: usize, i: usize, c: &Column, v: &Value) -> String {
+        if table.is_footer(r) { self.total(i, c, v) } else { self.cell(c, v) }
     }
 
     fn heading(&self, c: &Column) -> String {
@@ -341,7 +347,9 @@ fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f3
             if c.kind == Kind::Image {
                 return (measure(&reads.heading(c)) + 18.0 + 2.0 * PAD).clamp(photos::WIDTH, *FIT.end());
             }
-            let cells = table.rows.iter().step_by(step).filter_map(|r| r.get(i)).map(|v| reads.cell(c, v));
+            let some = table.rows.iter().enumerate().step_by(step);
+            let feet = table.footers.iter().take(FITTED).filter_map(|r| Some((*r, table.rows.get(*r)?)));
+            let cells = some.chain(feet).filter_map(|(r, row)| Some(reads.row(table, r, i, c, row.get(i)?)));
             let total = table.totals.iter().filter_map(|r| r.get(i)).map(|v| reads.total(i, c, v));
             let longest = cells.chain(total).max_by_key(|s| s.chars().count()).unwrap_or_default();
             // Its heading leaves room for the button beside it.
@@ -380,7 +388,8 @@ fn added(table: &Table, rows: &[usize], [(r0, r1), (c0, c1)]: [(usize, usize); 2
     let mut kinds: Vec<Kind> = Vec::new();
     for c in c0..=c1 {
         let kind = table.columns.get(c)?.kind;
-        for r in rows.get(r0..=r1)? {
+        // Its groups' totals would count their rows twice.
+        for r in rows.get(r0..=r1)?.iter().filter(|r| !table.is_footer(**r)) {
             let v = table.rows.get(*r)?.get(c)?;
             out.filled += usize::from(!v.is_null() && v.as_str() != Some(""));
             if let Some(x) = v.as_f64() {
@@ -437,6 +446,11 @@ impl Shown<'_> {
         self.rows.get(row).and_then(|r| self.table.ids.get(*r)).map_or(&[], Vec::as_slice)
     }
 
+    /// Whether the row shown is a group's totals: nothing to pick, to type in or to filter by.
+    fn is_footer(&self, row: usize) -> bool {
+        self.rows.get(row).is_some_and(|r| self.table.is_footer(*r))
+    }
+
     fn value(&self, row: usize, column: usize) -> Option<&Value> {
         self.table.rows.get(*self.rows.get(row)?)?.get(column)
     }
@@ -475,7 +489,8 @@ impl Shown<'_> {
         };
         // First by this field; the ones it sorted by before come after it.
         let sort = |descending: bool| {
-            let mut sort = vec![Sort { field: f.name.clone(), descending }];
+            let footer = self.sc.sort.iter().any(|s| s.field == f.name && s.footer);
+            let mut sort = vec![Sort { field: f.name.clone(), descending, footer }];
             sort.extend(self.sc.sort.iter().filter(|s| s.field != f.name).cloned());
             sort.truncate(schedule::MAX_FIELDS);
             json!({"sort": sort})
@@ -550,7 +565,7 @@ impl Shown<'_> {
 
     /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
     fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
-        let Some((r, c)) = view.menu_at else { return };
+        let Some((r, c)) = view.menu_at.filter(|(r, _)| !self.is_footer(*r)) else { return };
         let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
         if self.is_photo(c) && self.can(r, c).is_ok() {
             if ui.button(t(msg!("Load Photo…"))).clicked() {
@@ -648,6 +663,10 @@ impl BimApp {
                     t("On a sheet, this lists only what that sheet's plans show.")
                 };
                 ui.label(RichText::new(said).color(pal().muted));
+            }
+            // A schedule of areas whose walls moved since says so before its numbers are read.
+            if sc.category() == "area" {
+                self.areas_moved_note(ui, &sc);
             }
             // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
             let added = self.schedule_note(ui, &sc).then(|| self.shown_schedule()).flatten();
@@ -934,6 +953,7 @@ impl BimApp {
             let Some(row) = shown.rows.get(r).and_then(|r| table.rows.get(*r)) else { continue };
             let ids = shown.ids(r);
             let picked = ids.iter().any(|id| shown.selected.contains(id));
+            let footer = shown.is_footer(r);
             let (y0, y1) = lay.down(r);
             let below = lay.clip.top() + lay.head;
             let band = Rect::from_min_max(pos2(lay.clip.left(), y0.max(below)), pos2(edge, y1));
@@ -950,7 +970,9 @@ impl BimApp {
                 let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
                 let look = view.dressed.then(|| schedule::cell_look(&shown.sc.conditional, &column.field, column.kind, v, shown.m.units));
                 let look = look.unwrap_or_default();
-                let fill = if view.dressed {
+                let fill = if footer {
+                    if view.dressed { look.background.or(app.total.background).map_or(ground, ink) } else { pal().bar }
+                } else if view.dressed {
                     let stripe = app.stripe.filter(|_| r % 2 == 1);
                     look.background.or(stripe).or(app.cell.background).map_or(ground, ink)
                 } else {
@@ -973,19 +995,20 @@ impl BimApp {
                 if range.is_some_and(|[(r0, r1), (c0, c1)]| (r0..=r1).contains(&r) && (c0..=c1).contains(&c)) {
                     painter.rect_filled(area, 0.0, pal().accent.gamma_multiply(0.16));
                 }
-                let said = reads.cell(column, v);
+                let said = if footer { reads.total(c, column, v) } else { reads.cell(column, v) };
                 if !find.is_empty() && said.to_lowercase().contains(&find) {
                     painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
                 }
                 let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
                 let can = shown.can(r, c);
-                let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
+                let color = if can.is_err() && !footer && !view.dressed { edit::muted(color) } else { color };
                 let photo = if column.kind == Kind::Image { bimcraft_core::photos::of_row(shown.m, ids, &column.field) } else { None };
                 let whole = match photo {
                     Some((id, photo)) => {
                         self.schedule_photos.draw(ui, id, photo, cell, area, column.alignment, k);
                         false
                     }
+                    None if footer => write(ui, cell, sight, &said, size, color, column.total_alignment, true),
                     None => write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked),
                 };
                 let empty = column.kind == Kind::Image && photo.is_none() && can.is_ok() && !self.passive;
@@ -995,12 +1018,15 @@ impl BimApp {
                 ui.painter().vline(area.right(), area.y_range(), rule);
                 ui.painter().hline(area.x_range(), area.bottom(), rule);
                 let about = ui.interact(area, ui.scope_id().with(("cell", r, c)), Sense::hover());
-                about.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &said));
+                about.widget_info(|| match footer {
+                    true => WidgetInfo::labeled(Role::Label, true, &said),
+                    false => WidgetInfo::selected(Role::Button, true, picked, &said),
+                });
                 let mut tip: Vec<String> = Vec::new();
                 tip.extend((!whole).then(|| said.clone()));
                 tip.extend(mark.map(|mark| mark.tip(shown, reads, column)));
                 tip.extend(empty.then(|| t(photos::TIP).to_string()));
-                tip.extend(can.err().map(|why| t(why).to_string()));
+                tip.extend(can.err().filter(|_| !footer).map(|why| t(why).to_string()));
                 if !tip.is_empty() {
                     about.on_hover_text(tip.join("\n"));
                 }
@@ -1071,7 +1097,8 @@ impl BimApp {
             } else {
                 (view.at, view.to) = (Some((r, c)), (r, c));
             }
-            asked.pick = Some((shown.ids(r).to_vec(), keys));
+            // A group's totals list nothing: what is picked stays.
+            asked.pick = (!shown.is_footer(r)).then(|| (shown.ids(r).to_vec(), keys));
         }
         if cells.drag_started_by(egui::PointerButton::Primary)
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
@@ -1297,7 +1324,7 @@ fn next_match(table: &Table, reads: &Reads, what: &str, from: Option<(usize, usi
     let start = from.map_or(if back { 0 } else { all - 1 }, |(r, c)| (r * columns + c).min(all - 1));
     (1..=all).map(|n| if back { (start + all - n) % all } else { (start + n) % all }).map(|n| (n / columns, n % columns)).find(|(r, c)| {
         let cell = table.columns.get(*c).zip(table.rows.get(*r).and_then(|row| row.get(*c)));
-        cell.is_some_and(|(column, v)| reads.cell(column, v).to_lowercase().contains(&what))
+        cell.is_some_and(|(column, v)| reads.row(table, *r, *c, column, v).to_lowercase().contains(&what))
     })
 }
 

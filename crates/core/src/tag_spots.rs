@@ -264,9 +264,10 @@ fn among(m: &Model, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>, d: 
     let Some(first) = tags.first() else { return Vec::new() };
     let Some(plan) = first.view.or_else(|| m.elements.get(first.host).and_then(|e| m.level_of(e))) else { return Vec::new() };
     let rooms = Rooms::new(m);
-    // A room tagged says no more itself.
+    // A room or an area tagged says no more itself.
     let tagged: BTreeSet<Id> = tags.iter().filter_map(|t| m.elements.id(t.host)).collect();
-    let quiet = |id: &Id| moving.contains(id) || (tagged.contains(id) && matches!(m.elements.get(*id), Some(Element::Room(_))));
+    let quiet =
+        |id: &Id| moving.contains(id) || (tagged.contains(id) && matches!(m.elements.get(*id), Some(Element::Room(_) | Element::Area(_))));
     let mut taken = Taken::default();
     for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
         if !owner.as_ref().is_some_and(quiet)
@@ -288,6 +289,7 @@ fn among(m: &Model, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>, d: 
             let on = |b: Rect| edge.is_none_or(|e| b[0] >= e[0] && b[1] >= e[1] && b[2] <= e[2] && b[3] <= e[3]);
             let within = match m.elements.get(id) {
                 Some(Element::Room(r)) => rooms.region(r),
+                Some(Element::Area(a)) => rooms.areas().bound(id, a).ok(),
                 _ => None,
             };
             let boxes: Vec<(usize, P2, Rect)> = (spots.iter().enumerate())
@@ -444,7 +446,7 @@ fn page(m: &Model, plan: impl crate::ids::Key, view: &View) -> Option<Rect> {
 /// most.
 fn slack(m: &Model, t: &Tag) -> u8 {
     match m.elements.get(t.host) {
-        Some(Element::Room(_)) => 2,
+        Some(Element::Room(_) | Element::Area(_)) => 2,
         Some(e) if matches!(e, Element::Wall(_)) || e.run().is_some() => 1,
         _ => 0,
     }

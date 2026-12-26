@@ -279,6 +279,14 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
+## Totals under each group
+
+A sort field's `footer` ends each run of its value in a row of totals, and `grand_total: false` leaves out the one at the end.
+Such a row is the table's own (`Table::footers`, `Table::is_footer`) and stands for no element: the grid shows it bold and
+neither types in it, picks from it nor adds it up; checks and snapshots pass it by; a spreadsheet writes it with the key `total`,
+as it does the total at the end, and reads nothing back from it. With such rows the total at the end is a number, not a formula,
+which would count them twice.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -347,8 +355,8 @@ A file (`FileUnits`) has the project's units, as numbers, with the unit in the h
 ## Ready-made schedules
 
 `schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
-(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary and the
-Plant List, which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary, the
+Plant List and the [Area Summary](area-plans.md), which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
 headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
 
 - `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
@@ -578,8 +586,12 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
+A sort field with `footer: true` ends each run of its value in a row of totals (`Total Livable`, then the fields that are
+totalled), and `schedule {grand_total: false}` leaves out the row of totals under everything. The command lists which rows are
+such totals in `footers`; on a sheet they are dressed as the totals row is.
+
 Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, subtotal rows between grouped rows, date formats (schedules have
+sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 

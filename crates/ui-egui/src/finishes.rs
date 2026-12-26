@@ -128,7 +128,7 @@ impl BimApp {
         let asks = ids.iter().any(|id| matches!(m.elements.get(id), Some(Element::Room(r)) if left(r.floor) || left(r.ceiling)));
         if asks {
             self.deleting_rooms = Some(ids);
-        } else if !ids.is_empty() {
+        } else if !ids.is_empty() && !self.ask_which_area(&ids) {
             self.run("delete", json!({"ids": ids}));
         }
     }

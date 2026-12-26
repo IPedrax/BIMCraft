@@ -84,6 +84,8 @@ pub fn in_plan(e: &Element) -> Option<Plan> {
         | Element::Grid(_)
         | Element::RefPlane(_)
         | Element::RoomSeparator(_)
+        | Element::Area(_)
+        | Element::AreaLine(_)
         | Element::PropertyLine(_)
         | Element::PlantingArea(_)
         | Element::Floor(_)

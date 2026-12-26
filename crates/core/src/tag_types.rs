@@ -28,10 +28,11 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 30] = [
+pub const CATEGORIES: [&str; 31] = [
     "door",
     "window",
     "room",
+    "area",
     "wall",
     "column",
     "structuralcolumn",
@@ -780,6 +781,7 @@ fn category_word(c: &str) -> &str {
         "door" => msg!("Door"),
         "window" => msg!("Window"),
         "room" => msg!("Room"),
+        "area" => msg!("Area"),
         "wall" => msg!("Wall"),
         "column" => msg!("Column"),
         "structuralcolumn" => msg!("Structural Column"),

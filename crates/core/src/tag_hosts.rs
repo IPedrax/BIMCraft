@@ -93,7 +93,9 @@ fn vertical(m: &Model, t: &Tag) -> bool {
 fn fits(m: &Model, t: &Tag, id: Id, level: Guid) -> bool {
     let kind = t.type_name.as_ref().is_none_or(|name| m.tag_types.get(name).is_some_and(|of| m.tag_kinds(id).contains(&of.of)));
     kind && t.view.filter(|_| vertical(m, t)).is_none_or(|v| m.tag_seen_in(v, id))
-        && m.elements.id(t.view.unwrap_or(level)).is_some_and(|plan| crate::graphics::Look::of(m, plan).shows(id))
+        && m.elements
+            .id(t.view.unwrap_or(level))
+            .is_some_and(|plan| crate::areas::drawn_in(m, m.guid(plan), id) && crate::graphics::Look::of(m, plan).shows(id))
 }
 
 /// An element a tag might name, with the box in plan that holds it: worked out once, however many tags look for theirs.
@@ -185,6 +187,10 @@ pub(crate) fn on_element(m: &Model, id: Id, p: P2) -> Option<f64> {
         Element::Room(r) => Rooms::new(m)
             .region(r)
             .map_or(p.dist(r.point) <= REACH, |g| geom::contains(&g.outer, p) && !g.holes.iter().any(|h| geom::contains(h, p))),
+        Element::Area(a) => {
+            let region = Rooms::new(m).areas().bound(id, a);
+            region.map_or(p.dist(anchor) <= REACH, |g| crate::model::region_holds(&g, p))
+        }
         Element::Floor(f) => geom::contains(&f.boundary, p),
         Element::Ceiling(c) => geom::contains(&c.boundary, p),
         Element::Roof(r) => geom::contains(&r.boundary, p),

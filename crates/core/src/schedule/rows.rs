@@ -24,7 +24,8 @@ use crate::rooms::Rooms;
 pub(super) struct Key {
     number: Option<f64>,
     lower: String,
-    text: String,
+    /// What the row says of it.
+    pub(super) text: String,
 }
 
 impl Key {
@@ -124,7 +125,15 @@ impl Maker<'_> {
         if !self.sc.filters.iter().all(|f| kept(&mut row, f)) {
             return None;
         }
-        let cells = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        let mut cells: Vec<Value> = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
+        if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
+            for (f, v) in self.fields.iter().zip(&mut cells) {
+                if v.is_null() && super::of_area(self.cat, f) {
+                    *v = Value::String(crate::areas::open_word(self.m));
+                }
+            }
+        }
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
         Some(Made { id, with: Vec::new(), cells, keys })
     }
@@ -228,7 +237,7 @@ pub(crate) struct Store {
     settled: HashMap<TableKey, Settled>,
 }
 
-/// The table of a schedule whose rows aren't one element's each (a material takeoff, wall sweeps, fascias), and what it is of.
+/// The table of a schedule that reads more than its elements (a material takeoff, wall sweeps, fascias, areas), and what it is of.
 struct Settled {
     sc: Schedule,
     /// What it lists no more than, where that is what plans show.
@@ -355,8 +364,8 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     {
         let whole = super::table_on(m, sc, on)?;
         assert_eq!(
-            (&made.rows, &made.ids, &made.totals),
-            (&whole.rows, &whole.ids, &whole.totals),
+            (&made.rows, &made.ids, &made.totals, &made.footers),
+            (&whole.rows, &whole.ids, &whole.totals, &whole.footers),
             "the kept rows of {} are not the table's",
             sc.name
         );

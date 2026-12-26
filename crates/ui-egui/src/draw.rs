@@ -8,7 +8,7 @@ use bimcraft_core::curves::{self, Curve, Fields};
 use bimcraft_core::draw::{self, Options};
 pub(crate) use bimcraft_core::draw::{Shape, element_curve};
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, TOL};
+use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::walls;
 use egui::{Painter, PointerButton, Pos2, Rect, Response, Shape as Paint, Stroke, StrokeKind, TextEdit, Ui, vec2};
@@ -29,6 +29,11 @@ pub enum Target {
     Sketch,
     /// Walls, by their location lines.
     Wall,
+}
+
+/// Whether `id` is a line drawn by hand, which Trim, Split, Offset, Fillet Arc and its grips edit: a detail line or an area line.
+pub(crate) fn drafted(m: &Model, id: Id) -> bool {
+    matches!(m.elements.get(id), Some(Element::DetailLine(_) | Element::AreaLine(_)))
 }
 
 /// A line picked for Fillet Arc: a detail line, or a sketch line by its place.
@@ -86,6 +91,8 @@ pub struct Drawing {
     pub insulation: Option<String>,
     /// Revit's Revision Cloud: the Detail Line tool draws clouds of scallops this long, of this revision, as typed.
     pub cloud: Option<(String, String)>,
+    /// The Detail Line tool draws area lines, on the area plan on screen (`areas.rs`).
+    pub area: bool,
     /// The Callout tool's scale, `1 : detail_scale`, and the name and number its view takes.
     pub detail_scale: String,
     pub detail_name: String,
@@ -126,6 +133,7 @@ impl Default for Drawing {
             align_lock: None,
             insulation: None,
             cloud: None,
+            area: false,
             detail_scale: "5".into(),
             detail_name: String::new(),
             detail_number: String::new(),
@@ -241,6 +249,10 @@ impl BimApp {
         let keep = if was.chains() && shape.chains() { self.points().and_then(|p| p.last().copied()) } else { None };
         if let Some(points) = self.points_mut() {
             *points = keep.into_iter().collect();
+        }
+        // A shape picked while Pick Walls is on: area lines are drawn again.
+        if self.tool == Tool::AreaWalls {
+            self.tool = Tool::DetailLine(Vec::new());
         }
         if target == Target::Sketch && !matches!(self.tool, Tool::SketchLine(_)) {
             self.tool = Tool::SketchLine(keep.into_iter().collect());
@@ -395,7 +407,7 @@ impl BimApp {
         }
         // A detail arc or circle can mark its centre, as Revit's Center Mark Visible.
         let round = matches!(shape, Shape::Circle | Shape::Arc | Shape::CentreArc | Shape::TangentArc);
-        if round && self.target() == Some(Target::Detail) {
+        if round && self.target() == Some(Target::Detail) && !self.drawing.area {
             ui.checkbox(&mut self.drawing.centre_mark, t("Show Centre"));
         }
         if shape.takes_offset() {
@@ -418,11 +430,9 @@ impl BimApp {
             curves.extend(sk.lines.iter().map(|l| l.curve.clone()));
         }
         let m = &self.session.model;
-        curves.extend(
-            m.elements.iter().filter_map(|(id, e)| {
-                matches!(e, Element::DetailLine(_) | Element::Wall(_)).then(|| draw::element_curve(m, *id)).flatten()
-            }),
-        );
+        curves.extend(m.elements.iter().filter_map(|(id, e)| {
+            matches!(e, Element::DetailLine(_) | Element::AreaLine(_) | Element::Wall(_)).then(|| draw::element_curve(m, *id)).flatten()
+        }));
         curves.iter().find_map(|c| {
             let (t0, t1) = c.domain();
             if c.end().dist(p) <= TOL {
@@ -698,6 +708,18 @@ impl BimApp {
         }
     }
 
+    /// Puts the line of `p` in the view `view`, with what the Options Bar gives it, and says which command draws it: an area
+    /// line has only its plan.
+    pub(crate) fn line_in(&self, view: Id, p: &mut Value) -> &'static str {
+        if self.drawing.area {
+            p["level"] = json!(view);
+            return "area_line";
+        }
+        p["view"] = json!(view);
+        self.line_extras(p);
+        "detail_line"
+    }
+
     /// Whether the Detail Line tool's clicks make one line through every point: with Polyline, or a cloud's Line (a cloud
     /// is one line round, as Revit's is one sketch). Insulation and Revision Cloud are the Detail Line tool's, so no other
     /// tool's Line is one.
@@ -709,7 +731,7 @@ impl BimApp {
     /// Annotate's Detail panel: Detail Line, Insulation (detail lines drawn as batt insulation), Revision Cloud, and detail
     /// groups.
     pub(crate) fn detail_panel(&mut self, ui: &mut Ui) {
-        let drawing = matches!(self.tool, Tool::DetailLine(_));
+        let drawing = matches!(self.tool, Tool::DetailLine(_)) && !self.drawing.area;
         panel(ui, msg!("Detail"), |ui| {
             let tip = msg!(
                 "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
@@ -785,11 +807,14 @@ impl BimApp {
             .iter()
             .map(|c| {
                 let mut p = serde_json::to_value(Fields::of(c)).unwrap_or_default();
-                p["view"] = json!(view);
-                self.line_extras(&mut p);
+                self.line_in(view, &mut p);
                 p
             })
             .collect();
+        if self.drawing.area {
+            let made = self.run_all("Area Line", "area_line", params);
+            return made.iter().filter_map(|r| r["ids"].as_array()).flatten().filter_map(Value::as_u64).collect();
+        }
         self.run_all("Detail Line", "detail_line", params).into_iter().filter_map(|r| r["id"].as_u64()).collect()
     }
 
@@ -1129,7 +1154,7 @@ impl BimApp {
             return true;
         }
         let m = &self.session.model;
-        let lines = |id: &Id| matches!(m.elements.get(*id), Some(Element::DetailLine(_)));
+        let lines = |id: &Id| drafted(m, *id);
         let both = self.selection.len() == 2 && (self.selection.iter().all(lines) || self.selection.iter().all(|id| m.wall(*id).is_some()));
         if !both {
             return false;
@@ -1221,13 +1246,13 @@ impl BimApp {
         }
     }
 
-    /// The detail line selected alone, with Modify: the one whose handles are grips.
+    /// The detail line or area line selected alone, with Modify: the one whose handles are grips.
     pub(crate) fn line_gripped(&self) -> Option<Id> {
         if self.outline_pending {
             return None;
         }
         match (self.selection.as_slice(), &self.tool) {
-            (&[id], Tool::Modify) if matches!(self.session.model.elements.get(id), Some(Element::DetailLine(_))) => Some(id),
+            (&[id], Tool::Modify) if drafted(&self.session.model, id) => Some(id),
             _ => None,
         }
     }

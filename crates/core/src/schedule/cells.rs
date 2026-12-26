@@ -151,6 +151,10 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
             Ok(Kept::Own("name"))
         }
         ("number", Element::Room(_) | Element::UnplacedRoom(_) | Element::Sheet(_)) => Ok(Kept::Own("number")),
+        // Its column reads it as its set first spelled it.
+        ("spelled", Element::Area(_)) => Ok(Kept::Own("name")),
+        ("type", Element::Area(_)) => Ok(Kept::Own("type")),
+        ("comments", Element::Area(_)) => Ok(Kept::Own("comments")),
         ("sill", Element::Window(o)) if o.cell.is_none() => Ok(Kept::Own("sill")),
         ("text", Element::Text(_)) => Ok(Kept::Own("text")),
         ("offset", Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_)) => Ok(Kept::Own("offset")),
@@ -240,9 +244,13 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
     }
     let owned = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
     match (&at, name) {
-        (Kept::Own("type"), _) => match e.family() {
-            Some((f, _)) => m.families.get(f).map(|f| f.types.keys().cloned().collect()).unwrap_or_default(),
-            None => owned(m.type_names(e.category())),
+        (Kept::Own("type"), _) => match (e.family(), e) {
+            (Some((f, _)), _) => m.families.get(f).map(|f| f.types.keys().cloned().collect()).unwrap_or_default(),
+            // Those of its set: another's would leave it in no loop.
+            (None, Element::Area(a)) => {
+                m.area_types.iter().filter(|(_, t)| Some(t.set.as_str()) == a.set(m)).map(|(n, _)| n.clone()).collect()
+            }
+            (None, _) => owned(m.type_names(e.category())),
         },
         (Kept::Own("level"), _) => {
             let mut levels: Vec<_> = m.elements.values().filter_map(|e| if let Element::Level(l) = e { Some(l) } else { None }).collect();
@@ -260,6 +268,8 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
                 let own = match x {
                     Element::Room(r) if name == "Name" => Some(r.name.as_str()),
                     Element::UnplacedRoom(r) if name == "Name" => Some(r.name.as_str()),
+                    Element::Area(a) if name == "Name" => Some(a.name.as_str()),
+                    Element::Area(a) => Some(a.comments.as_str()),
                     _ => match param {
                         Some(p) => crate::parameters::value_of(m, x, held(m, x, name), p).and_then(Value::as_str),
                         None => x.params().and_then(|p| p.get(name)).and_then(Value::as_str),
@@ -399,7 +409,7 @@ fn write(s: &mut Session, id: Id, name: &str, at: &Kept, value: &Value) -> Resul
         Kept::Own(k) => {
             // An own text let go of is empty; a number has to be one.
             let v = match (value, *k) {
-                (Value::Null, "mark" | "name" | "number" | "text" | "system" | "grade" | "layer") => json!(""),
+                (Value::Null, "mark" | "name" | "number" | "text" | "system" | "grade" | "layer" | "comments") => json!(""),
                 (Value::Null, _) => return Err("it needs a value".into()),
                 (v, _) => v.clone(),
             };

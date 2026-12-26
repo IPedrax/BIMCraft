@@ -3597,6 +3597,26 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::survey_tests::sweep_payloads(&exports));
     // A clipboard of everything the base has, pasted every way (`clipboard_tests::sweep_payloads`).
     targeted.extend(crate::clipboard_tests::sweep_payloads(&mut base));
+    // Areas and the lines that bound them, from walls and by points: their loops, types and sets.
+    targeted.extend([
+        ("area_line", json!({"walls": "exterior", "offset": 1e9})),
+        ("area_line", json!({"walls": "exterior", "face": "interior-finish", "offset": -1e8})),
+        ("area_line", json!({"walls": [100002, 100002], "side": [1e9, -1e9], "flip": true})),
+        ("area_line", json!({"walls": [100000, "x", null]})),
+        ("area_line", json!({"points": [[0, 0], [1000, 0], [0, 0], [1000, 0]], "closed": true})),
+        ("area_line", json!({"points": [[0, 0], [1e300, 0]], "set": "Rentable"})),
+        ("area_line", json!({"centre": [0, 0], "radius": 1e300, "level": []})),
+        ("area", json!({"point": [0, 0], "name": "A", "type": "Livable", "level": 100000})),
+        ("area", json!({"point": [1e300, 0], "name": "A", "type": "Livable"})),
+        ("area", json!({"point": [0, 0], "name": " ", "type": "Livable", "set": "Rentable"})),
+        ("area_type", json!({"name": "Livable", "rename": "Garage", "color": [1e300, -1, 0.5]})),
+        ("area_type", json!({"name": "A", "set": "None", "group": ""})),
+        ("area_set", json!({"name": "Rentable", "rename": "Gross Building", "sheet": true})),
+        ("area_set", json!({"name": "Rentable", "face": "core", "delete": "yes"})),
+        ("area_plan", json!({"level": 1e300, "set": 5, "name": ""})),
+        ("area_check", json!({"level": 1e300, "set": "None"})),
+        ("schedule", json!({"template": "area_summary", "set": "None", "grand_total": 5})),
+    ]);
     // A beam armed after everything else, so that no id the payloads name moves, and the steel list's and cut plan's payloads.
     targeted.extend(crate::steel_tests::sweep_payloads(&mut base));
     // A structural column and floor to be counted, and the quantities command's and template's payloads.
@@ -7531,7 +7551,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 27 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 28 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
@@ -7542,7 +7562,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
-    assert_eq!(FORMAT, 27);
+    // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
+    assert_eq!(FORMAT, 28);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

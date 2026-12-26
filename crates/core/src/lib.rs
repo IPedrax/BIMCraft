@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+#[cfg(test)]
+mod area_speed_tests;
+pub mod areas;
 pub mod assets;
 #[cfg(test)]
 mod assets_tests;

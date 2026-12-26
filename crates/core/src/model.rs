@@ -400,7 +400,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 27 also: a tag may be a keynote of a place (`Tag.note`), and a keynote have a GUID (`Item::guid`) and be a copy of a link's
 /// (`Table::link`), changed here and waiting for its sync (`Item::change`). An earlier build leaves them out of a file and lists
 /// them. A keynote of a file without a GUID is given one as it is read (`keynote_links::identify`), so it needs no step.
-pub const FORMAT: u32 = 27;
+///
+/// 28: areas. A project holds area sets and area types (`Model::area_sets`, `Model::area_types`), areas and area lines (the
+/// `area` and `arealine` categories), area plans (`PlanView::area_set`), and a schedule may total each group of rows
+/// (`Sort::footer`) and leave its grand total out (`Schedule::no_grand_total`). A build that reads up to 27 refuses a file of 28
+/// as newer, where it would have left the areas out and lost them on save. An older file, whatever its number, holds none of them
+/// and opens with the sets and types a new project starts with, in its language; one that the area plans' own builds marked 23
+/// holds them already and keeps them ([`crate::areas::used`]).
+pub const FORMAT: u32 = 28;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2465,6 +2472,9 @@ pub struct Schedule {
     /// Lists only what plans show: those on the sheet it stands on, or these. Its filters apply as well.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_in: Option<crate::schedule::VisibleIn>,
+    /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_grand_total: bool,
     /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2549,6 +2559,9 @@ pub struct PlanView {
     /// The scope box it is cropped to ([`crate::scope_box`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_box: Option<Guid>,
+    /// The area set it shows, which makes it an area plan ([`crate::areas`]): its level's areas and area lines of that set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area_set: Option<String>,
 }
 
 /// A detail view: a fragment of a plan, section or elevation, drawn larger at its own scale, with annotation of its own.
@@ -2907,7 +2920,7 @@ impl Tag {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
-            "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
+            "room" | "area" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
             "keynote" => keynotes::NUMBER,
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
@@ -4115,6 +4128,11 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? im.view { f(g) }
             }
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
+            Element::AreaLine(l) => {
+                f(& $($m)? l.level);
+                if let Some(p) = & $($m)? l.picked { f(& $($m)? p.wall) }
+            }
+            Element::Area(a) => f(& $($m)? a.level),
             Element::PropertyLine(pl) => f(& $($m)? pl.level),
             Element::PlantingArea(a) => {
                 f(& $($m)? a.level);
@@ -4499,6 +4517,11 @@ pub enum Element {
     /// A room separation line: it bounds rooms and builds nothing.
     #[serde(rename = "roomseparator")]
     RoomSeparator(RoomSeparator),
+    /// An area: what a loop of its set's area lines covers, named and totalled.
+    Area(crate::areas::Area),
+    /// An area line: it bounds the areas of its set and builds nothing.
+    #[serde(rename = "arealine")]
+    AreaLine(crate::areas::AreaLine),
     PropertyLine(PropertyLine),
     /// A planting area: a boundary planted with a mix of plants, each worked out and none kept.
     #[serde(rename = "plantingarea")]
@@ -4900,6 +4923,8 @@ impl Element {
             Element::Window(_) => "window",
             Element::Room(_) | Element::UnplacedRoom(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
+            Element::Area(_) => "area",
+            Element::AreaLine(_) => "arealine",
             Element::PropertyLine(_) => "propertyline",
             Element::PlantingArea(_) => "planting",
             Element::Rebar(_) => "rebar",
@@ -6724,6 +6749,12 @@ pub struct Model {
     /// Its filled region types, by name: a foreground and a background pattern and their colours, masking or not.
     #[serde(default = "fills::default_region_types")]
     pub region_types: BTreeMap<String, FilledRegionType>,
+    /// Its area sets, by name: the ways it measures the building, each with lines, areas and plans of its own.
+    #[serde(default = "crate::areas::default_sets")]
+    pub area_sets: BTreeMap<String, crate::areas::AreaSet>,
+    /// Its area types, by name: the set, the fill colour and the total group of the areas of each.
+    #[serde(default = "crate::areas::default_types")]
+    pub area_types: BTreeMap<String, crate::areas::AreaType>,
     /// Its text types, by name: the font, size and lettering of the notes of each.
     #[serde(default = "crate::text::default_types")]
     pub text_types: BTreeMap<String, crate::text::TextType>,
@@ -7406,6 +7437,8 @@ impl Model {
             line_styles: lines::styles(language),
             fill_patterns: fills::patterns(language),
             region_types: fills::region_types(language),
+            area_sets: crate::areas::sets(language),
+            area_types: crate::areas::types(language),
             text_types: crate::text::types(language),
             dimension_types: crate::dims::types(),
             spot_coordinate_types: crate::spots::types(),
@@ -8731,6 +8764,11 @@ impl Model {
         // A file from before grid types leaves them out, so it holds the English starter set, whatever its language.
         if self.language != Language::English && self.grid_types == crate::grids::default_types() {
             self.grid_types = crate::grids::types(self.language);
+        }
+        // 22 to 28: a file from before areas leaves its area sets and types out, so it holds the English starters, whatever its
+        // language. One of the area plans' own builds before this number was theirs is marked 23, and keeps the ones it has.
+        if self.format < 28 && self.language != Language::English && !crate::areas::used(self) {
+            (self.area_sets, self.area_types) = (crate::areas::sets(self.language), crate::areas::types(self.language));
         }
         // 4 to 5 (scans, and the point clouds that place them) has no step: a file of 4 holds none of it, or holds it as 5 does.
         // 5 to 6 (detailing: lines, regions, groups, repeating details, line and fill styles) has none either: a file of 5 holds
@@ -10440,6 +10478,8 @@ impl Model {
             Element::Toposolid(t) => Some(t.level),
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
+            Element::Area(a) => Some(a.level),
+            Element::AreaLine(l) => Some(l.level),
             Element::PropertyLine(pl) => Some(pl.level),
             Element::PlantingArea(a) => Some(a.level),
             Element::Rebar(rb) => Some(rb.level),
@@ -12009,6 +12049,7 @@ impl Model {
             Element::Component(c) => Some(c.at),
             Element::Nested(n) => Some(P2(n.origin[0], n.origin[1])),
             Element::Room(r) => Some(r.point),
+            Element::Area(a) => Some(a.label.unwrap_or(a.point)),
             Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
@@ -12116,6 +12157,10 @@ impl Model {
     /// its near and far clips, inside its crop's heights, and shown by its graphics. What may be tagged there.
     pub fn tag_seen_in(&self, view: impl Key, host: impl Key) -> bool {
         let (Some(s), Some(id)) = (self.section_geometry(view), self.elements.id(host)) else { return false };
+        // An area is a plan's alone.
+        if matches!(self.elements.get(id), Some(Element::Area(_))) {
+            return false;
+        }
         let Some([x, y, z]) = self.tag_point(id) else { return false };
         let length = s.start.dist(s.end);
         if length <= TOL {
@@ -13991,6 +14036,7 @@ impl Model {
         for (n, t) in &self.region_types {
             t.check(n, &self.fill_patterns)?;
         }
+        crate::areas::check(self)?;
         for (n, t) in &self.text_types {
             t.check(n)?;
         }
@@ -15174,6 +15220,16 @@ impl Model {
                 level_ok(rs.level)?;
                 line(&who, rs.start, rs.end)?;
             }
+            Element::AreaLine(l) => {
+                level_ok(l.level)?;
+                l.check(self, &who)?;
+            }
+            Element::Area(a) => {
+                level_ok(a.level)?;
+                point(&who, a.point)?;
+                a.label.map_or(Ok(()), |p| point(&who, p))?;
+                a.check(self, &who)?;
+            }
             Element::Rebar(rb) => {
                 level_ok(rb.level)?;
                 text(&who, "grade", &rb.grade)?;
@@ -15993,6 +16049,14 @@ impl Model {
                     crop(&who, a, b)?;
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
+                if let Some(set) = &v.area_set {
+                    if v.primary {
+                        return Err(format!("{who}: a level's own plan is no area plan; make one of its own"));
+                    }
+                    if !self.area_sets.contains_key(set) {
+                        return Err(format!("{who}: there's no area set `{set}`"));
+                    }
+                }
                 if v.primary {
                     // A level's own plan, made an element: it hangs from its level and is the one of its kind there.
                     if v.parent != Some(v.level) {
@@ -17085,6 +17149,8 @@ impl Model {
             line_styles,
             fill_patterns,
             region_types,
+            area_sets,
+            area_types,
             text_types,
             dimension_types,
             spot_coordinate_types,
@@ -17161,6 +17227,8 @@ impl Model {
             && *line_styles == o.line_styles
             && *fill_patterns == o.fill_patterns
             && *region_types == o.region_types
+            && *area_sets == o.area_sets
+            && *area_types == o.area_types
             && *text_types == o.text_types
             && *dimension_types == o.dimension_types
             && *spot_coordinate_types == o.spot_coordinate_types

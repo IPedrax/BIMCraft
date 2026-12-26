@@ -455,7 +455,9 @@ fn schedule_cell(m: &Model, s: &ScheduleSource, on: Option<crate::model::Id>) ->
     let Some(i) = t.columns.iter().position(|c| c.heading == s.field || bare(&c.heading) == bare(&s.field)) else { return String::new() };
     let kind = t.columns[i].kind;
     if s.total {
-        let sum: f64 = t.rows.iter().filter_map(|r| r.get(i)).filter_map(Value::as_f64).sum();
+        // Its groups' totals would count their rows twice.
+        let own = t.rows.iter().enumerate().filter(|(r, _)| !t.is_footer(*r));
+        let sum: f64 = own.filter_map(|(_, r)| r.get(i)).filter_map(Value::as_f64).sum();
         return schedule::shown_to(m.units, m.decimals, kind, &json!(sum));
     }
     let Some(v) = t.rows.first().and_then(|r| r.get(i)) else { return String::new() };
