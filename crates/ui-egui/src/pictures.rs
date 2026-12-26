@@ -143,7 +143,7 @@ impl BimApp {
                 return;
             }
         };
-        let Some(view) = self.canvas.current_view(key) else { return };
+        let Some(view) = self.canvas.view(key) else { return };
         let rect = self.canvas.rect;
         let asked = point.filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let at = asked.or(self.cowork_seen.pointer.filter(|(of, _)| *of == key).map(|(_, p)| p));

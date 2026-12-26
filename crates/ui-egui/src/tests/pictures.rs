@@ -205,7 +205,7 @@ fn pasted_pictures_in_every_look() {
         h.set_size(vec2(1500.0, 950.0));
         h.run();
         let id = ids(&h, "sheet")[0];
-        for (view, name, at) in [(Sheet::Plan(LEVEL), "plan", P2(11200.0, 2600.0)), (Sheet::Paper(id), "sheet", P2(290.0, 190.0))] {
+        for (view, name, at) in [(Sheet::Plan(LEVEL), "plan", P2(4000.0, 3000.0)), (Sheet::Paper(id), "sheet", P2(290.0, 190.0))] {
             h.state_mut().open_sheet(view);
             h.run();
             hover(&mut h, at);
