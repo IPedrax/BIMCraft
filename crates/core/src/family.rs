@@ -141,6 +141,9 @@ pub enum Category {
     /// origin, which whatever sweeps it places on its path. The host's face lies along y and the shape stands out toward +x.
     /// It is never placed, built or drawn by itself.
     Profile,
+    /// A baluster or a newel (`railings/uprights.rs`): what a railing type's posts and balusters are shaped by, standing on
+    /// its origin with its x along the railing, its `Height` parameter set by the railing. Never placed by itself.
+    Baluster,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -222,8 +225,8 @@ impl Category {
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
-            // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
+            // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
+            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
         }
     }
 

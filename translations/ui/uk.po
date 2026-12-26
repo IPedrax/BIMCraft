@@ -499,6 +499,10 @@ msgstr "Сімʼя має один рівень, Реф. Рівень, на як
 msgid "A family needs a name"
 msgstr "Сімʼя потребує імені"
 
+#: crates/ui-egui/src/railingtype.rs:481
+msgid "A family shapes it, standing on its origin. The railing sets the family's Height parameter to the height each one has where it stands."
+msgstr ""
+
 #: crates/ui-egui/src/editor/types_dialog.rs:746
 #: crates/ui-rune/src/family/dialogs/param.rs:320
 msgid "A family type parameter needs the category of the families whose types it picks."
@@ -766,6 +770,10 @@ msgstr "Профіль малюється на площині під перпе�
 
 #: crates/ui-egui/src/editor/document.rs:783
 msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:414
+msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
 msgstr ""
 
 #: crates/ui-rune/src/family/sketch/dims.rs:89
@@ -3026,6 +3034,18 @@ msgstr "Балясина: {}"
 #: crates/ui-egui/src/railingtype.rs:245
 msgid "Balusters"
 msgstr "Балясини"
+
+#: crates/ui-egui/src/editor.rs:1475
+msgid "Balusters and Newels"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:140
+msgid "Balusters fill each bay, from one post to the next. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart from the start, the centre or the end of the bay, moved by the pattern offset."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:525
+msgid "Balusters per tread"
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:440
 msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
@@ -6944,6 +6964,11 @@ msgstr "Підраховується на основі звітів кожної
 msgid "Country"
 msgstr "Країна"
 
+#: crates/ui-egui/src/properties.rs:862
+#: crates/ui-egui/src/stairtype.rs:332
+msgid "Cove Under Nosing"
+msgstr ""
+
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/reinforce.rs:343
 #: crates/ui-egui/src/reinforce.rs:345
@@ -8567,6 +8592,10 @@ msgstr "Відокремлення: лише робоча площина на о
 msgid "Dissociate: the work plane left where its reference plane is now, no longer following it"
 msgstr "Розʼєднати: робоча площина залишилася там, де зараз знаходиться її опорна площина, більше не слідуючи за нею"
 
+#: crates/ui-egui/src/railingtype.rs:131
+msgid "Distance"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/reveals.rs:394
 #: crates/ui-egui/src/orbit/reveals.rs:446
 #: crates/ui-egui/src/orbit/sweep_edit.rs:603
@@ -9862,6 +9891,10 @@ msgstr "Кінець Z"
 msgid "End and Close"
 msgstr "Кінець і Закриття"
 
+#: crates/ui-egui/src/railingtype.rs:492
+msgid "End newel"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:446
 msgid "End the Co-Work session?"
 msgstr "Завершити сеанс Co-Work?"
@@ -10010,6 +10043,10 @@ msgstr "Кожен набір для друку тут, як і кожен фо�
 #: crates/ui-egui/src/properties.rs:4355
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Кожен край, що визначає нахил, використовує новий крок. Вертикальні краї зберігають свої налаштування."
+
+#: crates/ui-egui/src/railingtype.rs:143
+msgid "Every tread has this many balusters, evenly along the flight. On landings and level runs they are spread evenly, no more than the space between apart."
+msgstr ""
 
 #: crates/ui-egui/src/plants.rs:680
 msgid "Every type that is this plant follows"
@@ -11126,6 +11163,10 @@ msgstr "Політ: на наступній ділянці ви малюєте �
 #: crates/ui-egui/src/properties.rs:4559
 msgid "Flights and Landings"
 msgstr "Польоти та посадки"
+
+#: crates/ui-egui/src/codes.rs:162
+msgid "Flights overlap by {}"
+msgstr ""
 
 #: crates/core/src/commands.rs:3509
 #: crates/ui-egui/src/lib.rs:8070
@@ -12495,6 +12536,10 @@ msgstr "Висота будівлі без значення: `{}` не є дов
 msgid "Height of a level: `{}` is not a length"
 msgstr "Висота рівня: `{}` не є довжиною"
 
+#: crates/ui-egui/src/railingtype.rs:419
+msgid "Height of its origin"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:316
 msgid "Height of its top"
 msgstr "Висота його вершини"
@@ -12805,6 +12850,10 @@ msgstr "Наскільки кожен стояк відхиляється від
 msgid "How far each tread reaches out over the riser below it."
 msgstr "Наскільки кожна проступь простягається над стояком під нею."
 
+#: crates/ui-egui/src/stairtype.rs:366
+msgid "How far each tread stands out past an open side, its nosing carried round that end. 0 for flush."
+msgstr ""
+
 #: crates/ui-egui/src/site/hardscape.rs:118
 msgid "How far its top is over the ground: 0 lies flush with it"
 msgstr ""
@@ -12832,6 +12881,10 @@ msgstr "Наскільки обробка протектора виступає 
 #: crates/core/src/codes.rs:588
 msgid "How full a conduit may be, the conduits makers sell, and the outside size of each cable."
 msgstr "Наскільки повною може бути труба, продають її виробники, а також зовнішній розмір кожного кабелю."
+
+#: crates/ui-egui/src/stairtype.rs:333
+msgid "How high and deep the cove under the nosing is, against the riser. It is returned with the nosing. 0 for none."
+msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:22
 msgid "How high the ground is"
@@ -14405,6 +14458,14 @@ msgstr "Залиште параметр файлу."
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Left"
 msgstr "Ліворуч"
+
+#: crates/ui-egui/src/stairtype.rs:336
+msgid "Left Side"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:339
+msgid "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8797
 #: crates/ui-egui/src/properties.rs:8823
@@ -16628,6 +16689,10 @@ msgstr "Перемістити карту"
 msgid "Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3881
+msgid "Move the flights apart, or make the stair narrower"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:722
 #: crates/ui-egui/src/coordinates.rs:1537
 msgid "Move the point only"
@@ -17151,6 +17216,10 @@ msgstr "Новий тип"
 #: crates/ui-rune/src/props/panel.rs:155
 msgid "New {}"
 msgstr "Новий {}"
+
+#: crates/ui-egui/src/railingtype.rs:490
+msgid "Newels"
+msgstr ""
 
 #: crates/ui-egui/src/texttypes.rs:296
 msgid "New…"
@@ -17902,6 +17971,10 @@ msgstr "Пронумеруйте кожну проступь у плані зн�
 msgid "Number of Poles"
 msgstr "Кількість поляків"
 
+#: crates/ui-egui/src/railingtype.rs:132
+msgid "Number per tread"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8753
 msgid "Number:"
 msgstr "номер:"
@@ -18289,6 +18362,10 @@ msgstr "Увімкнено: 1 × 1 при 1:100 стає 100 × 100 у моде�
 #: crates/ui-egui/src/editor/options.rs:115
 msgid "On: its sheets print the standard's folding marks. Off: none."
 msgstr "На: на його аркушах надруковані стандартні знаки складання. Вимкнено: немає."
+
+#: crates/ui-egui/src/railingtype.rs:133
+msgid "One in each bay"
+msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:995
 msgid "One row per member; a blank key is left out."
@@ -20419,6 +20496,10 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:1027
 msgid "Places"
 msgstr "Місця"
+
+#: crates/ui-egui/src/railingtype.rs:145
+msgid "Places a single baluster in each bay. Add several, each with its own place, to build a pattern."
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:390
 msgid "Placing"
@@ -22902,6 +22983,10 @@ msgstr "Конькова дошка"
 msgid "Right"
 msgstr "Права"
 
+#: crates/ui-egui/src/stairtype.rs:337
+msgid "Right Side"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8802
 #: crates/ui-egui/src/properties.rs:8828
 msgid "Right line"
@@ -23431,6 +23516,10 @@ msgstr "Той самий параметр"
 #: crates/ui-egui/src/clipboard.rs:550
 msgid "Same Place"
 msgstr "Те саме місце."
+
+#: crates/ui-egui/src/railingtype.rs:486
+msgid "Same as posts"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:557
 #: crates/ui-egui/src/properties.rs:571
@@ -25568,6 +25657,14 @@ msgstr "Космічна категорія від"
 msgid "Space between"
 msgstr "Простір між"
 
+#: crates/ui-egui/src/railingtype.rs:543
+msgid "Space between on landings"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:518
+msgid "Space by"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9219
 msgid "Space flips the hand or facing; the flip controls on the plan do the same."
 msgstr "Простір застібає руку або облицювання; контроль за фіксатором на плані робимо однаково."
@@ -25961,6 +26058,10 @@ msgstr "Почати з шаблону"
 #: crates/ui-egui/src/standards.rs:876
 msgid "Start from the project's current settings"
 msgstr "Почати з поточних параметрів проєкту"
+
+#: crates/ui-egui/src/railingtype.rs:491
+msgid "Start newel"
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:846
 msgid "Start the project's coordinates over: they become the model's own again, with no offset and no turn. Nothing in the model moves, and linked models stay exactly where they are, even when their file isn't loaded. You are asked to confirm first."
@@ -26508,6 +26609,11 @@ msgstr "Оглядовий пункт {}"
 #: crates/ui-egui/src/coordinates.rs:1184
 msgid "Swap"
 msgstr "Обмін"
+
+#: crates/ui-egui/src/properties.rs:592
+#: crates/ui-rune/src/props/table.rs:338
+msgid "Swap Stringer Sides"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:810
 #: crates/ui-egui/src/editor/sketch.rs:2024
@@ -29566,6 +29672,11 @@ msgstr "Tread Оздоблювальний Товщина"
 #: crates/ui-egui/src/stairtype.rs:392
 msgid "Tread Numbers"
 msgstr "Кількість протекторів"
+
+#: crates/ui-egui/src/properties.rs:861
+#: crates/ui-egui/src/stairtype.rs:365
+msgid "Tread Return"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:855
 #: crates/ui-egui/src/stairtype.rs:312

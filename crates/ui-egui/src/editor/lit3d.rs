@@ -191,6 +191,7 @@ impl FamilyEditor {
             if hosted {
                 generic(&mut g, &values);
             }
+            super::stand_alone(&mut g);
             let own = format!("{name} (part {})", k + 1);
             s.model_mut().families.insert(own.clone(), g);
             let mut at = place.clone();
