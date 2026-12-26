@@ -85,3 +85,19 @@ fn the_site_boxes_read_in_every_theme() {
         assert!(h.state().site.limits.is_none(), "{}: Escape closes it", theme.name());
     }
 }
+
+/// Escape in a Site box is the box's: it closes, and what is selected behind it stays selected.
+#[test]
+fn escape_closes_a_site_box_and_leaves_the_selection() {
+    let ring = json!([[0, 0], [20000, 0], [20000, 30000], [0, 30000]]);
+    let mut h = app(&format!("property_line {}", json!({"name": "Plot 7", "points": ring})));
+    press(&mut h, "Site");
+    let line = ids(&h, "propertyline");
+    h.state_mut().selection = line.clone();
+    h.run();
+    press(&mut h, "Site Check");
+    assert!(h.state().site.limits.is_some());
+    key(&mut h, Key::Escape);
+    assert!(h.state().site.limits.is_none(), "closed");
+    assert_eq!(h.state().selection, line, "and nothing behind it let go of");
+}

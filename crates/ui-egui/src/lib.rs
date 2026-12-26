@@ -4005,6 +4005,9 @@ impl BimApp {
             || self.export_dialog.as_ref().is_some_and(|d| !d.picking)
             // An open menu takes the keys: Esc closes it, not the tool.
             || egui::Popup::is_any_open(ctx)
+            // And so does any dialog on top, named above or not (the Site tab's boxes, Browser Organization, the welcome): Esc is
+            // the dialog's, and Enter starts no tool behind it.
+            || ctx.memory(|m| m.top_modal_layer()).is_some()
     }
 
     fn keys(&mut self, ctx: &Context) {
