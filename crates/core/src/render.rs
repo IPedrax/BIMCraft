@@ -83,7 +83,7 @@ pub enum Part {
     Pattern,
     /// Stroke-like pattern graphics: filled dots and font outlines take line colour overrides.
     LinePattern,
-    /// What a placed image or PDF draws: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
+    /// What a placed image or PDF draws, and the wall round a graphic schedule's opening: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
     /// and kept in their own colours when it is selected or hovered, which a front end shows over the whole of it.
     Picture,
 }

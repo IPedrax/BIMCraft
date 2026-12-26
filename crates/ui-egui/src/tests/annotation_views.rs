@@ -203,3 +203,54 @@ fn a_section_dimensions_wall_faces_and_a_point_snaps_to_a_corner_of_what_is_unde
     };
     assert!(start.dist(P2(1900.0, 0.0)) < 0.01, "on the wall's outer face at its base: {start:?}");
 }
+
+#[test]
+fn a_piece_of_wall_is_ticked_in_a_graphic_schedules_editor() {
+    let mut h = app("");
+    let id = h.state_mut().run("graphic_schedule", json!({"category": "door"})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
+    let around = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.graphic.as_ref().map(|g| g.wall_around),
+        _ => None,
+    };
+    h.state_mut().open_table_editor(id);
+    h.run();
+    assert!(h.query_by_label("Wall on each side:").is_none(), "nothing to set until it is ticked");
+    press(&mut h, "Show a piece of wall");
+    assert!(h.query_by_label("Wall on each side:").is_some());
+    press(&mut h, "Apply");
+    assert_eq!(around(&h), Some(300.0), "{}", h.state().status.text);
+    // Unticked again, there is none.
+    h.state_mut().open_table_editor(id);
+    h.run();
+    press(&mut h, "Show a piece of wall");
+    press(&mut h, "Apply");
+    assert_eq!(around(&h), Some(0.0), "{}", h.state().status.text);
+}
+
+/// Pictures of the editor with its piece of wall, in light and dark: `BIMCRAFT_SHOTS=dir`, `--ignored`.
+#[test]
+#[ignore = "writes pictures"]
+fn piece_of_wall_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    for (look, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
+        let mut h = app(r#"units {"length": "ft-in"}"#);
+        h.ctx.set_theme(theme);
+        let id = h.state_mut().run("graphic_schedule", json!({"category": "window"})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
+        h.state_mut().open_table_editor(id);
+        h.run();
+        press(&mut h, "Show a piece of wall");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("editor-{look}.png"))).unwrap();
+        press(&mut h, "Apply");
+        // On a sheet, plain and then selected, when the wall and the opening must still read apart.
+        let sheet = h.state_mut().run("sheet", json!({})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
+        let placed = h.state_mut().run("place", json!({"sheet": sheet, "view": id, "at": [150, 60]})).and_then(|r| r["id"].as_u64());
+        h.state_mut().open_sheet(Sheet::Paper(sheet));
+        h.run();
+        for (what, pick) in [("sheet", Vec::new()), ("selected", placed.into_iter().collect())] {
+            h.state_mut().selection = pick;
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{what}-{look}.png"))).unwrap();
+        }
+    }
+}

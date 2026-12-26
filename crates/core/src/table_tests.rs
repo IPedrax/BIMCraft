@@ -610,6 +610,101 @@ fn a_graphic_schedules_row_height_controls_each_row_and_has_its_default() {
     assert!(h0 > h20, "automatic height: {h0}");
 }
 
+/// The piece of wall graphic schedule `id` shows round row `row`'s opening.
+fn wall_of(m: &crate::model::Model, id: Id, row: usize) -> crate::table::WallPiece {
+    crate::table::shown(m, &schedule_table(m, id)).walls[row].clone().expect("a piece of wall")
+}
+
+/// How many pixels of sheet `sheet`'s PNG are exactly `tone`.
+fn pixels_of(s: &Session, sheet: Id, tone: crate::render::Rgb) -> usize {
+    let d = crate::sheet::draw(&s.model, sheet).expect("the sheet draws");
+    let png = crate::render::png(&d).expect("a picture");
+    let pm = tiny_skia::Pixmap::decode_png(&png).expect("a PNG");
+    pm.pixels().iter().filter(|p| (p.red(), p.green(), p.blue()) == (tone.0, tone.1, tone.2)).count()
+}
+
+#[test]
+fn a_graphic_schedule_shows_a_piece_of_wall_round_each_opening_when_asked() {
+    let mut s = Session::new();
+    let sheet = id_of(&run(&mut s, "sheet", json!({"number": "A-101"})));
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["900 x 2100"]}));
+    run(&mut s, "place", json!({"sheet": sheet, "view": id, "at": [100, 150]}));
+    // Without asking there is none, nothing is stored, and nothing is toned on the sheet.
+    assert_eq!(crate::table::shown(&s.model, &schedule_table(&s.model, id)).walls, [None]);
+    assert!(!serde_json::to_string(&schedule_graphic(&s.model, id)).unwrap().contains("wall_around"));
+    assert!(crate::commands::element_json(&s.model, id).get("wall_around").is_none());
+    let plain = pixels_of(&s, sheet, crate::table::WALL_TONE);
+    // Asked for, 300 mm shows on both sides and over the door, and the wall stops at the floor.
+    run(&mut s, "graphic_schedule", json!({"id": id, "wall_around": 300}));
+    let w = wall_of(&s.model, id, 0);
+    assert_eq!((w.bounds, w.floor), ([-750.0, 0.0, 750.0, 2400.0], true));
+    assert_eq!(w.holes.len(), 1);
+    assert!((crate::geom::area(&w.holes[0]) - 900.0 * 2100.0).abs() < 1.0, "the opening is cut out");
+    let toned = pixels_of(&s, sheet, crate::table::WALL_TONE);
+    // Its fills keep their colours while it is selected, or the opening would be lost in the wall's tint.
+    let d = crate::sheet::draw(&s.model, sheet).unwrap();
+    let kept = d.parts.iter().filter(|p| **p == crate::render::Part::Picture).count();
+    assert_eq!(kept, 2, "the wall and what is cut out of it");
+    assert!(toned > plain + 500, "{toned} pixels of wall, {plain} without (the edges of letters)");
+    assert_eq!(crate::commands::element_json(&s.model, id)["wall_around"], 300.0);
+    // The elevation is fitted with its wall: the same cell, a smaller door.
+    let t = schedule_table(&s.model, id);
+    let sh = crate::table::shown(&s.model, &t);
+    assert_eq!(sh.graphics[0].as_ref().unwrap().bounds, w.bounds);
+    // An edit of something else keeps it; 0 takes it off again.
+    run(&mut s, "graphic_schedule", json!({"id": id, "title": "Doors"}));
+    assert_eq!(schedule_graphic(&s.model, id).wall_around, 300.0);
+    run(&mut s, "graphic_schedule", json!({"id": id, "wall_around": 0}));
+    assert_eq!(pixels_of(&s, sheet, crate::table::WALL_TONE), plain);
+    // It is held to a sensible size, and is a graphic schedule's alone.
+    for bad in [json!(-1), json!(3001), json!(1e300)] {
+        let e = err(&mut s, "graphic_schedule", json!({"id": id, "wall_around": bad}));
+        assert!(e.contains("wall_around"), "{e}");
+    }
+    let t = crate::table::Table { wall_around: 300.0, columns: vec![Default::default()], ..Default::default() };
+    assert!(crate::table::check(&s.model, &t).unwrap_err().contains("graphic schedule only"));
+}
+
+#[test]
+fn a_windows_piece_of_wall_goes_all_round_it_and_is_saved() {
+    let mut s = Session::new();
+    let (id, _) = graphic_schedule(&mut s, "window", json!({"types": ["Fixed Window: 600 x 900"], "wall_around": 200}));
+    let w = wall_of(&s.model, id, 0);
+    assert_eq!((w.bounds, w.floor), ([-500.0, -200.0, 500.0, 1100.0], false));
+    let path = std::env::temp_dir().join(format!("bimcraft-wall-around-{}.bimc", std::process::id()));
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    run(&mut t, "open", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(schedule_graphic(&t.model, id).wall_around, 200.0);
+}
+
+#[test]
+fn a_familys_own_void_shapes_the_opening_and_its_casing_hides_the_wall() {
+    let mut s = Session::new();
+    // A gabled opening, 1000 wide, 1000 to its eaves and 1500 to its point, with a casing board 200 outside its left jamb.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Gabled", "category": "window",
+        "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}],
+        "types": {"One": {}},
+        "forms": [
+            {"plane": "xz", "profile": [[-500, 0], [500, 0], [500, 1000], [0, 1500], [-500, 1000]], "from": -500, "to": 500,
+             "void": true, "cuts": "host"},
+            {"profile": [[-700, -120], [-500, -120], [-500, -100], [-700, -100]], "to": 1000}
+        ]}),
+    );
+    let (id, _) = graphic_schedule(&mut s, "window", json!({"types": ["One"], "wall_around": 300}));
+    let w = wall_of(&s.model, id, 0);
+    let area: f64 = w.holes.iter().map(|h| crate::geom::area(h)).sum();
+    assert!((area - 1_250_000.0).abs() < 1.0, "the gable, not its box: {area}");
+    let over = |x: f64, z: f64| w.covers.iter().any(|c| crate::geom::contains(c, crate::geom::P2(x, z)));
+    assert!(over(-600.0, 400.0) || over(-610.0, 400.0), "the casing hides the wall");
+    assert!(!over(600.0, 500.0), "the other side is bare wall");
+    assert!(w.covers.iter().chain(&w.holes).all(|r| crate::geom::area(r) > 0.0), "all turn one way, so overlaps add up");
+}
+
 #[test]
 fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
     let mut s = Session::new();

@@ -4,7 +4,7 @@
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::table::{Align, Cell, Column as TableColumn, GRAPHIC_SCHEDULE_COLUMNS, Table, TableKind, TableStyle};
+use bimcraft_core::table::{Align, Cell, Column as TableColumn, GRAPHIC_SCHEDULE_COLUMNS, MAX_WALL_AROUND, Table, TableKind, TableStyle};
 use egui::{Context, DragValue, Key, Modifiers, ScrollArea, TextEdit};
 use serde_json::{Value, json};
 
@@ -25,6 +25,9 @@ pub(crate) struct TableEditor {
     /// A graphic schedule's first column heading and width, its types and its data columns.
     graphic_heading: String,
     graphic_width: f64,
+    /// Whether it shows a piece of wall round each opening, and how much on each side, mm.
+    graphic_wall: bool,
+    graphic_wall_around: f64,
     graphic_all_types: bool,
     graphic_types: Vec<String>,
     graphic_columns: Vec<TableColumn>,
@@ -64,6 +67,14 @@ impl TableEditor {
             style: t.style.clone(),
             graphic_heading: t.columns.first().map(|c| c.heading.clone()).unwrap_or_default(),
             graphic_width: t.columns.first().map(|c| c.width).unwrap_or(0.0),
+            graphic_wall: t.wall_around > 0.0,
+            graphic_wall_around: if t.wall_around > 0.0 {
+                t.wall_around
+            } else if m.units.imperial() {
+                304.8
+            } else {
+                300.0
+            },
             graphic_all_types: graphic && t.types.is_empty(),
             graphic_types: if graphic { t.types.clone() } else { Vec::new() },
             graphic_columns: if graphic { t.columns.iter().skip(1).cloned().collect() } else { Vec::new() },
@@ -135,12 +146,18 @@ impl TableEditor {
                 g.width = self.graphic_width;
                 t.columns = vec![g];
                 t.columns.extend(self.graphic_columns.iter().cloned());
+                t.wall_around = self.wall_around();
                 t.category = self.category.clone();
                 t.types = if self.graphic_all_types { Vec::new() } else { self.graphic_types.clone() };
             }
             TableKind::Notes => {}
         }
         t
+    }
+
+    /// How much wall a graphic schedule shows round each opening, mm; 0, none.
+    fn wall_around(&self) -> f64 {
+        if self.graphic_wall { self.graphic_wall_around } else { 0.0 }
     }
 
     fn style_json(&self) -> Value {
@@ -169,7 +186,7 @@ impl TableEditor {
                 "graphic_schedule",
                 json!({"id": self.id, "title": self.title, "width": self.width.max(0.0), "style": self.style_json(),
                        "category": self.category, "types": types, "graphic_heading": self.graphic_heading,
-                       "graphic_width": self.graphic_width, "columns": columns}),
+                       "graphic_width": self.graphic_width, "wall_around": self.wall_around(), "columns": columns}),
             );
         }
         if self.kind == TableKind::Legend {
@@ -383,6 +400,7 @@ impl BimApp {
             TableKind::GraphicSchedule => t("Graphic Schedule"),
         };
         let cat_names = [crate::lang::category("door", false), crate::lang::category("window", false)];
+        let units = self.session.model.units;
         let options: Vec<String> = GRAPHIC_SCHEDULE_COLUMNS.iter().map(|c| (*c).to_string()).collect();
         let door_types: Vec<String> =
             bimcraft_core::table::opening_types(&self.session.model, "door").into_iter().map(|e| e.label).collect();
@@ -436,6 +454,20 @@ impl BimApp {
                 ui.horizontal(|ui| {
                     let l = ui.label(t("Graphic heading:"));
                     ui.add(TextEdit::singleline(&mut edit.graphic_heading).desired_width(360.0)).labelled_by(l.id);
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut edit.graphic_wall, t("Show a piece of wall"));
+                    if edit.graphic_wall {
+                        let l = ui.label(t("Wall on each side:"));
+                        ui.add(
+                            DragValue::new(&mut edit.graphic_wall_around)
+                                .speed(5.0)
+                                .range(1.0..=MAX_WALL_AROUND)
+                                .custom_formatter(move |v, _| units.field(v))
+                                .custom_parser(move |s| units.parse(s)),
+                        )
+                        .labelled_by(l.id);
+                    }
                 });
                 let available: &[String] = if edit.category == "window" { &window_types } else { &door_types };
                 ui.horizontal(|ui| {
@@ -640,6 +672,14 @@ mod tests {
         assert_eq!(params["columns"][0]["label"], "Door Type");
         assert_eq!(params["columns"][0]["width"], 42.0);
         assert_eq!(params["columns"][1]["heading"], "Width");
+        // A piece of wall is off until it is asked for, then the project's round foot or 300 mm on each side.
+        assert_eq!(params["wall_around"], 0.0);
+        editor.graphic_wall = true;
+        assert_eq!(editor.command(&session.model).1["wall_around"], 300.0);
+        assert_eq!(editor.table(&session.model).wall_around, 300.0);
+        session.execute("graphic_schedule", &json!({"id": id, "wall_around": 450})).unwrap();
+        let again = TableEditor::of(&session.model, id).unwrap();
+        assert!(again.graphic_wall && again.graphic_wall_around == 450.0);
         // The table form keeps the graphic column in front of the data columns.
         let table = editor.table(&session.model);
         assert_eq!(table.kind, TableKind::GraphicSchedule);
