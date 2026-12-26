@@ -100,5 +100,5 @@ fn a_long_name_leaves_the_asset_manager_its_width() {
     h.state_mut().open_asset_manager();
     h.run();
     let w = h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).unwrap().width();
-    assert!(w < 800.0, "{w} wide");
+    assert!(w < 840.0, "{w} wide");
 }

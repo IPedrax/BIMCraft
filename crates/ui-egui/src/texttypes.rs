@@ -284,7 +284,7 @@ impl BimApp {
         let mut switch_naming: Option<NamingText> = None;
         let mut confirmed: Option<(NameKind, String)> = None;
 
-        let r = Modal::new(UiId::unique("text-types"), t("Text Types")).width(WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("text-types"), t("Text Types")).icon(crate::icons::Icon::Text).width(WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 if locked {

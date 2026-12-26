@@ -59,7 +59,7 @@ impl BimApp {
         let Some(b) = self.site.cloud_ground.as_mut() else { return };
         let was = b.cloud;
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-cloud-ground"), t("Toposurface from Point Cloud")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-cloud-ground"), t("Toposurface from Point Cloud")).icon(crate::icons::Icon::GroundFromCloud).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 Grid::new("site-cloud-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {

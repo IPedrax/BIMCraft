@@ -185,7 +185,7 @@ impl BimApp {
         let (mut apply, mut close, mut other, mut show) = (false, false, None, None);
         let (mut label, mut shown) = (pl.label, volume);
         let changed = b.typed != Typed::of(pl, units);
-        let r = Modal::new(UiId::unique("site-check"), t("Site Check")).width(780.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-check"), t("Site Check")).icon(crate::icons::Icon::SiteCheck).width(780.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {

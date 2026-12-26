@@ -92,7 +92,7 @@ fn with_no_drawing_flat_contours_says_what_to_do() {
 #[test]
 fn flat_contours_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
-    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+    for look in ["Light", "Dark", "Dark UI, Light Canvas", "DTG Light", "DTG Dark"] {
         let mut h = app(&format!("import_cad {}", json!({"path": SAMPLE, "position": "origin"})));
         press(&mut h, "View");
         press(&mut h, "Dark Mode");

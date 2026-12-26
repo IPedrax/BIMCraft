@@ -229,7 +229,7 @@ fn location_params(site: &str, bbox: &Bbox, code: u32) -> Value {
 
 /// The window's main button, in the accent: whether it was clicked.
 fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    ui.add(Button::new(RichText::new(t(label)).color(egui::Color32::WHITE).strong()).fill(pal().accent)).on_hover_text(t(tip)).clicked()
+    ui.add(crate::popup::primary(t(label))).on_hover_text(t(tip)).clicked()
 }
 
 impl BimApp {
@@ -336,7 +336,7 @@ impl BimApp {
         }
         let mut pick = None;
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-area"), title).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-area"), title).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 if offline {
@@ -678,27 +678,30 @@ impl BimApp {
         let (come, all) = (job.progress.0.load(Ordering::Relaxed), job.progress.1);
         let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
         let mut cancel = false;
-        Modal::new(UiId::unique("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(RichText::new(what).strong());
+        Modal::new(UiId::unique("site-fetching"), t("Fetching")).icon(crate::icons::Icon::FromMap).width(420.0).closable(false).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(what).strong());
+                    });
+                    ui.label(RichText::new(&km2).color(pal().muted));
+                    ui.add_space(6.0);
+                    if let Some(q) = &job.query {
+                        ui.label(t("Overpass query"));
+                        query_view(ui, q);
+                    } else {
+                        ui.label(tf("{} of {} tiles", &[&come.to_string(), &all.to_string()]));
+                    }
                 });
-                ui.label(RichText::new(&km2).color(pal().muted));
-                ui.add_space(6.0);
-                if let Some(q) = &job.query {
-                    ui.label(t("Overpass query"));
-                    query_view(ui, q);
-                } else {
-                    ui.label(tf("{} of {} tiles", &[&come.to_string(), &all.to_string()]));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
-            });
-        });
+            },
+        );
         // What the thread brings after this is not looked at.
         if cancel && let Some(job) = self.site.job.take() {
             job.stopped.store(true, Ordering::Relaxed);
@@ -708,7 +711,7 @@ impl BimApp {
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
         let (mut close, mut shell) = (false, false);
-        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 for line in &s.lines {

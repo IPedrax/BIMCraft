@@ -98,7 +98,7 @@ fn a_property_lines_properties_show_its_limits_and_open_site_check() {
 #[test]
 fn site_check_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
-    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+    for look in ["Light", "Dark", "Dark UI, Light Canvas", "DTG Light", "DTG Dark"] {
         let ring = json!([[2500, 6000], [2500, 18000], [12500, 18000], [12500, 6000]]);
         let script = format!(
             "wall {}\nfloor {}\nroof {}\nproperty_line {}",

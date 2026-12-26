@@ -270,35 +270,38 @@ impl BimApp {
         }
         let was = b.asked.cad;
         let (mut make, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-flat-contours"), t("Flat Contours")).width(860.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        picture(ui, b, units);
-                        ui.label(
-                            RichText::new(t("Drag a line across the contours. The wheel zooms, the middle button pans."))
-                                .color(pal().muted),
-                        );
+        let r = Modal::new(UiId::unique("site-flat-contours"), t("Flat Contours"))
+            .icon(crate::icons::Icon::FlatContours)
+            .width(860.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            picture(ui, b, units);
+                            ui.label(
+                                RichText::new(t("Drag a line across the contours. The wheel zooms, the middle button pans."))
+                                    .color(pal().muted),
+                            );
+                        });
+                        ui.add_space(8.0);
+                        ui.vertical(|ui| asked(ui, &mut b.asked, &all, units));
                     });
-                    ui.add_space(8.0);
-                    ui.vertical(|ui| asked(ui, &mut b.asked, &all, units));
+                    ui.add_space(4.0);
+                    ui.separator();
+                    found(ui, b, units);
                 });
-                ui.add_space(4.0);
-                ui.separator();
-                found(ui, b, units);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    let any = b.error.is_none() && b.found.contours.iter().any(|c| c.z.is_some());
-                    make = ui
-                        .add_enabled(any, Button::new(t("Make Toposolid")))
-                        .on_disabled_hover_text(t("Drag a line across the contours first"))
-                        .clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        let any = b.error.is_none() && b.found.contours.iter().any(|c| c.z.is_some());
+                        make = ui
+                            .add_enabled(any, Button::new(t("Make Toposolid")))
+                            .on_disabled_hover_text(t("Drag a line across the contours first"))
+                            .clicked();
+                    });
                 });
             });
-        });
         if b.asked.cad != was {
             // Another drawing: its own layers, and no line across it yet.
             (b.asked.layers, b.asked.lines) = (layers(&model, b.asked.cad), Vec::new());
@@ -390,8 +393,8 @@ fn picture(ui: &mut Ui, b: &mut FlatBox, units: Units) {
     for (n, l) in b.asked.lines.iter().enumerate() {
         let [a, c] = l.ends.map(|q| b.screen(q));
         arrow(&p, a, c, accent);
-        p.circle_filled(a, 8.0, pal().accent);
-        p.text(a, Align2::CENTER_CENTER, n + 1, FontId::proportional(11.0), Color32::WHITE);
+        p.circle_filled(a, 8.0, pal().primary_fill);
+        p.text(a, Align2::CENTER_CENTER, n + 1, FontId::proportional(11.0), crate::style::on_primary());
     }
     for (at, _) in &b.found.issues {
         p.circle_stroke(b.screen(*at), 6.0, Stroke::new(1.8, pal().error));
