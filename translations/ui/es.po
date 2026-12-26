@@ -33872,7 +33872,7 @@ msgid "circle"
 msgstr "círculo"
 
 #: crates/ui-egui/src/clipboard.rs:622
-#: crates/ui-egui/src/section.rs:930
+#: crates/ui-egui/src/section.rs:933
 msgid "click a level line"
 msgstr ""
 
@@ -34673,7 +34673,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:356
-#: crates/ui-egui/src/section.rs:937
+#: crates/ui-egui/src/section.rs:940
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "esta herramienta funciona en plantas: abre una desde el navegador de proyectos"
 

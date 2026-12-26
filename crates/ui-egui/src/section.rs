@@ -80,12 +80,15 @@ pub struct Cut {
     ghost_now: Option<Vec<Id>>,
 }
 
+/// A section's pictures at the back, drawn: of which model and section, in which framing, and what of them is there.
+type BehindDrawn = (std::sync::Weak<Model>, Id, View, Option<Arc<render::Drawing>>);
+
 /// The pictures at a section's back, drawn under its own picture: kept while the model and the framing are the same.
 #[derive(Default)]
 struct Behind {
     /// Whether the section has any.
     any: Option<(std::sync::Weak<Model>, Id, bool)>,
-    drawn: Option<(std::sync::Weak<Model>, Id, View, Option<Arc<render::Drawing>>)>,
+    drawn: Option<BehindDrawn>,
     pictures: Loaded,
 }
 
