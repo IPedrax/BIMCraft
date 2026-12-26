@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod annotation_crop;
+#[cfg(test)]
+mod annotation_crop_tests;
 pub mod array;
 #[cfg(test)]
 mod array_tests;
@@ -284,6 +287,7 @@ mod landscape_tests;
 mod landxml_tests;
 pub mod language;
 pub mod lenient;
+pub mod level_heads;
 pub mod library;
 #[cfg(test)]
 mod lifecycle_tests;
@@ -338,6 +342,8 @@ pub mod pen;
 pub mod phasing;
 pub mod places;
 #[cfg(test)]
+mod plan_index_tests;
+#[cfg(test)]
 mod plant_family_tests;
 #[cfg(test)]
 mod planting_area_tests;
@@ -388,6 +394,8 @@ pub mod render;
 #[cfg(test)]
 mod renovation_tests;
 pub mod reservoir;
+#[cfg(test)]
+mod roof_plan_tests;
 #[cfg(test)]
 mod roof_slopes_tests;
 #[cfg(test)]
@@ -478,9 +486,16 @@ mod units_tests;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
+#[cfg(test)]
+mod view3d_duplicate_tests;
+#[cfg(test)]
+mod view3d_light_tests;
+#[cfg(test)]
+mod view3d_shadow_tests;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
+pub mod viewport;
 #[cfg(test)]
 mod wall_mitre_tests;
 #[cfg(test)]

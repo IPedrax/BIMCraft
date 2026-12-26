@@ -48,6 +48,10 @@ pub(crate) enum Action {
     Finish,
     /// Enter: the detail lines selected are a custom fill pattern's (Fill Patterns' New Pattern > Custom).
     FinishPick,
+    /// O: the next click sets the local origin the next point is typed from.
+    SnapFrom,
+    /// Which point of the element being placed lands where it is placed: its start, centre or end.
+    Anchor(crate::canvas::Anchor),
     ZoomToFit,
     ZoomIn,
     ZoomOut,
@@ -95,6 +99,11 @@ pub(crate) enum Action {
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
+    /// Show Level Head: the selected levels' heads in this section or elevation (`levelheads.rs`). `None` is the item that
+    /// opens the list.
+    LevelHeads(Option<crate::levelheads::Heads>),
+    AddJog,
+    RemoveJog,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -108,6 +117,10 @@ impl Action {
             Action::Cancel => "Cancel",
             Action::Finish => msg!("Finish Drawing"),
             Action::FinishPick => "Finish",
+            Action::SnapFrom => msg!("Snap From"),
+            Action::Anchor(crate::canvas::Anchor::Start) => msg!("Place by Start"),
+            Action::Anchor(crate::canvas::Anchor::Centre) => msg!("Place by Centre"),
+            Action::Anchor(crate::canvas::Anchor::End) => msg!("Place by End"),
             Action::ZoomToFit => "Zoom to Fit",
             Action::ZoomIn => "Zoom In",
             Action::ZoomOut => "Zoom Out",
@@ -145,6 +158,9 @@ impl Action {
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
             Action::ChangeLevel(_) => msg!("Change Base Level"),
+            Action::LevelHeads(_) => msg!("Show Level Head"),
+            Action::AddJog => msg!("Add Jog"),
+            Action::RemoveJog => msg!("Remove Jog"),
         }
     }
 
@@ -153,6 +169,7 @@ impl Action {
         match self {
             Action::Cancel => Some("Esc"),
             Action::Finish | Action::FinishPick => Some("Enter"),
+            Action::SnapFrom => Some("O"),
             Action::ZoomToFit => Some("ZF"),
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
@@ -173,16 +190,17 @@ impl Action {
     }
 }
 
-/// An item of the menu: what it does, and whether it can now.
+/// An item of the menu: what it does, whether it can now, and whether it is the choice in force (a tick beside it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Item {
     pub action: Action,
     pub enabled: bool,
+    pub on: bool,
 }
 
 impl Item {
     fn new(action: Action, enabled: bool) -> Item {
-        Item { action, enabled }
+        Item { action, enabled, on: false }
     }
 }
 
@@ -218,7 +236,18 @@ pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, c
                     });
                     continue;
                 }
-                let mut button = Button::new(t(item.action.label()));
+                if item.action == Action::LevelHeads(None) {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for heads in crate::levelheads::Heads::ALL {
+                            if ui.button(heads.label()).clicked() {
+                                *chosen = Some(Action::LevelHeads(Some(heads)));
+                                ui.close();
+                            }
+                        }
+                    });
+                    continue;
+                }
+                let mut button = Button::new(t(item.action.label())).selected(item.on);
                 let live = crate::shortcuts::hint_for_label(item.action.label());
                 if !live.is_empty() {
                     button = button.shortcut_text(live.join(", "));
@@ -337,6 +366,15 @@ impl BimApp {
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
             }
+            // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
+            if self.level_heads_in_hand().is_some() {
+                let (jogged, straight) = self.level_jogs();
+                groups.push(vec![
+                    Item::new(Action::LevelHeads(None), true),
+                    Item::new(Action::AddJog, straight),
+                    Item::new(Action::RemoveJog, jogged),
+                ]);
+            }
             if !joins.is_empty() {
                 groups.push(vec![
                     Item::new(Action::DisallowJoin, joins.iter().any(|j| *j)),
@@ -372,7 +410,25 @@ impl BimApp {
             }
             Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
         }
+        self.placing_items(&mut groups);
         groups
+    }
+
+    /// What placing a point offers, first in the menu: Snap From before the rest of the first group, and Place by Start,
+    /// Centre or End as the group after it, the one in force ticked.
+    fn placing_items(&self, groups: &mut Vec<Vec<Item>>) {
+        if self.from_snap.is_none()
+            && self.can_snap_from()
+            && let Some(first) = groups.first_mut()
+        {
+            first.insert(0, Item::new(Action::SnapFrom, true));
+        }
+        if self.anchors() {
+            let now = self.anchor_now();
+            let anchors =
+                crate::canvas::Anchor::ALL.into_iter().map(|a| Item { action: Action::Anchor(a), enabled: true, on: now == Some(a) });
+            groups.insert(groups.len().min(1), anchors.collect());
+        }
     }
 
     /// Do what `action` says.
@@ -384,6 +440,8 @@ impl BimApp {
             Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
+            Action::SnapFrom => self.start_snap_from(),
+            Action::Anchor(a) => self.set_anchor(a),
             Action::ZoomToFit => self.fit(),
             Action::ZoomIn => self.zoom_view(1.25),
             Action::ZoomOut => self.zoom_view(0.8),
@@ -428,7 +486,10 @@ impl BimApp {
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
-            Action::ChangeLevel(None) => {}
+            Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
+            Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
+            Action::AddJog => self.set_level_jogs(true),
+            Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
             }

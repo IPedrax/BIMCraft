@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::annotation_crop::{self, AnnotationCrop};
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
@@ -29,8 +30,8 @@ use crate::model::{
     MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid, Unbound, View3D, Viewport, Wall,
-    WallArea, WallType, heading,
+    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport,
+    Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -2439,8 +2440,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Legend"),
         &[],
         "{id?, sheet?, view?, at: [x, y], category, types?: [name], columns?: [heading | {heading, width?, align?}], \
-         title?, width?, style?} a legend of a category's types: a sample beside each name, then the columns asked for \
-         (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category. Or {view, at, \
+         title?, width?, style?} a legend of a category's types: a sample beside each name (a filled region's patterns in their \
+         colours, a wall's, floor's, roof's or ceiling's layers as cut), then the columns asked for \
+         (Type, Thickness, Width, Height, Size, Material; none asked for, Type, and Thickness where the types have one). None of \
+         `types`, every type of the category. Or {view, at, \
          kind: surface_analysis, sheet?, title?, style?}: a legend of the view's analysis colours (`graphics`' \
          `surface_analysis`), a row for each band with its colour beside it, headed Elevation, Slope, Aspect or Cut and \
          Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes",
@@ -2463,6 +2466,32 @@ pub static ALL: &[Command] = &[
         refresh_table,
     ),
     edit(
+        "viewport_type",
+        ui_msg!("Viewport Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, title_source?: standard|family, title_visible?: true|false, \
+         title_scale_visible?: true|false, title_rule_visible?: true|false, title_rule_extra?: mm, \
+         title_alignment?: left|center|right, title_margin?: mm, \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, title_type?: legacy text type name or null, title_text?: template, \
+         title_family?: family name or \
+         {family, type?, offset?, params?, bindings?}} a viewport type of the project's: how its title, automatic scale \
+         line and rule show, how wide the rule is beyond the name (`title_rule_extra`, mm, 10 by default, 0 or more), where \
+         the name and scale sit on the rule (`title_alignment`, left by default, center or right), the title's margin from \
+         the frame (`title_margin`, mm, 12 by default), its own lettering format (`title_format`: font, size, bold, italic, \
+         underline, width factor, letter spacing, colour and border; null, the built-in lettering) and the title's text \
+         template (`title_text`). The title's position (`title_offset`) is the viewport instance's, not the type's. A legacy \
+         `title_type` names a project text type and copies its formatting into `title_format`; it is not stored on the \
+         type. \
+         `title_source` picks the standard title (`standard`, the default) or an annotation family as the title (`family`), \
+         chosen by `title_family` (a family name, or its block with `type`, paper `offset`, constant instance `params` and \
+         `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`); with `family` the \
+         standard title fields are kept but not drawn. A new one starts as `like` says, else as `Title and Scale`. `rename` \
+         renames it, its viewports following; `delete` takes it away while no viewport is of it. Without `name`, it lists \
+         every type",
+        viewport_type,
+    ),
+    edit(
         "text_type",
         ui_msg!("Text Types"),
         &[],
@@ -2476,10 +2505,10 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
-         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes, viewport titles and annotation-family \
-         labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
-         label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
-         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes, viewport titles and \
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes and annotation-family labels that fall \
+         back to it following; `delete` takes it away while no note, schedule, style or annotation-family label uses it. \
+         Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
+         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes and \
          annotation-family labels). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
@@ -2624,13 +2653,28 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
          null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
-         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heading` {family?, type?, offset?, \
-         params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
+         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heads` left|right|both (right: the \
+         ends of its line that have a head, as a view is seen, where `level_head` says nothing else in that view), `heading` \
+         {family?, type?, offset?, params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
          `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
          while no level is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical \
          standard its level types are read-only: `custom_standard` makes a copy",
         level_type,
+    ),
+    edit(
+        "level_head",
+        ui_msg!("Level Heads"),
+        &[],
+        "{view, levels: [id | name, …] | all, end?: left|right|both, on?: true|false|null, heads?: left|right|both|none|type, jog?: true|false|{bend?, knee?, up?}} the \
+         heads (name and height) at the ends of levels' lines in one section, elevation or callout of one, left and right as it is \
+         seen. `on` shows or hides the head at `end` (both, unless given) in that view alone; null puts it back as the level's \
+         type has it (`level_type`'s `heads`). `heads` sets both ends at once instead of `on`: which have a head, or `type` for the \
+         type's. `jog` steps the line up or down to its head, clear of a neighbour's: true starts one \
+         that clears it (of several levels, at those whose heads overlap), false takes it away, and an object says where, mm on paper: the line leaves its height `bend` in from its \
+         end, reaches its head's `knee` in, `up` higher (negative, lower). The level stays at its height, which its head still \
+         reads. A view on a sheet keeps its place there. Without `on`, `heads` and `jog` it only says what the view has",
+        level_head,
     ),
     edit(
         "section_type",
@@ -2753,20 +2797,37 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_offset?: \
-         [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the view on the sheet at 1 : `scale` (by \
-         default the view's own, see `scale`; an \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, type?: viewport type name, \
+         title_visible?: true|false, title_scale_visible?: \
+         true|false, title_rule_visible?: true|false, title_rule_extra?: mm, title_alignment?: left|center|right, \
+         title_offset?: [dx, dy], title_margin?: mm, \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, \
+         title_type?: legacy text type name or null, title_text?: template, \
+         title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}} puts the \
+         view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
          the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
-         false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
-         more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
+         on the sheet; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
+         (`type`, the project's default `Title and Scale` unless named; `viewport_type` lists and edits them); the flat \
+         `title_*` fields here pick the type with those settings or make one for this new viewport, leaving other viewports \
+         alone. The title is shown unless `title_visible` is \
+         false, its automatic scale line under the rule unless `title_scale_visible` is false and its rule unless \
+         `title_rule_visible` is false; the rule is `title_rule_extra` mm wider than the name (10 by default, 0 or more), the \
+         name and its automatic scale sit at the rule's `title_alignment` (left by default: their left edges at its left \
+         end; center or right: each centred on or ending at its right end), and the title sits at its base place plus the \
+         viewport's own `title_offset` mm (not the type's), `title_margin` mm from its turned frame's left bound (0 or \
+         more, 12 by default), lettered in `title_format`, the type's own text formatting (null, the built-in lettering; a \
+         legacy `title_type` copies a project text type's formatting there), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
          `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
-         viewport title. Returns {id, at, scale, angle, title_visible, title_offset, title_margin, title_type, title_text}, \
+         viewport title; `title_source` picks the standard title or an annotation family (`title_family`), which draws the \
+         title instead of the standard fields. Returns {id, at, scale, angle, type, title_source, title_family, title_visible, \
+         title_scale_visible, title_rule_visible, title_rule_extra, \
+         title_alignment, title_offset, title_margin, title_format, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
@@ -2789,20 +2850,39 @@ pub static ALL: &[Command] = &[
         "crop",
         ui_msg!("Crop View"),
         &[],
-        "{view, region?: [[x, y], [x, y]] | null} crops a level's plan to the region's south-west and north-east corners \
+        "{view, region?: [[x, y], [x, y]] | null, annotation?: false | margin} crops a level's plan to the region's south-west and north-east corners \
          (plan mm), or a section or an elevation to its bottom left and top right (along its line from its start, and up: \
          its line then runs between them, and the notes in it stay put); null uncrops it; without a region, it crops to \
-         what the view shows now",
+         what the view shows now. The first crop of a plan turns its `annotation_crop` on with 25 mm of paper (1\" in feet \
+         and inches) round the region, so the notes and dimensions there stay; `annotation` gives another margin, or false for \
+         the crop to leave annotation alone",
         crop,
+    ),
+    edit(
+        "annotation_crop",
+        ui_msg!("Annotation Crop"),
+        &[],
+        "{view, on?, margin?, left?, bottom?, right?, top?} what of a cropped plan's, section's, elevation's or callout's \
+         annotation shows, apart from `crop`, which cuts the model: on, the dimensions, tags, notes, symbols, tables and spot \
+         elevations placed in the crop region or the margins round it, each whole; off, all of them. The margins are mm on paper \
+         past the crop region's sides (`margin` all four), 0 to 300, so they hold as the scale changes. What isn't given stays. \
+         A plan cropped for the first time starts on, with 25 mm (1\" in feet and inches); a section starts off. Returns \
+         {view, annotation_crop, region}, `region` the box it keeps, in the crop region's terms",
+        annotation_crop,
     ),
     edit(
         "duplicate_view",
         ui_msg!("Duplicate View"),
         &["DP"],
-        "{view, mode?: duplicate|detailing|dependent, name?} duplicates a plan (a level's own plan, or a plan view), a section \
-         or an elevation. A section or an elevation accepts only `duplicate`: a new independent one with the same cut line or \
-         direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without annotation. \
-         Schedules, sheets and the 3D view aren't duplicated yet. For plans, `duplicate` (the default) has \
+        "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
+         section, an elevation or a 3D view. A section or an elevation accepts only `duplicate`: a new independent one with the \
+         same cut line or direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without \
+         annotation. A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
+         same camera, projection, section box, graphics, display options, background and work plane; `detailing` copies its 3D \
+         dimensions too, and `dependent` is refused. `seen` stands the copy where the source is looked at from now, rather \
+         than where it is stored: {eye: [x, y, z], target: [x, y, z]} in perspective, or {azimuth, elevation, target: [x, y, \
+         z], height} for a parallel view (degrees; `height` is how many mm the picture shows top to bottom). \
+         Schedules and sheets aren't duplicated yet. For plans, `duplicate` (the default) has \
          the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
          and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
          (change those in the parent), has a crop of its own and shows its parent's annotation as well as its own. Named \
@@ -3611,7 +3691,11 @@ pub static ALL: &[Command] = &[
          named, or no limit); the cut plane is the plan's own level's, and a top of null from its own level is the level above. \
          The planes must run top ≥ cut plane ≥ bottom ≥ view depth where they are. A viewport's `angle` is its turn on the \
          sheet, absolute degrees counter-clockwise about its middle (0 to 360); with `ids`, a warning says when the turned \
-         view or its title reaches past the paper",
+         view or its title reaches past the paper. A viewport's `type` moves it to that viewport type; its flat `title_*` \
+         fields edit its type's title settings (picking the type with those settings or making one for the selected \
+         viewports, never changing another viewport's type), except `title_offset`, which is the viewport's own position and \
+         changes only the selected viewports; `title_source` and `title_family` choose the standard title or an annotation \
+         family, and `title_format` edits the standard title's own formatting",
         modify,
     ),
     edit(
@@ -3669,7 +3753,7 @@ pub static ALL: &[Command] = &[
         "move",
         ui_msg!("Move"),
         &["MV"],
-        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end} A `dz` raises what moves (lowers it, below none): \
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end|eye|target} A `dz` raises what moves (lowers it, below none): \
          its offset from its level takes the rise, a door's or a window's sill, a level's elevation (a level moves only up or \
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
@@ -3678,7 +3762,9 @@ pub static ALL: &[Command] = &[
          its own to rise by). Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
-         moves (a grid's other end stays, and it keeps some length). One \
+         moves (a grid's other end stays, and it keeps some length). One camera takes `end` as `eye` or `target`: it moves \
+         only that point in plan (its height and the other point stay), without resetting the view's projection or its oblique \
+         or axonometric angles. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
@@ -5035,12 +5121,20 @@ pub static ALL: &[Command] = &[
         ui_msg!("Graphic Display Options"),
         &["GD"],
         "{view?: a 3D view's name or id ({3D} unless given), edges?: true | false, silhouette?: px, ambient_shadows?: true | \
-         false, eye_dome?: true | false} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
+         false, eye_dome?: true | false, cast_shadows?: true | false, light?: \"viewer\" | {azimuth, altitude} | {date, time, utc_offset_minutes?}} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
          surfaces meet in Shaded (on unless turned off; Hidden Line always draws them); `silhouette`, an outline that many \
          pixels wide (a whole number, 0 to 10; 0, the default, for none) round what stands in front of what is further off \
          or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on); `eye_dome`, \
          eye-dome lighting, a point cloud's points darkened where they lie behind their neighbours, so its edges read (on \
-         unless turned off). What is left \
+         unless turned off); `light`, where its light comes from: `\"viewer\"`, over the viewer's shoulder and turning with the \
+         camera (the default); `{azimuth, altitude}`, a direction that stands still on the building, degrees clockwise from \
+         project north and above the horizon (0 to 90); or `{date: \"YYYY-MM-DD\", time: \"HH:MM\", utc_offset_minutes?}`, the sun \
+         at the project's place by the clock there (without an offset, the place's longitude to the nearest hour, which knows \
+         no daylight saving time: the reply's `sun` says the offset used, where the sun stands and whether it is `down`, when \
+         the view is lit from the viewer); `cast_shadows`, what stands between the light and a face darkens it (off unless \
+         turned on; Shaded and Hidden Line; glass and what a view makes half clear or clearer cast none, and a point cloud \
+         neither casts nor takes one). The viewer's light casts nothing, so with it on the reply's `shadows_cast` says whether the view \
+         casts any now and `shadows_why_not` what to change when it doesn't. What is left \
          out stays as it was; with none of them it only says what the view has",
         graphic_display_options,
     ),
@@ -6425,6 +6519,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     {
         extra.insert("crop_visible".into(), json!(crop_visible));
     }
+    // Its annotation crop as it stands, which a file leaves out until it is set.
+    if let Some(a) = annotation_crop::of(m, id) {
+        extra.insert("annotation_crop".into(), json!(a));
+    }
     // Room Bounding, which a file leaves out while it is on.
     if let Element::Wall(Wall { room_bounding, .. })
     | Element::Column(Column { room_bounding, .. })
@@ -6887,14 +6985,22 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("viewports".into(), json!(on));
         }
         Element::Viewport(v) => {
+            let ty = m.viewport_types.get(&v.type_name).cloned().unwrap_or_default();
             extra.insert("title".into(), json!(m.view_name(v.view)));
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
-            extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("type".into(), json!(v.type_name));
+            extra.insert("title_source".into(), json!(ty.title_source.word()));
+            extra.insert("title_family".into(), json!(ty.title_family));
+            extra.insert("title_visible".into(), json!(ty.title_visible));
+            extra.insert("title_scale_visible".into(), json!(ty.title_scale_visible));
+            extra.insert("title_rule_visible".into(), json!(ty.title_rule_visible));
+            extra.insert("title_rule_extra".into(), json!(ty.title_rule_extra));
+            extra.insert("title_alignment".into(), json!(ty.title_alignment.word()));
             extra.insert("title_offset".into(), json!(v.title_offset));
-            extra.insert("title_margin".into(), json!(v.title_margin));
-            extra.insert("title_type".into(), json!(v.title_type));
-            extra.insert("title_text".into(), json!(v.title_text));
+            extra.insert("title_margin".into(), json!(ty.title_margin));
+            extra.insert("title_format".into(), json!(ty.title_format));
+            extra.insert("title_text".into(), json!(ty.title_text));
             extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
         Element::Section(v) => {
@@ -7234,6 +7340,7 @@ fn max_file(extension: &str) -> u64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod max_file_tests {
     use super::*;
 
@@ -7609,7 +7716,7 @@ fn select_instances(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "give selected ids or a library type, not both"));
         }
         let entry = entry_of(c, m, p)?;
-        if !matches!(entry.0, LibKind::Type(_) | LibKind::FamilyType | LibKind::GridType) {
+        if !matches!(entry.0, LibKind::Type(_) | LibKind::FamilyType | LibKind::GridType | LibKind::ViewportType) {
             return Err(bad(c, "give a type as well as its family"));
         }
         BTreeSet::from([entry])
@@ -9895,6 +10002,45 @@ fn perspective(s: &mut Session, p: &Value) -> R {
     Ok(json!({"view": v, "on": on, "lens": lens}))
 }
 
+/// A 3D view's `light` as `graphic_display_options` takes it: `"viewer"`, `{azimuth, altitude}` or `{date, time,
+/// utc_offset_minutes?}`; the sun refused while the project has no place.
+fn display_light(c: &str, m: &Model, v: &Value) -> Result<view3d::light::Light, String> {
+    use view3d::light::{File, FixedFile, Light, SunFile};
+    let what =
+        || bad(c, format!("`light` is \"viewer\", {{azimuth, altitude}} in degrees or {{date, time, utc_offset_minutes?}}, got {v}"));
+    let file = match v {
+        Value::String(w) => File::Word(w.clone()),
+        Value::Object(o) if o.contains_key("azimuth") || o.contains_key("altitude") => {
+            only(c, v, &["azimuth", "altitude"])?;
+            let n = |key: &str| o.get(key).and_then(Value::as_f64).filter(|x| x.is_finite()).ok_or_else(what);
+            File::Fixed(FixedFile { azimuth: n("azimuth")?, altitude: n("altitude")? })
+        }
+        Value::Object(o) => {
+            only(c, v, &["date", "time", "utc_offset_minutes"])?;
+            let text = |key: &str| o.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(what);
+            let utc_offset_minutes = match o.get("utc_offset_minutes") {
+                x if absent(x) => None,
+                Some(x) => Some(
+                    x.as_f64()
+                        .filter(|n| n.fract() == 0.0 && (-840.0..=840.0).contains(n))
+                        .map(|n| n as i32)
+                        .ok_or_else(|| bad(c, format!("`utc_offset_minutes` is a whole number between -840 and 840, got {x}")))?,
+                ),
+                None => None,
+            };
+            File::Sun(SunFile { date: text("date")?, time: text("time")?, utc_offset_minutes })
+        }
+        _ => return Err(what()),
+    };
+    let light = Light::try_from(file).map_err(|why| bad(c, why))?;
+    if let Light::Sun(at) = light {
+        at.sun(m).map_err(|why| {
+            bad(c, format!("{why}: give the project a place first (`location` with a `crs`, `latitude` and `longitude`), or light the view from a fixed direction"))
+        })?;
+    }
+    Ok(light)
+}
+
 fn graphic_display_options(s: &mut Session, p: &Value) -> R {
     let c = "graphic_display_options";
     let m = &s.model;
@@ -9938,6 +10084,12 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         silhouette: silhouette.unwrap_or(was.silhouette),
         ambient_shadows: on("ambient_shadows")?.unwrap_or(was.ambient_shadows),
         eye_dome: on("eye_dome")?.unwrap_or(was.eye_dome),
+        cast_shadows: on("cast_shadows")?.unwrap_or(was.cast_shadows),
+        light: match p.get("light") {
+            v if absent(v) => was.light,
+            Some(v) => display_light(c, m, v)?,
+            None => was.light,
+        },
     };
     let view = match view {
         None if now != was => Some(s.model_mut().insert(Element::View3D(View3D::default_view()))),
@@ -9948,10 +10100,33 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
     {
         v3.display = now;
     }
-    Ok(json!({
+    let mut told = json!({
         "view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows,
         "eye_dome": now.eye_dome,
-    }))
+    });
+    // Cast shadows are told when on, as the light is when it isn't the viewer's: whether the view casts any now, and what to
+    // change when it is asked to and can't.
+    if now.cast_shadows {
+        told["cast_shadows"] = json!(true);
+        let why_not = view3d::shadow::why_not(&s.model, now.light);
+        told["shadows_cast"] = json!(why_not.is_none());
+        if let Some(why) = why_not {
+            told["shadows_why_not"] = json!(why);
+        }
+    }
+    // The light is told when it isn't the viewer's; the sun's with where it stands and the clock that was used.
+    if !now.light.is_viewer() {
+        told["light"] = json!(view3d::light::File::from(now.light));
+    }
+    if let view3d::light::Light::Sun(at) = now.light
+        && let Ok(sun) = at.sun(&s.model)
+    {
+        told["sun"] = json!({
+            "azimuth": sun.azimuth, "altitude": sun.altitude, "down": sun.down(), "utc_offset_minutes": sun.utc_offset_minutes,
+            "offset_from": if sun.offset_from_longitude { "longitude" } else { "given" },
+        });
+    }
+    Ok(told)
 }
 
 fn background(s: &mut Session, p: &Value) -> R {
@@ -19666,10 +19841,10 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             view: table_view(c, m, p)?,
             at: point_req(c, p, "at")?,
             kind: TableKind::Legend,
-            columns: vec![
-                TableColumn { heading: "Type".into(), ..TableColumn::default() },
-                TableColumn { heading: "Thickness".into(), ..TableColumn::default() },
-            ],
+            columns: std::iter::once("Type")
+                .chain(string(c, p, "category")?.is_some_and(|k| crate::table::has_thickness(&k)).then_some("Thickness"))
+                .map(|heading| TableColumn { heading: heading.into(), ..TableColumn::default() })
+                .collect(),
             ..TableAnnotation::default()
         },
     };
@@ -19758,6 +19933,91 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
         s.model_mut().elements.insert(id, Element::Table(t));
     }
     Ok(json!({"tables": out}))
+}
+
+fn viewport_type(s: &mut Session, p: &Value) -> R {
+    let c = "viewport_type";
+    only(
+        c,
+        p,
+        &[
+            "name",
+            "like",
+            "rename",
+            "delete",
+            "title_source",
+            "title_visible",
+            "title_scale_visible",
+            "title_rule_visible",
+            "title_rule_extra",
+            "title_alignment",
+            "title_margin",
+            "title_type",
+            "title_format",
+            "title_text",
+            "title_family",
+        ],
+    )?;
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.viewport_types}));
+    };
+    if flag(c, p, "delete")? {
+        let m = &s.model;
+        if !m.viewport_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no viewport type `{name}`")));
+        }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.type_name == name)) {
+            return Err(bad(c, format!("viewport {id} is of viewport type `{name}`; give it another type first")));
+        }
+        if m.viewport_types.len() <= 1 {
+            return Err(bad(c, format!("`{name}` is the last viewport type: a viewport needs one; make another first")));
+        }
+        s.model_mut().viewport_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let exists = s.model.viewport_types.contains_key(&name);
+    let mut t = match (s.model.viewport_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            s.model.viewport_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no viewport type `{like}` to start from")))?
+        }
+        (None, None) => crate::viewport::ViewportType::default(),
+    };
+    if !exists && s.model.viewport_types.len() >= crate::viewport::MAX_TYPES {
+        return Err(bad(
+            c,
+            format!(
+                "the project already has {} viewport types; it holds up to {}",
+                s.model.viewport_types.len(),
+                crate::viewport::MAX_TYPES
+            ),
+        ));
+    }
+    apply_viewport_type_fields(c, &s.model, &mut t, p)?;
+    let to = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if s.model.viewport_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a viewport type `{to}`")));
+            }
+            Some(to)
+        }
+        _ => None,
+    };
+    let shown = to.as_deref().unwrap_or(&name);
+    t.check(&format!("viewport type `{shown}`"), &s.model).map_err(|e| bad(c, e))?;
+    let m = s.model_mut();
+    let name = match to {
+        Some(to) => {
+            m.viewport_types.remove(&name);
+            rename_entry(m, &LibKind::ViewportType, &name, &to);
+            to
+        }
+        None => name,
+    };
+    if m.viewport_types.get(&name) != Some(&t) {
+        m.viewport_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
 }
 
 /// A text type's name: trimmed, not empty, at most `MAX_TEXT` characters on one line.
@@ -20771,6 +21031,136 @@ fn level_type(s: &mut Session, p: &Value) -> R {
     m.standard_level_type_changed(&name, Some(&t));
     let owned = m.standard_definition().level_heads.contains_key(&name);
     Ok(json!({"name": name, "type": t, "owned": owned}))
+}
+
+/// The levels `levels` names, by name, id or GUID, each once: every one with `all`.
+fn levels_param(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String> {
+    let there = m.levels();
+    let one = |v: &Value| -> Result<Id, String> {
+        let found = match v.as_str().filter(|n| Guid::parse(n).is_none()) {
+            Some(n) => there.iter().find(|(_, l)| l.name == n).map(|(id, _)| *id),
+            None => element_id(c, m, v).ok().filter(|id| m.level(*id).is_some()),
+        };
+        found.ok_or_else(|| {
+            let names: Vec<&str> = there.iter().map(|(_, l)| l.name.as_str()).collect();
+            bad(c, format!("`levels`: {v} isn't a level (the levels are: {})", names.join(", ")))
+        })
+    };
+    let ids: Vec<Id> = match p.get("levels") {
+        Some(Value::String(all)) if all == "all" => return Ok(there.iter().map(|(id, _)| *id).collect()),
+        Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_POINTS => a.iter().map(one).collect::<Result<_, _>>()?,
+        Some(v @ (Value::String(_) | Value::Number(_))) => vec![one(v)?],
+        _ => return Err(bad(c, "`levels` is a list of levels, by name or id, or `all`")),
+    };
+    let mut seen = BTreeSet::new();
+    Ok(ids.into_iter().filter(|id| seen.insert(*id)).collect())
+}
+
+/// The heads at the ends of levels' lines in one view: shown or hidden, and jogged.
+fn level_head(s: &mut Session, p: &Value) -> R {
+    use crate::level_heads::{self, End, Jog};
+    let c = "level_head";
+    let m = &s.model;
+    if absent(p.get("view")) {
+        return Err(bad(c, "`view` is required: a section, an elevation or a callout of one, by name or id"));
+    }
+    let view = view_param(c, m, p, false)?;
+    if m.section_geometry(view).is_none() {
+        return Err(bad(
+            c,
+            format!("{} isn't a section, an elevation or a callout of one; only those draw level heads", view_title(m, view)),
+        ));
+    }
+    let levels = levels_param(c, m, p)?;
+    let ends: &[End] = match string(c, p, "end")?.as_deref() {
+        None | Some("both") => &End::ALL,
+        Some("left") => &[End::Left],
+        Some("right") => &[End::Right],
+        Some(other) => return Err(bad(c, format!("`end` is left, right or both, not `{other}`"))),
+    };
+    let on = match p.get("on") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::Bool(on)) => Some(Some(*on)),
+        Some(v) => return Err(bad(c, format!("`on` is true, false, or null for what the level's type says, not {v}"))),
+    };
+    // Which ends have a head, both said at once: `Some(None)` leaves them to the type.
+    let both = match string(c, p, "heads")?.as_deref() {
+        None => None,
+        Some("type") => Some(None),
+        Some("none") => Some(Some([false, false])),
+        Some("left") => Some(Some([true, false])),
+        Some("right") => Some(Some([false, true])),
+        Some("both") => Some(Some([true, true])),
+        Some(other) => return Err(bad(c, format!("`heads` is left, right, both, none or type, not `{other}`"))),
+    };
+    if both.is_some() && (on.is_some() || !absent(p.get("end"))) {
+        return Err(bad(c, "`heads` sets both ends: leave out `on` and `end`, or use them instead of it"));
+    }
+    let was = m.elements.get(view).and_then(level_heads::of_element).cloned().unwrap_or_default();
+    let mut heads = was.clone();
+    // Several asked for a jog at once are placed together, after what else is asked of them.
+    let several = levels.len() > 1;
+    for &level in &levels {
+        let Some(l) = m.level(level) else { continue };
+        let t = m.level_type(l);
+        for &end in ends {
+            let so_far = heads.clone();
+            let e = heads.entry(m.guid(level)).or_default().end_mut(end);
+            let on = both.map_or(on, |both| Some(both.map(|sides| sides[usize::from(end == End::Right)])));
+            if let Some(on) = on {
+                // What the type says already is left to the type.
+                e.on = on.filter(|on| *on != t.heads.has(end));
+            }
+            match p.get("jog") {
+                v if absent(v) => {}
+                Some(Value::Bool(false)) => e.jog = None,
+                Some(Value::Bool(true)) => {
+                    if !several && e.jog.is_none() && e.on.unwrap_or(t.heads.has(end)) {
+                        e.jog = level_heads::start_jog(m, view, level, end, &so_far);
+                    }
+                }
+                Some(Value::Object(o)) => {
+                    if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "bend" | "knee" | "up")) {
+                        return Err(bad(c, format!("`jog` takes `bend`, `knee` and `up`, not `{k}`")));
+                    }
+                    let start = e.jog.or_else(|| level_heads::start_jog(m, view, level, end, &so_far));
+                    let mut jog = start.unwrap_or(Jog { bend: 10.0, knee: 5.0, up: 5.0 });
+                    for (key, slot) in [("bend", &mut jog.bend), ("knee", &mut jog.knee), ("up", &mut jog.up)] {
+                        if let Some(v) = o.get(key) {
+                            *slot = v.as_f64().ok_or_else(|| bad(c, format!("`jog`: `{key}` is mm on paper, not {v}")))?;
+                        }
+                    }
+                    e.jog = Some(jog);
+                }
+                Some(v) => return Err(bad(c, format!("`jog` is true, false or {{bend?, knee?, up?}}, not {v}"))),
+                None => {}
+            }
+        }
+    }
+    if several && p.get("jog") == Some(&Value::Bool(true)) {
+        for &end in ends {
+            level_heads::spread(m, view, &levels, end, &mut heads);
+        }
+    }
+    heads.retain(|_, ends| !ends.is_default());
+    level_heads::check(m, &heads).map_err(|e| bad(c, e))?;
+    if heads != was
+        && let Some(slot) = s.model_mut().elements.get_mut(view).and_then(level_heads::of_element_mut)
+    {
+        *slot = heads.clone();
+    }
+    let m = &s.model;
+    let said: Vec<Value> = levels
+        .iter()
+        .filter_map(|&level| {
+            let l = m.level(level)?;
+            let (t, own) = (m.level_type(l), heads.get(&m.guid(level)).copied().unwrap_or_default());
+            let end = |end: End| json!({"on": own.shows(&t, end), "own": own.end(end).on.is_some(), "jog": own.end(end).jog});
+            Some(json!({"level": level, "name": l.name, "left": end(End::Left), "right": end(End::Right)}))
+        })
+        .collect();
+    Ok(json!({"view": view, "name": m.view_name(view), "levels": said}))
 }
 
 /// A spot slope: in a plan, how steeply the top of the floor or roof at `at` (or `host`) falls there, and which way.
@@ -23228,12 +23618,14 @@ fn section(s: &mut Session, p: &Value) -> R {
         name: name.clone(),
         type_name: type_name.clone(),
         number: number.clone(),
+        level_heads: Default::default(),
         start,
         end,
         near,
         depth,
         crop: None,
         crop_visible: true,
+        annotation_crop: None,
         reference: None,
         mark: None,
         graphics: Graphics::default(),
@@ -23321,12 +23713,14 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             name: name.clone(),
             type_name: type_name.clone(),
             number: number.clone(),
+            level_heads: Default::default(),
             start: micron(start),
             end: micron(end),
             near,
             depth,
             crop: None,
             crop_visible: true,
+            annotation_crop: None,
             reference: Some([line.0, line.1]),
             mark: None,
             graphics: Graphics::default(),
@@ -23376,12 +23770,14 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 name: name.clone(),
                 type_name: type_name.clone(),
                 number: number.clone(),
+                level_heads: Default::default(),
                 start,
                 end,
                 near,
                 depth,
                 crop: None,
                 crop_visible: true,
+                annotation_crop: None,
                 reference: None,
                 mark: None,
                 graphics: Graphics::default(),
@@ -23477,14 +23873,18 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         (None, true) => m.language.word(msg!("Detail")).to_string(),
     };
     let parent_guid = m.guid(parent);
+    // A detail of a plan starts with room round it for its notes; one of a section shows them all.
+    let first = m.plan_level(parent).is_some().then(|| AnnotationCrop::even(true, annotation_crop::first_margin(m.units)));
     let id = s.model_mut().insert(Element::DetailView(DetailView {
         name: name.clone(),
         parent: parent_guid,
         region,
+        level_heads: Default::default(),
         scale,
         number,
         mark: None,
         graphics: Graphics::default(),
+        annotation_crop: first,
     }));
     Ok(json!({"id": id, "name": name, "scale": scale, "parent": parent}))
 }
@@ -23499,6 +23899,25 @@ fn crop(s: &mut Session, p: &Value) -> R {
     let c = "crop";
     let m = &s.model;
     let view = view_param(c, m, p, true)?;
+    // Its annotation crop on the same call: off, or on with a margin all round.
+    let annotation = match p.get("annotation") {
+        None => None,
+        Some(Value::Bool(false)) => Some(None),
+        Some(_) => match num(c, p, "annotation")? {
+            Some(margin) => {
+                AnnotationCrop::even(true, margin).check(&view_title(m, view)).map_err(|e| bad(c, e))?;
+                Some(Some(margin))
+            }
+            None => return Err(bad(c, "`annotation` is false, or a margin in mm on paper")),
+        },
+    };
+    let annotation = annotation.map(|a| match a {
+        Some(margin) => AnnotationCrop::even(true, margin),
+        None => AnnotationCrop {
+            on: false,
+            ..annotation_crop::held(m, view).unwrap_or(AnnotationCrop::even(false, annotation_crop::first_margin(m.units)))
+        },
+    });
     // Some(corners), or Some(None) to uncrop; none: to what the view shows now.
     let region = match p.get("region") {
         None => None,
@@ -23521,12 +23940,18 @@ fn crop(s: &mut Session, p: &Value) -> R {
                     Some([micron(lo - P2(1000.0, 1000.0)), micron(hi + P2(1000.0, 1000.0))])
                 }
             };
-            if let Some(Element::Level(Level { crop: slot, .. }) | Element::PlanView(PlanView { crop: slot, .. })) =
-                s.model_mut().elements.get_mut(view)
+            let units = m.units;
+            if let Some(
+                Element::Level(Level { crop: slot, annotation_crop, .. }) | Element::PlanView(PlanView { crop: slot, annotation_crop, .. }),
+            ) = s.model_mut().elements.get_mut(view)
             {
+                if annotation.is_some() {
+                    *annotation_crop = annotation;
+                }
+                annotation_crop::start(annotation_crop, *slot, crop, units);
                 *slot = crop;
             }
-            Ok(json!({"view": view, "crop": crop}))
+            Ok(json!({"view": view, "crop": crop, "annotation_crop": annotation_crop::of(&s.model, view)}))
         }
         Some(Element::Section(v) | Element::Elevation(v)) => {
             let mut v = v.clone();
@@ -23554,11 +23979,46 @@ fn crop(s: &mut Session, p: &Value) -> R {
             {
                 v.mark = Some(micron(crate::elevation::mark(old)));
             }
+            if annotation.is_some() {
+                v.annotation_crop = annotation;
+            }
             view_line(s.model_mut(), view, v, shift);
-            Ok(json!({"view": view, "crop": crop}))
+            Ok(json!({"view": view, "crop": crop, "annotation_crop": annotation_crop::of(&s.model, view)}))
         }
         _ => Err(bad(c, format!("{} isn't a plan, a section or an elevation; only those crop", view_title(m, view)))),
     }
+}
+
+fn annotation_crop(s: &mut Session, p: &Value) -> R {
+    let c = "annotation_crop";
+    only(c, p, &["view", "level", "on", "margin", "left", "bottom", "right", "top"])?;
+    let m = &s.model;
+    let view = view_param(c, m, p, false)?;
+    let Some(mut a) = annotation_crop::of(m, view) else {
+        return Err(bad(c, format!("{} isn't a plan, a section, an elevation or a callout; only those have one", view_title(m, view))));
+    };
+    if let Some(on) = optional_flag(c, p, "on")? {
+        a.on = on;
+    }
+    if let Some(margin) = num(c, p, "margin")? {
+        (a.left, a.bottom, a.right, a.top) = (margin, margin, margin, margin);
+    }
+    for (key, side) in [("left", &mut a.left), ("bottom", &mut a.bottom), ("right", &mut a.right), ("top", &mut a.top)] {
+        if let Some(v) = num(c, p, key)? {
+            *side = v;
+        }
+    }
+    a.check(&view_title(m, view)).map_err(|e| bad(c, e))?;
+    if let Some(slot) = s.model_mut().elements.get_mut(view).and_then(annotation_crop::slot) {
+        *slot = Some(a);
+    }
+    let m = &s.model;
+    let region = annotation_crop::region(m, view).map(|r| [r.lo, r.hi]);
+    let mut out = json!({"view": view, "annotation_crop": a, "region": region});
+    if region.is_none() {
+        out["note"] = json!("the view isn't cropped, so all its annotation shows; `crop` it for this to have an effect");
+    }
+    Ok(out)
 }
 
 /// Section or elevation `view` becomes `v`, its start having moved `shift` mm along its line: what's noted in the view
@@ -23662,12 +24122,23 @@ fn own_to_set(c: &str, m: &Model, view: impl Key, group: Group, what: &str) -> R
 fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let c = "duplicate_view";
     let m = &s.model;
-    let view = view_param(c, m, p, false)?;
-    let source = m.guid(view);
     let mode = string(c, p, "mode")?.unwrap_or_else(|| "duplicate".into());
     if !matches!(mode.as_str(), "duplicate" | "detailing" | "dependent") {
         return Err(bad(c, format!("`mode` is duplicate, detailing or dependent, not `{mode}`")));
     }
+    // The default 3D view by its names, which is no element until something has made it.
+    if matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D")) {
+        let default = m.default_3d();
+        return duplicate_3d(s, p, default, &mode);
+    }
+    let view = view_param(c, m, p, false)?;
+    if matches!(m.elements.get(view), Some(Element::View3D(_))) {
+        return duplicate_3d(s, p, Some(view), &mode);
+    }
+    if !absent(p.get("seen")) {
+        return Err(bad(c, format!("`seen` is for a 3D view, and {} isn't one", view_title(m, view))));
+    }
+    let source = m.guid(view);
     if matches!(m.elements.get(view), Some(Element::Section(_))) && mode != "duplicate" {
         return Err(bad(c, "sections support only `mode: duplicate`; annotation copying and dependent sections aren't supported"));
     }
@@ -23701,7 +24172,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         return Err(bad(
             c,
             format!(
-                "{} isn't a plan, a section or an elevation: schedules, sheets and the 3D view aren't duplicated yet",
+                "{} isn't a plan, a section, an elevation or a 3D view: schedules and sheets aren't duplicated yet",
                 view_title(m, view)
             ),
         ));
@@ -23722,6 +24193,8 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         view_range: if dependent { Default::default() } else { view_range },
         crop: m.crop_of(view),
         crop_visible: true,
+        // As the source shows it, whatever kind of plan that is.
+        annotation_crop: crate::annotation_crop::held(m, view),
         graphics: if dependent { Graphics::default() } else { graphics },
         parent: dependent.then_some(source),
         section_box: section_box && !dependent,
@@ -23757,6 +24230,121 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         m.insert(e);
     }
     Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
+}
+
+/// Where a 3D view is looked at from on screen, which `duplicate_view` stands its copy at.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seen {
+    #[serde(default)]
+    eye: Option<[f64; 3]>,
+    target: [f64; 3],
+    #[serde(default)]
+    azimuth: Option<f64>,
+    #[serde(default)]
+    elevation: Option<f64>,
+    #[serde(default)]
+    height: Option<f64>,
+}
+
+/// `duplicate_view` of a 3D view: `view`, or the default one as it is before anything has made it.
+fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
+    let c = "duplicate_view";
+    let m = &s.model;
+    if mode == "dependent" {
+        return Err(bad(c, "3D views support `duplicate` and `detailing`; a dependent 3D view isn't supported"));
+    }
+    let mut new = match view.and_then(|v| m.elements.get(v)) {
+        Some(Element::View3D(v)) => v.clone(),
+        _ => View3D::default_view(),
+    };
+    let name = match string(c, p, "name")? {
+        Some(n) => n,
+        None => m.free_view_name(&format!("{} {}", new.name, m.language.word("Copy")), true),
+    };
+    new.name = name.clone();
+    if let Some(v) = p.get("seen").filter(|v| !v.is_null()) {
+        let shape = "`seen` is {eye: [x, y, z], target: [x, y, z]} or {azimuth, elevation, target: [x, y, z], height}";
+        let seen: Seen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("{shape}: {e}")))?;
+        let fine = |q: [f64; 3]| q.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD);
+        if !fine(seen.target) || seen.eye.is_some_and(|e| !fine(e)) {
+            return Err(bad(c, format!("`seen`: its points are [x, y, z] in mm within ±{MAX_COORD}, got {v}")));
+        }
+        let frame = match seen.height {
+            Some(h) if h.is_finite() && (0.001..=MAX_COORD).contains(&h) => {
+                Some(crate::model::ParallelFrame { target: seen.target, height: h })
+            }
+            Some(h) => return Err(bad(c, format!("`seen`: its height {h} mm isn't between 0.001 and {MAX_COORD}"))),
+            None => None,
+        };
+        if seen.eye.is_some() && (seen.azimuth.is_some() || seen.elevation.is_some()) {
+            return Err(bad(c, format!("{shape}: an eye or angles, not both")));
+        }
+        match (seen.eye, seen.azimuth, seen.elevation, frame) {
+            (Some(eye), ..) => {
+                if eye.iter().zip(seen.target).all(|(a, b)| (a - b).abs() < 0.001) {
+                    return Err(bad(c, "`seen`: the eye is on the target, so it looks nowhere: give two points apart"));
+                }
+                new.camera = Some(crate::model::ViewCamera { eye, target: seen.target });
+                if new.perspective.is_none() {
+                    new.perspective = Some(Perspective { lens: view3d::LENS, on: false });
+                }
+                // A parallel camera's framing; in perspective the eye's distance is the zoom.
+                new.parallel_frame = frame.filter(|_| new.lens().is_none());
+            }
+            (None, Some(azimuth), Some(elevation), Some(frame)) => {
+                if new.lens().is_some() {
+                    return Err(bad(c, "`seen` of a view in perspective is {eye: [x, y, z], target: [x, y, z]}"));
+                }
+                if !(azimuth.is_finite() && azimuth.abs() <= MAX_COORD) {
+                    return Err(bad(c, format!("`seen`: its azimuth {azimuth}° isn't a finite angle")));
+                }
+                if !(-view3d::STEEPEST..=view3d::STEEPEST).contains(&elevation) {
+                    return Err(bad(c, format!("`seen`: its elevation {elevation}° isn't between -90° and 90°")));
+                }
+                // A parallel camera turns about what it looks at, as far from it as it stood.
+                if let Some(cam) = new.active_camera() {
+                    let far = (0..3).map(|i| (cam.eye[i] - cam.target[i]).powi(2)).sum::<f64>().sqrt().max(1.0);
+                    let (a, e) = (azimuth.to_radians(), elevation.to_radians());
+                    let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
+                    let eye = [0, 1, 2].map(|i| seen.target[i] + back[i] * far);
+                    if !fine(eye) {
+                        return Err(bad(c, format!("`seen`: its camera would stand out of reach (within ±{MAX_COORD} mm)")));
+                    }
+                    new.camera = Some(crate::model::ViewCamera { eye, target: seen.target });
+                }
+                // Round from east within half a turn, however far the hand has turned the view.
+                new.azimuth = (azimuth + 180.0).rem_euclid(360.0) - 180.0;
+                new.elevation = elevation;
+                new.parallel_frame = Some(frame);
+            }
+            _ => return Err(bad(c, format!("{shape}: a parallel view needs its azimuth, elevation and height"))),
+        }
+    }
+    // With detailing, the dimensions the source holds are copied into the new view.
+    let notes: Vec<Element> = match view.filter(|_| mode == "detailing") {
+        Some(v) => {
+            let g = m.guid(v);
+            m.lookup()
+                .referrers(&g)
+                .filter_map(|id| m.elements.get(id))
+                .filter(|e| matches!(e, Element::Dimension3D(d) if d.view == g))
+                .cloned()
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    let m = s.model_mut();
+    let id = m.insert(Element::View3D(new));
+    let guid = m.guid(id);
+    let copied = notes.len();
+    for mut e in notes {
+        if let Element::Dimension3D(d) = &mut e {
+            d.view = guid;
+        }
+        m.insert(e);
+    }
+    Ok(json!({"id": id, "name": name, "annotations": copied}))
 }
 
 /// An error unless view `view` is no dependent view: it follows its parent in its view range and graphics (`what` it was
@@ -24222,29 +24810,183 @@ fn title_block(s: &mut Session, p: &Value) -> R {
     }))
 }
 
+/// The title settings a viewport type holds, as commands name them. The title's position (`title_offset`) is the
+/// viewport instance's, not the type's.
+pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 11] = [
+    "title_source",
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_type",
+    "title_format",
+    "title_text",
+    "title_family",
+];
+
+/// The fields `place` and `modify` took for a viewport title before viewport types held them, plus the title position
+/// `title_offset` that stays on the viewport instance: those still route to the viewport type except `title_offset`.
+pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = [
+    "title_source",
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_offset",
+    "title_type",
+    "title_format",
+    "title_text",
+    "title_family",
+];
+
+/// A viewport title's position as a command gives it: absent or null, `[0, 0]`; a point `[x, y]` of finite millimetres.
+pub(crate) fn title_offset_param(c: &str, v: Option<&Value>) -> Result<P2, String> {
+    match v {
+        None | Some(Value::Null) => Ok(P2(0.0, 0.0)),
+        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}"))),
+    }
+}
+
+/// Applies to viewport type `t` the title-setting fields `p` gives, validating them: absent or null keeps what `t` has
+/// (`title_format` and `title_text` reset to their defaults on null); `title_type` is a legacy way to copy a project text
+/// type's formatting into `title_format`. Other keys of `p` are ignored.
+pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::viewport::ViewportType, p: &Value) -> Result<(), String> {
+    for (key, slot) in [
+        ("title_visible", &mut t.title_visible),
+        ("title_scale_visible", &mut t.title_scale_visible),
+        ("title_rule_visible", &mut t.title_rule_visible),
+    ] {
+        if p.get(key).is_some_and(|v| !v.is_null()) {
+            *slot = flag(c, p, key)?;
+        }
+    }
+    if let Some(v) = p.get("title_rule_extra").filter(|v| !v.is_null()) {
+        t.title_rule_extra = v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_rule_extra` must be a number 0 mm or more, got {v}")))?;
+    }
+    if let Some(v) = p.get("title_margin").filter(|v| !v.is_null()) {
+        t.title_margin = v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?;
+    }
+    if let Some(v) = p.get("title_alignment").filter(|v| !v.is_null()) {
+        t.title_alignment = title_alignment_param(c, Some(v))?;
+    }
+    if let Some(v) = p.get("title_type") {
+        let name = title_type_param(c, m, Some(v))?;
+        t.title_format = name.as_ref().and_then(|n| m.text_types.get(n).cloned());
+    }
+    if let Some(v) = p.get("title_format") {
+        t.title_format = match v {
+            Value::Null => None,
+            Value::Object(_) => {
+                Some(serde_json::from_value::<crate::text::TextType>(v.clone()).map_err(|e| bad(c, format!("`title_format`: {e}")))?)
+            }
+            other => {
+                return Err(bad(c, format!("`title_format` is a text format {{font, size, …}} or null, got {other}")));
+            }
+        };
+    }
+    if let Some(v) = p.get("title_text") {
+        t.title_text = title_text_param(c, Some(v))?;
+    }
+    if let Some(v) = p.get("title_source") {
+        t.title_source = match v {
+            Value::Null => crate::viewport::TitleSource::Standard,
+            Value::String(s) => crate::viewport::TitleSource::parse(s)
+                .ok_or_else(|| bad(c, format!("`title_source` is `standard` or `family`, got {s:?}")))?,
+            other => return Err(bad(c, format!("`title_source` is `standard` or `family`, got {other}"))),
+        };
+    }
+    if let Some(v) = p.get("title_family") {
+        t.title_family = match v {
+            Value::Null => None,
+            Value::String(s) => {
+                let name = s.trim();
+                if name.is_empty() {
+                    return Err(bad(c, "`title_family` is an annotation family's name"));
+                }
+                let family = m.families.get(name).ok_or_else(|| {
+                    let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
+                    bad(c, format!("`title_family`: there's no family `{name}` (there are: {})", names.join(", ")))
+                })?;
+                if !family.is_annotation() {
+                    return Err(bad(c, format!("`title_family`: family `{name}` isn't an annotation family")));
+                }
+                Some(crate::viewport::title_family_entry(name, family))
+            }
+            Value::Object(_) => Some(
+                serde_json::from_value::<crate::headings::HeadingFamily>(v.clone()).map_err(|e| bad(c, format!("`title_family`: {e}")))?,
+            ),
+            other => {
+                return Err(bad(
+                    c,
+                    format!("`title_family` is an annotation family's name or {{family, type?, offset?, params?, bindings?}}, got {other}"),
+                ));
+            }
+        };
+    }
+    if t.title_source == crate::viewport::TitleSource::Family {
+        let given = p.get("title_family").is_some_and(|v| !v.is_null());
+        let usable = t.title_family.as_ref().is_some_and(|hf| m.families.get(&hf.family).is_some_and(|f| f.is_annotation()));
+        if !usable && !given {
+            t.title_family = Some(crate::viewport::default_title_family(m).ok_or_else(|| {
+                bad(c, "`title_source` is family but the project has no annotation families; make one with `family {category: \"annotation\"}`")
+            })?);
+        }
+    }
+    Ok(())
+}
+
+/// The name of an existing viewport type equal to `wanted`, or a new one named for it (`Viewport Title`, numbered when
+/// taken).
+pub(crate) fn viewport_type_for(m: &mut Model, wanted: crate::viewport::ViewportType) -> Result<String, String> {
+    if let Some((name, _)) = m.viewport_types.iter().find(|(_, t)| **t == wanted) {
+        return Ok(name.clone());
+    }
+    if m.viewport_types.len() >= crate::viewport::MAX_TYPES {
+        return Err(format!(
+            "the project already has {} viewport types; it holds up to {}",
+            m.viewport_types.len(),
+            crate::viewport::MAX_TYPES
+        ));
+    }
+    let name = crate::viewport::fresh_name(&m.viewport_types, "Viewport Title");
+    m.viewport_types.insert(name.clone(), wanted);
+    Ok(name)
+}
+
 fn place(s: &mut Session, p: &Value) -> R {
     let c = "place";
     let detail_number = p
         .get("detail_number")
         .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
         .transpose()?;
-    let title_visible = optional_flag(c, p, "title_visible")?.unwrap_or(true);
-    let title_offset = match p.get("title_offset") {
-        None => P2(0.0, 0.0),
-        Some(v) if v.is_null() => P2(0.0, 0.0),
-        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}")))?,
-    };
-    let title_margin = match p.get("title_margin") {
-        None => crate::model::TITLE_MARGIN,
-        Some(v) if v.is_null() => crate::model::TITLE_MARGIN,
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x >= 0.0)
-            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?,
-    };
-    let title_type = title_type_param(c, &s.model, p.get("title_type"))?;
-    let title_text = title_text_param(c, p.get("title_text"))?;
+    let type_requested = string(c, p, "type")?;
+    let title_overrides = VIEWPORT_TYPE_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some());
     let m = &s.model;
+    let type_name = match type_requested {
+        Some(n) if m.viewport_types.contains_key(&n) => n,
+        Some(n) => {
+            let there: Vec<&str> = m.viewport_types.keys().map(String::as_str).collect();
+            return Err(bad(c, format!("there's no viewport type `{n}`; there are {}", there.join(", "))));
+        }
+        None => m
+            .default_type("viewport")
+            .map(String::from)
+            .ok_or_else(|| bad(c, "the project has no viewport types; make one with `viewport_type`"))?,
+    };
+    let mut resolved = m.viewport_types.get(&type_name).cloned().unwrap_or_default();
+    apply_viewport_type_fields(c, m, &mut resolved, p)?;
+    resolved.check(&format!("viewport type `{type_name}`"), m).map_err(|e| bad(c, e))?;
+    let title_format = resolved.title_format.clone();
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
         Some(v) => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
@@ -24283,17 +25025,25 @@ fn place(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
-    if !sheet::has_view_title(&s.model, view)
-        && ["title_visible", "title_offset", "title_margin", "title_type", "title_text"].iter().any(|k| p.get(*k).is_some())
-    {
+    if !sheet::has_view_title(&s.model, view) && LEGACY_VIEWPORT_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some()) {
         return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
     }
+    // Title settings given inline keep working: they pick the viewport type with them, or make one. The title's offset is
+    // the new viewport's own.
+    let title_offset = if p.get("title_offset").is_some() { title_offset_param(c, p.get("title_offset"))? } else { P2(0.0, 0.0) };
+    let type_name = if title_overrides { viewport_type_for(s.model_mut(), resolved.clone()).map_err(|e| bad(c, e))? } else { type_name };
     let style = sheet::TitleStyle {
-        visible: title_visible,
+        source: resolved.title_source,
+        family: resolved.title_family.clone(),
+        visible: resolved.title_visible,
+        scale_visible: resolved.title_scale_visible,
+        rule_visible: resolved.title_rule_visible,
+        rule_extra: resolved.title_rule_extra,
+        alignment: resolved.title_alignment,
         offset: title_offset,
-        margin: title_margin,
-        type_name: title_type.clone(),
-        text: title_text.clone(),
+        margin: resolved.title_margin,
+        format: title_format,
+        text: resolved.title_text.clone(),
     };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
@@ -24313,30 +25063,41 @@ fn place(s: &mut Session, p: &Value) -> R {
     let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let title_type_out = title_type.clone();
     let id = s.model_mut().insert(Element::Viewport(Viewport {
         sheet,
         view,
+        type_name: type_name.clone(),
         at,
         scale,
         angle,
         follow_scale: own,
         detail_number,
-        title_visible,
         title_offset,
-        title_margin,
-        title_type,
-        title_text: title_text.clone(),
     }));
     let mut out = json!({
-        "id": id, "at": at, "scale": scale, "angle": angle,
-        "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
-        "title_type": title_type_out, "title_text": title_text,
+        "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
+        "title_source": resolved.title_source.word(), "title_family": resolved.title_family,
+        "title_visible": resolved.title_visible, "title_scale_visible": resolved.title_scale_visible,
+        "title_rule_visible": resolved.title_rule_visible, "title_rule_extra": resolved.title_rule_extra,
+        "title_alignment": resolved.title_alignment.word(),
+        "title_offset": title_offset, "title_margin": resolved.title_margin,
+        "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
     Ok(out)
+}
+
+/// A viewport title's name alignment as a command gives it: absent or null, left; a string, left, center or right.
+pub(crate) fn title_alignment_param(c: &str, v: Option<&Value>) -> Result<TitleAlign, String> {
+    match v {
+        None | Some(Value::Null) => Ok(TitleAlign::Left),
+        Some(v @ Value::String(s)) => {
+            TitleAlign::parse(s.trim()).ok_or_else(|| bad(c, format!("`title_alignment` is left, center or right, got {v}")))
+        }
+        Some(v) => Err(bad(c, format!("`title_alignment` is left, center or right, got {v}"))),
+    }
 }
 
 /// A viewport title's text type as a command gives it: absent or null, the built-in lettering; a string, a text type
@@ -28069,6 +28830,7 @@ const PLACED_BY: &[&str] = &[
     "boundary",
     "sketch",
     "crop",
+    "annotation_crop",
     "region",
     "view",
     "sheet",
@@ -28187,6 +28949,82 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+/// `modify` of a viewport's title fields from before viewport types: applies them to the viewport type(s) the selected
+/// viewports are of, then hands any other fields to `modify` as before.
+fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<String, Value>) -> R {
+    let c = "modify";
+    let ids = ids_param(c, &s.model, p)?;
+    let m = &s.model;
+    let mut groups: BTreeMap<String, Vec<Id>> = BTreeMap::new();
+    for &id in &ids {
+        let Some(e) = m.elements.get(id) else { return Err(bad(c, format!("no element {id}"))) };
+        let Element::Viewport(vp) = e else {
+            return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
+        };
+        if !sheet::has_view_title(m, vp.view) {
+            return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
+        }
+        groups.entry(vp.type_name.clone()).or_default().push(id);
+    }
+    // The title's position is the viewport's own; validated before any type changes so a bad point leaves the model as it was.
+    let title_offset = if p.get("title_offset").is_some() { Some(title_offset_param(c, p.get("title_offset"))?) } else { None };
+    // The title settings of a viewport are its type's: a legacy per-viewport edit picks the type with them, or makes one.
+    let mut types = m.viewport_types.clone();
+    let mut assign: Vec<(Id, String)> = Vec::new();
+    for (old, group) in groups {
+        let mut wanted = types.get(&old).cloned().unwrap_or_default();
+        apply_viewport_type_fields(c, m, &mut wanted, p).map_err(|e| format!("{e} (viewport type `{old}`)"))?;
+        wanted.check(&format!("viewport type `{old}`"), m).map_err(|e| bad(c, e))?;
+        let name = if let Some((n, _)) = types.iter().find(|(_, t)| **t == wanted) {
+            n.clone()
+        } else {
+            if types.len() >= crate::viewport::MAX_TYPES {
+                return Err(bad(
+                    c,
+                    format!("the project already has {} viewport types; it holds up to {}", types.len(), crate::viewport::MAX_TYPES),
+                ));
+            }
+            let n = crate::viewport::fresh_name(&types, "Viewport Title");
+            types.insert(n.clone(), wanted);
+            n
+        };
+        for id in group {
+            assign.push((id, name.clone()));
+        }
+    }
+    {
+        let m = s.model_mut();
+        m.viewport_types = types;
+        for (id, name) in assign {
+            if let Some(Element::Viewport(v)) = m.elements.get_mut(id) {
+                v.type_name = name;
+            }
+        }
+        if let Some(offset) = title_offset {
+            for &id in &ids {
+                if let Some(Element::Viewport(v)) = m.elements.get_mut(id) {
+                    v.title_offset = offset;
+                }
+            }
+        }
+    }
+    let mut rest = Value::Object(fields.clone());
+    if let Some(o) = rest.as_object_mut() {
+        for k in VIEWPORT_TYPE_TITLE_FIELDS {
+            o.remove(k);
+        }
+        o.remove("title_offset");
+    }
+    let has_rest = rest.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "id" | "ids")));
+    if has_rest {
+        modify(s, &rest)
+    } else if let [one] = ids.as_slice() {
+        Ok(element_json(&s.model, *one))
+    } else {
+        Ok(json!({"modified": ids}))
+    }
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
@@ -28223,6 +29061,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return modify(s, &rest);
     }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
+    if fields.keys().any(|k| LEGACY_VIEWPORT_TITLE_FIELDS.contains(&k.as_str())) {
+        return modify_viewport_title(s, p, fields);
+    }
     let roof_mode = string(c, p, "roof_slope_mode")?;
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
         return Err(bad(c, "`roof_slope_mode` must be `inherited` or `all`"));
@@ -28283,43 +29124,17 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
         }
-        let title_fields = ["title_visible", "title_offset", "title_margin", "title_type", "title_text"];
-        if fields.keys().any(|k| title_fields.contains(&k.as_str())) {
-            let Element::Viewport(vp) = e else {
-                return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
-            };
-            if !sheet::has_view_title(m, vp.view) {
-                return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
-            }
-        }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // Part of an annotation crop given: the rest of it as it stands, set or not.
+        if fields.get("annotation_crop").is_some_and(Value::is_object)
+            && let Some(a) = annotation_crop::of(m, id)
+        {
+            obj.insert("annotation_crop".into(), json!(a));
+        }
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
-                k if title_fields.contains(&k) => {
-                    let checked = match k {
-                        "title_visible" => val
-                            .as_bool()
-                            .map(|b| json!(b))
-                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_visible` must be true or false, got {val}")))?,
-                        "title_offset" => {
-                            let p = point(val)
-                                .ok_or_else(|| bad(c, format!("viewport {id}: `title_offset` must be a point [x, y] in mm, got {val}")))?;
-                            json!([p.0, p.1])
-                        }
-                        "title_margin" => val
-                            .as_f64()
-                            .filter(|x| x.is_finite() && *x >= 0.0)
-                            .map(|x| json!(x))
-                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_margin` must be a number 0 mm or more, got {val}")))?,
-                        "title_type" => json!(title_type_param(c, m, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
-                        "title_text" => json!(title_text_param(c, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
-                        _ => return Err(bad(c, format!("viewport {id}: `{k}` isn't a viewport title field"))),
-                    };
-                    obj.insert(k.to_string(), checked);
-                    continue;
-                }
                 // A wall put on another of its lines: what stays where it is ([`modify`]'s notes).
                 "keep" if matches!(e, Element::Wall(_)) => match val.as_str() {
                     Some("line" | "body") => continue,
@@ -28542,7 +29357,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
     // A turned viewport may reach past the paper, as `place` says; report the first that does.
     let warning = edited.iter().find_map(|(_, e)| match e {
         Element::Viewport(v) => {
-            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(&s.model, v))
         }
         _ => None,
     });
@@ -31221,10 +32036,34 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
                 view_line(s.model_mut(), *one, moved, shift);
                 return Ok(json!({"moved": ids, "end": name}));
             }
+            // One point of one camera, keeping its height, the other point and every projection field.
+            if matches!(name.as_str(), "eye" | "target") {
+                let [one] = ids.as_slice() else {
+                    return Err(bad(c, "`end` eye or target moves one camera: give `ids` one 3D view"));
+                };
+                let Some(Element::View3D(v)) = s.model.elements.get(*one) else {
+                    return Err(bad(c, "`end` eye or target moves one camera: give `ids` one 3D view"));
+                };
+                let Some(mut cam) = v.camera else {
+                    return Err(bad(c, format!("view3d {one} has no camera to move; set one with camera first")));
+                };
+                refuse_pinned(c, &s.model, &ids, "move")?;
+                let at = if name == "eye" { &mut cam.eye } else { &mut cam.target };
+                at[0] += by.0;
+                at[1] += by.1;
+                if let Some(Element::View3D(v)) = s.model_mut().elements.get_mut(*one) {
+                    v.camera = Some(cam);
+                }
+                return Ok(json!({"moved": ids, "end": name}));
+            }
             match name.as_str() {
                 "start" => Some(true),
                 "end" => Some(false),
-                other => return Err(bad(c, format!("`end` is `start` or `end`, not `{other}`"))),
+                other => {
+                    let camera = matches!(ids.as_slice(), [one] if matches!(s.model.elements.get(*one), Some(Element::View3D(_))));
+                    let expected = if camera { "`end` is `eye` or `target`" } else { "`end` is `start` or `end`" };
+                    return Err(bad(c, format!("{expected}, not `{other}`")));
+                }
             }
         }
     };
@@ -31463,7 +32302,7 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
     let warning = ids.iter().find_map(|id| match s.model.elements.get(*id) {
         Some(Element::Viewport(v)) => {
-            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(&s.model, v))
         }
         _ => None,
     });
@@ -32035,8 +32874,14 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
             if !names.contains(&ty.as_str()) {
                 return Err(bad(c, format!("there is no {cat} type `{ty}`{}", known_names(&names))));
             }
-            // A grid's type is a library entry of its own, not a `type:grid` of the model's types.
-            let kind = if cat == "grid" { LibKind::GridType } else { LibKind::Type(cat) };
+            // A grid's type and a viewport's are library entries of their own, not `type:<cat>` of the model's types.
+            let kind = if cat == "grid" {
+                LibKind::GridType
+            } else if cat == "viewport" {
+                LibKind::ViewportType
+            } else {
+                LibKind::Type(cat)
+            };
             Ok((kind, ty))
         }
         (None, Some(f), None) => {
@@ -32296,6 +33141,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                     view_range: l.view_range,
                     crop: l.crop,
                     crop_visible: l.crop_visible,
+                    annotation_crop: l.annotation_crop,
                     graphics: l.graphics.clone(),
                     parent: Some(level_guid),
                     section_box: l.section_box,
@@ -32363,6 +33209,9 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
         }
         LibKind::GridType if m.grid_types.len() <= 1 => {
             return Err(bad(c, format!("`{name}` is the last {label}: a grid needs one; make another first")));
+        }
+        LibKind::ViewportType if m.viewport_types.len() <= 1 => {
+            return Err(bad(c, format!("`{name}` is the last {label}: a viewport needs one; make another first")));
         }
         LibKind::FamilyType if name.split_once(": ").and_then(|(f, _)| m.families.get(f)).is_some_and(|f| f.types.len() <= 1) => {
             return Err(bad(c, format!("`{name}` is its family's last type: delete the family")));
@@ -32700,6 +33549,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             e.and_then(graphics::graphics_of_element)
                 .is_some_and(|g| g.elements.keys().any(|id| gone.contains(id)) || g.linework.iter().any(|l| gone.contains(&l.element)))
                 || e.and_then(crate::underlay::of_element).is_some_and(|u| gone.contains(&u.view))
+                || e.and_then(crate::level_heads::of_element).is_some_and(|h| h.keys().any(|l| gone.contains(l)))
         })
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
@@ -32724,6 +33574,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         if let Some(g) = m.elements.get_mut(id).and_then(graphics::graphics_mut) {
             g.elements.retain(|id, _| !gone.contains(id));
             g.linework.retain(|l| !gone.contains(&l.element));
+        }
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::level_heads::forget(e, &gone);
         }
         // A view whose underlay's view goes shows none.
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::underlay::slot)
@@ -32949,6 +33802,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for g in m.elements.values_mut().filter_map(graphics::graphics_mut) {
         g.elements.retain(|id, _| !gone.contains(id));
         g.linework.retain(|l| !gone.contains(&l.element));
+    }
+    for e in m.elements.values_mut() {
+        crate::level_heads::forget(e, &gone);
     }
     for slot in m.elements.values_mut().filter_map(crate::underlay::slot) {
         if slot.as_ref().is_some_and(|u| gone.contains(&u.view)) {

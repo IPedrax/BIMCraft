@@ -331,6 +331,39 @@ points go at their own size, stairs and ramps moved whole, section and elevation
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
+
+In a floor or ceiling plan, a straight wall or detail line, a door, a window, a column, a component or a ruler can take
+its next point from a **local origin**, as Vertex BD's Set Local Origin does. Press **O** over a point (the usual snaps
+find it), or choose **Snap From** in the right-click menu and click it: the point becomes the origin, marked with a cross
+in a ring, and nothing is placed. Its table opens at once (`canvas::OriginTable`), the keys in X, as a panel of its own:
+first at the drawing area's top right, clear of the preview, then wherever it is dragged by its title. It holds X, Y and
+Z (only the axes in the view's plane take a value: Z is greyed in a plan), a length and an angle in
+degrees counter-clockwise from east. X and Y place the point by coordinates from the origin; a length (with its angle, 0
+by default) places it by polar coordinates. Typing either polar field disables X and Y. With only an angle, the pointer
+moves the point along the bearing and a click places it there; typing a length fixes the point and Enter places it.
+A tick on an axis keeps the point on the ticked axes alone: the other fields
+grey out, and the pointer, clicked, moves along them only. A number alone is in the project's units, one with a unit
+suffix in that. Tab steps the fields, Enter places the point, Escape lets the origin go and keeps any points already
+placed; a click with nothing typed or ticked places where it is as always. The status bar shows the cursor's dx, dy from
+the origin, or from the point picked last.
+
+While a wall, a door, a window, a column or a component is being placed, the right-click menu's **Place by Start**,
+**Place by Centre** and **Place by End** choose which point of it lands where it is clicked or typed (`canvas::Anchor`):
+a door's or a window's jamb toward its wall's start, its middle, or the other jamb; a column's or a component's extent along
+its own axis, or its insertion point; a wall's exterior finish face, centre line or interior finish face (its Location Line).
+Another tool starts from the centre again. With a local origin set, a door's or a window's preview stands where the
+origin's table puts it (redrawn as its numbers change), and its temporary dimension runs from the origin to the point the
+menu chose, along its wall, rather than from the wall's ends. Placing a door or a window, the table opens with the keys in
+Length, and the dimension's number is a field: what is typed overwrites it, and the opening's chosen point goes that far
+from the origin along the straight wall the pointer was last on, toward the side the pointer was; Enter places it. Columns and components preview at the table's point as
+well, with a temporary dimension from the origin to the chosen start, centre or end. Once a straight wall's start is
+picked, its outline follows the table's target at the selected wall type's thickness and location line. The origin's
+table has the same choice as three buttons along its top, a bar with its start, middle or end marked. Beside them, **Align to Wall** turns
+the table's X along the wall at the origin (from its start to its end) and Y square to it, on its left, for a slanted
+wall: X, Y, the ticks and the angle are the turned axes', and the origin's cross turns with them. For one wall, pressing
+again restores east; where walls meet in different directions, the button opens a menu with each wall's ID and angle,
+and an **East** option to reset the axes.
+
 Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point
 a shortcut's override: `snap_once`, `Snaps::only`, `Snaps::none`); `found` and
@@ -410,30 +443,79 @@ and the middle button alone pans. Alt (Option on a Mac) and the primary button a
 mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
 (`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
-selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
+selection box, as in a plan, adding to the selection with Ctrl held and taking from it with Shift (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
-inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
+inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too. What is drawn as lines (a component's model lines, a ground's contours)
+is boxed by them, as the section box leaves them.
+While a selection box is dragged, what letting it go there would change is lit in the hover colour, in every view that boxes: what
+it adds to the selection, or with Shift what it takes away (in a sketch in a plan Shift adds, as Ctrl does), a group by its members
+and, in a railing's Edit Hosts, the one host it picks (`canvas::box_lights`). Each view finds it with what the release calls
+(`Drawing::in_box`, `Scene::in_box`, a family's `in_box`), so the preview and the selection can't differ, and asks again only when
+the box, the camera or what is shown changed. It is lit once the button has been down longer than a click takes (`Canvas::holds`); in a
+family's views and the adaptive modeller, as soon as the box is dragged past the few pixels a click may move, asked each frame.
+
+A camera view picked alone in Modify shows the camera's two drag grips on its plan: a square at its eye and a circle at its
+target, with the dashed line between them highlighted (`render::camera_part_at`, one of `render::CameraPart`'s `Eye`,
+`Target` or `Line`). Dragging the eye square moves only the camera's eye in plan, keeping its height and the target, so the
+camera turns toward the old target; dragging the target circle moves only the target, keeping the eye, its height and the
+view's direction from the eye; dragging the line between them moves both points by the same vector in plan, keeping their
+heights and relative placement. The nodes win within their reach (`CAMERA_NODE_REACH`, 8 px; the nearer node, the target on
+a tie), then the inner part of the line within `CAMERA_LINE_REACH` (5 px), then the ordinary plan pick; only a camera
+selected alone shows grips and drags this way, while the body, lens and name never start a move or a box (a click, double
+click and right-click menu work as before, and a hidden or other-level camera has no zones). A node drag snaps as a point of
+the plan does (`snap_without`, never to its own camera), with Shift squaring it off the fixed point, temporary alignment
+guides and the snap marker; a line drag snaps its press and pointer like Modify's move, Shift squaring the offset. A
+finished drag runs one `move`: `{"end": "eye"}` or `{"end": "target"}` for a node, no `end` for the line, so one Undo step
+puts it back; Escape cancels the drag without a command, and the preview marker and grips are the window's overlay only,
+never part of the plan's drawing or export.
 
 On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
 `at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
 270°.
 
-A viewport's title is set in Properties under Viewport Title: Title Text is its one-line template, `{View Name}` by default,
-where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`,
-`Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
-`{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
-current value); Show Title hides it for that viewport; Title Text Type picks
-are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
-factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
-Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"
-text type from the built-in look and puts the viewports on it, one Undo step. Edit Type… opens the same Text Type Properties
-dialog. Title Margin (mm, 0 or more, 12 by default) is the gap from the turned frame's left bound to the title, and Title
-Offset X/Y move the title by hand from its base place (or drag the title itself on the sheet in Modify; only the title
-moves, the viewport stays, one Undo). The core's `sheet::title_plan`/`title_bounds` (and `TitleStyle`, `sheet::title_text`,
-`sheet::title_parameters`) measure, fill and place the title for drawing, automatic placement, off-sheet warnings, picking
-and dragging alike. A section viewport with a `detail_number` keeps its old number prefix while its template is still
-`{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
+A viewport's title settings belong to its viewport type (`viewport_types`, `ViewportType`; a project starts with
+`Title and Scale`, and the `viewport_type` command lists, creates, changes, renames and deletes types as library entries of
+`Kind::ViewportType`): a viewport's `type` picks one, the Type Selector moves the selection to another, and Edit Type… opens
+Viewport Type Properties (Duplicate, Rename, OK, Apply, one Undo per dialog action), where a change reaches every viewport
+of the type. Title Text is the type's one-line template, `{View Name}` by default, where `{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`, `Type`, `Parent View`, `Detail
+Number`…) and the project's parameters for its category are filled with the view's values (a `{…}` no parameter names stays
+as written; hovering the field lists every parameter available to that viewport and its current value); Show Title
+(`title_visible`) hides it, Show Scale (`title_scale_visible`) hides its automatic scale line (1 : n) under the rule
+without hiding the name or the rule, Show Rule (`title_rule_visible`) hides the line under the name, Title Alignment
+(`title_alignment`) puts the name and its automatic scale at the rule's left end, centre or right end (each aligned to that
+edge or centre), Title Rule Extra (mm, 0 or more, 10 by default, `title_rule_extra`) is how much wider than the name the
+rule is, and Title Margin (mm, 0 or more, 12 by default, `title_margin`) is the gap from the turned frame's left bound to
+the title. The title's lettering formatting is the type's own `title_format`: font, size, bold, italic, underline, width
+factor, letter spacing, colour, border, border offset and border pen, edited by the same controls Text Type Properties
+shows for a text note (drawn from one shared `TextType` descriptor and `textformat::text_format_controls`); none, the
+built-in single-stroke lettering. Editing the formatting changes the viewport type, so every viewport of it follows and no
+project text type is created or shared; a legacy `title_type` naming a project text type is accepted by the legacy command
+and copied from old files into `title_format` when the project is read, never stored on the type or viewport. The title's
+position is the viewport instance's: Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is its manual shift
+of the title from the base place in both axes (+x right, +y up), shown in the selected viewport's Properties under
+Viewport Title. Typing them there or dragging the title itself on the sheet in Modify changes only that viewport's
+`title_offset`, so the viewport stays and the other viewports of its type keep their titles, one Undo. Every other title
+setting, standard or annotation family, belongs to its viewport type and is edited only in Viewport Type Properties (Edit
+Type) — the viewport's Properties has no other title controls, only Title Offset X/Y. Title Source (`title_source`, `standard`
+by default) picks what draws the title: Standard
+uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
+annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
+parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's own
+parameters and the project's parameters for its category; a parameter named like Name or Title, Scale, Number or Type is
+bound by default). The annotation family is drawn as the title at the title's base place plus its offset, horizontal on the
+sheet, its labels reading the bound values (and `{View Name}`… directly); switching back to Standard keeps the family and
+shows the standard title again. A viewport itself keeps its sheet, view, place (`at`), scale, angle, follow-scale flag,
+detail number and title offset. Old projects' per-viewport styling `title_*` fields are moved into viewport types when the
+file is opened while each viewport's `title_offset` stays its own (a type-level offset written by a brief earlier build is
+given to its viewports on read); the old flat `place`/`modify` title fields still work: they pick the type with those
+settings or make one for the viewports edited, never changing another viewport's type, while `title_offset` edits only the
+selected viewports' own positions. The core's `sheet::title_plan`/`title_bounds` (and
+`TitleStyle::of(&model, vp)`, `sheet::title_text`, `sheet::title_parameters`) measure, fill and place the title for
+drawing, automatic placement, off-sheet warnings, picking and dragging alike. A section viewport with a `detail_number` keeps
+its old number prefix while its template is still `{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
 
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
@@ -702,11 +784,8 @@ Properties' filter. With a selection of several categories, the line under the T
 and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
-A sheet's **Size** and **Orientation** are drop-downs in Properties, not typed strings: every named paper and `Custom…`; and
-`Landscape` or `Portrait`, with the paper it gives shown beneath (`297 × 210 mm`). `Custom…` shows Width and Height, numbers in mm
-from 100 to 1219.2, and writes a `width x height` size when one is typed; `BimApp::sheet_custom` keeps the chosen sheet custom while
-its size is still a named one. Landscape is the default and is left out of the file; Portrait swaps the paper's sides and leaves the
-views at their paper coordinates. Each change is one `modify`, so one Undo.
+A sheet has no Size or Orientation in Properties: its paper is its sheet type's title block's, shown read-only
+([views and graphics](views-and-graphics.md)).
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
 parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
@@ -1311,7 +1390,8 @@ project, so saving and opening a project does not depend on it; signs are the pr
 format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
 `Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
 with the project; every quantity's format has its own
-`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. `Suppress 0 feet` on Length is read by
+dimensions too, in every view (`Model::dimension_length`): `0'-7"` is drawn `7"`, and `5'-0"` stays. The table's
 `Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
 `123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
 `Model::volume_shown`.

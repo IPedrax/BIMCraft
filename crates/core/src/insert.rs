@@ -220,7 +220,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
 /// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
 /// it with (T23), which are left behind.
 fn needs(e: &Element) -> Vec<Guid> {
-    let overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
+    let mut overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
+    // Nor does it need the levels whose heads it draws otherwise.
+    overridden.extend(crate::level_heads::of_element(e).into_iter().flat_map(|h| h.keys().copied()));
     let has_cuts = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| !cuts.is_empty());
     if e.joined_by().is_empty() && !has_cuts {
         return e.refs().into_iter().filter(|g| !overridden.contains(g)).collect();
@@ -319,6 +321,12 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
             Kind::GridType => {
                 if let Some(p) = to.grid_types.get_mut(&name).and_then(|t| t.line_pattern.as_mut()) {
                     here(&Kind::LinePattern, p);
+                }
+            }
+            // A viewport type's title family follows as this project names it.
+            Kind::ViewportType => {
+                if let Some(hf) = to.viewport_types.get_mut(&name).and_then(|t| t.title_family.as_mut()) {
+                    here(&Kind::Family, &mut hf.family);
                 }
             }
             k @ (Kind::DetailGroup | Kind::ModelGroup) => {
@@ -625,6 +633,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::DetailGroup => one(&mut to.detail_groups, Some(&from.detail_groups), name),
         Kind::ModelGroup => one(&mut to.model_groups, Some(&from.model_groups), name),
         Kind::TextType => one(&mut to.text_types, Some(&from.text_types), name),
+        Kind::ViewportType => one(&mut to.viewport_types, Some(&from.viewport_types), name),
         Kind::ReinforcementPreset => one(&mut to.reinforcement, Some(&from.reinforcement), name),
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
@@ -725,6 +734,20 @@ impl Names {
 
 /// Each view's overrides of elements the project hasn't, dropped: what an inserted view overrode that wasn't brought in.
 fn tidy_graphics(m: &mut Model) {
+    let heads: Vec<(Id, BTreeSet<Guid>)> = m
+        .elements
+        .iter()
+        .filter_map(|(&view, e)| {
+            let levels = crate::level_heads::of_element(e)?.keys();
+            let missing: BTreeSet<Guid> = levels.copied().filter(|guid| m.elements.guid(*guid) != Some(*guid)).collect();
+            (!missing.is_empty()).then_some((view, missing))
+        })
+        .collect();
+    for (view, missing) in heads {
+        if let Some(e) = m.elements.get_mut(view) {
+            crate::level_heads::forget(e, &missing);
+        }
+    }
     let repairs: Vec<_> = m
         .elements
         .iter()

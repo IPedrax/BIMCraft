@@ -66,6 +66,7 @@ mod rehost;
 mod stairdisplay;
 mod stairgrips;
 mod stairtype;
+mod viewporttype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod array;
@@ -80,6 +81,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod levelheads;
 mod leveltypes;
 mod linestyles;
 mod lineweights;
@@ -1189,6 +1191,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
+    /// Viewport Type Properties, while it's open.
+    viewport_type_dialog: Option<viewporttype::ViewportTypeDialog>,
     /// Manage > Annotation Settings > Text Types, while it's open.
     text_types_dialog: Option<texttypes::TextTypesDialog>,
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
@@ -1320,6 +1324,10 @@ pub struct BimApp {
     show_snaps: bool,
     /// An override of them for the next point picked, typed as a shortcut.
     snap_once: Option<Once>,
+    /// The local origin the next point is placed from, or Snap From waiting for its click.
+    from_snap: Option<canvas::FromSnap>,
+    /// Which point of the element being placed lands where it is placed, as the right-click menu chose.
+    place_anchor: canvas::Anchor,
     /// The Measure tool's last ruler: where it starts and ends.
     measured: Option<(P2, P2)>,
     /// Tab pressed over the plan, taken from egui's focus keys: step the numbers a shape is typed by, or before its first
@@ -2381,6 +2389,19 @@ const FASCIA_TIP: &str =
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
+/// What Annotation Crop does, on its button and its row in Properties.
+pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
+    "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
+);
+
+/// Said when annotation was placed where the view hides it.
+pub(crate) const ANNOTATION_HIDDEN: &str =
+    msg!("This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off.");
+
+/// What an annotation crop's margin is, on its rows in Properties.
+pub(crate) const ANNOTATION_MARGIN_TIP: &str =
+    msg!("Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale");
+
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
@@ -2573,6 +2594,7 @@ impl BimApp {
             note_edit: None,
             table_edit: None,
             text_type_dialog: None,
+            viewport_type_dialog: None,
             text_types_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
@@ -2653,6 +2675,8 @@ impl BimApp {
             snaps: Snaps::default(),
             show_snaps: false,
             snap_once: None,
+            from_snap: None,
+            place_anchor: canvas::Anchor::Centre,
             measured: None,
             options_rect: Rect::NOTHING,
             canvas: canvas::Canvas::default(),
@@ -2901,6 +2925,9 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                if self.annotation_hidden(id, &params, &v) {
+                    self.status = Status { text: t(ANNOTATION_HIDDEN).into(), error: false, folders: Vec::new() };
+                }
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -2910,6 +2937,16 @@ impl BimApp {
                 None
             }
         }
+    }
+
+    /// Whether command `id`, run with `params` to `result`, put annotation where the open view's annotation crop hides it.
+    fn annotation_hidden(&self, id: &str, params: &Value, result: &Value) -> bool {
+        const PLACES: [&str; 9] =
+            ["text", "annotation", "tag", "dimension", "spot", "spot_slope", "spot_coordinate", "north_arrow", "move"];
+        let (true, Sheet::Plan(view) | Sheet::Section(view)) = (PLACES.contains(&id), self.sheet) else { return false };
+        let made = if id == "move" { params } else { result };
+        let many = made["ids"].as_array().into_iter().flatten().take(64);
+        many.chain(made.get("id")).filter_map(Value::as_u64).any(|e| bimcraft_core::annotation_crop::hides(&self.session.model, view, e))
     }
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
@@ -3664,8 +3701,10 @@ impl BimApp {
 
     /// Whether a dialog, Find or a menu has the keys: the window's shortcuts wait.
     pub(crate) fn keys_taken(&self, ctx: &Context) -> bool {
-        self.type_dialog.is_some()
+        self.origin_typing()
+            || self.type_dialog.is_some()
             || self.text_type_dialog.is_some()
+            || self.viewport_type_dialog.is_some()
             || self.text_types_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
@@ -3930,6 +3969,10 @@ impl BimApp {
         }
         // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
+        // Picking the local origin takes no Enter.
+        if matches!(self.from_snap, Some(canvas::FromSnap::Reference)) {
+            enter = false;
+        }
         // Excavate's picking ends with Enter, as with Finish Picking.
         if enter && matches!(self.tool, Tool::Excavate(..)) {
             self.excavate_picked();
@@ -4149,6 +4192,30 @@ impl BimApp {
             self.sequence_letter(ctx, 'Q');
             ctx.request_repaint();
         }
+        // O sets the local origin at the snapped point under the pointer, as Vertex BD's Q does: the next point is typed
+        // from it. O also starts sequences (OF), so it joins the sequence buffer too; one already begun (SO), in an earlier
+        // frame or earlier in this one, takes it alone.
+        let o_first = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                Event::Key { key, physical_key, pressed: true, modifiers, .. }
+                    if !modifiers.ctrl && !modifiers.alt && !modifiers.command =>
+                {
+                    Some(physical_key.unwrap_or(*key))
+                }
+                _ => None,
+            }) == Some(Key::O)
+        });
+        if o_first
+            && self.typed.is_empty()
+            && self.can_snap_from()
+            && self.typed_length.trim().is_empty()
+            && !self.origin_typing()
+            && pressed(Modifiers::NONE, Key::O)
+        {
+            self.set_local_origin();
+            self.sequence_letter(ctx, 'O');
+            ctx.request_repaint();
+        }
         let typed: String = ctx.input(|i| {
             i.events
                 .iter()
@@ -4158,11 +4225,13 @@ impl BimApp {
                 })
                 .collect()
         });
+        // A local origin's table (X, Y, Z, length, angle) takes the keys while it is open.
+        let from_origin = matches!(self.from_snap, Some(canvas::FromSnap::Origin { .. }));
         // A digit starts a length while a tool is picking its next point, and everything typed
         // after it (feet, inches, fractions, a unit) is the length's until Enter. Letters typed
         // without Ctrl are no shortcut.
-        for ch in typed.chars() {
-            let listening = self.base().is_some() || self.filleting() || self.rotating();
+        for ch in typed.chars().filter(|_| !from_origin) {
+            let listening = self.from_snap.is_none() && (self.base().is_some() || self.filleting() || self.rotating());
             // A bearing west of east is negative, so the angle field takes its sign; Rotate always has.
             let negative_angle = self.drawing.field == 1 && self.line_angle_field();
             let sign = ch == '-' && (self.rotating() || negative_angle) && self.typed_length.is_empty();
@@ -4179,7 +4248,7 @@ impl BimApp {
 
         // A sequence is typed on the keyboard's row without Ctrl (W and A for Wall), as Revit's are; a tool taking a
         // typed length keeps the digits and the letters after them, so a length never becomes a sequence.
-        let listening = self.base().is_some() || self.filleting() || self.rotating();
+        let listening = self.base().is_some() || self.filleting() || self.rotating() || from_origin;
         self.sequences(ctx, listening);
         self.sequence_waited(ctx);
     }
@@ -4188,7 +4257,7 @@ impl BimApp {
     /// starts none is dropped. Only Ctrl-free keys come here, so a combination runs solely as Keyboard Shortcuts
     /// assigned it; `listening` is true while a tool takes a typed length, when a digit is the length's and no sequence's.
     fn sequences(&mut self, ctx: &Context, listening: bool) {
-        let taking = !self.typed_length.is_empty();
+        let taking = !self.typed_length.is_empty() || self.origin_typing();
         let letters = ctx.input_mut(|i| {
             let events = std::mem::take(&mut i.events);
             let mut out = Vec::new();
@@ -4365,6 +4434,9 @@ impl BimApp {
 
     /// What the status bar says of a snap override waiting for the next point.
     fn snap_note(&self) -> Option<String> {
+        if matches!(self.from_snap, Some(canvas::FromSnap::Reference)) {
+            return Some(t("Snap From: pick a reference point.").to_string());
+        }
         match self.snap_once? {
             Once::Only(kind) => Some(tf("Snap: {} (next point)", &[t(kind.name())])),
             Once::Off => Some(t("Snaps off (next point)").to_string()),
@@ -4539,6 +4611,7 @@ impl BimApp {
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.project_tab.clear();
+        self.canvas.cancel_camera_drag();
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true, folders: Vec::new() };
             return;
@@ -4698,6 +4771,11 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
+        self.from_snap = None;
+        // Another tool places from its centre again; the same one keeps what the menu chose.
+        if std::mem::discriminant(&tool) != std::mem::discriminant(&self.tool) {
+            self.place_anchor = canvas::Anchor::Centre;
+        }
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
@@ -5098,6 +5176,17 @@ impl BimApp {
         self.rotating().then(|| t.parse::<f64>().ok()).flatten().filter(|a| a.is_finite() && a.abs() <= 360.0)
     }
 
+    /// Where the status bar's dx, dy are measured from: the local origin, else the point the tool picked last.
+    fn local_origin(&self) -> Option<P2> {
+        match &self.from_snap {
+            Some(canvas::FromSnap::Origin { base, .. }) => Some(*base),
+            _ => self.base().or(match self.tool {
+                Tool::Measure(start) => start,
+                _ => None,
+            }),
+        }
+    }
+
     fn base(&self) -> Option<P2> {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
@@ -5149,6 +5238,16 @@ impl BimApp {
     /// Escape: dismiss the error, drop the chain being drawn, else leave the tool, else clear the
     /// selection.
     fn escape(&mut self) {
+        // An unfinished camera drag is cancelled without a command, and its release commits nothing.
+        if self.canvas.cancel_camera_drag() {
+            self.status = Status::default();
+            return;
+        }
+        if self.from_snap.take().is_some() {
+            self.snap_once = None;
+            self.clear_typed();
+            return;
+        }
         if self.cancel_roof_edge_edit() {
             return;
         }
@@ -5462,6 +5561,8 @@ impl BimApp {
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
         if sheet != self.sheet {
             self.project_tab.clear();
+            self.canvas.cancel_camera_drag();
+            self.from_snap = None;
         }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
@@ -7178,13 +7279,38 @@ impl BimApp {
     pub(crate) fn duplicate_plan(&mut self, mode: &'static str) {
         match self.plan_key() {
             Some(key) => self.duplicate_view_of(key, mode),
+            None if self.sheet == Sheet::View3D => self.duplicate_3d(self.active_3d(), mode),
             None => self.status = Status { text: t("Duplicate View: open a plan first").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    /// A duplicate of a 3D view (none for the default `{3D}` before anything has made it), opened in the 3D tab. The view on
+    /// screen is copied as it is looked at now, so the copy keeps the angle and zoom the hand left it at, which the
+    /// default view itself never stores.
+    pub(crate) fn duplicate_3d(&mut self, view: Option<Id>, mode: &'static str) {
+        let mut p = json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "mode": mode});
+        if self.sheet == Sheet::View3D
+            && self.active_3d() == view
+            && let Some(cam) = self.orbit.camera
+        {
+            if let Some(eye) = cam.eye() {
+                p["seen"] = json!({"eye": eye, "target": cam.target});
+            } else if cam.scale.is_finite() && cam.scale > 0.0 {
+                let height = f64::from(cam.height.max(1)) / cam.scale;
+                p["seen"] = json!({"azimuth": cam.azimuth, "elevation": cam.elevation, "target": cam.target, "height": height});
+            }
+        }
+        if let Some(id) = self.run("duplicate_view", p).and_then(|r| r["id"].as_u64()) {
+            self.open_3d(Some(id));
         }
     }
 
     /// A duplicate of view `key`: sections open as sections, elevations keep their type, plans the kind of plan (floor or
     /// ceiling) on screen.
     pub(crate) fn duplicate_view_of(&mut self, key: Id, mode: &'static str) {
+        if matches!(self.session.model.elements.get(key), Some(Element::View3D(_))) {
+            return self.duplicate_3d(Some(key), mode);
+        }
         if let Some(id) = self.run("duplicate_view", json!({"view": key, "mode": mode})).and_then(|r| r["id"].as_u64()) {
             self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_))) {
                 Sheet::Section(id)
@@ -7222,19 +7348,23 @@ impl BimApp {
             if big_button(ui, Icon::Template, "View Templates", self.templates_dialog.is_some(), tip).clicked() {
                 self.open_templates();
             }
-            if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
-                self.thin = !self.thin;
-            }
-            let dark = style::dark();
-            let tip = msg!("Choose a theme, including a dark interface with a light canvas");
-            let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
-            let at = r.rect.right_top() + vec2(-8.0, 9.0);
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
-                pal().icon,
-                Stroke::NONE,
-            ));
-            ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            // One over the other, which leaves Annotation Crop its room.
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
+                    self.thin = !self.thin;
+                }
+                let dark = style::dark();
+                let tip = msg!("Choose a theme, including a dark interface with a light canvas");
+                let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
+                let at = r.rect.right_top() + vec2(-8.0, 9.0);
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
+                    pal().icon,
+                    Stroke::NONE,
+                ));
+                ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            });
             // A plan's or a section's crop region: on to what it shows, or off.
             let view = match self.sheet {
                 Sheet::Plan(id) | Sheet::Section(id) => Some(id),
@@ -7251,19 +7381,47 @@ impl BimApp {
             {
                 self.run("crop", if cropped { json!({"view": id, "region": null}) } else { json!({"view": id}) });
             }
+            // Its annotation's own, a cropped view's (a callout always is).
+            let noted = view
+                .filter(|id| bimcraft_core::annotation_crop::region(&self.session.model, *id).is_some())
+                .and_then(|id| Some((id, bimcraft_core::annotation_crop::of(&self.session.model, id)?)));
+            let on = noted.is_some_and(|(_, a)| a.on);
+            let button = |ui: &mut Ui| small_button(ui, Icon::AnnotationCrop, "Annotation Crop", on, ANNOTATION_CROP_TIP);
+            // At the top of the row, beside Crop View, which it belongs to.
+            let r = ui.vertical(|ui| ui.add_enabled_ui(noted.is_some(), button).inner).inner;
+            if r.on_disabled_hover_text(t(
+                "Annotation Crop: crop the view first (Crop View); it says which notes show round the crop region",
+            ))
+            .clicked()
+                && let Some((id, _)) = noted
+            {
+                self.run("annotation_crop", json!({"view": id, "on": !on}));
+            }
         });
         panel(ui, "Create", |ui| {
             if big_button(ui, Icon::View3D, "3D View", self.sheet == Sheet::View3D, "Open the default 3D view").clicked() {
                 self.open_3d(None);
             }
-            let tip = msg!(
-                "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
-            );
-            let r = ui.add_enabled_ui(self.plan_key().is_some(), |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
+            let in_3d = self.plan_key().is_none() && self.sheet == Sheet::View3D;
+            let tip = if in_3d {
+                msg!(
+                    "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+                )
+            } else {
+                msg!(
+                    "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
+                )
+            };
+            let r = ui
+                .add_enabled_ui(self.plan_key().is_some() || self.sheet == Sheet::View3D, |ui| {
+                    big_button(ui, Icon::Copy, "Duplicate View", false, tip)
+                })
+                .inner;
             ribbon::choices(ui, &r, false, |ui| {
-                for (label, mode) in
-                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
-                {
+                // A 3D view has no dependents.
+                let modes =
+                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")];
+                for (label, mode) in modes.into_iter().take(if in_3d { 2 } else { 3 }) {
                     if ui.button(t(label)).clicked() {
                         self.duplicate_plan(mode);
                     }
@@ -7354,13 +7512,13 @@ impl BimApp {
                         ui.label(t("Every view is on a sheet."));
                     }
                     for (view, label) in views {
-                        if ui.button(label).clicked() {
+                        if ui.button(&label).clicked() {
                             let mut p = json!({"sheet": sheet, "view": view});
                             // The 3D view as it's turned on screen.
                             if let (Some("{3D}"), Some(c)) = (p["view"].as_str(), self.orbit.camera) {
                                 (p["azimuth"], p["elevation"]) = (json!(c.azimuth), json!(c.elevation));
                             }
-                            self.run("place", p);
+                            self.place_view(sheet, &label, p);
                         }
                     }
                 });
@@ -9218,6 +9376,8 @@ impl BimApp {
             }
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
+            // These go on a sheet: their prompts follow.
+            (Sheet::Paper(_), Tool::Table | Tool::Legend | Tool::NoteBlock) => {}
             // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
             (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {}
             (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {
@@ -9603,6 +9763,11 @@ impl BimApp {
                         ));
                     }
                     ui.monospace(format!("x {}  y {}", u.with_unit(p.0), u.with_unit(p.1)));
+                    // How far the cursor is from the local origin, else from the point picked last, as Vertex BD's dx, dy.
+                    if let Some(o) = self.local_origin() {
+                        let d = p - o;
+                        ui.monospace(format!("dx {}  dy {}", u.with_unit(d.0), u.with_unit(d.1)));
+                    }
                 }
                 if let Some(note) = self.snap_note() {
                     ui.label(RichText::new(note).color(pal().accent_ink));
@@ -10212,6 +10377,7 @@ impl BimApp {
         self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
+        self.viewport_type_window(ctx);
         self.text_types_window(ctx);
         self.table_editor_window(ctx);
         self.dimension_type_window(ctx);

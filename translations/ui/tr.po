@@ -166,6 +166,18 @@ msgstr "2. Parametrelerini projede oluşturun."
 msgid "2. Over what digs"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:316
+msgid "20 March"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:316
+msgid "21 December"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:316
+msgid "21 June"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:1048
 msgid "2nd"
 msgstr ""
@@ -421,6 +433,10 @@ msgstr "Cephe duvarının konum çizgisi dış veya iç yüzüdür. Konum çizgi
 #: crates/ui-egui/src/draw.rs:259
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr "Cephe duvarının profili yalnızca düz çizgiler alır: ızgarası bunlar boyunca kesilir"
+
+#: crates/ui-egui/src/display.rs:148
+msgid "A date is typed as YYYY-MM-DD and a time as HH:MM, on a 24-hour clock"
+msgstr ""
 
 #: crates/ui-rune/src/family/props/plane.rs:56
 msgid "A datum is pinned: it can't be changed"
@@ -1217,6 +1233,10 @@ msgstr "Yatay Izgara Ekle: bir kesitte, görünüşte veya 3B görünümde, yeri
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr "Taşıyıcı Ekle: bir merdivene, rampaya, döşemeye, çatıya veya arazi hacmine tıklayın. Korkuluk onun üzerinde durur. Durdurmak için yeniden Ekle'ye tıklayın."
 
+#: crates/ui-egui/src/context.rs:162
+msgid "Add Jog"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4694
 msgid "Add Landing"
 msgstr "Sahanlık Ekle"
@@ -1519,6 +1539,10 @@ msgstr "Adres:"
 msgid "Address: {}, port {}"
 msgstr "Adres: {}, port {}"
 
+#: crates/ui-egui/src/levelheads.rs:220
+msgid "Adds a jog: a step in the line that moves the head clear of the next one. The level stays at its height."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4713
 msgid "Adds the landings the building code asks where a flight is too long; the landings it has stay as they are"
 msgstr "Bir kolun fazla uzun olduğu yerlere yönetmeliğin istediği sahanlıkları ekler; mevcut sahanlıklar olduğu gibi kalır"
@@ -1687,6 +1711,10 @@ msgstr ""
 #: crates/ui-rune/src/app/family/dims.rs:135
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Hizala, bir formun düz kenarını, görünümün kenardan gördüğü bir yüzünü veya ucunu alır: dış hattına tıklayın."
+
+#: crates/ui-egui/src/canvas.rs:2874
+msgid "Align to Wall"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9052
 msgid "Align with True North ({}°)"
@@ -2185,6 +2213,20 @@ msgstr "Not Bağlantı Noktası"
 msgid "Annotation Categories"
 msgstr "Not Kategorileri"
 
+#: crates/core/src/commands.rs:2837
+#: crates/ui-egui/src/lib.rs:7386
+#: crates/ui-egui/src/properties.rs:655
+msgid "Annotation Crop"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7390
+msgid "Annotation Crop: crop the view first (Crop View); it says which notes show round the crop region"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2393
+msgid "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:733
 msgid "Annotation Families"
 msgstr "Not Aileleri"
@@ -2230,6 +2272,14 @@ msgstr ""
 #: crates/core/src/commands.rs:2380
 msgid "Annotation Symbol"
 msgstr "Not Simgesi"
+
+#: crates/ui-egui/src/canvas.rs:4853
+msgid "Annotation crop: notes, tags and dimensions out to here show. Drag to change."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2402
+msgid "Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale"
+msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:118
 msgid "Annotation pen {}"
@@ -2574,6 +2624,10 @@ msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:1196
 msgid "As Pattern"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:52
+msgid "As Type"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:821
@@ -3424,6 +3478,10 @@ msgstr "Kenarlıklar"
 msgid "Botanical Name"
 msgstr ""
 
+#: crates/ui-egui/src/leveltypes.rs:24
+msgid "Both"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1807
 msgid "Both sides"
 msgstr ""
@@ -3448,6 +3506,10 @@ msgstr "Alt (zemin)"
 
 #: crates/ui-egui/src/properties.rs:339
 msgid "Bottom Elevation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:658
+msgid "Bottom Margin"
 msgstr ""
 
 #: crates/ui-egui/src/framing_diagram.rs:35
@@ -4216,6 +4278,10 @@ msgstr "Kanatlı Pencere"
 #: crates/ui-rune/src/messages.rs:57
 msgid "Casework"
 msgstr "Dolap"
+
+#: crates/ui-egui/src/display.rs:222
+msgid "Cast Shadows"
+msgstr ""
 
 #: crates/core/src/commands.rs:1270
 #: crates/ui-egui/src/site/stormwater.rs:272
@@ -6008,6 +6074,10 @@ msgstr "İklim bölgesi"
 #: crates/ui-rune/src/messages.rs:83
 msgid "Clipboard"
 msgstr "Pano"
+
+#: crates/ui-egui/src/display.rs:302
+msgid "Clock"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8672
 #: crates/ui-egui/src/lib.rs:8715
@@ -7987,6 +8057,14 @@ msgstr "Derece"
 msgid "Degrees (°)"
 msgstr "Derece (°)"
 
+#: crates/ui-egui/src/display.rs:271
+msgid "Degrees above the horizon: 90 is straight overhead"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:267
+msgid "Degrees clockwise from project north: 90 is east, 180 south"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3522
 msgid "Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits."
 msgstr "0 ile {} arası derece veya pozitif eğim (6:12, 6/12 veya %50). Boş bırakılırsa devralır."
@@ -9078,6 +9156,10 @@ msgstr "Bir yüzü sürükleyerek ait olduğu şeyi taşıyın, boş bir yerden 
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr "Seçili bir formun oklarını sürükleyerek yanlarını ve uçlarını taşıyın; seçmek için bir forma, iç içe bir örneğe, bir referans düzlemine, bir referans çizgisine veya bir ölçüye tıklayın, Ctrl ekler, Shift çıkarır; boş bir yerden kutu çizin."
 
+#: crates/ui-egui/src/levelheads.rs:270
+msgid "Drag along the line to move where the jog starts."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2602
 msgid "Drag a selected line's arrow to move it; click a profile line or a symbolic line to pick it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr ""
@@ -9085,6 +9167,10 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:892
 msgid "Drag to change the order"
 msgstr "Sırayı değiştirmek için sürükleyin"
+
+#: crates/ui-egui/src/levelheads.rs:271
+msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2591
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
@@ -9306,6 +9392,10 @@ msgstr "Standardı Çoğalt…"
 #: crates/ui-egui/src/lib.rs:7262
 msgid "Duplicate View"
 msgstr "Görünümü Çoğalt"
+
+#: crates/ui-egui/src/lib.rs:7405
+msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7260
 msgid "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
@@ -11369,6 +11459,10 @@ msgstr "Sabit Izgara"
 msgid "Fixed Window"
 msgstr "Sabit Pencere"
 
+#: crates/ui-egui/src/display.rs:253
+msgid "Fixed direction"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:144
 #: crates/ui-egui/src/standards.rs:480
 #: crates/ui-egui/src/standards.rs:484
@@ -12070,6 +12164,10 @@ msgstr ""
 msgid "From a Project Parameter"
 msgstr "Bir Proje Parametresinden"
 
+#: crates/ui-egui/src/display.rs:247
+msgid "From over your shoulder: the light turns with the view"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:46
 msgid "From the Project Base Point"
 msgstr "Proje Taban Noktasından"
@@ -12085,6 +12183,10 @@ msgstr "Sondan"
 #: crates/ui-egui/src/railingtype.rs:386
 msgid "From the start"
 msgstr "Baştan"
+
+#: crates/ui-egui/src/display.rs:246
+msgid "From the viewer"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1553
 msgid "From {}"
@@ -12679,6 +12781,14 @@ msgstr "Omuzlu"
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr "Doğru yerde duran bir ölçüm çizimi veya bağlı bir model zaten var mı? Al, bu proje için onun koordinatlarını alır; böylece ikisi uyuşur. Aşağıdan birini seçin ya da görünümde seçin. Hemen gerçekleşir ve geri alınabilir; bu pencereye yazılıp henüz uygulanmamış her şey temizlenir."
 
+#: crates/ui-egui/src/levelheads.rs:156
+msgid "Head at the left of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:157
+msgid "Head at the right of {}"
+msgstr ""
+
 #: crates/core/src/family.rs:4831
 msgid "Headboard Height"
 msgstr "Yatak Başlığı Yüksekliği"
@@ -12751,6 +12861,14 @@ msgstr ""
 #: crates/core/src/graphics.rs:213
 msgid "Headroom"
 msgstr "Baş Yüksekliği"
+
+#: crates/ui-egui/src/leveltypes.rs:383
+msgid "Heads"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:310
+msgid "Heads in This View"
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1453
 msgid "Heating design temperature"
@@ -14197,6 +14315,14 @@ msgstr "Lento Dikmeleri"
 msgid "Jog"
 msgstr "Kıvrım"
 
+#: crates/ui-egui/src/levelheads.rs:208
+msgid "Jog the left end of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:209
+msgid "Jog the right end of {}"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:728
 #: crates/ui-egui/src/curtain.rs:360
 #: crates/ui-rune/src/discipline/curtain.rs:501
@@ -14747,6 +14873,14 @@ msgstr "Dosyanın parametresini dışarıda bırak."
 msgid "Left"
 msgstr "Sol"
 
+#: crates/ui-egui/src/levelheads.rs:325
+msgid "Left Head"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:656
+msgid "Left Margin"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8690
 #: crates/ui-egui/src/properties.rs:8716
 msgid "Left line"
@@ -14947,6 +15081,10 @@ msgstr "Alttaki Kat"
 #: crates/ui-rune/src/props/table.rs:460
 msgid "Level Elevation"
 msgstr "Kat Kotu"
+
+#: crates/core/src/commands.rs:2641
+msgid "Level Heads"
+msgstr ""
 
 #: crates/core/src/schedule.rs:792
 msgid "Level Schedule"
@@ -15486,6 +15624,10 @@ msgstr "Yükler ve Yük Birleşimleri"
 msgid "Load…"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2864
+msgid "Local Origin"
+msgstr ""
+
 #: crates/core/src/places.rs:280
 msgid "Local grid"
 msgstr "Yerel ızgara"
@@ -15574,6 +15716,10 @@ msgstr "{} konumunun kuzeyi"
 #: crates/ui-egui/src/coordinates.rs:647
 msgid "Location {} scale"
 msgstr "{} konumunun ölçeği"
+
+#: crates/ui-egui/src/display.rs:292
+msgid "Location..."
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:33
 #: crates/ui-rune/src/messages.rs:206
@@ -20837,6 +20983,21 @@ msgstr "İletken Yerleştir"
 msgid "Place by 2 Clicks"
 msgstr "2 Tıklamayla Yerleştir"
 
+#: crates/ui-egui/src/canvas.rs:1954
+#: crates/ui-egui/src/context.rs:122
+msgid "Place by Centre"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1955
+#: crates/ui-egui/src/context.rs:123
+msgid "Place by End"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1953
+#: crates/ui-egui/src/context.rs:121
+msgid "Place by Start"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:864
 #: crates/ui-rune/src/discipline/mapsystem.rs:219
 msgid "Place by latitude and longitude"
@@ -22793,6 +22954,10 @@ msgstr "İskeleti Kaldır: seçili duvar, döşeme ve çatılar artık iskeletli
 msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
 msgstr "Taşıyıcı Kaldır: vurgulanan bir taşıyıcıya tıklayın. Korkuluk onu izlemeyi bırakır. Durdurmak için yeniden Kaldır'a tıklayın."
 
+#: crates/ui-egui/src/context.rs:163
+msgid "Remove Jog"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:563
 #: crates/ui-egui/src/editor/document.rs:1413
 #: crates/ui-egui/src/lib.rs:8400
@@ -23423,6 +23588,14 @@ msgstr "Mahya Tahtası"
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Right"
 msgstr "Sağ"
+
+#: crates/ui-egui/src/levelheads.rs:326
+msgid "Right Head"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:657
+msgid "Right Margin"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8695
 #: crates/ui-egui/src/properties.rs:8721
@@ -25342,6 +25515,10 @@ msgstr "Her Aracı Göster"
 msgid "Show Existing"
 msgstr "Mevcudu Göster"
 
+#: crates/ui-egui/src/context.rs:161
+msgid "Show Level Head"
+msgstr ""
+
 #: crates/core/src/commands.rs:1006
 #: crates/ui-egui/src/lib.rs:6831
 msgid "Show Mass"
@@ -25371,6 +25548,14 @@ msgstr "Önceki + Yeniyi Göster"
 #: crates/ui-egui/src/adaptive_editor.rs:660
 msgid "Show Reference Planes"
 msgstr "Referans Düzlemlerini Göster"
+
+#: crates/ui-egui/src/viewporttype.rs:90
+msgid "Show Rule"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:89
+msgid "Show Scale"
+msgstr ""
 
 #: crates/ui-egui/src/panelsched.rs:87
 msgid "Show Spaces"
@@ -25527,6 +25712,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8084
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:176
+msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:622
@@ -25896,6 +26085,14 @@ msgstr "Yumuşak çizgiler (kenar yumuşatma)"
 #: crates/ui-egui/src/dock.rs:1669
 msgid "Snap Bottom"
 msgstr "Alta Yakala"
+
+#: crates/ui-egui/src/context.rs:120
+msgid "Snap From"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4436
+msgid "Snap From: pick a reference point."
+msgstr ""
 
 #: crates/ui-egui/src/dock.rs:1660
 msgid "Snap Left"
@@ -26998,6 +27195,10 @@ msgstr "Önerilen"
 #: crates/core/src/commands.rs:5656
 msgid "Sun Position"
 msgstr "Güneş Konumu"
+
+#: crates/ui-egui/src/display.rs:282
+msgid "Sun: date and time"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4987
 msgid "Supplies"
@@ -28121,6 +28322,10 @@ msgstr "Panoda başka bir pencerede {} içinde kopyalananlar var: oraya yapışt
 msgid "The clipboard holds what was copied in {}: paste it there. Pasting from one family into another isn't done yet."
 msgstr "Panoda {} içinde kopyalananlar var: oraya yapıştırın. Bir aileden diğerine yapıştırma henüz yapılamıyor."
 
+#: crates/ui-egui/src/display.rs:306
+msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/codecheck.rs:565
 msgid "The code could not be read"
 msgstr "Yönetmelik okunamadı"
@@ -28456,6 +28661,14 @@ msgstr "Kanat çok geniş. Daha dar bir çift kanat kullanın."
 
 #: crates/ui-egui/src/site/toposolid.rs:393
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:122
+msgid "The light now stands still where the view's light was"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:254
+msgid "The light stands still on the building while the view turns"
 msgstr ""
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:175
@@ -28804,6 +29017,10 @@ msgstr ""
 msgid "The project has no phase filter that shows this: make one in Manage > Phasing"
 msgstr "Projede bunu gösteren bir evre filtresi yok: Yönet > Evreleme'de bir tane oluşturun"
 
+#: crates/ui-egui/src/display.rs:284
+msgid "The project has no place on Earth yet: set it in Location"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:572
 msgid "The project has no print sets yet"
 msgstr "Projede henüz baskı kümesi yok"
@@ -29110,6 +29327,30 @@ msgstr "Basamaklar rahat bir adım için çok uzun. Basamak derinliklerini azalt
 msgid "The steps are too short for a comfortable stride. Deepen the treads, or use fewer risers."
 msgstr "Basamaklar rahat bir adım için çok kısa. Basamak derinliklerini artırın ya da basamak sayısını azaltın."
 
+#: crates/ui-egui/src/display.rs:283
+msgid "The sun as it stands at the project's place on a date, at a time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:126
+msgid "The sun is down at this time: nothing casts a shadow"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:141
+msgid "The sun is down at this time: the view is lit from the viewer"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:291
+msgid "The sun needs the project's place on Earth."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:146
+msgid "The sun needs the project's place: set it in Location"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:144
+msgid "The sun stands {}° from true north, {}° above the horizon"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/framing_system.rs:172
 msgid "The system needs a name."
 msgstr ""
@@ -29229,6 +29470,10 @@ msgstr "Görünümün gösterdiği"
 #: crates/ui-rune/src/family/tools/click.rs:220
 msgid "The view's work plane isn't one of this family's: set another (Work Plane > Set)."
 msgstr "Görünümün çalışma düzlemi bu ailenin düzlemlerinden biri değil: başka birini ayarlayın (Çalışma Düzlemi > Ayarla)."
+
+#: crates/ui-egui/src/display.rs:121
+msgid "The viewer's light casts no shadows: choose a fixed direction or the sun"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:292
 #: crates/ui-rune/src/discipline/electrical.rs:406
@@ -29776,6 +30021,10 @@ msgstr "Bu görünüm o kümenin başka bir seçeneğini gösteriyor: burada gö
 msgid "This view shows the first phase, which nothing stands before: show a later one to draw a renovation"
 msgstr "Bu görünüm, öncesinde hiçbir şeyin bulunmadığı ilk evreyi gösteriyor: tadilat çizmek için daha sonraki bir evreyi gösterin"
 
+#: crates/ui-egui/src/lib.rs:2398
+msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3559
 #: crates/ui-egui/src/sketch.rs:1385
 msgid "This wall has no core: its faces are its finish faces."
@@ -29878,6 +30127,10 @@ msgstr ""
 msgid "Tick the tools and panels this window shows; Done keeps them, and the palette layout, in the selected preset; Find still has the others"
 msgstr "Bu pencerenin gösterdiği araç ve panelleri işaretleyin; Bitti, onları ve palet düzenini seçili ön ayarda korur; Bul diğerlerini yine bulur"
 
+#: crates/ui-egui/src/canvas.rs:2905
+msgid "Tick to move along this axis alone"
+msgstr ""
+
 #: crates/ui-egui/src/editor/purge.rs:52
 #: crates/ui-rune/src/family/dialogs/purge.rs:62
 msgid "Tick what to take out of the family. Only what nothing in it uses is listed."
@@ -29936,6 +30189,10 @@ msgstr "Ahşap"
 msgid "Timber Wall Framing"
 msgstr "Ahşap Duvar İskeleti"
 
+#: crates/ui-egui/src/display.rs:300
+msgid "Time"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:890
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
@@ -29946,6 +30203,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:7279
 msgid "Title"
 msgstr "Başlık"
+
+#: crates/ui-egui/src/viewporttype.rs:96
+msgid "Title Alignment"
+msgstr ""
 
 #: crates/core/src/commands.rs:2738
 #: crates/core/src/schedule.rs:1529
@@ -29967,6 +30228,11 @@ msgstr ""
 msgid "Title Blocks"
 msgstr "Antetler"
 
+#: crates/ui-egui/src/headingui.rs:98
+#: crates/ui-egui/src/viewporttype.rs:127
+msgid "Title Family"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5367
 msgid "Title Margin"
 msgstr ""
@@ -29977,6 +30243,14 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5388
 msgid "Title Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:118
+msgid "Title Rule Extra"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:85
+msgid "Title Source"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5284
@@ -30079,6 +30353,10 @@ msgstr "Üst Kısıt"
 #: crates/ui-rune/src/props/table.rs:273
 msgid "Top Level"
 msgstr "Üst Kat"
+
+#: crates/ui-egui/src/properties.rs:659
+msgid "Top Margin"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:584
@@ -30453,6 +30731,10 @@ msgstr "Geri Çevir"
 msgid "Turn Snap Override Off"
 msgstr "Yakalama Geçersiz Kılmayı Kapat"
 
+#: crates/ui-egui/src/canvas.rs:2877
+msgid "Turn X along the wall at the origin; again for east"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:444
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Altlığı görünümde seçilen bir nokta etrafında döndür"
@@ -30578,6 +30860,10 @@ msgstr "Tip Özellikleri"
 #: crates/ui-rune/src/ui/properties/selector.rs:25
 msgid "Type Selector"
 msgstr "Tip Seçici"
+
+#: crates/ui-egui/src/canvas.rs:2820
+msgid "Type a length in each field, or a length and an angle."
+msgstr ""
 
 #: crates/ui-rune/src/reading.rs:105
 msgid "Type a length: no pointer is over the plan to measure to"
@@ -31222,6 +31508,10 @@ msgstr ""
 msgid "Use the Code's Measurement"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:273
+msgid "Use the View's Light"
+msgstr ""
+
 #: crates/ui-egui/src/editor/exists.rs:583
 msgid "Use the project's version"
 msgstr "Projenin sürümünü kullan"
@@ -31535,6 +31825,14 @@ msgstr "Görünüm/Pafta Kümesi"
 #: crates/ui-egui/src/editor/document.rs:3601
 msgid "Viewer"
 msgstr "Görüntüleyici"
+
+#: crates/ui-egui/src/viewporttype.rs:67
+msgid "Viewport"
+msgstr ""
+
+#: crates/core/src/commands.rs:2444
+msgid "Viewport Types"
+msgstr ""
 
 #: crates/ui-egui/src/browser.rs:44
 #: crates/ui-egui/src/printsets.rs:198
@@ -32105,6 +32403,10 @@ msgstr "İşten önce duran ve kalan"
 msgid "What stands before the work: the project's first phase"
 msgstr "İşten önce duran: projenin ilk evresi"
 
+#: crates/ui-egui/src/display.rs:223
+msgid "What stands between the light and a face darkens it"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:88
 msgid "What stands, what comes down and what is built, each drawn as the phases' overrides say"
 msgstr "Duranlar, yıkılanlar ve yapılanlar; her biri evrelerin geçersiz kılmalarına göre çizilir"
@@ -32248,6 +32550,18 @@ msgstr "Sahanlıkların başladığı, döndüğü ve bittiği yerler"
 #: crates/ui-rune/src/discipline/mapsystem.rs:215
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
 msgstr "Ölçüm Noktası'nın yerküre üzerindeki yeri, WGS84 derecesi olarak: etkin konumun doğu ve kuzey değerleri ondan hesaplanır."
+
+#: crates/ui-egui/src/levelheads.rs:236
+msgid "Where the jog of {} leaves its line"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:237
+msgid "Where the jog of {} meets its head"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:274
+msgid "Where the viewer's light stands as the view looks now"
+msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:68
 msgid "Where they were, on their levels"
@@ -32477,6 +32791,10 @@ msgstr "İletken tipi:"
 #: crates/core/src/shortcuts.rs:67
 msgid "Wireframe"
 msgstr "Tel Kafes"
+
+#: crates/ui-egui/src/display.rs:224
+msgid "Wireframe has no faces for a shadow to fall on"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:349
 #: crates/ui-rune/src/messages.rs:401
@@ -34436,6 +34754,10 @@ msgstr "{} başlangıç noktasını tanımlar: kopyalanmaz."
 #: crates/ui-rune/src/family/tools/edit.rs:205
 msgid "{} defines the origin: it stays where it is."
 msgstr "{} başlangıcı belirler: olduğu yerde kalır."
+
+#: crates/ui-egui/src/paper.rs:355
+msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
+msgstr ""
 
 #: crates/ui-egui/src/cowork/chat.rs:261
 #: crates/ui-egui/src/cowork/chat.rs:345

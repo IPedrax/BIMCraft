@@ -358,6 +358,13 @@ fn level_type_fields(ui: &mut Ui, name: &str, t: &mut LevelType, fonts: &[String
         ui.label("Symbol size");
         ui.add(DragValue::new(&mut t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
         ui.end_row();
+        ui.label(t0("Heads"));
+        ComboBox::from_id_salt((name, "level-heads")).selected_text(crate::leveltypes::side_name(t.heads)).show_ui(ui, |ui| {
+            for side in crate::leveltypes::SIDES {
+                ui.selectable_value(&mut t.heads, side, crate::leveltypes::side_name(side));
+            }
+        });
+        ui.end_row();
         let mut form = TextForm {
             font: &mut t.font,
             size: &mut t.text_size,

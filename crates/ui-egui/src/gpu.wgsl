@@ -52,6 +52,20 @@ struct Globals {
     cut_hi: vec4<f32>,
     // The work plane and its patch, drawn over the picture (pass 5).
     marks: array<Mark, 2>,
+    // Where the view's light comes from, when not from the viewer: xyz toward it in the model, w what a face loses as it
+    // turns its back on it (0: the viewer's light, worked out from the camera).
+    light: vec4<f32>,
+    // The cast shadows' map (the core's `shadow::ShadowMap`, its depths in `cast_depths`), as its `Frame` places it. xyz:
+    // its right (w: texels a mm), its up (w: a texel's size, mm) and toward the light (w: 1 where the view casts shadows).
+    cast_right: vec4<f32>,
+    cast_up: vec4<f32>,
+    cast_back: vec4<f32>,
+    // xyz: the map's target from the mesh's origin.
+    cast_at: vec4<f32>,
+    // xy: the map's size, texels.
+    cast_size: vec4<f32>,
+    // The core's `OUT_SQUARE`, `OUT_EDGE_ON`, `DEPTH_SPARE` and `HIDDEN_LINE_TONE`.
+    cast_k: vec4<f32>,
 }
 
 // A rectangle of a plane drawn over the picture, as the core's `PlaneMark`.
@@ -119,11 +133,19 @@ struct Seg {
 @group(1) @binding(1) var scene_ids: texture_2d<u32>;
 @group(1) @binding(2) var scene_depth: texture_depth_2d;
 
+// The shadow map's depths, a row of texels after another: bound for the opaque surfaces alone, which take the shadows.
+@group(1) @binding(3) var<storage, read> cast_depths: array<f32>;
+
 @group(2) @binding(0) var clear_color: texture_2d<f32>;
 @group(2) @binding(1) var clear_ids: texture_2d<u32>;
 
-// Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
+// Lit from over the viewer's left shoulder, a face turned away from the light keeping 62%; or by the view's own light,
+// which stands in the model, as the core's `light::Shade` has it.
 fn lit(n: vec3<f32>) -> f32 {
+    if g.light.w > 0.0 {
+        let d = dot(n, g.light.xyz);
+        return 0.62 + 0.38 * max(d, 0.0) + g.light.w * min(d, 0.0);
+    }
     let light = normalize(-0.35 * g.right.xyz + 0.55 * g.up.xyz + 0.75 * g.back.xyz);
     return 0.62 + 0.38 * max(dot(n, light), 0.0);
 }
@@ -297,6 +319,65 @@ struct SceneTargets {
     @location(1) ids: vec2<u32>,
 }
 
+// Whether the shadow map's texel is nearer the light than `z`: past the map's edge nothing was drawn.
+fn cast_dark(tx: i32, ty: i32, z: f32) -> f32 {
+    let size = vec2<i32>(g.cast_size.xy);
+    if tx < 0 || ty < 0 || tx >= size.x || ty >= size.y {
+        return 0.0;
+    }
+    return select(0.0, 1.0, cast_depths[u32(ty * size.x + tx)] > z);
+}
+
+// How much of the light reaches a point of a face whose normal, on the side seen, is `n`, as the core's `ShadowMap::lit`
+// works it out: the point tested a little out along the normal, the nine texels round it weighed by where it lies in its own.
+fn cast_lit(world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let facing = clamp(dot(n, g.cast_back.xyz), -1.0, 1.0);
+    let texel = g.cast_up.w;
+    let out = g.cast_k.x + g.cast_k.y * sqrt(max(1.0 - facing * facing, 0.0));
+    let d = world + n * (texel * out) - g.cast_at.xyz;
+    let x = g.cast_size.x / 2.0 + dot(d, g.cast_right.xyz) * g.cast_right.w;
+    let y = g.cast_size.y / 2.0 - dot(d, g.cast_up.xyz) * g.cast_right.w;
+    let z = dot(d, g.cast_back.xyz) + texel * g.cast_k.z;
+    let cx = floor(x);
+    let cy = floor(y);
+    var wx = vec3<f32>(1.0 - (x - cx), 1.0, x - cx);
+    var wy = vec3<f32>(1.0 - (y - cy), 1.0, y - cy);
+    var dark = 0.0;
+    for (var j = 0; j < 3; j++) {
+        for (var i = 0; i < 3; i++) {
+            dark += wx[i] * wy[j] * cast_dark(i32(cx) + i - 1, i32(cy) + j - 1, z);
+        }
+    }
+    return clamp(1.0 - dark / 4.0, 0.0, 1.0);
+}
+
+// What a cast shadow leaves of the colour of a face at `world`, 1 in the open, as the core's `ShadowMap::leaves`: shaded, a
+// face in shadow shows what one turned straight from the light does (`Shade::shadowed`); in hidden line, one tone for a face in shadow and one turned
+// from the light. The face's normal is taken on the side the camera sees.
+fn cast_leaves(world: vec3<f32>, face: vec3<f32>) -> f32 {
+    if g.cast_back.w < 0.5 {
+        return 1.0;
+    }
+    var to_eye = g.back.xyz;
+    if g.lens.x > 0.0 {
+        to_eye = g.aim.xyz + g.back.xyz * g.lens.y - world;
+    }
+    let n = select(face, -face, dot(face, to_eye) < 0.0);
+    let d = dot(n, g.light.xyz);
+    var share = 0.0;
+    if d > 0.0 {
+        share = cast_lit(world, n);
+    }
+    if g.ground.w > 0.5 {
+        return 1.0 - (1.0 - g.cast_k.w) * (1.0 - share);
+    }
+    let open = 0.62 + 0.38 * max(d, 0.0) + g.light.w * min(d, 0.0);
+    if d > 0.0 && open > 1e-9 {
+        return (0.62 - g.light.w * (1.0 - share) + 0.38 * d * share) / open;
+    }
+    return 1.0;
+}
+
 // A surface's colour, lit (0 to 255), untinted: the tint is the picture's (fs_post), so a selection changes no surface.
 fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
     var c = in.base;
@@ -312,7 +393,10 @@ fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
 
 fn scene_targets(in: SceneOut, front: bool) -> SceneTargets {
     var out: SceneTargets;
-    out.color = vec4<f32>(shaded(in, front) / 255.0, 1.0);
+    // In cast shadow: the colour darkened, and what the shadow leaves kept beside it for hidden line, whose surfaces are
+    // paper (fs_post).
+    let left = cast_leaves(in.world, in.face);
+    out.color = vec4<f32>(floor(shaded(in, front) * left + vec3<f32>(0.5)) / 255.0, left);
     out.ids = in.ids;
     return out;
 }
@@ -542,6 +626,9 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     } else if here.y != 0u {
         if !lines || on_dot {
             rgb = bytes(textureLoad(scene_color, vec2<i32>(x, y), 0));
+        } else if g.cast_back.w > 0.5 {
+            // Hidden line's paper, in the one tone of a cast shadow where the surface is in one.
+            rgb = floor(rgb * textureLoad(scene_color, vec2<i32>(x, y), 0).w + vec3<f32>(0.5));
         }
         if on_dot && g.display.w > 1.5 {
             rgb = floor(rgb * dome(x, y));

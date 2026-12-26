@@ -503,7 +503,7 @@ impl Scene<'_> {
                 }
                 use bimcraft_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
-                    Ok(Some(Mark::Line(pts))) => open(&pts),
+                    Ok(Some(Mark::Line { pts, .. })) => open(&pts),
                     Ok(Some(Mark::Dot { centre, radius })) => {
                         let ring: Vec<P2> = (0..=12)
                             .map(|k| {
@@ -812,6 +812,19 @@ pub(super) fn still(from: Pos2, at: Pos2) -> bool {
 }
 
 impl Selection {
+    /// The selection box being dragged, from where it began to the pointer, the button still down; none within the few pixels a
+    /// click may move.
+    pub(super) fn dragged(&self, ui: &Ui) -> Option<(Pos2, Pos2)> {
+        let (down, now) = ui.input(|i| (i.pointer.primary_down(), i.pointer.latest_pos()));
+        let (from, now) = (self.boxing?, now?);
+        (down && !still(from, now)).then_some((from, now))
+    }
+
+    /// Which of `taken` a box let go with `how` would change here: what it would add, or take away. Lit while it is dragged.
+    pub(super) fn changed_by(&self, taken: &[Picked], how: How) -> Vec<Picked> {
+        taken.iter().copied().filter(|p| self.contains(*p) == matches!(how, How::Remove)).collect()
+    }
+
     /// Where a box let go this frame began, when it was let go still there (`still`): a slow click or a shaky one, which
     /// egui calls a drag, and which is the click where it began, not a box (FE-20).
     pub(super) fn box_click(&self, ui: &Ui, response: &Response) -> Option<Pos2> {

@@ -161,6 +161,14 @@ free place and its paper test account for the turn and the title. A section's or
 `Prim::Image.angle` and painters turn it at paint time, without resampling; `sheet::corners` gives the four corners in
 paper mm to a front end's preview.
 
+A section's picture on a sheet has five pixels to the millimetre, and one picture has at most `view3d::MAX_SIDE` pixels
+a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and joins them, each drawn a few pixels past its
+seam so that an edge on the seam is whole; `MAX_PARTED`, the most
+pixels so joined, is more than the largest custom sheet has.
+
+A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
+its frame is measured from there, not from the start of the view it is a detail of.
+
 The sizes come from public standards. The A and B series are ISO 216's: A0 841 × 1189 to A4 210 × 297 mm, and B1 707 × 1000, B2
 500 × 707, B3 353 × 500 and B4 250 × 353 mm. ANSI A to E are ANSI/ASME Y14.1's (Decimal Inch Drawing Sheet Size and Format): 8.5 × 11,
 11 × 17, 17 × 22, 22 × 34 and 34 × 44 in. Y14.1's own sizes are lettered flat sizes A to F and roll sizes G to K, and the ARCH series
@@ -562,7 +570,18 @@ Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it 
 stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
 `graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
 neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
-`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`. Orbiting, panning or zooming a camera view writes its eye and target back
+`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`.
+A camera view selected alone in Modify shows the mark's interactive grips in the window: a square at the eye (`E`) and a
+circle at the target (`T`) with the sight line highlighted, drawn as overlay (`BimApp::camera_grip_overlay`) and never in
+`render::camera_mark`, `render::plan`, export or sheets. `render::camera_part_at` gives the visible camera part under a
+pixel of the plan (the nearest eye/target node within 8 px first, target before eye on a tie, then the inner line within
+5 px, leaving out cameras another level or `Look` hides); `render::camera_at` keeps its own body/lens/name hit for picking
+and snapping. Dragging the `E` grip moves only `eye` in plan, dragging `T` moves only `target`, and dragging the line moves
+both together, each keeping the heights `eye.z` and `target.z` (the camera stays on its level). On release the UI runs
+one `move`: `move {"ids":[id],"by":[dx,dy],"end":"eye"|"target"}` moves one camera point (keeping the other point and every
+projection field, never resetting `perspective`, `oblique` or `axonometric`), and the existing `move` without `end` moves
+both points. A camera's body, lens and name start no drag; grip drags snap without the camera itself (`snap_without`),
+Shift squares a node off the other point, and Escape or a quick click commits nothing. Orbiting, panning or zooming a camera view writes its eye and target back
 once the hand and the wheel have let it be (`view3d` reads the on-screen `Camera::eye` back into the view), so leaving it and returning comes
 back to where it was left. A camera moved elsewhere — its mark dragged on a plan, a command, undo — moves the view already showing
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the
@@ -693,9 +712,64 @@ holds such a pair is drawn in the edge's colour, so a straight outline is exactl
 no pass is added: `the_card_draws_edges_silhouettes_and_ambient_shadows_as_the_processor_does` compares them. The card draws a
 scan's points in the same pass as the surfaces, so a pixel a point covers is asked of no neighbour for a silhouette and counts as
 nothing for ambient shadows, as the processor, which finds both before its points are drawn, has it: the two can differ only under
-a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does. Cast shadows
-from a sun are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
+a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does.
+
+A 3D view's light (`view3d/light.rs`, `graphic_display_options`' `light`, the dialog's Lighting rows) comes from one of three
+places. `"viewer"`, the default, is over the viewer's left shoulder and turns with the camera, as every view was lit before.
+`{azimuth, altitude}` stands still on the building: degrees clockwise from project north and above the horizon, so it reads
+against the plan and doesn't move when the site's angle to true north is set. `{date, time, utc_offset_minutes?}` is the sun at
+the project's place (`sun.rs`, turned from true north to project north through the site's own conversion); each view has its
+own date and time, so a sun study is several views side by side. Without an offset the clock is the place's longitude to the
+nearest hour, never UTC, and the reply's `sun` says which was used; the dialog shows it beside the time (`UTC-3`). While the
+sun is down, or the project has no place, the view is lit from the viewer and the dialog says why; the command refuses the sun
+for a project with no place. `Light::lit` works the light out as `Lit` (the viewer's, or a vector), which `Look::lit` holds, so
+anything kept by its look is kept by the vector. `Shade` is the one formula for the processor's picture, a section box's caps
+and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62% edge on, 100% square to the light, and under
+a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
+light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
+mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
 menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+
+Cast shadows (`view3d/shadow.rs`, `graphic_display_options`' `cast_shadows`, the dialog's Cast Shadows tick) darken a face
+where something stands between it and the view's light. The scene's opaque triangles are drawn once from the light, depths
+only (`ShadowMap`, made by the rasterizer the picture uses, through a parallel camera whose back is the light's vector), and a
+pixel of the picture is in shadow where its point lies behind the map's depth. The point is where the pixel's ray meets its
+triangle's plane, worked out in `f64`, not the picture's `f32` depth, so it is exact far from the camera; it is tested a
+little out along the face's normal (0.4 of a texel square to the light, up to 2.3 edge on) with half a texel of depth to spare, which keeps a lit face from shading itself
+without letting light in under an eave, and the nine texels round it, weighed by where the point lies in its own, soften the edge, which is smooth however near the
+camera stands (`OUT_SQUARE`, `OUT_EDGE_ON` and `DEPTH_SPARE` are the numbers, named for a painter that samples the map
+another way to read). In shadow a face shows what one turned
+straight from the light shows, 52% (`Shade::shadowed`), so a shadow is as dark as the darkest wall, never darker, and a face turned from the
+light is unchanged. Hidden Line shows one tone, 80% of the paper (`HIDDEN_LINE_TONE`), for a face in shadow and a face turned
+from the light; Wireframe shows none. What casts is what the view shows that is less than half clear (`CLEAR`): glass casts
+none, a wall the view makes 30% see-through still does. The map is fitted (`Scene::shadow_fit`, the camera and the texel any painter of the map draws through) to what casts that
+is not ground (toposolids and toposurfaces receive, and cast where they fall inside it), inside the view's section box
+(each face's box cut to it, since a wall the box cuts open has no corner inside), at 25 mm a texel up to 4,096 texels
+a side and four million in all (a map is drawn again after each edit), when the texels grow instead (`ShadowMap::texel` says how coarse). Scans neither cast nor take a shadow. The map
+depends on the scene, the light's vector and what the view shows (`Look::casts_as`: not its style, its display options or
+its light), never on the camera or the picture's size, and a section box being dragged casts as the box before it did until its command runs (`Look::dragging_section_box`): the scene keeps two (`Scene::shadow_map`), so the window and a sheet
+share one, turning the view makes none, and an edit makes one with the new scene. A command that makes a picture makes its scene too, as ever, so each picture of
+a shadowed view through `render` or `export` pays for its map (about a second on a 20 storey tower). Hidden Line's tone does
+not depend on how high the sun stands, which is what a shadow study on a sheet wants; Shaded's shadow is fainter the lower
+the sun (71% of the open ground at 18 degrees, 55% at 60). The viewer's light casts nothing, since it
+lights whatever is seen; with the tick on, the command's reply says whether shadows are cast now (`shadows_cast`) and what to
+change when they aren't (`shadows_why_not`: the viewer's light, the sun down, a project with no place), and ticking Cast
+Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A section's and an elevation's pictures cast none.
+
+The card casts the same shadows from the same map: it holds the map's depths in a buffer (`gpu.rs`'s `Cast`, sent once a
+map, 4 bytes a texel) and the opaque surfaces' shader (`cast_lit` and `cast_leaves` in `gpu.wgsl`) places a point by the
+map's `Frame` and weighs the nine texels as `ShadowMap::lit` does, so the two pictures differ only by `f32` at a shadow's
+edge; hidden line's tone goes to the picture's pass beside the colour. The card draws no pass from the light: it holds only
+what the camera sees of a big mesh, and a map from part of it would lose the shadows of what is out of sight. The worker
+that makes a scene and its mesh makes the map with them (`orbit.rs`'s `cast_by`), so the interface's thread only hands the
+card what is kept: a turn of the camera sends nothing, a change of light or of the Cast Shadows tick keeps the mesh
+(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own (`Scene::shadow_map_over`), which goes when the patch
+does: the scene's own map (made and kept first where the scene has none for this light), its depths copied and drawn again
+only in the rectangle round the elements that cast otherwise than before, through the map's camera moved by whole texels
+(`touch_shadow_map`; a patch makes again what touches the edit too, most of it as it was, so only an element whose casting
+triangles differ counts). An edit that changes nothing that casts has the scene's own map, the same `Arc`, and the card
+is sent nothing; one that reaches past the map or over half of it has a map made whole (`ShadowMap::drawn` says how many
+texels were drawn). The processor's own picture after an edit (`update.rs`) still makes its map whole.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,
@@ -769,7 +843,18 @@ the supplied `name`. Its cut line, far clip depth, crop, graphics (including sca
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
 assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
 annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-3D views, schedules and sheets remains unsupported. The View tab's Duplicate View menu and DP shortcut remain plan-only.
+schedules and sheets remains unsupported.
+
+A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
+made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
+options, background and work plane, named `<view> Copy 1` or as `name` says. `detailing` copies its 3D dimensions as the copy's
+own; `dependent` is refused. `seen` stands the copy where the source is looked at from rather than where it is stored: `{eye,
+target}` in perspective, which become its camera, or `{azimuth, elevation, target, height}` for a parallel view, which become its
+angles and its `parallel_frame` (a parallel camera is turned about the target, as far from it as it stood; a parallel view
+given `{eye, target}` takes them as its parallel camera; a `seen` with both an eye and angles is refused). That matters for
+the default view, which stores none of a hand's orbit: the window passes its on-screen camera (`BimApp::duplicate_3d`), so
+**Project Browser > right-click a 3D view > Duplicate** (or Duplicate with Detailing), the View tab's Duplicate View and DP with
+the 3D view on screen all give a view that opens as the source was left, a saved viewpoint. The copy opens in the 3D tab.
 
 Elevations support plain **Duplicate** from their Project Browser right-click menu, or `duplicate_view` with the elevation's
 name or id and `mode: "duplicate"` (the default). The copy opens as an elevation under Elevations, named `<view> Copy 1`
@@ -778,7 +863,7 @@ line, reference, mark, far clip depth, crop, scale, detail level, graphics, assi
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
 leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP remain plan-only.
+and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
@@ -977,6 +1062,14 @@ below by name); plans picked together and a template's are Associated Level, Lev
 each plan measuring from its own level. A plan following a template that controls its range shows it greyed, the template named.
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
+
+A floor plan that looks down on a roof hides what stands under it (`render/under_roofs.rs`): the lines of walls, columns, runs,
+stairs, ramps, railings, floors, components and lower roofs are left out where a roof the view shows is over them, and stay where they rise through it, as a
+chimney does, stand clear of its eaves or are under one of its openings. Heights are compared along each line, so a roof plan needs no
+view range set to the storey under its roof. A roof joined into another (`Roof::join`) hides the other's eave, which goes on under
+it, and isn't hidden by it. A roof the view hides hides nothing, nor does one the cut plane passes through; the ground
+is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
+a plan drawn again after an edit hides the same.
 
 ## Selecting overlapping project elements
 
@@ -1308,6 +1401,39 @@ without `at` (`sheet::spot`) keeps the complete view and its title, rule and sca
 inside the sheet's room (`Room`): the title block's drawing area when it gives one, else the border 5 mm in, of the active
 technical standard's margins. It keeps the room's middle for the first view when it fits, then tries beside or below existing
 views and the room's corners. Long titles reserve their actual lettering width; schedules keep their title inside their table.
+A viewport's title settings belong to its viewport type (`viewport_types`, a library entry `Kind::ViewportType`, listed and
+edited by `viewport_type`; a project starts with `Title and Scale`, and a type can't be deleted while a viewport is of it or
+while it is the last). A viewport names its type by `type` (`Viewport.type_name` in JSON): `place` takes `type` and `modify`
+changes it, so every viewport of a type shares its title, rule, automatic scale line, alignment, margin, text type and
+template. The type's fields are `title_visible`, `title_scale_visible`, `title_rule_visible`, `title_rule_extra` (mm, 10 by
+default, 0 or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0
+or more), `title_format` (the type's own
+lettering: font, size, bold, italic, underline, width factor, letter spacing, colour, border, border offset, border pen;
+none, the built-in lettering; a legacy `title_type` project text type is only an old file's/command's input, copied into
+`title_format` and never stored on the type), `title_text`, `title_rule_visible`, `title_rule_extra` (mm, 10 by default, 0
+or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0 or more),
+`title_visible`, `title_scale_visible`; or,
+with `title_source` = `family`, the annotation family `title_family` (its `family`, optional `type`, paper `offset`, constant
+instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
+parameters for its category) whose symbols draw the title at the title's base place plus the viewport's `title_offset` and the family's offset, its bounds from its
+marks; the standard title fields are then unused but kept for switching back. The
+automatic scale line under the rule can be hidden (`title_scale_visible`, Show
+Scale in Viewport Type Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or
+`title_bounds`. The rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by
+`title_rule_extra` mm, and the name and its automatic scale each sit at its left end, centre or right end
+(`title_alignment`); hidden rule, scale and extra width all stay out of `title_bounds`. `title_offset` (Title Offset X/Y in the viewport's Properties, paper mm from the title's base place, `[0, 0]` by default)
+is the viewport instance's own: typing it there or dragging a title changes only that viewport's title, one Undo, leaving
+its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter (they are
+reached by Edit Type, Viewport Type Properties); the viewport keeps its sheet, view, place, scale, angle, follow-scale
+flag, `title_offset` and detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the
+type with those settings or makes one from the viewport's, so an old script keeps its per-viewport effect without changing
+another viewport's type, while `title_offset` changes only the selected viewports' own title positions. A file from before
+viewport types (no `viewport_types`, or a viewport without `type`) gets each viewport a type made from the old styling
+fields it held, sharing one where they are equal (`Viewport Title`, numbered; the defaults use `Title and Scale`), and keeps
+each viewport's `title_offset` on the viewport; a `title_offset` an earlier build wrote inside a viewport type becomes each
+of its viewports' own on read. That conversion happens on the file's JSON as it is read, so a `Viewport` holds no styling
+title fields (only its `title_offset`) and `ViewportType` holds its formatting once (no `title_type` reference).
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
@@ -1327,6 +1453,37 @@ type, and Edit Type changes the type's Title Block for all its sheets; Propertie
 Title Block read only (`Family: Type`, the sheet type's, which `modify` refuses on a sheet and schedules list). A selected
 title block's Type Selector gives its sheet the sheet type of the one picked. The Project Browser's Families list title block
 families under Title Blocks, each with its types.
+
+## Annotation crop
+
+A view's crop region cuts its model. What of its annotation shows is its annotation crop's to say (`annotation_crop.rs`,
+`AnnotationCrop {on, left, bottom, right, top}` on a level's own plan, a plan view, a section, an elevation and a callout;
+`annotation_crop {view, on?, margin?, left?, …}`, `modify {annotation_crop: {…}}`, View > Annotation Crop, Properties >
+Extents, and a handle on each side of its dashed outline in the view). On, what is placed in the crop region or the margins
+round it shows; off, the crop region leaves annotation alone. The margins are mm on paper, 0 to 300, past the crop region's
+sides, so they hold when the scale changes and go with the crop region when it moves, and none reaches inside it.
+
+A piece shows whole or not at all (`Shown`), by one point: a note, a symbol, a table and a spot elevation by where it was
+placed (a leader's end doesn't count), a tag by its head, a dimension by the point its line was placed through. In a plan's
+margins a tag also needs what it names to reach into the crop region, and a dimension one thing it measures to, so nothing
+labels what isn't drawn. Datums, section and elevation marks, rooms' names, detail lines and filled regions are cropped as
+the model is.
+
+`annotation_crop` is None until it is set, and then a view draws as it did before there was one (`of`): a plan as on with no
+margins, a section or an elevation as off. A plan cropped for the first time, by `crop` or by a scope box, starts on with 25 mm
+(1" in feet and inches), as does a new callout of a plan; `crop {annotation: false | margin}` starts it otherwise. Sections
+and elevations stay off until they are turned on, since the datums that fill their edges stay with the crop region anyway.
+
+On a sheet there are two boxes. The viewport's frame is the crop region's alone, and its middle is the viewport's place, so
+turning the annotation crop on or dragging it never moves the building on paper; annotation is drawn past the frame. What the
+view takes of the paper is the frame and the margins that something stands in (`sheet::past_used`, `annotation_crop::reach`),
+so an empty margin neither keeps a view off a sheet it fits nor moves its title: automatic placement, the check that it fits, the
+title's place under it and the outline of a dragged viewport (`corners`) go by that. So a title drops by the whole bottom
+margin when the first thing is placed in it, and comes back when the last one goes. Turned off, the view takes the paper as far
+as its annotation reaches and 10 mm, leaving out what would take more than 100 mm of a side, so its title and an exported picture clear it; a section never set takes none, as before. A view drawn on paper of its own (an
+exported PNG, PDF or DXF) grows by the margins (`framing_alone`), as does Zoom to Fit. The outline and its handles belong to the
+window and never print. A handle dragged shows its margin on paper, to half a millimetre or a sixteenth of an inch, and
+annotation placed or moved where the view hides it is said in the status line (`annotation_crop::hides`).
 
 ## Callout: detail views and callouts
 
@@ -1501,6 +1658,33 @@ The type also draws the marker: a spot elevation's filled triangle, none, a rect
 and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
+
+### Level heads: ends, and jogs
+
+`level_heads.rs` owns what stands at the ends of a level's line in a section, an elevation or a callout of one. A level type's
+`heads` (`left`, `right`, the default, or `both`) says which ends have a head. A view may turn either end's on or off for one
+level, and give it a jog; both are kept in the view (`Section::level_heads`, `DetailView::level_heads`, by the level's GUID) and
+changed by the `level_head` command, for one level, several or `all`. An end set as the type has it stores nothing, so it follows
+the type again. Left and right are as the view is seen, and a head at the left is the right one's mirror image with its lettering
+still reading left to right (`PaperMark::flipped` for an annotation family).
+
+A jog is a step in the line, in millimetres on paper so it holds at any scale: the line leaves its height `bend` in from its end,
+reaches the head's `knee` in, `up` higher or lower, and runs level to the head. **Only the head moves: the level stays where it is
+and a jogged head still reads its true height.** `start_jog` picks the least that clears the other heads at that end, in the
+levels' order where it can. Several levels asked at once are placed together (`spread`): the heads that overlap spread evenly
+about their middle, always in their levels' order, whatever order they were named in; a head jogged already or of a level not
+named stays, and the rest fit round it. Nothing jogs by itself. The view's framing makes room for the heads it shows
+(`HeadRoom`), and where that changes the box of a view on a sheet, whatever changed it (a head, a type, a rename, a level
+deleted), the engine moves its viewport after the command (`sheet::keep_still`) so the drawing and its title stay put on paper.
+The title staying where it is, a head jogged down at the left can land on it: drag either one clear.
+The 3D view's level heads are not reached: they stay at the far edges' right end, with no jogs.
+
+In the desktop (`levelheads.rs`) a level selected with Modify has, at each end, a tick box past its head for this view only, a
+button on the line that jogs it, and once jogged two round points in the button's place: one slides where the jog leaves the line,
+the other moves the head up, down and along; dragged back level with the line, the jog is taken away. Where several close levels
+are selected, their controls step along their own lines clear of each other, and the one under the pointer lights its line. The right-click menu has
+Show Level Head (Left, Right, Both, As Type), Add Jog and Remove Jog for every level selected, and Properties a tick box for each
+end. The type's pick is Heads, in Level Type Properties and the technical standards' editor.
 
 ## Section and elevation types
 

@@ -404,6 +404,12 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
         && let Some(first) = widths.first_mut()
     {
         *first += 9.0;
+        // As wide as its title at least: a legend of names alone may be narrower.
+        let total: f64 = widths.iter().sum();
+        let title = text_width(&t.title, t.style.title_height) + 2.0 * pad;
+        if let Some(first) = widths.first_mut().filter(|_| title > total) {
+            *first += title - total;
+        }
     }
     if t.width > 0.0 && columns == 1 {
         widths[0] = t.width;
@@ -589,6 +595,11 @@ pub fn legend_rows(m: &Model, category: &str, types: &[String], columns: &[Colum
             row
         })
         .collect()
+}
+
+/// Whether types of `category` have a thickness, so a legend of them has it to list.
+pub fn has_thickness(category: &str) -> bool {
+    matches!(crate::commands::category(category).as_str(), "wall" | "floor" | "hardscape" | "roof" | "ceiling" | "toposolid")
 }
 
 /// What type `name` of `category` says of `field`.
@@ -877,23 +888,28 @@ pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
                     if sh.legend && !*heading && c == 0 {
                         // A legend's sample: a small framed patch before the name; the name is
                         // centred in the room that is left after it.
-                        let sample = 7.0;
-                        let box_at = (left + pad * 0.5, top + pad * 0.5);
-                        let ring = vec![
+                        let sample = 7.0_f64;
+                        // As tall as the row leaves it, in the row's middle.
+                        let tall = (sample * 0.7).min(*height - pad).max(1.0);
+                        let box_at = (left + pad * 0.5, top + (*height - tall) / 2.0);
+                        let ring = [
                             point(box_at.0, box_at.1),
                             point(box_at.0 + sample, box_at.1),
-                            point(box_at.0 + sample, box_at.1 + sample * 0.7),
-                            point(box_at.0, box_at.1 + sample * 0.7),
+                            point(box_at.0 + sample, box_at.1 + tall),
+                            point(box_at.0, box_at.1 + tall),
                         ];
-                        // A band's sample is its colour; a type's, a framed patch struck through.
+                        // A band's sample is its colour; a type's, its patterns or its layers; of a type with neither, a
+                        // framed patch struck through.
                         let band = (t.category == crate::site::colours::LEGEND)
                             .then(|| t.types.get(model_row).and_then(|c| crate::site::colours::parsed(c)))
                             .flatten();
                         if let Some([r, g, b]) = band {
-                            d.push(Prim::Fill { rings: vec![ring.clone()], color: Rgb(r, g, b) });
+                            d.push(Prim::Fill { rings: vec![ring.to_vec()], color: Rgb(r, g, b) });
                         }
-                        d.stroke(ring.clone(), Pen::FINE, INK, None, true);
-                        if band.is_none() {
+                        let drawn =
+                            band.is_some() || row.first().is_some_and(|name| crate::render::type_sample(d, m, &t.category, name, &ring));
+                        d.stroke(ring.to_vec(), Pen::FINE, INK, None, true);
+                        if !drawn {
                             d.stroke(vec![ring[0], ring[2]], Pen::HAIRLINE, INK, None, false);
                         }
                         let room = (merged - sample - pad).max(lw);

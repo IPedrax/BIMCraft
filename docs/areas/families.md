@@ -2147,6 +2147,9 @@ the element, its category or its subcategory (Visibility/Graphics or a filter) s
 all; a patterned fill's lines, as a filled region's patterns, take only halftone. So a luminaire draws its quadrants yellow
 under a black outline, and a filter that colours sockets red still does.
 
+A symbol's `line` and `arc` may name one of the project's line styles (`style`, as `Hidden Lines`): a plan draws them in its
+pattern, pen and colour, the symbol's own `color` over the style's. A style the project lacks, or none, is the category's line.
+
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
 `Opening` for a door or a window; `Family::check` refuses a name its category has none of, saying which it has); a view hides and
 restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
@@ -2729,3 +2732,28 @@ read-only, history, save/open, tags/dimensions, family thickness and fresh/incre
 family evaluators are not part of upstream main and need their own compatibility replay.
 Slanted and profiled walls are supported by the model but remain outside this tool's scope. Both source and target
 eligibility reject nonzero `slant` or a nonempty `profile`; tests verify atomic refusal and ordinary-wall controls.
+
+## Component geometry in plans
+
+Interactive plans use a grid of placed component envelopes, with 4,096 mm cells and a window that includes the rotated
+viewport and the existing pan and pick margin. The grid crosses storeys. Each plan checks its own depth, cut and top,
+so a tall component can appear on another storey. The grid also tracks model-line bounds, including families without
+solids. Floor plans apply each line's visibility settings and check whether it reaches their depth and cut planes. Large
+envelopes and unknown bounds stay eligible for a direct check.
+Plan symbols remain eligible on their own level, even when their forms are too high or far away. Exports and sheets draw
+through their full view.
+
+The index lives in the model's derived cache, alongside the default shape cache. It retains geometry keys and local
+envelopes for live components. Edits refresh changed entries and those that depend on the edited level, host or a host's
+references. Type edits refresh hosted placements, and family edits use a new generation. The generation's lock serializes
+index updates, including when several views ask together. Undo, redo and branching use the elements' revision snapshots.
+
+Missing default shapes build on a dedicated pool of up to eight workers. The cache keeps their pieces, bounds and heights
+under a shared 384 MiB budget and evicts least-recently-used shapes. Upright project plans use placed outlines and holes.
+Draws retain the triangles needed for project cuts and painted surfaces, and the outlines retain shared nested identities
+for picking. The shared shape cache keeps uncut family geometry. Each draw evaluates project cuts using the cutters in its
+model snapshot. Model lines have a separate cache. Family editor plans reuse the same local build for projection and cut
+outlines. Sweeps along a path, nested instances and adaptive geometry can require a build before their placed extent is known.
+
+The ignored `zoomed_plan_bench` test measures a cold draw, redraw, pan, edit and fit. Set `PLAN_BENCH_SIDE` to change the
+grid side length and run it with `cargo test --release -p bimcraft-core zoomed_plan_bench -- --ignored --nocapture`.

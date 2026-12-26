@@ -934,6 +934,21 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
+                    // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
+                    // viewport another person is editing is left alone, rather than the command refused.
+                    let still = crate::sheet::keep_still(&before, &self.model);
+                    if !still.is_empty() {
+                        let free = |id: Id| {
+                            self.model.elements.guid(id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who))
+                        };
+                        let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
+                        let m = self.model_mut();
+                        for (id, at, title) in still {
+                            if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+                                (vp.at, vp.title_offset) = (at, title);
+                            }
+                        }
+                    }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
                 let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
