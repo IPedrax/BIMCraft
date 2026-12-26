@@ -7884,7 +7884,7 @@ fn plan_raw_capturing<'m>(
     }
     // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id, _| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
+        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
