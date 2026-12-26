@@ -10983,7 +10983,7 @@ impl Model {
     }
 
     /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
-    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's underside, a run's
+    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's or a soffit's underside, a downspout's foot, a run's
     /// centre line at its lower end. None for what stands on no level.
     pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
         let up = match e {
@@ -10991,6 +10991,8 @@ impl Model {
             Element::Wall(w) => w.base_offset,
             Element::Floor(f) => f.offset,
             Element::Ceiling(c) => c.offset,
+            Element::Soffit(so) => so.offset,
+            Element::Downspout(d) => d.offset,
             Element::Roof(r) => r.offset,
             Element::Toposolid(t) => t.offset,
             Element::PlantingArea(a) => a.offset,
