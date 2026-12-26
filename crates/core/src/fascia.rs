@@ -144,7 +144,7 @@ pub fn eaves(m: &Model, r: &Roof) -> Vec<usize> {
 
 /// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
 /// roof) is to its right.
-fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
+pub(crate) fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
     let mut first = 0;
     for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
         let n = ring.len();
@@ -189,9 +189,20 @@ fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
         .filter(|k| not_an_eave(m, r, **k).is_none())
         .filter_map(|k| {
             let (a, b) = edge_run(r, *k)?;
-            (a.dist(b) > TOL).then(|| Run { a, b, z: origin_z(m, r, *k, f) })
+            let z = origin_z(m, r, *k, f);
+            Some(past_cuts(r, a, b).into_iter().map(move |(a, b)| Run { a, b, z }))
         })
+        .flatten()
         .collect()
+}
+
+/// The stretches of the edge from `a` to `b` of roof `r` that no dormer cut notches: a fascia stops at each side of the notch.
+fn past_cuts(r: &Roof, a: P2, b: P2) -> Vec<(P2, P2)> {
+    let mut left = vec![vec![a, b]];
+    for piece in r.dormer_cuts.iter().flat_map(|c| crate::walls::convex_pieces(c)) {
+        left = left.iter().flat_map(|l| crate::geom::line_outside_convex(l, &piece)).collect();
+    }
+    left.iter().filter_map(|l| Some((*l.first()?, *l.last()?))).filter(|(a, b)| a.dist(*b) > TOL).collect()
 }
 
 /// The runs of every fascia the same as `f` that could meet one of its ends: roof `r`'s own first, then those on the roofs

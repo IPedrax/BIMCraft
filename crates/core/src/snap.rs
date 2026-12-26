@@ -709,7 +709,7 @@ impl<'a> Scene<'a> {
                 }
                 Element::Roof(r) if r.level == level || Some(r.level) == above => {
                     s.points.extend(ring(&r.boundary));
-                    r.courtyards.iter().chain(&r.openings).for_each(|o| s.points.extend(ring(o)));
+                    r.courtyards.iter().chain(r.holes()).for_each(|o| s.points.extend(ring(o)));
                     // A flat one's shape points, and its split lines to run along, as a floor's.
                     s.points.extend(r.shape.points.iter().map(|x| (x.at, Kind::Endpoint, of)));
                     s.lines.extend(r.shape.lines.iter().map(|l| (l.a, l.b, of)));

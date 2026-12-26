@@ -1179,6 +1179,25 @@ pub(crate) fn rgb(c: Color32) -> Rgb {
 
 /// What tests read of a view's picture.
 impl Orbit {
+    /// The camera the view was last drawn with.
+    pub(crate) fn camera(&self) -> Option<Camera> {
+        self.camera
+    }
+
+    /// How many of the camera's pixels a point of the window is.
+    pub(crate) fn pixels(&self) -> f64 {
+        f64::from(self.ppp)
+    }
+
+    /// The element under pixel `at`, and the point of it there.
+    pub(crate) fn under(&self, at: (f64, f64)) -> Option<(Id, P3)> {
+        let scene = self.scene.as_ref().map(|(_, s)| s.as_ref());
+        let hit = self.picker.as_ref()?.surface(scene, &self.camera?, at)?;
+        Some((hit.id, hit.at))
+    }
+}
+
+impl Orbit {
     /// The scale of the picture on screen, for a test of what a moving camera draws.
     #[cfg(test)]
     pub(crate) fn shown_scale(&self) -> Option<PictureScale> {
@@ -2459,6 +2478,7 @@ impl BimApp {
             self.opening_hover(&model, on_view);
             self.sweep_hover(&model, on_view);
             self.fascia_hover(&model, on_view);
+            self.dormer_hover_3d(on_view);
             self.hold_sweep_height(&model);
             self.sweep_edit_hover(&model, on_view);
         }
@@ -3768,6 +3788,8 @@ impl BimApp {
             // A member of a group is picked as its group, as in a plan.
             Some(found) if modify => {
                 let chain = self.canvas.chain_members();
+                // A dormer cut by its outline, over the roof and the wall that meet there.
+                let found = click.and_then(|at| self.dormer_cut_under(px(at))).or(found);
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
@@ -3815,6 +3837,7 @@ impl BimApp {
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
             Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
+            Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
             Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
             Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
             Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
@@ -3895,6 +3918,7 @@ impl BimApp {
         self.paint_sweep(&p, &screen);
         self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
+        self.paint_dormer_cut(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {

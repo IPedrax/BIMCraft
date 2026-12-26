@@ -796,7 +796,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         }
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
-        | "dormer" | "sketch" => Category::Architecture,
+        | "dormer" | "dormer_cut" | "sketch" => Category::Architecture,
         "column" | "structural_column" | "beam" | "footing" | "rebar" | "reinforce" | "reinforcement_preset" | "strip_footing" => {
             Category::Structure
         }

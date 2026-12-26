@@ -2277,6 +2277,27 @@ pub static ALL: &[Command] = &[
     )
     .menu("Architecture > Dormer"),
     edit(
+        "dormer_cut",
+        ui_msg!("Dormer Cut"),
+        &[],
+        "{roof, dormer, walls: [{wall, face?, core?, offset?}], edges?: [edge | {edge, offset?}], join?, id?} opens a main roof \
+         under a dormer modeled with ordinary walls and an ordinary roof (`dormer` makes a whole dormer by itself, its hole \
+         fixed). `roof` is the roof cut, `dormer` the dormer's own roof. The hole is where the dormer roof's underside is over \
+         the main roof's top, up to the lines the two meet in, and inside each of `walls` at the face named: `inside` (the \
+         default: the wall stands on the roof deck) or `outside` the dormer (the wall runs down through the roof), or \
+         `exterior-finish`, `interior-finish`, `exterior-core`, `interior-core`; `core: true` takes the core's face on that \
+         side, and `offset` stops it that many mm past the face (-3000 to 3000). The faces run on until they meet. `edges` are \
+         main roof edges, numbered as `gables` numbers them, the hole runs out through, notching the roof (a wall dormer \
+         breaking the eave; a fascia there stops at the notch), or stops `offset` mm short of. The hole must be closed on every \
+         side: the error says where it is open. It goes plumb through the roof. The cut is an element: it remembers what it is \
+         made of and is worked out again when its walls or roofs change, `copy` of a dormer's roof and walls copies it, `delete` \
+         closes the roof again, and an edit that would leave it nothing to cut is refused. Deleting either roof, or its last \
+         wall, deletes it. The dormer's roof is joined to the main roof (`join`: false leaves it). With `id`, that cut is picked \
+         again: what isn't given stays. Returns {id, joined, area_m2: its area in plan}",
+        crate::dormer_cut::command,
+    )
+    .menu("Architecture > Dormer Cut"),
+    edit(
         "dimension",
         ui_msg!("Aligned Dimension"),
         &["DI"],
@@ -5851,6 +5872,7 @@ pub(crate) fn category(s: &str) -> String {
         "switch" | "switches" => "switch".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
+        "dormercut" | "dormercuts" => "dormercut".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
 }
@@ -6926,6 +6948,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .collect();
             extra.insert("followed_by".into(), json!(on));
         }
+        Element::DormerCut(x) => extra.extend(crate::dormer_cut::said(x).into_iter().map(|(k, v)| (k.to_string(), v))),
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
             extra.insert(
@@ -18079,6 +18102,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
             }
             let trial = |slope: f64, gables: &[usize]| Roof {
                 fascias: Vec::new(),
+                dormer_cuts: Vec::new(),
                 type_name: String::new(),
                 level,
                 boundary: ring.clone(),
@@ -21034,7 +21058,7 @@ fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>
     match m.elements.get(host) {
         Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
         Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
-        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(&r.openings).cloned().collect())),
+        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(r.holes()).cloned().collect())),
         Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
         _ => None,
     }
@@ -21883,6 +21907,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
     };
     let mut r = Roof {
         fascias: Vec::new(),
+        dormer_cuts: Vec::new(),
         imported: None,
         params: Default::default(),
         type_name,
@@ -22029,6 +22054,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
     let model = s.model_mut();
     let roof = model.insert(Element::Roof(Roof {
         fascias: Vec::new(),
+        dormer_cuts: Vec::new(),
         imported: None,
         params: Default::default(),
         type_name: hr.type_name.clone(),
@@ -28433,6 +28459,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         // Its edges keep their numbers, its gables with them; a mirror image sweeps the other way.
         Element::Roof(r) => {
             r.boundary.iter_mut().chain(r.courtyards.iter_mut().flatten()).chain(r.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
+            // Its dormer cuts' holes with it, worked out again after the command (`dormer_cut::keep`).
+            r.dormer_cuts.iter_mut().flatten().for_each(|q| *q = f(*q));
             // A flat one's shape goes with it, each point at its height.
             r.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
             r.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
@@ -28581,6 +28609,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Tag(_) => {}
         // A circuit has no place: it follows its board and its devices.
         Element::Circuit(_) => {}
+        // Nor a dormer cut: it follows its roofs and its walls.
+        Element::DormerCut(_) => {}
         Element::Section(v) | Element::Elevation(v) => {
             (v.start, v.end, v.mark) = (f(v.start), f(v.end), v.mark.map(|q| micron(f(q))));
             // A mirror image of it looks the mirrored way round: to the left of its line again.
@@ -29321,6 +29351,8 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     if kept.is_empty() && !ids.is_empty() {
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }
+    // A dormer copied, its roof and its walls, brings the cut under it, which opens the main roof there too.
+    let kept = crate::dormer_cut::copied_with(m, kept).map_err(|e| bad(c, e))?;
     let ids = kept.as_slice();
     let copying: BTreeSet<Id> = ids.iter().copied().collect();
     let mut copying_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
@@ -29455,6 +29487,12 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
         }
         let ties = match m.elements.get_mut(id) {
+            // A dormer's roof copied with the roof it runs into runs into that one's copy.
+            Some(Element::Roof(r)) => vec![&mut r.join],
+            Some(Element::DormerCut(x)) => {
+                x.point_at(|g| hosts.get(&g).copied().unwrap_or(g));
+                Vec::new()
+            }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
             _ => Vec::new(),
@@ -32089,6 +32127,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Wall(w)) => w.panel_of.is_some_and(|q| gone.contains(&q.host)),
                 Some(Element::Door(o) | Element::Window(o)) => gone.contains(&o.host),
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
+                // A dormer cut goes with either of its roofs, and with the last of its walls.
+                Some(Element::DormerCut(x)) => x.goes_with(&gone),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 // A sub-division goes with its toposolid.
                 Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
@@ -32180,6 +32220,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
             }
             Some(Element::Roof(r)) => r.join.is_some_and(|g| gone.contains(&g)),
+            // A dormer cut loses the walls that go.
+            Some(Element::DormerCut(x)) => x.walls.iter().any(|w| gone.contains(&w.wall)),
             // A railing loses the hosts that go, beyond the one it is made along.
             Some(Element::Railing(r)) => r.hosts.iter().any(|g| gone.contains(g)),
             // A 3D view whose work plane's level goes sketches on the lowest level again.
@@ -32291,6 +32333,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Roof(r)) if r.join.is_some_and(|g| gone.contains(&g)) => r.join = None,
+            Some(Element::DormerCut(x)) => x.walls.retain(|w| !gone.contains(&w.wall)),
             Some(Element::View3D(v)) if v.work_plane.as_ref().is_some_and(|wp| wp.level.is_some_and(|l| gone.contains(&l))) => {
                 v.work_plane = None
             }
@@ -32329,6 +32372,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Door(o) | Element::Window(o) => gone.contains(&o.host),
                         Element::Wall(w) => w.panel_of.is_some_and(|q| gone.contains(&q.host)),
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
+                        Element::DormerCut(x) => x.goes_with(&gone),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
@@ -32503,6 +32547,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Roof(r) => vec![&mut r.join],
             Element::Railing(r) => {
                 r.hosts.retain(|g| !gone.contains(g));
+                Vec::new()
+            }
+            Element::DormerCut(x) => {
+                x.walls.retain(|w| !gone.contains(&w.wall));
                 Vec::new()
             }
             _ => Vec::new(),

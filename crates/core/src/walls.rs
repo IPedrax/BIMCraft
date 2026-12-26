@@ -244,7 +244,8 @@ pub fn centre(m: &Model, w: &Wall) -> f64 {
 
 /// A wall's face across its thickness: its location line, a finish face or a core face. The exterior side is the
 /// one to its left, as [`faces`] says; `Centre` is the line half way through the wall.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Face {
     /// The line half way through the wall ([`centre`]).
     #[default]
@@ -316,7 +317,7 @@ impl Face {
 
     /// Which way, left of the location line, the line `off` mm away from this face lies: outward from the wall for a
     /// finish or a core face, and to the left for the centre line.
-    fn away(self, off: f64) -> f64 {
+    pub(crate) fn away(self, off: f64) -> f64 {
         match self {
             Face::InteriorFinish | Face::InteriorCore => -off,
             Face::Centre | Face::ExteriorFinish | Face::ExteriorCore => off,
@@ -350,6 +351,15 @@ pub fn face_offset(m: &Model, w: &Wall, face: Face) -> Option<f64> {
         Face::ExteriorCore => core_faces(m, w).map(|c| c.0),
         Face::InteriorCore => core_faces(m, w).map(|c| c.1),
     }
+}
+
+/// The face of wall `w` a click at `at` takes: the side the cursor is on (the exterior one its left), and on the centre line
+/// itself the exterior where `exterior` says so. `core` takes the core's face rather than the finish's, `flip` the other side.
+pub fn picked_face(m: &Model, w: &Wall, at: P2, exterior: bool, core: bool, flip: bool) -> Face {
+    let off = Axis::of(w).project(at).1 - centre(m, w);
+    let left = if off.abs() <= TOL { exterior } else { off > 0.0 };
+    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
+    if flip { face.flipped() } else { face }
 }
 
 /// The line of a wall's face, out `offset` mm from it, cut at both ends where the wall's cap meets it: the line a

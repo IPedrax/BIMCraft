@@ -1029,6 +1029,8 @@ impl Session {
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
+                    // The holes of the dormer cuts whose roofs or walls ended up changed, worked out last, from where they stand.
+                    crate::dormer_cut::keep(self, &before, redrawn)?;
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a

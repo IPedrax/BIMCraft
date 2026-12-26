@@ -1,0 +1,431 @@
+//! Architecture > Dormer Cut, in a plan and in the 3D view: click the main roof, then the dormer's, then each side of the hole: a
+//! wall on the side the main roof stops at, the sloped lines where the two roofs meet, and the main roof's edge where the dormer
+//! breaks through it. A strip lights what a click would take and stays on what is picked; the hole's outline shows as soon as the
+//! picks close it, and Enter, Finish or a click on empty space cuts it. What is under the cursor, and what the picks make, is the
+//! core's (`dormer_cut/pick.rs`); this holds the picks, paints them and runs the one `dormer_cut` command.
+//!
+//! A cut is picked in the 3D view by its outline, and from its roofs and walls with Edit Dormer Cut; its Properties list its
+//! roofs and each wall with its face and offset, and Edit Dormer Cut goes back to the picking.
+
+use std::sync::Arc;
+
+use bimcraft_core::dormer_cut::pick::{self, Aim, How, Picking};
+use bimcraft_core::dormer_cut::{Along, CATEGORY, DormerCut};
+use bimcraft_core::geom::P2;
+use bimcraft_core::ids::Id;
+use bimcraft_core::model::{Element, Model};
+use bimcraft_core::walls::Face;
+use egui::{self, Pos2, Stroke, TextEdit, Ui};
+use serde_json::{Value, json};
+
+use crate::icons::Icon;
+use crate::lang::{t, tf};
+use crate::style::canvas_pal;
+use crate::{BimApp, Status, Tool, big_button};
+use bimcraft_i18n::msg;
+
+type P3 = [f64; 3];
+
+/// How near a line the cursor takes it, in points.
+const REACH: f64 = 10.0;
+/// How near its outline a click picks a cut, in points.
+const ON_OUTLINE: f64 = 5.0;
+
+/// The Dormer Cut tool: its picks, what the cursor is on, and its Options Bar.
+#[derive(Default)]
+pub(crate) struct DormerCutting {
+    pub(crate) picks: Picking,
+    pub(crate) aim: Option<Aim>,
+    pub(crate) core: bool,
+    pub(crate) offset: String,
+    /// Space: the next wall taken on its other side, for a face the view can't be clicked on.
+    pub(crate) flip: bool,
+    /// Finish was asked with a side open: the open sides light until the next pick.
+    asked: bool,
+    /// The model the picks were worked out on.
+    seen: Option<Arc<Model>>,
+    /// The selected cut as it shows, kept until the model or the selection changes.
+    shown: Option<(Arc<Model>, Id, Shown)>,
+}
+
+/// A cut's outline, and where the sides it was picked with lie.
+type Shown = Arc<(Vec<Vec<P3>>, Vec<Vec<P3>>)>;
+
+impl BimApp {
+    fn error(&mut self, text: String) {
+        self.status = Status { text, error: true, folders: Vec::new() };
+    }
+
+    /// The Options Bar's Finish or Core, Offset and the side Space turned; none while the Offset isn't a length.
+    fn dormer_how(&self) -> Option<How> {
+        let offset = match self.dormer_cut.offset.trim() {
+            "" => Some(0.0),
+            text => self.session.model.units.parse(text),
+        };
+        Some(How { core: self.dormer_cut.core, offset: offset?, flip: self.dormer_cut.flip })
+    }
+
+    /// The picks worked out again where the model changed under them.
+    fn dormer_refresh(&mut self) {
+        let m = Arc::clone(&self.session.model);
+        let cut = &mut self.dormer_cut;
+        if cut.seen.as_ref().is_none_or(|s| !Arc::ptr_eq(s, &m)) {
+            if cut.seen.is_some() {
+                cut.picks.refresh(&m);
+            }
+            cut.seen = Some(m);
+        }
+    }
+
+    /// What a click at `at` in a plan of `level` would take: `wall` the wall under the cursor, `mm` how many a point is.
+    pub(crate) fn dormer_hover_plan(&mut self, level: Id, at: Option<P2>, wall: Option<Id>, mm: f64) {
+        if self.tool != Tool::DormerCut {
+            return;
+        }
+        self.dormer_refresh();
+        let how = self.dormer_how().unwrap_or_default();
+        self.dormer_cut.aim = at.and_then(|q| self.dormer_cut.picks.aim_plan(&self.session.model, level, q, wall, REACH * mm, how));
+    }
+
+    /// What a click at pixel `at` of the 3D view would take.
+    pub(crate) fn dormer_hover_3d(&mut self, at: Option<(f64, f64)>) {
+        if self.tool != Tool::DormerCut {
+            return;
+        }
+        self.dormer_refresh();
+        let how = self.dormer_how().unwrap_or_default();
+        self.dormer_cut.aim = at.zip(self.orbit.camera()).and_then(|(at, cam)| {
+            let hit = self.orbit.under(at);
+            self.dormer_cut.picks.aim_3d(&self.session.model, &cam, at, hit, REACH * self.orbit.pixels(), how)
+        });
+    }
+
+    /// A click of the tool, `on` whatever is under it: the pick lit taken; on empty space, the cut finished.
+    pub(crate) fn dormer_cut_click(&mut self, on_something: bool) {
+        if self.dormer_how().is_none() {
+            self.error(tf("Offset: a number in {}", &[self.session.model.units.name()]));
+            return;
+        }
+        let Some(aim) = self.dormer_cut.aim.clone() else {
+            if !on_something && self.dormer_cut.picks.has_roofs() {
+                self.dormer_cut_finish();
+            } else {
+                let text = t(self.dormer_cut_prompt()).to_string();
+                self.error(text);
+            }
+            return;
+        };
+        self.dormer_cut.asked = false;
+        let m = Arc::clone(&self.session.model);
+        match self.dormer_cut.picks.click(&m, &aim) {
+            Ok(()) => self.status = Status::default(),
+            Err(why) => self.error(why),
+        }
+    }
+
+    /// What to click next.
+    pub(crate) fn dormer_cut_prompt(&self) -> &'static str {
+        let picks = &self.dormer_cut.picks;
+        if picks.is_empty() {
+            msg!("Click the main roof, the one to cut.")
+        } else if !picks.has_roofs() {
+            msg!("Click the dormer's roof.")
+        } else if picks.closed() {
+            msg!("The cut is closed: Enter, Finish or a click on empty space cuts the roof. Click a pick again to take it out.")
+        } else if picks.walls.is_empty() {
+            msg!("Click each dormer wall on the side the main roof stops at, inside or outside. Space takes the other side.")
+        } else {
+            msg!(
+                "Click the other walls, then the sloped lines where the two roofs meet, and the main roof's eave if the dormer breaks through it."
+            )
+        }
+    }
+
+    /// Enter, Finish or a click on empty space: the main roof opened, or which side is still open.
+    pub(crate) fn dormer_cut_finish(&mut self) {
+        let m = Arc::clone(&self.session.model);
+        let picks = &self.dormer_cut.picks;
+        if !picks.has_roofs() || picks.walls.is_empty() {
+            let text = t(self.dormer_cut_prompt()).to_string();
+            self.error(text);
+            return;
+        }
+        if let Some(why) = picks.trouble() {
+            let text = why.to_string();
+            self.error(text);
+            return;
+        }
+        if !picks.closed() {
+            let open = picks.open_sides();
+            let has = |f: fn(&Along) -> bool| open.iter().any(|(_, _, a)| f(a));
+            let mut wants: Vec<&str> = Vec::new();
+            if has(|a| *a == Along::DormerEdge) {
+                wants.push(t("a dormer wall"));
+            }
+            if has(|a| matches!(a, Along::RoofEdge(_))) {
+                wants.push(t("the main roof's edge, or a wall short of it"));
+            }
+            if has(|a| *a == Along::Meeting) {
+                wants.push(t("the sloped line where the two roofs meet"));
+            }
+            let text = tf("The cut is still open on the sides lit in red: click {}.", &[&wants.join("; ")]);
+            self.dormer_cut.asked = true;
+            self.error(text);
+            return;
+        }
+        let Some(params) = picks.params(&m) else { return };
+        if let Some(made) = self.run("dormer_cut", params) {
+            let id = made.get("id").and_then(Value::as_u64);
+            self.dormer_cut.picks = Picking::default();
+            self.set_tool(Tool::Modify);
+            self.selection = id.into_iter().collect();
+        }
+    }
+
+    /// Esc: the picks let go of first, the tool staying on; whether it did.
+    pub(crate) fn dormer_cut_escape(&mut self) -> bool {
+        if self.tool != Tool::DormerCut || self.dormer_cut.picks.is_empty() {
+            return false;
+        }
+        // An edit goes back to the cut as it was.
+        if let Some(id) = self.dormer_cut.picks.editing.and_then(|g| self.session.model.elements.id(g)) {
+            self.set_tool(Tool::Modify);
+            self.selection = vec![id];
+        }
+        self.dormer_cut.picks = Picking::default();
+        self.dormer_cut.asked = false;
+        self.status = Status::default();
+        true
+    }
+
+    /// Backspace: the last pick taken back.
+    pub(crate) fn dormer_cut_back(&mut self) {
+        let m = Arc::clone(&self.session.model);
+        self.dormer_cut.picks.step_back(&m);
+        self.dormer_cut.asked = false;
+        self.status = Status::default();
+    }
+
+    /// The tool started afresh: nothing picked, the Options Bar as its defaults.
+    pub(crate) fn dormer_cut_begin(&mut self) {
+        self.dormer_cut = DormerCutting::default();
+    }
+
+    /// Edit Dormer Cut: back to picking the sides of cut `id`.
+    pub(crate) fn edit_dormer_cut(&mut self, id: Id) {
+        let Some(picks) = Picking::of(&self.session.model, id) else { return };
+        self.set_tool(Tool::DormerCut);
+        self.dormer_cut.picks = picks;
+        self.dormer_cut.seen = Some(Arc::clone(&self.session.model));
+    }
+
+    /// The cuts what is selected belongs to: a cut itself, or those of a roof or a wall.
+    fn dormer_cuts_selected(&self) -> Vec<Id> {
+        let m = &self.session.model;
+        let &[id] = self.selection.as_slice() else { return Vec::new() };
+        if !matches!(m.elements.get(id), Some(Element::DormerCut(_) | Element::Roof(_) | Element::Wall(_))) {
+            return Vec::new();
+        }
+        let g = m.guid(id);
+        m.elements
+            .iter()
+            .filter(|(c, e)| match e {
+                Element::DormerCut(d) => **c == id || d.roof == g || d.dormer == g || d.walls.iter().any(|w| w.wall == g),
+                _ => false,
+            })
+            .map(|(c, _)| *c)
+            .collect()
+    }
+
+    /// The contextual tab's Dormer Cut panel, with a cut or what it is made of selected.
+    pub(crate) fn dormer_cut_panel(&mut self, ui: &mut Ui) {
+        if self.tool != Tool::Modify || self.fascia_in_hand().is_some() {
+            return;
+        }
+        let cuts = self.dormer_cuts_selected();
+        let [cut] = cuts.as_slice() else { return };
+        crate::ribbon::panel(ui, msg!("Dormer Cut"), |ui| {
+            let tip = msg!("Edit Dormer Cut: pick the sides of the hole again");
+            if big_button(ui, Icon::DormerCut, msg!("Edit Dormer Cut"), false, tip).clicked() {
+                self.edit_dormer_cut(*cut);
+            }
+        });
+    }
+
+    /// The Options Bar while the sides are picked.
+    pub(crate) fn dormer_cut_options(&mut self, ui: &mut Ui) {
+        let units = self.session.model.units.name().to_string();
+        let cut = &mut self.dormer_cut;
+        ui.radio_value(&mut cut.core, false, t("Finish")).on_hover_text(t("The main roof stops at the wall's finished face"));
+        ui.radio_value(&mut cut.core, true, t("Core")).on_hover_text(t("The main roof stops at the face of the wall's studs"));
+        ui.separator();
+        let l = ui.label(t("Offset:"));
+        let edit = TextEdit::singleline(&mut cut.offset).desired_width(70.0).hint_text(units).id(egui::Id::unique("dormer-cut-offset"));
+        ui.add(edit).labelled_by(l.id).on_hover_text(t("How far past the face the next wall you click stops the roof"));
+        ui.separator();
+        let ready = cut.picks.has_roofs();
+        if ui.add_enabled(ready, egui::Button::new(t("Finish Cut"))).on_hover_text(t("Cut the roof. Enter does the same.")).clicked() {
+            self.dormer_cut_finish();
+        }
+    }
+
+    /// What the tool shows over a view: the roofs picked, the sides picked and the one under the cursor, the hole once closed.
+    /// With the tool off, a selected cut's outline and its sides.
+    pub(crate) fn paint_dormer_cut(&mut self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+        let pal = canvas_pal();
+        let line = |points: &[P3], closed: bool, width: f32, ink: egui::Color32| {
+            let mut at: Vec<Pos2> = points.iter().map(|q| screen(*q)).collect();
+            if closed {
+                at.extend(at.first().copied());
+            }
+            for s in at.windows(2).filter(|s| s.iter().all(|q| q.is_finite())) {
+                p.line_segment([s[0], s[1]], Stroke::new(width, ink));
+            }
+        };
+        let strip = |points: &[P3], ink: egui::Color32| {
+            line(points, false, 12.0, ink.gamma_multiply(0.3));
+            line(points, false, 6.0, ink);
+        };
+        if self.tool != Tool::DormerCut {
+            let Some(shown) = self.dormer_cut_shown() else { return };
+            shown.1.iter().for_each(|l| strip(l, pal.hover));
+            shown.0.iter().for_each(|r| line(r, true, 3.0, pal.accent));
+            return;
+        }
+        let (m, cut) = (&self.session.model, &self.dormer_cut);
+        cut.picks.footprints().iter().for_each(|r| line(r, true, 1.5, pal.accent));
+        cut.picks.lit().iter().for_each(|l| strip(l, pal.accent));
+        cut.picks.outline().iter().for_each(|r| line(r, true, 3.0, pal.accent));
+        if cut.asked {
+            for (a, b, along) in cut.picks.open_sides() {
+                let _ = along;
+                line(&cut.picks.lift(m, &[a, b]), false, 4.0, pal.error);
+            }
+        }
+        match &cut.aim {
+            Some(Aim::Roof(g)) => pick::footprint(m, *g).iter().for_each(|r| line(r, true, 4.0, pal.hover)),
+            // The pick a click would take out, in the error colour.
+            Some(aim) => strip(&cut.picks.strip(m, aim), if cut.picks.picked().contains(aim) { pal.error } else { pal.hover }),
+            None => {}
+        }
+    }
+
+    /// The one cut selected as it shows, worked out once for a model.
+    fn dormer_cut_shown(&mut self) -> Option<Shown> {
+        let &[id] = self.selection.as_slice() else { return None };
+        let m = &self.session.model;
+        let Some(Element::DormerCut(c)) = m.elements.get(id) else { return None };
+        if let Some((_, _, s)) = self.dormer_cut.shown.as_ref().filter(|(on, of, _)| *of == id && Arc::ptr_eq(on, m)) {
+            return Some(Arc::clone(s));
+        }
+        let s: Shown = Arc::new(pick::shown(m, c));
+        self.dormer_cut.shown = Some((Arc::clone(m), id, Arc::clone(&s)));
+        Some(s)
+    }
+
+    /// The cut a Modify click at pixel `at` of the 3D view picks: one whose outline is under it.
+    pub(crate) fn dormer_cut_under(&self, at: (f64, f64)) -> Option<Id> {
+        let (cam, (_, hit)) = (self.orbit.camera()?, self.orbit.under(at)?);
+        pick::cut_at(&self.session.model, &cam, at, hit, ON_OUTLINE * self.orbit.pixels())
+    }
+
+    /// A selected cut's Properties: the two roofs, then each wall with the face and the offset the main roof stops at.
+    pub(crate) fn dormer_cut_properties(&mut self, ui: &mut Ui) -> bool {
+        let m = Arc::clone(&self.session.model);
+        let &[id] = self.selection.as_slice() else { return false };
+        let Some(Element::DormerCut(c)) = m.elements.get(id) else { return false };
+        if self.tool == Tool::DormerCut {
+            return false;
+        }
+        let units = m.units;
+        ui.heading(crate::lang::category(CATEGORY, false));
+        if ui.button(t("Edit Dormer Cut")).clicked() {
+            self.edit_dormer_cut(id);
+        }
+        let mut select = None;
+        let mut change: Option<DormerCut> = None;
+        egui::Grid::new(("dormer-cut", id)).num_columns(2).show(ui, |ui| {
+            for (label, g) in [(t("Main Roof"), c.roof), (t("Dormer Roof"), c.dormer)] {
+                ui.label(label);
+                if ui.link(format!("{} {}", crate::lang::category("roof", false), m.shown(g))).clicked() {
+                    select = m.elements.id(g);
+                }
+                ui.end_row();
+            }
+            ui.label(t("Area"));
+            let area: f64 = c.outline.iter().map(|r| bimcraft_core::geom::area(r).abs()).sum();
+            ui.label(area_said(&m, area));
+            ui.end_row();
+        });
+        for (i, w) in c.walls.iter().enumerate() {
+            ui.separator();
+            if ui.link(format!("{} {}", crate::lang::category("wall", false), m.shown(w.wall))).clicked() {
+                select = m.elements.id(w.wall);
+            }
+            egui::Grid::new(("dormer-cut-wall", id, i)).num_columns(2).show(ui, |ui| {
+                let l = ui.label(t("Face"));
+                let mut face = w.face;
+                let cored = m.wall(w.wall).is_some_and(|w| bimcraft_core::walls::core_faces(&m, w).is_some());
+                let r = egui::ComboBox::from_id_salt(("dormer-cut-face", id, i)).selected_text(face_name(face)).show_ui(ui, |ui| {
+                    for f in [Face::ExteriorFinish, Face::InteriorFinish, Face::ExteriorCore, Face::InteriorCore] {
+                        if cored || !f.is_core() {
+                            ui.selectable_value(&mut face, f, face_name(f));
+                        }
+                    }
+                });
+                r.response.labelled_by(l.id);
+                if face != w.face {
+                    let mut next = c.clone();
+                    next.walls[i].face = face;
+                    change = Some(next);
+                }
+                ui.end_row();
+                let l = ui.label(t("Offset"));
+                if let Some(typed) = self.field(ui, id, &format!("dormer-cut-{i}"), units.length(w.offset), l.id, "") {
+                    match units.parse(&typed) {
+                        Some(mm) => {
+                            let mut next = c.clone();
+                            next.walls[i].offset = mm;
+                            change = Some(next);
+                        }
+                        None => self.error(tf("`{}` is not a value here", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+            });
+        }
+        for e in &c.edges {
+            ui.separator();
+            ui.label(tf("Out through edge {} of the main roof", &[&(e.edge + 1).to_string()]));
+            if e.offset > 0.0 {
+                ui.label(tf("Stops {} short of it", &[&units.length(e.offset)]));
+            }
+        }
+        if let Some(next) = change {
+            let walls: Vec<Value> =
+                next.walls.iter().map(|w| json!({"wall": m.shown(w.wall), "face": w.face, "offset": w.offset})).collect();
+            self.run("dormer_cut", json!({"id": id, "walls": walls}));
+        }
+        if let Some(other) = select {
+            self.selection = vec![other];
+        }
+        true
+    }
+}
+
+/// A wall's face as Properties names it.
+fn face_name(face: Face) -> &'static str {
+    match face {
+        Face::ExteriorFinish => t("Exterior, Finish"),
+        Face::InteriorFinish => t("Interior, Finish"),
+        Face::ExteriorCore => t("Exterior, Core"),
+        Face::InteriorCore => t("Interior, Core"),
+        Face::Centre => t("Wall Centre Line"),
+    }
+}
+
+/// A plan area as the project shows it.
+fn area_said(m: &Model, mm2: f64) -> String {
+    let (area, unit) = m.area(mm2);
+    format!("{area:.2} {unit}")
+}
