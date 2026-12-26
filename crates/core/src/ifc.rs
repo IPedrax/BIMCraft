@@ -162,10 +162,10 @@ pub fn foreign_set(name: &str) -> bool {
 }
 
 /// Whether the export writes property `name` of set `set` itself, from what an element is: its `LoadBearing` and `Status` in
-/// its `Pset_*Common`, a device's poles, power factor and voltage. A value of a parameter of that name there is the export's.
+/// its `Pset_*Common`, a device's poles, power factor and voltage. Walls have no built-in structural flag.
 pub fn own_property(set: &str, name: &str) -> bool {
     let common = set.starts_with("Pset_") && set.ends_with("Common");
-    (common && matches!(name, "LoadBearing" | "Status"))
+    (common && (name == "Status" || (name == "LoadBearing" && set != "Pset_WallCommon")))
         || (set == DEVICE_SET && matches!(name, "NumberOfPoles" | "PowerFactor" | "RatedVoltage"))
         || stair_property(set, name)
 }
@@ -3637,7 +3637,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let set = p.sets.get(e.category()).map_or(PARAMETERS, String::as_str);
             // A typed stair's `Reference` is its type's, written with it.
             let typed = matches!(e, Element::Stair(st) if !st.type_name.is_empty());
-            if own_property(set, name) || (typed && set == "Pset_StairCommon" && name == "Reference") {
+            if own_property(set, name)
+                || (typed && set == "Pset_StairCommon" && name == "Reference")
+                || (set == "Pset_WallCommon" && name == "LoadBearing" && p.kind != ParameterKind::YesNo)
+            {
                 continue;
             }
             let value = match (p.kind, v, v.as_f64()) {
@@ -4694,6 +4697,53 @@ mod tests {
         );
         assert_eq!(f.matches("'Pset_ColumnCommon'").count(), 1);
         dangling(&f);
+    }
+
+    #[test]
+    fn wall_load_bearing_round_trips_as_a_yes_no_property() {
+        use crate::graphics::testing::{house, run};
+        let mut s = Session::new();
+        let walls = house(&mut s);
+        run(
+            &mut s,
+            "parameter",
+            json!({"name": "LoadBearing", "kind": "yesno", "categories": ["wall", "floor"],
+                "sets": {"wall": "Pset_WallCommon", "floor": "Pset_SlabCommon"}}),
+        );
+        run(
+            &mut s,
+            "parameter",
+            json!({"name": "IsExternal", "kind": "yesno", "categories": ["wall"],
+                "sets": {"wall": "Pset_WallCommon"}}),
+        );
+        run(&mut s, "modify", json!({"id": walls[0], "params": {"LoadBearing": true, "IsExternal": true}}));
+        run(&mut s, "modify", json!({"id": walls[1], "params": {"LoadBearing": false}}));
+
+        let check = |f: &str| {
+            let output = of_kind(f, "IFCWALL");
+            assert_eq!(output.len(), 4);
+            let mut counts = [0; 2];
+            for ent in output {
+                let props = set_of(f, ent, "Pset_WallCommon");
+                for (i, value) in [".T.", ".F."].iter().enumerate() {
+                    if props.contains(&format!("IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN({value}),$)")) {
+                        counts[i] += 1;
+                        if i == 0 {
+                            assert!(props.contains(&"IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.T.),$)".to_string()));
+                        }
+                    }
+                }
+            }
+            assert_eq!(counts, [1, 1]);
+            assert_eq!(f.matches("'Pset_WallCommon'").count(), 2);
+            dangling(f);
+        };
+        let f = export(&s.model);
+        check(&f);
+        let imported = crate::import::ifc(f.as_bytes(), "LoadBearing").unwrap();
+        assert_eq!(imported.model.parameters["LoadBearing"].kind, ParameterKind::YesNo);
+        assert_eq!(imported.model.parameters["LoadBearing"].sets["wall"], "Pset_WallCommon");
+        check(&export(&imported.model));
     }
 
     #[test]

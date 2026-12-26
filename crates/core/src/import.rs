@@ -5495,9 +5495,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             {
                 continue;
             }
-            // `LoadBearing` is what makes a column or a floor structural, read above.
+            // A wall's `LoadBearing` is a project parameter. Other IFC common sets use their built-in structural fields.
+            let wall_load = called == "Pset_WallCommon" && raw == "LoadBearing";
             let name = if ours { Some(raw.to_string()).filter(|n| crate::family::nameable(n)) } else { parameter_name(raw) };
-            let Some(name) = name.filter(|n| ours || n != "LoadBearing") else { continue };
+            let Some(name) = name.filter(|n| ours || n != "LoadBearing" || wall_load) else { continue };
             let (kind, value) = match prop.args.get(2) {
                 Some(V::Typed(t, v)) => match (t.as_str(), &**v) {
                     ("IFCTEXT" | "IFCLABEL" | "IFCIDENTIFIER", V::Str(s)) => (ParameterKind::Text, json!(clip(s))),
@@ -5531,6 +5532,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 },
                 _ => continue,
             };
+            if wall_load && kind != ParameterKind::YesNo {
+                continue;
+            }
             // A property renamed to be a parameter's name goes back out by that name: it keeps a set only by its own.
             let how = How { set: how.set.filter(|_| name == raw), ..how };
             if !put(&mut m, &mut skipped, &on, &name, kind, &value, &how) {

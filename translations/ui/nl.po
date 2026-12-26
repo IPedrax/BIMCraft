@@ -4299,7 +4299,7 @@ msgstr "Keramische tegel"
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "Keten"
@@ -4536,8 +4536,8 @@ msgstr "Gecontroleerd door"
 msgid "Checking for updates…"
 msgstr "Controleren op updates…"
 
-#: crates/core/src/commands.rs:7407
-#: crates/core/src/import.rs:5835
+#: crates/core/src/commands.rs:7392
+#: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr "Model wordt gecontroleerd"
 
@@ -8037,7 +8037,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23227
+#: crates/core/src/commands.rs:23212
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -8143,7 +8143,7 @@ msgstr "Boven-/onderkant loskoppelen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Boven-/onderkant loskoppelen: de boven- en onderkanten van de wanden en kolommen weer zelfstandig"
 
-#: crates/core/src/commands.rs:23020
+#: crates/core/src/commands.rs:23005
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -11499,7 +11499,7 @@ msgstr "Formule van {}"
 msgid "Formwork Area"
 msgstr "Bekistingsoppervlakte"
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr "Fundering"
 
@@ -13611,7 +13611,7 @@ msgstr "Element isoleren (HI)"
 msgid "Isolated Footing"
 msgstr "Poer"
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "Poer (FI): klik waar de poer komt"
 
@@ -13875,7 +13875,7 @@ msgstr "Zonet"
 msgid "Justification"
 msgstr "Uitlijning"
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr "Uitlijning:"
 
@@ -15792,7 +15792,7 @@ msgid "Medium Lines"
 msgstr "Middeldikke lijnen"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr "Elementen"
@@ -15803,7 +15803,7 @@ msgstr "Elementen"
 msgid "Members ({})"
 msgstr "Elementen ({})"
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr "Elementen: de elementen en zaaglijst van de geselecteerde houtskeletwand, -vloer of -dak, de elementen van een regelwerksysteem, of de gegevens van een regelwerkelement; Kopiëren neemt de tabellen"
 
@@ -18088,7 +18088,7 @@ msgstr "Verschuiven werkt op referentievlakken en referentielijnen: bewerk de sc
 #: crates/ui-egui/src/lib.rs:8877
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr "Verschuiving:"
@@ -19280,7 +19280,7 @@ msgstr "Fase van sloop"
 msgid "Phase Filter"
 msgstr "Fasefilter"
 
-#: crates/core/src/ifc.rs:3760
+#: crates/core/src/ifc.rs:3763
 msgid "Phase Filters"
 msgstr "Fasefilters"
 
@@ -20112,14 +20112,14 @@ msgid "Place Lighting Fixture"
 msgstr "Lichtarmatuur plaatsen"
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr "Regelwerkelementen plaatsen"
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Elementen plaatsen: regelwerkelementen per sleutel maken of wijzigen, zoals `framing_members` doet; de waarden van het geselecteerde element worden ingevuld"
 
@@ -20382,7 +20382,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8634
+#: crates/core/src/commands.rs:8619
 msgid "Plant List"
 msgstr ""
 
@@ -21190,7 +21190,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Eigenschappen boven de projectbrowser links, alle panelen en gereedschappen opnieuw getoond, zoals in het begin"
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14593
+#: crates/core/src/commands.rs:14578
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Perceelgrens"
@@ -21612,8 +21612,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "Het IFC-bestand lezen"
 
-#: crates/core/src/commands.rs:7339
-#: crates/core/src/commands.rs:7364
+#: crates/core/src/commands.rs:7324
+#: crates/core/src/commands.rs:7349
 msgid "Reading the file"
 msgstr "Het bestand lezen"
 
@@ -24164,14 +24164,14 @@ msgstr ""
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr "Selecteer eerst de wanden, vloeren of daken om een regelwerk voor te maken."
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr "Selecteer eerst de wanden, vloeren of daken waarvan het regelwerk verwijderd moet worden."
 
@@ -28664,7 +28664,7 @@ msgstr "Ze volgen de cursor over het werkvlak van de weergave; klik waar ze moet
 msgid "Thickness"
 msgstr "Dikte"
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr "Dikte:"
 
@@ -29215,8 +29215,8 @@ msgstr "Bovenniveau"
 msgid "Top Offset"
 msgstr "Verschuiving bovenkant"
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr "Verschuiving bovenkant:"
 
@@ -29308,7 +29308,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologie: {} ({} driehoeken)"
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14676
+#: crates/core/src/commands.rs:14661
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30130,11 +30130,11 @@ msgstr "Ontgrendelen"
 msgid "Unlock alignment"
 msgstr "Uitlijning ontgrendelen"
 
-#: crates/core/src/commands.rs:23600
+#: crates/core/src/commands.rs:23585
 msgid "Unnamed"
 msgstr "Naamloos"
 
-#: crates/core/src/commands.rs:7381
+#: crates/core/src/commands.rs:7366
 msgid "Unpacking the project"
 msgstr "Het project wordt uitgepakt"
 
@@ -30939,7 +30939,7 @@ msgstr "Wandonderdeel:"
 msgid "Wall Footing"
 msgstr "Strookfundering"
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Strookfundering (FW): klik op het begin en het einde, of een reeks klikken, onder een wand"
 
@@ -31054,7 +31054,7 @@ msgid "Warnings"
 msgstr "Waarschuwingen"
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr "Waarschuwingen ({}):"
 
@@ -32397,7 +32397,7 @@ msgstr "bouwvoorschrift"
 msgid "code or title"
 msgstr "code of titel"
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr "kolom: {}"
 
@@ -33556,11 +33556,11 @@ msgstr "{} bestanden, binnengebracht als de standplaatsen van één scan"
 msgid "{} findings in {} elements"
 msgstr "{} bevindingen in {} elementen"
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr "{} vloeren en {} daken voorzien van regelwerk {}: {} elementen."
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr "{} vloeren voorzien van regelwerk {}: {} elementen."
 
@@ -34007,7 +34007,7 @@ msgstr "{} uitgevoerd."
 msgid "{} redefined from lines"
 msgstr "{} opnieuw gedefinieerd uit lijnen"
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr "{} daken voorzien van regelwerk {}: {} elementen."
 
@@ -34145,15 +34145,15 @@ msgstr "{} weergaven en bladen, in één bestand"
 msgid "{} walls"
 msgstr "{} wanden"
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr "{} wanden en {} vloeren voorzien van regelwerk {}: {} elementen."
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr "{} wanden en {} daken voorzien van regelwerk {}: {} elementen."
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr "{} wanden voorzien van regelwerk {}: {} elementen."
 
@@ -34161,7 +34161,7 @@ msgstr "{} wanden voorzien van regelwerk {}: {} elementen."
 msgid "{} walls, {} floors and {} roofs"
 msgstr "{} wanden, {} vloeren en {} daken"
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "{} wanden, {} vloeren en {} daken voorzien van regelwerk {}: {} elementen."
 
@@ -34333,8 +34333,8 @@ msgstr "{}: dit veld is verplicht"
 msgid "{}: Type"
 msgstr "{}: type"
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr "{}: `{}` is geen hoogte"
 
@@ -34503,7 +34503,7 @@ msgid "{}: valid"
 msgstr "{}: geldig"
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr "{}: {}"
