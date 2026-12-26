@@ -3926,9 +3926,9 @@ pub static ALL: &[Command] = &[
         "line_style",
         ui_msg!("Line Styles"),
         &[],
-        "{name?, pen?, color?: \"#rrggbb\" | [r, g, b], pattern?: name | \"Solid\", rename?, delete?: true} a line style of \
-         the project's, as Revit's: the pen (0, a hairline, to 16) its lines draw in, their colour (black unless told) and \
-         their line pattern. A new one needs `pen`; one changed keeps what it isn't given. A project starts with Hairline, \
+        "{name?, pen?, color?: \"#rrggbb\" | [r, g, b], pattern?: name | \"Solid\", cap?: \"round\" | \"square\" | \"butt\" | \"diamond\" | null, rename?, delete?: true} a line style of \
+         the project's, as Revit's: the pen (0, a hairline, to 16) its lines draw in, their colour (black unless told), \
+         their line pattern and their end cap (round unless told). A new one needs `pen`; one changed keeps what it isn't given. A project starts with Hairline, \
          Thin Lines, Medium Lines, Wide Lines, Hidden Lines, Centre Lines and Overhead Lines. `rename` renames it, the lines \
          drawn in it following; `delete` takes it away, while no line is drawn in it. Without `name`, it lists every style",
         line_style,
@@ -33980,7 +33980,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
 
 fn line_style(s: &mut Session, p: &Value) -> R {
     let c = "line_style";
-    only(c, p, &["name", "pen", "color", "pattern", "rename", "delete"])?;
+    only(c, p, &["name", "pen", "color", "pattern", "cap", "rename", "delete"])?;
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"styles": s.model.line_styles}));
     };
@@ -34026,7 +34026,7 @@ fn line_style(s: &mut Session, p: &Value) -> R {
     }
     let mut style = match (m.line_styles.get(&name), p.get("pen")) {
         (Some(was), _) => was.clone(),
-        (None, Some(_)) => LineStyle { pen: crate::pen::Pen::FINE, color: [0, 0, 0], pattern: None },
+        (None, Some(_)) => LineStyle { pen: crate::pen::Pen::FINE, color: [0, 0, 0], pattern: None, cap: crate::lines::LineCap::Round },
         (None, None) => return Err(bad(c, format!("there's no line style `{name}`; make one with `pen`"))),
     };
     if let Some(v) = p.get("pen").filter(|v| !v.is_null()) {
@@ -34041,6 +34041,14 @@ fn line_style(s: &mut Session, p: &Value) -> R {
             Value::String(n) if n.trim().eq_ignore_ascii_case(crate::lines::SOLID) => None,
             Value::String(n) => Some(n.trim().to_string()),
             v => return Err(bad(c, format!("`pattern` is a line pattern's name, or \"{}\", not {v}", crate::lines::SOLID))),
+        };
+    }
+    if let Some(v) = p.get("cap") {
+        style.cap = match v {
+            Value::Null => crate::lines::LineCap::Round,
+            Value::String(s) => crate::lines::LineCap::parse(s)
+                .ok_or_else(|| bad(c, format!("`cap` is \"round\", \"square\", \"butt\" or \"diamond\", not {v}")))?,
+            v => return Err(bad(c, format!("`cap` is \"round\", \"square\", \"butt\" or \"diamond\", not {v}"))),
         };
     }
     let name = match name_param(c, p, "rename")? {

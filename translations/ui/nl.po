@@ -8281,6 +8281,10 @@ msgstr "Diametermaatlijn: kies een ronde kolom, een gebogen wand, een cirkel of 
 msgid "Diameter Symbol"
 msgstr "Diametersymbool"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr "Woordenboeken"
@@ -9776,6 +9780,10 @@ msgstr "Einde langs"
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Eindhoek"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34311,6 +34319,10 @@ msgstr "{}: patronen bewerken"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}: Einde"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"

@@ -8281,6 +8281,10 @@ msgstr "直徑尺寸標註：拾取圓柱、弧形牆、圓或圓弧，然後單
 msgid "Diameter Symbol"
 msgstr "直徑符號"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr ""
@@ -9776,6 +9780,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "結束角度"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34311,6 +34319,10 @@ msgstr "{}：編輯圖案"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}：終點"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"

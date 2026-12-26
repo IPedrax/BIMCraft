@@ -8280,6 +8280,10 @@ msgstr "Durchmesserbemaßung: eine runde Stütze, eine gekrümmte Wand, einen Kr
 msgid "Diameter Symbol"
 msgstr "Durchmessersymbol"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr ""
@@ -9775,6 +9779,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Endwinkel"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34310,6 +34318,10 @@ msgstr "{}: Muster bearbeiten"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}: Ende"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"
