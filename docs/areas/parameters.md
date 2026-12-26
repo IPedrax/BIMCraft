@@ -81,7 +81,7 @@ says so. More categories to come only shorten that list.
 
 Tables are `.xlsx` (`xlsx::read`: any workbook's first sheet) and `.csv` (comma or semicolon); columns by heading, in any order:
 GUID, Name, Kind, Categories (split by `;`), Group, Description, Instance/Type, User Modifiable. Export writes `.xlsx`,
-`.csv` and `.bimparams`. Definitions only: no element's values go in or out.
+`.csv` and `.bimparams`. Definitions only: elements' values come in by `parameter_values_import`, below.
 
 ### Instance values from a table (CSV)
 
