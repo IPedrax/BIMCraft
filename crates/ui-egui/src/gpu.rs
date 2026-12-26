@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use bimcraft_core::model::Id;
 use bimcraft_core::render::Rgb;
 use bimcraft_core::view3d::gpu::{Instance, Mesh, Owner, Patched, Vertex, Visible};
-use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
+use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark, SOFT_PLANE};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
@@ -820,9 +820,9 @@ fn spans(per: u64, range: std::ops::Range<u64>) -> Vec<(usize, std::ops::Range<u
 /// The bytes of a buffer, 32-bit words as the card's byte order has them.
 type Words = Vec<u8>;
 
-/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of a scan's
-/// point's (`DOT_PLANE` in `gpu.wgsl`).
-const CAP_PLANE: u32 = 0x8000_0000;
+/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of
+/// [`SOFT_PLANE`], the bit of a surface that is never outlined, which a cap is not.
+const CAP_PLANE: u32 = SOFT_PLANE / 2;
 
 /// A point of a scan's index's node on the card (see `view3d::NodeDots`): its place in the node as three 16-bit numbers in two
 /// words, and its colour.
@@ -948,7 +948,7 @@ fn cap_bytes(mesh: &Mesh, caps: &Caps) -> Words {
         let owner = owners.get(&t.owner).copied().unwrap_or(0);
         let normal = t.normal.map(|v| v as f32);
         let color = u32::from(t.color.0) | u32::from(t.color.1) << 8 | u32::from(t.color.2) << 16;
-        let plane = CAP_PLANE.saturating_add(t.cap).min(u32::MAX - 1);
+        let plane = CAP_PLANE.saturating_add(t.cap).min(SOFT_PLANE - 1);
         for p in t.p {
             let at = std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
             put(&mut bytes, &at);
@@ -3480,12 +3480,18 @@ mod tests {
         let mut s = sample();
         // One of its own, across the house with a far clip; and the sample's section and elevations.
         s.execute("section", &serde_json::json!({"start": [4000, -1500], "end": [6000, 8500], "depth": 3000})).unwrap();
+        // Every material shows a pattern, which the card's picture must find on the same faces.
+        let lines = serde_json::json!([{"angle": 0, "spacing": 150}, {"angle": 90, "spacing": 300}]);
+        s.execute("fill_pattern", &serde_json::json!({"name": "Courses", "target": "model", "lines": lines})).unwrap();
+        for name in s.model.materials.keys().cloned().collect::<Vec<_>>() {
+            s.execute("material", &serde_json::json!({"name": name, "surface": "Courses"})).unwrap();
+        }
         let m = Arc::clone(&s.model);
         let views: Vec<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.section_geometry(*id).is_some()).collect();
         assert!(views.len() >= 6, "the sample's four elevations and its section, and the one made here");
         let work = render::SectionWork::new(&m);
         let wall = *m.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
-        let mut compared = 0;
+        let (mut compared, mut patterned) = (0, 0.0);
         for id in views {
             let card = render::section_card_cancellable(&m, &work, id, &|| false).unwrap();
             let fit = render::section_fit(&m, id, 480, 320);
@@ -3511,6 +3517,42 @@ mod tests {
                 };
                 let other = (0..n).filter(|&k| picked(&image, k) != picked(&cpu, k)).count();
                 assert!(other * 100 <= n, "{id}: {other} pixels of {n} pick otherwise");
+                // The surface patterns over it, by how long their lines are where they show: an end behind something is to a
+                // pixel, and inside what the line cuts, which its fill covers, the two may see different backs.
+                let inked = |i: &bimcraft_core::view3d::Image| -> f64 {
+                    use bimcraft_core::geom::{P2, contains, dist_to_segment};
+                    let d = render::section_over(&m, id, view, i);
+                    let at = |p: &(f32, f32)| P2(f64::from(p.0), f64::from(p.1));
+                    let cut: Vec<Vec<P2>> = d
+                        .prims
+                        .iter()
+                        .zip(&d.parts)
+                        .filter_map(|(p, part)| match p {
+                            render::Prim::Fill { rings, .. } if *part == render::Part::Cut => Some(rings),
+                            _ => None,
+                        })
+                        .flatten()
+                        .map(|r| r.iter().map(at).collect())
+                        .collect();
+                    let covered = |q: P2| {
+                        cut.iter().any(|r| {
+                            contains(r, q) || r.iter().zip(r.iter().cycle().skip(1)).any(|(a, b)| dist_to_segment(q, *a, *b) < 1.5)
+                        })
+                    };
+                    let mut shown = 0.0;
+                    for (p, _) in d.prims.iter().zip(&d.parts).filter(|(_, part)| **part == render::Part::Pattern) {
+                        let render::Prim::Line { pts, .. } = p else { continue };
+                        for (a, b) in pts.iter().zip(pts.iter().skip(1)).map(|(a, b)| (at(a), at(b))) {
+                            let n = a.dist(b).ceil().max(1.0);
+                            let clear = (0..n as usize).filter(|k| !covered(a + (b - a) * ((*k as f64 + 0.5) / n))).count();
+                            shown += a.dist(b) * clear as f64 / n;
+                        }
+                    }
+                    shown
+                };
+                let (ours, theirs) = (inked(&image), inked(&cpu));
+                assert!((ours - theirs).abs() <= 0.02 * theirs + 50.0, "{id}: {ours} px of pattern lines, the processor's {theirs}");
+                patterned += theirs;
                 // Tinted as the processor's picture is.
                 let mut tinted = cpu.clone();
                 let tints = [(wall, Rgb(255, 160, 0))];
@@ -3521,6 +3563,7 @@ mod tests {
             }
         }
         assert!(compared >= 18);
+        assert!(patterned > 10_000.0, "{patterned} px of pattern lines");
     }
 
     /// The time a section's and an elevation's picture takes on the card and on the processor, of the project at
@@ -3673,6 +3716,53 @@ mod tests {
         // Without them, the card's picture is hollow again: the same camera and box draw anew.
         gpu.draw_capped(&mesh, &cam, &[], PAPER, mesh.section_box, None).unwrap();
         assert!(differ(&read(&gpu), &hollow.rgba) * 10 < capped);
+    }
+
+    #[test]
+    fn the_card_draws_no_line_between_the_pieces_of_ground_a_section_box_cuts_beside_a_floor_dug_in() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's caps are not compared");
+            return;
+        };
+        let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        for open in [true, false] {
+            let mut s = Session::new();
+            let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let points = json("[[0,0,0],[20000,0,3000],[20000,20000,3000],[0,20000,0]]");
+            let plot = json("[[0,0],[20000,0],[20000,20000],[0,20000]]");
+            let ground = run("toposolid", serde_json::json!({"boundary": plot, "points": points}))["id"].clone();
+            let floor = json("[[6000,5000],[12000,5000],[12000,11000],[6000,11000]]");
+            let slab = run("floor", serde_json::json!({"boundary": floor}))["id"].clone();
+            run("excavate", serde_json::json!({"id": ground, "by": [slab], "open": open}));
+            run("section_box", serde_json::json!({"min": [-1000, 8000, -5000], "max": [21000, 21000, 6000]}));
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let caps = Arc::new(bimcraft_core::view3d::CapSource::new(&s.model).caps_in(&s.model, s.model.default_3d(), &look));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let cam = scene.fit_in(-80.0, 10.0, 1200, 600, &look);
+            let mut cpu = scene.render_in(&cam, &[], &look);
+            cpu.capped(&cam, &caps, &[], &look);
+            // Ink on the card with none by it in the processor's picture, which draws only the caps' own outlines and patterns.
+            let mut stray = |caps: &Arc<Caps>| {
+                gpu.draw_capped(&mesh, &cam, &[], PAPER, mesh.section_box, Some(caps)).unwrap();
+                let card = read(&gpu);
+                let light = |p: &[u8], k: usize| p[4 * k..4 * k + 3].iter().map(|v| i32::from(*v)).sum::<i32>();
+                let w = 1200;
+                (3 * w..w * 597)
+                    .filter(|k| (3..w - 3).contains(&(k % w)))
+                    .filter(|&k| {
+                        let near = (0..49).map(|n| k + n % 7 + n / 7 * w - 3 - 3 * w);
+                        let darkest = near.map(|n| light(&cpu.rgba, n)).min().unwrap_or(0);
+                        light(&card, k) + 45 < darkest
+                    })
+                    .count()
+            };
+            // Numbered each on its own, the pieces have lines between them: the card inks where two caps meet.
+            let mut apart = (*caps).clone();
+            apart.tris.iter_mut().zip(0..).for_each(|(t, i)| t.cap = i);
+            let (apart, stray) = (stray(&Arc::new(apart)), stray(&caps));
+            assert!(apart > 60, "{apart} pixels: this test would not see the lines");
+            assert!(stray < 12, "{stray} pixels of lines that are no edge, dug open: {open}");
+        }
     }
 
     #[test]
@@ -4800,6 +4890,41 @@ floor {}"#,
         let darker = a.iter().zip(b).filter(|(p, q)| (0..3).all(|i| q[i] < p[i])).count();
         let lighter = a.iter().zip(b).filter(|(p, q)| (0..3).any(|i| q[i] > p[i])).count();
         assert!(darker > 500 && lighter == 0, "{darker} pixels darker, {lighter} lighter");
+    }
+
+    /// Low-poly plants, never outlined: before a wall and behind it, on the ground, in a bed and a hedge, with every setting of the
+    /// view's edges, in each style, selected, in perspective and from far enough off that boxes stand in for some.
+    #[test]
+    fn the_card_draws_low_poly_plants_without_outlines_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's low-poly plants are not compared");
+            return;
+        };
+        let mut s = Session::new();
+        let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+        run("floor", serde_json::json!({"boundary": [[-12000, -12000], [12000, -12000], [12000, 12000], [-12000, 12000]]}));
+        let tree = run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]}))["id"].as_u64().unwrap();
+        run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [7000, 6000], "angle": 40}));
+        run("wall", serde_json::json!({"points": [[-6000, -6000], [6000, -6000]], "height": 2400}));
+        let shrub = serde_json::json!({"family": "Plant", "type": "Generic Shrub"});
+        run("hedge", serde_json::json!({"line": [[-9000, -9000], [9000, -9000]], "plant": shrub, "spacing": 1200}));
+        run(
+            "planting_area",
+            serde_json::json!({"boundary": [[-11000, 2000], [-5000, 2000], [-5000, 10000], [-11000, 10000]], "density": 0.3, "mix": [shrub]}),
+        );
+        run("graphics", serde_json::json!({"view": "{3D}", "plants": "low_poly"}));
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, 15.0, 640, 480, &look);
+        for style in ["shaded", "hidden_line"] {
+            s.execute("visual_style", &serde_json::json!({"style": style})).unwrap();
+            for options in [serde_json::json!({"edges": true, "silhouette": 0}), serde_json::json!({"edges": true, "silhouette": 3})] {
+                s.execute("graphic_display_options", &options).unwrap();
+                draws_through(&mut gpu, &s, &[], cam);
+                draws_through(&mut gpu, &s, &[(tree, Rgb(40, 110, 220))], cam);
+                draws_through(&mut gpu, &s, &[], scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..cam }, &look));
+                draws_through(&mut gpu, &s, &[], Camera { scale: cam.scale / 12.0, ..cam });
+            }
+        }
     }
 
     #[test]

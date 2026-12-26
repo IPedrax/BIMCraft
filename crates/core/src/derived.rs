@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 use crate::ids::{Elements, Guid, Id};
 use crate::model::Element;
 
+mod roofs;
+
+pub use roofs::RoofPrism;
+
 const SHIFT: u32 = 10;
 
 fn bucket(g: &Guid) -> u16 {
@@ -31,6 +35,8 @@ pub struct Lookup {
     walls: Arc<BTreeSet<Id>>,
     /// The dimensions.
     dimensions: Arc<BTreeSet<Id>>,
+    /// The elements whose pattern is locked to something ([`crate::fills::lock`]).
+    pattern_locked: Arc<BTreeSet<Id>>,
     /// The grids.
     grids: Arc<BTreeSet<Id>>,
     /// Each plan tile's walls, by band of height: those whose location line's box reaches into it (an arc's, its circle's)
@@ -101,6 +107,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
             | Element::PlantingArea(_)
+            | Element::Hedge(_)
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)
@@ -159,6 +166,12 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
     let r = e.run()?;
     let base = elevation_in(elements, r.level);
     let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
+    // A curb with a line of its own reaches as high and as low as its bends do.
+    if let Some(l) = &r.curb {
+        let zs = l.bends.iter().map(|p| z0 + p[2]).chain([z0, z1]);
+        let (lo, hi) = zs.fold((z0, z0), |(lo, hi), z| (lo.min(z), hi.max(z)));
+        return Some((Group::Run { category: e.category(), type_name: r.type_name.clone() }, lo, hi));
+    }
     let plan = r.start.dist(r.end);
     if plan > crate::model::TOL && (z1 - z0).hypot(plan) / plan > STEEP {
         return None;
@@ -180,6 +193,10 @@ pub const RARE: &[&str] = &[
     "arealine",
     // Roofs: a fascia's ends look for the same fascia on any roof.
     "roof",
+    // Soffits: each command looks for the ones whose lines are locked to what it changed.
+    "soffit",
+    // Downspouts: each command looks for the ones on what it changed.
+    "downspout",
     "pointcloud",
     "cadimport",
     "image",
@@ -370,6 +387,9 @@ impl Lookup {
             }
             _ => {}
         }
+        if crate::fills::lock::locked(e) {
+            Arc::make_mut(&mut self.pattern_locked).insert(id);
+        }
         if let Some(cat) = RARE.iter().find(|c| **c == e.category()) {
             Arc::make_mut(self.rare.entry(cat).or_default()).insert(id);
         }
@@ -453,6 +473,7 @@ impl Lookup {
         for set in [
             &mut self.walls,
             &mut self.dimensions,
+            &mut self.pattern_locked,
             &mut self.grids,
             &mut self.everywhere,
             &mut self.levels,
@@ -589,6 +610,11 @@ impl Lookup {
             }
         }
         out
+    }
+
+    /// The elements whose pattern is locked to something, by id.
+    pub fn pattern_locked(&self) -> impl Iterator<Item = Id> + '_ {
+        self.pattern_locked.iter().copied()
     }
 
     /// The dimensions, by id.
@@ -772,6 +798,12 @@ pub struct Derived {
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
     top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    /// Shaped tops' planes ([`Model::shape_planes`]) by what they are made of, heights too: a command and the drawing after
+    /// it ask for them again and again.
+    planes: Arc<Mutex<HashMap<u64, KeptPlanes>>>,
+    /// The last triangulation of each large top, by its outline and holes, for a change of its points or lines to start
+    /// from ([`crate::triangulation::Net::edited`]): the one used last is last.
+    nets: Arc<Mutex<Vec<KeptNet>>>,
     /// What is kept of toposurfaces ([`crate::site::toposurface::Kept`]) by what they are made of: shared by the model's
     /// copies, so a survey's pieces and edges are made once.
     surfaces: Arc<Mutex<HashMap<u64, Arc<crate::site::toposurface::Kept>>>>,
@@ -780,6 +812,9 @@ pub struct Derived {
     /// again as its joins and solid are made, and working the roof out each time made a house of 98 attached walls' 3D view
     /// take half a minute.
     roof_bounds: Mutex<Option<KeptRoofBounds>>,
+    /// Each roof's lines a fascia could hang from ([`crate::fascia::edge_lines`]), with the token and version of the elements and
+    /// the types they were worked out from: the Fascia tool asks every roof's at each move of the pointer.
+    fascia_lines: Mutex<Option<KeptFasciaLines>>,
     /// Each attached wall's lowest base and highest top ([`crate::walls::heights`]), by what they're worked out from, with the
     /// token and version of the elements and the types: asked of every wall a join or a solid meets.
     wall_heights: Mutex<Option<KeptHeights>>,
@@ -787,10 +822,23 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
+    /// after an edit works out only the roofs the edit changed.
+    roofs: Arc<Mutex<roofs::Kept>>,
 }
+
+/// A top's triangulation, by its outline and holes.
+type KeptNet = (u64, Arc<crate::triangulation::Net>);
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
+
+/// A shaped top's planes, or why it has none, shared by whoever asks.
+pub(crate) type KeptPlanes = Arc<Result<Vec<crate::model::Slope>, String>>;
+
+/// The most triangulations kept to change, and the fewest corners one is kept for: a smaller one is made anew as quickly.
+const NETS_KEPT: usize = 8;
+const NET_CORNERS: usize = 200;
 
 /// The most toposolid tops kept; past that they are let go, all at once.
 const TOPS_KEPT: usize = 64;
@@ -910,6 +958,8 @@ pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>
 /// tool hasn't placed yet among them.
 type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
 type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
+type FasciaLines = Arc<Vec<crate::fascia::EdgeLine>>;
+type KeptFasciaLines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, FasciaLines>);
 type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
 
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
@@ -1364,6 +1414,35 @@ impl Derived {
         made
     }
 
+    /// The lines a fascia could hang from on roof `id` of `m`, worked out by `make` and kept until the elements or the types
+    /// change.
+    pub(crate) fn fascia_lines(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        make: impl FnOnce() -> Vec<crate::fascia::EdgeLine>,
+    ) -> FasciaLines {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.fascia_lines.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(lines) = kept.get(&id)
+        {
+            return Arc::clone(lines);
+        }
+        let made: FasciaLines = Arc::new(make());
+        if let Ok(mut now) = self.fascia_lines.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(id, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
     /// Roof `id`'s plan pieces and planes, from above with `top` else from below, worked out by `make` and kept until the
     /// elements or the types change.
     pub(crate) fn roof_bound(
@@ -1447,7 +1526,7 @@ impl Derived {
         Some(made)
     }
 
-    /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
+    /// Let go of the kept plans, tables, anchors, tags, framing and roofs' lines: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
@@ -1481,6 +1560,9 @@ impl Derived {
         }
         if let Ok(mut roofs) = self.roof_bounds.lock() {
             *roofs = None;
+        }
+        if let Ok(mut lines) = self.fascia_lines.lock() {
+            *lines = None;
         }
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
@@ -1573,6 +1655,48 @@ impl Derived {
             kept.insert(key, Arc::clone(&made));
         }
         made
+    }
+
+    /// A shaped top's planes, kept by `key` (all it is made of), or made by `make` and kept.
+    pub(crate) fn planes(&self, key: u64, make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>) -> KeptPlanes {
+        if let Ok(kept) = self.planes.lock()
+            && let Some(planes) = kept.get(&key)
+        {
+            return Arc::clone(planes);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.planes.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The triangulation of a top whose outline and holes hash to `frame`: the last one of them changed by `edit` where it
+    /// can be, else made by `make`; kept for the next change.
+    pub(crate) fn net(
+        &self,
+        frame: u64,
+        edit: impl FnOnce(&crate::triangulation::Net) -> Option<crate::triangulation::Net>,
+        make: impl FnOnce() -> Result<crate::triangulation::Net, String>,
+    ) -> Result<Arc<crate::triangulation::Net>, String> {
+        let last = self.nets.lock().ok().and_then(|kept| kept.iter().find(|(f, _)| *f == frame).map(|(_, n)| Arc::clone(n)));
+        let made = Arc::new(match last.as_deref().and_then(edit) {
+            Some(net) => net,
+            None => make()?,
+        });
+        if made.corners() >= NET_CORNERS
+            && let Ok(mut kept) = self.nets.lock()
+        {
+            kept.retain(|(f, _)| *f != frame);
+            if kept.len() >= NETS_KEPT {
+                kept.remove(0);
+            }
+            kept.push((frame, Arc::clone(&made)));
+        }
+        Ok(made)
     }
 
     /// The model lines of shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by `make`
@@ -1722,10 +1846,14 @@ impl Clone for Derived {
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
             top_plans: Arc::clone(&self.top_plans),
+            planes: Arc::clone(&self.planes),
+            nets: Arc::clone(&self.nets),
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),
+            fascia_lines: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            roofs: Arc::clone(&self.roofs),
         }
     }
 }

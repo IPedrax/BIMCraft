@@ -38,8 +38,8 @@ struct Lost {
 
 impl Lost {
     fn of(m: &Model, t: &Tag) -> Option<Lost> {
-        // A note on a place names no element to lose.
-        if t.note.is_some() {
+        // A note on a place names no element to lose, and a framing tag's member or field goes with its host.
+        if t.note.is_some() || t.of_framing() {
             return None;
         }
         let host = m.elements.get(t.host)?;
@@ -144,7 +144,7 @@ impl Model {
         let host = self.elements.get(own)?;
         let level = self.level_of(host)?;
         // Its points are the drawing plane's there, not the plan's.
-        if vertical(self, t) || self.tags_material(t) || on_element(self, own, p).is_some() {
+        if vertical(self, t) || t.of_framing() || self.tags_material(t) || on_element(self, own, p).is_some() {
             return None;
         }
         let like = |e: &Element| e.category() == host.category() && self.level_of(e) == Some(level);

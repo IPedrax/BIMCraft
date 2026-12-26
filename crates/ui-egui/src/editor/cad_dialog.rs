@@ -98,7 +98,7 @@ impl FamilyEditor {
     pub(crate) fn cad_dialog(&mut self, ctx: &Context, base: &Arc<Model>) -> Option<Result<u64, String>> {
         let mut d = self.cad_dialog.take()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("family-import-cad"), t("Import CAD")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-import-cad"), t("Import CAD")).icon(crate::icons::Icon::ImportCad).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 ui.label(egui::RichText::new(name).strong());
@@ -151,7 +151,7 @@ impl FamilyEditor {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

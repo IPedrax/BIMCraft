@@ -645,12 +645,12 @@ impl BimApp {
             if hidden { schedule::table_with_hidden(m, id, sc) } else { schedule::table_kept(m, id, sc) }
         };
         let made = look(&model, &sc, view.hidden);
-        let (groups, levels) = (self.context_items(), self.level_choices());
+        let (groups, lists) = (self.context_items(), self.menu_lists());
         let mut asked = Asked::default();
         Frame::new().fill(pal().surface).inner_margin(egui::Margin { left: 12, right: 6, top: 10, bottom: 4 }).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), Sense::click());
-            context::menu(&ground, &groups, &levels, &mut asked.action);
+            context::menu(&ground, &groups, &lists, &mut asked.action);
             let mut table_rect = Rect::NOTHING;
             let table = made.as_ref().ok().cloned();
             let marks = checks::Marks::of(&model, id, &sc, table.as_ref(), &mut view);
@@ -710,7 +710,7 @@ impl BimApp {
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
                     ui.allocate_ui(size, |ui| {
-                        table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &levels);
+                        table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &lists);
                     });
                     if asked.replace {
                         asked.set.extend(edit::replace(&shown, &reads, &view.find, &view.replace));
@@ -858,7 +858,7 @@ impl BimApp {
         view: &mut View,
         asked: &mut Asked,
         groups: &[Vec<context::Item>],
-        levels: &context::Levels,
+        lists: &context::Lists,
     ) -> Rect {
         let table = shown.table;
         let k = view.zoom;
@@ -917,7 +917,7 @@ impl BimApp {
             }
             cells.context_menu(|ui| {
                 shown.cell_menu(ui, view, asked);
-                context::menu_body(ui, groups, levels, &mut asked.action);
+                context::menu_body(ui, groups, lists, &mut asked.action);
             });
             if !self.passive {
                 edit::handle(ui, &cells, &lay, shown, reads, view, asked);

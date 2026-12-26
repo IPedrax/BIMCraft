@@ -518,12 +518,12 @@ impl BimApp {
         }
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.arraying;
-        let r = Modal::new(egui::Id::unique("array-how"), t("Array")).width(470.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("array-how"), t("Array")).icon(crate::icons::Icon::Array).width(470.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| form(ui, o, &Mode::ALL, &Method::ALL));
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(UiLayout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
+                    ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

@@ -318,6 +318,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
                 part: None,
                 note: None,
                 label: None,
+                member: None,
+                span: None,
+                attach: crate::model::Attach::Middle,
             });
         }
     }

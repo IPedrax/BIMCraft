@@ -798,7 +798,24 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
-            Element::Roof(r) => r.join = r.join.filter(|g| copied(g) || here(g)),
+            Element::Downspout(d) => {
+                if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {
+                    need = Some("it goes with the gutter it drains; copy its roof too");
+                }
+                d.wall = d.wall.filter(|g| copied(g) || to.elements.contains_key(*g));
+            }
+            // A roof or a floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
+            Element::Roof(r) => {
+                r.join = r.join.filter(|g| copied(g) || here(g));
+                for l in &mut r.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
+            Element::Floor(f) => {
+                for l in &mut f.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
             Element::Room(r) => {
                 for f in [&mut r.floor, &mut r.ceiling] {
                     if let Finish::Connected(g) = f
@@ -823,6 +840,14 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             Element::View3D(v) => {
                 if let Some(wp) = &mut v.work_plane {
                     wp.ref_plane = wp.ref_plane.filter(|g| copied(g) || here(g));
+                }
+            }
+            // Without its host it is a curb drawn free, standing as it did.
+            Element::Curb(r) => {
+                if let Some(l) = r.curb.as_deref_mut()
+                    && l.host.is_some_and(|h| !copied(&h) && !here(&h))
+                {
+                    (l.host, l.edges) = (None, Vec::new());
                 }
             }
             Element::Railing(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
@@ -852,6 +877,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         if let Some(joins) = e.joined_by_mut() {
             joins.retain(&copied);
         }
+        crate::fills::lock::copied(&mut e, |g| copied(g).then_some(*g));
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {
             leave(

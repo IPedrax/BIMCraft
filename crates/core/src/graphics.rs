@@ -32,6 +32,8 @@ pub const MODEL: [&str; 56] = [
     "wall",
     "floor",
     "ceiling",
+    "soffit",
+    "downspout",
     "shaft",
     "mass",
     "toposolid",
@@ -176,11 +178,19 @@ pub const SUBCATEGORIES: &[Sub] = &[
     // `floorframingline` (singular, as every key: a trailing s is read as a plural), shown unless a view hides them.
     Sub { key: "floorframing", parent: "floor", name: ui_msg!("Framing"), off: false },
     Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: false },
+    // Those lines by kind, as a framing plan's general note tells them apart ("dashed: joists, u.n.o."), each under Framing
+    // Lines ([`framing_line_group`]): hidden with it and drawn as it says unless its own row says otherwise.
+    Sub { key: "floorjoistline", parent: "floor", name: ui_msg!("Framing Lines: Joists"), off: false },
+    Sub { key: "floorbeamline", parent: "floor", name: ui_msg!("Framing Lines: Beams and Headers"), off: false },
+    Sub { key: "floorblockingline", parent: "floor", name: ui_msg!("Framing Lines: Blocking"), off: false },
     // A framed roof's rafters, ridge boards, rims, trimmers, headers and blocking (`crate::framing::roof`) in 3D and sections:
     // hidden, its structure layer is drawn as an unframed roof's. In a plan of its level, their outlines, dashed, are
     // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
+    Sub { key: "roofrafterline", parent: "roof", name: ui_msg!("Framing Lines: Rafters"), off: false },
+    Sub { key: "roofbeamline", parent: "roof", name: ui_msg!("Framing Lines: Beams and Headers"), off: false },
+    Sub { key: "roofblockingline", parent: "roof", name: ui_msg!("Framing Lines: Blocking"), off: false },
     // A toposolid's contour lines, by the subcategory its type's Contour Display puts them in, its labels, and the edges of
     // its top's facets: Revit's Folding Lines, hidden unless a view shows them.
     Sub { key: "toposolidprimary", parent: "toposolid", name: ui_msg!("Primary Contours"), off: false },
@@ -198,11 +208,16 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
     Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
     Sub { key: "toposurfacefolding", parent: "toposurface", name: ui_msg!("Triangle Edges"), off: true },
+    // A property line's name and area, and what its setbacks and its height limit leave to build on: dashed in plans, a
+    // see-through volume in 3D, hidden unless a view shows it.
+    Sub { key: "propertylabel", parent: "propertyline", name: ui_msg!("Name and Area"), off: false },
+    Sub { key: "propertybuildable", parent: "propertyline", name: ui_msg!("Buildable Area"), off: true },
     // A plant's parts: its canopy's outline in plan, its trunk, and its name beside it.
     Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
     Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
     Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
+    Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -287,6 +302,30 @@ impl StairPart {
 /// The subcategory `key` is, if it is one.
 pub fn sub(key: &str) -> Option<&'static Sub> {
     SUBCATEGORIES.iter().find(|s| s.key == key)
+}
+
+/// The Framing Lines a framing line subcategory by kind is under: hidden with it, and drawn as its row says where the
+/// kind's own row says nothing.
+pub fn framing_line_group(key: &str) -> Option<&'static str> {
+    match key {
+        "floorjoistline" | "floorbeamline" | "floorblockingline" => Some("floorframingline"),
+        "roofrafterline" | "roofbeamline" | "roofblockingline" => Some("roofframingline"),
+        _ => None,
+    }
+}
+
+/// The subcategory a floor's (`roof` false) or a roof's framing member of `role` draws its plan outline in: its main members
+/// (joists, rafters and hip rafters), its beams and headers (headers, trimmers, rims and ridge boards) or its blocking.
+pub fn framing_line_of(roof: bool, role: crate::framing::Role) -> &'static str {
+    use crate::framing::Role;
+    match (roof, role) {
+        (false, Role::Joist) => "floorjoistline",
+        (true, Role::Rafter) => "roofrafterline",
+        (false, Role::Blocking) => "floorblockingline",
+        (true, Role::Blocking) => "roofblockingline",
+        (false, _) => "floorbeamline",
+        (true, _) => "roofbeamline",
+    }
 }
 
 /// The subcategories of category `parent`, in order.
@@ -798,6 +837,50 @@ pub struct Graphics {
     /// Where stormwater runs on the ground, drawn in this view: arrows down the slope, valleys, low points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<crate::site::flow::Shown>,
+    /// The month (1 to 12) its plants are drawn in: what blooms in it has its flowers' colour. None, all are in leaf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<u8>,
+    /// How a 3D view draws its plants.
+    #[serde(default, skip_serializing_if = "Plants::is_simple")]
+    pub plants: Plants,
+}
+
+/// How a 3D view draws its plants: not at all, as the plant family's simple shapes, or as low-poly ones
+/// ([planting](../../../docs/areas/planting.md#low-poly-plants)), which no view but Hidden Line outlines. The model never
+/// changes, only the view; plans, sections, exports to IFC and every measure keep the simple shapes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Plants {
+    None,
+    #[default]
+    Simple,
+    LowPoly,
+}
+
+impl Plants {
+    pub const ALL: [Plants; 3] = [Plants::None, Plants::Simple, Plants::LowPoly];
+
+    pub fn is_simple(&self) -> bool {
+        *self == Plants::Simple
+    }
+
+    /// Its name on screen, in English.
+    pub fn label(self) -> &'static str {
+        match self {
+            Plants::None => bimcraft_i18n::ui_msg!("None"),
+            Plants::Simple => bimcraft_i18n::ui_msg!("Simple"),
+            Plants::LowPoly => bimcraft_i18n::ui_msg!("Low Poly"),
+        }
+    }
+
+    /// As a command takes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Plants::None => "none",
+            Plants::Simple => "simple",
+            Plants::LowPoly => "low_poly",
+        }
+    }
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active
@@ -905,7 +988,9 @@ impl Graphics {
             Some(o) => o.hidden || (off_unless_shown(c) && !o.shown),
             None => off_unless_shown(c),
         };
-        own || sub(c).is_some_and(|s| self.hides(s.parent)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
+        own || sub(c).is_some_and(|s| self.hides(s.parent))
+            || framing_line_group(c).is_some_and(|g| self.hides(g))
+            || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
     }
 
     /// These with `component` split into the family categories it names: each takes its own override laid over it, and
@@ -942,6 +1027,9 @@ impl Graphics {
         }
         if let Some(f) = &self.flow {
             f.check()?;
+        }
+        if self.season.is_some_and(|m| !(1..=12).contains(&m)) {
+            return Err("its season is a month, 1 to 12".into());
         }
         if self.categories.len() > MAX_ENTRIES || self.elements.len() > MAX_ENTRIES {
             return Err(format!("it has more than {MAX_ENTRIES} overrides"));
@@ -1397,11 +1485,18 @@ pub struct Look {
     hidden_subs: Arc<BTreeSet<&'static str>>,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
+    /// Roofs > Gutters hidden: no roof's gutters drawn.
+    gutters_hidden: bool,
+    /// The canopies in bloom in the view's season, by element and part ([`crate::site::season`]), and their colour.
+    bloom: Arc<BTreeMap<(Id, u8), Rgb>>,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
 fn parts_mask(g: Option<&Graphics>) -> u16 {
-    STAIR_SUBS.iter().chain(RAILING_SUBS.iter()).enumerate().fold(0u16, |mask, (i, key)| {
+    // A property line's buildable volume has the last bit.
+    let volume = g.is_none_or(|g| g.hides(crate::site::limits::BUILDABLE));
+    let first = if volume { 1u16 << crate::site::limits::VOLUME_PART } else { 0 };
+    STAIR_SUBS.iter().chain(RAILING_SUBS.iter()).enumerate().fold(first, |mask, (i, key)| {
         let hidden = g.map_or_else(|| off_unless_shown(key), |g| g.hides(key));
         if hidden { mask | (1 << (i + 1)) } else { mask }
     })
@@ -1543,7 +1638,9 @@ impl Look {
             _ => Seen::ThreeD,
         };
         let forms = crate::family::visibility::FormView { seen, ..look.forms };
-        Look { section: m.section_box(view), display, forms, fade: Fade::of(m), ..look }
+        let bloom =
+            graphics_of(m, view).and_then(|g| g.season).map(|month| Arc::new(crate::site::season::of(m, month))).unwrap_or_default();
+        Look { section: m.section_box(view), display, forms, fade: Fade::of(m), bloom, ..look }
     }
 
     /// How it looks at a family's forms, and at what detail (F8).
@@ -1561,6 +1658,9 @@ impl Look {
     pub fn forms_show(&self, vis: u32, cut: bool) -> bool {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
+        }
+        if vis & crate::family::visibility::GUTTER == crate::family::visibility::GUTTER {
+            return !self.gutters_hidden;
         }
         if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
             return !self.fascias_hidden;
@@ -1596,6 +1696,11 @@ impl Look {
     /// Whether it hides roofs' fascias: Roofs > Fascias hidden.
     pub fn fascias_hidden(&self) -> bool {
         self.fascias_hidden
+    }
+
+    /// Whether it hides roofs' gutters: Roofs > Gutters hidden.
+    pub fn gutters_hidden(&self) -> bool {
+        self.gutters_hidden
     }
 
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
@@ -1666,6 +1771,7 @@ impl Look {
             unframed_roofs: g.hides("roofframing"),
             hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
             fascias_hidden: g.hides("rooffascia"),
+            gutters_hidden: g.hides("roofgutter"),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
@@ -1746,6 +1852,12 @@ impl Look {
         self.layers.get(cad)
     }
 
+    /// A look that hides `ids` and changes nothing else: a picture of a model without some of its elements (a family's
+    /// preview, without the scratch project's levels).
+    pub fn without(ids: impl IntoIterator<Item = Id>) -> Look {
+        Look { hidden: Arc::new(ids.into_iter().collect()), ..Look::default() }
+    }
+
     /// Whether the view draws element `id`.
     /// Whether element `id` is drawn in halftone.
     pub fn halftone(&self, id: Id) -> bool {
@@ -1758,7 +1870,10 @@ impl Look {
 
     /// Whether the view draws part `part` of element `id` (a stair's, by its tag; 0, the whole of it).
     pub fn shows_part(&self, id: Id, part: u8) -> bool {
-        self.shows(id) && (part == 0 || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
+        self.shows(id)
+            && (part == 0
+                || part >= crate::site::season::CANOPY
+                || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
     }
 
     /// The colour of element `id`'s fill where the view cuts it, which is `default` unless it says
@@ -1768,6 +1883,11 @@ impl Look {
         let base = if self.pattern_style(id, true).is_some() { crate::render::PAPER } else { default };
         let c = o.cut.fill.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
+    }
+
+    /// The colour of the flowers of the canopy that is part `part` of element `id`, in bloom in the view's season.
+    pub(crate) fn bloom_of(&self, id: Id, part: u8) -> Option<Rgb> {
+        if part < crate::site::season::CANOPY { None } else { self.bloom.get(&(id, part)).copied() }
     }
 
     /// The colour a 3D view shades element `id` in, `base` unless it says otherwise.
@@ -1829,6 +1949,7 @@ impl Look {
     pub fn is_plain(&self) -> bool {
         self.hidden.is_empty()
             && self.paint.is_empty()
+            && self.bloom.is_empty()
             && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
             && self.parts.iter().all(Override::is_empty)
@@ -2014,11 +2135,16 @@ impl<'a> Each<'a> {
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
         // A subcategory's row, over its category's: what its lines are drawn with where it says something.
         for s in subcategories(cat) {
-            if let Some(row) = g.categories.get(s.key) {
-                let o = layered(row.over(&category));
-                if !o.is_empty() {
-                    look.sub_paint.insert((id, s.key), o);
-                }
+            // A framing line by kind goes over its Framing Lines' row, as that goes over the category's.
+            let group = framing_line_group(s.key).and_then(|k| g.categories.get(k));
+            let row = g.categories.get(s.key);
+            if row.is_none() && group.is_none() {
+                continue;
+            }
+            let under = group.map_or_else(|| category.clone(), |r| r.over(&category));
+            let o = layered(row.map_or_else(|| under.clone(), |r| r.over(&under)));
+            if !o.is_empty() {
+                look.sub_paint.insert((id, s.key), o);
             }
         }
         let over = layered(category);

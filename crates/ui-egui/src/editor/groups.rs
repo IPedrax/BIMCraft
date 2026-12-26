@@ -1019,15 +1019,18 @@ impl BimApp {
         let width = if methods.len() > 4 { 540.0 } else { 470.0 };
         let o = &mut ed.arraying;
         o.units = self.session.model.units;
-        let r = crate::popup::Modal::new(egui::Id::unique("family-array-how"), t("Array")).width(width).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| crate::array::form(ui, o, &MODES, methods));
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
+        let r = crate::popup::Modal::new(egui::Id::unique("family-array-how"), t("Array"))
+            .icon(crate::icons::Icon::Array)
+            .width(width)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| crate::array::form(ui, o, &MODES, methods));
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if cancel || r.should_close() {
             ed.array_asking = false;
             return;

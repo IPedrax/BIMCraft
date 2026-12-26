@@ -3019,6 +3019,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
         };
@@ -3258,6 +3259,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 shape,
                 framing: None,
                 framing_angle: None,
+                framing_edits: Vec::new(),
                 type_name,
                 level,
                 boundary: outer.into_iter().map(flat).collect(),
@@ -3269,6 +3271,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                pattern_lock: None,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
             };
@@ -3333,6 +3336,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             type_name,
             level,
             boundary: ring.into_iter().map(flat).collect(),
@@ -3344,6 +3348,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         };
@@ -3396,6 +3401,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         }));
@@ -3473,6 +3481,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3502,6 +3512,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -3539,6 +3554,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3559,6 +3576,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {
@@ -3921,6 +3943,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            curb: None,
             imported: None,
             type_name,
             level,
@@ -5184,7 +5207,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 .or_else(|| levels.first().map(|(id, _)| *id))
                 .map(Guid::of_id)
                 .unwrap_or_default();
-            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine { name, level, points }));
+            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine::new(name, level, points)));
             if let Some(guid) = value(1, k).and_then(Guid::parse).filter(|g| g.pending().is_none()) {
                 plot_guids.insert(pid, guid.as_u128());
             }

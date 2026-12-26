@@ -294,7 +294,7 @@ impl BimApp {
         }
         let (mut did, mut picked, mut small, mut close) = (Vec::new(), None, None, false);
         let (mut import, mut export, mut remove, mut back) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("key-tables"), t("Key Tables")).width(SIZE.x).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("key-tables"), t("Key Tables")).icon(crate::icons::Icon::KeyTables).width(SIZE.x).show(ctx, |ui| {
             if d.small.is_none() && !d.cells.editing() {
                 let shortcut = |mods, key| KeyboardShortcut::new(mods, key);
                 ui.input_mut(|i| {
@@ -689,7 +689,7 @@ impl BimApp {
             Small::Import { .. } => t("Import Key Table"),
         };
         let (mut ok, mut cancel, mut chosen) = (false, false, false);
-        let r = Modal::new(UiId::unique("key-tables-small"), title).width(400.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("key-tables-small"), title).icon(crate::icons::Icon::KeyTables).width(400.0).show(ctx, |ui| {
             popup::body_salted(ui, "key-tables-small-body", |ui| {
                 ui.add_space(6.0);
                 match &mut small {
@@ -838,7 +838,7 @@ impl BimApp {
                         Small::Delete { .. } => t("Delete"),
                         _ => t("OK"),
                     };
-                    let r = ui.add_enabled(ready, Button::new(label));
+                    let r = ui.add_enabled(ready, popup::primary(label));
                     // Enter does it, where nothing is typed.
                     if chosen || (matches!(small, Small::Delete { .. } | Small::Import { .. }) && ready && opened(ui, r.id)) {
                         r.request_focus();
@@ -1136,11 +1136,7 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
         ui.label(RichText::new(&d.picked).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The next step for a table nothing picks from.
-            let button = if picks.is_empty() {
-                Button::new(RichText::new(t("Use On…")).color(Color32::WHITE).strong()).fill(pal().accent)
-            } else {
-                Button::new(t("Use On…"))
-            };
+            let button = if picks.is_empty() { popup::primary(t("Use On…")) } else { Button::new(t("Use On…")) };
             if ui.add(button).on_hover_text(t("Choose what picks from this table: rooms, doors and so on")).clicked() {
                 let name = free(&d.picked, |n| m.parameters.contains_key(n));
                 *small = Some(Small::PickOn { name, scope: Scope::Instance, categories: BTreeSet::new(), error: None });

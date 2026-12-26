@@ -322,6 +322,9 @@ impl BimApp {
             note: None,
             part: None,
             label: None,
+            member: None,
+            span: None,
+            attach: bimcraft_core::model::Attach::Middle,
         }
     }
 
@@ -424,7 +427,7 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut starters) = (false, false, false);
         let any = d.kinds.iter().any(|(_, _, on)| *on);
-        let r = Modal::new(UiId::unique("tag-all"), t("Tag All")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("tag-all"), t("Tag All")).icon(crate::icons::Icon::TagAll).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("What has no tag in this view yet. Each gets its kind's default tag type."));
                 ui.add_space(6.0);
@@ -447,7 +450,7 @@ impl BimApp {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+                    ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
                 });
             });
             ok |= any && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -495,113 +498,117 @@ impl BimApp {
             _ => None,
         });
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("tag-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                let family = tf("System Family: {}", &[&tf("{} Tag", &[&kind_words(&d.t.of, false)])]);
-                let made = model.tag_types.contains_key(&d.name);
-                asked = typeprops::head(ui, "tag-type", &family, &names, &d.name, &mut d.naming, made, made);
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "tag-type", below, |tb| {
-                    tb.group("Label");
-                    // With its size, where the name doesn't say it.
-                    let texts: Vec<(String, String)> = (model.text_types.iter())
-                        .map(|(name, tt)| {
-                            let size = tt.size.to_string();
-                            let said = if name.contains(&size) { name.clone() } else { format!("{name} ({size} mm)") };
-                            (name.clone(), said)
-                        })
-                        .collect();
-                    let words = t("Words and a shape").to_string();
-                    let drawn = d.t.family.as_ref().and_then(|h| {
-                        let ty = h.type_name(model.families.get(&h.family)?);
-                        families.iter().find(|(_, n, x)| *n == h.family && x == ty)
-                    });
-                    let was = drawn.map_or_else(|| words.clone(), |f| f.0.clone());
-                    let mut now = was.clone();
-                    let all: Vec<String> = std::iter::once(words).chain(families.iter().map(|f| f.0.clone())).collect();
-                    tb.pick(t("Drawn By"), &mut now, &all);
-                    if now != was {
-                        let picked = families.iter().find(|f| f.0 == now);
-                        d.t.family = picked.and_then(|(_, n, ty)| serde_json::from_value(json!({"family": n, "type": ty})).ok());
-                    }
-                    if let Some(h) = &d.t.family {
-                        tb.full(|ui| {
-                            ui.label(t("Its lines, labels and lettering are the family's: change them in the Family Editor."));
-                            // What is changed here is kept first.
-                            if ui.button(t("Edit Family")).clicked() {
-                                edit = Some(h.family.clone());
-                            }
+        let r = Modal::new(UiId::unique("tag-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    let family = tf("System Family: {}", &[&tf("{} Tag", &[&kind_words(&d.t.of, false)])]);
+                    let made = model.tag_types.contains_key(&d.name);
+                    asked = typeprops::head(ui, "tag-type", &family, &names, &d.name, &mut d.naming, made, made);
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    typeprops::table(ui, "tag-type", below, |tb| {
+                        tb.group("Label");
+                        // With its size, where the name doesn't say it.
+                        let texts: Vec<(String, String)> = (model.text_types.iter())
+                            .map(|(name, tt)| {
+                                let size = tt.size.to_string();
+                                let said = if name.contains(&size) { name.clone() } else { format!("{name} ({size} mm)") };
+                                (name.clone(), said)
+                            })
+                            .collect();
+                        let words = t("Words and a shape").to_string();
+                        let drawn = d.t.family.as_ref().and_then(|h| {
+                            let ty = h.type_name(model.families.get(&h.family)?);
+                            families.iter().find(|(_, n, x)| *n == h.family && x == ty)
                         });
-                        tb.full(|ui| {
-                            let said = format!("{}: {}", t("It can show"), fields.join(", "));
-                            ui.add(egui::Label::new(egui::RichText::new(said).color(crate::style::pal().muted)).wrap());
-                        });
-                    } else {
-                        tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
-                    }
-                    if let Some(host) = host.filter(|_| d.t.family.is_none()) {
-                        let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
-                        tb.shown(t("Preview"), &says);
-                    }
-                    let label = tf("Default for {}", &[&kind_words(&d.t.of, true)]);
-                    if d.t.of == bimcraft_core::schedule::MULTI {
-                        tb.check_about(&label, &mut d.default, t("For kinds with no default tag type of their own."));
-                    } else {
-                        tb.check(&label, &mut d.default);
-                    }
-                    if d.t.family.is_none() {
-                        tb.group("Graphics");
-                        let own = t("Drawing's lettering").to_string();
-                        let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();
-                        let mut now = d.t.text_type.clone().unwrap_or_else(|| own.clone());
-                        tb.pick(t("Text Type"), &mut now, &texts);
-                        d.t.text_type = (now != own).then_some(now);
-                        let shapes: Vec<String> = TagShape::ALL.iter().map(|s| t(s.name()).to_string()).collect();
-                        let mut now = t(d.t.shape.name()).to_string();
-                        tb.pick(t("Shape"), &mut now, &shapes);
-                        d.t.shape = TagShape::ALL.into_iter().find(|s| t(s.name()) == now).unwrap_or(d.t.shape);
-                        let mut wraps = d.t.width.is_some();
-                        tb.check(t("Break Long Lines"), &mut wraps);
-                        d.t.width = wraps.then(|| d.t.width.unwrap_or(keynotes::WIDTH));
-                        if let Some(width) = &mut d.t.width {
-                            let wide = DragValue::new(width).range(MIN_WIDTH..=MAX_WIDTH).speed(0.5).max_decimals(1).suffix(" mm");
-                            tb.drag(t("Width on Paper"), wide);
+                        let was = drawn.map_or_else(|| words.clone(), |f| f.0.clone());
+                        let mut now = was.clone();
+                        let all: Vec<String> = std::iter::once(words).chain(families.iter().map(|f| f.0.clone())).collect();
+                        tb.pick(t("Drawn By"), &mut now, &all);
+                        if now != was {
+                            let picked = families.iter().find(|f| f.0 == now);
+                            d.t.family = picked.and_then(|(_, n, ty)| serde_json::from_value(json!({"family": n, "type": ty})).ok());
                         }
-                        let stand =
-                            [(TextAlign::Left, msg!("Left")), (TextAlign::Center, msg!("Center")), (TextAlign::Right, msg!("Right"))];
-                        one_of(tb, msg!("Text Alignment"), &mut d.t.align, &stand);
-                        let mut clear = d.t.background == TagBackground::Clear;
-                        tb.check(t("Transparent Background"), &mut clear);
-                        d.t.background = if clear { TagBackground::Clear } else { TagBackground::Solid };
-                    }
-                    tb.group("Placement");
-                    one_of(tb, msg!("Position"), &mut d.t.position, &TagPosition::ALL.map(|p| (p, p.name())));
-                    // Beside and Centered keep no gap: the first is as far as a tag of no type, the second on the middle.
-                    if !matches!(d.t.position, TagPosition::Beside | TagPosition::Centered) {
-                        let gap = crate::textformat::on_paper(DragValue::new(&mut d.t.gap).range(0.0..=MAX_GAP).speed(0.1), model.units);
-                        tb.drag(t("Gap on Paper"), gap);
-                    }
-                    let lies = [
-                        (TagOrientation::Horizontal, msg!("Horizontal")),
-                        (TagOrientation::Vertical, msg!("Vertical")),
-                        (TagOrientation::Model, msg!("Model")),
-                    ];
-                    one_of(tb, msg!("Orientation of New Tags"), &mut d.t.orientation, &lies);
-                    if d.t.of == "window" {
-                        tb.check(t("One Tag for Joined Windows"), &mut d.t.whole_unit);
-                    }
-                    one_of(tb, msg!("Leader"), &mut d.t.leader, &TagLeader::ALL.map(|l| (l, l.name())));
-                    one_of(tb, "Leader Arrowhead", &mut d.t.leader_arrowhead, &crate::spots::ARROWHEADS);
-                    if d.t.leader_arrowhead != Arrowhead::None {
-                        let size = DragValue::new(&mut d.t.arrowhead_size).range(0.0..=MAX_HEAD).speed(0.1);
-                        let size = crate::textformat::on_paper(size, model.units);
-                        tb.drag(t("Arrowhead Size"), size);
-                    }
+                        if let Some(h) = &d.t.family {
+                            tb.full(|ui| {
+                                ui.label(t("Its lines, labels and lettering are the family's: change them in the Family Editor."));
+                                // What is changed here is kept first.
+                                if ui.button(t("Edit Family")).clicked() {
+                                    edit = Some(h.family.clone());
+                                }
+                            });
+                            tb.full(|ui| {
+                                let said = format!("{}: {}", t("It can show"), fields.join(", "));
+                                ui.add(egui::Label::new(egui::RichText::new(said).color(crate::style::pal().muted)).wrap());
+                            });
+                        } else {
+                            tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
+                        }
+                        if let Some(host) = host.filter(|_| d.t.family.is_none()) {
+                            let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
+                            tb.shown(t("Preview"), &says);
+                        }
+                        let label = tf("Default for {}", &[&kind_words(&d.t.of, true)]);
+                        if d.t.of == bimcraft_core::schedule::MULTI {
+                            tb.check_about(&label, &mut d.default, t("For kinds with no default tag type of their own."));
+                        } else {
+                            tb.check(&label, &mut d.default);
+                        }
+                        if d.t.family.is_none() {
+                            tb.group("Graphics");
+                            let own = t("Drawing's lettering").to_string();
+                            let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();
+                            let mut now = d.t.text_type.clone().unwrap_or_else(|| own.clone());
+                            tb.pick(t("Text Type"), &mut now, &texts);
+                            d.t.text_type = (now != own).then_some(now);
+                            let shapes: Vec<String> = TagShape::ALL.iter().map(|s| t(s.name()).to_string()).collect();
+                            let mut now = t(d.t.shape.name()).to_string();
+                            tb.pick(t("Shape"), &mut now, &shapes);
+                            d.t.shape = TagShape::ALL.into_iter().find(|s| t(s.name()) == now).unwrap_or(d.t.shape);
+                            let mut wraps = d.t.width.is_some();
+                            tb.check(t("Break Long Lines"), &mut wraps);
+                            d.t.width = wraps.then(|| d.t.width.unwrap_or(keynotes::WIDTH));
+                            if let Some(width) = &mut d.t.width {
+                                let wide = DragValue::new(width).range(MIN_WIDTH..=MAX_WIDTH).speed(0.5).max_decimals(1).suffix(" mm");
+                                tb.drag(t("Width on Paper"), wide);
+                            }
+                            let stand =
+                                [(TextAlign::Left, msg!("Left")), (TextAlign::Center, msg!("Center")), (TextAlign::Right, msg!("Right"))];
+                            one_of(tb, msg!("Text Alignment"), &mut d.t.align, &stand);
+                            let mut clear = d.t.background == TagBackground::Clear;
+                            tb.check(t("Transparent Background"), &mut clear);
+                            d.t.background = if clear { TagBackground::Clear } else { TagBackground::Solid };
+                        }
+                        tb.group("Placement");
+                        one_of(tb, msg!("Position"), &mut d.t.position, &TagPosition::ALL.map(|p| (p, p.name())));
+                        // Beside and Centered keep no gap: the first is as far as a tag of no type, the second on the middle.
+                        if !matches!(d.t.position, TagPosition::Beside | TagPosition::Centered) {
+                            let gap =
+                                crate::textformat::on_paper(DragValue::new(&mut d.t.gap).range(0.0..=MAX_GAP).speed(0.1), model.units);
+                            tb.drag(t("Gap on Paper"), gap);
+                        }
+                        let lies = [
+                            (TagOrientation::Horizontal, msg!("Horizontal")),
+                            (TagOrientation::Vertical, msg!("Vertical")),
+                            (TagOrientation::Model, msg!("Model")),
+                        ];
+                        one_of(tb, msg!("Orientation of New Tags"), &mut d.t.orientation, &lies);
+                        if d.t.of == "window" {
+                            tb.check(t("One Tag for Joined Windows"), &mut d.t.whole_unit);
+                        }
+                        one_of(tb, msg!("Leader"), &mut d.t.leader, &TagLeader::ALL.map(|l| (l, l.name())));
+                        one_of(tb, "Leader Arrowhead", &mut d.t.leader_arrowhead, &crate::spots::ARROWHEADS);
+                        if d.t.leader_arrowhead != Arrowhead::None {
+                            let size = DragValue::new(&mut d.t.arrowhead_size).range(0.0..=MAX_HEAD).speed(0.1);
+                            let size = crate::textformat::on_paper(size, model.units);
+                            tb.drag(t("Arrowhead Size"), size);
+                        }
+                    });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| (ok, cancel, apply) = typeprops::foot(ui));
             });
-            crate::popup::footer(ui, |ui| (ok, cancel, apply) = typeprops::foot(ui));
-        });
         if cancel || r.should_close() {
             return;
         }

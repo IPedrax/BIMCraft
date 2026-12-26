@@ -417,6 +417,8 @@ pub struct Mesh {
     /// [`instance_planes`](Self::instance_planes): what a box standing in for a group or a copy is placed from.
     pub cube: std::ops::Range<usize>,
     pub cube_planes: u32,
+    /// The same of a box standing in for a low-poly plant, which is never outlined ([`super::SOFT_PLANE`]).
+    pub soft_cube_planes: u32,
     /// Each shape's box, in its axes.
     shape_boxes: Vec<(P3, P3)>,
     group_spheres: Vec<(P3, f64)>,
@@ -741,6 +743,7 @@ impl Mesh {
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,
+            soft_cube_planes: 0,
             shape_boxes: Vec::new(),
             group_spheres: Vec::new(),
             copy_spheres: Vec::new(),
@@ -977,6 +980,8 @@ impl Mesh {
             }
             mesh.instance_planes.push(base.saturating_add(k as u32 / 2));
         }
+        mesh.soft_cube_planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
+        mesh.instance_planes.extend([base | super::SOFT_PLANE; 12]);
         mesh.cube = start..mesh.shape_vertices.len();
         // The textures used, in order.
         let mark = |mut used: Vec<bool>, v: &Vertex| {
@@ -1301,7 +1306,8 @@ impl Mesh {
         let vertices = runs(&own, &|k| self.groups.get(k).map_or(0..0, |g| g.range.clone()));
         let instances = runs(&copies, &|k| k..k + 1);
         // A box for each group and copy seen but not drawn: placed from the cube, at least a mm on each side.
-        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32| {
+        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32, plane: Option<u32>| {
+            let soft = plane.is_some_and(|p| super::is_soft(p as usize));
             let size: P3 = std::array::from_fn(|a| (hi[a] - lo[a]).max(1.0 / dot(axes[a], axes[a]).sqrt().max(1e-9)));
             let corner: P3 = std::array::from_fn(|i| at[i] + (0..3).map(|a| lo[a] * axes[a][i]).sum::<f64>());
             Instance {
@@ -1309,20 +1315,22 @@ impl Mesh {
                 axes: std::array::from_fn(|a| mul(axes[a], size[a]).map(|v| v as f32)),
                 owner,
                 clear_owner: 0,
-                planes: self.cube_planes,
+                planes: if soft { self.soft_cube_planes } else { self.cube_planes },
             }
         };
         let mut stand_ins = Vec::new();
         for (g, _) in self.groups.iter().zip(&own).filter(|(g, drawn)| within(&seen.vertices, g.range.start) && !**drawn) {
-            let owner = self.vertices.get(g.range.start).map_or(0, |v| v.owner);
-            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner));
+            let first = self.vertices.get(g.range.start);
+            let owner = first.map_or(0, |v| v.owner);
+            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner, first.map(|v| v.plane)));
         }
         for r in &seen.instances {
             for k in r.clone().filter(|k| !copies.get(*k).copied().unwrap_or(false)) {
                 let (Some(c), Some((lo, hi))) = (self.instances.get(k), shape_of(k).and_then(|n| self.shape_boxes.get(n))) else {
                     continue;
                 };
-                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner));
+                let plane = self.instance_planes.get(c.planes as usize).copied();
+                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner, plane));
             }
         }
         Nearest { seen: Visible { vertices, instances }, stand_ins }

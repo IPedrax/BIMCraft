@@ -116,7 +116,7 @@ The goal is the editing tools a working architect reaches for every hour.
 | Join and cut geometry (wall to floor, column to wall cleanups in plan and section); Disallow and Allow Join of walls and runs are done | M | In review: #860 (Cut Geometry and Join Geometry in the project: a placed component's voids cut selected elements, or two elements are joined so one takes the overlap out of the other) and #861 (cut and join between forms in the family editor) |
 | Wall openings (rectangular cuts) and ~~wall profile editing (an elevation sketch)~~: Edit Profile done (an outline with holes, still holding its doors and windows, and slanted walls); left: the Wall Opening tool | M | In review: #847 lets a door or window fill a curtain-wall panel (the panel goes, the family takes the cell's width and height, and deleting it returns the panel); the basic wall's Wall Opening tool remains |
 | [Wall sweeps](docs/areas/levels-walls-roofs.md) from profile families on straight and curved walls include mitred corners, stops at openings, angled returns, vertical sweeps, end offsets, schedules, Wall: Sweep and Modify \| Wall Sweeps. In IFC each is an `IfcCovering` MOLDING of its wall. Reveals and slanted walls remain open | M | Reveals: #728 (draft) adds `wall_band` reveals as bands along a straight upright wall |
-| Roof fascias, gutters and soffits from profile families: fascias along a roof's level eaves done ([levels, walls and roofs](docs/areas/levels-walls-roofs.md)): hung under the deck from the roof's edge, mitred wherever the same fascia's origins meet, on one roof or two, and the desktop's Roof: Fascia in a 3D view; left: gutters, soffits, rake fascias and cornice returns, end cuts, IFC | M | |
+| Roof fascias, gutters and soffits from profile families: fascias along a roof's level eaves and up its gables done ([levels, walls and roofs](docs/areas/levels-walls-roofs.md)): hung under the deck from the roof's edge, mitred wherever the same fascia's origins meet, on one roof or two, and with three end cuts and level returns, the desktop's Roof: Fascia in a 3D view, and IFC (each an `IfcCovering` of its roof); gutters of a gutter type hung on the roof's or a fascia's edge picked, mitred only with the same gutter, Roofs > Gutters and their schedule, and Roof: Gutter, with end caps, half-round and K-style starters, and downspouts back to the wall (Roof: Downspout); roof soffits as Revit's, a sketched element of its own with Pick Roof Edges and Pick Walls, its lines locked to them, a layered type, a height offset and a slope arrow; left: fascias on extruded and shaped roofs | M | |
 | Guided snapping on every axis in the 3D view, as ArchiCAD's: tracking guides along x, y and z from the points the cursor has rested on, smart axes that line up with the element under the cursor (a wall's run, a slab's edge), and their crossings; today the 3D view's Move, Copy, Rotate and Mirror snap as the level's plan snaps, and on a side's plane to corners, edges, levels and 10 mm | M | In review (draft): #817 adds magnetic guides and length detents to 3D wall end drags as a first slice |
 | ~~Room separation lines~~; ~~room bounding on and off per wall~~ and per column | S | Done: room separation lines (`room_separator`, an `IfcVirtualElement` in IFC); walls' and columns' `room_bounding` turns off |
 | **Curtain walls**: ~~a grid pattern with panel and mullion types, an editor for it, fit and justification, butt and mitre joins, one part's own type, a wall in a panel's place, panels and mullions shown, hidden and painted apart in a view, corner mullions, a wall's own grids, added or moved by hand, Tab through its parts and grids, Fit Evenly, restarting the row pattern at the levels a wall crosses, segments of a grid taken off to merge panels, curved walls (faceted) and slanted ones, Revit import of curtain walls~~. In review: #847 adds panel openings (a door or window fills a panel), a Typical Panel for every panel and new cells, and panel walls, answering issue #831. Left: rotated, diagonal and brick patterns; sizing by clear glass; embedding in a basic wall; curtain systems on faces; mitred profiled mullions (mullions shaped by a profile family are in, with butt joins); Curtain Panel door families; silicone joints between panels; saved patterns; IFC import of curtain walls | XL | |
@@ -139,7 +139,7 @@ The goal is a printable, coordinated drawing set.
 | A line style for each of a region's boundary lines, or invisible: done | S | |
 | Split, Trim/Extend to Corner, Trim/Extend Single and Multiple Elements and Offset for detail lines and sketch lines: done (Split takes splines, a spline through points within 0.05 mm; grips on a detail line's handles; snaps to their ends, centres, quadrants, tangents and nearest points; Align, to another line or a wall; on the desktop a sketch's Trim, Offset, Split, Fillet, Join, Vertex and Convert Spline are the window's, not commands) | M | |
 | Draw tools, from trying them: done (typed numbers for shapes with Tab, Show Centre, Fillet and Offset previews, picks lit, Trim/Extend to Corner on the selection, double click and right-click Finish Drawing, the Offset bugs in sketches, icons) | S | |
-| Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned and rotated on regions and floors (Align, Pattern Angle): done; left: aligning them on walls' faces in sections and elevations; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M | Open requests: #796 (origin and rotation of textures and fill patterns), #795 (curved walls map textures distorted) |
+| Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned, rotated and locked to a line on regions, floors, ceilings and toposolids, and drawn on walls and roofs in sections and elevations, where a wall's is aligned, rotated and locked too, to a roof's slope as well: done, as are roofs' own, a slope at a time, one set of courses in plans and elevations, and curved walls'; left: walls both curved and slanted; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M | Open requests: #796 (origin and rotation of textures and fill patterns), #795 (curved walls map textures distorted) |
 | Detail annotation: done (insulation along any curve; Linework in plans; Detail Groups, placed, turned, mirrored and ungrouped; repeating details along a line; ~~Edit Group in place, model groups, group types~~, [groups](docs/areas/groups.md)); left: groups placed outside plans | M | In review: #877 hides whole detail and model groups in a view (issue #809, item 1) |
 | Better than Revit: line patterns and fill patterns made from lines drawn on a plan, as Archicad and pyRevit's pattern maker do: fill patterns done (Fill Patterns > New Pattern > Custom, `make_fill_pattern`), and line patterns as a command (`make_line_pattern`); left: Line Patterns' screen for it | M | |
 | Drafting views, detail components (2D families), legends | L | In review: #789 (drafting views, Replace View and reference callouts) and #872 (Graphic Legend in drafting views and Graphic Schedule in the schedule browser, answering #807 and #819; it is based on #789). Detail components: a `detail_item` family category placed with `detail_component` ([detail items](docs/areas/detail-items.md)); left: their constraints, line-based items, draw order, repeating, schedules, tags and nesting, and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
@@ -331,8 +331,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
   and a Visibility/Graphics surface-pattern override.~~
   (S-4.)
-- **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
-  points edits as quickly as a small one.
+- ~~**Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
+  points edits as quickly as a small one.~~ (S-5: under 50 ms for one point of 18,769.)
 - ~~**IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.~~ (S-6: and terrain goes out as
   `IfcGeographicElement` `.TERRAIN.`.)
 
@@ -363,10 +363,10 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
   valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
   precipitation rate and a schedule. No Revit plugin does it natively.
-- **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting
+- **Plants** (S-9a: the library itself, `plants.rs`, 4,739 plants from open sources, read on demand; S-9b: the planting
   category, a type's plant and its parameters, the project's plant databases with search, import and export, and Manage >
   Plant Database; S-9c: the generic families and their plan symbols, growth with age, planting areas, the planting
-  schedule and the Plant List, Site > Planting; left: a Season tint, lighter shapes by detail level, areas in IFC):
+  schedule and the Plant List, Site > Planting; then ages, IFC and a season for planting areas, lighter shapes by detail level, New Plant and Duplicate; then a 3D view's plants as none, simple or low poly; left: outline, a flat picture turned to the camera, and high poly):
   a planting category with a database (botanical and common name, mature height and spread, growth rate, water
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
@@ -374,11 +374,14 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); ~~the
   bands coloured in plans with a legend, aspect, and a cut and fill heat map between the existing and the proposed
   ground~~ (S-7: a view's `surface_analysis`); left: the colours in 3D, and a schedule of the bands.
-- **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
-  elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
+- **Ground from elsewhere**: ~~a LAS point cloud's ground points (class 2, `cloud.rs` reads them); open elevation data
+  through geofetch~~ (S-12: `toposurface_from_cloud`, `fetch_elevation`; Create Toposolid makes ground of either); left:
+  aerial imagery as its texture.
 - ~~**Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.~~ (S-10:
   `flow`, `catchments`, `drainage_check`, a view's `flow`; left: the arrows in 3D, and walls and kerbs turning the water.)
-- **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
+- ~~**Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.~~ (S-13:
+  `site_check`, a property line's limits, its buildable area in plans and volume in 3D; left: height planes that slope from
+  a boundary, and towns' zoning as amendments.)
 - ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
   `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)
 - **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,
@@ -386,11 +389,13 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   level top); left: walls that follow the ground when it changes, and an unfolded elevation of a wall chain for its
   drawings.
 - **Scatter**: ~~components scattered over an area by a density or on a grid, a mix by weight, on the ground, in a model
-  group; rows along a line~~ (#916: `scatter`, `hedge`); left: the planting families to scatter (see Plants), a
-  component's scale, and Hedge in the desktop.
+  group; rows along a line~~ (#916: `scatter`, `hedge`); and Site > Hedge in the desktop, a hedge an element of its own whose
+  line and values change afterwards; left: a
+  component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval
-  along a line across them, then Create from Import; and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
+  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
+  written in the drawing read from its text, and a ground from the edges of the elements round it.
 
 ---
 

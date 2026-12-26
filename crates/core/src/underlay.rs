@@ -251,7 +251,7 @@ pub fn segments(d: &Drawing) -> Vec<(P2, P2)> {
     let mut out = Vec::new();
     for (prim, part) in d.prims.iter().zip(&d.parts) {
         let Prim::Line { pts, closed, .. } = prim else { continue };
-        if !matches!(part, Part::Projection | Part::Cut) {
+        if !matches!(part, Part::Projection | Part::Tiles | Part::Cut) {
             continue;
         }
         let mm: Vec<P2> = pts.iter().map(|q| micron(d.view.mm(*q))).collect();

@@ -95,3 +95,19 @@ only widths and areas). A molding round a house is one product per wall, as BIMC
 
 An import reads a covering that isn't a ceiling as a generic component of its class, also where IFC4.3 makes it its host's
 part ([IFC import](ifc-import.md#classes)): the profile family isn't in the file, so a sweep doesn't come back as a sweep.
+
+## Fascias
+
+A roof's fascias (`Roof::fascias`) go out as a wall's sweeps do, through the same writer (`Step::sweeps` in
+`ifc/coverings.rs`, with `roof_fascias` in place of `wall_sweeps`): each fascia one product, whichever eaves it runs along,
+its body a closed face set for each piece the 3D view draws (`fascia::built_each`): its runs along the eaves, its boards up
+the gables with their end cuts, and its level feet and returns, mitres included; a fascia with nothing built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
+predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would file it with wall cladding), its Name and
+its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
+covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
+`BIMCraft_Fascia` holds Profile and Type (the profile family and its type the fascia type carries), Host, Edges (the footprint's edge numbers), At, Horizontal, Vertical, Flip, UpsideDown
+and Angle (in the file's plane angle unit, the radian), with RakeCut (and RakeCutOffset, of a horizontal cut) where it climbs a
+gable, and Gable (`return`) and ReturnLength (where one is given) of a level return; its quantities are as a wall sweep's but for Length, which is the
+fascia's own (`fascia::length`, Revit's Length: along its origin, out to its mitres, as the `fascia` command and
+Properties give it), and its profile's Export to IFC As is as a wall sweep's. Revit writes a fascia through
+its generic exporter, a proxy by default. It comes back from IFC as a generic component, as a wall's sweep does.

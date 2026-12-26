@@ -460,6 +460,11 @@ pub struct IndexElsewhere {
     pub to: PathBuf,
 }
 
+/// Whether command `id` gives an element's outline again, its edges numbered anew.
+fn redraws(id: &str, params: &Value) -> bool {
+    id == "edit_boundary" || (id == "modify" && params.get("boundary").is_some())
+}
+
 impl Session {
     pub fn new() -> Session {
         let model = Arc::new(Model::new("Project"));
@@ -953,6 +958,10 @@ impl Session {
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
                 }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
+                }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
@@ -1041,17 +1050,50 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
+                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
+                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                // The roofs that follow their walls in this command, whose edges are numbered again.
+                let mut followed_roofs = crate::pick_walls::Roofs::new();
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
-                    // gave the outline again, else travelling with their edges.
-                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
-                    crate::fascia::keep(self, &before, redrawn);
+                    let redrawn = redraws(cmd.id, params);
+                    // A pattern's lock ends where the command itself laid the pattern elsewhere, seen before anything follows it.
+                    crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
+                    // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
+                    // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
+                    crate::fascia::keep(self, &before, redrawn);
+                    crate::gutter::keep(self, &before, redrawn);
+                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680),
+                    // and a roof's, with what it holds by its edges' numbers: its fascias and gutters too, so this comes after `keep`.
+                    let followed = crate::pick_walls::follow(self, &before)?;
+                    layer_notes.extend(followed.said);
+                    followed_roofs = followed.roofs;
+                    // An eave made a gable under its fascia: the board runs up it now, and the reply says so.
+                    let turned = crate::fascia::rake::turned(&self.model, &before);
+                    if !turned.is_empty() && v.is_object() {
+                        v["fascias_on_rakes"] = json!(turned);
+                    }
+                    // A soffit's locked lines follow the roof edges and wall faces they are locked to, as the roofs stand now.
+                    crate::soffit::keep(self, &before, redrawn, &followed_roofs);
+                    // A downspout keeps to its gutter and its wall; the reply says what became of one that couldn't.
+                    let drained = crate::downspout::keep(self, &before, redrawn, &followed_roofs);
+                    if !drained.is_empty()
+                        && let Some(o) = v.as_object_mut()
+                    {
+                        o.insert("downspouts".into(), Value::Array(drained));
+                    }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
                     crate::site::hardscape::follow(self, &before)?;
+                    // The curbs along a host's edges go with them.
+                    let change = match cmd.id {
+                        _ if redrawn => crate::site::curb::Change::Redrawn,
+                        "mirror" => crate::site::curb::Change::Mirrored,
+                        _ => crate::site::curb::Change::Other,
+                    };
+                    crate::site::curb::follow(self, &before, change)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -1065,6 +1107,10 @@ impl Session {
                     }
                     // An array's items held to it: gone ones leave places, moved ones move or respace it.
                     crate::array::keep(self, &before)?;
+                    // A pattern locked to a line goes where that is now, after all that may move it.
+                    crate::fills::side::keep(self, &before);
+                    crate::fills::slope::keep(self, &before, redrawn, &followed_roofs)?;
+                    crate::fills::lock::keep(self, &before, redrawn, &followed_roofs);
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
@@ -1175,11 +1221,21 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
+                    .map(|()| {
+                        crate::paint::say_dropped(
+                            crate::curtain::warned(warn(crate::curtain::warn_of_lost(v, &lost), &layer_notes), retyped),
+                            dropped,
+                        )
+                    })
                     .map(|v| crate::tag_parts::say(v, &layered))
                     .map(|v| crate::tag_drawn::say(crate::tag_hosts::say(v, &retagged), &self.model, &drawn))
                     // An area whose wall this moved keeps the number it had: said, never left to be found.
                     .map(|v| if cmd.undoable { crate::areas::warn_of_left(v, &self.model, &before) } else { v })
+                    .map(|v| if cmd.undoable { crate::fills::lock::say_unlocked(v, &self.model, &before) } else { v })
+                    .map(|v| {
+                        let redrawn = redraws(cmd.id, params);
+                        if cmd.undoable { crate::fills::slope::say_dropped(v, &self.model, &before, redrawn, &followed_roofs) } else { v }
+                    })
             });
         let tags = std::mem::take(&mut self.tags_gone);
         match result {
@@ -1234,6 +1290,10 @@ impl Session {
                 self.model_mut().resolve();
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
+                }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
                 }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
@@ -2649,4 +2709,17 @@ mod named_tests {
         // Any other command's fields of those names take a GUID as the entry's name, as they did before classification.
         assert_eq!(named(&s.model, "title_block", &p), Some(json!({"assign": [{"target": name}], "key": name, "type": name})));
     }
+}
+
+/// Reply `v` with `notes` added to its `warning`, after any it has.
+fn warn(mut v: Value, notes: &[String]) -> Value {
+    if let (false, Some(o)) = (notes.is_empty(), v.as_object_mut()) {
+        let says = notes.join("; ");
+        let warning = match o.get("warning").and_then(Value::as_str) {
+            Some(was) => format!("{was}; {says}"),
+            None => says,
+        };
+        o.insert("warning".into(), warning.into());
+    }
+    v
 }

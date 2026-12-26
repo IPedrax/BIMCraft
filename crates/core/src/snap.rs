@@ -677,6 +677,15 @@ impl<'a> Scene<'a> {
                             .extend(outline.iter().zip(outline.iter().cycle().skip(1)).map(|(a, b)| ((*a + *b) * 0.5, Kind::Midpoint, of)));
                     }
                 }
+                Element::Curb(crate::model::Run { curb: Some(_), level: on, .. }) if *on == level => {
+                    // Every point it bends at, the middles of its stretches and its outline's corners.
+                    let Some(b) = crate::site::curb::Swept::of(m, e) else { continue };
+                    for (a, z) in b.lines().into_iter().filter(|(a, z)| near(&[*a, *z])) {
+                        s.points.extend([(a, Kind::Endpoint, of), (z, Kind::Endpoint, of), ((a + z) * 0.5, Kind::Midpoint, of)]);
+                        s.lines.push((a, z, of));
+                    }
+                    s.points.extend(b.rings().into_iter().flatten().filter(|q| near(&[*q])).map(|q| (q, Kind::Endpoint, of)));
+                }
                 crate::model::run_arm!(r)
                     if r.level == level && {
                         // Its body may reach `width` past its line: a mitred corner lies there.
@@ -743,6 +752,7 @@ impl<'a> Scene<'a> {
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 Element::PlantingArea(a) if a.level == level => s.polyline(&a.boundary, true, of),
+                Element::Hedge(h) if h.level == level => s.polyline(&h.line, false, of),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),

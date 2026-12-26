@@ -15,6 +15,14 @@ msgstr ""
 msgid "AS INDICATED"
 msgstr "COME INDICATO"
 
+#: crates/core/src/commands.rs:3929
+msgid "Add Starter Fascias"
+msgstr ""
+
+#: crates/core/src/commands.rs:3980
+msgid "Add Starter Gutters"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:152
 msgid "Above"
 msgstr ""
@@ -64,6 +72,14 @@ msgstr "Larghezza bracciolo"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
 #: crates/core/src/model.rs:7644
 msgid "Bark"
 msgstr ""
@@ -79,6 +95,10 @@ msgstr ""
 #: crates/core/src/family.rs:4987
 msgid "Bathtub"
 msgstr "Vasca da bagno"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:161
 #: crates/core/src/tag_types.rs:925
@@ -107,6 +127,10 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1504
 msgid "Botanical Name"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
 msgstr ""
 
 #: crates/core/src/tag_types.rs:90
@@ -481,6 +505,10 @@ msgstr "Corrente stimata (A)"
 msgid "Estimated Demand (VA)"
 msgstr "Potenza assorbita stimata (VA)"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Esistente"
@@ -492,6 +520,11 @@ msgstr "Tessuto"
 #: crates/core/src/schedule.rs:993
 msgid "Family"
 msgstr "Oggetto"
+
+#: crates/core/src/fascia/starters.rs:35
+#: crates/core/src/fascia/starters.rs:49
+msgid "Fascia Board"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1027
 msgid "Fill"
@@ -571,6 +604,10 @@ msgstr "Larghezza telaio"
 msgid "Framing Type"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr ""
@@ -588,6 +625,10 @@ msgstr "Saracinesca"
 #: crates/core/src/view3d.rs:3311
 msgid "Glass"
 msgstr "Vetro"
+
+#: crates/core/src/schedule.rs:1508
+msgid "Grade"
+msgstr ""
 
 #: crates/core/src/commands/column_schedule.rs:57
 msgid "Graphical Column Schedule"
@@ -673,6 +714,10 @@ msgstr ""
 msgid "Gypsum board"
 msgstr "Cartongesso"
 
+#: crates/core/src/framing/tags.rs:90
+msgid "HDR"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1515
 msgid "Habit"
 msgstr ""
@@ -680,6 +725,12 @@ msgstr ""
 #: crates/core/src/lines.rs:225
 msgid "Hairline"
 msgstr "Linea sottilissima"
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1525
 msgid "Hardiness Zones"
@@ -696,6 +747,10 @@ msgstr "Altezza architrave"
 #: crates/core/src/family.rs:4867
 msgid "Headboard Height"
 msgstr "Altezza testiera"
+
+#: crates/core/src/schedule.rs:1512
+msgid "Header Length"
+msgstr ""
 
 #: crates/core/src/family.rs:355
 msgid "Height"
@@ -746,6 +801,16 @@ msgstr "Interno"
 
 #: crates/core/src/schedule.rs:1536
 msgid "Invasive In"
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:163
+msgid "JOISTS"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1651
@@ -852,6 +917,10 @@ msgstr "Tratto lungo"
 msgid "MDF"
 msgstr ""
 
+#: crates/core/src/framing/tags.rs:165
+msgid "MEMBERS"
+msgstr ""
+
 #: crates/core/src/panel_schedule.rs:368
 msgid "Mains"
 msgstr "Generale"
@@ -929,6 +998,10 @@ msgstr ""
 msgid "Modify Fascia"
 msgstr ""
 
+#: crates/core/src/commands.rs:3989
+msgid "Modify Gutter"
+msgstr ""
+
 #: crates/core/src/commands.rs:4113
 msgid "Modify Returns"
 msgstr ""
@@ -1000,6 +1073,10 @@ msgstr ""
 msgid "Number"
 msgstr "Numero"
 
+#: crates/core/src/framing/tags.rs:200
+msgid "O.C."
+msgstr ""
+
 #: crates/core/src/revisions.rs:44
 msgid "Numbers"
 msgstr ""
@@ -1012,6 +1089,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:1005
 msgid "Offset"
 msgstr "Offset"
+
+#: crates/core/src/schedule.rs:1511
+msgid "Opening"
+msgstr ""
 
 #: crates/core/src/family.rs:359
 #: crates/core/src/schedule.rs:997
@@ -1125,6 +1206,10 @@ msgstr ""
 msgid "Plaster"
 msgstr "Intonaco"
 
+#: crates/core/src/schedule.rs:1509
+msgid "Plies"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1253
 msgid "Points"
 msgstr ""
@@ -1161,6 +1246,10 @@ msgstr ""
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
+#: crates/core/src/framing/tags.rs:162
+msgid "RAFTERS"
+msgstr ""
+
 #: crates/core/src/render.rs:6699
 #: crates/core/src/render.rs:6976
 msgid "REDUNDANT"
@@ -1196,6 +1285,10 @@ msgstr "Apparecchio da incasso"
 
 #: crates/core/src/commands.rs:4189
 msgid "Remove Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:4000
+msgid "Remove Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:4148
@@ -1260,8 +1353,16 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Tegole"
 
+#: crates/core/src/commands.rs:4008
+msgid "Roof: Downspout"
+msgstr ""
+
 #: crates/core/src/commands.rs:4157
 msgid "Roof: Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:3956
+msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:19522
@@ -1297,6 +1398,10 @@ msgstr "Numero della zona"
 #: crates/core/src/schedule.rs:897
 msgid "Room Schedule"
 msgstr "Abaco zone"
+
+#: crates/core/src/framing/tags.rs:164
+msgid "STUDS"
+msgstr ""
 
 #: crates/core/src/tag_types.rs:1509
 msgid "Room Tag"
@@ -1458,6 +1563,10 @@ msgstr "Davanzale"
 msgid "Single Door"
 msgstr "Porta a un battente"
 
+#: crates/core/src/schedule.rs:1506
+msgid "Size"
+msgstr ""
+
 #: crates/core/src/model.rs:6233
 msgid "Sliding"
 msgstr "Scorrevole"
@@ -1517,6 +1626,10 @@ msgstr "Spazio libero"
 msgid "Spare"
 msgstr "Riserva"
 
+#: crates/core/src/schedule.rs:1507
+msgid "Species"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:921
 msgid "Stair"
 msgstr "Scala"
@@ -1571,6 +1684,10 @@ msgstr "Raccordo a T"
 
 #: crates/core/src/site/path.rs:841
 msgid "Terrace"
+msgstr ""
+
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
 msgstr ""
 
 #: crates/core/src/family.rs:4797

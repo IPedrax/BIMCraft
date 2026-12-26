@@ -30,6 +30,9 @@ pub mod bima;
 pub mod bimc;
 pub mod bounds;
 pub mod bridge;
+pub mod browser;
+#[cfg(test)]
+mod browser_tests;
 pub mod building_demand;
 pub mod cad;
 #[cfg(test)]
@@ -84,6 +87,8 @@ mod cowork_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;
+#[cfg(test)]
+mod curb_tests;
 pub mod curtain;
 #[cfg(test)]
 mod curtain_grid_tests;
@@ -107,6 +112,9 @@ mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;
+pub mod downspout;
+#[cfg(test)]
+mod downspout_tests;
 pub mod dps;
 pub mod dr;
 pub mod drainage;
@@ -198,6 +206,10 @@ mod family_type_param_tests;
 mod family_visibility_tests;
 pub mod fascia;
 #[cfg(test)]
+mod fascia_level_tests;
+#[cfg(test)]
+mod fascia_rake_tests;
+#[cfg(test)]
 mod fascia_tests;
 pub mod favorites;
 #[cfg(test)]
@@ -234,6 +246,8 @@ mod framing_roof_output_tests;
 #[cfg(test)]
 mod framing_roof_tests;
 #[cfg(test)]
+mod framing_tag_tests;
+#[cfg(test)]
 mod framing_tests;
 pub mod geo;
 #[cfg(test)]
@@ -250,6 +264,9 @@ mod glue_tests;
 pub mod graphics;
 pub mod grids;
 pub mod groups;
+pub mod gutter;
+#[cfg(test)]
+mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
 mod hardscape_tests;
@@ -264,6 +281,8 @@ pub mod ifc;
 mod ifc_colour_tests;
 #[cfg(test)]
 mod ifc_exact_tests;
+#[cfg(test)]
+mod ifc_fascia_tests;
 #[cfg(test)]
 mod ifc_generic_tests;
 #[cfg(test)]
@@ -306,6 +325,8 @@ mod link_dims_tests;
 mod links_tests;
 pub mod loads;
 #[cfg(test)]
+mod low_poly_tests;
+#[cfg(test)]
 mod macro_files_tests;
 pub mod map;
 #[cfg(test)]
@@ -337,6 +358,7 @@ mod origin_tests;
 pub mod osm;
 #[cfg(test)]
 mod osm_import_tests;
+pub mod overlay;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
@@ -348,6 +370,9 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod photos;
+pub mod pick_walls;
+#[cfg(test)]
+mod pick_walls_tests;
 pub mod places;
 #[cfg(test)]
 mod plant_family_tests;
@@ -374,6 +399,8 @@ mod publish_tests;
 pub mod quantities;
 #[cfg(test)]
 mod quantities_tests;
+#[cfg(test)]
+mod rafter_cut_tests;
 pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
@@ -408,6 +435,12 @@ mod revision_tag_tests;
 #[cfg(test)]
 mod revision_tests;
 pub mod revisions;
+#[cfg(test)]
+mod roof_bearing_tests;
+#[cfg(test)]
+mod roof_follow_tests;
+#[cfg(test)]
+mod roof_plate_tests;
 #[cfg(test)]
 mod roof_slopes_tests;
 #[cfg(test)]
@@ -461,6 +494,9 @@ pub mod size_text;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;
+pub mod soffit;
+#[cfg(test)]
+mod soffit_tests;
 #[cfg(test)]
 mod spot_coordinate_tests;
 pub mod spots;
@@ -472,6 +508,8 @@ mod starting_view_tests;
 pub mod step;
 pub mod storm;
 pub mod styles;
+#[cfg(test)]
+mod surface_pattern_tests;
 #[cfg(test)]
 mod symbol_region_tests;
 pub mod symbol_set;

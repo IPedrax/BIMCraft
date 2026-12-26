@@ -239,7 +239,16 @@ when given no file, so a family opened from the start page needs nothing more; c
 (`family_from_home`) unless the page was over a project or the family was loaded into the blank one. A file that isn't a family
 opens nothing and says why. Edit Family (`edit_family`) is on the contextual tab's Mode panel, at its right end as Revit's (`mode_panel`): a family's instance
 selected (the tab named for its family's category, Modify | Furniture), or a component being placed (Modify | Place Component,
-beside Load Family, the family being placed); and on the right-click menu. Manage has neither New Family nor Edit Family.
+beside Load Family, the family being placed); and on the right-click menu. In the project's Project Browser, every family
+of `Model::families` is listed inside the group of its category (`Family::category`), never at the top level: hosted
+window and door families share `Windows` and `Doors` with the system types of those categories, annotation families sit
+under `Generic Annotation`, title blocks under `Title Blocks`, and the rest under their category names (`Furniture`,
+`Casework`, `Plumbing Fixtures`, `Generic Components`, …). Each family row's right-click menu starts with Edit Family and
+Save Family As… (before Rename and Delete Family): Edit Family opens the family's document, bringing forward the one
+already open with its draft kept; Save Family As… writes the project's definition of the family, not a draft in an open
+Family Editor, to a `.bimf` file picked in the save dialog, taking the snapshot when chosen and writing locally so the
+project, its history, the active tab and open drafts stay as they were; system families and type rows have neither.
+Manage has neither New Family nor Edit Family.
 
 A form selected in the document (from the Project Browser's Forms, or by a click in a view; Escape, a click in the view on
 nothing or Modify lets it go) shows its own Properties in place of the family's, as Revit's do for an Extrusion (`editor/extrusion.rs`):
@@ -1872,15 +1881,13 @@ own paint, `all` or its family's) shows its material's surface pattern where it 
   A plan checks the material and the view range before clipping. During a single draw it can reuse visible rings in family
   coordinates for upright copies with the same shape, base elevation and paint. When the view omits a piece, the component tilts or a project void cuts it,
   the plan uses the placed pieces. The cache holds at most 128 entries and 64,000 points.
-- *Sections and elevations*, over the hidden-line picture of what lies past the cut (`render::painted_fronts`): a face facing
-  the viewer, its material's surface fill pattern, laid on the model's lattice in the view's plane, inked only on the pixels
-  whose triangle (`Image::hit`) is one of that face's, so a nearer element hides it. Each triangle of a component carries the
+- *Sections and elevations*, as lines of the drawing over the hidden-line picture, as walls' and roofs' are
+  ([surface patterns in elevations](views-and-graphics.md#surface-patterns-in-elevations)). Each triangle of a component carries the
   material its face is painted (`Tri::paint`, one more than the material's place in the library; 0, none), set with its colour
   from the same per-face skins (`view3d::component_skins`), so the frontmost triangle says it itself, and copies, cuts and the
   scene's updates keep it with the triangle. It lies in what was `Tri`'s padding (a triangle is still 128 bytes), and the
   card's mesh doesn't read it. A material's built-in surface hatch (no fill pattern) shows in plans only.
-- *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan or an
-  elevation; a 3D view's surfaces show the material's texture, not its pattern.
+- *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan; a 3D view's surfaces show the material's texture, not its pattern.
 
 Tests: `component_paint_tests.rs`, `component_paint_plan_tests.rs`, `tests/component_paint.rs`.
 

@@ -2374,8 +2374,8 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
+            10 + 6 + crate::fixtures::library(language).len() + 1 + 1 + 2,
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' profile and the gutters' two"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -2390,7 +2390,7 @@ fn a_new_project_comes_with_a_library_of_families() {
                 let (pieces, strokes) = s.model.opening_local(&s.model.elements[&id]).unwrap_or_else(|| panic!("{family}: {t}"));
                 assert!(!pieces.is_empty() && (f.category != crate::family::Category::Door || !strokes.is_empty()), "{family}: {t}");
             }
-            for t in f.types.keys().filter(|_| !f.category.hosted()) {
+            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile()) {
                 let id = run(&mut s, "component", json!({"family": family, "type": t, "at": [0, 0]}))["id"].as_u64().unwrap();
                 let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("no component") };
                 assert!(!s.model.component_pieces(c).is_empty(), "{family}: {t}");
@@ -2561,6 +2561,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"ids": [99999, 100000, 100001, 100002, 100002]}),
         json!({"name": "Set", "views": [100000, 100000, "x", null], "add": 5, "remove": [[]]}),
         json!({"name": "Set", "views": [100000, 100002], "rename": "", "print_set": "Set", "format": "pdf"}),
+        json!({"mode": "folders", "views": "x", "sheets": 5, "tree": "x", "name": "a/b", "in": 5, "folder": [], "to": {}}),
+        json!({"mode": "folders"}),
+        json!({"views": [5, {"ceiling": "x"}, "{3D}", 100000], "folders": "x", "to": null, "by": [{"by": "level", "chars": 255}]}),
+        json!({"name": "S", "tree": "sheets", "by": ["level", {"field": ""}, "type"], "rename": "\u{1}"}),
         json!({"name": "Pub", "folder": 5, "folders": [{"name": "../x", "entries": [{"print_set": "Set", "format": "pdf", "name": "}"}]}]}),
         json!({"name": "Pub", "folders": [{"name": "a", "entries": [{"print_set": "Set", "format": "pdf"}, {"print_set": "Set", "format": "pdf"}]}], "duplicate": "", "overwrite": []}),
         json!({"point": [f64::MAX, 0]}),
@@ -2604,6 +2608,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"start": [0, 0], "angle": 0, "multistorey": true, "top_level": 100002, "riser": 1e-9}),
         json!({"sketch": [{"riser": [[0, 0], [1e300, 0]], "outline": [[0, 0]]}, {"riser": "x"}], "height": 1e9}),
         json!({"sketch": [{"riser": [[0, 0], [1000, 0]]}, {"riser": [[0, 1e-9], [1000, 1e-9]], "outline": [[0, 0], [1, 0], [0, 1e300]]}], "spiral": {"radius": 5}}),
+        // Pick Walls lines (#680): a wall by id or not, a face or not, an offset out of range, a line given by its wall alone.
+        json!({"sketch": [{"picked": {"wall": 100002, "face": "exterior-core", "offset": 1e300}}, {"picked": {"wall": 100002, "face": "centre"}}]}),
+        json!({"sketch": [{"picked": {"wall": "x", "face": 5}}, {"picked": null, "start": [0, 0], "end": [1, 0]}, {"picked": []}]}),
+        json!({"id": 100002, "sketch": [{"picked": {"wall": 100002, "face": "interior-finish", "offset": -1e9}, "start": [0, 0], "end": [1e300, 0]}]}),
         json!({"start": [0, 0], "angle": 0, "landings": [{"at": 6, "turn": 90, "width": 1e300}, {"at": 10, "turn": 180, "width": 5e-324}]}),
         json!({"id": 100002, "headroom": 1e300}),
         json!({"id": 100002, "headroom": 2000, "margin": 1e300}),
@@ -3292,6 +3300,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -5730,6 +5740,105 @@ fn roofs_slope_round_a_courtyard_up_to_a_ring_of_ridges() {
 }
 
 #[test]
+fn a_section_a_hair_off_a_ridge_cuts_the_roof_once() {
+    // How many cut shapes of `id` the section from `a` to `b` draws.
+    let count = |s: &mut Session, id: u64, a: [f64; 2], b: [f64; 2]| {
+        let sec = run(s, "section", json!({"start": a, "end": b, "depth": 1}))["id"].as_u64().unwrap();
+        let d = crate::render::section(&s.model, sec, crate::render::section_fit(&s.model, sec, 1600, 1200));
+        d.owners.iter().zip(&d.parts).filter(|(o, p)| **o == Some(id) && **p == crate::render::Part::Cut).count()
+    };
+    // Square to the axes, and turned, where arithmetic leaves the line through the ridge's ends a hair inside one slope.
+    for turn in [0f64, 27.0, 45.0, 63.0] {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let at = |x: f64, y: f64| [x * cos - y * sin, x * sin + y * cos];
+        let mut s = Session::new();
+        let outline = [at(0.0, 0.0), at(10000.0, 0.0), at(10000.0, 8000.0), at(0.0, 8000.0)];
+        let roof =
+            run(&mut s, "roof", json!({"level": 100001, "boundary": outline, "slope": 30, "gables": [1, 3]}))["id"].as_u64().unwrap();
+        let beside = count(&mut s, roof, at(-1000.0, 4010.0), at(11000.0, 4010.0));
+        assert!(beside > 0);
+        for (from, to) in [(0.0, 0.0), (0.0005, 0.0005), (-0.0005, -0.0005), (1e-7, 1e-7), (-0.0005, 0.0005)] {
+            let cut = count(&mut s, roof, at(-1000.0, 4000.0 + from), at(11000.0, 4000.0 + to));
+            // One that weaves across is cut in two halves end to end, one from each slope.
+            assert_eq!(cut, beside + usize::from(from != to), "turned {turn}, off the ridge by {from} and {to}");
+        }
+    }
+    // A window's jamb is such a seam of its wall: a section right on it cuts the wall as one through the window does.
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].as_u64().unwrap();
+    let window = run(&mut s, "window", json!({"wall": wall, "offset": 3000}))["id"].as_u64().unwrap();
+    let jamb = 3000.0 - element(&mut s, window)["width"].as_f64().unwrap() / 2.0;
+    let through = count(&mut s, wall, [3000.0, -1000.0], [3000.0, 1000.0]);
+    assert!(through > 0);
+    assert_eq!(count(&mut s, wall, [jamb, -1000.0], [jamb, 1000.0]), through);
+}
+
+#[test]
+fn a_roof_says_which_roofs_it_can_run_into() {
+    use crate::model::RoofJoinRefusal as Why;
+    let mut s = Session::new();
+    let mut roof = |x: i64, y: i64, w: i64, h: i64| {
+        let b = json!([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+        run(&mut s, "roof", json!({"level": 100001, "boundary": b, "slope": 30}))["id"].as_u64().unwrap()
+    };
+    let (main, small, other, far) =
+        (roof(0, 0, 10000, 8000), roof(4000, -1000, 2000, 4000), roof(7000, -1000, 2000, 4000), roof(20000, 0, 3000, 3000));
+    assert_eq!(s.model.roof_join_refusal(small, main), None);
+    assert_eq!(s.model.roof_join_refusal(small, small), Some(Why::Itself));
+    assert_eq!(s.model.roof_join_refusal(small, far), Some(Why::Apart));
+    // In plan, the roof under the point that it can run into: never itself.
+    assert_eq!(s.model.roof_to_join_at(100001, P2(5000.0, 1000.0), small), Some(main));
+    run(&mut s, "modify", json!({"id": small, "join": main}));
+    assert_eq!(s.model.roof_join_refusal(main, other), Some(Why::HasJoined));
+    assert_eq!(s.model.roof_join_refusal(other, small), Some(Why::HostJoined));
+    assert_eq!(s.model.roof_join_refusal(small, main), None, "joined, it may be joined again");
+    // What it says is what the command does.
+    assert!(s.execute("modify", &json!({"id": main, "join": other})).is_err());
+    assert!(s.execute("modify", &json!({"id": other, "join": small})).is_err());
+}
+
+#[test]
+fn a_section_right_on_a_ridge_cuts_the_roof_there() {
+    let mut s = Session::new();
+    let main = run(
+        &mut s,
+        "roof",
+        json!({"level": 100001, "boundary": [[0, 0], [10000, 0], [10000, 8000], [0, 8000]], "slope": 30, "gables": [1, 3],
+            "openings": [[[7000, 3000], [8000, 3000], [8000, 5000], [7000, 5000]]]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    // A small roof running into it, as a cricket behind a chimney does.
+    let cricket = run(
+        &mut s,
+        "roof",
+        json!({"level": 100001, "offset": 1700, "boundary": [[4000, 2300], [5200, 2300], [5200, 4000], [4000, 4000]],
+            "slope": 25, "gables": [0, 2], "join": main}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    // What is cut at (along, up), and how much of it is filled, drawing east or west along the ridge.
+    let mut cut = |line: [[i64; 2]; 2], at: &[(f64, f64)]| -> Vec<Option<u64>> {
+        let sec = run(&mut s, "section", json!({"start": line[0], "end": line[1], "depth": 1}))["id"].as_u64().unwrap();
+        let view = crate::render::section_fit(&s.model, sec, 1600, 1200);
+        let d = crate::render::section(&s.model, sec, view);
+        at.iter().map(|(x, z)| d.pick(view.px(P2(*x, *z)), 1.0)).collect()
+    };
+    let under = 3000.0 + 4000.0 * 30f64.to_radians().tan();
+    let mid = under + 150.0;
+    for line in [[[-1000, 4000], [11000, 4000]], [[11000, 4000], [-1000, 4000]]] {
+        let west = |x: f64| if line[0][0] < 0 { x + 1000.0 } else { 11000.0 - x };
+        let got = cut(line, &[(west(1000.0), mid), (west(9500.0), mid), (west(7500.0), mid), (west(1000.0), under - 500.0)]);
+        assert_eq!(got, [Some(main), Some(main), None, None], "cut either side of the opening, not in it nor under the roof: {line:?}");
+    }
+    // The cricket's own ridge, over the main roof just behind the chimney.
+    let top = 4700.0 + 600.0 * 25f64.to_radians().tan() + 300.0 / 25f64.to_radians().cos();
+    assert_eq!(cut([[4600, 0], [4600, 8000]], &[(2350.0, top - 50.0)]), [Some(cricket)]);
+    // Along an eave there is roof on one side only: nothing is cut.
+    assert_eq!(cut([[-1000, 0], [11000, 0]], &[(2000.0, 3150.0)]), [None]);
+}
+
+#[test]
 fn roofs_over_the_walls_leave_a_loop_of_walls_standing_free_open_as_a_courtyard() {
     let mut s = Session::new();
     // A 16 m square house round a 4 m courtyard, its walls 200 mm thick: no wall joins the loop round
@@ -5900,6 +6009,7 @@ fn layers_pick_their_materials_from_the_projects_library() {
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
+    assert_eq!(s.model.types.fascia["1x6"].material, "Spruce", "and so do the fascia types made of it");
     for (bad, says) in [
         (json!({"name": "X", "color": "#12"}), "color"),
         (json!({"name": "X", "color": [300, 0, 0]}), "color"),

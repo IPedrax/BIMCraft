@@ -109,16 +109,20 @@ impl BimApp {
     pub(crate) fn keynotes_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.keynotes_dialog.take() else { return };
         let mut open = true;
-        let shown = crate::popup::Modal::new(egui::Id::unique("keynotes"), t("Keynotes")).width(680.0).min_height(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| self.keynotes_body(ui, &mut d));
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(t("Close")).clicked() {
-                        open = false;
-                    }
+        let shown = crate::popup::Modal::new(egui::Id::unique("keynotes"), t("Keynotes"))
+            .icon(crate::icons::Icon::Keynote)
+            .width(680.0)
+            .min_height(520.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| self.keynotes_body(ui, &mut d));
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button(t("Close")).clicked() {
+                            open = false;
+                        }
+                    });
                 });
             });
-        });
         if open && !shown.should_close() {
             self.keynotes_dialog = Some(d);
         }
@@ -300,7 +304,7 @@ impl BimApp {
         ui.horizontal(|ui| {
             let gone = row.is_some_and(|r| r.removed);
             let label = if row.is_some() { t("Save Keynote") } else { t("Add Keynote") };
-            set = ui.add_enabled(!gone && !d.key.trim().is_empty(), Button::new(label)).clicked();
+            set = ui.add_enabled(!gone && !d.key.trim().is_empty(), crate::popup::primary(label)).clicked();
             if ui.add_enabled(row.is_some(), Button::new(t("New"))).clicked() {
                 d.clear();
                 d.message = None;

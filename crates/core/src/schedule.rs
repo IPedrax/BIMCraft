@@ -1025,6 +1025,8 @@ const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
 /// A graded toposolid's earthworks against the ground it was graded from (`site::cutfill`).
 const CUT: Own = (msg!("Cut"), Kind::Volume, From::Key("cut_m3"));
 const FILL: Own = (msg!("Fill"), Kind::Volume, From::Key("fill_m3"));
+/// What a toposolid's cutters (floors, walls, foundations) take out of it, and what is brought in under them (`site::excavate`).
+const EXCAVATION: Own = (msg!("Excavation"), Kind::Volume, From::Key("excavation_m3"));
 const NET_CUT_FILL: Own = (msg!("Net Cut/Fill"), Kind::Volume, From::Key("net_cut_fill_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
@@ -1176,6 +1178,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
     // A roof's fascias (Revit's Roofs > Fascias), a row each.
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    // A roof's gutters (Revit's Roofs > Gutters), a row each.
+    ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
         5,
@@ -1228,6 +1233,11 @@ const OWN: &[(&str, usize, &[Own])] = &[
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
     (
+        "soffit",
+        5,
+        &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    (
         "toposolid",
         5,
         &[
@@ -1243,6 +1253,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             CUT,
             FILL,
             NET_CUT_FILL,
+            EXCAVATION,
             (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
             (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
         ],
@@ -1653,6 +1664,15 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+            // What a framing plan and a header schedule call it: its size as named (`2x10`), species, grade, plies and mark,
+            // and a header's opening and its length (Revit's framing schedules say Length; Length here is every member's cut length).
+            (msg!("Size"), Kind::Text, From::Key("size")),
+            (msg!("Species"), Kind::Text, From::Key("species")),
+            (msg!("Grade"), Kind::Text, From::Key("grade")),
+            (msg!("Plies"), Kind::Number, From::Key("plies")),
+            (msg!("Mark"), Kind::Text, From::Key("mark")),
+            (msg!("Opening"), Kind::Text, From::Key("opening")),
+            (msg!("Header Length"), Kind::Length, From::Key("width")),
         ],
     ),
     (
@@ -1772,6 +1792,7 @@ pub fn built() -> Vec<&'static str> {
                     | "framingmember"
                     | "wallsweep"
                     | "fascia"
+                    | "gutter"
                     | "propertyline"
                     | "planting"
                     | "sheet"
@@ -2201,6 +2222,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         | "framingmember"
                         | "wallsweep"
                         | "fascia"
+                        | "gutter"
                         | "sheet"
                         | "keynote"
                         | crate::revisions::LIST
@@ -3050,6 +3072,7 @@ impl Row<'_> {
             "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
+            "soffit" => m.types.soffit.get(ty).map(|t| &t.layers),
             "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
             _ => None,
         };
@@ -3116,6 +3139,9 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     if cat == keynotes::KEYNOTE {
         return keynotes::rows(m);
     }
+    if cat == "gutter" {
+        return gutters(m);
+    }
     if cat == "wallsweep" {
         return wall_sweeps(m);
     }
@@ -3172,6 +3198,22 @@ fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
         for (n, f) in r.fascias.iter().enumerate() {
             let json = serde_json::json!({
                 "id": f.id, "type": f.type_name, "length": crate::fascia::length(m, id, n), "mark": f.mark, "roof": id,
+                "level": r.level,
+            });
+            out.push((id, e, json));
+        }
+    }
+    out
+}
+
+/// A row for each gutter of the project's roofs: its type, length along its eaves, mark and roof.
+fn gutters(m: &Model) -> Vec<(Id, &Element, Value)> {
+    let mut out = Vec::new();
+    for id in m.rare("roof") {
+        let Some(e @ Element::Roof(r)) = m.elements.get(id) else { continue };
+        for (n, g) in r.gutters.iter().enumerate() {
+            let json = serde_json::json!({
+                "id": g.id, "type": g.type_name, "length": crate::gutter::length(m, id, n), "mark": g.mark, "roof": id,
                 "level": r.level,
             });
             out.push((id, e, json));
@@ -3322,7 +3364,22 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };
+        let ft = m.types.framing.get(&f.type_name);
+        let text = |x: &Option<String>| x.as_deref().map_or(Value::Null, |x| Value::String(x.trim().to_string()));
         for member in &f.members {
+            // A wall's header is keyed by its opening's GUID (`<guid>/header`): that opening, and the header's length as its width.
+            let opening = (member.role == crate::framing::Role::Header)
+                .then(|| member.key.strip_suffix("/header"))
+                .flatten()
+                .and_then(|g| serde_json::from_value::<crate::model::Guid>(Value::String(g.to_string())).ok())
+                .and_then(|g| match m.elements.get(g) {
+                    // As people know it: its mark, else its type's name.
+                    Some(Element::Door(o) | Element::Window(o)) => {
+                        Some(if o.mark.trim().is_empty() { o.type_name.clone() } else { o.mark.trim().to_string() })
+                    }
+                    _ => None,
+                });
+            let mark = crate::framing::edit::of(m, id, &member.key).and_then(|e| e.mark.clone());
             let [t, d] = member.section;
             let section = match member.plies {
                 1 => format!("{} x {}", number(t), number(d)),
@@ -3336,6 +3393,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
                     "id": id, "host": f.host, "host_type": type_name, "framing_type": f.type_name, "role": member.role.name(),
                     "section": section, "length": length, "stock": crate::framing::stock(member.length, &f.stock), "level": level,
                     "key": member.key,
+                    "size": crate::framing::tags::size_text_plain(m, &f, member), "species": ft.map_or(Value::Null, |t| text(&t.species)),
+                    "grade": ft.map_or(Value::Null, |t| text(&t.grade)), "plies": member.plies, "mark": mark,
+                    "opening": opening, "width": opening.map(|_| length),
                 }),
             ));
         }

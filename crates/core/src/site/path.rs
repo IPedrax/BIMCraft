@@ -684,6 +684,7 @@ pub fn path(s: &mut Session, p: &Value) -> Result<Value, String> {
         interval: host.interval,
         pattern_origin: host.pattern_origin,
         pattern_angle: host.pattern_angle,
+        pattern_lock: None,
         name: name.clone(),
         params: Default::default(),
         host: Some(s.model.guid(host_id)),

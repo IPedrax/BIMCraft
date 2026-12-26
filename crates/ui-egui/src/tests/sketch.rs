@@ -225,14 +225,16 @@ fn a_line_snaps_to_the_middle_of_a_sketch_line() {
 }
 
 #[test]
-fn finish_cancel_and_edit_boundary_stand_at_the_ribbons_right_end() {
+fn edit_boundary_stands_at_the_ribbons_right_end_and_a_sketchs_mode_before_draw() {
+    // Edit Boundary is the Modify tab's last panel; in the sketch, Mode comes first, as Revit's sketch tabs have it, its
+    // Cancel over its Finish, then Draw.
     let (mut h, _) = floored();
     let width = h.ctx.content_rect().width();
     let x = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().center().x;
     assert!(x(&h, "Edit Boundary") > width * 0.75, "{} of {width}", x(&h, "Edit Boundary"));
     press(&mut h, "Edit Boundary");
     let (fx, cx) = (x(&h, "Finish Edit Mode"), x(&h, "Cancel Edit Mode"));
-    assert!(fx > width * 0.75 && cx > width * 0.75, "{fx} {cx} of {width}");
+    assert!(fx < x(&h, "Line") && cx < x(&h, "Line"), "{fx} {cx}");
     assert!(x(&h, "Line") < width * 0.5);
 }
 
@@ -369,7 +371,7 @@ fn pick_walls_puts_a_line_on_the_core_or_the_finish_face_under_the_cursor() {
     assert_eq!(lines(&h).len(), 2);
     assert!((line_y(&h, 1) + 50.0).abs() < 1e-6, "{:?}", lines(&h));
     // The finish instead of the core.
-    press(&mut h, "Extend into wall (to core)");
+    press(&mut h, "Extend Into Wall");
     click(&mut h, P2(4000.0, 50.0));
     assert_eq!(lines(&h).len(), 3);
     assert!((line_y(&h, 2) - 100.0).abs() < 1e-6, "{:?}", lines(&h));
@@ -463,6 +465,84 @@ fn picked_walls_with_offset_close_their_corners() {
     }
     press(&mut h, "Finish Edit Mode");
     assert_eq!(ids(&h, "floor").len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_floor_picked_on_the_walls_follows_them_and_edit_boundary_picks_its_lines_again() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    // Each wall's core face from inside the room, with Extend into wall (to core) on as a floor starts it.
+    for p in [P2(4000.0, 50.0), P2(7950.0, 3000.0), P2(4000.0, 5950.0), P2(50.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    // Run on or cut back along their faces to meet at the corners, the lines are still picked.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    let f = ids(&h, "floor")[0];
+    assert_eq!(field(&h, f, "area_m2"), json!(46.61), "{}", h.state().status.text);
+    // The east wall moves out a metre: the floor's edge picked on it goes with it.
+    let east = ids(&h, "wall")[1];
+    h.state_mut().session.execute("move", &json!({"ids": [east], "by": [1000, 0]})).unwrap();
+    h.run();
+    assert_eq!(field(&h, f, "area_m2"), json!(52.51));
+    // Edit Boundary opens with its lines picked on their walls, so Offset applies to them.
+    h.state_mut().selection = vec![f];
+    h.run();
+    press(&mut h, "Modify | Floors");
+    press(&mut h, "Edit Boundary");
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    let sketch = field(&h, f, "sketch");
+    let kept = sketch.as_array().map_or(0, |ls| ls.iter().filter(|l| l["picked"]["face"] == json!("exterior-core")).count());
+    assert_eq!(kept, 4, "{sketch}");
+}
+
+#[test]
+fn a_roof_picked_on_the_walls_follows_them_and_takes_rafter_or_truss() {
+    let mut h = app(&core_box());
+    press(&mut h, "Roof");
+    press(&mut h, "Pick Walls");
+    type_into(&mut h, "Overhang:", "600");
+    for p in [P2(4000.0, -50.0), P2(8050.0, 3000.0), P2(4000.0, 6050.0), P2(-50.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    let r = ids(&h, "roof")[0];
+    let picked = |h: &Harness<BimApp>| {
+        field(h, r, "sketch").as_array().map_or(0, |ls| ls.iter().filter(|l| l["picked"]["offset"] == json!(600.0)).count())
+    };
+    assert_eq!(picked(&h), 4, "{} {}", h.state().status.text, field(&h, r, "sketch"));
+    let east = |h: &Harness<BimApp>| {
+        let Some(Element::Roof(roof)) = h.state().session.model.elements.get(r) else { panic!("no roof") };
+        roof.boundary.iter().map(|p| p.0).fold(f64::MIN, f64::max)
+    };
+    // 100 of wall and 600 of overhang past the east wall's centre line; the wall moved out a metre takes its eave with it.
+    assert!((east(&h) - 8700.0).abs() < 1e-6, "{}", east(&h));
+    let wall = ids(&h, "wall")[1];
+    h.state_mut().session.execute("move", &json!({"ids": [wall], "by": [1000, 0]})).unwrap();
+    h.run();
+    assert!((east(&h) - 9700.0).abs() < 1e-6, "{}", east(&h));
+    // Edit Boundary opens with its lines picked, and finishes with them so.
+    h.state_mut().selection = vec![r];
+    h.run();
+    press(&mut h, "Modify | Roofs");
+    press(&mut h, "Edit Boundary");
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(picked(&h), 4, "{} {}", h.state().status.text, field(&h, r, "sketch"));
+    assert!((east(&h) - 9700.0).abs() < 1e-6, "the overhang isn't added again: {}", east(&h));
+    // Picked with an overhang it bears on the walls as a truss; Properties: Rafter or Truss, none, and a rafter.
+    assert_eq!(field(&h, r, "rafter_or_truss"), json!("truss"));
+    h.state_mut().selection = vec![r];
+    h.run();
+    choose(&mut h, "Rafter or Truss", "None");
+    assert_eq!(field(&h, r, "rafter_or_truss"), Value::Null, "{}", h.state().status.text);
+    choose(&mut h, "Rafter or Truss", "Rafter");
+    assert_eq!(field(&h, r, "rafter_or_truss"), json!("rafter"), "{}", h.state().status.text);
 }
 
 #[test]
@@ -822,6 +902,49 @@ fn unchanged_roof_angle_text_keeps_exact_pitches_and_history_in_all_three_editor
 }
 
 #[test]
+fn a_raised_eave_is_typed_beside_its_pitch_and_picked_by_its_row_or_its_name() {
+    let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,3]}"#);
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.run();
+    press(&mut h, "Edit roof pitches");
+    press(&mut h, "Edge 1");
+    assert!(h.query_by_label("Roof edges: 1 selected").is_some(), "its row picks it");
+    type_into(&mut h, "Selected plate offset", "450");
+    key(&mut h, Key::Enter);
+    assert!(h.query_by_label("Pending plate offsets: edges 1").is_some());
+    roof_edge_capture(&mut h, true, "raised");
+    press(&mut h, "Apply pitches");
+    assert_eq!(field(&h, roof, "plate_offsets"), json!([450.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
+    assert!(field(&h, roof, "slopes").as_array().is_none_or(|s| s.iter().all(|x| x.as_f64() == Some(0.0))), "no pitch of its own");
+    // By its name on the canvas, over the eave.
+    press(&mut h, "Edit roof pitches");
+    let at = h.state().screen(P2(4000.0, 6000.0)) + egui::vec2(15.0, -14.0);
+    click_at(&mut h, at);
+    assert!(h.query_by_label("Roof edges: 1 selected").is_some());
+}
+
+#[test]
+fn a_feet_projects_roof_takes_and_shows_its_slope_as_a_pitch() {
+    let mut h = app(r#"units {"length":"ft-in"}"#);
+    press(&mut h, "Roof");
+    h.state_mut().roof_slope = "8/12".into();
+    h.state_mut().roof_overhang = "1'-7 11/16\"".into();
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    let roofs = ids(&h, "roof");
+    assert_eq!(roofs.len(), 1, "{}", h.state().status.text);
+    assert!((field(&h, roofs[0], "slope").as_f64().unwrap() - 8f64.atan2(12.0).to_degrees()).abs() < 1e-9);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Slope").value(), Some("8:12".into()));
+    // One that is no such pitch stays in degrees.
+    type_into(&mut h, "Slope", "35");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Slope").value(), Some("35°".into()));
+}
+
+#[test]
 fn roof_edge_edits_keep_pending_scope_and_cancel_without_touching_project_history() {
     let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,3]}"#);
     let roof = ids(&h, "roof")[0];
@@ -1115,4 +1238,79 @@ fn the_site_tabs_property_line_sketches_the_sites_boundary_and_finish_makes_it()
         .filter_map(|e| if let Element::PropertyLine(pl) = e { Some(pl.points.len()) } else { None })
         .collect();
     assert_eq!(lines, [4], "one property line of four corners");
+}
+
+/// Each picked line's ends, for checking they stay on one side of the walls.
+fn inside_core(ls: &[SketchLine]) -> bool {
+    ls.iter().all(|l| {
+        [l.start(), l.end()].iter().all(|q| (50.0 - 1e-6..=7950.0 + 1e-6).contains(&q.0) && (50.0 - 1e-6..=5950.0 + 1e-6).contains(&q.1))
+    })
+}
+
+#[test]
+fn tab_in_pick_walls_lights_the_chain_of_walls_and_a_click_takes_every_one_as_revits() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    let at = h.state().screen(P2(4000.0, 50.0));
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    assert!(h.state().status.text.contains("Chain of walls"), "{}", h.state().status.text);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 4, "the four walls round the room light");
+    click(&mut h, P2(4000.0, 50.0));
+    let ls = lines(&h);
+    assert_eq!(ls.len(), 4, "one line on every wall of the chain: {ls:?}");
+    assert!(inside_core(&ls), "all on the core face of the side clicked, inside the room: {ls:?}");
+    for l in &ls {
+        for q in [l.start(), l.end()] {
+            assert!(
+                ls.iter().any(|other| other != l && (other.start().dist(q) < 1e-6 || other.end().dist(q) < 1e-6)),
+                "joined at the corners: {ls:?}"
+            );
+        }
+    }
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "the chain is let go once taken");
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(ids(&h, "floor").len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_second_tab_in_pick_walls_goes_back_to_the_one_wall_and_moving_off_lets_the_chain_go() {
+    let mut h = app(&core_l());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    let at = h.state().screen(P2(4000.0, 50.0));
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 6, "the L's six walls");
+    key(&mut h, Key::Tab);
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "a second Tab: the wall alone");
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 6);
+    h.hover_at(h.state().screen(P2(2000.0, 2000.0)));
+    h.run();
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "off the walls the chain goes");
+    click(&mut h, P2(4000.0, 50.0));
+    assert_eq!(lines(&h).len(), 1, "a plain click still takes one wall");
+}
+
+#[test]
+fn a_chain_picked_from_outside_puts_every_line_on_the_outer_core_face() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    h.hover_at(h.state().screen(P2(8050.0, 3000.0)));
+    h.run();
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(8050.0, 3000.0));
+    let ls = lines(&h);
+    assert_eq!(ls.len(), 4, "{ls:?}");
+    assert!(
+        ls.iter()
+            .all(|l| [l.start(), l.end()].iter().all(|q| ((q.0 + 50.0).abs() < 1e-6 || (q.0 - 8050.0).abs() < 1e-6)
+                && ((q.1 + 50.0).abs() < 1e-6 || (q.1 - 6050.0).abs() < 1e-6))),
+        "every line on the outer core face, ends at its corners: {ls:?}"
+    );
 }

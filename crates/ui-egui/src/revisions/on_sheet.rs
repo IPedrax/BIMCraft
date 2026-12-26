@@ -39,20 +39,21 @@ impl BimApp {
             [one] => tf("Revisions on Sheet {}", &[m.sheet(*one).map_or("", |s| s.number.as_str())]),
             all => tf("Revisions on {} sheets", &[&all.len().to_string()]),
         };
-        let r = Modal::new(UiId::unique("revisions-on-sheet"), title).width(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                d.list(ui, &m);
-                if let Some(e) = &d.error {
-                    ui.label(RichText::new(e.as_str()).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+        let r =
+            Modal::new(UiId::unique("revisions-on-sheet"), title).icon(crate::icons::Icon::RevisionCloud).width(480.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    d.list(ui, &m);
+                    if let Some(e) = &d.error {
+                        ui.label(RichText::new(e.as_str()).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok && !d.ticks.is_empty() {
             let of = |on: bool| d.ticks.iter().filter(|(_, v)| **v == on).map(|(g, _)| *g).collect::<Vec<_>>();
             let p = json!({"sheets": d.sheets, "add": of(true), "remove": of(false)});

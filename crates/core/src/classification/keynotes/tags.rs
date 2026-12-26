@@ -503,9 +503,9 @@ impl Model {
         self.tag_type(t).is_some_and(|ty| ty.of == KIND)
     }
 
-    /// Whether tag `t` is a note on what it points at, a material's or a keynote's, not the tag its element has of its own.
+    /// Whether tag `t` is a note on what it points at, a material's, a keynote's or its framing's, not the tag its element has of its own.
     pub fn tags_note(&self, t: &Tag) -> bool {
-        self.tags_material(t) || self.tags_keynote(t)
+        self.tags_material(t) || self.tags_keynote(t) || t.of_framing()
     }
 
     /// What keynote tag `t` says: of a layer or a trim, its material's; of an element, its type's, else its material's; of a place, the

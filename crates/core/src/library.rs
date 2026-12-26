@@ -105,6 +105,8 @@ pub enum Kind {
     KeyTable,
     KeyColumn,
     KeyRow,
+    /// A browser organization scheme: how the Project Browser groups views, sheets or schedules.
+    BrowserScheme,
 }
 
 impl Kind {
@@ -161,6 +163,7 @@ impl Kind {
             Kind::KeyTable => "key table".into(),
             Kind::KeyColumn => "key table column".into(),
             Kind::KeyRow => "key".into(),
+            Kind::BrowserScheme => ui_msg!("browser organization").into(),
         }
     }
 
@@ -210,6 +213,7 @@ impl Kind {
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
             "revision-numbering" => Kind::RevisionNumbering,
+            "browser-scheme" => Kind::BrowserScheme,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
             "key-table" => Kind::KeyTable,
@@ -273,6 +277,7 @@ impl fmt::Display for Kind {
             Kind::KeyTable => f.write_str("key-table"),
             Kind::KeyColumn => f.write_str("key-column"),
             Kind::KeyRow => f.write_str("key-row"),
+            Kind::BrowserScheme => f.write_str("browser-scheme"),
         }
     }
 }
@@ -900,11 +905,14 @@ impl Model {
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
                 "fascia" => self.types.fascia.remove(name).is_some(),
+                "gutter" => self.types.gutter.remove(name).is_some(),
+                "downspout" => self.types.downspout.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
+                "soffit" => self.types.soffit.remove(name).is_some(),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| t.remove(name).is_some()),
                 _ => false,
             },
@@ -956,11 +964,14 @@ impl Model {
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
                 "fascia" => mv(&mut self.types.fascia, from, to),
+                "gutter" => mv(&mut self.types.gutter, from, to),
+                "downspout" => mv(&mut self.types.downspout, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
+                "soffit" => mv(&mut self.types.soffit, from, to),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| mv(t, from, to)),
                 _ => false,
             },
@@ -1068,6 +1079,7 @@ impl Model {
         add(Kind::Type("column".into()), &mut t.column.keys());
         add(Kind::Type("roof".into()), &mut t.roof.keys());
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
+        add(Kind::Type("soffit".into()), &mut t.soffit.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
         add(Kind::Type("sheet".into()), &mut t.sheet.keys());
@@ -1077,6 +1089,8 @@ impl Model {
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
         add(Kind::Type("fascia".into()), &mut t.fascia.keys());
+        add(Kind::Type("gutter".into()), &mut t.gutter.keys());
+        add(Kind::Type("downspout".into()), &mut t.downspout.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
@@ -1138,6 +1152,7 @@ impl Model {
         add(Kind::CoordinatePoint, &mut points.iter());
         add(Kind::PrintSet, &mut self.print_sets.keys());
         add(Kind::PublishSet, &mut self.publish_sets.keys());
+        add(Kind::BrowserScheme, &mut self.browser_schemes.keys());
         add(Kind::PlantDatabase, &mut self.plant_databases.iter().map(|d| &d.name));
         let plants: Vec<String> =
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
@@ -1263,6 +1278,10 @@ impl Model {
             add(&mut out, "layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)));
             owner_end(PartOwner::Ceiling, out.len());
         }
+        for (n, x) in &t.soffit {
+            add(&mut out, "layer", "soffit type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Soffit, out.len());
+        }
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "sketch line", "family", n, f.sketch_lines().map(|l| (l.id, l.guid)));
@@ -1292,6 +1311,10 @@ impl Model {
             }),
         );
         owner_end(PartOwner::Project, out.len());
+        for tree in crate::browser::Tree::ALL {
+            add(&mut out, "folder", "project browser", tree.key(), self.browser.folders(tree).into_iter().map(|x| (x.id, x.guid)));
+        }
+        owner_end(PartOwner::Browser, out.len());
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
         for (id, e) in self.elements.iter() {
@@ -1624,7 +1647,8 @@ impl Model {
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.soffit.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers {
             (l.id, l.guid) = (0, Guid::default());
         }
@@ -1646,6 +1670,7 @@ impl Model {
         }
         // Clouds and sheets name revisions by GUID, so those stay.
         self.revisions.iter_mut().for_each(|x| x.id = 0);
+        self.browser.folders_mut(&mut |x| (x.id, x.guid) = (0, Guid::default()));
         for e in self.elements.values_mut() {
             if let crate::model::Element::Wall(w) = e {
                 if let Some(c) = &mut w.curtain {
@@ -1657,9 +1682,13 @@ impl Model {
             }
             if let crate::model::Element::Roof(r) = e {
                 r.fascias.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                r.gutters.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
+            if let Some(edits) = floor_or_roof_edits(e) {
+                edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let crate::model::Element::Toposolid(t) = e {
                 t.labels.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1903,8 +1932,13 @@ impl crate::model::Element {
                 for fa in &mut x.fascias {
                     f(&Kind::Type("fascia".into()), &mut fa.type_name);
                 }
+                for g in &mut x.gutters {
+                    f(&Kind::Type("gutter".into()), &mut g.type_name);
+                }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Soffit(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Downspout(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
@@ -1949,6 +1983,7 @@ impl crate::model::Element {
                 }
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
+            Element::Hedge(h) => family_and_type(&mut h.family, &mut h.type_name, f),
             Element::PlantingArea(a) => {
                 for s in &mut a.mix {
                     family_and_type(&mut s.family, &mut s.type_name, f);
@@ -2087,6 +2122,11 @@ impl Model {
             f(&Kind::Picture, id);
         }
         self.classification.lib_refs_mut(f);
+        for tree in crate::browser::Tree::ALL {
+            if let Some(scheme) = self.browser.branch_mut(tree).scheme.as_mut() {
+                f(&Kind::BrowserScheme, scheme);
+            }
+        }
         let t = &mut *self.types;
         let layers = t
             .wall
@@ -2149,7 +2189,16 @@ impl Model {
                 family_and_type(family, type_name, f);
             }
         }
-        // A fascia type's profile family and type, and its material.
+        for x in t.downspout.values_mut().filter(|x| !x.material.is_empty()) {
+            f(&Kind::Material, &mut x.material);
+        }
+        // A fascia type's, and a gutter type's, profile family and type, and its material.
+        for x in t.gutter.values_mut() {
+            family_and_type(&mut x.profile, &mut x.profile_type, f);
+            if !x.material.is_empty() {
+                f(&Kind::Material, &mut x.material);
+            }
+        }
         for x in t.fascia.values_mut() {
             family_and_type(&mut x.profile, &mut x.profile_type, f);
             if !x.material.is_empty() {
@@ -2402,10 +2451,12 @@ enum PartOwner {
     Toposolid,
     Roof,
     Ceiling,
+    Soffit,
     Family,
     DetailGroup,
     ModelGroup,
     Project,
+    Browser,
     Element(Id),
 }
 
@@ -2427,6 +2478,7 @@ impl PartOwner {
             Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name)?.layers),
             Self::Roof => layers(&mut m.types.roof.get_mut(name)?.layers),
             Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name)?.layers),
+            Self::Soffit => layers(&mut m.types.soffit.get_mut(name)?.layers),
             Self::Family => assign_family_parts(m.families.get_mut(name)?, &mut give),
             Self::DetailGroup | Self::ModelGroup => {
                 let groups = if matches!(self, Self::DetailGroup) { &mut m.detail_groups } else { &mut m.model_groups };
@@ -2435,6 +2487,7 @@ impl PartOwner {
                 }
             }
             Self::Project => m.revisions.iter_mut().for_each(|r| give(&mut r.id, &mut r.guid)),
+            Self::Browser => m.browser.folders_mut(&mut |x| give(&mut x.id, &mut x.guid)),
             Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
         }
         debug_assert_eq!(index, assigned.len());
@@ -2533,7 +2586,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 10] = [
+const ELEMENT_PARTS: [&str; 11] = [
     "sketch line",
     "shape point",
     "split line",
@@ -2542,13 +2595,15 @@ const ELEMENT_PARTS: [&str; 10] = [
     "framing edit",
     "wall sweep",
     "fascia",
+    "gutter",
     "railing part",
     "contour label",
 ];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
 /// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, a roof's
-/// fascias, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and its GUID.
+/// fascias and gutters, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list,
+/// its id and its GUID.
 pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -2568,14 +2623,27 @@ pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)>
     }
     if let Element::Roof(r) = e {
         out.extend(r.fascias.iter().enumerate().map(|(k, x)| ("fascia", k, x.id, x.guid)));
+        out.extend(r.gutters.iter().enumerate().map(|(k, x)| ("gutter", k, x.id, x.guid)));
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
+    }
+    if let Element::Floor(crate::model::Floor { framing_edits, .. }) | Element::Roof(crate::model::Roof { framing_edits, .. }) = e {
+        out.extend(framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
     }
     if let Element::Toposolid(t) = e {
         out.extend(t.labels.iter().enumerate().map(|(k, x)| ("contour label", k, x.id, x.guid)));
     }
     out
+}
+
+/// A floor's or a roof's framing members edited by hand: parts of it, as a wall's are.
+fn floor_or_roof_edits(e: &mut Element) -> Option<&mut Vec<crate::framing::edit::MemberEdit>> {
+    match e {
+        Element::Floor(f) => Some(&mut f.framing_edits),
+        Element::Roof(r) => Some(&mut r.framing_edits),
+        _ => None,
+    }
 }
 
 /// Each of an element's own parts' id and GUID, given to `f` in the order of [`element_parts`].
@@ -2597,9 +2665,13 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Roof(r) = e {
         r.fascias.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        r.gutters.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Some(edits) = floor_or_roof_edits(e) {
+        edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Toposolid(t) = e {
         t.labels.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));

@@ -273,7 +273,7 @@ impl BimApp {
         let (mut ok, mut cancel, mut edit) = (false, false, false);
         // Enter is the open list's while there is one.
         let entered = !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(egui::Key::Enter));
-        let r = Modal::new(UiId::unique("keynote"), t(title)).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("keynote"), t(title)).icon(crate::icons::Icon::Keynote).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 match &keeper {
                     Some(k) => ui.label(RichText::new(said(k, model.tagged_keynote(&d.tag).map(|k| k.number))).strong()),
@@ -312,11 +312,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    let button = match d.key {
-                        Some(_) => egui::Button::new(RichText::new(t("OK")).color(egui::Color32::WHITE)).fill(pal().accent),
-                        None => egui::Button::new(t("OK")),
-                    };
-                    ok = ui.add_enabled(d.key.is_some(), button).clicked() || entered && d.key.is_some();
+                    ok = ui.add_enabled(d.key.is_some(), crate::popup::primary(t("OK"))).clicked() || entered && d.key.is_some();
                 });
             });
         });

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
+use bimcraft_core::dims::Prefer;
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
     Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
@@ -931,7 +932,12 @@ pub(crate) fn color(c: Rgb) -> Color32 {
     if let Some(ground) = crate::style::canvas_ground().filter(|_| c == render::PAPER) {
         return ground;
     }
-    if !crate::style::canvas_dark() {
+    color_on(c, crate::style::canvas_dark())
+}
+
+/// `c` on a light canvas or a dark one, whatever the window's is.
+pub(crate) fn color_on(c: Rgb, dark: bool) -> Color32 {
+    if !dark {
         return Color32::from_rgb(c.0, c.1, c.2);
     }
     let (r, g, b) = (i32::from(c.0), i32::from(c.1), i32::from(c.2));
@@ -982,6 +988,20 @@ impl Place {
 /// on the paper the view stands for, at least a pixel, so a hairline (0) is one at any zoom; with Thin Lines, one.
 pub(crate) fn on_screen(width: f32, k: f32, thin: bool) -> f32 {
     if thin { 1.0 } else { (width * k).max(1.0) }
+}
+
+/// The member of framed host `hovered` at plan point `q`, within a few pixels at `scale`: its host, the host's framing and its
+/// key. What the Framing Tag tool lights and tags.
+fn framing_member_at(
+    m: &Model,
+    hovered: Option<Id>,
+    q: P2,
+    scale: f64,
+) -> Option<(Id, std::sync::Arc<bimcraft_core::framing::Framing>, String)> {
+    let id = hovered?;
+    let f = bimcraft_core::framing::tags::framing(m, id)?;
+    let key = bimcraft_core::framing::tags::member_at(&f, q, 8.0 / scale)?;
+    Some((id, f, key))
 }
 
 /// The display list, with the selected and hovered elements in the accent colours, but for what `at` leaves out; with
@@ -1177,6 +1197,10 @@ pub(crate) fn paint_prim(
                 }
                 None if *closed => {
                     out(Shape::closed_line(pts, stroke));
+                }
+                // A pattern's lines one by one: egui lays a level or upright one on whole pixels, so each is as dark as the next.
+                None if part == render::Part::Pattern && pts.len() == 2 => {
+                    out(Shape::line_segment([pts[0], pts[1]], stroke));
                 }
                 None => {
                     out(Shape::line(pts, stroke));
@@ -1654,20 +1678,30 @@ fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
 
 /// A padlock at `at` in `ink`: locked, its body filled and its shackle shut; open, its body hollow and its shackle swung up and
 /// out about the foot it keeps on the body, so it can't be read as locked.
-fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
-    let body = Rect::from_center_size(at + vec2(0.0, 3.0), vec2(10.0, 8.0));
-    p.rect_filled(body, 1.5, if locked { ink } else { pal().surface });
-    p.rect_stroke(body, 1.5, Stroke::new(1.5, ink), StrokeKind::Middle);
+pub(crate) fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
+    padlock_on(p, at, locked, ink, canvas_pal().surface);
+}
+
+/// [`padlock`] on `ground`, which fills an open one's body.
+pub(crate) fn padlock_on(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32) {
+    padlock_sized(p, at, locked, ink, ground, 1.0);
+}
+
+/// [`padlock_on`] at `s` times its size, 10 px wide at 1.
+fn padlock_sized(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32, s: f32) {
+    let body = Rect::from_center_size(at + vec2(0.0, 3.0 * s), vec2(10.0 * s, 8.0 * s));
+    p.rect_filled(body, 1.5 * s, if locked { ink } else { ground });
+    p.rect_stroke(body, 1.5 * s, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
         .map(|k| {
             let t = std::f32::consts::PI * k as f32 / 8.0;
-            pos2(body.center().x - 3.0 * t.cos(), top - 4.0 * t.sin())
+            pos2(body.center().x - 3.0 * s * t.cos(), top - 4.0 * s * t.sin())
         })
         .collect();
     if !locked {
         // An open shackle, swung up and out about the foot it keeps on the body: clearly not shut.
-        let pivot = pos2(body.center().x - 3.0, top);
+        let pivot = pos2(body.center().x - 3.0 * s, top);
         let turn = -0.7_f32;
         for pt in &mut shackle {
             let d = *pt - pivot;
@@ -1828,7 +1862,7 @@ pub(crate) fn nearest_line(m: &Model, id: Id, p: P2) -> Option<(P2, P2)> {
 }
 
 /// The same candidate for hover and a click: a model edge/axis, or, on the second pick,
-/// a model pattern line when it is closer than the element's boundary.
+/// a model pattern line when it is closer than the element's boundary; on the first, an edge of a roof's slope too (its ridge).
 fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Option<(Line, bool)> {
     let edge = bimcraft_core::align::nearest(m, id, at).filter(|(_, d)| *d <= reach);
     let fill = pattern.then(|| render::pattern_line_at(m, key, id, at, reach)).flatten();
@@ -1836,6 +1870,7 @@ fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool)
         (Some((_, distance)), Some(fill)) if geom::dist_to_segment(at, fill.0, fill.1) + 1e-6 < distance => Some((fill, true)),
         (Some((edge, _)), _) => Some((edge, false)),
         (None, Some(fill)) => Some((fill, true)),
+        (None, None) if !pattern => bimcraft_core::fills::slope::edge_at(m, None, id, at, reach).map(|edge| (edge, false)),
         _ => None,
     }
 }
@@ -1882,7 +1917,7 @@ pub(crate) fn angle_between(centre: P2, from: P2, to: P2, inc: f64) -> f64 {
 
 /// A turn of `degrees` counter-clockwise in the model, about `c`, as the screen sees it (its y
 /// runs down, so the turn runs the other way).
-fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
+pub(crate) fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
     let (s, k) = (-degrees.to_radians()).sin_cos();
     let (s, k) = (s as f32, k as f32);
     move |q| {
@@ -2069,21 +2104,27 @@ pub(crate) fn box_shapes(rect: Rect, from: (f32, f32), q: (f32, f32)) -> Vec<Sha
     }
 }
 
-/// What the Dimension tool takes of element `id` at `p`, after `refs`: an end of one of its lines within `near` mm (a wall's
-/// end or corner, a line's or a grid's end, a jamb's), as Archicad and Revit snap to them, else one of its lines parallel
-/// to the first line picked.
-fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> Option<Reference> {
+/// The reference of element `id` a click at `p` adds to a dimension after `refs`: an end or a corner within `near` mm; else a
+/// line right under the pointer (within an eighth of that, a pixel and a half); else, over a wall, its line `prefer` names
+/// (Revit's Prefer, whose other lines Tab reaches); else the nearest line within `near`.
+fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Option<Reference> {
     if let Some((r, _)) = m.endpoint_at(id, p).filter(|(_, d)| *d <= near) {
         return Some(r);
     }
-    reference_for(m, DimKind::Aligned, refs.iter().find(|r| r.point.is_none()), id, p, near)
+    let first = refs.iter().find(|r| r.point.is_none());
+    let line = first.and_then(|r| m.reference_line(r).ok());
+    reference_for(m, DimKind::Aligned, first, id, p, near / 8.0)
+        .or_else(|| bimcraft_core::dims::preferred(m, id, p, prefer, |l| line.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1))))
+        .or_else(|| reference_for(m, DimKind::Aligned, first, id, p, near))
 }
 
-/// The references of element `id` a dimension after `refs` may take at `p`, nearest first, apart from those it has already:
-/// its corners and ends, and its lines parallel to the first line picked. What Tab steps through as the pointer is over an
-/// element, so the one a click would take is seen before it is.
-fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> Vec<Reference> {
+/// The references of element `id` a dimension after `refs` may take at `p`, apart from those it has already: what Tab steps
+/// through as the pointer is over an element, the one a click would take first, so it is seen before it is. Then its
+/// corners and ends within `near` mm and its lines parallel to the first line picked, nearest first: within `near` of the
+/// pointer, or of a wall, every line across it, its core's faces and its layers' lines among them.
+fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Vec<Reference> {
     let first = refs.iter().find(|r| r.point.is_none()).and_then(|r| m.reference_line(r).ok());
+    let wall = m.wall(id).is_some();
     let mut out: Vec<(f64, Reference)> = Vec::new();
     for (r, q) in m.reference_points(id) {
         if refs.contains(&r) {
@@ -2104,12 +2145,18 @@ fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64)
             continue;
         }
         let d = geom::dist_to_segment(p, l.0, l.1);
-        if d <= near {
+        let along = wall && !matches!(r.face, Face::Start | Face::End);
+        if d <= near || along {
             out.push((d, r));
         }
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
-    out.into_iter().map(|(_, r)| r).collect()
+    let mut found: Vec<Reference> = out.into_iter().map(|(_, r)| r).collect();
+    if let Some(pick) = dimension_pick(m, refs, id, p, near, prefer).filter(|r| !refs.contains(r)) {
+        found.retain(|r| *r != pick);
+        found.insert(0, pick);
+    }
+    found
 }
 
 /// Of element `id`'s lines that a dimension of `kind` can take after `first` (for an aligned one,
@@ -2812,11 +2859,12 @@ impl BimApp {
             local.and_then(|q| d.pick_all(q, PICK).into_iter().find(|id| !matches!(model.elements.get(*id), Some(Element::Dimension(_)))));
         let reference_context: Option<(Id, Vec<Reference>)> = match (local, reference_refs, element_under) {
             (Some(q), Some(refs), Some(id)) => {
-                let candidates = dimension_references(&model, &refs, id, view.mm(q), 2.0 * f64::from(PICK) / view.scale);
+                let candidates = dimension_references(&model, &refs, id, view.mm(q), 2.0 * f64::from(PICK) / view.scale, self.dim_prefer);
                 (!candidates.is_empty()).then_some((id, candidates))
             }
             _ => None,
         };
+        self.dimension_reference_preview = reference_context.as_ref().and_then(|(id, c)| c.first().map(|r| (*id, *r)));
         if self
             .dimension_reference_hover
             .as_ref()
@@ -2855,6 +2903,39 @@ impl BimApp {
                 };
                 self.dimension_segment_hover = Some((id, next));
                 segment_tabbed = true;
+            }
+        }
+        // Pick Walls: Tab lights the chain of walls joined end to end with the wall under the pointer, as Revit's "Chain of
+        // walls or lines"; Tab again goes back to the wall alone, and the chain goes when the pointer leaves it.
+        let mut pick_tabbed = false;
+        if sketching
+            && self.tool == Tool::SketchPick
+            && !reference_tabbed
+            && !segment_tabbed
+            && let Some(sk) = self.sketch.as_mut()
+        {
+            let wall = c.under_cursor.iter().copied().find(|id| model.wall(*id).is_some());
+            let lit = |sk: &crate::sketch::Sketch| wall.is_some_and(|id| sk.pick_chain.iter().any(|(w, _)| *w == id));
+            if !sk.pick_chain.is_empty() && !lit(sk) {
+                sk.pick_chain.clear();
+                self.status = Status::default();
+            }
+            if tabbed && let Some(id) = wall {
+                if sk.pick_chain.is_empty() {
+                    let chain = bimcraft_core::chain::wall_chain(&model, id);
+                    if chain.len() > 1 {
+                        self.status = Status {
+                            text: tf("Chain of walls or lines: {} walls. Click to pick them all.", &[&chain.len().to_string()]),
+                            error: false,
+                            folders: Vec::new(),
+                        };
+                        sk.pick_chain = chain;
+                    }
+                } else {
+                    sk.pick_chain.clear();
+                    self.status = Status::default();
+                }
+                pick_tabbed = true;
             }
         }
         // In a sketch, Tab lights the tangent chain of the lines under the pointer, then each line on its own.
@@ -2940,7 +3021,20 @@ impl BimApp {
             if self.framing_member.is_some() {
                 self.selection = vec![id];
             }
-        } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
+        } else if tabbed
+            && !reference_tabbed
+            && !segment_tabbed
+            && free
+            && !sketching
+            && !self.canvas.chain_active
+            && let Some(q) = local
+            && self.pattern_tab(&model, view.mm(q), |id| {
+                render::pattern_line_at(&model, key, id, view.mm(q), f64::from(PICK) / view.scale).is_some()
+            })
+        {
+            // The pattern of the element selected, picked by the line of it there.
+        } else if tabbed && !reference_tabbed && !segment_tabbed && !pick_tabbed && !self.canvas.under.is_empty() {
+            let c = &mut self.canvas;
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
             // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
             // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
@@ -3017,6 +3111,8 @@ impl BimApp {
         }
         let material = self.material_tag_in_hand(key);
         let keynote = (self.tool == Tool::Keynote && self.keynote_of_place().is_none()).then_some(self.keynote_whole);
+        // Join Roofs: the roof selected, which runs into the one clicked.
+        let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -3027,6 +3123,7 @@ impl BimApp {
         // Walls' Outline open: with Ctrl the wall under the pointer is what a click picks for it; without it the
         // sketch's lines are picked as Modify picks them.
         let outline_walls = self.outline_pending && (mods.ctrl || mods.command);
+        let dim_prefer = self.dim_prefer;
         let under_at = |q: (f32, f32)| {
             if outline_walls {
                 return d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some());
@@ -3078,9 +3175,10 @@ impl BimApp {
                 // Something to measure to: with a line parallel to the first one picked, or for an angle,
                 // one across it.
                 // A link's walls too, as Revit measures into a link: the command keeps the link and the wall's GUID there.
-                Tool::Dimension(_, refs) => {
-                    d.pick_all_measured(q, PICK).into_iter().find(|id| dimension_pick(&model, refs, *id, view.mm(q), near).is_some())
-                }
+                Tool::Dimension(_, refs) => d
+                    .pick_all_measured(q, PICK)
+                    .into_iter()
+                    .find(|id| dimension_pick(&model, refs, *id, view.mm(q), near, dim_prefer).is_some()),
                 Tool::Angular(refs) if refs.len() < 2 => d
                     .pick_all(q, PICK)
                     .into_iter()
@@ -3121,6 +3219,11 @@ impl BimApp {
                     let found = under.iter().copied().find(on);
                     found.or_else(|| under.into_iter().find(|id| crate::keynote_tool::is_detail(&model, *id)))
                 }),
+                // A framed host, the one the callout started on once it has.
+                Tool::FramingCallout(Some((host, _))) => Some(*host),
+                Tool::FramingCallout(None) | Tool::FramingTag => {
+                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::framing::tags::framing(&model, *id).is_some())
+                }
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -3131,6 +3234,13 @@ impl BimApp {
                 Tool::Attach => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
+                // A roof the selected one can run into, by its edge or anywhere over it.
+                Tool::JoinRoofs => joining.and_then(|roof| {
+                    d.pick_all(q, PICK)
+                        .into_iter()
+                        .find(|id| model.roof_join_refusal(roof, *id).is_none())
+                        .or_else(|| model.roof_to_join_at(level, view.mm(q), roof))
+                }),
                 // What can dig the ground: anything else under the cursor is passed over.
                 Tool::Excavate(ground, _) => {
                     let host = model.guid(*ground);
@@ -3151,7 +3261,11 @@ impl BimApp {
             _ => None,
         }
         .filter(|_| self.roof_edge_edit.is_none());
-        let chain_members = c.chain_members();
+        // Pick Walls' chain lights as Tab's chain does.
+        let chain_members = match self.sketch.as_ref().filter(|sk| tool == Tool::SketchPick && !sk.pick_chain.is_empty()) {
+            Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
+            None => c.chain_members(),
+        };
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -3199,7 +3313,7 @@ impl BimApp {
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
             self.canvas.prior = None;
-            self.canvas.drag = Some(if outline_walls {
+            self.canvas.drag = Some(if outline_walls || self.ac.marquee {
                 Drag::Box(o)
             } else {
                 match d.pick(o, PICK) {
@@ -3241,7 +3355,7 @@ impl BimApp {
                 match drag {
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
-                        if by.length() > 0.0 && !self.move_point(by) && !self.move_area_label(by) {
+                        if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) && !self.move_area_label(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
                             match *self.selection.as_slice() {
                                 [id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
@@ -3429,9 +3543,11 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
+        // Picking a dimension's references, the line a click takes is lit, not the element round it.
+        let dimensioning = matches!(self.tool, Tool::Dimension(..)) || self.dimension_refs_edit.is_some();
         // Material Tag lights the layer alone, and so does Keynote where it numbers one.
         let layer = local.is_some_and(|q| self.lights_a_layer(hovered, key, view.mm(q)));
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || layer || sketch_trim {
+        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::FramingTag) || layer || sketch_trim || dimensioning {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -3456,6 +3572,9 @@ impl BimApp {
         if let Some(g) = painted_hover.filter(|g| model.elements.get(*g).and_then(bimcraft_core::groups::instance).is_some()) {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
+        }
+        if let Some(of) = self.pattern_lines() {
+            crate::pattern_pick::paint(&p, place, &d, &of, Stroke::new(2.0, canvas_pal().hover), &|q| q);
         }
         // The rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
         let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
@@ -3591,7 +3710,7 @@ impl BimApp {
             };
             let shift = ui.input(|i| i.modifiers.shift);
             // The snapped cursor is for a grip being dragged and for what a sketch tool shows; Modify's idle frames need none.
-            let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
+            let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof);
             let cursor = local.filter(|_| wanted).map(|q| self.snap(&model, level, &view, q, from, shift).at);
             // The walls picked for Walls' Outline, under the sketch's lines: the contour must stay over a wall's face.
             if self.outline_pending {
@@ -3604,6 +3723,30 @@ impl BimApp {
             }
             let chain = sk.chain_members();
             sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit(), &chain);
+            // A soffit's padlocks, as Revit's sketch shows them on the lines it could lock, and what those lines lie along,
+            // dashed in the pre-selection colour.
+            for [a, b] in self.soffit_references() {
+                let (a, b) = (pos(rect.min, view.px(a)), pos(rect.min, view.px(b)));
+                p.extend(Shape::dashed_line(&[a, b], Stroke::new(1.5, canvas_pal().hover), 8.0, 5.0));
+            }
+            // Each on a disc of the paper so lines under it don't run through it, 16 px: shut filled in the pre-selection
+            // colour, open outlined in the muted ink, in the accent under the pointer, which says what a click does.
+            for k in self.soffit_padlocks() {
+                let r = ui.interact(
+                    Rect::from_center_size(k.at, vec2(22.0, 22.0)),
+                    ui.scope_id().with(("soffit padlock", k.line)),
+                    Sense::hover(),
+                );
+                p.circle_filled(k.at, 10.0, canvas_pal().surface);
+                let ink = match (r.hovered(), k.shut) {
+                    (true, _) => canvas_pal().accent,
+                    (false, true) => canvas_pal().hover,
+                    (false, false) => canvas_pal().muted,
+                };
+                padlock_sized(&p, k.at, k.shut, ink, canvas_pal().surface, 1.6);
+                let what = if k.roof { t("the roof edge") } else { t("the wall face") };
+                r.on_hover_text(if k.shut { tf("Locked to {}: click to unlock", &[what]) } else { tf("Click to lock to {}", &[what]) });
+            }
             if let (Some(q), Some(c)) = (local, cursor) {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
@@ -3672,7 +3815,12 @@ impl BimApp {
                                 ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &t), &[id], &|pt| pt);
                             }
                         }
-                        None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                        None => {
+                            let by = vec2(b.0 - a.0, b.1 - a.1);
+                            if !self.paint_shifted(&p, d.place, &d, by) {
+                                ghost(&p, d.place, &d, &self.selection, &|q| q + by);
+                            }
+                        }
                     },
                 }
             }
@@ -3758,6 +3906,7 @@ impl BimApp {
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         // A right click on Tab's chain takes it before the menu opens, as a click does.
         if response.secondary_clicked() {
             let chain = self.canvas.chain_members();
@@ -3786,13 +3935,7 @@ impl BimApp {
         inside: impl Fn((f32, f32), (f32, f32), bool) -> Vec<Id>,
     ) -> Vec<Shape> {
         let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
-        if response.drag_started_by(PointerButton::Primary)
-            && self.tool == Tool::Modify
-            && self.canvas.crop_drag.is_none()
-            && self.canvas.callout_drag.is_none()
-            && self.canvas.callout_mark_drag.is_none()
-            && self.canvas.level_grip.is_none()
-            && self.canvas.section_grip.is_none()
+        if self.drag_begins(response)
             && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
         {
             self.canvas.prior = None;
@@ -3811,8 +3954,50 @@ impl BimApp {
         }
     }
 
+    /// Whether a drag of the section, elevation or sheet on screen begins now, and nothing of the view's own has it.
+    fn drag_begins(&self, response: &Response) -> bool {
+        response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
+            && self.canvas.crop_drag.is_none()
+            && self.canvas.callout_drag.is_none()
+            && self.canvas.callout_mark_drag.is_none()
+            && self.canvas.level_grip.is_none()
+            && self.canvas.section_grip.is_none()
+    }
+
+    /// A drag in a section or an elevation, of the view `v`, that began `over` the wall or the roof whose pattern is picked: it shifts the
+    /// pattern, to the nearest 10 mm, straight across or up with `Shift`. Whether one is on, for no selection box to be drawn, and how far
+    /// it has gone, in the view's terms.
+    pub(crate) fn pattern_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, v: &View, over: bool) -> Option<P2> {
+        let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
+        if self.drag_begins(response)
+            && over
+            && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
+        {
+            self.canvas.prior = None;
+            self.canvas.drag = Some(Drag::Move { base: v.mm(o) });
+        }
+        let base = self.canvas.moving_from()?;
+        let to = ui.input(|i| i.pointer.latest_pos()).map_or(base, |p| v.mm(local(p)));
+        let mut by = P2(((to.0 - base.0) / 10.0).round() * 10.0, ((to.1 - base.1) / 10.0).round() * 10.0);
+        if ui.input(|i| i.modifiers.shift) || self.constrain {
+            by = if by.0.abs() >= by.1.abs() { P2(by.0, 0.0) } else { P2(0.0, by.1) };
+        }
+        if response.drag_stopped() {
+            self.canvas.drag = None;
+            if self.finish_drag() && by.length() > 0.0 {
+                self.shift_pattern(by);
+            }
+        }
+        Some(by)
+    }
+
     /// The navigation bar of view `id`, at its top right as in Revit: fit, zoom in, zoom out.
     pub(crate) fn nav_bar(&mut self, ui: &mut Ui, rect: Rect, id: Id) {
+        // The Archicad workspace puts navigation on the view control bar, where one exists.
+        if crate::style::archicad() && self.graphic_view().is_some() {
+            return;
+        }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 80.0));
         ui.painter_at(rect).rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
@@ -4166,6 +4351,7 @@ impl BimApp {
         // A wall sweep is picked only in the 3D view, after this (`orbit/sweep_edit.rs`).
         self.sweep_sel = None;
         self.fascia_sel = None;
+        self.gutter_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
             return;
@@ -4303,6 +4489,13 @@ impl BimApp {
             }
             return;
         }
+        // A soffit sketch's padlock clicked: opened or shut, nothing drawn.
+        if matches!(self.tool, Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof)
+            && self.sketch.is_some()
+            && self.padlock_click(self.canvas.screen(v.mm(at)))
+        {
+            return;
+        }
         // Walls' Outline's panel is open: its clicks pick walls before this (`canvas.rs`), so nothing reaches the tool.
         match &self.tool {
             Tool::Table | Tool::Legend | Tool::NoteBlock => {}
@@ -4320,6 +4513,20 @@ impl BimApp {
                     folders: Vec::new(),
                 };
             }
+            Tool::Downspout => {
+                self.status = Status {
+                    text: t("Roof: Downspout places in a 3D view: open one and click a gutter.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+            Tool::Gutter => {
+                self.status = Status {
+                    text: t("Roof: Gutter places in a 3D view: open one and click a roof's eave.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => {
                 self.status =
                     Status { text: t("Modify Returns and Add/Remove Walls work in a 3D view.").into(), error: true, folders: Vec::new() };
@@ -4332,7 +4539,7 @@ impl BimApp {
                 let p = self.snap(m, level, v, at, &[], false).at;
                 self.sketch_modify(p, v.mm(at), f64::from(PICK) / v.scale);
             }
-            Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick if self.sketch.is_some() => {
+            Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof if self.sketch.is_some() => {
                 let from = match &self.tool {
                     Tool::SketchLine(chain) if self.shape() == draw::Shape::Line => chain.clone(),
                     Tool::SketchLine(chain) if chain.len() < 2 => chain.clone(),
@@ -4342,7 +4549,7 @@ impl BimApp {
                 self.sketch_click(m, p, v.mm(at), f64::from(PICK) / v.scale, hovered, mods);
             }
             // A sketch tool with the sketch gone: nothing to draw into.
-            Tool::SketchLine(_) | Tool::SketchPick => self.tool = Tool::Modify,
+            Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof => self.tool = Tool::Modify,
             Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } => {}
             // A click on the stair already selected, one drawn along a line, picks the flight or landing under it.
             Tool::Modify
@@ -4600,10 +4807,17 @@ impl BimApp {
                 (None, Some((picked, line, _))) => {
                     self.drawing.align_reference = Some(picked);
                     self.drawing.align_lock = None;
+                    self.drawing.pattern_offer = None;
                     self.tool = Tool::Align(Some(line));
                 }
                 (Some(r), Some((draw::Picked::Sketch(i), line, _))) => self.align_sketch(r, i, line),
-                (Some(r), Some((draw::Picked::Element(id), line, true))) => self.align_pattern(m, r, id, line),
+                (Some(r), Some((draw::Picked::Element(id), line, true))) => {
+                    let to = match self.drawing.align_reference {
+                        Some(draw::Picked::Element(to)) => Some(to),
+                        _ => None,
+                    };
+                    self.align_pattern(m, r, to, id, line);
+                }
                 (Some(r), Some((draw::Picked::Element(id), line, false))) => self.align(r, id, line),
                 _ => {}
             },
@@ -4705,11 +4919,9 @@ impl BimApp {
             // its mode says.
             Tool::Dimension(mode, refs) => {
                 let (mode, mut refs) = (*mode, refs.clone());
-                let picked = self
-                    .dimension_reference_hover
-                    .filter(|(id, _)| Some(*id) == hovered)
-                    .map(|(_, r)| r)
-                    .or_else(|| hovered.and_then(|id| dimension_pick(m, &refs, id, v.mm(at), 2.0 * f64::from(PICK) / v.scale)));
+                let picked = self.dimension_reference_hover.filter(|(id, _)| Some(*id) == hovered).map(|(_, r)| r).or_else(|| {
+                    hovered.and_then(|id| dimension_pick(m, &refs, id, v.mm(at), 2.0 * f64::from(PICK) / v.scale, self.dim_prefer))
+                });
                 self.dimension_reference_hover = None;
                 match picked {
                     Some(r) => {
@@ -4834,6 +5046,30 @@ impl BimApp {
                     self.acquire_from(id);
                 }
             }
+            &Tool::FramingCallout(start) => {
+                let p = round(v.mm(at));
+                match start {
+                    None => {
+                        if let Some(id) = hovered {
+                            self.tool = Tool::FramingCallout(Some((id, p)));
+                        }
+                    }
+                    Some((host, a)) => {
+                        // The same spot again (within a few pixels): across the field, as the command lays it.
+                        let span = if a.dist(p) * v.scale < 6.0 { json!(true) } else { json!([point(a), point(p)]) };
+                        self.run("tag", json!({"ids": [host], "level": key, "span": span}));
+                        self.tool = Tool::FramingCallout(None);
+                    }
+                }
+            }
+            Tool::FramingTag => {
+                if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
+                    self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
+                } else {
+                    let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
+                    self.status = Status { text, error: false, folders: Vec::new() };
+                }
+            }
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let mut p = self.tag_asked(id);
@@ -4857,6 +5093,11 @@ impl BimApp {
                 if let Some(id) = hovered {
                     self.attach_to(id);
                 }
+            }
+            // The selected roof, into the one clicked; one it can't run into says why.
+            Tool::JoinRoofs => {
+                let there = hovered.or_else(|| m.roof_at(level, v.mm(at)));
+                self.join_roof_to(there);
             }
             Tool::Excavate(..) => {
                 if let Some(id) = hovered {
@@ -5051,7 +5292,12 @@ impl BimApp {
             }
             // On the roof's slope under the cursor, as the Options Bar says.
             Tool::Dormer => {
-                match (hovered, m.units.parse(&self.dormer_width), m.units.parse(&self.dormer_height), number(&self.roof_slope)) {
+                match (
+                    hovered,
+                    m.units.parse(&self.dormer_width),
+                    m.units.parse(&self.dormer_height),
+                    crate::properties::roof_pitch(&self.roof_slope),
+                ) {
                     (None, ..) => {}
                     (Some(host), Some(width), Some(height), Some(slope)) => {
                         let at = point(round(v.mm(at)));
@@ -5094,6 +5340,7 @@ impl BimApp {
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
             Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
             Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),
+            Tool::Soffit => self.begin_contour(crate::contour::ContourTarget::Soffit { level }),
             Tool::Shaft(_) => self.begin_contour(crate::contour::ContourTarget::Shaft { level }),
             // A custom fill pattern's tile: two opposite corners, the pattern made of the lines picked on the second.
             &Tool::PatternCorner(first) => {
@@ -5141,6 +5388,27 @@ impl BimApp {
             }
             // The selected floor's slope arrow, from its tail to its head; then Modify, the floor
             // still selected.
+            // A soffit's sketch: the arrow goes into the sketch, which Finish sends; Boundary Line again after it.
+            &Tool::SlopeArrow(tail) if self.sketching_soffit() => {
+                let p = self.snap_point(m, level, v, at, tail.as_slice(), mods.shift);
+                match tail {
+                    None => self.tool = Tool::SlopeArrow(Some(p)),
+                    Some(a) if a.dist(p) > TOL => {
+                        if number(&self.floor_slope).is_none_or(|s| !s.is_finite()) {
+                            self.status = Status {
+                                text: tf("slope arrow: `{}` is not a slope", &[&self.floor_slope]),
+                                error: true,
+                                folders: Vec::new(),
+                            };
+                        } else if let Some(sk) = &mut self.sketch {
+                            sk.arrow = Some([a, p]);
+                            self.status = Status::default();
+                            self.tool = Tool::SketchLine(Vec::new());
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
             &Tool::SlopeArrow(tail) => {
                 let p = self.snap_point(m, level, v, at, tail.as_slice(), mods.shift);
                 match (tail, self.selected_floor(), number(&self.floor_slope)) {
@@ -5207,7 +5475,9 @@ impl BimApp {
     /// middle (or a shed's, to its end), swept across to the third.
     pub(crate) fn extrusion_roof(&self, m: &Model, level: Id, pts: &[P2]) -> Result<Roof, String> {
         let (Some(&a), Some(&b), Some(&c)) = (pts.first(), pts.get(1), pts.get(2)) else { return Err(t("click its line's end").into()) };
-        let slope = number(&self.roof_slope).filter(|s| *s > 0.0).ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
+        let slope = crate::properties::roof_pitch(&self.roof_slope)
+            .filter(|s| *s > 0.0)
+            .ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
         let (len, tan) = (a.dist(b), slope.to_radians().tan());
         let profile = if self.roof_shed {
             vec![P2(0.0, 0.0), P2(len, len * tan)]
@@ -5761,6 +6031,9 @@ impl BimApp {
         if self.sketch.is_some() {
             return self.sketch_turn(centre, angle);
         }
+        if self.turn_pattern(centre, angle) {
+            return;
+        }
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
@@ -5800,27 +6073,23 @@ impl BimApp {
             Some(draw::Picked::Element(r)) => Some(r),
             _ => None,
         };
-        if let Some(made) = self
-            .run("align", json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]}))
-        {
+        let plain = json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]});
+        // With the Options Bar's Lock ticked, locked as it is aligned, where both have a line to lock.
+        let locking = to.filter(|_| self.align_locks).map(|to| {
+            let mut p = plain.clone();
+            (p["lock"], p["to"]) = (json!(true), json!(to));
+            p
+        });
+        let locked = locking.and_then(|p| self.run("align", p));
+        let offered = locked.is_none();
+        if let Some(made) = locked.or_else(|| self.run("align", plain)) {
+            if offered {
+                self.say_unlockable();
+            }
             self.tool = Tool::Align(None);
             self.drawing.align_reference = None;
             let at = |k: usize| made["line"][k].as_array().and_then(|q| Some(P2(q.first()?.as_f64()?, q.get(1)?.as_f64()?)));
-            self.drawing.align_lock = at(0).zip(at(1)).map(|line| draw::AlignLock { id, to, reference, line });
-        }
-    }
-
-    /// Align on a pattern: element `id`'s pattern moved across so its `line` lies on `reference`. The core says where the
-    /// pattern then starts (`Model::align_pattern`); the window only sends that through `modify`.
-    fn align_pattern(&mut self, m: &Model, reference: (P2, P2), id: Id, line: (P2, P2)) {
-        match m.align_pattern(id, reference, line) {
-            Ok(to) => {
-                if self.run("modify", json!({"id": id, "pattern_origin": point(to)})).is_some() {
-                    self.tool = Tool::Align(None);
-                    self.drawing.align_reference = None;
-                }
-            }
-            Err(e) => self.status = Status { text: t(&e).into(), error: true, folders: Vec::new() },
+            self.drawing.align_lock = at(0).zip(at(1)).filter(|_| offered).map(|line| draw::AlignLock { id, to, reference, line });
         }
     }
 
@@ -5971,6 +6240,11 @@ impl BimApp {
         let again = if copy { Tool::Copy(Some(from)) } else { Tool::Move(Some(from)) };
         if from.dist(to) <= TOL {
             self.tool = again;
+            return;
+        }
+        if !copy && self.picked_pattern().is_some() {
+            self.tool = again;
+            self.shift_pattern(to - from);
             return;
         }
         if !copy && (self.move_point(to - from) || self.move_area_label(to - from)) {
@@ -6280,7 +6554,8 @@ impl BimApp {
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
                 if m.wall(id).is_some()
-                    || m.run_of(id).is_some()
+                    // A curb along a host's edges, or bent, has no two ends to pull.
+                    || m.run_of(id).is_some_and(|r| r.curb.is_none())
                     || matches!(m.elements.get(id), Some(Element::Grid(_)))
                     || Self::line_based(m, id).is_some() =>
             {
@@ -6820,13 +7095,18 @@ impl BimApp {
 
     /// The reference Tab picked on the element under the cursor, drawn over the plan: a line brightened, or a corner ringed.
     fn dimension_reference_highlight(&self, ui: &Ui, m: &Model, v: &View, rect: Rect) {
-        let Some((_, r)) = self.dimension_reference_hover else { return };
+        // The one Tab reached in the accent; else the one a click would take, in the hover colour.
+        let (r, ink) = match (self.dimension_reference_hover, self.dimension_reference_preview) {
+            (Some((_, r)), _) => (r, pal().accent),
+            (None, Some((_, r))) => (r, pal().hover),
+            (None, None) => return,
+        };
         let Ok((a, b)) = m.reference_geometry(&r) else { return };
         let p = ui.painter_at(rect);
         if a.dist(b) > 1e-9 {
-            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, pal().accent));
+            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, ink));
         } else {
-            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, pal().accent));
+            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, ink));
         }
     }
 
@@ -6895,7 +7175,7 @@ impl BimApp {
             .dimension_reference_hover
             .filter(|(id, _)| Some(*id) == hovered)
             .map(|(_, r)| r)
-            .or_else(|| hovered.and_then(|id| dimension_pick(m, &edit.refs, id, q, 2.0 * f64::from(PICK) / v.scale)));
+            .or_else(|| hovered.and_then(|id| dimension_pick(m, &edit.refs, id, q, 2.0 * f64::from(PICK) / v.scale, self.dim_prefer)));
         self.dimension_reference_hover = None;
         if let Some(r) = picked {
             if let Some(i) = edit.refs.iter().position(|x| *x == r) {
@@ -7272,10 +7552,14 @@ impl BimApp {
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
         // A group selected is shown by its members, which own its lines.
         let moving = self.moving();
+        let picked = self.pattern_lines();
         // While sketching, the lines picked are what moves.
         let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
             Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
-            None => ghost_of(&moving, f),
+            None => match &picked {
+                Some(of) => crate::pattern_pick::paint_within(p, sc.place, sc.d, of, thin, f),
+                None => ghost_of(&moving, f),
+            },
         };
         let chain = match &self.tool {
             Tool::PickNewHost => {
@@ -7299,7 +7583,7 @@ impl BimApp {
             Tool::Wall(chain) | Tool::Railing(chain) | Tool::Mass(chain) | Tool::DetailLine(chain) | Tool::SketchLine(chain) => {
                 chain.as_slice()
             }
-            Tool::SketchPick => &[],
+            Tool::SketchPick | Tool::SketchPickRoof => &[],
             // What a click would paste, its middle at the cursor.
             Tool::Paste => {
                 if let (Some(ps), Some(frame)) = (&self.pasting, bimcraft_core::clipboard::Frame::of(m, key)) {
@@ -7464,9 +7748,10 @@ impl BimApp {
             }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
-            // Curb's edges: the edge a click would take, lit.
-            Tool::CurbEdges(_) => {
-                if let Some((_, _, a, b)) = self.curb_edge_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale) {
+            // Curb's edges: the edges a click would take, lit.
+            Tool::CurbEdges(remove) => {
+                let found = self.curb_edges_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale, *remove);
+                for (a, b) in found.into_iter().flat_map(|x| x.lines) {
                     p.line_segment([sc.screen(a), sc.screen(b)], egui::Stroke::new(4.0, canvas_pal().accent));
                 }
                 return;
@@ -7775,6 +8060,28 @@ impl BimApp {
                 }
                 return;
             }
+            // The callout a second click would make, and what it would read.
+            &Tool::FramingCallout(Some((host, a))) => {
+                let b = round(v.mm(q));
+                if a.dist(b) * v.scale >= 6.0
+                    && let Some(f) = bimcraft_core::framing::tags::framing(m, host)
+                {
+                    p.line_segment([sc.screen(a), sc.screen(b)], stroke);
+                    label(cursor, bimcraft_core::framing::tags::callout_text(m, &f, [a, b]));
+                }
+                return;
+            }
+            // The member a click would tag, and what its tag would read.
+            Tool::FramingTag => {
+                if let Some((_, f, key)) = framing_member_at(m, hovered, v.mm(q), v.scale)
+                    && let Some(member) = bimcraft_core::framing::tags::member(&f, &key)
+                {
+                    let ring = f.ring(member).into_iter().map(|c| sc.screen(c)).collect();
+                    p.add(Shape::closed_line(ring, Stroke::new(3.0, canvas_pal().hover)));
+                    label(cursor, bimcraft_core::framing::tags::member_text(m, &f, member));
+                }
+                return;
+            }
             Tool::Align(reference) => {
                 if let Some((a, b)) = reference {
                     // The reference, drawn on past its ends.
@@ -7819,11 +8126,9 @@ impl BimApp {
             }
             // The references and endpoints picked, the one under the cursor, else the dimension a click places.
             Tool::Dimension(mode, refs) => {
-                let candidate = self
-                    .dimension_reference_hover
-                    .filter(|(id, _)| Some(*id) == hovered)
-                    .map(|(_, r)| r)
-                    .or_else(|| hovered.and_then(|id| dimension_pick(m, refs, id, v.mm(q), 2.0 * f64::from(PICK) / v.scale)));
+                let candidate = self.dimension_reference_hover.filter(|(id, _)| Some(*id) == hovered).map(|(_, r)| r).or_else(|| {
+                    hovered.and_then(|id| dimension_pick(m, refs, id, v.mm(q), 2.0 * f64::from(PICK) / v.scale, self.dim_prefer))
+                });
                 for r in refs.iter().chain(&candidate) {
                     match (r.point, m.reference_geometry(r)) {
                         (Some(_), Ok((a, _))) => {
@@ -7893,6 +8198,9 @@ impl BimApp {
                         note: None,
                         part: None,
                         label,
+                        member: None,
+                        span: None,
+                        attach: bimcraft_core::model::Attach::Middle,
                     })));
                 }
                 return;
@@ -8438,14 +8746,21 @@ impl BimApp {
             return true;
         }
         if let Some(id) = floor {
-            self.edit_shape(id, &f.shape.moved(from, to));
+            self.change_shape(id, &[serde_json::json!({"from": [from.0, from.1], "at": [to.0, to.1]})]);
         }
         true
     }
 
     /// While a floor is shaped, each of its points' heights beside it, as the Options Bar's Elevation reads them (relative,
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
-    pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
+    pub(crate) fn shape_overlay(
+        &mut self,
+        ui: &mut Ui,
+        m: &std::sync::Arc<Model>,
+        view: &bimcraft_core::render::View,
+        rect: Rect,
+        level: Id,
+    ) {
         self.shape_label_rects.clear();
         // Toposolid By Points: the points clicked as crosses with their heights, and the outline they would make.
         if let Tool::ToposolidPoints { points, .. } = &self.tool {
@@ -8455,7 +8770,7 @@ impl BimApp {
             self.toposolid_points_overlay(ui, m, view, rect, level, &points);
             return;
         }
-        let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
+        let Some((id, f)) = self.shaping().and_then(|id| Some((id, m.shapeable(id).ok()?))) else {
             self.shape_label_edit = None;
             self.shape_picked.clear();
             return;
@@ -8472,7 +8787,8 @@ impl BimApp {
             .map(|q| self.snap(m, level, view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         // Its points, edges, split lines and creases as edit mode colours them; the grip under the cursor lit, the selection
         // thick.
-        let marks = crate::shape::marks(m, f);
+        let kept = self.shape_cache.marks(m, id, f);
+        let marks = &kept.marks;
         let hover = ui.input(|i| i.pointer.hover_pos()).filter(|h| rect.contains(*h));
         // Under Modify Sub Elements, what a click there would pick, a point or an edge; under the others, the point.
         let lit = hover.filter(|_| self.shape_grip.is_none()).and_then(|h| {
@@ -8486,14 +8802,25 @@ impl BimApp {
         });
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
-        crate::shape::draw_marks(&p, &marks, |a| at(P2(a[0], a[1])), &picked, lit);
-        // The creases the drag would leave, dashed over the ones there are.
-        for [a, b] in self.shape_preview.as_ref().map(|f| m.shape_creases(f)).unwrap_or_default() {
-            p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+        crate::shape::draw_marks(&p, marks, |a| at(P2(a[0], a[1])), &picked, lit);
+        // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
+        if let Some(held) = self.shape_preview.clone() {
+            let kept = self.shape_cache.change(m, id, &kept, &held);
+            for [a, b] in &kept.change.creases {
+                p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+            }
+            for [a, b] in &kept.change.contours {
+                p.line_segment([at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(2.0, pal().accent));
+            }
         }
         // Each point's height beside it, and the selection's (an edge's at its middle): a click on one types it. A point held
         // follows the cursor.
-        let mut labels: Vec<(P2, Vec<P2>)> = f.shape.points.iter().map(|x| (x.at, vec![x.at])).collect();
+        // Only those in sight, and none but the selection's and the one held when they are too many to read.
+        let mut labels: Vec<(P2, Vec<P2>)> =
+            f.shape.points.iter().filter(|x| rect.expand(40.0).contains(at(x.at))).map(|x| (x.at, vec![x.at])).collect();
+        if labels.len() > crate::shape::LABELS {
+            labels.retain(|(q, _)| self.shape_grip.is_some_and(|g| g.dist(*q) <= TOL));
+        }
         for s in picked {
             if !labels.iter().any(|(q, _)| q.dist(s.at()) <= TOL) {
                 labels.push((s.at(), s.ends()));
@@ -8740,7 +9067,7 @@ mod scan_plan_tests {
 }
 
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
-fn named(m: &Model, id: Id) -> String {
+pub(crate) fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
         Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
         None => id.to_string(),

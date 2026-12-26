@@ -30,16 +30,19 @@ impl BimApp {
         let Some((i, _)) = m.revision(a.revision) else { return };
         let title = tf("Add {} to Sheets", &[&super::named(&m, &m.revision_numbers(), i)]);
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("revision-add-to-sheets"), title).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| a.body(ui, &m));
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!a.picked.is_empty(), egui::Button::new(t("OK"))).clicked();
-                    ui.label(RichText::new(tf("{} picked", &[&a.picked.len().to_string()])).color(pal().muted));
+        let r = Modal::new(UiId::unique("revision-add-to-sheets"), title).icon(crate::icons::Icon::RevisionCloud).width(460.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| a.body(ui, &m));
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(!a.picked.is_empty(), crate::popup::primary(t("OK"))).clicked();
+                        ui.label(RichText::new(tf("{} picked", &[&a.picked.len().to_string()])).color(pal().muted));
+                    });
                 });
-            });
-        });
+            },
+        );
         if ok {
             a.error = self.exec("sheet_revisions", &json!({"sheets": a.picked, "add": [a.revision]})).err();
         }

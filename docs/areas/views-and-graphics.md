@@ -69,7 +69,7 @@ our own start for its units (`default_for`: metric or imperial columns, the mode
 and at 1 : 100 the pens' own widths, `Pen::mm`). A drawing keeps each line's pen (`Drawing::pens`, `stroke`), an override sets the pen
 (`Look::dress`), and the last step of drawing a plan, a section, a sketch or a sheet's own lines sizes each line (`Drawing::weigh`),
 as annotation where its owner is a dimension, tag, text, spot elevation, grid, level, room or mark (`annotates`), else as the model;
-a view on a sheet takes the line weights at its viewport's scale. Cut outlines are inked over the poché: `cut_edges` keeps of each
+a view on a sheet takes the line weights at its viewport's scale. A line right along where two pieces of one element meet, a gable roof's ridge, crosses neither piece; `view3d::seam_cuts` gives what both have there, so the roof is cut on its ridge as beside it. Cut outlines are inked over the poché: `cut_edges` keeps of each
 outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`, not clamped as lettering's size is), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
 file from before pens (format 3) held weights in pixels of a sheet's drawing, and opens with each the nearest pen (`pens_from_pixels`).
 Which pen each kind of line draws with is named once, in `pen.rs` (`Pen::CUT`, `Pen::PROJECTION`, `Pen::HEAVY` and the rest), never a number at the draw site: a cut is `Pen::CUT` in plan and in section alike. A category's own lines are its Object Styles'
@@ -143,6 +143,12 @@ its own because the joists drawn on every plan would hatch the floor, and one ke
 Roofs > Framing (`roofframing`) and Roofs > Framing Lines (`roofframingline`, off unless a view shows it) are the same for a
 framed roof's rafters, ridge boards, eave boards, trimmers, headers and blocking ([roofs](structure-and-mep.md#roofs)): in place
 of its structure layer in 3D and sections, and dashed in a plan of the roof's level, the roof framing plan.
+Each Framing Lines has a row for each kind of member under it, as a framing plan's general note tells them apart ("joists
+dashed, u.n.o."): Joists or Rafters (hip rafters too), Beams and Headers (headers, trimmers, rims, eave and ridge boards) and
+Blocking (`floorjoistline`, `floorbeamline`, `floorblockingline`; `roofrafterline`, `roofbeamline`, `roofblockingline`;
+`graphics::framing_line_of`). A kind is hidden with its Framing Lines and drawn as that row says (its weight, pattern, colour)
+unless its own row says otherwise (`graphics::framing_line_group`).
+
 A sheet has no size or orientation of its own: its paper is its title block type's Sheet Width by Sheet Height
 (`Model::sheet_paper`, [title blocks](#title-blocks)), each side from 100 to 1219.2 mm (`MIN_PAPER`, `MAX_PAPER`, which the
 title block family's check holds its types to). A sheet with no title block is on the standard's default paper, landscape
@@ -698,7 +704,8 @@ scan's points in the same pass as the surfaces, so a pixel a point covers is ask
 nothing for ambient shadows, as the processor, which finds both before its points are drawn, has it: the two can differ only under
 a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does. Cast shadows
 from a sun are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
-menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+menu, alike in both looks of the window, and runs the command on the 3D view on screen. Low-poly plants are never outlined
+in Shaded ([planting](planting.md#low-poly-plants)).
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,
@@ -920,12 +927,99 @@ origin, not along the wall (`render::cut_layer` takes `P2(1, 0)` there, as a sec
 one hatch that runs on through their corners whichever way each wall runs; a floor's or a roof's layer in a section still runs along
 its slope. A model pattern is aligned and
 rotated as Revit's: a filled region and a floor hold `pattern_origin` and `pattern_angle` (`fills::strokes_placed`), which
-Move, Rotate and Mirror carry with the element; Align with a pattern line picked second (`render::pattern_line_at`) moves the
-origin so that line lies on the reference, and Properties shows Pattern Angle. `Model::align_pattern(id, reference, line)` is
-that arithmetic (the origin moved across by the gap between the two parallel lines, to the micron; the error says when the
-element has no model pattern, or the lines aren't parallel or have no length), so every front end gets the same answer and
-sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
+Move, Rotate and Mirror carry with the element, and Properties shows Pattern Angle. Align with a pattern line picked second
+(`render::pattern_line_at`) lays that line on the reference, the whole pattern with it: it turns the short way when the two lines
+don't run the same way, then moves across the reference alone, so its joints along it stay where they were
+(`Model::align_pattern`, `fills::lock::onto`, to the micron; the error says when the element has no model pattern or a line has no
+length). `align_pattern` is the command, and `rotate_pattern` turns a pattern about a point. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
+
+**A pattern locked to a line** (`fills/lock.rs`): `pattern_lock` on a filled region, a floor or a toposolid names a line of another
+element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
+moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
+pattern. The lock holds the angle and the distance across, not the place along: turned away and back, the joints along the line may
+lie elsewhere in their module. A flipped wall's lock goes to the face now where its line was. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
+with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
+left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
+(`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut
+padlock (`modify` with `pattern_lock: null`), which shows while its element is selected or Align is on. The pattern then stays as
+it lies, and the command's reply and the status line say so (`unlocked`). A detail line locks only a region of its own view.
+Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
+
+With a region, a floor, a toposolid or a ceiling selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
+lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, a ceiling's through its middle, never deleting the element.
+
+**A ceiling's tiles** are laid the same way: `Ceiling::pattern_origin` (none: they run through the middle of the box round it,
+`lock::ceiling_start`), `pattern_angle` and `pattern_lock`. The tiles of its type and its material's pattern start at one place and turn
+together, in the ceiling plan and in the 3D view's textures (`view3d::pattern_frame`). The tile lines are a part of the drawing of their own
+(`Part::Tiles`), which picks and overrides as the ceiling's projection lines do. Turned about their middle, tiles never laid go on running
+through it. They are picked in a ceiling plan alone, as a floor plan draws none.
+
+## Surface patterns in elevations
+
+Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
+its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
+component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
+built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
+
+- **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
+  (`surfaces::of_card`, `CardFaces`), leaves with it the patterned faces it shows (`view3d::Surfaces`), and `surfaces::draw`
+  puts their lines under the drawing's cut, thin, in the material's surface colour, owned by their element (`Part::Pattern`). So they
+  stay sharp on a sheet, take the element's halftone, and pick as it. `SectionOverlay` keeps them (`surfaces::Kept`) while the
+  picture's faces are the same, so a selection doesn't find them again.
+- **In the face's plane.** `Frame::of` says where a pattern starts, and nothing else does. Across is level, from the project's
+  zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
+  roof. It is then projected, so an angled wall's or a roof's is foreshortened.
+- **A roof's slopes** (`fills/slope.rs`): `slope::slopes` says of each face of a roof the plane of its top, its axes, and where its pattern
+  starts and how far it is turned, for the elevations and the plans both, so the two show one set of courses, foreshortened in a plan as
+  the slope is. A plan draws them wherever it draws the roof's own lines, cut by its openings, shafts, voids and the roofs joined to it
+  (`render::roof_patterns`), and by any other roof the plan shows where that one's top is the higher (`render::roof_tops_seen`), so a porch
+  roof's courses end at the eave over it. `Roof::surface_patterns` holds what a slope says
+  itself, by the footprint's edge it rises from: its start across from that edge's start and up from its eave, and its angle. Align, Rotate and
+  Move lay one slope, by `edge` or by the slope `line` lies on; courses moved up one slope no longer meet the next ones' at the hip, which the
+  reply says (`faces`). There is no lock: the pattern goes with its slope. Edges are numbered again when the footprint changes,
+  by a command or by following the walls it was picked on (`slope::keep`, `pick_walls::edges_now`), and what lay on a slope that is gone is said (`patterns_dropped`). `modify` merges the slopes given over the others (`slope::given`).
+  A slope never told counts its joints from the project's zero, so they stay there when the roof moves, as an untold wall's do. Align
+  takes an edge of a slope, its ridge above all, as a reference too (`slope::edge_at`), one no lock holds to. A view's override of a roof's pattern still lies
+  flat in a plan.
+- **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
+  pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
+  lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
+  scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
+  project's zero, so untouched walls line up with each other wherever they stand. A slanted
+  wall's courses are laid up its side, as they are built.
+- **Round a curved wall** (`fills/round.rs`) each side is rolled out by its own radius, its pattern laid on that and bent back (`Round`,
+  the one place that says so): courses are level with the walls beside it, and joints crowd as it turns away until they would be under a
+  pixel and a half apart, where they end. Never told, a joint stands at the wall's middle, so a bay is the same to either side. A view shows
+  the side that faces it the squarest. Align takes a level or an upright line there, an upright one as far round the wall as it stands;
+  the padlock takes a level one. A pattern turned climbs round the wall in chords within a quarter pixel of the curve. A wall both curved
+  and slanted shows none. A drum's flanks are picked in the elevation beside. Its start end moved, the joints go round with it.
+- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
+  `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
+  line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along
+  the main roof's slope.
+- **Locked** (`fills/lock.rs`), the line is where the reference's plane meets the wall's side (`on_side`): a roof's slope is named by its
+  footprint's edge, `{id, face: {edge}}`, and is followed when the pitch, the height or the footprint changes. A slope that becomes a
+  gable, or a roof deleted, ends the lock and the pattern stays as it lies.
+- **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
+  behind something nearer is right to a pixel, and a post a pixel wide cuts it.
+- **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
+  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines:
+  each pattern's lines are counted over all its faces, and patterns are let in from the fewest lines up. One with no room left is
+  on none of its faces, and one note names it and says how many elements it is left out of. A drafting pattern's spacing is foreshortened like a model one's.
+- **In a PNG** a level or upright line lies on whole pixels and ends square (`surfaces::on_pixels`), as the picture under it.
+- **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
+  with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.
+- **The card** draws a patterned view too, but for one where a plane of an element shows two materials, which its picture can't
+  tell apart: the processor draws that.
+
+Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
+
+## The 3D scene's modules
+
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/background.rs` its background; `view3d/gpu.rs` its graphics
+card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
 
 ## A 3D view's background
 
@@ -1176,6 +1270,25 @@ instead. Their placement is `[along,height]`, and both `level` and `view`
 hold the view GUID. Format 21 protects that interpretation; format 20 needs no data conversion. These dimensions
 measure only: locks, equality and driving values are refused. The plan reference/constraint behavior below remains
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
+
+A wall is measured across its thickness as Revit measures a compound wall (issues 579 and 680; file format 22): beyond its
+centre line and finish faces (`left`, `right`), its core's faces (`core-left`, `core-right`: Revit's Faces of core) and centre line
+(`core-centre`: Center of core), and its layers' boundaries, each named by the layer's GUID in the wall's type
+(`{"layer": GUID}`, the boundary on the exterior side of that layer: the exterior face of the studs, say; `{"layer-inside":
+GUID}`, its interior side, which is what a flipped wall's `layer` becomes, as `left` becomes `right`). The core is the span of the
+type's structure layers (`walls::core_faces`); a wall with none falls back to its finish faces and centre line, as Pick Walls'
+core does. `walls::reference_offset` places each line; `walls::layer_references` lists those that lie apart from the centre line
+and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
+`Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
+through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
+them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
+each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
+centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
+the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
+line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+on for a floor, as Revit's.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
 (`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two

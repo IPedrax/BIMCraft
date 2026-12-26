@@ -617,23 +617,24 @@ impl BimApp {
             _ => String::new(),
         };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("areas-joined"), t("Areas Become One")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("Without this line these areas are one. Which one stays?"));
-                for (of, stays) in &mut d.loops {
-                    ui.add_space(6.0);
-                    for id in of.iter() {
-                        ui.radio_value(stays, *id, name(*id));
+        let r =
+            Modal::new(UiId::unique("areas-joined"), t("Areas Become One")).icon(crate::icons::Icon::Area).width(420.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("Without this line these areas are one. Which one stays?"));
+                    for (of, stays) in &mut d.loops {
+                        ui.add_space(6.0);
+                        for id in of.iter() {
+                            ui.radio_value(stays, *id, name(*id));
+                        }
                     }
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ok = ui.button(t("OK")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
             });
-        });
         if cancel || r.should_close() {
             return;
         }
@@ -741,7 +742,7 @@ impl BimApp {
         let (mut ok, mut cancel) = (false, false);
         let mut there = None;
         let mut bare = true;
-        let r = Modal::new(UiId::unique("area-plan"), t("Area Plan")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("area-plan"), t("Area Plan")).icon(crate::icons::Icon::AreaPlan).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if d.after != After::Nothing {
                     ui.label(t("Areas and their lines are drawn on an area plan. Which one?"));
@@ -777,7 +778,7 @@ impl BimApp {
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     cancel = ui.button(t("Cancel")).clicked();
                 });
             });
@@ -846,7 +847,7 @@ impl BimApp {
         let used: Vec<String> = used_types(&m);
         let (mut ok, mut cancel, mut gone) = (false, false, None);
         let title = tf("Area Types: {}", &[&d.set]);
-        let r = Modal::new(UiId::unique("area-types"), title).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("area-types"), title).icon(crate::icons::Icon::Area).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 egui::Grid::new("area-types-grid").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                     ui.label(t("Color"));
@@ -874,7 +875,7 @@ impl BimApp {
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     cancel = ui.button(t("Cancel")).clicked();
                 });
             });

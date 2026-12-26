@@ -324,21 +324,22 @@ impl BimApp {
         let m = &*model;
         let mut run: Vec<(&'static str, Value)> = Vec::new();
         let mut close = false;
-        let r = Modal::new(UiId::unique("revisions"), t("Revisions")).width(1000.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                d.list(ui, m, &mut run);
-                ui.add_space(6.0);
-                d.picked(ui, m, &mut run);
-                if let Some(e) = &d.error {
-                    ui.label(RichText::new(e.as_str()).color(pal().error));
-                }
-                ui.separator();
-                d.shared(ui, m, &mut run);
+        let r =
+            Modal::new(UiId::unique("revisions"), t("Revisions")).icon(crate::icons::Icon::RevisionCloud).width(1000.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    d.list(ui, m, &mut run);
+                    ui.add_space(6.0);
+                    d.picked(ui, m, &mut run);
+                    if let Some(e) = &d.error {
+                        ui.label(RichText::new(e.as_str()).color(pal().error));
+                    }
+                    ui.separator();
+                    d.shared(ui, m, &mut run);
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
-            });
-        });
         for (cmd, p) in run {
             match self.exec(cmd, &p) {
                 Ok(v) => {
@@ -364,12 +365,15 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let mut run: Vec<(&'static str, Value)> = Vec::new();
         let mut close = false;
-        let r = Modal::new(UiId::unique("revision-numberings"), t("Numbering")).width(640.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| q.body(ui, &model, &mut run));
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Done")).clicked());
-            });
-        });
+        let r = Modal::new(UiId::unique("revision-numberings"), t("Numbering")).icon(crate::icons::Icon::RevisionCloud).width(640.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| q.body(ui, &model, &mut run));
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Done")).clicked());
+                });
+            },
+        );
         for (cmd, p) in run {
             match self.exec(cmd, &p) {
                 Ok(v) => {
@@ -392,22 +396,25 @@ impl BimApp {
         let names: Vec<String> = gone.iter().filter_map(|g| m.revision(*g)).map(|(i, _)| named(m, &numbers, i)).collect();
         let clouds = gone.iter().map(|g| m.clouds_of(*g, None).len()).sum::<usize>().to_string();
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::unique("revision-delete"), t("Delete Revisions")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                for name in &names {
-                    ui.label(RichText::new(name).strong());
-                }
-                ui.add_space(4.0);
-                ui.label(tf("Revision clouds deleted with them: {}, and their tags.", &[&clouds]));
-                ui.label(RichText::new(t("Undo brings it back.")).color(pal().muted));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    no = ui.button(t("Cancel")).clicked();
-                    yes = ui.button(t("Delete Revisions and Clouds")).clicked();
+        let r = Modal::new(UiId::unique("revision-delete"), t("Delete Revisions")).icon(crate::icons::Icon::Delete).width(460.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    for name in &names {
+                        ui.label(RichText::new(name).strong());
+                    }
+                    ui.add_space(4.0);
+                    ui.label(tf("Revision clouds deleted with them: {}, and their tags.", &[&clouds]));
+                    ui.label(RichText::new(t("Undo brings it back.")).color(pal().muted));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        no = ui.button(t("Cancel")).clicked();
+                        yes = ui.button(t("Delete Revisions and Clouds")).clicked();
+                    });
+                });
+            },
+        );
         if yes {
             d.error = self.exec("revision_delete", &json!({"ids": gone, "clouds": true})).err();
         } else if !(no || r.should_close()) {

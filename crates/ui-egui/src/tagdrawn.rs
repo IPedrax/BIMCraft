@@ -139,48 +139,51 @@ impl BimApp {
             Target::Template(name) => (tf("View template {}", &[name]), None),
         };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::unique("tag-as-you-draw"), t("Tag as You Draw")).width(400.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&title);
-                if let Some(note) = &controlled {
-                    ui.label(note);
-                }
-                let muted = |s: &str| RichText::new(s).color(pal().muted);
-                ui.label(muted(t("What you draw of these kinds has a tag. Ticking one tags what is there already.")));
-                ui.add_space(6.0);
-                if dialog.kinds.is_empty() {
-                    ui.label(t("No kind has a tag type yet. Make one with Edit Type on a tag."));
-                }
-                ui.add_enabled_ui(controlled.is_none(), |ui| {
-                    egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
-                        for (i, kind) in dialog.kinds.iter().enumerate() {
-                            if i > 0 && i == dialog.first {
-                                ui.separator();
-                            }
-                            let open = dialog.waiting.get(kind).copied().unwrap_or(0);
-                            let label = kind_label(ui, &kind_words(kind, true), open);
-                            let mut on = dialog.draft.contains_key(kind);
-                            if ui.checkbox(&mut on, label).changed() {
-                                if on {
-                                    // Ticked again, it is as it was.
-                                    dialog.draft.insert(kind.clone(), dialog.own.get(kind).cloned().flatten());
-                                } else {
-                                    dialog.draft.remove(kind);
+        let r = Modal::new(egui::Id::unique("tag-as-you-draw"), t("Tag as You Draw")).icon(crate::icons::Icon::Tag).width(400.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&title);
+                    if let Some(note) = &controlled {
+                        ui.label(note);
+                    }
+                    let muted = |s: &str| RichText::new(s).color(pal().muted);
+                    ui.label(muted(t("What you draw of these kinds has a tag. Ticking one tags what is there already.")));
+                    ui.add_space(6.0);
+                    if dialog.kinds.is_empty() {
+                        ui.label(t("No kind has a tag type yet. Make one with Edit Type on a tag."));
+                    }
+                    ui.add_enabled_ui(controlled.is_none(), |ui| {
+                        egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+                            for (i, kind) in dialog.kinds.iter().enumerate() {
+                                if i > 0 && i == dialog.first {
+                                    ui.separator();
+                                }
+                                let open = dialog.waiting.get(kind).copied().unwrap_or(0);
+                                let label = kind_label(ui, &kind_words(kind, true), open);
+                                let mut on = dialog.draft.contains_key(kind);
+                                if ui.checkbox(&mut on, label).changed() {
+                                    if on {
+                                        // Ticked again, it is as it was.
+                                        dialog.draft.insert(kind.clone(), dialog.own.get(kind).cloned().flatten());
+                                    } else {
+                                        dialog.draft.remove(kind);
+                                    }
                                 }
                             }
-                        }
+                        });
+                    });
+                    crate::typeprops::error(ui, dialog.error.as_deref());
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
+                        ok = ui.add_enabled(controlled.is_none(), crate::popup::primary(t("OK"))).clicked();
                     });
                 });
-                crate::typeprops::error(ui, dialog.error.as_deref());
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
-                    ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
-                });
-            });
-        });
+            },
+        );
         if (ok || apply) && dialog.draft != dialog.own {
             let done = match &dialog.target {
                 Target::View(view) => {

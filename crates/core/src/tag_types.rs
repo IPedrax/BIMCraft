@@ -193,7 +193,7 @@ impl TagLeader {
 }
 
 /// The drawing's own lettering in a tag: how tall it is and from line to line, pixels of a sheet's drawing.
-pub(crate) const SIZE: f64 = 10.0;
+pub(crate) const SIZE: f64 = crate::render::LABEL as f64;
 pub(crate) const PITCH: f64 = 14.0;
 
 /// The farthest a type keeps its tags from what they name, mm on paper.
@@ -1420,6 +1420,10 @@ impl Model {
     /// it names has no place.
     pub(crate) fn tag_points(&self, t: &Tag) -> Vec<P2> {
         let Some((anchor, head)) = self.tag_head(t) else { return Vec::new() };
+        // A framing callout is its line.
+        if let Some([a, b]) = t.span {
+            return vec![anchor, a, b];
+        }
         let end = (t.leader_end.is_some() || self.tags_material(t)).then(|| self.tag_end(t, anchor));
         [anchor, head].into_iter().chain(t.leader_bend.map(|p| anchor + p)).chain(end).collect()
     }

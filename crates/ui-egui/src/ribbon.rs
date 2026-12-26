@@ -10,7 +10,6 @@ use egui::{
 };
 
 use crate::lang::t;
-use crate::presets::Scale;
 use crate::style::pal;
 
 /// How wide a folded panel is.
@@ -64,7 +63,7 @@ thread_local! {
     /// Whether the tabs' Select panel is left out: the Tools palette draws it once, over the tabs it shows.
     static SKIP_SELECT: Cell<bool> = const { Cell::new(false) };
     /// What the ribbon and the Tools palette leave out this frame, and whether Edit Tools is on (`presets.rs`).
-    static TOOL_RULES: RefCell<(std::collections::BTreeSet<String>, Scale, bool)> = RefCell::new(Default::default());
+    static TOOL_RULES: RefCell<(std::collections::BTreeSet<String>, bool)> = RefCell::new(Default::default());
     /// Whether a tab's tools are being drawn, on the ribbon or in the Tools palette: the rules apply there alone, not to the view
     /// control bar's buttons, which are drawn the same way.
     static IN_TOOLS: Cell<bool> = const { Cell::new(false) };
@@ -83,7 +82,7 @@ thread_local! {
     static SEEN_PANELS: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     /// How many panels the tab being drawn has drawn: none at all says so (every panel of it is hidden).
     static DRAWN_PANELS: Cell<usize> = const { Cell::new(0) };
-    /// How many panels of the tab being drawn the user took out: it says so only when some were, not when the scale hid them all.
+    /// How many panels of the tab being drawn the user took out: it says so only when some were.
     static HIDDEN_PANELS: Cell<usize> = const { Cell::new(0) };
     /// How the panels of the tab being drawn fit, by name; one not named shows all its tools.
     static FITS: RefCell<Vec<(String, Fit)>> = const { RefCell::new(Vec::new()) };
@@ -104,9 +103,75 @@ thread_local! {
     static KEEP: Cell<bool> = const { Cell::new(false) };
     /// The panel drawn next makes room before the others ([`yielding`]), keeping its first so many tools; none, it does not.
     static YIELD: Cell<usize> = const { Cell::new(0) };
+    /// The choice on in the panel drawn next, which its name says while its list holds some ([`yielding_choice`]).
+    static CHOSEN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// Whether the tab being drawn has been drawn before, so its panels' fit (which tools show) is known: its first frame lays out
     /// every tool, whatever the room.
     static FITTED: Cell<bool> = const { Cell::new(true) };
+}
+
+thread_local! {
+    /// Whether the small buttons drawn now are a gallery's cells ([`gallery`]).
+    static IN_GALLERY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A gallery's cell: three rows of them, a pixel apart, are as tall as a big button.
+pub(crate) const GALLERY_CELL: Vec2 = Vec2::new(25.0, 18.0);
+/// How many cells a gallery shows across and down, as Revit's Draw gallery does.
+pub(crate) const GALLERY: (usize, usize) = (5, 3);
+
+/// Whether the small buttons drawn now are a gallery's cells.
+pub(crate) fn in_gallery() -> bool {
+    IN_GALLERY.with(Cell::get)
+}
+
+/// A gallery on the ribbon, as Revit's Draw gallery: `count` cells, five across and three rows shown, in a sunken well, with
+/// arrows at its right that scroll it a row. `top` is the first row shown, kept by the caller; `cell` draws the cell numbered
+/// `k` with [`crate::small_button`]. `scroll` names its two arrows, up and down.
+pub(crate) fn gallery(ui: &mut Ui, scroll: (&str, &str), count: usize, top: &mut usize, mut cell: impl FnMut(&mut Ui, usize)) {
+    let (across, down) = GALLERY;
+    let rows = count.div_ceil(across);
+    *top = (*top).min(rows.saturating_sub(down));
+    // Sunken: a step darker than the ribbon it is in.
+    let fill = pal().surface.lerp_to_gamma(egui::Color32::BLACK, if crate::style::dark() { 0.3 } else { 0.07 });
+    // Laid out by hand, so its size is its cells' and never the room it is given: the cells, a gap, the scroll.
+    let (pitch, arrows) = (GALLERY_CELL + Vec2::splat(1.0), 12.0);
+    let inner = Vec2::new(across as f32 * pitch.x - 1.0 + 2.0 + arrows, down as f32 * pitch.y - 1.0);
+    let (well, _) = ui.allocate_exact_size(inner + Vec2::splat(4.0), Sense::hover());
+    ui.painter().rect_filled(well, 4.0, fill);
+    let at = well.min + Vec2::splat(2.0);
+    IN_GALLERY.with(|g| g.set(true));
+    for (line, row) in (*top..(*top + down).min(rows)).enumerate() {
+        let place = Rect::from_min_size(at + Vec2::new(0.0, line as f32 * pitch.y), Vec2::new(across as f32 * pitch.x, GALLERY_CELL.y));
+        let mut cells = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(egui::Layout::left_to_right(egui::Align::Min)));
+        cells.spacing_mut().item_spacing = Vec2::new(1.0, 0.0);
+        for k in row * across..((row + 1) * across).min(count) {
+            cell(&mut cells, k);
+        }
+    }
+    IN_GALLERY.with(|g| g.set(false));
+    // Its scroll: a row up, a row down.
+    let tall = inner.y / 2.0;
+    for (n, (up, can)) in [(true, *top > 0), (false, *top + down < rows)].into_iter().enumerate() {
+        let rect = Rect::from_min_size(at + Vec2::new(inner.x - arrows, n as f32 * tall), Vec2::new(arrows, tall));
+        let label = t(if up { scroll.0 } else { scroll.1 });
+        let r = ui.interact(rect, ui.scope_id().with(("gallery-scroll", scroll.0, up)), if can { Sense::click() } else { Sense::hover() });
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, can, label));
+        let ink = match (can, r.hovered()) {
+            (false, _) => pal().muted.gamma_multiply(0.4),
+            (true, true) => pal().accent_ink,
+            (true, false) => pal().icon,
+        };
+        if can && r.hovered() {
+            ui.painter().rect_filled(rect, 3.0, pal().hover_fill);
+        }
+        let (c, d) = (rect.center(), if up { -1.0 } else { 1.0 });
+        let tri = vec![c + Vec2::new(-3.5, -2.0 * d), c + Vec2::new(3.5, -2.0 * d), c + Vec2::new(0.0, 2.5 * d)];
+        ui.painter().add(egui::Shape::convex_polygon(tri, ink, egui::Stroke::NONE));
+        if can && r.on_hover_text(label).clicked() {
+            *top = if up { *top - 1 } else { *top + 1 };
+        }
+    }
 }
 
 /// Whether the tools drawn now go in a panel's list.
@@ -139,14 +204,14 @@ pub(crate) fn rows(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     LISTING.with(|l| l.set(false));
 }
 
-/// What the tools drawn this frame leave out (the user's hidden tools, the project's scale), and whether Edit Tools is on.
-pub(crate) fn tool_rules(hidden: std::collections::BTreeSet<String>, scale: Scale, editing: bool) {
-    TOOL_RULES.with(|r| *r.borrow_mut() = (hidden, scale, editing));
+/// What the tools drawn this frame leave out (the user's hidden tools), and whether Edit Tools is on.
+pub(crate) fn tool_rules(hidden: std::collections::BTreeSet<String>, editing: bool) {
+    TOOL_RULES.with(|r| *r.borrow_mut() = (hidden, editing));
 }
 
 /// Whether Edit Tools is on, for a tool of a tab being drawn: every one is a box to tick, what it shows.
 pub(crate) fn editing_tools() -> bool {
-    IN_TOOLS.with(Cell::get) && TOOL_RULES.with(|r| r.borrow().2)
+    IN_TOOLS.with(Cell::get) && TOOL_RULES.with(|r| r.borrow().1)
 }
 
 /// Whether the user took the tool named `name` (its English name) out.
@@ -154,14 +219,9 @@ pub(crate) fn tool_hidden(name: &str) -> bool {
     TOOL_RULES.with(|r| r.borrow().0.contains(name))
 }
 
-/// Whether the project's scale leaves out the panel or the tool named `name`.
-pub(crate) fn scale_hides(name: &str) -> bool {
-    TOOL_RULES.with(|r| r.borrow().1.hides(name))
-}
-
-/// Whether the tool named `name` is left out of what is drawn: the scale's, or the user's but in Edit Tools, where it shows unticked.
+/// Whether the tool named `name` is left out of what is drawn: the user's, but in Edit Tools, where it shows unticked.
 pub(crate) fn left_out(name: &str) -> bool {
-    IN_TOOLS.with(Cell::get) && (scale_hides(name) || (tool_hidden(name) && !editing_tools()))
+    IN_TOOLS.with(Cell::get) && tool_hidden(name) && !editing_tools()
 }
 
 /// Ticks or clears the tool named `name` in Edit Tools.
@@ -236,19 +296,12 @@ fn panel_menu(ui: &mut Ui, own: &str) {
     });
 }
 
-/// One panel's row in the panels menu: a box, ticked when the panel is shown; a panel the project's scale leaves out is unticked and
-/// cannot be ticked, and says why. Ticking or clearing it writes the panel's key to the queue Edit Tools writes, and closes the menu
+/// One panel's row in the panels menu: a box, ticked when the panel is shown. Ticking or clearing it writes the panel's key to the queue Edit Tools writes, and closes the menu
 /// when the panel it hangs from is the one taken out.
 fn panel_row(ui: &mut Ui, tab: &str, panel: &str, own: &str, hidden: &std::collections::BTreeSet<String>) {
     let key = format!("tab:{tab}/{panel}");
     let label = panel_label(tab, panel);
-    let by_scale = scale_hides(panel);
-    let mut on = !by_scale && !hidden.contains(&key);
-    if by_scale {
-        let r = ui.add_enabled(false, egui::Checkbox::new(&mut on, label));
-        r.on_disabled_hover_text(t("The project scale leaves this panel out"));
-        return;
-    }
+    let mut on = !hidden.contains(&key);
     if ui.checkbox(&mut on, label).changed() {
         toggle_panel(&key);
         if key == own {
@@ -274,7 +327,7 @@ fn panel_menu_id(key: &str) -> Id {
 
 /// The tab a panel's key is in: `tab:<tab>/<panel>` read back, a plugin's `plugin:<name>` and a family document's `family:<DocTab>`
 /// kept as they are.
-fn tab_of(key: &str) -> String {
+pub(crate) fn tab_of(key: &str) -> String {
     key.strip_prefix("tab:").and_then(|k| k.split_once('/')).map_or_else(String::new, |(tab, _)| tab.to_string())
 }
 
@@ -497,6 +550,14 @@ pub(crate) fn yielding_past(ui: &mut Ui, title: &str, holds: usize, add: impl Fn
     YIELD.with(|k| k.set(0));
 }
 
+/// [`yielding`], of one choice out of several, `chosen` being the one on: while some are handed over to the panel's list, its
+/// name says which, as the lit one may be among them.
+pub(crate) fn yielding_choice(ui: &mut Ui, title: &str, chosen: Option<&str>, add: impl FnMut(&mut Ui)) {
+    CHOSEN.with(|c| *c.borrow_mut() = chosen.map(|c| t(c).to_string()));
+    yielding(ui, title, add);
+    CHOSEN.with(|c| *c.borrow_mut() = None);
+}
+
 /// The height of a big button: a panel of small buttons only, one row, reserves it so that its name sits on the ribbon's
 /// baseline with the others' (FE-17's Modify panel). In a panel's list it is nothing.
 pub(crate) fn full_height(ui: &mut Ui) {
@@ -511,10 +572,7 @@ pub(crate) fn full_height(ui: &mut Ui) {
 pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     let (kept, holds) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
     let yields = holds > 0;
-    // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
-    if scale_hides(title) {
-        return;
-    }
+    let chosen = CHOSEN.with(|c| c.borrow_mut().take());
     let key = panel_key(title);
     note_panel(&key);
     let editing = editing_tools();
@@ -557,7 +615,6 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         }
         return;
     }
-    let name = t(title);
     let id = ui.scope_id().with(("ribbon-panel", title));
     // Edit Tools shows every tool, its box to tick: no panel folds it to its list there.
     let fit = if editing { None } else { FITS.with(|f| f.borrow().iter().find(|(n, _)| n == title).map(|(_, fit)| *fit)) };
@@ -565,6 +622,8 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         Some(Fit::Show(k)) => k,
         _ => usize::MAX,
     };
+    let named = chosen.filter(|_| fit.is_some()).map(|c| format!("{}: {c}", t(title)));
+    let name = named.as_deref().unwrap_or(t(title));
     TOOLS.with(|t| t.set((0, shows)));
     REACH.with(|r| *r.borrow_mut() = fit.is_none().then(Vec::new));
     // Where its tools' row begins, and how wide its name's row is at least.

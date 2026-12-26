@@ -182,17 +182,19 @@ A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fasci
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
 holds the profile family's type it carries (the same profiles wall sweeps use) and its material; `Roof::fascias` holds each
 fascia as `{type, edges, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?}`, run along the
-footprint's `edges`, numbered as `gables` numbers them. Its origin sits on the roof's outer edge, plumb, at the underside of
-its build-up (`roof_eave_height`, where the overhang has already taken it), or at its top with `at: top`, Revit's two edges
+footprint's `edges`, numbered as `gables` numbers them. A run goes as far along its edge as the
+eave's own slope reaches (`Model::eave_extents`), not always corner to corner, and what hangs along an eave measures from that
+or from the edge's corners, knowing the two differ. Its origin sits on the roof's outer edge, plumb, at the underside of
+its build-up there (`Model::eave_height`, the edge's own plate offset in it), or at its top with `at: top`, Revit's two edges
 of an eave (`fascia::ORIGINS`); moved `horizontal` mm out from the edge and `vertical` mm up (each within
 `MAX_FASCIA_OFFSET`), the profile's +x out from the roof and +y up, mirrored across y when `flip` (Revit's Flip About
 Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and turned `angle` degrees about its origin
 (Revit's Angle, -360 to 360); `mark` is Revit's Mark, and `fascia` and `fascia_modify` return its `length` along its origin
 out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
 and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
-exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
-roof has none yet (`fascia::not_an_eave`). `fascia {roof, type, edges?, …}` adds one (every level eave when `edges` is left
-out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
+exterior face of stud. A roof by extrusion or a shaped flat
+roof has none yet (`fascia::edge_kind`: an eave, a rake, or a shed's level high side; `not_an_eave` is what a gutter goes by). `fascia {roof, type?, edges?, …}` adds one, of the project's first type when `type` is left out (every level eave when `edges` is left
+out, `"rakes"` every gable's sloping edge, `"all"` both), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
 command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
@@ -200,14 +202,18 @@ footprint with as many edges as before keeps the numbers where the command moved
 dragged), so a fascia travels with its edge; where the command gave the outline again (`edit_boundary`, `modify` with a
 `boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
 number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
-cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
+cut in two), one that is gone is dropped, and a fascia left on none goes. A roof that follows its walls does so after that
+step, so `roof_on` (`pick_walls.rs`) carries its fascias and gutters itself (`fascia::carried`, `gutter::carried`), each on
+the edges made from the same sketch lines, whatever their numbers now. What names a roof's edge from another element goes
+after that, by `pick_walls::edges_now`: a soffit's locks, a downspout, how the pattern on a slope lies and a pattern's lock to
+one. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
 their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
 once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner, its own roof's first, so two roofs sharing an edge or a corner each mitre round
 their own and never with a run going back along the shared edge; a run whose mitres can't be swept is cut square rather
 than lost): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
 never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
-edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
+edge is a gable now is no error: the fascia runs up it, and the reply says so (`fascias_on_rakes`). The 3D view draws each run as a mesh of
 the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts
 in the cut pen and one below the cut, down to the view depth, as what it covers, as a wall's sweeps. Fascias are Roofs >
 Fascias (`rooffascia`), a subcategory a view shows or hides as Revit's (`Look::fascias_hidden`, the pieces packed as
@@ -223,9 +229,15 @@ Fascia works in a 3D view
 (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
 (its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
 colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
-Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. The first click starts a
+Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. A new project has two
+fascia types, 1x6 and 1x8 (`fascia/starters.rs`: the profile family Fascia Board, 3/4 in thick, its origin at its top back
+edge). A project without a fascia type (an older one, an import) is told so as the tool starts, not after a click: the
+Options Bar then has Add 1x6 and 1x8 (`fascia_starters`), the first click makes a type of the first loaded profile, and Edit
+Type makes one to open. The Type Selector and a placed fascia's Type also list the loaded profiles no fascia type carries,
+under New type from a loaded profile; one picked makes its type, named `Family : Type`. The first click starts a
 fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
-Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
+Placement panel, as Revit's) starts another. So that neighbouring eaves meet at the corner, the tool keeps to the line that
+fascia is on, and starts on the underside, unless the cursor is right on the other line (`fascia::eave_for`); a click on an eave that a fascia of that type has already lights it in the
 error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
 its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
 (`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: the fascia is lit
@@ -235,9 +247,154 @@ are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal P
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
 eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
-goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
-fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
-another roof than the fascia's, and IFC.
+goes); Esc ends it with the fascia still selected. Left out: a rake mitred with an eave, fascias on roofs by extrusion and on shaped roofs, segments on
+another roof than the fascia's. In IFC each fascia is a product of its own covering its roof
+([IFC exchange](ifc-exchange.md#fascias)).
+
+Up a gable a fascia is a rake board (`fascia/rake.rs`). Its line is read from the roof's faces as built (`rake::Faces::lines`:
+the sides of `roof_faces_by_edge`'s rings that lie on the edge, `roof_tops` for `at: top`), so it has the roof's pitches, one
+stretch for each, and none where a roof this one joins hides the edge. The profile is held square to the slope, so a 1x8 keeps
+its depth and `vertical` is measured square to it. At the peak, and at any other bend, two boards meet on the plane that halves
+their angle (`peak_plane`): plumb where the pitches are equal. `rake_cut` cuts the lower ends (`lower_end`), one setting for
+the fascia: `vertical` (the default) and `perpendicular` run on past the roof's corner to the face of the fascia on the eave
+there (`eave_stand`: the largest x of its placed profile, or along the slope to the face of the one turned on a square cut;
+nothing is stored, so it follows) and cover its end; `horizontal`
+stops on a level plane and covers nothing. So a pediment is two roofs: the gable's, its rakes cut horizontal, and a small
+one across its foot with the same fascia on its eave. The plane is that small roof's top at the corner (`landing`: another roof
+over the corner, its top at the corner's height or up to the board's depth over it; `lands_on` in the reply), else the height of the line
+at the corner, moved up by `rake_cut_offset` over either; it is found as the board is built, and a scene brought up to date
+makes such boards again when a roof changes. A stretch the plane is at or over the top of isn't built and is counted in the
+`note` (`held_under`). Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
+sides cover. A rake never mitres with an eave, `Fascia::same` leaves the cut out, and `length` counts a rake from cut to cut
+along the slope. In the desktop a gable's edge lights up both its slopes and one click places both boards; a fascia with a rake
+has an End Cut panel on Modify | Fascias, and End Cut and End Cut Offset in its Properties.
+
+Along a gable a fascia also has level pieces (`fascia/level.rs`), runs like an eave's, so `meeting` mitres them round the
+corner with the same fascia on the eave. On a roof with a two cut the underside is level at its foot, so a rake board there
+runs level from the corner first and turns up where the slope begins (`foot`, cut with the board on the plane halfway between
+the two); at the roof's top, with a horizontal cut and where the cut is as deep as the roof there is none. `gable: return`
+(`GableRun::Return`) builds no board up the gable: the eave's fascia turns the corner at its own height and runs level to the
+wall behind (`returns`), as the cornice of a half dormer does. `wall_ahead` finds the first finished wall face the line goes in
+through, up to 600 mm past the edge, and the end is cut on its plane; `return_length` sets the length instead, and with no wall
+it ends at the edge's end. Nothing of it is stored, so it follows the wall, and a scene brought up to date makes such roofs
+again when a wall near them changes (`fascias_near` in `view3d/update.rs`; a horizontal cut's, when a roof near it does). A piece too short for its profile's joints is left out and counted in the `note`, never an error, so
+the order of the clicks makes no difference. An edge with no eave's corner at either end is refused. In the desktop the Options
+Bar of Roof: Fascia has Along a gable (Follows Roof, Level Return), the line lit being the one a click makes; a fascia on a
+gable has Along a Gable in Properties, and Return Length (blank, to the wall, as its hint says) with a level return.
+
+Gutters (Revit's Roof: Gutter; `gutter.rs`) run along a roof's level eaves as fascias do, from the same profile families.
+As in Revit, a gutter is of a gutter type (`types.gutter`, `gutter::GutterType`: `type {category: gutter, name, profile,
+profile_type, material?}`), which holds the profile family's type it carries and its material. A gutter hangs on the
+horizontal edge given, as Revit hangs one on the edge clicked: `on: bottom` (the default), the roof's edge at the underside
+of its build-up, the user's practice of fascia and gutter fixed under the deck; `top`, its edge at the top of its build-up;
+or `fascia`, an edge of the fascia that runs along that eave, `corner` naming a corner of its placed outline
+(`fascia::corners`; each corner is an edge along the eave), its outermost (the highest of those) when none. A gutter on a
+fascia moves with the fascia's type, offsets, angle and flips. A command that sets `on`, `corner` or `edges` refuses a
+fascia that isn't there or a corner it hasn't (`gutter::unhung`); a fascia edited later under a corner it no longer has
+hangs the gutter on its outermost. As in Revit, a gutter on a fascia goes with it: `gutter::keep` takes it off each eave
+a command left with no fascia (the fascia removed, or its segments) and deletes it when it is left on none, which
+`fascia_remove` warns of. Offsets are
+held to `gutter::MAX_OFFSET` (10 m) either way, and the same gutter twice along one eave is refused (it would lie in
+itself). `Roof::gutters` holds each as `{type, edges, on?, corner?, horizontal?, vertical?, angle?, flip?, upside_down?,
+mark?}`: `angle` from -360° to 360°, `flip` and `upside_down` Revit's flips about the vertical and horizontal axes, as a
+fascia's. `gutter`, `gutter_modify` and `gutter_remove` work as the fascia's three (each gutter a part, "gutter", named by
+its index, id or GUID); the first two return its `length` (`gutter::length`, along its eaves), and `elements` shows it on
+each gutter. After every command `gutter::keep` numbers a changed footprint's edges again with `fascia::remap_edges`, as
+`fascia::keep` does a fascia's, and a gutter left on none goes. Two gutter runs mitre only when they are the same gutter
+(type, `on`, `corner`, offsets, angle and flips) and their origins meet at the same x, y and z (`gutter::meeting`, over
+every roof's gutters worked out once a build): a gutter never mitres with a fascia or a wall sweep, and there is no join
+switch, as in Revit. They draw, cut and are checked as fascias are (`gutter::check`, `gutter::check_types`, `MAX_GUTTERS`,
+`MAX_GUTTER_TRIANGLES`). Gutters are Roofs > Gutters (`roofgutter`), a subcategory a view shows or hides as Revit's
+(`Look::gutters_hidden`, the pieces packed as `visibility::GUTTER`), and `schedule {category: gutter}` lists them, a row for
+each (type, length, mark, roof, level). In the desktop, Roof: Gutter is the row after Fascia under Roof
+(`orbit/gutters.rs`): the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
+a fascia, lights along its whole length in the pre-selection colour, as Fascia's does, with no halftone. The Type Selector
+picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
+its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
+until Restart Gutter (the Placement panel); a click on an eave that a gutter of that type and edge has already lights it in
+the error colour and takes it off. Each end that isn't mitred is closed by an end cap, a 2 mm plate inside the end of the run
+(`gutter::CAP`) across what the placed profile holds water in (`gutter::trough`: filled up to the lower lip, only the largest
+trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
+is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
+the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A project without them
+takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in the 3D view picks it and
+not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and
+Delete, which takes it alone and leaves nothing selected. It lights under the pointer in place of its roof, and Tab goes on to
+the roof. A note says how many downspouts went with a gutter. The tool
+keeps to the edge the run hangs on (underside, top or fascia corner) from eave to eave, and starts on the underside, unless the
+cursor is right on another (`gutter::host_for`). Left
+out: gutters on model lines, soffits and sloped edges, and IFC.
+
+Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,
+at, type?, wall?, back?, level?, offset?, mark?}`. One keeps the place on the eave (`at`), its wall and its foot's level and offset;
+`downspout::shape` works out the rest whenever it is drawn: out of the lowest of the gutter's trough (`gutter::outlet`), down
+clear of the gutter and of the fascia and the roof's edge behind it, back through two 60° elbows (less where it goes back too little for two such bends, `turn`) to 25 mm off the wall's face, down it, and out
+at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on later. The wall is the one standing farthest
+out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. Asked for in a corner's
+overhang, past the wall's end, it is put before the wall's end instead (`onto_wall`), which the lit line shows before the click. How far back from the outlet the pipe runs,
+centre to centre, is `back`: none until it's given, so it follows the wall, and then kept as typed, wall or no wall (a porch's
+column), with a note where it runs into its wall. Properties shows it filled in (Distance Back from Gutter); cleared, it is
+worked out again. After every command
+`downspout::keep` carries it with its eave at its distance from the nearer end, slides one that was moved along the gutter
+nearest, finds its wall again where its own is gone, and deletes it where its gutter is; the reply lists what happened in
+`downspouts`, `{id, note}`; a pinned one stays, not drawn, until its eave has a gutter again. Copied with its house it is on
+the copy's roof and wall; two can't be placed within a pipe's width of each other. On a slanted wall it drops plumb. It goes
+with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
+is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
+category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
+Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor
+is on a gutter, and a click places it. Left out: hangers and straps, conductor heads, any sizing or slope check, drains
+beyond the foot, and trim or sweeps on the wall in its way.
+
+A roof soffit (Revit's Roof: Soffit; `soffit.rs`) is an element of its own, as Revit's is, not a part of a roof: a slab
+sketched under the eaves, of a layered soffit type (`types.soffit`, a floor type's thickness and layers; a new project has
+`Soffit - 19mm`, a 3/4" board), on a level with a Height Offset From Level (`offset`, its underside, as Revit's: a 4" soffit at 10'-0" has its bottom face at 10'-0"). `soffit {sketch | loops |
+boundary + openings, level?, type?, offset?, slope?, arrow?}` makes one: `sketch` is drawn lines, as a floor's; `loops` is
+Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}`, `{wall, face?}` with `face` a wall's
+`exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
+trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
+house as its hole. Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked
+(`soffit::eave_offset`), else at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
+and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
+thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
+As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
+`loops` but a drawn line; with `sketch`, the lines `picked` names, by number or as `{line, roof, edge}` or `{line, wall,
+face?}`) and lies along a roof's edge or a wall's face, not its centre line (`Soffit::locks`, `soffit::locks_of`). It is
+locked to what it was picked on: the pick's roof edge or wall face, which the desktop sends; a line named by number only is
+locked to the edge or face it lies on and covers most of, never to one that is only in line with it elsewhere (two wings'
+eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by their GUID)
+and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
+(`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
+themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
+soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
+each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
+and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
+face now there. A host deleted leaves its line where it was, unlocked, and a roof whose
+footprint is drawn again takes each lock to the edge its line still lies along (drawn from another corner, or the edge cut
+in two), else with its edge to its new number (`fascia::remap_edges`), letting go where the edge is gone. On a roof that
+followed its walls each lock goes with its edge, and where a round eave is drawn in another number of edges the sketch gets
+as many lines on it (`soffit::divided_again`), so the soffit keeps the eave's shape. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
+offset, slope and arrow; `type {category: "soffit"}` makes a type; move, rotate, mirror, scale, Change Base Level, copy and
+Insert from File take it; groups don't (it follows its hosts). A floor plan draws its outline in the cut pen where the cut
+passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
+top; the 3D view draws its slab in the ceiling colour; IFC writes an `IfcCovering` of `.USERDEFINED.` type `Soffit` with
+its covering quantities; schedules list it as "soffit". In the desktop, Roof: Soffit (under Roof, after Roof: Fascia) opens
+Create Soffit Boundary at once in a plan or a ceiling plan, with the Draw panel, Pick Walls and Pick Roof Edges: the roof
+edge nearest the pointer (`soffit::roof_edge_near`, any edge, eave or rake) lights along its whole length in the
+pre-selection colour, a 6 px strip with a halo and no halftone, and a click puts a line on it; Finish sends the lines Pick
+Walls and Pick Roof Edges made as `picked` (a line drawn along an edge is not locked, as in Revit). Boundary Line and Slope
+Arrow head the Draw panel, as Revit's: Slope Arrow draws the sketch's arrow, tail then head, at the Options Bar's Slope, and
+Finish sends it as `arrow` and `slope` (Edit Boundary as a `modify` after). The Options Bar has the Height Offset From Level,
+which the first eave picked sets to its underside until a height is typed in that sketch (an eave picked at another height
+says so; the next sketch starts at 0 again),
+and the Type Selector the soffit types; Finish makes it, and Edit Boundary redraws it. A wall picked across
+two roof edges that the eave between them already joins runs on to both, and they are cut there (`Sketch::close_on_roof`), so
+one eave's strip closes without trims. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
+just picked and each line selected that lies along a roof's edge or a wall's face shows a padlock beside its middle, shut
+when locked (Pick Roof Edges' and Pick Walls' lines come in shut while the Options Bar's Lock is on; a drawn line comes in
+open), and what it lies along drawn dashed (`soffit::reference_of`); a click opens or shuts it, Finish locks the shut ones,
+and Edit Boundary sends `picked` and `unlocked`. Left out: Room Bounding, Join Geometry with walls and roofs, a lock on a curved wall or a curved line, and picking in
+the 3D view.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
@@ -445,19 +602,20 @@ the existing `gables` list and clear automatic `gable` when explicit choices are
 the effective choice, including automatic gables. These line properties are command/draft data only, not new saved fields.
 A selected pitched footprint roof also offers **Edit roof pitches** in Properties. `roof_edges.rs` keeps a transient
 selection of source-edge indices and a draft `slopes` array. Numbered physical eaves are picked in plan or 3D;
-selected eaves and their plane perimeters are outlined, with a count and a single Selected pitch field. Ctrl/Command
+selected eaves and their plane perimeters are outlined, with a count, a Selected pitch field and a Selected plate offset field (in the project's units). Ctrl/Command
 adds/removes an edge and Shift removes one. Pending edits remain listed when selection changes. Apply sends one
-existing `modify {id, slopes}`; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
+existing `modify` with the `slopes` and `plate_offsets` that changed; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
 unchanged, though plane thickness, intersections and attached geometry still follow their normal rules. The drawing
 updates on Apply. Undo/Redo waits until Apply/Cancel; changing tools, leaving plan/3D, external selection or a changed
-model ends the draft. This mode edits pitches only; Defines Slope and boundary geometry remain in Edit Boundary.
+model ends the draft. This mode edits pitches and plate offsets only; Defines Slope and boundary geometry remain in Edit Boundary.
 `Model::roof_faces_by_edge` carries each source edge through winding normalization and joined-face clipping; dropping
 those indices produces the existing `roof_faces` geometry. Gables, flat and extrusion roofs supply no selectable sloping
 footprint face. The mode outlines source face perimeters, not opening/shaft cutouts, and overlays them through other
 geometry for explicit selection. It does not offer ridge/valley dragging or face-interior picking.
 
-The selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run
-(`6:12`, `6/12`, `1/2`), or positive percentages (`50%`, `12.5%`), storing and displaying degrees.
+The roof tools' Slope box, the selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run
+(`6:12`, `6/12`, `1/2`), or positive percentages (`50%`, `12.5%`), storing degrees. They
+display degrees, or `8:12` in an imperial project where the pitch is exactly that, to a quarter in 12 (`roof_pitch_text`).
 Percentage means 100 × rise/run: `50%` equals `6:12`, and `100%` equals 45°. The existing 75° limit still applies.
 Blank (or bare zero) inherits only on an edge; bare zero on
 the roof makes it flat. A pitched roof still needs at least one slope-defining edge: Finish refuses an all-upright
@@ -476,6 +634,64 @@ adaptation, not a claim of the same dialog in native Revit.
 signed delta in mm; `allow_eave_change: true` explicitly accepts it. The choice flags are command-only. `all` cannot be
 combined with a separate `slopes` array. Inherited-only roofs retain direct overall editing. No stored datum or file-format
 change is introduced; the existing eave/overhang semantics are preserved and made explicit before the edit.
+**Rafter Cut and Fascia Depth.** In the desktop both are rows of a roof's Properties under Construction, as Revit has them: Rafter Cut a
+drop-down (Plumb Cut, Two Cut - Plumb, Two Cut - Square), Fascia Depth typed, and grey on a plumb cut, which has none. Choosing a two
+cut there for a roof whose depth is 0 starts it at `fascia::first_depth`: its fascia's height, else half its thickness. A two cut keeps the depth the roof
+has, and a typed or commanded 0 is a knife-edge eave. As Revit's, a footprint roof's `rafter_cut` says how its eaves end (`RafterCut`, format
+22): `plumb`, the default, a face standing plumb the roof's whole thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm
+tall down from the eave's top, then a level cut in to the underside; `two_cut_square`, a face square to the slope
+`fascia_depth` mm deep, then a level cut in from its foot. Each sloping edge is cut, courtyards' too, never a gable. The
+depth is kept as typed and built as at most the roof's thickness measured that way (Revit clamps it the same; checked in
+Revit 2027), and a plumb cut keeps it unused. `Model::check` refuses a depth that isn't finite or lies outside 0 to
+`MAX_COORD`, and a two cut on an extruded roof. A depth of 0 ends a two cut's eave in a knife edge, level with its top, as
+Revit 2027 draws it (checked). `Model::roof_eave_cuts` gives each slope's cut
+planes; `roof_prisms`, the roof as built, splits each eave's pieces there, each from the highest of the underside and the
+cuts up to its top, so a depth past the thickness cuts no more than all of it. `roof_layer_prisms` keeps the uncut slabs
+whose layers run parallel: framing, a framed roof's section layers and `roof_slabs` (IFC still writes plumb eaves) read it.
+The 3D view, quantities and what attaches under the roof read the cut prisms. A cut piece keeps its layers: the 3D view
+(`layers_of`, through `slope_under`) and a section band it by the layers of the uncut slab it came from, parallel to the
+slope's underside, so the structure stands on the level cut and the finish and substrate keep their thickness. A fascia hangs from the
+eave as it is cut (`fascia::eave_origin`, which anything else along an eave reads too): its bottom origin at the foot of the
+plumb face, or of the square face with its profile turned square to the slope; its top origin at the eave's top. So a roof
+switched to a two cut takes its fascias with it, where Revit fails them on Two Cut - Plumb.
+
+**Plate Offset From Base.** `Roof::plate_offsets` (format 22), as Revit's Plate Offset From Base, gives each edge of a
+footprint mm over the roof's eave datum, numbered as `gables` are: that eave stands so much higher (or lower), its slope
+rising from there, and `Model::eave_height(r, edge)` says where (what a fascia or gutter on that eave hangs from). Revit
+shows it on a Pick Walls footprint line, and as Offset From Roof Base on a drawn one; BimCraft takes it on any edge. An
+edge raised D over the lowest is the same plane as its eave moved out D over its slope at the lowest, so
+`Model::skeleton_over_moved` (which #918's mitred tops share) takes one weighted skeleton of the footprint with each edge
+so moved, and `roof_faces` cuts each face back to the footprint (piece by piece where that isn't convex, the pieces joined
+again by `geom::joined`, so a slope is one face to what draws and frames it); with every eave alike nothing moves and the roof is as
+before. An eave then
+ends where its own slope does: at an outside corner a lower slope beside it wraps under its end, and beside an inside corner
+the raised slope runs on past its line, over the start of the lower eave. `Model::eave_extents` gives each eave's stretch of its
+edge, which fascias run along, and a two cut is made only along it (`EaveCut::within`).
+A footprint that would fold over itself (an eave raised out past a short edge beside it) is refused, saying so.
+`edit_boundary` keeps each offset with its edge, as it keeps slopes. `Model::check` refuses a list of the wrong length
+and an offset that isn't finite within ±`MAX_COORD`.
+
+**Rafter or Truss.** `Roof::rafter_or_truss` (format 22), as Revit's Rafter or Truss, says where the plate height (the
+roof's level and offset, and an edge's plate offset) is measured on an edge picked on a wall: a roof's sketch lines take
+`picked` (`{wall, face, offset}`, the offset its overhang out from the face), as a floor's do (`pick_walls.rs`). `truss`
+puts the plate height where the underside meets the wall's outside face, `rafter` its inside face; the core's faces where
+the line was picked on the core (Revit's Extend into wall (to core)), else the finish's. The user checked this in Revit 2027:
+a truss crosses the base height at the exterior face, a rafter at the interior. `Model::roof_bearing(r, edge)` says how far
+in from the eave that face is, and the eave stands that run at its slope lower (`edge_plate`, the one rule `eave_height` and
+the faces share), so the moved-edge skeleton above builds it. The faces are read in plan, along the wall's own run and
+not cut by its joins (`walls::face_line_plan`), since the joins need the walls' heights and a wall attached to the roof
+takes its top from the roof: walls attached to the roof picked on them stop under it, as in Revit. Left out, on a line drawn by hand, a curved or skewed face, or
+a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
+command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
+kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset, gable, fascias and gutters stay
+with the edge made from the same line (`roof_on`, `edges_from`): a round wall's eave may be drawn in another number of edges
+at its new radius, which numbers every edge after it again. A roof's Overhang given over a sketch with picked lines becomes their offsets, and
+the straight lines drawn between them move out with them, each away from the roof whichever face it was picked on
+(`pick_walls::push_out`). In the desktop, Finish on a roof sent with Pick Walls lines sends their picks, Edit Boundary opens
+with them, and Properties has Rafter or Truss (None: at the eave). A new roof whose every line is picked with one Overhang has
+its base height at its walls: Finish makes it a `truss`, so its eaves hang the overhang's fall lower and still follow. No edge
+bears on a curved wall's face, so with one among them its `offset` is lowered by that fall instead.
+
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
@@ -504,12 +720,30 @@ tool on instead). `sketch {"wall": ..., "face": ..., "offset": ...}` gives one w
 the same line, face names and finish fallback as the UI. Pick Walls and Walls' Outline take an Offset as well, and an
 `outline_offset`: a positive one moves the line away from the wall, through its thickness, and a negative one toward its
 inside. The line Pick Walls places in a
-sketch remembers its wall, face and offset only while that sketch is open: while Pick Walls is on, the line the click would
+floor's sketch remembers its wall, face and offset (`picked`), and keeps it after Finish: while Pick Walls is on, the line the click would
 place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Selecting the line in
 Modify shows the wall, Extend
 into wall (to core) and Offset, and Flip (or a double click) puts it on the other side of the wall. A line changed by hand
-(a grip, a trim, a fillet, an offset or a split) stops following its wall. After Finish the floor is its outline's
-coordinates like any other: a wall moved later does not move the floor under it, unlike Revit's line kept tied to its wall.
+(a grip, a trim, a fillet, an offset or a split) off its wall's face stops following its wall; one only run on or cut back
+along the face keeps it. A floor's picked line stays on its wall after Finish, as Revit's does (#680, `pick_walls.rs`): a
+command that moves, turns, flips or retypes a wall (or edits its type's layers) puts each line picked on it back on the face
+it names, the face worked out again from the wall's layers (so a core face stays on the studs when the siding gets thicker),
+and the lines it meets at its ends run on along themselves to meet it again (`pick_walls::fit`); the floor's outline is solved
+again in the same undo step, and a wall that would leave the floor no outline refuses the command, naming the floor. A flipped
+wall keeps the floor on the same side: the line takes the face of the same kind on that side, as Revit 2027 does. A floor
+moved, or its sketch edited, off its walls lets them go; one moved with them keeps them. A floor pasted or copied
+(Copy, a mirrored or a turned copy) without its walls lets them go too, and one copied with them follows the copies, never
+the originals (`duplicate` in `commands.rs`, `clipboard.rs`). A wall a locked or equal dimension moves is followed as well,
+since the floors follow after the locks (`constraints::keep`). A wall deleted leaves its line where
+it was, drawn, and the reply's `warning` says so. Edit Boundary opens with the picked lines picked again, so the Options Bar's
+core and Offset still apply to them. In a command a sketch line takes `picked: {wall: id | GUID, face, offset?}`, and a line
+given by `picked` alone is that face's line, joined to its neighbours: `floor {sketch: [{picked: {wall: 100001, face:
+"exterior-core"}}, …]}` is Pick Walls for agents. A roof's lines keep `picked` too (above); a ceiling's or a shaft's
+sketch refuses it.
+A roof's `join` runs it into another: it ends where it meets that one's top, as a dormer's roof does, or a cricket's, a small gable
+roof behind a chimney. In the window it is Join Roofs and Unjoin Roofs on the ribbon's Modify Roof panel (`Tool::JoinRoofs`,
+`BimApp::join_roof_to`), with one roof selected: click the roof it runs into, in a plan (by its edge or anywhere over it) or the 3D view.
+`Model::roof_join_refusal` says why a roof can't be joined, and the tool lights only those that can.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
 and its `openings`, convex where cut. Each slope is its type's thickness square to it, so a steeper one is thicker plumb: where slopes of different

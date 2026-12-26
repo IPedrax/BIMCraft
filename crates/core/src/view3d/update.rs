@@ -14,10 +14,11 @@ use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered, local_surfaces, painted, pattern_frames, plane_number,
-    rules_of, skins_for, solids_in, whole_model,
+    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered, local_surfaces, painted, pattern_frames, plane_of, rules_of,
+    skins_for, solids_in, whole_model,
 };
 use crate::component_geometry::ComponentInstance;
+use crate::graphics::Plants;
 use crate::ids::Changed;
 use crate::model::{Element, Id, Model};
 
@@ -57,7 +58,7 @@ impl Scene {
         let view = view.or(after.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
-        if self.geometry_view != view || omitted != self.omitted_by_phase {
+        if self.geometry_view != view || omitted != self.omitted_by_phase || own.plants != self.plants {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }
         match self.made_again(before, after, cancelled) {
@@ -107,9 +108,9 @@ impl Scene {
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
                 let codes = Faces::from_iter(faces).0;
-                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_as(t, *f))));
+                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_of(t, table.assign_as(t, *f))));
                 out.faces.extend_codes(&codes);
-                let copies = copies_in(after, *id, e, &own, &mut keys, &mut shapes);
+                let copies = copies_in(after, (*id, e), self.plants, &own, &mut keys, &mut shapes);
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();
                 out.tris.extend_from(&Tris::compact(own, &copies, &shapes, &mut shared), 0..len);
@@ -139,6 +140,7 @@ impl Scene {
         Some(Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
+            plants: self.plants,
             tris: out.tris,
             planes: out.planes,
             smooth: out.smooth,
@@ -179,7 +181,7 @@ impl Scene {
                 out.extend(own);
             }
         }
-        out
+        super::strokes_drawn(after, self.plants, out)
     }
 
     /// Where element `id`'s triangles are.
@@ -219,11 +221,12 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let index = after.wall_index();
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let of_fascias = fascias_near(before, after, &changed, thickest);
     // What it holds nothing of yet that could have something: what touches it may give it some.
     let empty = kept.empty(after);
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
-    let mut pending: BTreeSet<Id> = changed.clone();
+    let mut pending: BTreeSet<Id> = changed.iter().copied().chain(of_fascias).collect();
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
@@ -315,6 +318,58 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     Made::Whole
 }
 
+/// The roofs whose fascias may end elsewhere since `before` for what `changed` near them, though it didn't touch them: a level
+/// return ends on whatever wall stands behind it, a horizontal cut on whatever low roof lies under its foot. Of them all, only
+/// those a changed wall or roof is, or was, near.
+fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
+    use crate::fascia::{level, rake};
+    let roofs: Vec<(Id, &crate::model::Roof, bool, bool)> = after
+        .rare("roof")
+        .into_iter()
+        .filter_map(|id| match after.elements.get(id)? {
+            e @ Element::Roof(r) => Some((id, r, level::seeks_a_wall(e), rake::lands(e))),
+            _ => None,
+        })
+        .filter(|(_, _, seeks, lands)| *seeks || *lands)
+        .collect();
+    if roofs.is_empty() {
+        return Vec::new();
+    }
+    let models = [before, after];
+    // What the edit touched, with what stands on a level or against a roof it moved.
+    let mut touched = changed.clone();
+    for (m, id) in models.iter().flat_map(|m| changed.iter().map(move |id| (*m, *id))) {
+        if let (Some(Element::Level(_) | Element::Roof(_)), Some(g)) = (m.elements.get(id), m.elements.guid(id)) {
+            touched.extend(m.lookup().referrers(&g));
+        }
+    }
+    let low: Vec<[f64; 4]> = models
+        .iter()
+        .flat_map(|m| touched.iter().filter_map(|id| m.elements.get(*id)))
+        .filter_map(|e| match e {
+            Element::Roof(o) => Some(crate::geom::ring_box(&o.boundary, REACH)),
+            _ => None,
+        })
+        .collect();
+    let meet = |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    let wall = |id: &Id| models.iter().any(|m| m.wall(*id).is_some());
+    let walls = touched.iter().any(wall);
+    // A wall joined to one that changed is cut otherwise at the join, so as far again as a wall is thick.
+    let grow = 2.0 * thickest + REACH;
+    let near_a_wall = |r: &crate::model::Roof| {
+        let b = crate::geom::ring_box(&r.boundary, level::PAST_EDGE);
+        walls && models.iter().any(|m| m.lookup().walls_near(b, grow).iter().any(|id| touched.contains(id)))
+    };
+    roofs
+        .into_iter()
+        .filter(|(_, r, seeks, lands)| {
+            let b = crate::geom::ring_box(&r.boundary, 0.0);
+            (*lands && low.iter().any(|o| meet(o, &b))) || (*seeks && near_a_wall(r))
+        })
+        .map(|(id, ..)| id)
+        .collect()
+}
+
 /// A project cutting component's authored voids follow its placement even when the component draws no solid.
 fn cut_tool_moved(before: &Model, after: &Model, id: Id) -> bool {
     let (Some(Element::Component(was)), Some(Element::Component(now))) = (before.elements.get(id), after.elements.get(id)) else {
@@ -335,10 +390,10 @@ impl Kept for Scene {
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
         if self.omitted_by_phase.is_empty() {
-            element_tris(m, elements, index)
+            element_tris(m, elements, index, self.plants)
         } else {
             let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
-            element_tris(m, elements, &index)
+            element_tris(m, elements, &index, self.plants)
         }
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
@@ -445,7 +500,10 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)
+                | Element::Soffit(_)
+                | Element::Downspout(_)
                 | Element::Toposurface(_)
+                | Element::PropertyLine(_)
                 | Element::Component(_)
                 | Element::Stair(_)
                 | Element::Ramp(_)
@@ -466,10 +524,10 @@ fn shaft_reach(m: &Model, id: Id) -> Option<[P3; 2]> {
 }
 
 /// The triangles of `elements`, each element's as the whole scene makes them: painted, its curves numbered its own.
-fn element_tris(m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
+fn element_tris(m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index, plants: Plants) -> HashMap<Id, Vec<Tri>> {
     let made = |chunk: &[(Id, &Element)]| {
         let mut tris = Vec::new();
-        for solid in solids_in(m, chunk, Some(index)).into_iter().flat_map(|s| layered(m, s)) {
+        for solid in solids_in(m, chunk, Some(index), plants).into_iter().flat_map(|s| layered(m, s)) {
             solid.tris(&mut tris);
         }
         tris
@@ -501,17 +559,17 @@ fn element_tris(m: &Model, elements: &[(Id, &Element)], index: &crate::walls::In
 /// first of is added.
 fn copies_of(
     m: &Model,
-    id: Id,
-    e: &Element,
+    (id, e): (Id, &Element),
+    drawn: Plants,
     keys: &mut HashMap<ShapeKey, usize>,
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
     }
-    // A planting area's plants, one after another: each a copy of its type's shape at its size.
-    if let Element::PlantingArea(a) = e {
-        let plants = crate::site::planting::plants(m, a);
+    // A planting area's plants or a hedge's, one after another: each a copy of its type's shape at its size.
+    if let Some(bed) = crate::site::planting::Bed::of(e) {
+        let plants = crate::site::planting::plants(m, &bed);
         if plants.len() > crate::site::planting::MAX_SHAPES {
             return Vec::new();
         }
@@ -522,7 +580,7 @@ fn copies_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(component_shape(m, c, drawn));
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -532,14 +590,20 @@ fn copies_of(
         }
         return out;
     }
-    copy_of(m, id, e, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
+    copy_of(m, (id, e), drawn, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
+}
+
+/// The triangles of the shape component `c` is a copy of, in its own axes, as the scene makes them.
+fn component_shape(m: &Model, c: &crate::model::Component, drawn: Plants) -> Vec<[P3; 3]> {
+    let low = (drawn == Plants::LowPoly).then(|| crate::plants::lowpoly::local(m, c)).flatten();
+    low.map_or_else(|| m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect(), |low| low.tris)
 }
 
 /// The one copy a component or a round run is.
 fn copy_of(
     m: &Model,
-    id: Id,
-    e: &Element,
+    (id, e): (Id, &Element),
+    drawn: Plants,
     keys: &mut HashMap<ShapeKey, usize>,
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Option<ComponentInstance> {
@@ -551,7 +615,7 @@ fn copy_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    shapes.push(component_shape(m, c, drawn));
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -581,14 +645,14 @@ fn copy_of(
 /// them.
 pub(super) fn copies_in(
     m: &Model,
-    id: Id,
-    e: &Element,
+    of: (Id, &Element),
+    plants: Plants,
     own: &[Tri],
     keys: &mut HashMap<ShapeKey, usize>,
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Vec<(usize, ComponentInstance)> {
     let mut out = Vec::new();
-    for (first, copy) in copies_of(m, id, e, keys, shapes) {
+    for (first, copy) in copies_of(m, of, plants, keys, shapes) {
         let len = shapes.get(copy.shape).map_or(0, Vec::len);
         if let (Some(local), Some(made)) = (shapes.get(copy.shape), own.get(first..first + len))
             && placed(local, &copy, made)
