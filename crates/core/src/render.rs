@@ -25,7 +25,6 @@ use crate::family::views::DisplayedForms;
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::level_heads::End;
-use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
     LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, TagOrientation,

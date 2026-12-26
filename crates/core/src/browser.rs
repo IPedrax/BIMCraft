@@ -799,6 +799,25 @@ pub fn placed(m: &Model, sheet: Id) -> Vec<Id> {
         .collect()
 }
 
+/// What is drawn in 2D on sheet `sheet` itself, which its views stand beside: its tables, legends and note blocks, then its
+/// notes, symbols, filled regions, detail lines and repeating details, each by id. Its title block isn't one of them.
+pub fn drawn_on(m: &Model, sheet: Id) -> Vec<Id> {
+    let mut on = m.on_sheet(sheet);
+    on.sort_unstable();
+    let kind = |id: &Id| match m.elements.get(*id) {
+        Some(Element::Table(_)) => Some(0),
+        // The sheet type's title block is the sheet's own.
+        Some(Element::Annotation(a)) if m.families.get(&a.family).is_some_and(|f| f.is_title_block()) => None,
+        Some(
+            Element::Text(_) | Element::Annotation(_) | Element::FilledRegion(_) | Element::DetailLine(_) | Element::RepeatingDetail(_),
+        ) => Some(1),
+        _ => None,
+    };
+    let mut out: Vec<(i32, Id)> = on.iter().filter_map(|id| Some((kind(id)?, *id))).collect();
+    out.sort_by_key(|(k, _)| *k);
+    out.into_iter().map(|(_, id)| id).collect()
+}
+
 /// The groups `row` is in by `by`: none where it has no value there (it stays a level up); a callout's type is two, Callouts
 /// and the view it is of.
 fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {

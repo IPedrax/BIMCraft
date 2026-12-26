@@ -693,3 +693,34 @@ fn title_block_families_are_listed_under_title_blocks_with_their_types() {
         assert!(row.left() > family.left() && row.top() > family.top(), "{ty} under its family");
     }
 }
+
+/// The rows a sheet unfolds: what is drawn on it in 2D after its views, each picking its element; not its title block.
+#[test]
+fn an_unfolded_sheet_lists_what_is_drawn_on_it_after_its_views() {
+    let script = format!(
+        "{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\"}}\ntext {{\"view\": \"A101\", \"text\": \"Note on the sheet\", \"at\": [20, 20]}}\ntable {{\"sheet\": \"A101\", \"at\": [20, 200], \"title\": \"Parts\", \"columns\": [\"Item\"], \"rows\": [[\"Screw\"]]}}"
+    );
+    let mut h = app(&script);
+    h.set_size(vec2(1280.0, 1400.0));
+    h.run();
+    const NOTE: &str = "Text Note: Note on the sheet";
+    let there = |h: &Harness<BimApp>, label: &str| h.query_all_by_label(label).count();
+    assert_eq!(there(&h, NOTE), 0, "the sheet starts folded");
+    scrolled_press(&mut h, "Views on A101 - Plans");
+    assert_eq!((there(&h, NOTE), there(&h, "TextTable: Parts")), (1, 1));
+    let sheet = h.state().session.model.sheets()[0];
+    let drawn = bimcraft_core::browser::drawn_on(&h.state().session.model, sheet);
+    assert_eq!(drawn.len(), 2, "the table and the note, not the title block");
+    let top = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().top();
+    assert!(top(&h, "TextTable: Parts") < top(&h, NOTE), "tables first");
+    h.get_by_label(NOTE).scroll_to_me();
+    h.run();
+    let at = h.get_by_label(NOTE).rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [drawn[1]], "a 2D row selects its element");
+    // Folded again, a search still finds what is on it.
+    scrolled_press(&mut h, "Views on A101 - Plans");
+    assert_eq!(there(&h, NOTE), 0);
+    type_into(&mut h, FIND, "Note on the sheet");
+    assert!(browser_row_in(&h, "A101 - Plans").is_some(), "the sheet stays for what is on it");
+}
