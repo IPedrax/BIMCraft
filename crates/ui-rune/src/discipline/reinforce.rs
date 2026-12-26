@@ -164,7 +164,8 @@ const EN1992: &str = "EN 1992-1-1";
 const COVER: [(&str, &str); 4] = [("cover", "Cover"), ("cover_top", "Top"), ("cover_bottom", "Bottom"), ("cover_sides", "Sides")];
 
 /// The fields that are not a group's: the steel, the check, the room between bars and the name a preset is saved under.
-const OTHER: [&str; 9] = ["grade", "grade_stirrup", "clearance", "check", "exposure", "aggressiveness", "fck", "fyk", "save_as"];
+const OTHER: [&str; 10] =
+    ["grade", "grade_stirrup", "clearance", "check", "exposure", "aggressiveness", "fck", "fyk", "aggregate", "save_as"];
 
 /// What a host is armed as: the form it has.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -236,6 +237,8 @@ pub struct Reinforce {
     preset: String,
     made: Vec<Id>,
     notes: Vec<String>,
+    /// What the check couldn't check, and why: said after the bars, and under the notes when they keep the dialog open.
+    not_checked: Vec<String>,
     error: Option<String>,
 }
 
@@ -271,6 +274,7 @@ impl Reinforce {
             preset: String::new(),
             made,
             notes: Vec::new(),
+            not_checked: Vec::new(),
             error: None,
         };
         d.refresh(m);
@@ -363,7 +367,7 @@ impl Reinforce {
                 self.put(key, g.to_string());
             }
         }
-        for key in ["aggressiveness", "fck", "fyk"] {
+        for key in ["aggressiveness", "fck", "fyk", "aggregate"] {
             if let Some(v) = p.get(key).and_then(Value::as_f64) {
                 self.put(key, format!("{v}"));
             }
@@ -422,6 +426,7 @@ impl Reinforce {
             ("aggressiveness", Read::Count, "Check: Aggressiveness class", !en),
             ("fck", Read::Number, "Check: fck", true),
             ("fyk", Read::Number, "Check: fyk", en),
+            ("aggregate", Read::Number, "Check: dg", true),
         ] {
             if own && let Some(v) = self.read(key, read, t(label))? {
                 p[key] = v;
@@ -442,9 +447,21 @@ impl Reinforce {
         match host.execute("reinforce", &params) {
             Ok(reply) => {
                 let (count, kg) = (reply["count"].as_u64().unwrap_or(0), reply["weight_kg"].as_f64().unwrap_or(0.0));
-                host.say(tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]));
+                let list = |key: &str| -> Vec<String> {
+                    reply[key].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
+                };
+                self.not_checked = list("not_checked");
+                // What wasn't checked is said with the bars, which stays when the dialog closes.
+                host.say(if self.not_checked.is_empty() {
+                    tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()])
+                } else {
+                    tf(
+                        "Reinforced: {} bars, {} kg of steel; not checked: {}.",
+                        &[&count.to_string(), &kg.to_string(), &self.not_checked.join(", ")],
+                    )
+                });
                 self.error = None;
-                self.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+                self.notes = list("notes");
                 if self.notes.is_empty() {
                     return Outcome::Close;
                 }
@@ -576,6 +593,7 @@ impl Discipline for Reinforce {
         if en {
             check.extend([label("fyk (MPa)"), at("fyk", t("Check: fyk").to_string(), "", 56.0)]);
         }
+        check.extend([label("dg (mm)"), at("aggregate", t("Check: dg").to_string(), "", 56.0)]);
         out.push(Section::new("", vec![check]));
         out
     }
@@ -662,7 +680,11 @@ impl Discipline for Reinforce {
     }
 
     fn notes(&self) -> Vec<String> {
-        self.notes.clone()
+        let mut out = self.notes.clone();
+        if !out.is_empty() && !self.not_checked.is_empty() {
+            out.push(tf("Not checked: {}.", &[&self.not_checked.join(", ")]));
+        }
+        out
     }
 
     fn error(&self) -> Option<&str> {

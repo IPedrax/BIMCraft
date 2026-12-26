@@ -5740,6 +5740,11 @@ msgstr "Verifica: classe di aggressività ambientale"
 msgid "Check: Exposure class"
 msgstr "Verifica: classe di esposizione"
 
+#: crates/ui-egui/src/reinforce.rs:549
+#: crates/ui-rune/src/discipline/reinforce.rs:596
+msgid "Check: dg"
+msgstr ""
+
 #: crates/ui-egui/src/reinforce.rs:541
 #: crates/ui-rune/src/discipline/reinforce.rs:575
 msgid "Check: fck"
@@ -21789,6 +21794,11 @@ msgstr "Non consentito"
 msgid "Not checked yet"
 msgstr ""
 
+#: crates/ui-egui/src/reinforce.rs:559
+#: crates/ui-rune/src/discipline/reinforce.rs:685
+msgid "Not checked: {}."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5007
 #: crates/ui-rune/src/props/panel.rs:252
 msgid "Not enclosed: the walls around it don't close."
@@ -26917,6 +26927,11 @@ msgstr "Arma {} {}"
 #: crates/ui-rune/src/discipline/reinforce.rs:445
 msgid "Reinforced: {} bars, {} kg of steel."
 msgstr "Armato: {} barre, {} kg di acciaio."
+
+#: crates/ui-egui/src/reinforce.rs:630
+#: crates/ui-rune/src/discipline/reinforce.rs:459
+msgid "Reinforced: {} bars, {} kg of steel; not checked: {}."
+msgstr ""
 
 #: crates/ui-egui/src/structure.rs:109
 #: crates/ui-rune/src/messages.rs:301
@@ -39936,6 +39951,10 @@ msgstr "opzione di progettazione"
 #: crates/core/src/library.rs:129
 msgid "design option set"
 msgstr "gruppo di opzioni di progettazione"
+
+#: crates/ui-egui/src/reinforce.rs:549
+msgid "dg (mm)"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:188
 #: crates/ui-rune/src/messages.rs:410

@@ -242,6 +242,8 @@ pub(crate) struct ReinforceDialog {
     save_as: String,
     /// What the standard it was told to check said of the bars the last OK made.
     pub(crate) notes: Vec<String>,
+    /// What that check couldn't check, and why: said on the status line, and listed here when notes keep the dialog open.
+    pub(crate) not_checked: Vec<String>,
 }
 
 /// `value` at the dotted `path` of `p`, the objects on the way made.
@@ -319,7 +321,7 @@ impl ReinforceDialog {
                 self.values.insert(key, g.to_string());
             }
         }
-        for key in ["aggressiveness", "fck", "fyk"] {
+        for key in ["aggressiveness", "fck", "fyk", "aggregate"] {
             if let Some(v) = p.get(key).and_then(Value::as_f64) {
                 self.values.insert(key, format!("{v}"));
             }
@@ -378,6 +380,7 @@ impl ReinforceDialog {
             ("aggressiveness", Kind::Count, "Check: Aggressiveness class", !en),
             ("fck", Kind::Number, "Check: fck", true),
             ("fyk", Kind::Number, "Check: fyk", en),
+            ("aggregate", Kind::Number, "Check: dg", true),
         ] {
             if own && let Some(v) = self.read(units, key, kind, t(label))? {
                 p[key] = v;
@@ -451,6 +454,7 @@ impl BimApp {
             preset: String::new(),
             save_as: String::new(),
             notes: Vec::new(),
+            not_checked: Vec::new(),
         });
     }
 
@@ -542,6 +546,7 @@ impl BimApp {
                     if now == EN1992 {
                         labelled(ui, t("fyk (MPa)"), d.values.entry("fyk").or_default(), t("Check: fyk").to_string(), 48.0, "");
                     }
+                    labelled(ui, t("dg (mm)"), d.values.entry("aggregate").or_default(), t("Check: dg").to_string(), 48.0, "");
                 });
             }
             if !d.notes.is_empty() {
@@ -549,6 +554,9 @@ impl BimApp {
                 ui.label(RichText::new(t("Notes of the check, the bars are made:")).strong());
                 for n in &d.notes {
                     ui.label(format!("\u{2022} {n}"));
+                }
+                if !d.not_checked.is_empty() {
+                    ui.label(tf("Not checked: {}.", &[&d.not_checked.join(", ")]));
                 }
             }
             if !d.error.is_empty() {
@@ -610,13 +618,22 @@ impl BimApp {
                 Ok(p) => match self.run("reinforce", p) {
                     Some(reply) => {
                         let (count, kg) = (reply["count"].as_u64().unwrap_or(0), reply["weight_kg"].as_f64().unwrap_or(0.0));
-                        self.status = Status {
-                            text: tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]),
-                            error: false,
-                            folders: Vec::new(),
+                        let list = |key: &str| -> Vec<String> {
+                            reply[key].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
                         };
+                        d.not_checked = list("not_checked");
+                        // What wasn't checked is on the status line too, which stays when the dialog closes.
+                        let text = if d.not_checked.is_empty() {
+                            tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()])
+                        } else {
+                            tf(
+                                "Reinforced: {} bars, {} kg of steel; not checked: {}.",
+                                &[&count.to_string(), &kg.to_string(), &d.not_checked.join(", ")],
+                            )
+                        };
+                        self.status = Status { text, error: false, folders: Vec::new() };
                         // What the check found stays in the dialog, with the bars made: change a field and OK again to remake them.
-                        d.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+                        d.notes = list("notes");
                         if !d.notes.is_empty() {
                             d.made = reply["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
                             keep = true;
