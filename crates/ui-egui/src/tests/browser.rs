@@ -633,6 +633,9 @@ fn the_arrows_walk_the_rows_of_open_folders_and_enter_leaves_a_folder_be() {
     let first = level(&h, "Level 1");
     h.state_mut().run("browser_organization", json!({"mode": "folders"}));
     h.run();
+    // A folder starts folded: what it holds is no row until it opens.
+    assert!(!h.state().browser_rows.iter().any(|r| r.sel == BrowserSel::View(Pick::View(Sheet::Plan(first)))));
+    scrolled_press(&mut h, "Open or close Floor Plans");
     let sel = |sheet: Sheet| BrowserSel::View(Pick::View(sheet));
     pick_browser_row(&mut h, "Level 1");
     let rows: Vec<BrowserSel> = h.state().browser_rows.iter().map(|r| r.sel.clone()).collect();

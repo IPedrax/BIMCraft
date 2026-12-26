@@ -9,7 +9,7 @@
 use bimcraft_core::render;
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Align2, Button, Color32, Context, FontId, Id, Layout, Painter, Pos2, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke,
+    Align, Align2, Color32, Context, FontId, Id, Layout, Painter, Pos2, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke,
     StrokeKind, ThemePreference, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 

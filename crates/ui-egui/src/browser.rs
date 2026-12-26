@@ -384,7 +384,7 @@ struct Node {
 /// A pickable row the browser drew in its last frame, in display order: what the arrow keys move over and Enter opens.
 #[derive(Clone, Debug)]
 pub(crate) struct VisibleRow {
-    sel: BrowserSel,
+    pub(crate) sel: BrowserSel,
     act: Act,
     rename: Option<Ren>,
 }
