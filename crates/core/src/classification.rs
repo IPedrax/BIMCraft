@@ -1057,6 +1057,10 @@ fn write_rows(s: &mut Session, p: &Value) -> R {
         table.edition = e;
     }
     let renamed = edit_rows(&mut table, rows, &gone).map_err(|e| bad(c, format!("table `{name}`: {e}")))?;
+    if table.system == keynotes::KEYNOTE {
+        // A new row is a keynote of its own, and what changed here waits for a link's next sync.
+        keynote_links::track(was.unwrap_or(&Table::default()), &mut table);
+    }
     table.check(&name).map_err(|e| bad(c, e))?;
     let held = keynotes::tags::used(&s.model, &name);
     let still: BTreeMap<&String, &usize> =
@@ -1128,7 +1132,8 @@ fn edit_rows(table: &mut Table, rows: Vec<Written>, gone: &[String]) -> Result<B
             }
             None => {
                 at.insert(code.clone(), table.items.len());
-                table.items.push(Item { code, title: r.title.unwrap_or_default().trim().to_string(), parent: parent.flatten() });
+                let title = r.title.unwrap_or_default().trim().to_string();
+                table.items.push(Item { code, title, parent: parent.flatten(), guid: Guid::default(), change: None });
             }
         }
     }

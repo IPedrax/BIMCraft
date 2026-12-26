@@ -1422,14 +1422,13 @@ pub fn outline_edges(family: &Family, values: &BTreeMap<String, Val>, st: &Stage
 /// the view drew: a family not drawn yet (a paste's copies, where they would go, FE-14), in the view's frame.
 pub fn draft_outline_edges(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, part: Part) -> Vec<(P2, P2)> {
     match part {
+        // Each of its copies, where a group's array makes it more than one.
         Part::Form(i) if i < family.forms.len() => {
-            let Some(piece) = family.solid(i, values, &mut HashMap::new()).ok().flatten() else { return Vec::new() };
-            seen_edges(&piece.tris, st, which)
+            family.form_pieces(i, values).iter().flat_map(|p| seen_edges(&p.tris, st, which)).collect()
         }
         Part::Form(_) => Vec::new(),
         Part::Nested(i) => seen_edges(&nested_drawn(family, values, st, which, i), st, which),
     }
-    family.form_pieces(i, values).iter().flat_map(|p| seen_edges(&p.tris, st, which)).collect()
 }
 
 /// The edges solid `tris` (in the family's axes) is seen with in view `which`, as [`outline_edges`] says.

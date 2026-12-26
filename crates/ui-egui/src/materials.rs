@@ -1028,7 +1028,9 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut A
         }
     });
     drop(field);
-    physical(ui, d, m, asked);
+    if let Some(m) = model.materials.get(&d.picked) {
+        physical(ui, d, m, asked);
+    }
     ui.add_space(4.0);
     match &mut d.adding {
         None => {

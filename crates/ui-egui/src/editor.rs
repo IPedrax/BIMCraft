@@ -1813,7 +1813,6 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Entourage => msg!("Entourage"),
         Category::Lighting => msg!("Lighting"),
         Category::Generic => msg!("Generic"),
-        Category::Column => "Columns",
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
@@ -2375,7 +2374,7 @@ impl FamilyEditor {
         self.last_tool = None;
         let host = match part {
             Part::Line | Part::Arc => self.symbol_plane(),
-            Part::Text | Part::Dot | Part::Fill => PlaneRef::default(),
+            Part::Text | Part::Dot | Part::Fill | Part::Flip(_) => PlaneRef::default(),
         };
         self.symbols.push(SymbolText { host, ..SymbolText::blank(part) });
         self.select_symbol(self.symbols.len() - 1);
@@ -2432,6 +2431,7 @@ impl FamilyEditor {
                 Part::Text if !y.parts.is_empty() => t("Label").to_string(),
                 Part::Text => t("Text").to_string(),
                 Part::Dot => t("Dot").to_string(),
+                Part::Flip(way) => format!("{}: {}", t("Flip Arrow"), t(flip_label(way))),
             };
             out.entry(key).or_default().push(i);
         }

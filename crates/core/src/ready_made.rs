@@ -326,7 +326,7 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
         .iter()
         .map(|name| type_mark::named(m, name).unwrap_or(name).to_string())
         .filter(|name| plan.fields.iter().any(|f| f.name == *name))
-        .map(|field| Sort { field, descending: false })
+        .map(|field| Sort { field, descending: false, footer: false })
         .collect();
     plan
 }

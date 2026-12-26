@@ -321,6 +321,8 @@ impl Model {
             spatial_guids: _,
             subcategories: _,
             area_sets: _,
+            key_tables: _,
+            schedule_snapshots: _,
             browser_schemes: _,
             routing_settings: _,
             pinned: _,

@@ -22447,6 +22447,9 @@ fn place_note(s: &mut Session, p: &Value, key: &str, (type_name, _, leader, orie
         found: false,
         by_view: false,
         label: None,
+        member: None,
+        span: None,
+        attach: Default::default(),
     };
     let m = s.model_mut();
     let id = m.insert(Element::Tag(tag));
@@ -22794,6 +22797,11 @@ fn framing_tag(
         part: None,
         found: false,
         by_view: false,
+        note: None,
+        prefix: String::new(),
+        suffix: String::new(),
+        above: String::new(),
+        below: String::new(),
     })
 }
 
@@ -22933,6 +22941,11 @@ fn framing_tag_all(
                 part: None,
                 found: false,
                 by_view: false,
+                note: None,
+                prefix: String::new(),
+                suffix: String::new(),
+                above: String::new(),
+                below: String::new(),
             });
         }
     }
@@ -25357,6 +25370,8 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
         top_level,
         top_offset: num(c, p, "top_offset")?.unwrap_or(0.0),
         face_paint: Vec::new(),
+        fitting: None,
+        in_box: None,
     };
     // As tall as its levels make it, so a tool's preview is what the click makes.
     if let Some(rise) = m.column_rise(&made).filter(|r| *r > 0.0) {
