@@ -471,11 +471,16 @@ pub(crate) fn built(m: &Model, id: Id, index: Option<&Index>) -> Vec<Built> {
 /// Wall `id`'s sweeps worked out, each by its index in the wall's `sweeps` with its pieces: what IFC writes a product of
 /// each. Those that can't be built are left out, and those past [`MAX_SWEEP_TRIANGLES`] together, as [`built`] leaves them.
 pub(crate) fn built_each(m: &Model, id: Id, index: Option<&Index>) -> Vec<(usize, Vec<Built>)> {
+    built_as(m, id, index, true)
+}
+
+/// [`built_each`], a door's hole counting down to its floor or not (`doors_to_floor`).
+fn built_as(m: &Model, id: Id, index: Option<&Index>, doors_to_floor: bool) -> Vec<(usize, Vec<Built>)> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if w.sweeps.is_empty() || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
         return Vec::new();
     }
-    let cuts = Cuts::of(m, id, w, index);
+    let cuts = Cuts { doors_to_floor, ..Cuts::of(m, id, w, index) };
     let mut total = 0;
     let mut out = Vec::new();
     for (i, b) in w.sweeps.iter().enumerate().filter_map(|(i, s)| Some((i, mesh(m, id, w, s, &cuts, index).ok()?))) {
@@ -497,6 +502,13 @@ pub fn built_sweep(m: &Model, id: Id, i: usize) -> Vec<[P3; 3]> {
 /// Each of wall `id`'s sweeps as the model builds them together, by its index: what [`built_sweep`] gives each, the wall built once.
 pub fn built_sweeps(m: &Model, id: Id) -> Vec<(usize, Vec<[P3; 3]>)> {
     built_each(m, id, None).into_iter().map(|(k, b)| (k, b.into_iter().flat_map(|b| b.tris).collect())).collect()
+}
+
+/// [`built_sweeps`], were a door to cut a sweep only where its opening itself stands, as a window does: a baseboard under a raised
+/// sill or a threshold runs on. What a reader holds another program's baseboard to, which may run on there; the model never
+/// builds it so.
+pub fn built_sweeps_under_doors(m: &Model, id: Id) -> Vec<(usize, Vec<[P3; 3]>)> {
+    built_as(m, id, None, false).into_iter().map(|(k, b)| (k, b.into_iter().flat_map(|b| b.tris).collect())).collect()
 }
 
 /// How many triangles wall `id`'s sweeps would make together, uncapped: what a command checks against
@@ -866,7 +878,7 @@ pub(super) fn pieces(m: &Model, w: &Wall, path: Run, (origin, span): (f64, (f64,
         .holes
         .iter()
         .filter_map(|o| {
-            if !o.door {
+            if !o.door || !cuts.doors_to_floor {
                 return o.voided.is_none().then_some(o.hole);
             }
             // A door stops a baseboard whatever its sill: its hole counts down to the floor it opens onto (the highest level

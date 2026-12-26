@@ -12,6 +12,9 @@
 //!
 //! A sweep whose square ends don't hold is tried with its free ends returned into the wall at a right angle.
 //!
+//! A baseboard Revit runs on under a door's raised sill or its threshold is held to Revit's solid as it would run on there, though
+//! the model always stops a baseboard at a door: it comes in cut at the door, and its note says so.
+//!
 //! Left out for now: a vertical sweep, a return at another angle or at a door or window, whether Revit cuts a sweep at a door or window (Cut by Inserts), and a curved,
 //! slanted or profiled wall's. Each falls back with its reason.
 
@@ -23,7 +26,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::view3d::P3;
 use bimcraft_core::walls::hole;
-use bimcraft_core::walls::sweeps::{SweepFace, SweepReturns, WallSweep, built_sweeps, check, face_run};
+use bimcraft_core::walls::sweeps::{SweepFace, SweepReturns, WallSweep, built_sweeps, built_sweeps_under_doors, check, face_run};
 
 use crate::import::{Facts, Import, clip, fresh};
 use crate::inventory::Gathered;
@@ -73,6 +76,9 @@ pub(crate) const REBUILT_ALONG: &str = "comes in as a wall sweep on each wall it
 pub(crate) const REBUILT: &str = "comes in as a wall sweep on its wall, its profile cut from its shape: the profile's origin is put at the \
                                   wall's face and the profile's lowest point, so its height is the bottom of the sweep over the wall's \
                                   base (Revit's Offset From Level can differ, where its profile family's origin was drawn elsewhere)";
+
+/// What the note of a sweep the model stops at a door, where Revit runs it on, adds.
+pub(crate) const STOPPED: &str = ", stopped at a door it runs on under in Revit (a baseboard always stops at a door here)";
 
 /// The profile families made so far, by the Revit profile's name they were made for, to reuse one of an equal outline.
 #[derive(Default)]
@@ -154,7 +160,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
     // Each alone on its walls.
     let mut alone = Vec::new();
     for c in kept {
-        let v = held(cx, &walls, &[&c]).into_iter().flatten().next();
+        let v = misfits(cx, &walls, &[&c]).into_iter().flatten().next();
         match v {
             None => alone.push(c),
             // Square ends that don't hold may be returns.
@@ -168,7 +174,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
     // Together, those that don't hold taken off until all do.
     let mut beside: Vec<(Candidate, String)> = Vec::new();
     for _ in 0..=kept.len() {
-        let verdicts = held(cx, &walls, &kept.iter().collect::<Vec<_>>());
+        let verdicts = misfits(cx, &walls, &kept.iter().collect::<Vec<_>>());
         if verdicts.iter().all(Option::is_none) {
             break;
         }
@@ -188,7 +194,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
         let mut left = Vec::new();
         for (c, why) in beside {
             let with: Vec<&Candidate> = kept.iter().chain([&c]).collect();
-            if held(cx, &walls, &with).iter().all(Option::is_none) {
+            if misfits(cx, &walls, &with).iter().all(Option::is_none) {
                 kept.push(c);
                 again = true;
             } else {
@@ -198,7 +204,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
         beside = left;
     }
     failed.extend(beside.into_iter().map(|(c, why)| (c, format!("{why}, with the sweeps it meets"))));
-    place(cx, &walls, &kept.iter().collect::<Vec<_>>());
+    // Built last as they stay: on their walls together, and which of them the model stops at a door.
+    let stopped: Vec<bool> = held(cx, &walls, &kept.iter().collect::<Vec<_>>()).iter().map(|h| matches!(h, Held::Stopped)).collect();
     for (c, why) in failed {
         cx.note("wall sweep", c.id, &format!("isn't rebuilt as a wall sweep, {why}"));
         let used = |f: &str| kept.iter().any(|k| k.family == f);
@@ -211,15 +218,12 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
         }
     }
     let mut rebuilt = BTreeSet::new();
-    for c in &kept {
+    for (c, stopped) in kept.iter().zip(stopped) {
         profiles.used(&c.name, &c.family);
         rebuilt.insert(c.id);
         let note = if c.on.len() == 1 { REBUILT } else { REBUILT_ALONG };
-        if c.returned {
-            cx.note("wall sweep", c.id, &format!("{note}, its free ends returned into the wall"));
-        } else {
-            cx.note("wall sweep", c.id, note);
-        }
+        let returned = if c.returned { ", its free ends returned into the wall" } else { "" };
+        cx.note("wall sweep", c.id, &format!("{note}{returned}{}", if stopped { STOPPED } else { "" }));
     }
     rebuilt
 }
@@ -243,29 +247,58 @@ fn returned(cx: &mut Import, walls: &BTreeSet<Id>, c: &Candidate) -> Option<Cand
         if refused {
             continue;
         }
-        if held(cx, walls, &[&r]).into_iter().flatten().next().is_none() {
+        if misfits(cx, walls, &[&r]).into_iter().flatten().next().is_none() {
             return Some(r);
         }
     }
     None
 }
 
-/// Puts `these` on their walls together, the walls' others taken off, and holds each to Revit's solid as the model builds it: why
-/// each doesn't hold, none where it does. Each wall is built once.
-fn held(cx: &mut Import, walls: &BTreeSet<Id>, these: &[&Candidate]) -> Vec<Option<String>> {
+/// How a rebuilt sweep holds to Revit's solid.
+enum Held {
+    /// As the model builds it.
+    Whole,
+    /// But for the doors the model stops it at, which it runs on under in Revit.
+    Stopped,
+    /// It doesn't, and why.
+    Not(String),
+}
+
+/// Why each of `these` doesn't hold ([`held`]), none where it does.
+fn misfits(cx: &mut Import, walls: &BTreeSet<Id>, these: &[&Candidate]) -> Vec<Option<String>> {
+    let why = |h| if let Held::Not(why) = h { Some(why) } else { None };
+    held(cx, walls, these).into_iter().map(why).collect()
+}
+
+/// Puts `these` on their walls together, the walls' others taken off, and holds each to Revit's solid as the model builds it; one
+/// that doesn't hold so, on a wall with a door, as it would run on under the door's raised sill. Each wall is built once each way.
+fn held(cx: &mut Import, walls: &BTreeSet<Id>, these: &[&Candidate]) -> Vec<Held> {
     let at = place(cx, walls, these);
     let on: BTreeSet<Id> = at.iter().flatten().map(|(w, _)| *w).collect();
+    let doors: BTreeSet<_> =
+        cx.model.elements.values().filter_map(|e| if let Element::Door(o) = e { Some(o.host) } else { None }).collect();
     let built: BTreeMap<Id, _> = on.into_iter().map(|w| (w, built_sweeps(&cx.model, w))).collect();
+    let mut under: BTreeMap<Id, _> = BTreeMap::new();
     these
         .iter()
         .zip(&at)
         .map(|(c, here)| {
-            let tris: Vec<[P3; 3]> = here
-                .iter()
-                .flat_map(|(w, i)| built.get(w).into_iter().flatten().filter(move |(k, _)| k == i).flat_map(|(_, t)| t.iter().copied()))
-                .collect();
-            same_solid(&cx.model, &tris, c).err()
+            let Err(why) = same_solid(&cx.model, &solid(&built, here), c) else { return Held::Whole };
+            if !here.iter().any(|(w, _)| doors.contains(&cx.model.guid(*w))) {
+                return Held::Not(why);
+            }
+            for (w, _) in here {
+                under.entry(*w).or_insert_with(|| built_sweeps_under_doors(&cx.model, *w));
+            }
+            if same_solid(&cx.model, &solid(&under, here), c).is_ok() { Held::Stopped } else { Held::Not(why) }
         })
+        .collect()
+}
+
+/// The triangles of the sweeps at `here`, (wall, index) each, of what each wall `built`.
+fn solid(built: &BTreeMap<Id, Vec<(usize, Vec<[P3; 3]>)>>, here: &[(Id, usize)]) -> Vec<[P3; 3]> {
+    here.iter()
+        .flat_map(|(w, i)| built.get(w).into_iter().flatten().filter(move |(k, _)| k == i).flat_map(|(_, t)| t.iter().copied()))
         .collect()
 }
 

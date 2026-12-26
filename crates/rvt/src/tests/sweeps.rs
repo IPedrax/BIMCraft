@@ -399,6 +399,52 @@ fn a_sweep_returned_into_its_wall_comes_in_returned() {
 }
 
 #[test]
+fn a_baseboard_that_runs_on_under_a_doors_raised_sill_comes_in_stopped_at_the_door() {
+    const DOORS: i64 = -2_000_023;
+    // The baseboard is 200 tall; the door's opening begins `sill` ft up its wall, 3 ft wide.
+    let with_door = |p: &mut Project, sill: f64| {
+        p.recs.push(Rec { placed: false, ..Rec::new(600, DOORS) });
+        p.names.push(NameEntry { id: 600, name: "Single-Flush".into(), category: DOORS });
+        p.names.push(NameEntry { id: 800, name: "Base".into(), category: PROFILES });
+        p.recs.push(Rec::new(200, DOORS).at([8.5, -0.4, sill, 11.5, 1.2, sill + 7.0], &[100, 600, 200]));
+    };
+    let (mut p, m, wall) = project();
+    let whole = preview(&m, wall, &sweep(SweepFace::Exterior, 0.0, 0.0, false, (0.0, 0.0)));
+    with_door(&mut p, 1.0);
+    drawn(&mut p, 300, &whole, &[100, 800]);
+    let i = import(&p);
+    let notes = i.skipped.join("\n");
+    assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+    assert!(i.model.elements.values().any(|e| matches!(e, Element::Door(_))), "{notes}");
+    let [s] = sweeps_of(&i)[..] else { panic!("{notes}") };
+    assert_eq!((s.height, s.start_offset, s.end_offset), (0.0, 0.0, 0.0), "{s:?}");
+    assert_eq!(components(&i), 0, "{notes}");
+    assert!(notes.contains("stopped at a door it runs on under in Revit"), "{notes}");
+    // The model builds it as a piece each side of the door.
+    let [(id, _)] = walls(&i)[..] else { panic!("{notes}") };
+    let xs: Vec<f64> = built_sweep(&i.model, id, 0).iter().flatten().map(|v| v[0]).collect();
+    assert!(!xs.iter().any(|x| *x > 8.6 * 304.8 && *x < 11.4 * 304.8) && xs.iter().any(|x| *x > 11.4 * 304.8), "{xs:?}");
+
+    // What Revit stops at the door as the model does holds as it is, with nothing to say.
+    let (mut q, _, _) = project();
+    with_door(&mut q, 1.0);
+    drawn(&mut q, 300, &built_sweep(&i.model, id, 0), &[100, 800]);
+    let i = import(&q);
+    let notes = i.skipped.join("\n");
+    assert_eq!(sweeps_of(&i).len(), 1, "{notes}");
+    assert!(!notes.contains("stopped at a door"), "{notes}");
+
+    // One that runs on across the door's own opening isn't what the model builds either way: its shape, with the reason.
+    let (mut p, _, _) = project();
+    with_door(&mut p, 0.0);
+    drawn(&mut p, 300, &whole, &[100, 800]);
+    let i = import(&p);
+    let notes = i.skipped.join("\n");
+    assert!(sweeps_of(&i).is_empty() && components(&i) == 1, "{notes}");
+    assert!(notes.contains("isn't rebuilt as a wall sweep"), "{notes}");
+}
+
+#[test]
 fn a_refused_sweep_leaves_the_profile_a_sweep_before_it_made() {
     use crate::project_fixture::{Block, TypeRec, line_bytes, name_bytes};
     const WALLS: i64 = -2_000_011;

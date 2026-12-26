@@ -23,6 +23,9 @@ pub(in crate::walls) struct Cuts {
     pub(super) holes: Vec<Opened>,
     /// Its real voids: those of its doors' and windows' families, and those of what is hosted on its faces or cuts it.
     pub(super) voids: Vec<Vec<Tri>>,
+    /// Whether a door's hole counts down to the floor it opens onto, so that it stops a baseboard whatever its sill: always, but
+    /// for [`super::built_sweeps_under_doors`].
+    pub(super) doors_to_floor: bool,
 }
 
 /// A door's or window's hole in a wall.
@@ -61,7 +64,7 @@ impl Cuts {
             voids.extend(own);
         }
         voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
-        Cuts { holes, voids }
+        Cuts { holes, voids, doors_to_floor: true }
     }
 }
 
