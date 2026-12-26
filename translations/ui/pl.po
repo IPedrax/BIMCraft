@@ -42178,6 +42178,10 @@ msgstr ""
 msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
 msgstr ""
 
+#: crates/core/src/commands.rs:3071
+msgid "Import Parameter Values"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

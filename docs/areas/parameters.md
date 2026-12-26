@@ -77,6 +77,22 @@ Tables are `.xlsx` (`xlsx::read`: any workbook's first sheet) and `.csv` (comma 
 GUID, Name, Kind, Categories (split by `;`), Group, Description, Instance/Type, User Modifiable. Export writes `.xlsx`,
 `.csv` and `.bimparams`. Definitions only: no element's values go in or out.
 
+### Instance values from CSV
+
+Run `parameter_values_import` with `{"path": "values.csv", "dry_run": true}` to check the file and count its
+assignments. Run it again without `dry_run` to apply them in one undo step. The file has three columns, in any order:
+
+```csv
+Element,Parameter,Value
+42,Equipment label,"Fan, west zone"
+42,Inspected,yes
+43,Inspected,no
+```
+
+`Element` is a project element's numeric id or GUID. `Parameter` names an existing instance project parameter
+on that category. An empty value clears it. Lengths are in mm, areas in m², volumes in m³ and angles in degrees.
+Yes/No values accept `yes`/`no`, `true`/`false` or `1`/`0`. Invalid or duplicate assignments stop the import.
+
 ### Revit's shared parameter files
 
 Read, never written (`parameter_export` refuses `.txt`; the owner's decision, 2026-11-03). The layout comes from Autodesk's public Revit

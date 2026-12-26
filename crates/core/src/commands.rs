@@ -3851,6 +3851,16 @@ pub static ALL: &[Command] = &[
         crate::parameters::import,
         Files::Read,
     ),
+    edit_files(
+        "parameter_values_import",
+        ui_msg!("Import Parameter Values"),
+        &[],
+        "{path, dry_run?: true} assign existing project instance parameters from a CSV with Element, Parameter, Value columns. \
+         Element is an id or GUID. An empty Value clears it. Numbers use mm, m², m³ and degrees as appropriate. \
+         Refuses invalid or duplicate assignments, with one undo step for the whole file. Dry run validates without changing the project",
+        crate::parameters::import_values,
+        Files::Read,
+    ),
     other_files(
         "parameter_export",
         ui_msg!("Export Parameters"),

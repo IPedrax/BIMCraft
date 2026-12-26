@@ -223,11 +223,21 @@ pub fn from_rows(rows: &[Vec<String>]) -> Read {
 /// The rows of a CSV: comma or semicolon (as a spreadsheet in much of the world writes it), by which its first line has more
 /// of; quoted cells, doubled quotes; and the `'` a schedule's CSV puts before text a spreadsheet would run, taken off.
 pub fn read_csv(text: &str) -> Vec<Vec<String>> {
+    csv_rows(text, false).unwrap_or_default()
+}
+
+/// Values imports reject malformed quoting instead of applying what could be parsed of the file.
+pub(crate) fn read_values_csv(path: &str) -> Result<Vec<Vec<String>>, String> {
+    csv_rows(&decode(&bytes_of(path)?), true)
+}
+
+fn csv_rows(text: &str, strict: bool) -> Result<Vec<Vec<String>>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let first = text.lines().next().unwrap_or("");
     let sep = if first.matches(';').count() > first.matches(',').count() { ';' } else { ',' };
     let (mut rows, mut row, mut cell) = (Vec::new(), Vec::new(), String::new());
     let mut quoted = false;
+    let mut closed_quote = false;
     let mut chars = text.chars().peekable();
     let tidy = |c: String| -> String {
         match c.strip_prefix('\'') {
@@ -237,7 +247,7 @@ pub fn read_csv(text: &str) -> Vec<Vec<String>> {
     };
     let keep = |row: &mut Vec<String>, c: String| {
         if row.len() < MAX_CELLS {
-            row.push(tidy(c));
+            row.push(if strict { c } else { tidy(c) });
         }
     };
     while let Some(c) = chars.next() {
@@ -251,12 +261,17 @@ pub fn read_csv(text: &str) -> Vec<Vec<String>> {
                     cell.push('"');
                 } else {
                     quoted = false;
+                    closed_quote = true;
                 }
             } else {
                 cell.push(c);
             }
             continue;
         }
+        if strict && ((closed_quote && !matches!(c, '\n' | '\r') && c != sep) || (c == '"' && !cell.is_empty())) {
+            return Err(format!("row {}: a quoted cell is followed by unexpected text or starts inside an unquoted cell", rows.len() + 1));
+        }
+        closed_quote = false;
         match c {
             '"' if cell.is_empty() => quoted = true,
             '\n' | '\r' => {
@@ -270,11 +285,14 @@ pub fn read_csv(text: &str) -> Vec<Vec<String>> {
             c => cell.push(c),
         }
     }
+    if strict && quoted {
+        return Err(format!("row {}: a quoted cell is not closed", rows.len() + 1));
+    }
     if !cell.is_empty() || !row.is_empty() {
         keep(&mut row, cell);
         rows.push(row);
     }
-    rows
+    Ok(rows)
 }
 
 /// A Revit shared parameter file. Its GUIDs are kept, which is why it is worth reading. It says nothing of categories, so each
