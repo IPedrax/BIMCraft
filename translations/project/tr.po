@@ -7,7 +7,7 @@ msgstr "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plai
 msgid "AS INDICATED"
 msgstr "BELİRTİLDİĞİ GİBİ"
 
-#: crates/core/src/commands.rs:3738
+#: crates/core/src/commands.rs:3745
 msgid "Add Starter Fascias"
 msgstr ""
 
@@ -42,7 +42,7 @@ msgstr "Kolçak Genişliği"
 msgid "Aspect"
 msgstr ""
 
-#: crates/core/src/model.rs:7421
+#: crates/core/src/model.rs:7439
 msgid "Bark"
 msgstr ""
 
@@ -70,7 +70,7 @@ msgstr ""
 msgid "Botanical Name"
 msgstr ""
 
-#: crates/core/src/model.rs:7402
+#: crates/core/src/model.rs:7420
 msgid "Brick"
 msgstr "Tuğla"
 
@@ -78,11 +78,11 @@ msgstr "Tuğla"
 msgid "Brick 225 x 75"
 msgstr "Tuğla 225 × 75"
 
-#: crates/core/src/commands.rs:10086
+#: crates/core/src/commands.rs:10105
 msgid "Camera"
 msgstr "Kamera"
 
-#: crates/core/src/family.rs:4787
+#: crates/core/src/family.rs:4788
 msgid "Casement Window"
 msgstr "Kanatlı Pencere"
 
@@ -95,7 +95,7 @@ msgstr "Kategori"
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:6734
+#: crates/core/src/render.rs:6745
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
@@ -107,7 +107,7 @@ msgstr "Eksen Çizgisi"
 msgid "Centre Lines"
 msgstr "Eksen Çizgileri"
 
-#: crates/core/src/model.rs:7410
+#: crates/core/src/model.rs:7428
 msgid "Ceramic tile"
 msgstr "Seramik Karo"
 
@@ -149,7 +149,7 @@ msgstr "Karşılaştırmalı"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:7404
+#: crates/core/src/model.rs:7422
 msgid "Concrete block"
 msgstr "Beton Blok"
 
@@ -158,15 +158,15 @@ msgstr "Beton Blok"
 msgid "Connected Load (VA)"
 msgstr "Bağlı Yük (VA)"
 
-#: crates/core/src/model.rs:7418
+#: crates/core/src/model.rs:7436
 msgid "Copper"
 msgstr "Bakır"
 
-#: crates/core/src/commands.rs:3753
+#: crates/core/src/commands.rs:3772
 msgid "Copy"
 msgstr "Kopyala"
 
-#: crates/core/src/commands.rs:3762
+#: crates/core/src/commands.rs:3781
 msgid "Copy to Clipboard"
 msgstr "Panoya Kopyala"
 
@@ -194,12 +194,12 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3772
+#: crates/core/src/commands.rs:3791
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:8725
-#: crates/core/src/render.rs:9241
+#: crates/core/src/render.rs:8736
+#: crates/core/src/render.rs:9252
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -238,7 +238,7 @@ msgstr "Talep Faktörü"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23617
+#: crates/core/src/commands.rs:23636
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -256,7 +256,7 @@ msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23410
+#: crates/core/src/commands.rs:23429
 msgid "Detail"
 msgstr "Detay"
 
@@ -292,15 +292,15 @@ msgstr "Kapı Çizelgesi"
 msgid "Dot"
 msgstr "Nokta"
 
-#: crates/core/src/family.rs:4694
+#: crates/core/src/family.rs:4695
 msgid "Double Door"
 msgstr "Çift Kanatlı Kapı"
 
-#: crates/core/src/model.rs:6068
+#: crates/core/src/model.rs:6086
 msgid "Double Sliding"
 msgstr "Çift Kanatlı Sürme"
 
-#: crates/core/src/model.rs:6066
+#: crates/core/src/model.rs:6084
 msgid "Double Swing"
 msgstr "Çift Kanatlı Açılır"
 
@@ -313,7 +313,7 @@ msgstr "Çizen"
 msgid "Earthing Electrode"
 msgstr "Topraklama Elektrodu"
 
-#: crates/core/src/model.rs:3712
+#: crates/core/src/model.rs:3730
 msgid "East"
 msgstr "Doğu"
 
@@ -333,9 +333,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:23249
-#: crates/core/src/commands.rs:23277
-#: crates/core/src/commands.rs:29859
+#: crates/core/src/commands.rs:23268
+#: crates/core/src/commands.rs:23296
+#: crates/core/src/commands.rs:29879
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Görünüş"
@@ -370,11 +370,11 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/model.rs:6070
+#: crates/core/src/model.rs:6088
 msgid "Fixed"
 msgstr "Sabit"
 
-#: crates/core/src/family.rs:4762
+#: crates/core/src/family.rs:4763
 msgid "Fixed Window"
 msgstr "Sabit Pencere"
 
@@ -394,11 +394,11 @@ msgstr "Döşeme Çizelgesi"
 msgid "Flower Colour"
 msgstr ""
 
-#: crates/core/src/model.rs:6069
+#: crates/core/src/model.rs:6087
 msgid "Folding"
 msgstr "Katlanır"
 
-#: crates/core/src/model.rs:7420
+#: crates/core/src/model.rs:7438
 msgid "Foliage"
 msgstr ""
 
@@ -414,15 +414,15 @@ msgstr "Temel"
 msgid "Formwork Area"
 msgstr "Kalıp Alanı"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4635
 msgid "Frame Depth"
 msgstr "Kasa Derinliği"
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4637
 msgid "Frame Material"
 msgstr "Kasa Malzemesi"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4635
 msgid "Frame Width"
 msgstr "Kasa Genişliği"
 
@@ -438,9 +438,9 @@ msgstr "İşlev"
 msgid "Gate Valve"
 msgstr "Sürgülü Vana"
 
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:5733
-#: crates/core/src/view3d.rs:3307
+#: crates/core/src/family.rs:4637
+#: crates/core/src/model.rs:5751
+#: crates/core/src/view3d.rs:3359
 msgid "Glass"
 msgstr "Cam"
 
@@ -449,13 +449,13 @@ msgid "Grade"
 msgstr ""
 
 #: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7444
-#: crates/core/src/model.rs:7573
+#: crates/core/src/model.rs:7462
+#: crates/core/src/model.rs:7591
 msgid "Grass"
 msgstr "Çim"
 
-#: crates/core/src/model.rs:7446
-#: crates/core/src/model.rs:7574
+#: crates/core/src/model.rs:7464
+#: crates/core/src/model.rs:7592
 msgid "Gravel"
 msgstr "Çakıl"
 
@@ -516,10 +516,10 @@ msgstr "Brüt Kat Alanı"
 msgid "Growth Rate"
 msgstr ""
 
-#: crates/core/src/model.rs:7409
-#: crates/core/src/model.rs:7536
-#: crates/core/src/model.rs:7538
-#: crates/core/src/model.rs:7549
+#: crates/core/src/model.rs:7427
+#: crates/core/src/model.rs:7554
+#: crates/core/src/model.rs:7556
+#: crates/core/src/model.rs:7567
 msgid "Gypsum board"
 msgstr "Alçı Levha"
 
@@ -607,7 +607,7 @@ msgstr "Anahtar"
 msgid "Kitchen Sink"
 msgstr "Mutfak Evyesi"
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4637
 msgid "Leaf Material"
 msgstr "Kanat Malzemesi"
 
@@ -615,7 +615,7 @@ msgstr "Kanat Malzemesi"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4635
 msgid "Leaf Thickness"
 msgstr "Kanat Kalınlığı"
 
@@ -627,8 +627,8 @@ msgstr "Ayak Genişliği"
 msgid "Length"
 msgstr "Uzunluk"
 
-#: crates/core/src/commands.rs:13209
-#: crates/core/src/model.rs:7723
+#: crates/core/src/commands.rs:13228
+#: crates/core/src/model.rs:7742
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Kat"
@@ -666,7 +666,7 @@ msgstr "Konum"
 msgid "Long Dash"
 msgstr "Uzun Kesik Çizgi"
 
-#: crates/core/src/model.rs:7466
+#: crates/core/src/model.rs:7484
 msgid "MDF"
 msgstr "MDF"
 
@@ -678,11 +678,11 @@ msgstr ""
 msgid "Mains"
 msgstr "Şebeke Beslemesi"
 
-#: crates/core/src/model.rs:7477
+#: crates/core/src/model.rs:7495
 msgid "Marble"
 msgstr "Mermer"
 
-#: crates/core/src/model.rs:2831
+#: crates/core/src/model.rs:2834
 #: crates/core/src/schedule.rs:1499
 msgid "Mark"
 msgstr "İşaret"
@@ -691,7 +691,7 @@ msgstr "İşaret"
 msgid "Masking"
 msgstr "Maskeleme"
 
-#: crates/core/src/commands.rs:16843
+#: crates/core/src/commands.rs:16862
 #: crates/core/src/schedule.rs:1515
 msgid "Mass"
 msgstr "Kütle"
@@ -729,11 +729,11 @@ msgstr "Orta Kalınlıkta Çizgiler"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:6693
-#: crates/core/src/commands.rs:27863
+#: crates/core/src/commands.rs:6712
+#: crates/core/src/commands.rs:27883
 #: crates/core/src/curtain.rs:319
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:10031
+#: crates/core/src/family.rs:4637
+#: crates/core/src/model.rs:10050
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"
@@ -742,7 +742,7 @@ msgstr "Metal"
 msgid "Minimum Temperature"
 msgstr ""
 
-#: crates/core/src/commands.rs:3735
+#: crates/core/src/commands.rs:3753
 msgid "Modify Fascia"
 msgstr ""
 
@@ -754,11 +754,11 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montaj Yüksekliği"
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6392
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
-#: crates/core/src/model.rs:2832
+#: crates/core/src/model.rs:2835
 msgid "Name"
 msgstr "Ad"
 
@@ -783,7 +783,7 @@ msgstr "Hayır"
 msgid "No Clip"
 msgstr ""
 
-#: crates/core/src/model.rs:3710
+#: crates/core/src/model.rs:3728
 msgid "North"
 msgstr "Kuzey"
 
@@ -799,8 +799,8 @@ msgstr "Numara"
 msgid "O.C."
 msgstr ""
 
-#: crates/core/src/model.rs:7465
-#: crates/core/src/model.rs:7547
+#: crates/core/src/model.rs:7483
+#: crates/core/src/model.rs:7565
 msgid "OSB"
 msgstr "OSB"
 
@@ -851,7 +851,7 @@ msgstr "Sayfa"
 msgid "Panel"
 msgstr "Pano"
 
-#: crates/core/src/commands.rs:3780
+#: crates/core/src/commands.rs:3799
 msgid "Paste"
 msgstr "Yapıştır"
 
@@ -867,8 +867,8 @@ msgstr ""
 msgid "Path Length"
 msgstr ""
 
-#: crates/core/src/model.rs:7455
-#: crates/core/src/model.rs:7565
+#: crates/core/src/model.rs:7473
+#: crates/core/src/model.rs:7583
 msgid "Paving"
 msgstr "Zemin Kaplaması"
 
@@ -886,10 +886,10 @@ msgid "Phases"
 msgstr "Fazlar"
 
 #: crates/core/src/framing.rs:1541
-#: crates/core/src/model.rs:7464
-#: crates/core/src/model.rs:7530
-#: crates/core/src/model.rs:7537
+#: crates/core/src/model.rs:7482
 #: crates/core/src/model.rs:7548
+#: crates/core/src/model.rs:7555
+#: crates/core/src/model.rs:7566
 msgid "Pine"
 msgstr "Çam"
 
@@ -901,7 +901,7 @@ msgstr "Plan Alanı"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8680
+#: crates/core/src/commands.rs:8699
 msgid "Plant List"
 msgstr ""
 
@@ -938,9 +938,9 @@ msgstr "Dikey"
 msgid "Profile"
 msgstr "Profil"
 
-#: crates/core/src/commands.rs:7197
-#: crates/core/src/commands.rs:7232
-#: crates/core/src/engine.rs:1612
+#: crates/core/src/commands.rs:7216
+#: crates/core/src/commands.rs:7251
+#: crates/core/src/engine.rs:1618
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -951,7 +951,7 @@ msgstr "Proje"
 msgid "Project no."
 msgstr "Proje No."
 
-#: crates/core/src/commands.rs:14639
+#: crates/core/src/commands.rs:14658
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
@@ -959,7 +959,7 @@ msgstr "Parsel Sınırı"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6392
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -979,7 +979,7 @@ msgstr "Donatı Ağırlığı"
 msgid "Recessed Luminaire"
 msgstr "Gömme Armatür"
 
-#: crates/core/src/commands.rs:3745
+#: crates/core/src/commands.rs:3764
 msgid "Remove Fascia"
 msgstr ""
 
@@ -1006,11 +1006,11 @@ msgstr "Rıht Sayısı"
 msgid "Role"
 msgstr "Rol"
 
-#: crates/core/src/model.rs:6072
+#: crates/core/src/model.rs:6090
 msgid "Roller"
 msgstr "Sarmal"
 
-#: crates/core/src/model.rs:7411
+#: crates/core/src/model.rs:7429
 msgid "Roof tiles"
 msgstr "Kiremit"
 
@@ -1018,7 +1018,7 @@ msgstr "Kiremit"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18282
+#: crates/core/src/commands.rs:18301
 msgid "Room"
 msgstr "Mahal"
 
@@ -1052,7 +1052,7 @@ msgstr "Ölçek"
 msgid "Scope Box"
 msgstr "Kapsam Kutusu"
 
-#: crates/core/src/model.rs:7407
+#: crates/core/src/model.rs:7425
 msgid "Screed"
 msgstr "Şap"
 
@@ -1060,8 +1060,8 @@ msgstr "Şap"
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:23137
-#: crates/core/src/commands.rs:29858
+#: crates/core/src/commands.rs:23156
+#: crates/core/src/commands.rs:29878
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1512
 msgid "Section"
@@ -1071,7 +1071,7 @@ msgstr "Kesit"
 msgid "Section Area"
 msgstr "Kesit Alanı"
 
-#: crates/core/src/model.rs:6071
+#: crates/core/src/model.rs:6089
 msgid "Sectional"
 msgstr "Seksiyonel"
 
@@ -1160,9 +1160,9 @@ msgstr ""
 msgid "Shown Spread"
 msgstr ""
 
-#: crates/core/src/model.rs:7469
-#: crates/core/src/model.rs:7535
-#: crates/core/src/model.rs:7545
+#: crates/core/src/model.rs:7487
+#: crates/core/src/model.rs:7553
+#: crates/core/src/model.rs:7563
 msgid "Siding"
 msgstr "Dış Cephe Kaplaması"
 
@@ -1170,7 +1170,7 @@ msgstr "Dış Cephe Kaplaması"
 msgid "Sill"
 msgstr "Denizlik"
 
-#: crates/core/src/family.rs:4672
+#: crates/core/src/family.rs:4673
 msgid "Single Door"
 msgstr "Tek Kanatlı Kapı"
 
@@ -1178,15 +1178,15 @@ msgstr "Tek Kanatlı Kapı"
 msgid "Size"
 msgstr ""
 
-#: crates/core/src/model.rs:6067
+#: crates/core/src/model.rs:6085
 msgid "Sliding"
 msgstr "Sürme"
 
-#: crates/core/src/family.rs:4721
+#: crates/core/src/family.rs:4722
 msgid "Sliding Door"
 msgstr "Sürme Kapı"
 
-#: crates/core/src/family.rs:4818
+#: crates/core/src/family.rs:4819
 msgid "Sliding Window"
 msgstr "Sürme Pencere"
 
@@ -1224,7 +1224,7 @@ msgstr "Düz Dolgu"
 msgid "Source"
 msgstr ""
 
-#: crates/core/src/model.rs:3711
+#: crates/core/src/model.rs:3729
 msgid "South"
 msgstr "Güney"
 
@@ -1256,7 +1256,7 @@ msgstr "Stok Boyu"
 msgid "Sub-division"
 msgstr ""
 
-#: crates/core/src/model.rs:6065
+#: crates/core/src/model.rs:6083
 msgid "Swing"
 msgstr "Açılır"
 
@@ -1294,6 +1294,7 @@ msgid "Tile 300"
 msgstr "Karo 300"
 
 #: crates/core/src/family.rs:4408
+#: crates/core/src/fascia/starters.rs:46
 msgid "Timber"
 msgstr "Kereste"
 
@@ -1302,7 +1303,7 @@ msgstr "Kereste"
 msgid "Title"
 msgstr "Başlık"
 
-#: crates/core/src/commands.rs:14722
+#: crates/core/src/commands.rs:14741
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1335,13 +1336,13 @@ msgstr "Basamak"
 msgid "Trip"
 msgstr "Açma Akımı"
 
-#: crates/core/src/model.rs:2833
+#: crates/core/src/model.rs:2836
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Tip"
 
-#: crates/core/src/render.rs:8725
-#: crates/core/src/render.rs:9241
+#: crates/core/src/render.rs:8736
+#: crates/core/src/render.rs:9252
 msgid "UP"
 msgstr "YUKARI"
 
@@ -1353,7 +1354,7 @@ msgstr "Sınırsız Yükseklik"
 msgid "Unclassified"
 msgstr "Sınıflandırılmamış"
 
-#: crates/core/src/commands.rs:23990
+#: crates/core/src/commands.rs:24009
 msgid "Unnamed"
 msgstr "Adsız"
 
@@ -1423,7 +1424,7 @@ msgstr "Lavabo"
 msgid "Waste (%)"
 msgstr "Fire (%)"
 
-#: crates/core/src/model.rs:7462
+#: crates/core/src/model.rs:7480
 msgid "Water"
 msgstr "Su"
 
@@ -1448,7 +1449,7 @@ msgstr "Ağırlık"
 msgid "Weight per Metre"
 msgstr "Metre Başına Ağırlık"
 
-#: crates/core/src/model.rs:3713
+#: crates/core/src/model.rs:3731
 msgid "West"
 msgstr "Batı"
 
@@ -1464,7 +1465,7 @@ msgstr "Genişlik"
 msgid "Window Schedule"
 msgstr "Pencere Çizelgesi"
 
-#: crates/core/src/model.rs:7453
+#: crates/core/src/model.rs:7471
 msgid "Wood"
 msgstr "Ahşap"
 
@@ -1483,3 +1484,4 @@ msgstr "Evet"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
+
