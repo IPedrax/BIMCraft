@@ -23,6 +23,7 @@ use crate::{BimApp, Sheet, Tab, Tool};
 
 mod cut_geometry;
 mod join_geometry;
+mod level_heads;
 mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;

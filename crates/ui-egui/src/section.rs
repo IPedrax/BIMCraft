@@ -282,6 +282,12 @@ impl Cut {
 }
 
 impl BimApp {
+    /// Where level `level`'s line starts and stops along the section on screen.
+    #[cfg(test)]
+    pub(crate) fn cut_levels(&self, level: Id) -> Option<(f64, f64)> {
+        self.cut.levels.get(&level).copied()
+    }
+
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -329,7 +335,14 @@ impl BimApp {
             .and_then(|_| self.selection.first().filter(|_| self.selection.len() == 1))
             .and_then(|level| self.cut.levels.get(level))
             .copied();
-        let datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        let mut datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        // Every selected level's heads and jogs, where the picture on screen has its line.
+        let shown = self.cut.shown.as_ref().is_some_and(|(m, shown, ..)| Arc::ptr_eq(m, &model) && *shown == id);
+        let ends: Vec<(Id, (f64, f64))> =
+            self.selection.iter().filter(|_| shown).filter_map(|l| Some((*l, *self.cut.levels.get(l)?))).collect();
+        if !self.writing_in(id) {
+            datum.extend(self.level_head_controls(ui, rect, &view, id, &ends));
+        }
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
         let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);

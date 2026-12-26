@@ -1222,6 +1222,10 @@ msgstr ""
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:145
+msgid "Add Jog"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4694
 msgid "Add Landing"
 msgstr ""
@@ -1522,6 +1526,10 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:662
 #: crates/ui-rune/src/ui/cowork.rs:73
 msgid "Address: {}, port {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:220
+msgid "Adds a jog: a step in the line that moves the head clear of the next one. The level stays at its height."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4713
@@ -2572,6 +2580,10 @@ msgstr ""
 msgid "As Pattern"
 msgstr ""
 
+#: crates/ui-egui/src/levelheads.rs:52
+msgid "As Type"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:821
 #: crates/ui-rune/src/ui/cowork.rs:148
 msgid "As a guest, lend my AI key to those without one:"
@@ -3402,6 +3414,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:1341
 #: crates/ui-egui/src/plants.rs:535
 msgid "Botanical Name"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:24
+msgid "Both"
 msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:126
@@ -9029,8 +9045,16 @@ msgstr ""
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr ""
 
+#: crates/ui-egui/src/levelheads.rs:270
+msgid "Drag along the line to move where the jog starts."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:892
 msgid "Drag to change the order"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:271
+msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2455
@@ -12616,6 +12640,14 @@ msgstr ""
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr ""
 
+#: crates/ui-egui/src/levelheads.rs:156
+msgid "Head at the left of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:157
+msgid "Head at the right of {}"
+msgstr ""
+
 #: crates/core/src/family.rs:4733
 msgid "Headboard Height"
 msgstr ""
@@ -12687,6 +12719,14 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:213
 msgid "Headroom"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:383
+msgid "Heads"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:310
+msgid "Heads in This View"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1453
@@ -14102,6 +14142,14 @@ msgstr ""
 msgid "Jog"
 msgstr ""
 
+#: crates/ui-egui/src/levelheads.rs:208
+msgid "Jog the left end of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:209
+msgid "Jog the right end of {}"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:728
 #: crates/ui-egui/src/curtain.rs:360
 #: crates/ui-rune/src/discipline/curtain.rs:501
@@ -14649,6 +14697,10 @@ msgstr ""
 msgid "Left"
 msgstr ""
 
+#: crates/ui-egui/src/levelheads.rs:325
+msgid "Left Head"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8690
 #: crates/ui-egui/src/properties.rs:8716
 msgid "Left line"
@@ -14843,6 +14895,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:717
 #: crates/ui-rune/src/props/table.rs:460
 msgid "Level Elevation"
+msgstr ""
+
+#: crates/core/src/commands.rs:2579
+msgid "Level Heads"
 msgstr ""
 
 #: crates/core/src/schedule.rs:792
@@ -22588,6 +22644,10 @@ msgstr ""
 msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:146
+msgid "Remove Jog"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:557
 #: crates/ui-egui/src/editor/document.rs:1356
 #: crates/ui-egui/src/lib.rs:8397
@@ -23217,6 +23277,10 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:366
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Right"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:326
+msgid "Right Head"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8695
@@ -25120,6 +25184,10 @@ msgstr ""
 msgid "Show Existing"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:144
+msgid "Show Level Head"
+msgstr ""
+
 #: crates/core/src/commands.rs:980
 #: crates/ui-egui/src/lib.rs:6828
 msgid "Show Mass"
@@ -25305,6 +25373,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8084
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:176
+msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:622
@@ -32021,6 +32093,14 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:867
 #: crates/ui-rune/src/discipline/mapsystem.rs:215
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:236
+msgid "Where the jog of {} leaves its line"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:237
+msgid "Where the jog of {} meets its head"
 msgstr ""
 
 #: crates/ui-egui/src/display.rs:274

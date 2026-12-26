@@ -275,6 +275,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             name: side.name().into(),
             type_name: None,
             number: None,
+            level_heads: Default::default(),
             start,
             end,
             near: None,
