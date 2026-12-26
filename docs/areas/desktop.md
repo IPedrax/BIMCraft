@@ -25,7 +25,8 @@ It is a list too: a click picks the row (a view, a sheet or a schedule opens on 
 the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
 a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
 before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
-one step and a used type rolls the whole batch back. Every row that can be deleted has Delete in its right-click menu (a
+one step and a used type rolls the whole batch back: its refusal names the users (an element's category, id, family, type,
+level and position, or the heading, standard or group that holds it), and Select by ID finds an element by the id it says. Every row that can be deleted has Delete in its right-click menu (a
 type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.

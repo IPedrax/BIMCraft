@@ -5553,7 +5553,9 @@ pub static ALL: &[Command] = &[
         &[],
         "{category?: wall|floor|door|window|column|roof|ceiling|railing|…|grid, family?, type?} deletes a type of a category \
          (`category` and `type`), a family (`family`) or one of a family's types (`family` and `type`), as Revit's Delete on one \
-         in the Project Browser does; refused while an element uses it (it says which), and for the last type of a \
+         in the Project Browser does; refused while something uses it (it names who: an element's category and id with its family \
+         and type, level and position, or the type, heading, standard or group that holds it and by which part, up to 5 and then \
+         `and N more`; Manage > Select by ID finds an element by its id), and for the last type of a \
          category or of a family",
         delete_type,
     ),
@@ -38785,7 +38787,7 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let (kind, name) = entry_of(c, m, p)?;
     let label = kind.label();
-    if let Some(by) = crate::assets::in_use(m, &kind, &name) {
+    if let Some(by) = crate::used_by::refusal(m, &kind, &name) {
         return Err(bad(c, format!("{label} `{name}` is used by {by}: change or delete what uses it first")));
     }
     match &kind {
