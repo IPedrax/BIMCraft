@@ -28,7 +28,7 @@ msgstr ""
 msgid "(Default)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:362
+#: crates/ui-egui/src/editor/types_dialog.rs:363
 #: crates/ui-rune/src/family/dialogs/types.rs:221
 msgid "(default)"
 msgstr "（默认）"
@@ -47,8 +47,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/parameter_image.rs:126
 #: crates/ui-egui/src/editor/sketch.rs:2534
 #: crates/ui-egui/src/editor/sketch.rs:2537
-#: crates/ui-egui/src/editor/types_dialog.rs:684
-#: crates/ui-egui/src/editor/types_dialog.rs:759
+#: crates/ui-egui/src/editor/types_dialog.rs:685
+#: crates/ui-egui/src/editor/types_dialog.rs:760
 #: crates/ui-egui/src/editor.rs:1607
 #: crates/ui-egui/src/editor.rs:1610
 #: crates/ui-egui/src/filter.rs:64
@@ -270,7 +270,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/nested.rs:40
 #: crates/ui-egui/src/editor/nested.rs:43
 #: crates/ui-egui/src/editor/nested.rs:387
-#: crates/ui-egui/src/editor/types_dialog.rs:772
+#: crates/ui-egui/src/editor/types_dialog.rs:773
 #: crates/ui-egui/src/fillpatterns.rs:357
 #: crates/ui-egui/src/fillpatterns.rs:359
 #: crates/ui-egui/src/graphics.rs:813
@@ -350,7 +350,7 @@ msgstr ""
 msgid "A JSON object, like {\"key\": 1}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2828
+#: crates/ui-egui/src/editor/views.rs:2832
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
 msgstr ""
@@ -402,7 +402,7 @@ msgstr ""
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "导线的材质、绝缘层和工作温度，以及每种截面积的载流量，截面积单位为 mm²。"
 
-#: crates/ui-egui/src/editor/views.rs:3029
+#: crates/ui-egui/src/editor/views.rs:3035
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr ""
 
@@ -428,7 +428,7 @@ msgid "A datum is pinned: it can't be changed"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:844
-#: crates/ui-egui/src/editor/views.rs:2309
+#: crates/ui-egui/src/editor/views.rs:2311
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr ""
@@ -510,7 +510,7 @@ msgstr ""
 msgid "A family needs a name"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:845
+#: crates/ui-egui/src/editor/types_dialog.rs:846
 #: crates/ui-rune/src/family/dialogs/param.rs:311
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "族类型参数需要其所选类型所属族的类别。"
@@ -539,7 +539,7 @@ msgstr ""
 msgid "A foreground and a background pattern"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2825
+#: crates/ui-egui/src/editor/views.rs:2829
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr ""
@@ -718,7 +718,7 @@ msgid "A number of {} the move would change is worked out by a formula: change i
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:263
-#: crates/ui-egui/src/editor/types_dialog.rs:839
+#: crates/ui-egui/src/editor/types_dialog.rs:840
 #: crates/ui-rune/src/family/dialogs/param.rs:305
 msgid "A parameter needs a name."
 msgstr "参数需要名称。"
@@ -934,7 +934,7 @@ msgstr ""
 msgid "A type needs a name"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:629
+#: crates/ui-egui/src/editor/types_dialog.rs:630
 #: crates/ui-rune/src/family/dialogs/types.rs:436
 msgid "A type needs a name."
 msgstr "类型需要名称。"
@@ -1658,7 +1658,7 @@ msgstr ""
 msgid "Align lines up with what a plan shows: in the 3D view, drag a line's end or draw it again."
 msgstr "对齐依据平面视图中显示的内容：在三维视图中，请拖动线的端点或重新绘制。"
 
-#: crates/ui-egui/src/editor/views.rs:2830
+#: crates/ui-egui/src/editor/views.rs:2834
 #: crates/ui-rune/src/app/family/dims.rs:135
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr ""
@@ -1742,7 +1742,7 @@ msgstr ""
 msgid "Aligned."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3188
+#: crates/ui-egui/src/editor/views.rs:3194
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr ""
 
@@ -2532,7 +2532,7 @@ msgstr "按单位显示"
 msgid "As thick as the framing type's Depth"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:585
+#: crates/ui-egui/src/editor/types_dialog.rs:586
 #: crates/ui-egui/src/properties.rs:7530
 #: crates/ui-rune/src/family/dialogs/types.rs:315
 msgid "Ascending"
@@ -3860,8 +3860,8 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/editor/purge.rs:75
 #: crates/ui-egui/src/editor/selection.rs:244
 #: crates/ui-egui/src/editor/selection.rs:285
-#: crates/ui-egui/src/editor/types_dialog.rs:617
-#: crates/ui-egui/src/editor/types_dialog.rs:802
+#: crates/ui-egui/src/editor/types_dialog.rs:618
+#: crates/ui-egui/src/editor/types_dialog.rs:803
 #: crates/ui-egui/src/editor/view_graphics.rs:365
 #: crates/ui-egui/src/editor/view_graphics.rs:520
 #: crates/ui-egui/src/editor/visibility.rs:108
@@ -4162,7 +4162,7 @@ msgid "Category name search:"
 msgstr "类别名称搜索："
 
 #: crates/ui-egui/src/editor/dimensions.rs:1168
-#: crates/ui-egui/src/editor/types_dialog.rs:758
+#: crates/ui-egui/src/editor/types_dialog.rs:759
 #: crates/ui-egui/src/editor.rs:2236
 #: crates/ui-egui/src/properties.rs:7254
 #: crates/ui-egui/src/table_edit.rs:329
@@ -4947,7 +4947,7 @@ msgstr ""
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "在屋顶坡面上单击老虎窗前墙的位置，横跨坡面。"
 
-#: crates/ui-egui/src/editor/views.rs:2764
+#: crates/ui-egui/src/editor/views.rs:2768
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr ""
@@ -7894,7 +7894,7 @@ msgstr ""
 msgid "Delete Option"
 msgstr "删除选项"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:567
+#: crates/ui-egui/src/editor/types_dialog.rs:568
 #: crates/ui-rune/src/family/dialogs/types.rs:312
 msgid "Delete Parameter"
 msgstr "删除参数"
@@ -8123,7 +8123,7 @@ msgstr ""
 msgid "Depth:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:588
+#: crates/ui-egui/src/editor/types_dialog.rs:589
 #: crates/ui-egui/src/properties.rs:7530
 #: crates/ui-rune/src/family/dialogs/types.rs:316
 msgid "Descending"
@@ -8345,7 +8345,7 @@ msgstr ""
 msgid "Dictionary Path"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:683
+#: crates/ui-egui/src/editor/types_dialog.rs:684
 msgid "Dictionary:"
 msgstr ""
 
@@ -9392,7 +9392,7 @@ msgstr "编辑选项"
 msgid "Edit Option: new elements are made in this option, and the view on screen shows it"
 msgstr "编辑选项：新图元将创建于此选项中，当前屏幕上的视图也显示该选项"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:546
+#: crates/ui-egui/src/editor/types_dialog.rs:547
 #: crates/ui-rune/src/family/dialogs/types.rs:311
 msgid "Edit Parameter"
 msgstr "编辑参数"
@@ -10507,7 +10507,7 @@ msgstr ""
 msgid "Family name"
 msgstr "族名称"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:675
+#: crates/ui-egui/src/editor/types_dialog.rs:676
 #: crates/ui-rune/src/messages.rs:140
 msgid "Family parameter"
 msgstr "族参数"
@@ -11572,7 +11572,7 @@ msgstr "形状和主体"
 msgid "Forms {} and {} are not joined any more."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:294
+#: crates/ui-egui/src/editor/types_dialog.rs:295
 #: crates/ui-egui/src/parameters.rs:1682
 #: crates/ui-egui/src/parameters.rs:1785
 #: crates/ui-egui/src/properties.rs:7457
@@ -12281,7 +12281,7 @@ msgstr ""
 msgid "Group parameter under"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:777
+#: crates/ui-egui/src/editor/types_dialog.rs:778
 #: crates/ui-rune/src/family/dialogs/param.rs:200
 msgid "Group parameter under:"
 msgstr "参数分组方式："
@@ -13558,7 +13558,7 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:735
 #: crates/ui-egui/src/editor/dimensions.rs:1160
 #: crates/ui-egui/src/editor/edit_label.rs:427
-#: crates/ui-egui/src/editor/types_dialog.rs:732
+#: crates/ui-egui/src/editor/types_dialog.rs:733
 #: crates/ui-egui/src/parameters.rs:61
 #: crates/ui-egui/src/parameters.rs:1800
 #: crates/ui-rune/src/ui/family/dims.rs:355
@@ -15260,8 +15260,8 @@ msgid "Locations"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2088
-#: crates/ui-egui/src/editor/types_dialog.rs:294
-#: crates/ui-egui/src/editor/types_dialog.rs:485
+#: crates/ui-egui/src/editor/types_dialog.rs:295
+#: crates/ui-egui/src/editor/types_dialog.rs:486
 #: crates/ui-rune/src/family/dialogs/types.rs:278
 msgid "Lock"
 msgstr "锁定"
@@ -16638,7 +16638,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1830
 #: crates/ui-egui/src/editor/edit_label.rs:512
-#: crates/ui-egui/src/editor/types_dialog.rs:582
+#: crates/ui-egui/src/editor/types_dialog.rs:583
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:7422
 #: crates/ui-rune/src/family/dialogs/types.rs:314
@@ -16656,7 +16656,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1827
 #: crates/ui-egui/src/editor/edit_label.rs:505
-#: crates/ui-egui/src/editor/types_dialog.rs:579
+#: crates/ui-egui/src/editor/types_dialog.rs:580
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:7415
 #: crates/ui-rune/src/family/dialogs/types.rs:313
@@ -16837,7 +16837,7 @@ msgstr "未封闭"
 #: crates/ui-egui/src/editor/document.rs:1577
 #: crates/ui-egui/src/editor/edit_label.rs:415
 #: crates/ui-egui/src/editor/selection.rs:319
-#: crates/ui-egui/src/editor/types_dialog.rs:604
+#: crates/ui-egui/src/editor/types_dialog.rs:605
 #: crates/ui-egui/src/editor/work_plane.rs:227
 #: crates/ui-egui/src/electrical.rs:296
 #: crates/ui-egui/src/electrical.rs:347
@@ -16896,8 +16896,8 @@ msgid "Name the code first"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:729
-#: crates/ui-egui/src/editor/types_dialog.rs:607
-#: crates/ui-egui/src/editor/types_dialog.rs:724
+#: crates/ui-egui/src/editor/types_dialog.rs:608
+#: crates/ui-egui/src/editor/types_dialog.rs:725
 #: crates/ui-egui/src/editor/work_plane.rs:212
 #: crates/ui-egui/src/electrical.rs:420
 #: crates/ui-egui/src/lib.rs:8703
@@ -16966,7 +16966,7 @@ msgid "Needs a decision"
 msgstr ""
 
 #: crates/ui-egui/src/editor/purge.rs:54
-#: crates/ui-egui/src/editor/types_dialog.rs:770
+#: crates/ui-egui/src/editor/types_dialog.rs:771
 #: crates/ui-rune/src/family/dialogs/purge.rs:83
 msgid "Nested Families"
 msgstr ""
@@ -17052,7 +17052,7 @@ msgid "New Model by Code"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:764
-#: crates/ui-egui/src/editor/types_dialog.rs:527
+#: crates/ui-egui/src/editor/types_dialog.rs:528
 #: crates/ui-egui/src/parameters.rs:978
 #: crates/ui-egui/src/parameters.rs:1542
 #: crates/ui-egui/src/parameters.rs:2010
@@ -17852,7 +17852,7 @@ msgstr "没有未使用的内容。"
 
 #: crates/ui-egui/src/browser.rs:607
 #: crates/ui-egui/src/editor/document.rs:3091
-#: crates/ui-egui/src/editor/types_dialog.rs:326
+#: crates/ui-egui/src/editor/types_dialog.rs:327
 #: crates/ui-rune/src/family/dialogs/category.rs:264
 #: crates/ui-rune/src/family/dialogs/types.rs:304
 msgid "Nothing matches the search."
@@ -18002,8 +18002,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/purge.rs:76
 #: crates/ui-egui/src/editor/selection.rs:245
 #: crates/ui-egui/src/editor/selection.rs:286
-#: crates/ui-egui/src/editor/types_dialog.rs:618
-#: crates/ui-egui/src/editor/types_dialog.rs:803
+#: crates/ui-egui/src/editor/types_dialog.rs:619
+#: crates/ui-egui/src/editor/types_dialog.rs:804
 #: crates/ui-egui/src/editor/view_graphics.rs:366
 #: crates/ui-egui/src/editor/view_graphics.rs:521
 #: crates/ui-egui/src/editor/visibility.rs:109
@@ -18233,7 +18233,7 @@ msgstr ""
 msgid "Offset from Surface:"
 msgstr "距表面偏移："
 
-#: crates/ui-egui/src/editor/views.rs:2314
+#: crates/ui-egui/src/editor/views.rs:2316
 #: crates/ui-rune/src/family/tools/reading.rs:117
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
@@ -18637,7 +18637,7 @@ msgstr "选项集："
 msgid "Options:"
 msgstr "选项："
 
-#: crates/ui-egui/src/editor/types_dialog.rs:788
+#: crates/ui-egui/src/editor/types_dialog.rs:789
 #: crates/ui-rune/src/family/dialogs/param.rs:201
 msgid "Or a heading of its own:"
 msgstr ""
@@ -19056,7 +19056,7 @@ msgid "Parallel to Ground"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3039
-#: crates/ui-egui/src/editor/types_dialog.rs:294
+#: crates/ui-egui/src/editor/types_dialog.rs:295
 #: crates/ui-egui/src/parameters.rs:980
 #: crates/ui-egui/src/parameters.rs:1546
 #: crates/ui-egui/src/parameters.rs:2013
@@ -19075,7 +19075,7 @@ msgstr ""
 msgid "Parameter Dictionary"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:467
+#: crates/ui-egui/src/editor/types_dialog.rs:468
 #: crates/ui-rune/src/family/dialogs/types.rs:246
 msgid "Parameter Formula"
 msgstr "参数公式"
@@ -19105,13 +19105,13 @@ msgstr "参数名称"
 
 #: crates/ui-egui/src/adaptive_editor.rs:724
 #: crates/ui-egui/src/editor/dimensions.rs:1151
-#: crates/ui-egui/src/editor/types_dialog.rs:671
+#: crates/ui-egui/src/editor/types_dialog.rs:672
 #: crates/ui-rune/src/family/dialogs/param.rs:202
 #: crates/ui-rune/src/ui/family/dims.rs:391
 msgid "Parameter Properties"
 msgstr "参数属性"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:365
+#: crates/ui-egui/src/editor/types_dialog.rs:366
 #: crates/ui-rune/src/family/dialogs/types.rs:234
 #: crates/ui-rune/src/family/dialogs/types.rs:239
 #: crates/ui-rune/src/family/dialogs/types.rs:642
@@ -19123,7 +19123,7 @@ msgstr "参数值"
 msgid "Parameter type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:704
+#: crates/ui-egui/src/editor/types_dialog.rs:705
 #: crates/ui-rune/src/family/dialogs/param.rs:178
 msgid "Parameter:"
 msgstr "参数："
@@ -19286,7 +19286,7 @@ msgstr "配线架"
 #: crates/core/src/site/path.rs:664
 #: crates/ui-egui/src/editor/extrusion.rs:252
 #: crates/ui-egui/src/editor/path_edges.rs:476
-#: crates/ui-egui/src/editor/types_dialog.rs:696
+#: crates/ui-egui/src/editor/types_dialog.rs:697
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/props/table.rs:104
 msgid "Path"
@@ -19651,7 +19651,7 @@ msgstr "拾取一条线：在视图中单击参照线。"
 msgid "Pick a map system first: latitude and longitude reach the grid through it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:842
+#: crates/ui-egui/src/editor/types_dialog.rs:843
 #: crates/ui-rune/src/family/dialogs/param.rs:308
 msgid "Pick a parameter of the shared parameters file."
 msgstr "请从共享参数文件中选择一个参数。"
@@ -19741,7 +19741,7 @@ msgstr ""
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "拾取参照平面、参照线或线，再拾取一条草图线。"
 
-#: crates/ui-egui/src/editor/views.rs:2831
+#: crates/ui-egui/src/editor/views.rs:2835
 #: crates/ui-rune/src/app/family/dims.rs:136
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "拾取参照平面、拉伸的端面或形状的线。"
@@ -20024,7 +20024,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "拾取三个点：单击“确定”后，在模型上单击三个点，每个点捕捉到指针附近的角点"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1587
-#: crates/ui-egui/src/editor/views.rs:2807
+#: crates/ui-egui/src/editor/views.rs:2811
 #: crates/ui-rune/src/family/dims/pick.rs:285
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "拾取两个或更多参照，然后单击尺寸标注的放置位置。"
@@ -21816,7 +21816,7 @@ msgstr ""
 msgid "Reading {} was cancelled; the project stays as it was."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:735
+#: crates/ui-egui/src/editor/types_dialog.rs:736
 msgid "Reads a dimension and never drives one: a length or an angle"
 msgstr "读取尺寸标注，但从不驱动它：长度或角度"
 
@@ -22592,7 +22592,7 @@ msgid "Report"
 msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1172
-#: crates/ui-egui/src/editor/types_dialog.rs:734
+#: crates/ui-egui/src/editor/types_dialog.rs:735
 #: crates/ui-rune/src/ui/family/dims.rs:362
 msgid "Reporting Parameter"
 msgstr "报告参数"
@@ -24664,8 +24664,8 @@ msgstr ""
 msgid "Shared coordinates"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:676
-#: crates/ui-egui/src/editor/types_dialog.rs:705
+#: crates/ui-egui/src/editor/types_dialog.rs:677
+#: crates/ui-egui/src/editor/types_dialog.rs:706
 #: crates/ui-rune/src/family/dialogs/param.rs:229
 msgid "Shared parameter"
 msgstr "共享参数"
@@ -25576,11 +25576,11 @@ msgstr ""
 msgid "Sort by:"
 msgstr "排序方式："
 
-#: crates/ui-egui/src/editor/types_dialog.rs:585
+#: crates/ui-egui/src/editor/types_dialog.rs:586
 msgid "Sort each group's parameters by name, A to Z"
 msgstr "按名称对每个组中的参数排序，从 A 到 Z"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:588
+#: crates/ui-egui/src/editor/types_dialog.rs:589
 msgid "Sort each group's parameters by name, Z to A"
 msgstr "按名称对每个组中的参数排序，从 Z 到 A"
 
@@ -27278,7 +27278,7 @@ msgid "That is the first form: pick another one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1033
-#: crates/ui-egui/src/editor/views.rs:2818
+#: crates/ui-egui/src/editor/views.rs:2822
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr ""
@@ -27694,13 +27694,13 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:744
 #: crates/ui-egui/src/editor/edit_label.rs:267
-#: crates/ui-egui/src/editor/types_dialog.rs:848
+#: crates/ui-egui/src/editor/types_dialog.rs:849
 #: crates/ui-rune/src/family/dialogs/param.rs:314
 #: crates/ui-rune/src/family/props/associate.rs:153
 msgid "The family has a parameter named {} already."
 msgstr "该族已有名为 {} 的参数。"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:631
+#: crates/ui-egui/src/editor/types_dialog.rs:632
 #: crates/ui-rune/src/family/dialogs/types.rs:439
 msgid "The family has a type named {} already."
 msgstr "该族已有名为 {} 的类型。"
@@ -28620,7 +28620,7 @@ msgstr "视图与尺寸标注方向一致：请先旋转视图，再放置尺寸
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2771
+#: crates/ui-egui/src/editor/views.rs:2775
 #: crates/ui-rune/src/family/tools/create.rs:44
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr ""
@@ -29875,7 +29875,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/edit_label.rs:426
 #: crates/ui-egui/src/editor/nested.rs:502
 #: crates/ui-egui/src/editor/nested.rs:674
-#: crates/ui-egui/src/editor/types_dialog.rs:731
+#: crates/ui-egui/src/editor/types_dialog.rs:732
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
 #: crates/ui-egui/src/orbit/fascias.rs:292
@@ -29969,7 +29969,7 @@ msgstr "参数类型"
 
 #: crates/ui-egui/src/adaptive_editor.rs:738
 #: crates/ui-egui/src/editor/dimensions.rs:1165
-#: crates/ui-egui/src/editor/types_dialog.rs:739
+#: crates/ui-egui/src/editor/types_dialog.rs:740
 #: crates/ui-rune/src/family/dialogs/param.rs:194
 msgid "Type of Parameter:"
 msgstr "参数类型："
@@ -30611,7 +30611,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1164
 #: crates/ui-egui/src/editor/document.rs:3040
 #: crates/ui-egui/src/editor/sketch_dims.rs:500
-#: crates/ui-egui/src/editor/types_dialog.rs:294
+#: crates/ui-egui/src/editor/types_dialog.rs:295
 #: crates/ui-egui/src/parameters.rs:1681
 #: crates/ui-egui/src/properties.rs:8310
 #: crates/ui-egui/src/templates.rs:580
@@ -33272,7 +33272,7 @@ msgstr ""
 msgid "the family has no form {}"
 msgstr "族中没有形状 {}"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:869
+#: crates/ui-egui/src/editor/types_dialog.rs:870
 msgid "the family has no parameter `{}`"
 msgstr "该族没有参数 `{}`"
 
@@ -33657,7 +33657,7 @@ msgstr ""
 msgid "{} came back to the session"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:575
+#: crates/ui-egui/src/editor/types_dialog.rs:576
 #: crates/ui-rune/src/family/dialogs/types.rs:549
 msgid "{} can't be deleted: {}"
 msgstr "无法删除 {}：{}"
