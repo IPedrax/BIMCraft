@@ -1,0 +1,184 @@
+{
+ "category": "specialty",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet e = p.Locker_Width;\nlet n = max(p.Columns, 1);\nlet m = max(p.Rows, 1);\nlet w = e * n;\no.push(bx(-w / 2, -d + 40, 0, w / 2, 0, 100).material(p.Handles_Material));\no.push(bx(-w / 2, -d + 20, 100, w / 2, 0, h).material(p.Body_Material));\nlet z = (h - 104.0) / m;\nfor i in 0..n { for j in 0..m {\n    let x = -w / 2 + e * i;\n    let b = 102 + z * j;\n    o.push(front(x + 4, b, x + e - 4, b + z, -d + 20).material(p.Doors_Material));\n    for k in 0..3 { o.push(bx(x + e / 2 - 50, -d - 2, b + z - 60 - k * 18, x + e / 2 + 50, -d + 1, b + z - 53 - k * 18).material(p.Handles_Material)); }\n    o.push(cyl(0, 0, 14, 0, 16).rotate_x(90).move(x + e - 40, -d + 1, b + z / 2).material(p.Handles_Material));\n} }\no\n",
+   "from": 0.0,
+   "guid": "86ce44fb-d357-4185-a99a-951a9164f3d4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998038,
+   "to": 0.0
+  }
+ ],
+ "name": "Locker Bank",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Locker Width",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Columns",
+   "value": 4
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Rows",
+   "value": 2
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Doors Material",
+   "value": "Ink Blue Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handles Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "3 x 1": {
+   "Columns": 3,
+   "Rows": 1
+  },
+  "4 x 2": {},
+  "4 x 4": {
+   "Rows": 4
+  },
+  "6 x 3 Clay": {
+   "Columns": 6,
+   "Doors Material": "Clay Lacquer",
+   "Rows": 3
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clay Lacquer": {
+   "color": [
+    190,
+    122,
+    92
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

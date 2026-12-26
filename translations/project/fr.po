@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Meuble bas"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Décalage de base"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Baignoire"
@@ -1216,6 +1220,14 @@ msgstr "Carrelage 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Bois"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Niveau supérieur"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Décalage supérieur"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"

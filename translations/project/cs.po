@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Spodní skříňka"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Odsazení základny"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Vana"
@@ -1216,6 +1220,14 @@ msgstr "Dlažba 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Dřevo"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Horní podlaží"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Horní odsazení"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"

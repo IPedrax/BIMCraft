@@ -718,6 +718,8 @@ pub struct Derived {
     model_lines: Arc<Mutex<KeptLines<Vec<crate::family::ModelLinePart>>>>,
     /// Each shape's symbols on upright planes, shared as the model lines are.
     facing_lines: Arc<Mutex<KeptLines<crate::family::elevation::FacingLines>>>,
+    /// What plans cut of columns' shapes in their own axes ([`Derived::column_cut`]), shared so too.
+    column_cuts: Arc<Mutex<KeptLines<crate::render::ColumnCut, ColumnCutKey>>>,
     pub(crate) component_index: crate::component_geometry::index::Store,
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
@@ -769,13 +771,13 @@ struct KeptProfiles {
 const PROFILES: usize = 4096;
 
 /// Resolved lines of component shapes, for one state of the families.
-struct KeptLines<T> {
+struct KeptLines<T, K = crate::component_geometry::Key> {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    lines: HashMap<crate::component_geometry::Key, Arc<T>>,
+    lines: HashMap<K, Arc<T>>,
     bytes: usize,
 }
 
-impl<T> Default for KeptLines<T> {
+impl<T, K> Default for KeptLines<T, K> {
     fn default() -> Self {
         Self { families: None, lines: HashMap::new(), bytes: 0 }
     }
@@ -783,10 +785,10 @@ impl<T> Default for KeptLines<T> {
 
 /// The lines of shape `key`, of families `families`, as `store` keeps them; else made by `make`, and kept while all that is
 /// kept, each `bytes` big, stays within [`MODEL_LINES_BYTES`].
-fn kept_lines<T>(
-    store: &Mutex<KeptLines<T>>,
+fn kept_lines<T, K: Clone + Eq + std::hash::Hash>(
+    store: &Mutex<KeptLines<T, K>>,
     families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
-    key: &crate::component_geometry::Key,
+    key: &K,
     make: impl FnOnce() -> T,
     bytes: impl Fn(&T) -> usize,
 ) -> Arc<T> {
@@ -804,7 +806,7 @@ fn kept_lines<T>(
         if let Some(lines) = kept.lines.get(key) {
             return Arc::clone(lines);
         }
-        let bytes = bytes(&made) + size_of::<crate::component_geometry::Key>() + key.0.capacity() + key.1.capacity() + key.3.capacity();
+        let bytes = bytes(&made) + size_of::<K>();
         if bytes > MODEL_LINES_BYTES {
             return made;
         }
@@ -818,8 +820,16 @@ fn kept_lines<T>(
     made
 }
 
+/// What a shape's key holds beside itself, for the stores that keep things by it.
+fn key_text(key: &crate::component_geometry::Key) -> usize {
+    key.0.capacity() + key.1.capacity() + key.3.capacity()
+}
+
 /// The most bytes of one kind of shapes' lines kept with a model's copies.
 const MODEL_LINES_BYTES: usize = 512 << 20;
+
+/// A column's shape, how finely its curves are built, and how high over its base it is cut (as bits).
+pub(crate) type ColumnCutKey = (crate::component_geometry::Key, crate::family::Fineness, u64);
 
 /// A look kept: the elements' token and version, what else it is of, whether it looked at each element, and the look.
 type KeptLook = (u64, u64, Arc<crate::graphics::LookOf>, bool, crate::graphics::Look);
@@ -831,6 +841,8 @@ const LOOKS: usize = 16;
 thread_local! {
     /// How many looks were made of every element rather than kept or brought up to date: what tests count.
     pub(crate) static LOOKS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many cuts of columns were worked out rather than kept.
+    pub(crate) static COLUMN_CUTS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A model's box, with the token and version of its elements and the types, families and materials it was made of.
@@ -1335,7 +1347,9 @@ impl Derived {
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> Vec<crate::family::ModelLinePart>,
     ) -> Arc<Vec<crate::family::ModelLinePart>> {
-        kept_lines(&self.model_lines, families, key, make, |lines| size_of::<crate::family::ModelLinePart>() * lines.capacity())
+        kept_lines(&self.model_lines, families, key, make, |lines| {
+            size_of::<crate::family::ModelLinePart>() * lines.capacity() + key_text(key)
+        })
     }
 
     /// The symbols shape `key` draws in elevations, in its own axes, as [`Derived::model_lines`] keeps its model lines.
@@ -1345,7 +1359,27 @@ impl Derived {
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> crate::family::elevation::FacingLines,
     ) -> Arc<crate::family::elevation::FacingLines> {
-        kept_lines(&self.facing_lines, families, key, make, crate::family::elevation::FacingLines::bytes)
+        kept_lines(&self.facing_lines, families, key, make, |lines| lines.bytes() + key_text(key))
+    }
+
+    /// What a plan cuts of column shape `key` in its own axes, of families `families`: kept, or made by `make` and kept, as
+    /// [`Derived::model_lines`] keeps its model lines.
+    pub(crate) fn column_cut(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &ColumnCutKey,
+        make: impl FnOnce() -> crate::render::ColumnCut,
+    ) -> Arc<crate::render::ColumnCut> {
+        let make = || {
+            #[cfg(test)]
+            COLUMN_CUTS_MADE.with(|n| n.set(n.get() + 1));
+            make()
+        };
+        kept_lines(&self.column_cuts, families, key, make, |cut| {
+            let points = cut.rings.iter().map(|r| r.ring.len()).sum::<usize>()
+                + cut.under.iter().map(|(_, o, h)| o.len() + h.iter().map(Vec::len).sum::<usize>()).sum::<usize>();
+            16 * points + 80 * (cut.rings.len() + cut.under.len()) + key_text(&key.0)
+        })
     }
 
     /// The look of model `m` (whose derived results these are) through graphics `own`: kept, brought up to date from the
@@ -1425,6 +1459,7 @@ impl Clone for Derived {
             shapes: self.shapes.clone(),
             model_lines: Arc::clone(&self.model_lines),
             facing_lines: Arc::clone(&self.facing_lines),
+            column_cuts: Arc::clone(&self.column_cuts),
             component_index: self.component_index.clone(),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),

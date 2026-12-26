@@ -300,7 +300,7 @@ fn a_family_plan_shares_builds_and_skips_offscreen_forms_in_both_passes() {
     let mut s = boxes();
     let one = id_of(&run(&mut s, "component", json!({"family": "Box", "at": [0, 0]})));
     let far = id_of(&run(&mut s, "component", json!({"family": "Box", "at": [100_000, 0], "params": {"Height": 500}})));
-    let (d, n) = builds(|| render::family_plan(&s.model, LEVEL, at(0.0, 0.0), None));
+    let ((d, _), n) = builds(|| render::family_plan(&s.model, LEVEL, at(0.0, 0.0), None));
     assert_eq!(n, 1);
     assert!(d.owners.contains(&Some(one)));
     assert!(!d.owners.contains(&Some(far)));

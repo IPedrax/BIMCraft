@@ -139,7 +139,7 @@ type {"category": "fascia", "name": "Board 1x8", "profile": "Board", "profile_ty
     press(&mut h, "Edit Type");
     assert!(h.query_by_label("Profile").is_some() && h.query_by_label("Material").is_some(), "the type's Profile and Material");
     let d = h.state_mut().type_dialog.as_mut().expect("Type Properties");
-    d.fascia_profile = Some("Cornice : Small".into());
+    d.fascia_profile = Some(Some(bimcraft_core::family::profile::Choice::new("Cornice", "Small")));
     press(&mut h, "OK");
     let t = &h.state().session.model.types.fascia["Board 1x8"];
     assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("Cornice", "Small"), "{}", h.state().status.text);

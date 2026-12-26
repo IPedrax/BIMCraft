@@ -20,6 +20,51 @@ use crate::model::TOL;
 /// and labelled with its parameters as a form's sketch is ([`Family::profile_twin`]).
 pub const PROFILE_SKETCH: Guid = Guid::from_u128(0x9e3c_0a10_1f0b_4d8c_8a5e_0000_0000_00b1);
 
+/// One profile a tool may take: a type of a profile family, as every tool lists them ([`choices`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Choice {
+    pub family: String,
+    pub type_name: String,
+}
+
+impl Choice {
+    pub fn new(family: impl Into<String>, type_name: impl Into<String>) -> Self {
+        Self { family: family.into(), type_name: type_name.into() }
+    }
+
+    /// As a list shows it: `Family : Type`. Read back with [`named`], never by splitting it: a name may hold the separator.
+    pub fn label(&self) -> String {
+        label(&self.family, &self.type_name)
+    }
+}
+
+/// How a profile family's type reads wherever one is shown or picked: `Family : Type`.
+pub fn label(family: &str, type_name: &str) -> String {
+    format!("{family} : {type_name}")
+}
+
+/// Every profile the project has, each type of each profile family, by family and type name: the one list every tool that
+/// takes a profile picks from (a wall sweep, a fascia type, a mullion type, …). A profile is universal: nothing in a
+/// family says which tool it is for, the template it was started from least of all, so no tool leaves one out; one not
+/// drawn yet is listed too, and refused where it is used.
+pub fn choices(m: &crate::model::Model) -> Vec<Choice> {
+    m.families
+        .iter()
+        .filter(|(_, f)| f.is_profile())
+        .flat_map(|(name, f)| f.types.keys().map(move |t| Choice::new(name.as_str(), t.as_str())))
+        .collect()
+}
+
+/// Whether the project has profile `c`: what [`choices`] lists, asked without the list.
+pub fn has(m: &crate::model::Model, c: &Choice) -> bool {
+    m.families.get(&c.family).is_some_and(|f| f.is_profile() && f.types.contains_key(&c.type_name))
+}
+
+/// The profile [`Choice::label`] shows as `label`, where the project has it.
+pub fn named(m: &crate::model::Model, label: &str) -> Option<Choice> {
+    choices(m).into_iter().find(|c| c.label() == label)
+}
+
 #[cfg(test)]
 thread_local! {
     static EVALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };

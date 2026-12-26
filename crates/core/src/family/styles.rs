@@ -42,6 +42,21 @@ impl Family {
         u
     }
 
+    /// The names [`Family::used_styles`] gives, its nested families' too, each given to `f`, which may put another in its place.
+    pub(crate) fn style_refs_mut(&mut self, f: &mut dyn FnMut(&crate::library::Kind, &mut String)) {
+        use crate::library::Kind;
+        for s in &mut self.symbols {
+            s.style.iter_mut().for_each(|n| f(&Kind::LineStyle, n));
+            if let Some(fill) = &mut s.fill {
+                fill.type_name.iter_mut().for_each(|n| f(&Kind::FilledRegionType, n));
+                fill.pattern.iter_mut().for_each(|n| f(&Kind::FillPattern, n));
+            }
+        }
+        for n in &mut self.nested {
+            n.family.style_refs_mut(f);
+        }
+    }
+
     /// Whether what it carries is sound: at most [`MAX_ENTRIES`] of each kind, each named and sound as a project's is. A
     /// style's pattern, or a region type's, that it doesn't carry is the project's, which the project's check reads once it
     /// is loaded.

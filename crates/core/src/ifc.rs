@@ -1749,7 +1749,7 @@ fn wall_sweeps<'m>(m: &'m Model, id: Id, wl: &'m crate::model::Wall) -> Vec<cove
 }
 
 /// The `Pset_*Common` an element's IFC entity carries; none for what has none BIMCraft writes.
-fn common_pset(e: &Element) -> Option<&'static str> {
+fn common_pset(m: &Model, e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
         Element::Floor(_) => "Pset_SlabCommon",
@@ -1758,6 +1758,7 @@ fn common_pset(e: &Element) -> Option<&'static str> {
         Element::Door(_) => "Pset_DoorCommon",
         Element::Window(_) => "Pset_WindowCommon",
         Element::Column(_) | Element::StructuralColumn(_) => "Pset_ColumnCommon",
+        Element::Component(c) if m.is_column(c) => "Pset_ColumnCommon",
         Element::Beam(_) => "Pset_BeamCommon",
         Element::Footing(_) | Element::StripFooting(_) => "Pset_FootingCommon",
         Element::Stair(_) => "Pset_StairCommon",
@@ -3653,7 +3654,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             };
             sets.entry(set).or_default().push(w.add(format!("IFCPROPERTYSINGLEVALUE({},$,{value},$)", s(name))));
         }
-        let common = common_pset(e);
+        let common = common_pset(m, e);
         for (set, props) in sets {
             if set == PARAMETERS {
                 w.define(ent, PARAMETERS, &props, (PROPERTIES, DEFINES), id);
@@ -3711,7 +3712,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     if phasing::any(m) {
         for (&id, &ent) in &products {
             let Some(e) = m.elements.get(id) else { continue };
-            let Some(pset) = common_pset(e) else { continue };
+            let Some(pset) = common_pset(m, e) else { continue };
             let curtain = matches!(e, Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some());
             let pset = if curtain { "Pset_CurtainWallCommon" } else { pset };
             let Some(status) = ifc_status(m, e) else { continue };

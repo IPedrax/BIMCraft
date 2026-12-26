@@ -1,0 +1,158 @@
+{
+ "category": "planting",
+ "forms": [
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// A tuft of leaves: pointed blades leaning out round a stem\nfn tuft(n, long, wide, lean, z) {\n    let q = [];\n    for i in 0..n {\n        let a = i * 137.5;\n        let l = long * (0.7 + 0.3 * ((i * 7) % 5) / 4.0);\n        let k = lean * (0.45 + 0.55 * ((i * 3) % 7) / 6.0);\n        let b = mesh([[-4, 0, 0], [4, 0, 0], [0, 6, 0], [-wide / 2, l * 0.55, 0], [wide / 2, l * 0.55, 0], [0, l * 0.55, 9], [0, l, 3]],\n            [[0, 2, 1], [0, 1, 4, 5], [0, 5, 3], [3, 5, 6], [5, 4, 6], [0, 3, 2], [1, 2, 4], [2, 3, 6], [2, 6, 4]]);\n        q.push(b.rotate_x(90 - k).rotate_z(a).move(0, 0, z));\n    }\n    q\n}\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Pot_Diameter / 2;\nlet k = r * 1.7;\no.push(lathe([[r * 0.7, 0], [r * 0.95, k - 40], [r, k - 40], [r, k], [r * 0.88, k], [r * 0.85, k - 40]]).material(p.Pot_Material));\no.push(mt(tuft(22, h - k, 85, 75, k - 45), p.Leaves_Material));\no\n",
+   "from": 0.0,
+   "guid": "6a70714a-933a-4ddd-aad9-c9c3c88b46a0",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998551,
+   "to": 0.0
+  }
+ ],
+ "name": "Potted Leaf Plant",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pot Diameter",
+   "value": 340
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Pot Material",
+   "value": "Terracotta"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaves Material",
+   "value": "Leaves"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1100": {},
+  "Small 500": {
+   "Height": 500,
+   "Pot Diameter": 180,
+   "Pot Material": "White Lacquer"
+  },
+  "Tall 1700": {
+   "Height": 1700,
+   "Pot Diameter": 420,
+   "Pot Material": "Cast Concrete"
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  },
+  "Leaves": {
+   "color": [
+    92,
+    124,
+    78
+   ]
+  },
+  "Terracotta": {
+   "color": [
+    186,
+    104,
+    74
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

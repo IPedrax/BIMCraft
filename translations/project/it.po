@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Mobile base"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Offset base"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Vasca da bagno"
@@ -1216,6 +1220,14 @@ msgstr "Piastrella 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Legno"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Piano superiore"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Offset superiore"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"

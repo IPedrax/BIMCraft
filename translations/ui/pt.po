@@ -134,6 +134,10 @@ msgstr ""
 msgid "1 page"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:326
+msgid "1 type"
+msgstr ""
+
 #: crates/ui-egui/src/site/excavate.rs:184
 msgid "1 up for every {} along ({}°)"
 msgstr ""
@@ -1261,6 +1265,10 @@ msgstr ""
 msgid "Add Landings Due"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:141
+msgid "Add Library…"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:456
 #: crates/ui-rune/src/discipline/patternlines.rs:159
 msgid "Add Line"
@@ -1530,6 +1538,10 @@ msgstr "{} adicionado ao projeto"
 #: crates/ui-egui/src/parameters.rs:1513
 #: crates/ui-egui/src/parameters.rs:1823
 msgid "Added: {}. Skipped because the name is already taken: {}."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:375
+msgid "Adding it brings in the types the project's family lacks"
 msgstr ""
 
 #: crates/ui-egui/src/groups.rs:256
@@ -1843,6 +1855,10 @@ msgstr "Guias de alinhamento ativadas"
 msgid "All"
 msgstr "Tudo"
 
+#: crates/ui-egui/src/family_browser.rs:239
+msgid "All Families ({})"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:3159
 #: crates/ui-egui/src/shortcuts.rs:3161
 msgid "All categories"
@@ -1969,6 +1985,10 @@ msgstr ""
 #: crates/ui-egui/src/publisher.rs:748
 #: crates/ui-egui/src/publisher.rs:771
 msgid "Already in this folder as this format"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:200
+msgid "Also adds"
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:221
@@ -2128,6 +2148,10 @@ msgstr ""
 msgid "Anchor"
 msgstr "Ancoragem"
 
+#: crates/ui-egui/src/asset_manager.rs:818
+msgid "And {} more like it."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6584
 msgid "And:"
 msgstr "E:"
@@ -2280,6 +2304,10 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7552
 msgid "Annotation Settings"
 msgstr "Configurações de anotação"
+
+#: crates/ui-egui/src/lib.rs:7528
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7550
 msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
@@ -2745,6 +2773,18 @@ msgstr ""
 msgid "Asset Manager"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:1665
+msgid "Asset Manager: a family of BIMCraft's, or of a library file of yours, brought in to place"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:466
+msgid "Asset Manager: the project's families, types, materials, patterns, line styles and pictures, where each is used, and their import and export; and what BIMCraft or a project of yours has to bring into this one"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1093
+msgid "Asset Manager…"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7586
 msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
 msgstr ""
@@ -2868,6 +2908,10 @@ msgstr "Paredes anexadas"
 #: crates/ui-egui/src/assistant.rs:661
 #: crates/ui-rune/src/ui/assistant.rs:61
 msgid "Attached files go to {} with your message."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1499
+msgid "Audio Visual Devices"
 msgstr ""
 
 #: crates/core/src/project_info.rs:60
@@ -3018,6 +3062,10 @@ msgstr "Projeto BIMCraft"
 #: crates/ui-egui/src/links.rs:58
 msgid "BIMCraft project or IFC"
 msgstr "Projeto BIMCraft ou IFC"
+
+#: crates/ui-egui/src/asset_manager.rs:737
+msgid "BIMCraft project or template"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6089
 msgid "BIMCraft project, IFC or Revit"
@@ -3330,6 +3378,10 @@ msgstr "Viga"
 #: crates/ui-egui/src/structure.rs:95
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Viga (BM): clique no início e no fim; uma sequência de cliques faz uma viga para cada trecho"
+
+#: crates/ui-egui/src/editor.rs:1496
+msgid "Beams"
+msgstr ""
 
 #: crates/core/src/family.rs:4838
 msgid "Bed"
@@ -3959,6 +4011,14 @@ msgstr "Eletrocalha"
 #: crates/ui-egui/src/mep.rs:228
 msgid "Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"
 msgstr "Eletrocalha (CT): clique no início e no fim; uma sequência de cliques faz uma eletrocalha para cada trecho"
+
+#: crates/ui-egui/src/editor/connectors.rs:41
+msgid "Cable Tray Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:42
+msgid "Cable Tray Connector: where a cable tray meets the family, its width and depth"
+msgstr ""
 
 #: crates/core/src/commands.rs:2156
 #: crates/core/src/shortcuts.rs:109
@@ -4845,6 +4905,10 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:361
+msgid "Choose {}"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1301
 #: crates/ui-egui/src/parameters.rs:1438
 msgid "Choose..."
@@ -5018,6 +5082,14 @@ msgstr "Clique numa face para pintá-la com o material da Barra de Opções; a v
 
 #: crates/ui-egui/src/lib.rs:9238
 msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9176
+msgid "Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9173
+msgid "Click a flip arrow, or press Space, to turn it left/right or inside/outside."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9455
@@ -5204,6 +5276,18 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/openings.rs:125
 msgid "Click a wall to place it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9192
+msgid "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9188
+msgid "Click a wall to place the door; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9197
+msgid "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9268
@@ -6566,6 +6650,14 @@ msgstr "Eletrodutos e fios"
 msgid "Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"
 msgstr "Eletroduto (CN): clique no início e no fim; uma sequência de cliques faz um eletroduto para cada trecho"
 
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector: where a conduit meets the family, its size"
+msgstr ""
+
 #: crates/core/src/codes.rs:587
 #: crates/core/src/commands.rs:5249
 msgid "Conduit Fill"
@@ -6614,6 +6706,10 @@ msgstr "Conector"
 msgid "Connector Classification"
 msgstr "Classificação do conector"
 
+#: crates/ui-egui/src/editor/connectors.rs:357
+msgid "Connector Depth"
+msgstr ""
+
 #: crates/ui-egui/src/editor/connectors.rs:308
 msgid "Connector Direction"
 msgstr "Direção do conector"
@@ -6646,6 +6742,10 @@ msgstr "Polos do conector"
 msgid "Connector Power Factor"
 msgstr "Fator de potência do conector"
 
+#: crates/ui-egui/src/editor/connectors.rs:343
+msgid "Connector Shape"
+msgstr ""
+
 #: crates/ui-egui/src/editor/connectors.rs:295
 msgid "Connector Size"
 msgstr "Tamanho do conector"
@@ -6657,6 +6757,10 @@ msgstr "Sistema do conector"
 #: crates/ui-egui/src/editor/connectors.rs:321
 msgid "Connector Voltage"
 msgstr "Tensão do conector"
+
+#: crates/ui-egui/src/editor/connectors.rs:354
+msgid "Connector Width"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3530
 msgid "Connector: a pipe, power, switch, data or earthing connector, where the family joins a system"
@@ -6765,6 +6869,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1106
 msgid "Contours"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3087
+msgid "Control"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1169
@@ -8708,6 +8816,10 @@ msgstr "Dicionário:"
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
 msgstr "Os números do topógrafo mudaram por um valor fixo? Digite a mudança aqui e todos os locais se movem por ela de uma vez, por exemplo 5 m a mais de elevação."
 
+#: crates/ui-egui/src/asset_manager/rows.rs:378
+msgid "Different in project"
+msgstr ""
+
 #: crates/ui-egui/src/site/excavate.rs:208
 msgid "Dig"
 msgstr ""
@@ -9376,10 +9488,22 @@ msgstr ""
 msgid "Drop outliers"
 msgstr ""
 
+#: crates/ui-egui/src/family_files.rs:121
+msgid "Drop to load into the project"
+msgstr ""
+
 #: crates/core/src/commands.rs:2103
 #: crates/core/src/shortcuts.rs:100
 msgid "Duct"
 msgstr "Duto"
+
+#: crates/ui-egui/src/editor/connectors.rs:36
+msgid "Duct Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:37
+msgid "Duct Connector: where a duct meets the family, round, rectangular or oval, and the air it carries"
+msgstr ""
 
 #: crates/core/src/codes.rs:627
 msgid "Ducts and Piping"
@@ -10382,6 +10506,10 @@ msgstr ""
 msgid "Entities"
 msgstr "Entidades"
 
+#: crates/ui-egui/src/editor.rs:1502
+msgid "Entourage"
+msgstr ""
+
 #: crates/ui-rune/src/ui/library.rs:29
 #: crates/ui-rune/src/ui/library.rs:39
 msgid "Entry"
@@ -10433,6 +10561,10 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:229
 msgid "Evaluation and host references"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:786
+msgid "Every material, pattern, line style and picture, in a .bima file"
 msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:594
@@ -10822,6 +10954,10 @@ msgstr ""
 #: crates/ui-rune/src/views.rs:145
 msgid "Families"
 msgstr "Famílias"
+
+#: crates/ui-egui/src/asset_manager.rs:779
+msgid "Families and types aren't exported or deleted from here yet"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:907
 msgid "Families checked: {}   Parameters to create: {}"
@@ -11472,6 +11608,14 @@ msgstr "Concluir: o tipo do grupo passa a ser o que ele é agora, e todos os gru
 msgid "Finishes"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:1501
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1500
+msgid "Fire Protection"
+msgstr ""
+
 #: crates/core/src/codes.rs:475
 msgid "Fire Safety"
 msgstr "Segurança contra Incêndio"
@@ -11625,6 +11769,26 @@ msgstr ""
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:3092
+msgid "Flip Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:2009
+msgid "Flip Arrow, Front/Back"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:2008
+msgid "Flip Arrow, Left/Right"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3090
+msgid "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:29
+msgid "Flip Arrows"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:237
 #: crates/ui-rune/src/props/table.rs:44
 msgid "Flip Facing"
@@ -11634,6 +11798,22 @@ msgstr "Inverter face"
 #: crates/ui-rune/src/props/table.rs:45
 msgid "Flip Hand"
 msgstr "Inverter lado"
+
+#: crates/ui-egui/src/flips.rs:27
+msgid "Flip front/back, about its insertion point"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:29
+msgid "Flip inside/outside (facing)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:28
+msgid "Flip left/right (hand)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:26
+msgid "Flip left/right, about its insertion point"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sweep_profile.rs:512
 msgid "Flip Profile 1"
@@ -11675,6 +11855,10 @@ msgstr "Face invertida"
 #: crates/ui-rune/src/props/extras.rs:272
 msgid "Flipped hand"
 msgstr "Lado invertido"
+
+#: crates/ui-egui/src/editor.rs:1774
+msgid "Flips"
+msgstr ""
 
 #: crates/ui-egui/src/dock.rs:1017
 #: crates/ui-egui/src/dock.rs:1716
@@ -13891,6 +14075,14 @@ msgstr ""
 msgid "In it: {} and {}"
 msgstr "Nela: {} e {}"
 
+#: crates/ui-egui/src/asset_manager/rows.rs:372
+msgid "In project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:370
+msgid "In project as {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor/find_replace.rs:98
 msgid "In the family's text; what is in braces, a parameter, is left as it is."
 msgstr ""
@@ -13988,6 +14180,16 @@ msgstr "Inserir depois"
 #: crates/ui-egui/src/phasing.rs:687
 msgid "Insert Before"
 msgstr "Inserir antes"
+
+#: crates/core/src/commands.rs:3497
+#: crates/ui-egui/src/family_browser.rs:372
+#: crates/ui-egui/src/lib.rs:7399
+msgid "Insert Family"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7397
+msgid "Insert Family: the library that comes with BIMCraft, doors, windows, furniture, columns, beams and more, looked through as pictures, and the family picked loaded and placed"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6117
 msgid "Insert Layer"
@@ -14296,6 +14498,10 @@ msgstr "É construído como desenhado, mas não atende a estas regras:"
 msgid "It is no longer there."
 msgstr "Já não está lá."
 
+#: crates/ui-egui/src/editor/options.rs:177
+msgid "It turns over as its flip arrows say. Delete them for a family that turns neither way."
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:173
 #: crates/ui-egui/src/gridtypes.rs:133
 #: crates/ui-egui/src/leveltypes.rs:80
@@ -14336,6 +14542,14 @@ msgstr "Seu Ponto Base do Projeto sobre o deste projeto, girado como os dois pon
 #: crates/ui-egui/src/site/toposurface.rs:159
 msgid "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match"
 msgstr "Suas coordenadas são as do terreno (de um levantamento): vai para onde o local ativo as põe, girado para coincidir"
+
+#: crates/ui-egui/src/properties.rs:3988
+msgid "Its family has no flip arrow for this way."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9178
+msgid "Its family has no flip arrows, so it turns over neither way."
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:639
 msgid "Its id in the project, as every element and library entry has"
@@ -15663,6 +15877,14 @@ msgstr "Carregue antes a tabela de um sistema e os parâmetros dele, na aba Sist
 msgid "Load building codes from an XML file and use them in this project"
 msgstr "Carregar códigos de um arquivo XML e usá-los neste projeto"
 
+#: crates/ui-egui/src/family_browser.rs:441
+msgid "Load families from files of your own: one is placed next, several are only loaded"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:442
+msgid "Load from File…"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1526
 msgid "Load into Family"
 msgstr "Carregar na família"
@@ -15704,6 +15926,10 @@ msgstr ""
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:438
+msgid "Load the family into the project and place it"
+msgstr ""
+
 #: crates/ui-egui/src/editor/exists.rs:393
 msgid "Load {} into which project?"
 msgstr ""
@@ -15717,6 +15943,10 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Loaded"
 msgstr "Carregado"
+
+#: crates/ui-egui/src/family_files.rs:104
+msgid "Loaded into the project: {}."
+msgstr ""
 
 #: crates/ui-rune/src/family/tools/make.rs:73
 msgid "Loaded {} into the family: place it with Component."
@@ -16504,6 +16734,10 @@ msgstr ""
 #: crates/core/src/family.rs:477
 #: crates/ui-egui/src/editor/connectors.rs:243
 msgid "Mechanical"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1497
+msgid "Mechanical Equipment"
 msgstr ""
 
 #: crates/core/src/graphics.rs:396
@@ -17941,6 +18175,10 @@ msgstr ""
 msgid "No element is hidden or overridden here: select some and Add Selected."
 msgstr "Nenhum elemento está oculto ou substituído aqui: selecione alguns e use Adicionar seleção."
 
+#: crates/ui-egui/src/family_browser.rs:266
+msgid "No family matches."
+msgstr ""
+
 #: crates/ui-egui/src/favorites.rs:155
 msgid "No favorite families yet: save one from the Family Editor."
 msgstr "Ainda não há famílias favoritas: guarde uma no Editor de Famílias."
@@ -18038,6 +18276,10 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:199
 msgid "No preset is selected: choose one in Project scale to keep the layout"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:315
+msgid "No preview"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:518
@@ -18473,6 +18715,10 @@ msgstr ""
 #: crates/ui-egui/src/inquiry.rs:94
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Nada tem esse ID ou GUID: {}"
+
+#: crates/ui-egui/src/asset_manager/rows.rs:277
+msgid "Nothing here has that name."
+msgstr ""
 
 #: crates/ui-egui/src/browser.rs:607
 msgid "Nothing here yet."
@@ -19025,6 +19271,10 @@ msgstr ""
 msgid "On: its sheets print the standard's folding marks. Off: none."
 msgstr ""
 
+#: crates/ui-egui/src/editor/options.rs:176
+msgid "On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:995
 msgid "One row per member; a blank key is left out."
 msgstr ""
@@ -19505,6 +19755,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:3897
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Outside {} rules"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:338
+msgid "Oval"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8862
@@ -20286,6 +20540,10 @@ msgstr "Escolha uma parede curva ou um arco."
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Selecione uma face de uma parede, um piso, um forro ou um telhado onde posicioná-lo."
 
+#: crates/ui-egui/src/family_browser.rs:420
+msgid "Pick a family to insert."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2062
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
 msgstr "Escolha uma aresta do modelo ou uma linha do esboço destacada como referência do alinhamento."
@@ -20591,6 +20849,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9390
 msgid "Pick one of a joined pair, to unjoin them."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:162
+msgid "Pick one to see what comes in with it."
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2093
@@ -22585,6 +22847,10 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:267
+msgid "Reading the library…"
+msgstr ""
+
 #: crates/core/src/cloud.rs:765
 #: crates/core/src/cloud.rs:802
 msgid "Reading the points"
@@ -22720,6 +22986,10 @@ msgstr "Retângulo"
 #: crates/ui-egui/src/draw.rs:208
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Retângulo: quatro linhas entre dois cantos opostos"
+
+#: crates/ui-egui/src/editor/connectors.rs:337
+msgid "Rectangular"
+msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1851
 msgid "Rectangular Mullion"
@@ -24748,6 +25018,10 @@ msgstr ""
 msgid "Search by code or name"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:66
+msgid "Search every category"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:161
 #: crates/ui-egui/src/gridtypes.rs:117
 #: crates/ui-egui/src/leveltypes.rs:65
@@ -25774,6 +26048,10 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:387
+msgid "Show as"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:1534
 #: crates/ui-egui/src/browser.rs:1601
 #: crates/ui-rune/src/messages.rs:332
@@ -26595,6 +26873,10 @@ msgstr "Espaçamento:"
 msgid "Spare"
 msgstr "Reserva"
 
+#: crates/ui-egui/src/editor.rs:1498
+msgid "Specialty Equipment"
+msgstr ""
+
 #: crates/core/src/commands.rs:2015
 #: crates/ui-egui/src/coordinates.rs:747
 msgid "Specify Coordinates at a Point"
@@ -26977,6 +27259,10 @@ msgstr "Arco início-fim-raio"
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Arco início-fim-raio: clique no início, no fim e depois num ponto por onde ele passa"
 
+#: crates/core/src/commands.rs:3477
+msgid "Starter Library"
+msgstr ""
+
 #: crates/ui-egui/src/clouds.rs:463
 #: crates/ui-egui/src/opening.rs:195
 msgid "Starting"
@@ -27266,6 +27552,10 @@ msgstr "Pilar estrutural"
 #: crates/ui-egui/src/structure.rs:91
 msgid "Structural Column (CL): click where it stands"
 msgstr "Pilar estrutural (CL): clique onde ele fica"
+
+#: crates/ui-egui/src/editor.rs:1495
+msgid "Structural Columns"
+msgstr ""
 
 #: crates/core/src/graphics.rs:216
 #: crates/ui-egui/src/lib.rs:2302
@@ -27625,6 +27915,10 @@ msgstr "Centro X do símbolo"
 msgid "Symbol Centre Y"
 msgstr "Centro Y do símbolo"
 
+#: crates/ui-egui/src/editor.rs:1776
+msgid "Symbol Flips"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1905
 msgid "Symbol From"
 msgstr "Início do símbolo"
@@ -27877,6 +28171,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4584
 msgid "Take this landing away: the runs on its two sides become one"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:143
+msgid "Take this library off the list; its file stays"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:275
@@ -28712,6 +29010,10 @@ msgstr ""
 msgid "The family has no type for a drag to set a parameter of: make one in Family Types."
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:3097
+msgid "The family has this arrow already."
+msgstr ""
+
 #: crates/ui-rune/src/app/family/adaptive/place.rs:96
 msgid "The family is not adaptive"
 msgstr ""
@@ -28866,6 +29168,10 @@ msgstr "A folha é larga demais. Use duas folhas mais estreitas."
 
 #: crates/ui-egui/src/site/toposolid.rs:393
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:279
+msgid "The library has nothing to add."
 msgstr ""
 
 #: crates/ui-egui/src/display.rs:122
@@ -29193,6 +29499,14 @@ msgstr ""
 msgid "The project follows a built-in standard: make your own copy to change its text types."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:258
+msgid "The project has all of these"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:379
+msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1455
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "O projeto não tem desenhos CAD: Inserir > Importar CAD traz um."
@@ -29358,6 +29672,10 @@ msgstr "A rampa é íngreme demais para a sua altura. Diminua a inclinação ou 
 
 #: crates/ui-egui/src/properties.rs:4404
 msgid "The ramp's slope: typed in any of the three, the others follow"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:377
+msgid "The read stopped without an answer."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:270
@@ -29813,6 +30131,10 @@ msgstr ""
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:377
+msgid "There are no families in {}."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:728
 #: crates/ui-rune/src/family/sketch/finish.rs:47
 msgid "There are no lines yet: draw the outline."
@@ -30023,6 +30345,10 @@ msgstr ""
 msgid "Thinking"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:376
+msgid "This BIMCraft came without its family library. Load from File loads a family of your own."
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:376
 #: crates/ui-egui/src/plants.rs:629
 msgid "This BIMCraft has no network access"
@@ -30036,6 +30362,11 @@ msgstr "Este BIMCraft não tem acesso à rede (BIMCRAFT_NO_NETWORK está definid
 #: crates/ui-egui/src/site/mod.rs:493
 msgid "This BIMCraft has no network access."
 msgstr "Este BIMCraft não tem acesso à rede."
+
+#: crates/ui-egui/src/asset_manager/rows.rs:121
+#: crates/ui-egui/src/asset_manager/rows.rs:127
+msgid "This Project"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8668
 msgid "This building code does not allow winders. The stair is still built, and marked outside the rules."
@@ -31255,6 +31586,10 @@ msgstr "Tipo:"
 msgid "Type: {}"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:183
+msgid "Types"
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:331
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
@@ -31788,6 +32123,10 @@ msgstr "Interface do usuário"
 #: crates/core/src/schedule.rs:1370
 #: crates/ui-egui/src/plants.rs:611
 msgid "Uses"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:207
+msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:598
@@ -32604,6 +32943,10 @@ msgstr ""
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:153
+msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:797
 msgid "What is picked and what has focus are drawn in it, in every theme; its lettering is made dark or light enough to read"
 msgstr "O que está selecionado e o que tem foco são desenhados nela, em todos os temas; o texto sobre ela é escurecido ou clareado o bastante para ser legível"
@@ -32754,6 +33097,10 @@ msgstr ""
 #: crates/ui-egui/src/clipboard.rs:547
 msgid "Where do the pasted elements go?"
 msgstr "Onde ficam os elementos colados?"
+
+#: crates/ui-egui/src/materials.rs:1094
+msgid "Where each material is used, and materials from a file or a library"
+msgstr ""
 
 #: crates/ui-rune/src/discipline/codecheck.rs:603
 msgid "Where elements are outside the project's codes, and each discipline's code: choose it, lay amendments over it and change a rule for this project. A table or a list is shown here, not edited."
@@ -33644,6 +33991,10 @@ msgstr ""
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr ""
 
+#: crates/ui-egui/src/editor/views.rs:749
+msgid "a column's top level stays: its shaft goes up to it"
+msgstr ""
+
 #: crates/ui-egui/src/editor/views.rs:827
 msgid "a datum stays: it can't be deleted"
 msgstr "uma referência permanece: não pode ser excluída"
@@ -34076,6 +34427,10 @@ msgstr "não tem valor"
 msgid "historical"
 msgstr "histórico"
 
+#: crates/ui-egui/src/family_browser.rs:327
+msgid "in the project"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:697
 msgid "interior"
 msgstr ""
@@ -34368,6 +34723,10 @@ msgstr ""
 msgid "scaled"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:40
+msgid "schedule style {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor/view_graphics.rs:449
 msgid "select a form the view hides with its category first: Reveal Hidden Elements shows them"
 msgstr ""
@@ -34560,6 +34919,10 @@ msgstr "o plano não pode sair enquanto {} estiver desenhado nele"
 #: crates/ui-egui/src/codes.rs:907
 msgid "the project's"
 msgstr "do projeto"
+
+#: crates/ui-egui/src/asset_manager/rows.rs:42
+msgid "the project's {}"
+msgstr ""
 
 #: crates/ui-egui/src/clouds.rs:551
 msgid "the scan's own"
@@ -34942,6 +35305,10 @@ msgstr ""
 
 #: crates/ui-egui/src/printsets.rs:212
 msgid "{} checked"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:691
+msgid "{} chosen"
 msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:232
@@ -35440,6 +35807,10 @@ msgstr ""
 msgid "{} of {} in the project"
 msgstr "{} de {} no projeto"
 
+#: crates/ui-egui/src/asset_manager/rows.rs:259
+msgid "{} of {} not in the project"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:653
 msgid "{} of {} pages ({} × {})"
 msgstr ""
@@ -35637,6 +36008,10 @@ msgstr ""
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager.rs:666
+msgid "{} things in this file are left out: this BIMCraft can't read them."
+msgstr ""
+
 #: crates/ui-egui/src/editor/modify.rs:1342
 msgid "{} takes forms, reference planes, reference lines and symbols, and none selected is shown in this view."
 msgstr ""
@@ -35675,12 +36050,24 @@ msgstr ""
 msgid "{} type {}, {}"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:326
+msgid "{} types"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:375
+msgid "{} types not in project"
+msgstr ""
+
 #: crates/ui-rune/src/app/actions.rs:110
 msgid "{} unframed."
 msgstr ""
 
 #: crates/ui-egui/src/site/mod.rs:525
 msgid "{} used the default height"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:815
+msgid "{} uses this project's {}, which differs from the library's."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:593
@@ -36171,6 +36558,12 @@ msgctxt "category"
 msgid "Air Terminal"
 msgstr "Captor"
 
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category"
+msgid "Audio Visual Device"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category"
@@ -36331,6 +36724,12 @@ msgctxt "category"
 msgid "Elevation"
 msgstr "Elevação"
 
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category"
+msgid "Entourage"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:345
 msgctxt "category"
 msgid "Fascia"
@@ -36341,6 +36740,18 @@ msgstr ""
 msgctxt "category"
 msgid "Filled Region"
 msgstr "Região preenchida"
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category"
+msgid "Fire Alarm Device"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category"
+msgid "Fire Protection"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
@@ -36435,6 +36846,12 @@ msgstr "Piso de massa"
 #: crates/ui-rune/src/props/names.rs:51
 msgctxt "category"
 msgid "Material"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category"
+msgid "Mechanical Equipment"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:419
@@ -36601,6 +37018,12 @@ msgctxt "category"
 msgid "Site"
 msgstr "Terreno"
 
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category"
+msgid "Specialty Equipment"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category"
@@ -36716,6 +37139,12 @@ msgstr "Vistas 3D"
 msgctxt "category-plural"
 msgid "Air Terminals"
 msgstr "Captores"
+
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category-plural"
+msgid "Audio Visual Devices"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:66
@@ -36871,6 +37300,12 @@ msgctxt "category-plural"
 msgid "Elevations"
 msgstr "Elevações"
 
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category-plural"
+msgid "Entourage"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:345
 msgctxt "category-plural"
 msgid "Fascias"
@@ -36881,6 +37316,18 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Filled Regions"
 msgstr "Regiões preenchidas"
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category-plural"
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category-plural"
+msgid "Fire Protection"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
@@ -36985,6 +37432,12 @@ msgstr "Massas"
 #: crates/ui-rune/src/props/names.rs:51
 msgctxt "category-plural"
 msgid "Materials"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category-plural"
+msgid "Mechanical Equipment"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:419
@@ -37150,6 +37603,12 @@ msgstr "Folhas"
 msgctxt "category-plural"
 msgid "Site"
 msgstr "Terreno"
+
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category-plural"
+msgid "Specialty Equipment"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:81

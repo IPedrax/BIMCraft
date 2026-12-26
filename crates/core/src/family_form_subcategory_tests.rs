@@ -226,3 +226,30 @@ fn a_project_with_a_form_in_a_subcategory_round_trips_and_migrates_from_format_2
         assert_eq!(m.check(), Ok(()));
     }
 }
+
+#[test]
+fn a_column_familys_form_in_a_hidden_subcategory_is_neither_cut_nor_seen_and_its_shaft_still_is() {
+    let mut s = Session::new();
+    let square = |r: i32| json!([[-r, -r], [r, -r], [r, r], [-r, r]]);
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Post", "category": "column", "types": {"A": {}}, "subcategories": [{"name": "Cladding", "projection": 2, "cut": 3}],
+            "parameters": [{"name": "Height", "kind": "length", "value": 2400, "instance": true}],
+            "forms": [{"profile": square(100), "to": "Height"}, {"profile": square(200), "to": "Height", "subcategory": "Cladding"}]}),
+    );
+    let id = run(&mut s, "column", json!({"family": "Post", "at": [500, 300]}))["id"].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let wide = |s: &Session| {
+        let d = render::draw(&s.model, level, view());
+        let xs = (0..d.prims.len()).filter(|i| d.owners[*i] == Some(id)).filter_map(|i| match &d.prims[i] {
+            Prim::Line { pts, .. } => Some(pts.iter().map(|p| p.0).collect::<Vec<_>>()),
+            _ => None,
+        });
+        let xs: Vec<f64> = xs.flatten().map(f64::from).collect();
+        (xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min)).round() as i64
+    };
+    assert_eq!(wide(&s), 400, "its cladding");
+    run(&mut s, "graphics", json!({"view": level, "hide": ["column:cladding"]}));
+    assert_eq!(wide(&s), 200, "its shaft alone");
+}

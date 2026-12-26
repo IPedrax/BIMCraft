@@ -10,8 +10,8 @@ use std::sync::{Arc, Weak};
 use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
-    Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
-    Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, ViewCamera, Wall,
+    Clearance, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass, Model,
+    Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, ViewCamera, Wall,
 };
 use bimcraft_core::project_geometry::{self, Candidate};
 use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
@@ -924,6 +924,11 @@ impl Canvas {
             Some(Drag::Camera(drag)) => Some(drag.to),
             _ => None,
         }
+    }
+
+    /// Whether a drag is moving something or drawing a box.
+    pub(crate) fn dragging(&self) -> bool {
+        self.drag.is_some()
     }
 
     /// The model point the selection was taken by, while it is being dragged to move it.
@@ -2566,25 +2571,7 @@ impl BimApp {
     /// The column or component a click at `at` would place, as the command makes it.
     fn placed_sketch(&self, m: &Model, level: Id, at: P2) -> Option<Element> {
         match self.tool {
-            Tool::Column => {
-                let type_name =
-                    self.types.get("column").cloned().or_else(|| m.default_type("column").map(String::from)).unwrap_or_default();
-                Some(Element::Column(Column {
-                    imported: None,
-                    room_bounding: true,
-                    params: Default::default(),
-                    type_name,
-                    level: m.guid(level),
-                    at,
-                    angle: 0.0,
-                    top_level: None,
-                    height: 0.0,
-                    base_offset: 0.0,
-                    top_offset: 0.0,
-                    attach_top: None,
-                    attach_base: None,
-                }))
-            }
+            Tool::Column => self.column_sketch(m, level, at),
             Tool::Component | Tool::Fixture(_) => {
                 let (family, type_name) = self.placing()?;
                 Some(Element::Component(Component {
@@ -2601,6 +2588,8 @@ impl BimApp {
                     host: None,
                     panel: None,
                     void_cuts: Vec::new(),
+                    top_level: None,
+                    top_offset: 0.0,
                     face_paint: Vec::new(),
                 }))
             }
@@ -2632,8 +2621,7 @@ impl BimApp {
                 let door = matches!(self.tool, Tool::Door);
                 let p = self.opening_params_at(&m, None, level, pt, door);
                 if self.run(if door { "door" } else { "window" }, p).is_some() {
-                    self.door_flip_hand = false;
-                    self.window_flip_facing = false;
+                    self.forget_flips();
                 }
             }
             Tool::Column => {
@@ -4632,6 +4620,7 @@ impl BimApp {
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        self.flip_arrow_overlay(ui, &model, &view, rect, &d);
         // A right click on Tab's chain takes it before the menu opens, as a click does; on a camera's mark it picks that
         // camera for its menu.
         if response.secondary_clicked() {
@@ -5196,8 +5185,8 @@ impl BimApp {
 
     /// The parameters a click puts down for `cat`, with the type (and a door's or window's family) picked for the tool.
     pub(crate) fn typed(&self, cat: &str, mut p: Value) -> Value {
-        if matches!(cat, "door" | "window") {
-            // Of a family, by default the project's usual door or window of one; else one of the project's own types.
+        if matches!(cat, "door" | "window" | "column") {
+            // Of a family, by default the project's usual door or window of one (a column's only when it's picked); else one of the project's own types.
             let (family, ty) = self.opening_pick(cat);
             if let Some(f) = family {
                 p["family"] = json!(f);
@@ -5245,15 +5234,9 @@ impl BimApp {
             }
             if let Some(w) = m.wall(o.host) {
                 let side = Axis::of(w).project(cursor).1 < walls::centre(m, w);
-                if door {
-                    if m.door_flips(o.family.as_deref(), &o.type_name).hand {
-                        params["flip_hand"] = json!(self.door_flip_hand);
-                        params["flip_facing"] = json!(side);
-                    }
-                } else {
-                    // The window's face is the pointer's side, or the other way round while Space asks for it.
-                    params["flip_facing"] = json!(side ^ self.window_flip_facing);
-                }
+                let family = o.family.as_deref();
+                let flips = if door { m.door_flips(family, &o.type_name) } else { m.window_flips(family) };
+                self.place_flipped(&mut params, door, side, flips);
             }
         }
         params
@@ -5398,10 +5381,9 @@ impl BimApp {
                 let door = matches!(self.tool, Tool::Door);
                 let cat = if door { "door" } else { "window" };
                 let p = self.opening_params(m, v, level, at, door);
-                // The placement takes the pending hinge or face; the next one starts as placed.
+                // The placement takes the pending hand and face; the next one starts as placed.
                 if self.run(cat, p).is_some() {
-                    self.door_flip_hand = false;
-                    self.window_flip_facing = false;
+                    self.forget_flips();
                 }
             }
             Tool::Room => {
@@ -9268,7 +9250,7 @@ impl BimApp {
             }
             Tool::Column => {
                 let at = self.found(sc, q, &[], false);
-                let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at))) else { return };
+                let Some(e) = self.column_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at))) else { return };
                 sketched(&e);
                 if let Some(FromSnap::Origin { base, .. }) = &self.from_snap
                     && let Some(at) = self.anchor_point(m, &e)
@@ -9760,7 +9742,7 @@ pub(crate) fn snap_name(m: &Model, f: &Found) -> String {
     let Some((id, e)) = f.source.and_then(|id| Some((id, m.elements.get(id)?))) else {
         return t(f.kind.name()).to_string();
     };
-    let of = crate::lang::category(e.category(), false);
+    let of = crate::lang::category(bimcraft_core::graphics::named_category(m, e), false);
     // A wall says which of its three lines it snapped to, as its dimensions do; anything else says what kind of snap it is.
     // TRANSLATORS: what a point snapped to, then the category and id of its element: "Exterior Face of Wall 100231".
     let what = match (f.face, e.category()) {
@@ -9934,7 +9916,7 @@ mod scan_plan_tests {
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
 fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
-        Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
+        Some(e) => format!("{} {id}", crate::lang::category(bimcraft_core::graphics::named_category(m, e), false)),
         None => id.to_string(),
     }
 }

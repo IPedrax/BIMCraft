@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Onderkast"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Verschuiving onderkant"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Bad"
@@ -1216,6 +1220,14 @@ msgstr "Tegel 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Hout"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Bovenniveau"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Verschuiving bovenkant"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"

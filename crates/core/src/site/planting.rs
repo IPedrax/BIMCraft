@@ -209,6 +209,8 @@ pub fn plants(m: &Model, a: &PlantingArea) -> Vec<Component> {
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
             })
         })

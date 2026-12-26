@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Alt Dolap"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Alt Öteleme"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Küvet"
@@ -1217,6 +1221,14 @@ msgstr "Karo 300"
 msgid "Timber"
 msgstr "Kereste"
 
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Üst Kat"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Üst Öteleme"
+
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"
 msgstr ""
@@ -1402,6 +1414,16 @@ msgstr "Evet"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
+
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:15
+#~ msgid "Plain Title Block"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:67
+#~ msgid "Revision"
+#~ msgstr ""
 
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"

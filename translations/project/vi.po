@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Tủ bếp dưới"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Độ lệch chân"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Bồn tắm"
@@ -1216,6 +1220,14 @@ msgstr "Gạch ốp lát 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Gỗ"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Tầng đỉnh"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"

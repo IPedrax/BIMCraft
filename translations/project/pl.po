@@ -43,6 +43,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Szafka dolna"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Przesunięcie podstawy"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Wanna"
@@ -1216,6 +1220,14 @@ msgstr "Płytka 300"
 #: crates/core/src/family.rs:4762
 msgid "Timber"
 msgstr "Drewno"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Poziom górny"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Odsunięcie górne"
 
 #: crates/core/src/schedule.rs:1529
 msgid "Title Block"
