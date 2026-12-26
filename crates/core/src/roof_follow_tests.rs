@@ -389,7 +389,7 @@ fn hung(s: &mut Session, w: &[Id], id: Id, north: usize, round: &[usize]) -> [Id
         ]]}),
     ));
     let mut picks: Vec<Value> = round.iter().map(|k| json!({"roof": id, "edge": k})).collect();
-    picks.push(json!([[0, -500], [100, -500]]));
+    picks.push(json!([[0, 0], [100, 0]]));
     let round_soffit = made(run(s, "soffit", json!({"offset": 2500, "loops": [picks]})));
     [north_pipe, round_pipe, north_soffit, round_soffit]
 }
@@ -443,7 +443,7 @@ fn all_on_their_eaves(s: &Session, w: &[Id], id: Id, [north_pipe, round_pipe, no
         "{what}: a line on every edge of the round eave"
     );
     assert_eq!(so.sketch.len(), round.len() + 1, "{what}: and the line across");
-    for p in so.boundary.iter().filter(|p| (p.1 + 500.0).abs() > 1e-6) {
+    for p in &so.boundary {
         assert!(r.boundary.iter().any(|q| q.dist(*p) < 1e-3), "{what}: {p:?} is no corner of the eave");
     }
     assert!(so.sketch.iter().all(|l| l.id != 0 && !l.guid.is_nil()), "{what}: each line a part with an id");
