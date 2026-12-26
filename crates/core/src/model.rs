@@ -363,6 +363,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 24 also: a family's symbol may be drawn on an upright plane (`Symbol::host`), for elevations and sections. A build that
 /// reads up to 23 refuses a file of 24 as newer, and an earlier build of 24 lists the field as left out, draws the symbol in
 /// plan and loses the plane on save; a file of 23 holds none and needs no step.
+/// 24 also: a family's group may hold `forms` and `instances`, and its array a `host` plane and a `fit` of `between` (`family/groups.rs`),
+/// all left out of a file where there are none; a file without them needs no step.
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

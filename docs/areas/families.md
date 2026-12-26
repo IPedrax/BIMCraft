@@ -294,7 +294,34 @@ never stored. So its Number (Properties' Array group, with the group selected) m
 labelled array count, and each type draws its own count; `Family::check` refuses a count that comes to less than 1 or more
 than `array::MAX_ITEMS` for any type. Without Group and Associate it makes plain copies. Deleting a group's symbols takes
 them from it, and a group left empty goes with its array (`Family::prune_groups`). The `family` command takes `groups` and
-`arrays`, each list replaced whole. Sketch mode (Edit Extrusion, Finish and
+`arrays`, each list replaced whole.
+
+Forms, voids and nested instances repeat too (muntins, louvers, dentils, shelves, balusters): a `Group` may name `forms` and
+`instances` instead of `symbols` (never both yet, and under a name no other group has), and its `GroupArray` lies in the plane
+`host` names, Ref. Level when none, so the items go up as well as along, or turn round that plane's normal. `Fit::Between`
+stands them evenly between the reach's ends with neither taken, counted from where the part is drawn, which is then no item
+itself; and the count may be 0. `Family::repeats` works the items out once for a type, and each part is built once and moved
+to each (`build_indexed`): a void of the same group is cut out of its form before the copies are made, one outside the group
+cuts the form again at each item, and an arrayed void cuts at each of its places, a door's or a window's wall too. A family
+holds at most `MAX_COPIES` (2,000) copies and `MAX_CUTS` (100,000) cuts so made. An item has no paint of its own: the part's
+paint is on them all. A shared nested family's items are elements of their own in the project, each GUID made from the
+instance's, the item's row and column and the element the family stands in, so a type of another count keeps those it still has.
+
+A linear array's count may follow a spacing, center to center, in place of `count`: `Spacing::Most`, the fewest items that
+stand no more than it apart, or `Spacing::Least`, the most that stand no less, worked out over the reach by `fit` each time
+(`layout_from`), so another reach or fit keeps it. The formulas' `roundup` and `rounddown` take a number within a billionth of
+a whole one as that one, as `=` does, so 48" over 16" in millimetres is 3; `<` and `>` are still exact. Between its ends, the
+first item keeps the instance's GUID though it stands a space from where the instance is drawn.
+
+In the window, Array on forms or nested instances takes its two points in a plan or an elevation, on that view's work plane
+(`on_work_plane_of`), and always keeps the array. Its dialog adds Between (Ends left clear). Properties say Count By (Number,
+Max Spacing, Min Spacing), the dialog's Method, and the Reach Across and Up of the plane, each a length or a formula, so
+a type's width sets it; an array of one part has the part's own rows under a header, closed to begin with. Any item clicked, in a view or {3D}, selects the
+group, whose reach is drawn from the part with a tick at each end (`paint_solid_controls`). A part standing where no item does
+is shown as a ghost (`lit3d::drawn_apart`), and not at all while Preview Visibility is on. Ungroup is Remove Array there: the copies
+go and the part stays where it is drawn. Left out so far: symbols and parts in one group, and an array along a path.
+
+Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
 {3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `BimApp::family_3d`): the document owns an `Orbit`, whose

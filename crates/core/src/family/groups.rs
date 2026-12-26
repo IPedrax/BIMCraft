@@ -8,12 +8,19 @@
 //! others are worked out wherever the family is drawn ([`Family::arrayed`]), never stored. So its count and its spacing may
 //! be formulas of the family's parameters, as Revit labels an array's count: a type with another count draws another
 //! number of items.
+//!
+//! A group may be of 3D parts instead, forms and nested instances: muntins, louvers, dentils, shelves. Its array lays them out
+//! in a plane of the family ([`GroupArray::host`]), so they may go up as well as along, or turn round that plane's normal;
+//! `fit` between spaces them evenly over the reach with neither end taken, as a sash's bars, from where the parts are drawn;
+//! and its count may come to none. Each part is built once and moved to each item ([`Family::repeats`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Expr, Family, Symbol, Val};
+use super::nested::Placed;
+use super::{Expr, Family, PlaneRef, Symbol, Val};
 use crate::array::{Array, Fit, Kind, MAX_ITEMS, Rigid};
 use crate::geom::P2;
 use crate::ids::Guid;
@@ -21,15 +28,38 @@ use crate::ids::Guid;
 /// The most groups a family may hold, and the most arrays.
 pub const MAX_GROUPS: usize = 1000;
 
+/// The most copies of its forms and nested instances a family's arrays make together, for one type.
+pub const MAX_COPIES: usize = 2000;
+
+/// The most times a family's forms are cut where its arrays put them or their cutters, for one type.
+pub const MAX_CUTS: usize = 100_000;
+
 /// A group of a family's symbols: its type's name and its symbols. Where it stands is where its symbols are: another of its
-/// name is the same symbols moved, turned or mirrored.
+/// name is the same symbols moved, turned or mirrored. Or a group of its 3D parts, `forms` and `instances` (nested ones), by
+/// their GUIDs: never of both symbols and parts, and with a name of its own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
     #[serde(default, skip_serializing_if = "Guid::is_nil")]
     pub guid: Guid,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<Guid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<Guid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instances: Vec<Guid>,
+}
+
+impl Group {
+    /// Whether it is of 3D parts: forms or nested instances.
+    pub fn solid(&self) -> bool {
+        !self.forms.is_empty() || !self.instances.is_empty()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.symbols.is_empty() && !self.solid()
+    }
 }
 
 /// A group repeated, as Revit's Array with Group and Associate: the group is the first item, the others where its kind and
@@ -43,8 +73,12 @@ pub struct GroupArray {
     pub group: Guid,
     #[serde(default)]
     pub kind: Kind,
-    /// Items along it, the first among them (a matrix's columns).
+    /// Items along it, the first among them (a matrix's columns). Not read while a `spacing` sets how many.
+    #[serde(default = "two")]
     pub count: Expr,
+    /// A linear array over its whole reach: the spacing that sets how many items it has, in place of `count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<Spacing>,
     /// A matrix's rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<Expr>,
@@ -62,6 +96,10 @@ pub struct GroupArray {
     /// Radial: how far, degrees counter-clockwise, `fit` says the items reach.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<Expr>,
+    /// 3D parts: the plane of the family whose axes `to`, `to2` and `centre` are in, and whose normal a radial array turns
+    /// round (Ref. Level when none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<PlaneRef>,
 }
 
 impl Default for GroupArray {
@@ -70,13 +108,53 @@ impl Default for GroupArray {
             guid: Guid::default(),
             group: Guid::default(),
             kind: Kind::Linear,
-            count: Expr::Number(2.0),
+            count: two(),
+            spacing: None,
             rows: None,
             fit: Fit::Second,
             to: None,
             to2: None,
             centre: None,
             angle: None,
+            host: None,
+        }
+    }
+}
+
+fn two() -> Expr {
+    Expr::Number(2.0)
+}
+
+/// A spacing, center to center, that sets how many items an array's reach takes: a number, mm, or a formula.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Spacing {
+    /// The fewest items that stand no more than it apart.
+    Most(Expr),
+    /// The most items that stand no less than it apart.
+    Least(Expr),
+}
+
+impl Spacing {
+    pub fn length(&self) -> &Expr {
+        match self {
+            Spacing::Most(e) | Spacing::Least(e) => e,
+        }
+    }
+
+    fn length_mut(&mut self) -> &mut Expr {
+        match self {
+            Spacing::Most(e) | Spacing::Least(e) => e,
+        }
+    }
+
+    /// How many items `reach` takes, `apart` its length worked out, laid out by `fit`.
+    fn items(&self, reach: f64, apart: f64, fit: Fit) -> f64 {
+        let spaces = super::rounded(reach / apart, if matches!(self, Spacing::Most(_)) { f64::ceil } else { f64::floor });
+        match fit {
+            Fit::Last | Fit::Second => spaces + 1.0,
+            Fit::LastSpace => spaces,
+            Fit::Between => (spaces - 1.0).max(0.0),
         }
     }
 }
@@ -86,17 +164,36 @@ fn is_second(f: &Fit) -> bool {
 }
 
 impl GroupArray {
+    /// Every number or formula it holds.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        let pairs = self.to.iter().chain(&self.to2).chain(&self.centre).flatten();
+        std::iter::once(&self.count).chain(&self.rows).chain(pairs).chain(&self.angle).chain(self.spacing.as_ref().map(Spacing::length))
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        let pairs = self.to.iter_mut().chain(&mut self.to2).chain(&mut self.centre).flatten();
+        std::iter::once(&mut self.count)
+            .chain(&mut self.rows)
+            .chain(pairs)
+            .chain(&mut self.angle)
+            .chain(self.spacing.as_mut().map(Spacing::length_mut))
+    }
+
     /// Its layout for `values`: the project's array of its numbers worked out, the first item at the origin.
     pub fn layout(&self, values: &BTreeMap<String, Val>) -> Result<Array, String> {
+        self.layout_from(1, values)
+    }
+
+    /// [`GroupArray::layout`] of `least` items or more: an array of 3D parts may come to none.
+    pub fn layout_from(&self, least: usize, values: &BTreeMap<String, Val>) -> Result<Array, String> {
         let n = |e: &Expr| super::worth(e, values);
         let whole = |x: f64, what: &str| -> Result<usize, String> {
             let k = x.round();
-            if !(1.0..=MAX_ITEMS as f64).contains(&k) {
-                return Err(format!("its {what} comes to {x}; it takes 1 to {MAX_ITEMS}"));
+            if !(least as f64..=MAX_ITEMS as f64).contains(&k) {
+                return Err(format!("its {what} comes to {x}; it takes {least} to {MAX_ITEMS}"));
             }
             Ok(k as usize)
         };
-        let count = whole(n(&self.count)?, "count")?;
         let rows = match &self.rows {
             Some(r) if self.kind == Kind::Matrix => whole(n(r)?, "rows")?,
             _ => 1,
@@ -108,6 +205,16 @@ impl GroupArray {
             }
         };
         let (to, to2, centre) = (pair(&self.to)?, pair(&self.to2)?, pair(&self.centre)?);
+        let count = match &self.spacing {
+            Some(s) => {
+                let apart = n(s.length())?;
+                if !(apart.is_finite() && apart > 0.0) {
+                    return Err(format!("its spacing comes to {apart}; it takes more than 0"));
+                }
+                whole(s.items(to.length(), apart, self.fit), "count")?
+            }
+            None => whole(n(&self.count)?, "count")?,
+        };
         let angle = match &self.angle {
             Some(a) => n(a)?,
             None => 0.0,
@@ -126,8 +233,40 @@ impl GroupArray {
         Ok((1..a.items()).map(|i| a.motion(i)).collect())
     }
 
+    /// What takes the parts of an array of 3D parts, as drawn, to each item in its plane's axes: each with its row and column.
+    /// None where its count comes to none.
+    pub fn item_motions(&self, values: &BTreeMap<String, Val>) -> Result<Vec<(usize, usize, Rigid)>, String> {
+        let mut a = self.layout_from(0, values)?;
+        let (count, rows) = (a.count, if self.kind == Kind::Matrix { a.rows } else { 1 });
+        if count.saturating_mul(rows) > MAX_ITEMS {
+            return Err(format!("its {count} columns of {rows} are more than {MAX_ITEMS} items"));
+        }
+        // Between its ends: laid out as one more each way a space apart, the place where the parts are drawn left out.
+        let skip = usize::from(self.fit == Fit::Between);
+        let matrix = usize::from(self.kind == Kind::Matrix);
+        if skip == 1 {
+            (a.fit, a.count, a.rows) = (Fit::LastSpace, count + 1, rows + matrix);
+        }
+        let motion = |r: usize, c: usize| a.motion((r + skip * matrix) * a.count + c + skip);
+        Ok((0..rows).flat_map(|r| (0..count).map(move |c| (r, c))).map(|(r, c)| (r, c, motion(r, c))).collect())
+    }
+
+    /// Whether, of `items`, none stands where the parts are drawn: between its ends, or with none at all.
+    fn leaves_drawn(&self, items: usize) -> bool {
+        self.fit == Fit::Between || items == 0
+    }
+
+    /// Where each item of an array of 3D parts stands for `values`, `frame` its plane's.
+    fn places(&self, values: &BTreeMap<String, Val>, frame: &super::Frame) -> Result<Vec<Item>, String> {
+        let motions = self.item_motions(values)?;
+        Ok(motions.into_iter().map(|(row, column, r)| Item { row, column, place: Placed::moved(frame, &r) }).collect())
+    }
+
     /// Whether it is sound as numbers go, whatever the values: a kind a family arrays by, each place it needs given.
     fn check(&self) -> Result<(), String> {
+        if self.spacing.is_some() && (self.kind != Kind::Linear || self.fit == Fit::Second) {
+            return Err("a `spacing` sets how many items a linear array has over its whole reach: `fit` last, last_space or between".into());
+        }
         match self.kind {
             Kind::Linear if self.to.is_none() => Err("a linear array needs `to`, where its items reach".into()),
             Kind::Matrix if self.to.is_none() || self.to2.is_none() || self.rows.is_none() => {
@@ -142,7 +281,111 @@ impl GroupArray {
     }
 }
 
+/// One item of an array of 3D parts: its row (a matrix's) and its place along it, the first 0 of each, and what takes the
+/// parts as drawn to it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Item {
+    row: usize,
+    column: usize,
+    pub(super) place: Placed,
+}
+
+impl Item {
+    /// A part no array repeats, where it is drawn.
+    pub(super) const ONLY: Item = Item { row: 0, column: 0, place: Placed::HERE };
+    /// The drawn part itself, where the Family Editor shows it though no item stands there.
+    const DRAWN: Item = Item { row: MAX_ITEMS, column: 0, place: Placed::HERE };
+
+    /// The GUID it is known by, an item of nested instance `of`: the instance's own for the first, else worked out from that,
+    /// its row and its column, so an item is the same one whatever the counts are.
+    pub(super) fn guid(&self, of: Guid) -> Guid {
+        item_guid(of, self.row, self.column)
+    }
+}
+
+/// Where an array puts its group's parts: the array's place in the family's list, and its items.
+#[derive(Clone, Debug)]
+pub(super) struct Repeat {
+    pub(super) array: usize,
+    pub(super) items: Arc<Vec<Item>>,
+}
+
+/// Where a family's arrays put its 3D parts for a type, by the part's GUID: a part in none stands where it is drawn.
+pub(super) type Repeats = HashMap<Guid, Repeat>;
+
+/// The items of part `of`: where its array puts it, or where it is drawn.
+pub(super) fn items_of(repeats: &Repeats, of: Guid) -> &[Item] {
+    repeats.get(&of).map_or(&[Item::ONLY], |r| r.items.as_slice())
+}
+
+fn item_guid(of: Guid, row: usize, column: usize) -> Guid {
+    if (row, column) == (0, 0) {
+        return of;
+    }
+    let x = of.as_u128();
+    Guid::seeded(crate::model::mix((x >> 64) as u64) ^ x as u64, ((row as u64) << 32) | column as u64)
+}
+
 impl Family {
+    /// Where its arrays put each form and nested instance they repeat, for `values`. The caller flexes it first, so an array's
+    /// plane is where its dimensions put it.
+    pub(super) fn repeats(&self, values: &BTreeMap<String, Val>) -> Result<Repeats, String> {
+        let mut out = Repeats::new();
+        let mut copies = 0usize;
+        for (k, a) in self.arrays.iter().enumerate() {
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group && g.solid()) else { continue };
+            let said = |e: String| format!("array {}: {e}", k + 1);
+            let frame = self.frame(&a.host.unwrap_or_default()).map_err(|e| said(format!("its host: {e}")))?;
+            let mut items = a.places(values, &frame).map_err(said)?;
+            copies = copies.saturating_add(items.len().saturating_mul(g.forms.len() + g.instances.len()));
+            if copies > MAX_COPIES {
+                return Err(said(format!("the family's arrays make more than {MAX_COPIES} copies of its forms and nested families")));
+            }
+            if self.show_drawn && a.leaves_drawn(items.len()) {
+                items.push(Item::DRAWN);
+            }
+            let items = Arc::new(items);
+            for part in g.forms.iter().chain(&g.instances) {
+                out.insert(*part, Repeat { array: k, items: items.clone() });
+            }
+        }
+        Ok(out)
+    }
+
+    /// The forms and nested instances drawn where no item of their array stands for `values`, by their places: what the Family
+    /// Editor shows apart, to be edited, though the family placed has nothing there.
+    pub fn drawn_apart(&self, values: &BTreeMap<String, Val>) -> (Vec<usize>, Vec<usize>) {
+        let (mut forms, mut instances) = (Vec::new(), Vec::new());
+        for a in &self.arrays {
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group && g.solid()) else { continue };
+            if a.item_motions(values).is_ok_and(|m| a.leaves_drawn(m.len())) {
+                forms.extend(self.forms.iter().enumerate().filter(|(_, f)| g.forms.contains(&f.guid)).map(|(i, _)| i));
+                instances.extend(self.nested_instances.iter().enumerate().filter(|(_, n)| g.instances.contains(&n.guid)).map(|(i, _)| i));
+            }
+        }
+        (forms, instances)
+    }
+
+    /// The nested instance the GUID `g` names, by its place: its own, or an item's of an array of it ([`item_guid`]).
+    pub(crate) fn instance_named(&self, g: Guid) -> Option<usize> {
+        if g.is_nil() {
+            return None;
+        }
+        self.nested_instances.iter().position(|i| i.guid == g).or_else(|| {
+            let parts = |a: &GroupArray| self.groups.iter().find(|x| x.guid == a.group).map(|x| x.instances.as_slice()).unwrap_or_default();
+            // The first row of each, all a linear or a radial array has, its first items first in every array, so that one of
+            // many arrays is found in a few tries; then the rows a matrix may have: no more items than MAX_ITEMS either way.
+            let arrayed: Vec<Guid> = self.arrays.iter().flat_map(parts).copied().collect();
+            let first = (0..MAX_ITEMS).find_map(|c| arrayed.iter().find(|of| item_guid(**of, 0, c) == g));
+            let in_row = |of: Guid, r: usize| (0..MAX_ITEMS / (r + 1)).any(|c| item_guid(of, r, c) == g);
+            let of = *first.or_else(|| {
+                let matrices = self.arrays.iter().filter(|a| a.kind == Kind::Matrix);
+                matrices.flat_map(parts).find(|of| (1..MAX_ITEMS).any(|r| in_row(**of, r)))
+            })?;
+            self.nested_instances.iter().position(|i| i.guid == of)
+        })
+    }
+
     /// The group symbol `guid` is in, if any.
     pub fn group_of(&self, guid: Guid) -> Option<&Group> {
         if guid.is_nil() {
@@ -172,7 +415,8 @@ impl Family {
     pub fn arrayed(&self, values: &BTreeMap<String, Val>) -> Result<HashMap<Guid, Vec<Rigid>>, String> {
         let mut out: HashMap<Guid, Vec<Rigid>> = HashMap::new();
         for (k, a) in self.arrays.iter().enumerate() {
-            let Some(g) = self.groups.iter().find(|g| g.guid == a.group) else { continue };
+            // An array of 3D parts is the solids' (`Family::repeats`), and may be of none.
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group && !g.solid()) else { continue };
             let motions = a.motions(values).map_err(|e| format!("array {}: {e}", k + 1))?;
             for s in &g.symbols {
                 out.entry(*s).or_default().extend(motions.iter().copied());
@@ -188,6 +432,9 @@ impl Family {
             return Err(format!("a family holds up to {MAX_GROUPS} groups and as many arrays"));
         }
         let have: BTreeSet<Guid> = self.symbols.iter().map(|s| s.guid).filter(|g| !g.is_nil()).collect();
+        let forms: BTreeSet<Guid> = self.forms.iter().map(|f| f.guid).filter(|g| !g.is_nil()).collect();
+        let instances: BTreeSet<Guid> = self.nested_instances.iter().map(|i| i.guid).filter(|g| !g.is_nil()).collect();
+        let mut solids: BTreeSet<&str> = BTreeSet::new();
         let mut taken: BTreeSet<Guid> = BTreeSet::new();
         let mut sizes: BTreeMap<&str, usize> = BTreeMap::new();
         for (i, g) in self.groups.iter().enumerate() {
@@ -195,18 +442,30 @@ impl Family {
             if g.name.trim().is_empty() || g.name.chars().count() > crate::graphics::MAX_NAME {
                 return Err(said(&format!("its name takes 1 to {} characters", crate::graphics::MAX_NAME)));
             }
-            if g.symbols.is_empty() {
-                return Err(said("it holds no symbols"));
+            if g.is_empty() {
+                return Err(said("it holds no symbols, forms or nested instances"));
             }
-            for s in &g.symbols {
-                if !have.contains(s) {
-                    return Err(said(&format!("it names a symbol the family hasn't: {s}")));
-                }
-                if !taken.insert(*s) {
-                    return Err(said(&format!("symbol {s} is in another group too")));
+            if g.solid() && !g.symbols.is_empty() {
+                return Err(said("it holds symbols or 3D parts (forms, nested instances), not both"));
+            }
+            for (what, listed, there) in
+                [("symbol", &g.symbols, &have), ("form", &g.forms, &forms), ("nested instance", &g.instances, &instances)]
+            {
+                for s in listed {
+                    if !there.contains(s) {
+                        return Err(said(&format!("it names a {what} the family hasn't: {s}")));
+                    }
+                    if !taken.insert(*s) {
+                        return Err(said(&format!("{what} {s} is in another group too")));
+                    }
                 }
             }
-            if let Some(n) = sizes.insert(g.name.as_str(), g.symbols.len())
+            if (g.solid() && sizes.contains_key(g.name.as_str())) || solids.contains(g.name.as_str()) {
+                return Err(said("a group of 3D parts takes a name of its own"));
+            }
+            if g.solid() {
+                solids.insert(&g.name);
+            } else if let Some(n) = sizes.insert(g.name.as_str(), g.symbols.len())
                 && n != g.symbols.len()
             {
                 return Err(said("groups of one name hold the same symbols, as many of them"));
@@ -215,8 +474,14 @@ impl Family {
         let mut arrayed: BTreeSet<Guid> = BTreeSet::new();
         for (k, a) in self.arrays.iter().enumerate() {
             let said = |e: &str| format!("array {}: {e}", k + 1);
-            if !self.groups.iter().any(|g| g.guid == a.group && !g.guid.is_nil()) {
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group && !g.guid.is_nil()) else {
                 return Err(said("it repeats a group the family hasn't"));
+            };
+            if !g.solid() && (a.host.is_some() || a.fit == Fit::Between) {
+                return Err(said("a `host` and `fit` between are for an array of forms or nested instances; its group is of symbols"));
+            }
+            if let Some(h) = &a.host {
+                self.frame(h).map_err(|e| said(&format!("its host: {e}")))?;
             }
             if !arrayed.insert(a.group) {
                 return Err(said("its group is another array's already"));
@@ -229,10 +494,14 @@ impl Family {
     /// Its groups holding only the symbols it has: a group left with none goes, and an array of a group gone goes with it.
     pub fn prune_groups(&mut self) {
         let have: BTreeSet<Guid> = self.symbols.iter().map(|s| s.guid).filter(|g| !g.is_nil()).collect();
+        let forms: BTreeSet<Guid> = self.forms.iter().map(|f| f.guid).filter(|g| !g.is_nil()).collect();
+        let instances: BTreeSet<Guid> = self.nested_instances.iter().map(|i| i.guid).filter(|g| !g.is_nil()).collect();
         for g in &mut self.groups {
             g.symbols.retain(|s| have.contains(s));
+            g.forms.retain(|f| forms.contains(f));
+            g.instances.retain(|i| instances.contains(i));
         }
-        self.groups.retain(|g| !g.symbols.is_empty());
+        self.groups.retain(|g| !g.is_empty());
         let groups: BTreeSet<Guid> = self.groups.iter().map(|g| g.guid).collect();
         self.arrays.retain(|a| groups.contains(&a.group));
     }

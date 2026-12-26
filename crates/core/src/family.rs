@@ -1732,6 +1732,10 @@ pub struct Family {
     /// project's, and never kept in a file.
     #[serde(skip)]
     pub samples: bool,
+    /// An array's 3D parts show where they are drawn too, though no item stands there (its count none, or its `fit` between): the
+    /// Family Editor's drawing of it, never a project's, and never kept in a file.
+    #[serde(skip)]
+    pub show_drawn: bool,
 }
 
 impl Default for Family {
@@ -1779,6 +1783,7 @@ impl Default for Family {
             groups: Vec::new(),
             arrays: Vec::new(),
             samples: false,
+            show_drawn: false,
         }
     }
 }
@@ -2297,8 +2302,9 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
                 "abs" => one(get)?.abs(),
                 "sqrt" => one(get)?.sqrt(),
                 "round" => one(get)?.round(),
-                "roundup" => one(get)?.ceil(),
-                "rounddown" => one(get)?.floor(),
+                // A whole number but for the last bits of its arithmetic is that number: 48" over 16" in millimetres is 3.
+                "roundup" => rounded(one(get)?, f64::ceil),
+                "rounddown" => rounded(one(get)?, f64::floor),
                 "sin" => deg(one(get)?).sin(),
                 "cos" => deg(one(get)?).cos(),
                 "tan" => deg(one(get)?).tan(),
@@ -2313,6 +2319,12 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
             }
         }
     })
+}
+
+/// `x` by `way` (up or down), but to the nearest whole number where it is one within its arithmetic's error.
+fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
+    let near = x.round();
+    if (x - near).abs() <= 1e-9 * near.abs().max(1.0) { near } else { way(x) }
 }
 
 /// The functions a formula calls.
@@ -2771,6 +2783,7 @@ impl Family {
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
         self.drawing_area.iter_mut().flatten().flatten().for_each(&mut expr);
+        self.arrays.iter_mut().flat_map(groups::GroupArray::exprs_mut).for_each(&mut expr);
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -3893,9 +3906,9 @@ impl Family {
     }
 
     /// The remaining solids and the positions of their forms, preserving indices when a cut consumes a form.
-    fn build_indexed<'a>(
+    fn build_indexed<'a, K: FormKernel>(
         &'a self,
-        kernel: &impl FormKernel,
+        kernel: &K,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
@@ -3904,11 +3917,17 @@ impl Family {
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
         let mut indices = HashMap::new();
+        let repeats = self.repeats(values)?;
+        let array = |i: usize| repeats.get(&self.forms[i].guid).map(|r| r.array);
         for (i, form) in self.forms.iter().enumerate() {
             let named = explicit.contains(&form.guid);
             if named {
                 indices.insert(form.guid, i);
             } else if form.cutting_only {
+                continue;
+            }
+            // An array of no items leaves its forms out: nothing of them stands, or cuts.
+            if repeats.get(&form.guid).is_some_and(|r| r.items.is_empty()) {
                 continue;
             }
             let built = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))?;
@@ -3923,35 +3942,62 @@ impl Family {
                     solids.extend(built.into_iter().map(|solid| (i, solid)));
                 }
             } else if form.cuts().forms() {
-                voids.push((i, solids.len()));
+                voids.push(i);
                 cutters.insert(i, built.into_iter().map(|solid| kernel.cutter(form, solid)).collect());
             }
         }
-        // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
-        for (i, before) in voids {
-            let Some(by) = cutters.get(&i) else { continue };
-            for (target, solid) in &mut solids[..before] {
-                if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
-                    for cutter in by {
-                        kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                    }
-                }
-            }
-        }
-        // Explicit cutters use the original body, independent of any cuts applied to that body.
-        for (target, solid) in &mut solids {
-            let form = &self.forms[*target];
+        // What cuts each form: implicit voids first in the original order, honoring any explicit exemptions; then the explicit
+        // cutters, by their original body, independent of any cuts applied to it.
+        let cutting = |target: usize| -> Vec<usize> {
+            let form = &self.forms[target];
+            let mut by: Vec<usize> =
+                voids.iter().copied().filter(|i| *i > target && !form.uncut_by.contains(&self.forms[*i].guid)).collect();
             let mut used = BTreeSet::new();
             for guid in form.cut_by.iter().chain(&form.joined_by) {
                 let Some(i) = indices.get(guid).copied() else { continue };
-                if i == *target || (self.forms[i].void && i > *target) || !used.insert(i) {
-                    continue;
-                }
-                for cutter in cutters.get(&i).into_iter().flatten() {
-                    kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                if i != target && !(self.forms[i].void && i > target) && used.insert(i) {
+                    by.push(i);
                 }
             }
+            by
+        };
+        // A form an array repeats is cut once by what is repeated with it, and moved to each item; what isn't repeated with it
+        // cuts it where each item stands, and a cutter another array repeats cuts at each of that one's.
+        let mut placed: Vec<(usize, K::Solid)> = Vec::new();
+        let mut moved: HashMap<usize, Vec<K::Cutter>> = HashMap::new();
+        let mut tries = 0usize;
+        for (target, mut solid) in solids {
+            let (own, others): (Vec<usize>, Vec<usize>) = cutting(target).into_iter().partition(|i| array(*i) == array(target));
+            for i in own {
+                for cutter in cutters.get(&i).into_iter().flatten() {
+                    kernel.cut(&mut solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                }
+            }
+            let mut items = match repeats.get(&self.forms[target].guid) {
+                Some(r) => kernel.copies(vec![solid], &r.items).map_err(|e| format!("form {}: {e}", target + 1))?,
+                None => vec![solid],
+            };
+            for i in others {
+                let said = |e: String| format!("form {}: {e}", i + 1);
+                if let (Some(r), Some(by)) = (repeats.get(&self.forms[i].guid), cutters.get(&i))
+                    && !moved.contains_key(&i)
+                {
+                    moved.insert(i, kernel.moved_cutters(by, &r.items).map_err(said)?);
+                }
+                let by = moved.get(&i).or_else(|| cutters.get(&i)).map_or(&[][..], Vec::as_slice);
+                tries = tries.saturating_add(by.len().saturating_mul(items.len()));
+                if tries > groups::MAX_CUTS {
+                    return Err(said(format!("the family's arrays would cut forms more than {} times", groups::MAX_CUTS)));
+                }
+                for solid in &mut items {
+                    for cutter in by {
+                        kernel.cut(solid, cutter, cuts).map_err(said)?;
+                    }
+                }
+            }
+            placed.extend(items.into_iter().map(|solid| (target, solid)));
         }
+        let solids = placed;
         // Resolve paint against the face keys that survived all cuts.
         let pieces = solids.into_iter().filter_map(|(i, solid)| {
             let mut piece: Piece = solid.into();
@@ -3979,6 +4025,29 @@ impl Family {
             first.absorb(p);
         }
         Ok(Some(first))
+    }
+
+    /// [`Family::solid`] at each item of an array of the form ([`groups`]), `repeats` its arrays' for `values`; as it is drawn
+    /// where none repeats it.
+    fn solids<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        repeats: &groups::Repeats,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let Some(piece) = self.solid(i, values, read)? else { return Ok(Vec::new()) };
+        match repeats.get(&self.forms[i].guid) {
+            Some(r) => MeshKernel.copies(vec![piece], &r.items),
+            None => Ok(vec![piece]),
+        }
+    }
+
+    /// Form `i`'s solid as its family draws it, sized by `values`: at each item of an array of it, else its own. What a
+    /// view picks it by; empty where it builds nothing.
+    pub fn form_pieces(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<Piece> {
+        let Ok(repeats) = self.repeats(values) else { return Vec::new() };
+        self.solids(i, values, &repeats, &mut HashMap::new()).unwrap_or_default()
     }
 
     /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or a form's code's several; none where its
@@ -4160,11 +4229,11 @@ impl Family {
         let Ok(f) = self.flexed(values) else { return Vec::new() };
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let Ok(repeats) = f.repeats(values) else { return Vec::new() };
         for i in 0..f.forms.len() {
-            let Some(piece) = f.solid(i, values, &mut read).ok().flatten() else {
-                continue;
-            };
-            out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            for piece in f.solids(i, values, &repeats, &mut read).unwrap_or_default() {
+                out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            }
         }
         out
     }
@@ -4184,12 +4253,12 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else {
-                continue;
-            };
-            if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -4200,6 +4269,7 @@ impl Family {
     pub fn host_void_area(&self, values: &BTreeMap<String, Val>) -> Option<f64> {
         let f = self.flexed(values).ok()?;
         let mut read = HashMap::new();
+        let repeats = f.repeats(values).ok()?;
         let mut area = 0.0;
         let mut any = false;
         for i in 0..f.forms.len() {
@@ -4217,7 +4287,11 @@ impl Family {
                 return None;
             }
             let Some(piece) = f.solid(i, values, &mut read).ok()? else { continue };
-            let volume = piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
+            let items = groups::items_of(&repeats, form.guid).len();
+            if items == 0 {
+                continue;
+            }
+            let volume = items as f64 * piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
             area += volume.abs() / length;
             any = true;
         }
@@ -4303,11 +4377,12 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            if let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?
-                && Shape::of(i, true, &piece.tris).is_some()
-            {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some() {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -5136,6 +5211,11 @@ mod tests {
             ("and(1, 0) + or(1, 0)", 1.0),
             ("sqrt(16) + abs(-2) + min(3, 5) + max(3, 5)", 14.0),
             ("round(2.5) + roundup(2.1) + rounddown(2.9)", 8.0),
+            // 48" over 16" is 3 and 84" over 6" is 14, whatever the millimetres' last bits say.
+            ("roundup(1219.2 / 406.4)", 3.0),
+            ("rounddown(2133.6 / 152.4)", 14.0),
+            ("roundup(3.000001)", 4.0),
+            ("rounddown(2.999999)", 2.0),
             ("sin(30) + cos(60)", 1.0),
             ("pi() * 0", 0.0),
             // The branch not taken isn't worked out.

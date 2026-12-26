@@ -1181,9 +1181,9 @@ impl BimApp {
                                     modify = Some(tool);
                                 }
                                 let tip = msg!(
-                                    "Array (AR): copies of the selected symbols in a row, round a centre or in rows and columns, kept as an array of their group"
+                                    "Array (AR): copies of the selected symbols, forms or nested families in a row, round a centre or in rows and columns, kept as an array of their group"
                                 );
-                                let can = !ed.picked_symbols().is_empty();
+                                let can = !ed.picked_parts().is_empty();
                                 if ui.add_enabled_ui(can, |ui| crate::small_button(ui, Icon::Array, "Array", ed.arraying(), tip)).inner.clicked()
                                     && let Err(e) = ed.array_start()
                                 {
@@ -1636,8 +1636,28 @@ impl BimApp {
         if ed.adaptive.is_none()
             && let Some(g) = ed.picked_group()
         {
-            if let Some(e) = ed.group_properties(ui, g) {
+            let format = crate::properties::Format::of(&self.session.model, self.show_units);
+            if let Some(e) = ui.push_id("family-group", |ui| ed.group_properties(ui, g, &format)).inner {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
+            }
+            // One 3D part arrayed alone: its own rows too, under a header closed to begin with.
+            let part = match (ed.selected_form(), ed.selected_nested()) {
+                (Some(i), _) => ed.forms.get(i).map(|f| f.describe()),
+                (_, Some(i)) => ed.nested_instances.get(i).map(|n| n.family.clone()),
+                _ => None,
+            };
+            if let Some(name) = part {
+                ui.add_space(6.0);
+                let id = UiId::unique("family-array-part");
+                let open = ui.ctx().data(|w| w.get_temp::<bool>(id)).unwrap_or(false);
+                if group_header(ui, &tf("Part: {}", &[&name]), open) {
+                    ui.ctx().data_mut(|w| w.insert_temp(id, !open));
+                }
+                if open && let Some(i) = ed.selected_form() {
+                    self.form_properties(ui, &mut ed, i);
+                } else if open && let Some(i) = ed.selected_nested() {
+                    self.nested_properties(ui, &mut ed, i);
+                }
             }
             self.put_family(ed);
             return;

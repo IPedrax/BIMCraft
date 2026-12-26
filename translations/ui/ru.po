@@ -552,6 +552,10 @@ msgstr "Для формы из треугольников файла нет ин
 msgid "A grid line stands at the middle of the wall, and the pattern is laid either way from it."
 msgstr "Линия сетки проходит по центру стены. Раскладка строится от неё в обе стороны."
 
+#: crates/ui-egui/src/editor/groups.rs:183
+msgid "A group doesn't hold symbols and 3D parts together yet: group each on its own."
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:135
 msgid "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
 msgstr "Группа содержит либо элементы модели, либо линии детализации, области, примечания и размеры одного вида. Нельзя добавить элементы других групп, уровни, оси, виды, марки и связи. Что объединить?"
@@ -587,6 +591,10 @@ msgstr "Увеличьте длину площадки пандуса."
 #: crates/ui-rune/src/app/types.rs:252
 msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
 msgstr "Функция слоя: несущий слой, основание, теплоизоляция, мембрана или отделка."
+
+#: crates/ui-egui/src/editor/groups.rs:749
+msgid "A length or a number, or a parameter's name or formula"
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:1508
 msgid "A letter or digit needs a modifier or a second key"
@@ -720,6 +728,10 @@ msgstr "Изменяемое значение «{}» вычисляется по
 #: crates/ui-rune/src/family/tools/edit.rs:149
 msgid "A number of {} the move would change is worked out by a formula: change it in Family Types."
 msgstr "Перемещение изменит вычисляемое значение объекта «{}». Измените формулу в диалоге «Типы семейства»."
+
+#: crates/ui-egui/src/editor/groups.rs:624
+msgid "A number you type or a parameter's; or a spacing, center to center, that sets how many the reach takes: the fewest that stay within a maximum, or the most that keep a minimum"
+msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:275
 #: crates/ui-egui/src/editor/types_dialog.rs:740
@@ -2508,6 +2520,10 @@ msgstr ""
 msgid "Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:1160
+msgid "Array (AR): copies of the selected symbols, forms or nested families in a row, round a centre or in rows and columns, kept as an array of their group"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1184
 msgid "Array (AR): copies of the selected symbols in a row, round a centre or in rows and columns, kept as an array of their group"
 msgstr ""
@@ -2524,12 +2540,24 @@ msgstr ""
 msgid "Array rows {}"
 msgstr ""
 
+#: crates/ui-egui/src/editor/groups.rs:296
+msgid "Array takes symbols or 3D parts, not both at once yet."
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:443
 msgid "Array works in plans, ceiling plans, sections, elevations and the 3D view"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:818
 msgid "Array: choose the layout and the method, then OK."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:299
+msgid "Array: open a plan or an elevation, where its two points are clicked."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:292
+msgid "Array: select the symbols, forms or nested families to array first."
 msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:217
@@ -3282,6 +3310,14 @@ msgstr "Рядом с каждым проектом"
 #: crates/ui-egui/src/settings.rs:1060
 msgid "Beside each project"
 msgstr "Рядом с каждым проектом"
+
+#: crates/ui-egui/src/array.rs:108
+msgid "Between"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1051
+msgid "Between Ends"
+msgstr ""
 
 #: crates/ui-egui/src/cad.rs:21
 #: crates/ui-rune/src/messages.rs:42
@@ -7096,6 +7132,11 @@ msgstr "Не удалось построить профиль на виде «{}
 msgid "Count"
 msgstr "Количество"
 
+#: crates/ui-egui/src/editor/groups.rs:615
+#: crates/ui-egui/src/editor/groups.rs:622
+msgid "Count By"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8597
 msgid "Count the elevation from the project's zero instead of the element's level"
 msgstr ""
@@ -7224,6 +7265,14 @@ msgstr "Создать группу детализации (GP) из выбра�
 #: crates/ui-egui/src/groups.rs:371
 msgid "Create Group (GP): the selected model elements made one model group"
 msgstr "Создать группу модели (GP) из выбранных элементов"
+
+#: crates/ui-egui/src/editor/groups.rs:1062
+msgid "Create Group (GP): the selected symbols, or forms and nested families, made one group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:173
+msgid "Create Group: select the symbols, forms or nested families to group first."
+msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:654
 msgid "Create Group (GP): the selected symbols made one group"
@@ -9568,6 +9617,10 @@ msgstr "Изменить группу"
 msgid "Edit Group: change its members; Finish changes every group of its type"
 msgstr "Изменить состав группы. При завершении редактирования обновятся все группы этого типа"
 
+#: crates/ui-egui/src/editor/groups.rs:1073
+msgid "Edit Group: change what it holds; Finish changes every group of its type"
+msgstr ""
+
 #: crates/ui-egui/src/editor/groups.rs:665
 msgid "Edit Group: change its symbols; Finish changes every group of its type"
 msgstr ""
@@ -10105,6 +10158,10 @@ msgstr "Конечная точка"
 #: crates/ui-egui/src/railingtype.rs:333
 msgid "Ends"
 msgstr "Концы"
+
+#: crates/ui-egui/src/array.rs:118
+msgid "Ends left clear"
+msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:157
 #: crates/ui-rune/src/messages.rs:135
@@ -13977,6 +14034,11 @@ msgstr "Курсив (Ctrl+I)"
 msgid "Itemize every instance"
 msgstr "Для каждого экземпляра"
 
+#: crates/ui-egui/src/editor/groups.rs:519
+#: crates/ui-egui/src/editor/groups.rs:658
+msgid "Items"
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:336
 msgid "Items, one in a line:"
 msgstr "По одному элементу в строке:"
@@ -16030,6 +16092,10 @@ msgstr "Макс. число однополюсных автоматов"
 msgid "Max Ridge Height"
 msgstr "Макс. высота конька"
 
+#: crates/ui-egui/src/editor/groups.rs:612
+msgid "Max Spacing"
+msgstr ""
+
 #: crates/ui-egui/src/titlebar.rs:85
 msgid "Maximize"
 msgstr "Развернуть"
@@ -16231,6 +16297,10 @@ msgstr ""
 #: crates/core/src/units.rs:54
 msgid "Millimetres"
 msgstr "Миллиметры"
+
+#: crates/ui-egui/src/editor/groups.rs:613
+msgid "Min Spacing"
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:757
 msgid "Min. Area"
@@ -19424,6 +19494,10 @@ msgstr "Родительский вид"
 msgid "Part"
 msgstr "Часть"
 
+#: crates/ui-egui/src/editor/document.rs:1629
+msgid "Part: {}"
+msgstr ""
+
 #: crates/core/src/draw.rs:116
 msgid "Partial Ellipse"
 msgstr "Дуга эллипса"
@@ -21969,6 +22043,14 @@ msgstr "Растр"
 msgid "Rating"
 msgstr "Номинал"
 
+#: crates/ui-egui/src/editor/groups.rs:690
+msgid "Reach Across"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:690
+msgid "Reach Up"
+msgstr ""
+
 #: crates/ui-rune/src/family/dialogs/param.rs:184
 msgid "Read"
 msgstr "Прочитать"
@@ -22538,6 +22620,14 @@ msgstr "Удалить"
 #: crates/ui-egui/src/shortcuts.rs:3595
 msgid "Remove All"
 msgstr "Удалить все"
+
+#: crates/ui-egui/src/editor/groups.rs:1080
+msgid "Remove Array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:1080
+msgid "Remove Array (UG): its copies go, and the part you drew stays where it is drawn"
+msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:562
 #: crates/ui-rune/src/discipline/reinforce.rs:657
@@ -23678,6 +23768,14 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:924
 msgid "Rows"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:691
+msgid "Rows Across"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:691
+msgid "Rows Up"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:269
@@ -25872,6 +25970,10 @@ msgstr "Запрос на подключение"
 #: crates/ui-egui/src/codes.rs:126
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr "Недостаточная высота прохода над лестницей. Выберите ниже «Вырезать проём» или поднимите препятствие."
+
+#: crates/ui-egui/src/editor/groups.rs:176
+msgid "Something selected is in a group already: Ungroup it first."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:7229
 msgid "Sort by:"
@@ -28322,6 +28424,10 @@ msgstr "Ближайшая точка условной линии"
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr "Новая версия вступит в силу после перезапуска. Старая папка сохранится как резервная копия."
 
+#: crates/ui-egui/src/editor/groups.rs:477
+msgid "The number is 0 to {}."
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:193
 #: crates/ui-egui/src/editor/groups.rs:352
 msgid "The number is 2 to {}, the original among them."
@@ -28354,6 +28460,10 @@ msgstr "Страница, цвета и параметры формата"
 #: crates/ui-egui/src/presets.rs:352
 msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
 msgstr "Под этим именем сохраняются палитры, панели, видимые инструменты, профиль, масштаб проекта и раскладка"
+
+#: crates/ui-egui/src/array.rs:342
+msgid "The part belongs at the start. Then click where the reach starts, and where it ends."
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2060
 #: crates/ui-rune/src/family/sketch/finish.rs:125
@@ -28828,6 +28938,10 @@ msgstr "Уклон строящегося марша. Измените его м
 
 #: crates/ui-egui/src/site/stormwater.rs:247
 msgid "The spacing is a length."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:655
+msgid "The spacing is more than 0."
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:124
@@ -29498,6 +29612,10 @@ msgstr "На этом виде нет графики для переопреде
 #: crates/ui-rune/src/sched.rs:154
 msgid "This view is not drawn in this window yet."
 msgstr "Этот вид ещё не отображается в окне."
+
+#: crates/ui-egui/src/editor/groups.rs:416
+msgid "This view sees its work plane edge-on: set another with Work Plane > Set."
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch_dims.rs:232
 #: crates/ui-rune/src/app/family/sketch.rs:430
@@ -30430,6 +30548,10 @@ msgstr ""
 msgid "Type the number; the click is where the second item goes, and each next one as far on."
 msgstr ""
 
+#: crates/ui-egui/src/array.rs:131
+msgid "Type the number; they stand evenly between the two clicks, none at either end, as a sash's bars between its stiles."
+msgstr ""
+
 #: crates/ui-egui/src/site/stormwater.rs:138
 msgid "Type the rainfall, in mm/h, for the place and the return period: the storm code's own is for small areas only, and the project's Site and Climate gives none."
 msgstr ""
@@ -30631,6 +30753,10 @@ msgstr "Разгруппировать"
 #: crates/ui-egui/src/groups.rs:402
 msgid "Ungroup (UG): its members as plain elements, where they are"
 msgstr "Разгруппировать (UG). Элементы останутся на своих местах"
+
+#: crates/ui-egui/src/editor/groups.rs:1082
+msgid "Ungroup (UG): what it holds on its own again, where it is drawn"
+msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:669
 msgid "Ungroup (UG): its symbols as plain symbols, where they are"

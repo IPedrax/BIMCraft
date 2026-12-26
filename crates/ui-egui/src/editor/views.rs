@@ -881,6 +881,13 @@ impl FamilyEditor {
         if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
             extra.push((format!("{} {GHOST}", self.name.trim()), super::placeable(g), Override { halftone: true, ..Default::default() }));
         }
+        // What is drawn where no item of its array stands, but for a form being sketched again.
+        if !self.document.preview_visibility
+            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)
+        {
+            let halftone = Override { halftone: true, ..Default::default() };
+            extra.push((format!("{} (drawn)", self.name.trim()), super::placeable(g), halftone));
+        }
         for (i, o) in &apart {
             if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {
                 extra.push((format!("{} (form {})", self.name.trim(), i + 1), super::placeable(g), o.clone()));
@@ -1102,7 +1109,9 @@ impl FamilyEditor {
     ) -> Option<String> {
         // Snaps and points stay the view's; what is made of them goes on the plane.
         let on = self.lines_on(staged, which);
-        if which != Which::Plan && (on.is_none() || !self.drawing_lines()) {
+        // An elevation takes lines on a plane it looks at, and an array of 3D parts.
+        let solid = self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Array) && self.picked_solid();
+        if which != Which::Plan && !solid && (on.is_none() || !self.drawing_lines()) {
             self.views.symbol = None;
             return Some(t("annotation symbols are drawn in the plan").to_string());
         }
@@ -1184,6 +1193,11 @@ impl FamilyEditor {
             let picked = self.picked_symbols();
             let marks: Vec<PaperMark> = self.symbol_marks().into_iter().filter(|(i, _)| picked.contains(i)).map(|(_, m)| m).collect();
             let stroke = Stroke::new(1.0, PICKED);
+            // 3D parts by the edges the view sees them with.
+            let edges = family.as_ref().map(|f| self.picked_edges(f, &values, staged, which)).unwrap_or_default();
+            for r in motions.iter().take(crate::canvas::ARRAY_GHOSTS) {
+                painter.extend(edges.iter().map(|(a, b)| egui::Shape::line_segment([screen(r.map(*a)), screen(r.map(*b))], stroke)));
+            }
             for r in motions.iter().take(crate::canvas::ARRAY_GHOSTS) {
                 for m in &marks {
                     match m.moved(r) {
@@ -1204,7 +1218,9 @@ impl FamilyEditor {
                     }
                 }
             }
-            if let Some(n) = (!motions.is_empty()).then(|| motions.len() + 1) {
+            // Between the ends, the part itself stands at none of them.
+            let first = usize::from(self.arraying.method != crate::array::Method::Between);
+            if let Some(n) = (!motions.is_empty()).then(|| motions.len() + first) {
                 painter.text(
                     screen(h) + vec2(12.0, 12.0),
                     egui::Align2::LEFT_TOP,
@@ -1264,7 +1280,7 @@ impl FamilyEditor {
                     self.views.status = self.line_click(&mut draw, at, &lines, reach.line);
                 }
                 SymbolKind::Array => {
-                    let (made, said) = self.array_click(&mut draw.points, p);
+                    let (made, said) = self.array_click(&mut draw.points, p, Some((staged, which)));
                     self.views.status = said;
                     if made {
                         // Made: the tool is put down, the selection kept.
@@ -1341,7 +1357,7 @@ impl FamilyEditor {
     /// the scratch project's drawing does (`FamilyEditor::scratch`), so what picks and lights a label is what is lettered.
     pub(super) fn shown_family(&self) -> Result<Family, String> {
         let mut f = self.family()?;
-        f.samples = true;
+        (f.samples, f.show_drawn) = (true, !self.document.preview_visibility);
         Ok(f)
     }
 
@@ -2309,6 +2325,9 @@ impl FamilyEditor {
         // A group selected: its frame, and its array's controls (`groups.rs`).
         if which == Which::Plan {
             self.paint_group_controls(&painter, &on_screen);
+        }
+        if let Some(f) = drawn.as_ref() {
+            self.paint_solid_controls(&painter, &on_screen, f, &values, &c.staged, which);
         }
         // A grip in hand: what it has snapped to, as the project marks it.
         if let Some((found, guides)) = self.views.grip_snap.as_ref().filter(|_| self.views.symbol_drag.is_some()) {
@@ -3763,6 +3782,7 @@ fn apart_family(
     // Its symbols and nested instances are the family's, drawn as it draws them.
     g.symbols.clear();
     g.nested_instances.clear();
+    g.prune_groups();
     // Rekey before applying the scratch flags, which are excluded from serialization.
     super::lit3d::rekey(&mut g, salt);
     for (i, form) in g.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
