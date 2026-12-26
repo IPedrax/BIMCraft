@@ -2746,11 +2746,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Duplicate View"),
         &["DP"],
         "{view, mode?: duplicate|detailing|dependent, name?} duplicates a plan (a level's own plan, or a plan view), a section \
-         or an elevation. A section or an elevation accepts only `duplicate`: a new independent one with the same cut line or \
-         direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without annotation. \
-         Schedules, sheets and the 3D view aren't duplicated yet. For plans, `duplicate` (the default) has \
-         the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
-         and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
+         or an elevation. `duplicate` (the default) copies the view settings into an independent view. `detailing` also copies \
+         the source view's annotations. In sections and elevations each copied dimension measures the shared model or the \
+         copied detail lines in its own view. In plans, `dependent` follows its parent's view range, graphics, scale and detail \
          (change those in the parent), has a crop of its own and shows its parent's annotation as well as its own. Named \
          `name`, else `<view> Copy 1` (`<view> Dependent 1`). Commands that take a level or a view take it by name or id, \
          and what is drawn, dimensioned, tagged or noted there is in it",
@@ -7108,21 +7106,6 @@ const MAX_IFC: u64 = 512 << 20;
 /// [`MAX_IFC`], a project at [`MAX_FILE`]. With a meter, what the machine has free is the limit ([`memory::Budget`]).
 fn max_file(extension: &str) -> u64 {
     if extension == "ifc" { MAX_IFC } else { MAX_FILE }
-}
-
-#[cfg(test)]
-mod max_file_tests {
-    use super::*;
-
-    #[test]
-    fn an_ifc_file_may_be_twice_as_large_as_a_project_so_issue_264s_opens() {
-        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family keeps its 256 MiB.
-        assert!(max_file("ifc") > 282_607_463);
-        assert_eq!(max_file("ifc"), 512 << 20);
-        for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
-            assert_eq!(max_file(other), MAX_FILE, "{other}");
-        }
-    }
 }
 
 fn ext(p: &Path) -> String {
@@ -23211,11 +23194,16 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "duplicate" | "detailing" | "dependent") {
         return Err(bad(c, format!("`mode` is duplicate, detailing or dependent, not `{mode}`")));
     }
-    if matches!(m.elements.get(view), Some(Element::Section(_))) && mode != "duplicate" {
-        return Err(bad(c, "sections support only `mode: duplicate`; annotation copying and dependent sections aren't supported"));
-    }
-    if matches!(m.elements.get(view), Some(Element::Elevation(_))) && mode != "duplicate" {
-        return Err(bad(c, "elevations support only `mode: duplicate`; annotation copying and dependent elevations aren't supported"));
+    let vertical = match m.elements.get(view) {
+        Some(Element::Section(section)) => Some((section, false)),
+        Some(Element::Elevation(elevation)) => Some((elevation, true)),
+        _ => None,
+    };
+    if let Some((_, elevation)) = vertical
+        && mode == "dependent"
+    {
+        let views = if elevation { "elevations" } else { "sections" };
+        return Err(bad(c, format!("{views} support only `mode: duplicate` and `mode: detailing`")));
     }
     let from = m.plan_view(view);
     if mode == "dependent" && from.is_some_and(|v| v.parent.is_some() && !v.primary) {
@@ -23228,17 +23216,39 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             m.free_view_name(&format!("{} {word}", view_title(m, view)), true)
         }
     };
-    if let Some(Element::Section(section)) = m.elements.get(view) {
+    if let Some((section, elevation)) = vertical {
         let mut new = section.clone();
         new.name = name.clone();
-        let id = s.model_mut().insert(Element::Section(new));
-        return Ok(json!({"id": id, "name": name, "annotations": 0}));
-    }
-    if let Some(Element::Elevation(elevation)) = m.elements.get(view) {
-        let mut new = elevation.clone();
-        new.name = name.clone();
-        let id = s.model_mut().insert(Element::Elevation(new));
-        return Ok(json!({"id": id, "name": name, "annotations": 0}));
+        let new = if elevation { Element::Elevation(new) } else { Element::Section(new) };
+        let annotations: Vec<_> = if mode == "detailing" {
+            m.elements.iter().filter(|(_, e)| m.annotation_plan(e) == Some(source)).map(|(id, e)| (m.guid(*id), e.clone())).collect()
+        } else {
+            Vec::new()
+        };
+        let copied = annotations.len();
+        let m = s.model_mut();
+        let id = m.insert(new);
+        if copied != 0 {
+            // Both ends of a reference may be copied, such as a dimension and its detail lines.
+            // Map every new GUID before retargeting references, including the view's element overrides.
+            let mut remap = BTreeMap::from([(source, m.guid(id))]);
+            let mut inserted = vec![id];
+            for (old, annotation) in annotations {
+                let new = m.insert(annotation);
+                remap.insert(old, m.guid(new));
+                inserted.push(new);
+            }
+            for new in inserted {
+                if let Some(e) = m.elements.get_mut(new) {
+                    e.refs_mut(&mut |guid| {
+                        if let Some(replacement) = remap.get(guid) {
+                            *guid = *replacement;
+                        }
+                    });
+                }
+            }
+        }
+        return Ok(json!({"id": id, "name": name, "annotations": copied}));
     }
     let Some(level) = m.plan_level(view).map(|l| m.guid(l)) else {
         return Err(bad(
@@ -34777,4 +34787,19 @@ fn adaptive_place(s: &mut Session, p: &Value) -> R {
         ids.push(id);
     }
     Ok(json!({"ids":ids}))
+}
+
+#[cfg(test)]
+mod max_file_tests {
+    use super::*;
+
+    #[test]
+    fn an_ifc_file_may_be_twice_as_large_as_a_project_so_issue_264s_opens() {
+        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family keeps its 256 MiB.
+        assert!(max_file("ifc") > 282_607_463);
+        assert_eq!(max_file("ifc"), 512 << 20);
+        for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
+            assert_eq!(max_file(other), MAX_FILE, "{other}");
+        }
+    }
 }

@@ -59,7 +59,7 @@ underlay {"view": "North Elevation", "source": "Level 1", "offset": [250, 500]}"
 fn duplicate_elevation_names_modes_and_undo_redo() {
     let (mut s, source) = north();
     let before = s.model.clone();
-    for mode in ["detailing", "dependent", "twin"] {
+    for mode in ["dependent", "twin"] {
         assert!(s.execute("duplicate_view", &json!({"view": source, "mode": mode})).is_err());
         assert_eq!(s.model, before);
     }

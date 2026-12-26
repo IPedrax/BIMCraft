@@ -1593,10 +1593,10 @@ impl BimApp {
             if !views.is_empty() {
                 let leaf = |id: Id, name: &str| {
                     let node = self.view_leaf(name, Sheet::Section(id)).renamed(Ren::View(id));
-                    let mut menu = Vec::new();
-                    if category == "section" || category == "elevation" {
-                        menu.push((msg!("Duplicate"), Act::Duplicate(id, "duplicate")));
-                    }
+                    let mut menu = vec![
+                        (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
+                        (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
+                    ];
                     if self.underlay_target().is_some_and(|on| on != id) {
                         menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
                     }

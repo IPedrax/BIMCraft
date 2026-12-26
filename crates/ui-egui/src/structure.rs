@@ -163,10 +163,8 @@ impl BimApp {
                 "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
             );
             if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
-                let editing = matches!(
-                    self.selection.as_slice().first().and_then(|id| self.session.model.elements.get(*id)),
-                    Some(Element::FramingSystem(_))
-                );
+                let editing =
+                    matches!(self.selection.first().and_then(|id| self.session.model.elements.get(*id)), Some(Element::FramingSystem(_)));
                 if editing {
                     self.open_framing_system();
                 } else {
