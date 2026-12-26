@@ -89,7 +89,7 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
             a_type(s, "gutter", json!({"profile": "Band", "profile_type": "Small", "material": "Oak"}));
         }),
         ("downspout type", false, |s| a_type(s, "downspout", json!({"width": 80, "depth": 60, "material": "Oak"}))),
-        ("soffit type", true, |s| {
+        ("soffit type", false, |s| {
             a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 12}]}));
         }),
         ("wall sweep", false, |s| {
