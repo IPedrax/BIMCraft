@@ -4855,6 +4855,14 @@ msgstr "Clique numa face para pintá-la com o material da Barra de Opções; a v
 msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9147
+msgid "Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9144
+msgid "Click a flip arrow, or press Space, to turn it left/right or inside/outside."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9352
 msgid "Click a floor or a roof: the spot slope reads how steeply its top falls there, and which way."
 msgstr "Clique num piso ou num telhado: a inclinação de ponto lê o quanto o topo cai ali e para que lado."
@@ -5031,6 +5039,18 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/openings.rs:125
 msgid "Click a wall to place it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9163
+msgid "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9159
+msgid "Click a wall to place the door; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9168
+msgid "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9166
@@ -6547,6 +6567,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1080
 msgid "Contours"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3072
+msgid "Control"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1169
@@ -11242,6 +11266,26 @@ msgstr ""
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:3077
+msgid "Flip Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1964
+msgid "Flip Arrow, Front/Back"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1963
+msgid "Flip Arrow, Left/Right"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3075
+msgid "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:29
+msgid "Flip Arrows"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:242
 #: crates/ui-rune/src/props/table.rs:44
 msgid "Flip Facing"
@@ -11251,6 +11295,22 @@ msgstr "Inverter face"
 #: crates/ui-rune/src/props/table.rs:45
 msgid "Flip Hand"
 msgstr "Inverter lado"
+
+#: crates/ui-egui/src/flips.rs:27
+msgid "Flip front/back, about its insertion point"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:29
+msgid "Flip inside/outside (facing)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:28
+msgid "Flip left/right (hand)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:26
+msgid "Flip left/right, about its insertion point"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:622
 #: crates/ui-egui/src/properties.rs:4466
@@ -11271,6 +11331,10 @@ msgstr "Face invertida"
 #: crates/ui-rune/src/props/extras.rs:272
 msgid "Flipped hand"
 msgstr "Lado invertido"
+
+#: crates/ui-egui/src/editor.rs:1729
+msgid "Flips"
+msgstr ""
 
 #: crates/ui-egui/src/dock.rs:1017
 #: crates/ui-egui/src/dock.rs:1716
@@ -13819,6 +13883,10 @@ msgstr "É construído como desenhado, mas não atende a estas regras:"
 msgid "It is no longer there."
 msgstr "Já não está lá."
 
+#: crates/ui-egui/src/editor/options.rs:177
+msgid "It turns over as its flip arrows say. Delete them for a family that turns neither way."
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:173
 #: crates/ui-egui/src/gridtypes.rs:133
 #: crates/ui-egui/src/leveltypes.rs:80
@@ -13854,6 +13922,14 @@ msgstr "Seu Ponto Base do Projeto sobre o deste projeto, girado como os dois pon
 #: crates/ui-egui/src/site/toposurface.rs:159
 msgid "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match"
 msgstr "Suas coordenadas são as do terreno (de um levantamento): vai para onde o local ativo as põe, girado para coincidir"
+
+#: crates/ui-egui/src/properties.rs:3948
+msgid "Its family has no flip arrow for this way."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9149
+msgid "Its family has no flip arrows, so it turns over neither way."
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:639
 msgid "Its id in the project, as every element and library entry has"
@@ -18358,6 +18434,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:115
 msgid "On: its sheets print the standard's folding marks. Off: none."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:176
+msgid "On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:995
@@ -26693,6 +26773,10 @@ msgstr "Centro Y do símbolo"
 msgid "Symbol Fill Type"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:1731
+msgid "Symbol Flips"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1727
 msgid "Symbol From"
 msgstr "Início do símbolo"
@@ -27730,6 +27814,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/handle_params.rs:345
 #: crates/ui-rune/src/family/handles/params.rs:147
 msgid "The family has no type for a drag to set a parameter of: make one in Family Types."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3082
+msgid "The family has this arrow already."
 msgstr ""
 
 #: crates/ui-rune/src/app/family/adaptive/place.rs:96

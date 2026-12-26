@@ -148,6 +148,7 @@ icon_names! {
     ReferenceLine,
     Arc,
     Flip,
+    FlipArrow,
     Attach,
     Detach,
     EditProfile,
@@ -1396,6 +1397,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.cubic([(5.0, 15.0), (5.0, 3.0), (19.0, 3.0), (19.0, 15.0)]);
             // The third click: a smaller grip at its apex, where the arc passes through.
             g.closed(&[(10.0, 4.0), (14.0, 4.0), (14.0, 8.0), (10.0, 8.0)]);
+        }
+        Icon::FlipArrow => {
+            // Two arrowheads on one shaft, over the dashed line it turns about.
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(7.0, 8.0), (3.0, 12.0), (7.0, 16.0)]);
+            g.line(&[(17.0, 8.0), (21.0, 12.0), (17.0, 16.0)]);
+            g.line(&[(12.0, 3.0), (12.0, 6.0)]);
+            g.line(&[(12.0, 18.0), (12.0, 21.0)]);
         }
         Icon::Flip => {
             // Opposed arrows on either side of the wall centerline.

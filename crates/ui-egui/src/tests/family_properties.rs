@@ -35,7 +35,7 @@ pub(super) fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
 
 #[test]
 fn nothing_selected_shows_the_familys_own_properties_and_no_forms_list() {
-    let h = document(Category::Furniture);
+    let h = document(Category::Generic);
     assert_eq!(editor(&h).selected_form(), None);
     for row in ["Family name", "Identity Data", "Other", "Work Plane-Based", "Always Vertical"] {
         assert!(h.query_by_label(row).is_some(), "{row}");
@@ -118,7 +118,7 @@ fn ctrl_u_in_family_symbol_text_keeps_its_prefix_and_backspace_still_edits() {
 
 #[test]
 fn annotates_detail_panel_makes_symbols_the_browser_lists_and_selects_and_deletes() {
-    let mut h = document(Category::Door);
+    let mut h = document(Category::Generic);
     press(&mut h, "Annotate");
     press(&mut h, "Text");
     assert_eq!(editor(&h).selected_symbol(), Some(0), "made selected");
