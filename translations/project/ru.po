@@ -855,6 +855,10 @@ msgstr "Стадии"
 msgid "Pine"
 msgstr "Сосна"
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
+
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
 msgstr "Площадь в плане"
@@ -946,6 +950,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Изм."
+
+#: crates/core/src/starters/sheet.rs:67
+msgid "Revision"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -1426,3 +1434,6 @@ msgstr "Да"
 msgid "spatial"
 msgstr "пространственный"
 
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

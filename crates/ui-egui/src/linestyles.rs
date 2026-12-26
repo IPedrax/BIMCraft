@@ -143,16 +143,39 @@ fn sample(ui: &mut Ui, segments: &[Segment], width: f32, k: f32) {
 /// A row of a Line Style list: a short line as the style draws it, and its `name`. `style` is none for what draws nothing
 /// (Invisible) or by something else (By Category), which has a blank where the sample goes.
 pub(crate) fn style_row(ui: &mut Ui, m: &Model, style: Option<&LineStyle>, current: bool, name: &str) -> bool {
-    let sample = style.map(|s| {
-        let segments = s.pattern.as_ref().and_then(|p| m.line_patterns.get(p)).map_or(&[][..], |p| p.0.as_slice());
-        // A style's own colour, but black, which is the paper's ink in whichever theme.
-        let ink = match s.color {
-            [0, 0, 0] => ui.visuals().text_color(),
-            [r, g, b] => egui::Color32::from_rgb(r, g, b),
-        };
-        (segments, ink)
-    });
-    sample_row(ui, sample, current, name)
+    sample_row(ui, style.map(|s| style_sample(ui, m, s)), current, name)
+}
+
+/// What a sample of `style` is drawn with: its pattern's segments, and its ink.
+fn style_sample<'a>(ui: &Ui, m: &'a Model, style: &LineStyle) -> (&'a [Segment], egui::Color32) {
+    let segments = style.pattern.as_ref().and_then(|p| m.line_patterns.get(p)).map_or(&[][..], |p| p.0.as_slice());
+    // A style's own colour, but black, which is the paper's ink in whichever theme.
+    let ink = match style.color {
+        [0, 0, 0] => ui.visuals().text_color(),
+        [r, g, b] => egui::Color32::from_rgb(r, g, b),
+    };
+    (segments, ink)
+}
+
+/// A line across `rect` as the project's line style `name` draws it, as heavy as its pen, or its line pattern of that name with
+/// `pattern`.
+pub(crate) fn paint_named(ui: &Ui, m: &Model, name: &str, pattern: bool, rect: egui::Rect) {
+    let sample = if pattern {
+        m.line_patterns.get(name).map(|p| (p.0.as_slice(), ui.visuals().text_color(), 1.5))
+    } else {
+        m.line_styles.get(name).map(|s| {
+            let (segments, ink) = style_sample(ui, m, s);
+            (segments, ink, pen_px(m, s.pen))
+        })
+    };
+    if let Some((segments, ink, width)) = sample {
+        creator::paint_in(ui, segments, rect, 3.0, width, ink);
+    }
+}
+
+/// How wide a sample of `pen` is drawn, px: larger than on paper, so that one pen is told from the next.
+fn pen_px(m: &Model, pen: Pen) -> f32 {
+    ((m.line_weights().at(1.0).mm(pen, true) * 6.0) as f32).clamp(0.6, 3.0)
 }
 
 /// A row of any list that picks how a line is drawn (a style, a pattern, a dash): `sample`, the pattern's segments and its ink
@@ -161,7 +184,7 @@ pub(crate) fn sample_row(ui: &mut Ui, sample: Option<(&[Segment], egui::Color32)
     ui.horizontal(|ui| {
         let (rect, hit) = ui.allocate_exact_size(vec2(SAMPLE.0, SAMPLE.1), Sense::click());
         if let Some((segments, ink)) = sample {
-            creator::paint_in(ui, segments, rect, 3.0, ink);
+            creator::paint_in(ui, segments, rect, 3.0, 1.5, ink);
         }
         // The sample is part of the row: a click on it picks too.
         ui.selectable_label(current, name).clicked() || hit.clicked()

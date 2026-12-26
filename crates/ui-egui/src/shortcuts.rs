@@ -562,6 +562,8 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.pyaddins.run_script", msg!("Run PyAddin Script"), Category::Other, ActionKind::Immediate, "Run PyAddin Script"),
     // The Location window has no command of its own: the core's `location` needs its values, so the window is a row.
     ("ui.view.location", "Location", Category::Manage, ActionKind::Immediate, "Location"),
+    // Found by the library's name too: Find reads the id.
+    ("ui.insert.asset_manager_starter_library", msg!("Asset Manager"), Category::Manage, ActionKind::Immediate, "Asset Manager"),
     ("ui.palette.properties", "Properties", Category::Palettes, ActionKind::Immediate, "Properties"),
     ("ui.palette.browser", "Project Browser", Category::Palettes, ActionKind::Immediate, "Project Browser"),
     ("ui.assistant", "Assistant", Category::Palettes, ActionKind::Immediate, "Assistant"),
@@ -2774,6 +2776,10 @@ impl BimApp {
             }
             "ui.assistant" => {
                 self.toggle_assistant();
+                true
+            }
+            "ui.insert.asset_manager_starter_library" => {
+                self.open_asset_manager(ctx);
                 true
             }
             "ui.settings.shortcuts" => {

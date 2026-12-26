@@ -190,6 +190,8 @@ struct Asked {
     /// A picture for an image fill: the cut's (true) or the surfaces'.
     fill_picture: Option<bool>,
     favorites: bool,
+    /// The Asset Manager, on the materials.
+    assets: bool,
     colors: bool,
     parameter: Option<Value>,
     wrong: Option<String>,
@@ -1087,6 +1089,10 @@ impl BimApp {
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
+                    asked.assets = ui
+                        .button(t("Asset Manager…"))
+                        .on_hover_text(t("Where each material is used, and materials from a file or a library"))
+                        .clicked();
                     asked.favorites = ui.button(t("Favorites…")).clicked();
                     if let Some(e) = &d.error {
                         ui.colored_label(pal().error, e);
@@ -1115,6 +1121,10 @@ impl BimApp {
         }
         if asked.favorites {
             self.open_favorites();
+        }
+        if asked.assets {
+            close = true;
+            self.open_assets_on(ctx, crate::asset_manager::Source::Project, Some("material"), crate::asset_manager::Back::Stay);
         }
         match asked.parameter {
             Some(Value::Null) => d.adding = None,

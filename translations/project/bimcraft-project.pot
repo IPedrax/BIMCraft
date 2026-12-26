@@ -855,6 +855,10 @@ msgstr ""
 msgid "Pine"
 msgstr ""
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
+
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
 msgstr ""
@@ -945,6 +949,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:67
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
+msgstr ""
+
+#: crates/core/src/starters/sheet.rs:67
+msgid "Revision"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1422
@@ -1425,4 +1433,3 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
-
