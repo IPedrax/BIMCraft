@@ -111,7 +111,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Plafoniera"
 
-#: crates/core/src/render.rs:6939
+#: crates/core/src/render.rs:6942
 msgid "Ceiling Plan"
 msgstr "Pianta dei controsoffitti"
 
@@ -218,8 +218,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:8931
-#: crates/core/src/render.rs:9447
+#: crates/core/src/render.rs:8934
+#: crates/core/src/render.rs:9450
 msgid "DN"
 msgstr "GIÙ"
 
@@ -785,7 +785,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
-#: crates/core/src/render.rs:6590
+#: crates/core/src/render.rs:6593
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -986,7 +986,7 @@ msgstr "Progetto n."
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
-#: crates/core/src/render.rs:6590
+#: crates/core/src/render.rs:6593
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -1374,8 +1374,8 @@ msgstr "Tipo"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:8931
-#: crates/core/src/render.rs:9447
+#: crates/core/src/render.rs:8934
+#: crates/core/src/render.rs:9450
 msgid "UP"
 msgstr "SU"
 

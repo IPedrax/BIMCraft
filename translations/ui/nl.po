@@ -7900,8 +7900,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:8931
-#: crates/core/src/render.rs:9447
+#: crates/core/src/render.rs:8934
+#: crates/core/src/render.rs:9450
 msgid "DN"
 msgstr "DN"
 
@@ -17470,7 +17470,7 @@ msgstr "Mijn voorinstellingen"
 msgid "N/S"
 msgstr "N/Z"
 
-#: crates/core/src/render.rs:6590
+#: crates/core/src/render.rs:6593
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -22286,7 +22286,7 @@ msgstr "Gebruikte query"
 msgid "Quotes"
 msgstr ""
 
-#: crates/core/src/render.rs:6590
+#: crates/core/src/render.rs:6593
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -31137,8 +31137,8 @@ msgstr "Types, gescheiden door komma's (leeg: alle):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8931
-#: crates/core/src/render.rs:9447
+#: crates/core/src/render.rs:8934
+#: crates/core/src/render.rs:9450
 msgid "UP"
 msgstr "OMHOOG"
 
