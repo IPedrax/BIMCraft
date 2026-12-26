@@ -1,6 +1,8 @@
 //! A small picture of a library's entry, for a front end's list: a profile's shape, a family standing on its own, a type's
 //! profile. An entry with nothing of its own to show (a wall type) has none, and the front end shows its category's icon.
 
+use std::collections::BTreeSet;
+
 use super::{Item, Library, bare, needs};
 use crate::family::{Family, annotation};
 use crate::geom::P2;
@@ -107,8 +109,8 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     let m = &*s.model;
     if !family.is_paper() {
         // It alone: not the wall or the floor it stands in, nor the levels.
-        let others = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
-        let (scene, look) = (Scene::new(m), Look::without(others));
+        let others: BTreeSet<_> = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
+        let (scene, look) = (Scene::new(m), Look::default().without(&others));
         let mut image = scene.render_in(&scene.fill(side, &look), &[], &look);
         let empty: Vec<usize> = (0..(side * side) as usize).filter(|i| image.empty_at(*i)).collect();
         for i in empty {
@@ -119,7 +121,7 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
         return Some(Picture { side, rgba: image.rgba, on: On::Canvas });
     }
     let (id, sheet) = m.elements.iter().find_map(|(id, e)| match e {
-        Element::Sheet(sh) => Some((*id, sh.paper()?)),
+        Element::Sheet(_) => Some((*id, m.sheet_paper(*id)?)),
         _ => None,
     })?;
     let d = crate::sheet::draw(m, id)?;
