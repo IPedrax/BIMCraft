@@ -164,7 +164,7 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "parameters",
         question: "How do I add project parameters, set many values at once and exchange them as a table or a CSV file?",
-        commands: &["parameter", "parameter_list", "parameter_batch", "parameter_import", "parameter_export", "parameter_merge", "parameter_purge", "type_parameter", "shared_parameters", "dictionary", "dictionary_mount"],
+        commands: &["parameter", "parameter_list", "parameter_batch", "parameter_import", "parameter_values_import", "parameter_export", "parameter_merge", "parameter_purge", "type_parameter", "shared_parameters", "dictionary", "dictionary_mount"],
         docs: &["docs/areas/parameters.md"],
     },
     Capability {

@@ -23,6 +23,85 @@ fn walled() -> (Session, u64) {
     (s, id)
 }
 
+#[test]
+fn csv_instance_values_preview_import_and_undo_together() {
+    let (mut s, a) = walled();
+    let b = run(&mut s, "wall", json!({"points": [[0, 3000], [4000, 3000]]}))["ids"][0].as_u64().unwrap();
+    for (name, kind) in [("Label", "text"), ("Checked", "yesno"), ("Installed length", "length")] {
+        run(&mut s, "parameter", json!({"name": name, "kind": kind, "categories": ["wall"]}));
+    }
+    run(&mut s, "modify", json!({"id": a, "params": {"Label": "Old"}}));
+    let before = s.model.to_json().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("values.csv");
+    std::fs::write(
+        &path,
+        format!("Element,Parameter,Value\r\n{a},Label,\"West, level 1\"\r\n{a},Checked,no\r\n{b},Installed length,1234.5\r\n"),
+    )
+    .unwrap();
+    let preview = run(&mut s, "parameter_values_import", json!({"path": path, "dry_run": true}));
+    assert_eq!(preview, json!({"elements": 2, "values": 3, "dry_run": true}));
+    assert_eq!(s.model.to_json().unwrap(), before);
+    run(&mut s, "parameter_values_import", json!({"path": path}));
+    assert_eq!(params_of(&s, a)["Label"], "West, level 1");
+    assert_eq!(params_of(&s, a)["Checked"], false);
+    assert_eq!(params_of(&s, b)["Installed length"], 1234.5);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before);
+
+    std::fs::write(&path, format!("Element,Parameter,Value\n{a},Label,\n")).unwrap();
+    run(&mut s, "parameter_values_import", json!({"path": path}));
+    assert!(!params_of(&s, a).contains_key("Label"));
+}
+
+/// The same reader and the same cells as a schedule's spreadsheet: semicolons, a decimal comma, the `'` before a text a
+/// spreadsheet would run, and a workbook as well as a text.
+#[test]
+fn instance_values_read_as_every_other_table_does() {
+    let (mut s, a) = walled();
+    for (name, kind) in [("Label", "text"), ("Installed length", "length"), ("Count", "integer")] {
+        run(&mut s, "parameter", json!({"name": name, "kind": kind, "categories": ["wall"]}));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("values.csv");
+    std::fs::write(&path, format!("\u{feff}Value;Element;Parameter\n'=A1;{a};Label\n12,5;{a};Installed length\n3;{a};Count\n")).unwrap();
+    run(&mut s, "parameter_values_import", json!({"path": path}));
+    assert_eq!(params_of(&s, a)["Label"], "=A1");
+    assert_eq!(params_of(&s, a)["Installed length"], 12.5);
+    assert_eq!(params_of(&s, a)["Count"], 3);
+    let book = dir.path().join("values.xlsx");
+    let cell = |t: &str| crate::xlsx::Cell::Text(t.to_string());
+    let rows = vec![vec![cell("Element"), cell("Parameter"), cell("Value")], vec![cell(&a.to_string()), cell("Label"), cell("West")]];
+    std::fs::write(&book, crate::xlsx::write("Values", &rows)).unwrap();
+    run(&mut s, "parameter_values_import", json!({"path": book}));
+    assert_eq!(params_of(&s, a)["Label"], "West");
+    let e = s.execute("parameter_values_import", &json!({"path": dir.path().join("values.json")})).unwrap_err();
+    assert!(e.contains(".csv, .txt or .xlsx"), "{e}");
+}
+
+#[test]
+fn csv_instance_values_refuse_a_bad_file_as_a_whole() {
+    let (mut s, a) = walled();
+    run(&mut s, "parameter", json!({"name": "Label", "categories": ["wall"]}));
+    run(&mut s, "parameter", json!({"name": "Quantity", "kind": "integer", "categories": ["wall"]}));
+    run(&mut s, "parameter", json!({"name": "Type note", "scope": "type", "categories": ["wall"]}));
+    let before = s.model.to_json().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("values.csv");
+    for (row, reason) in [
+        (format!("{a},Label,Duplicate"), "duplicate"),
+        (format!("{a},Quantity,1.5"), "whole number"),
+        (format!("{a},Type note,Type value"), "instance"),
+        (format!("{a},Label,\"unfinished"), "quoted"),
+        ("987654,Label,Missing element".to_string(), "element"),
+    ] {
+        std::fs::write(&path, format!("Element,Parameter,Value\n{a},Label,New\n{row}\n")).unwrap();
+        let error = s.execute("parameter_values_import", &json!({"path": path})).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+        assert_eq!(s.model.to_json().unwrap(), before);
+    }
+}
+
 /// `s` saved; its path.
 fn saved(s: &mut Session, name: &str) -> String {
     let path = file(name);

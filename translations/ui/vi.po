@@ -16137,6 +16137,10 @@ msgstr ""
 msgid "Import PDF…"
 msgstr ""
 
+#: crates/core/src/commands.rs:3071
+msgid "Import Parameter Values"
+msgstr ""
+
 #: crates/core/src/commands.rs:3765
 #: crates/ui-egui/src/parameters.rs:858
 msgid "Import Parameters"

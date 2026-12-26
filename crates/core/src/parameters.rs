@@ -957,6 +957,82 @@ fn chosen(c: &str, m: &Model, p: &Value) -> Result<Vec<Definition>, String> {
     names.iter().map(|n| definition(m, n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))).collect()
 }
 
+/// Import instance values with the same checks as an ordinary Properties edit.
+pub(crate) fn import_values(s: &mut Session, p: &Value) -> R {
+    let c = "parameter_values_import";
+    only(c, p, &["path", "dry_run"])?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
+    let dry_run = flag(c, p, "dry_run")?;
+    let rows = table::read_values(&path).map_err(|e| bad(c, e))?;
+    let Some((head, body)) = rows.split_first() else { return Err(bad(c, "the file is empty")) };
+    let columns = ["Element", "Parameter", "Value"].map(|name| head.iter().position(|cell| cell.trim().eq_ignore_ascii_case(name)));
+    let [Some(element), Some(parameter), Some(value)] = columns else {
+        return Err(bad(c, "the header must have Element, Parameter and Value columns"));
+    };
+    if head.len() != columns.len() || body.len() > MAX_OPS {
+        return Err(bad(c, format!("use exactly three columns and up to {MAX_OPS} assignments")));
+    }
+
+    let mut patches = BTreeMap::new();
+    let mut values = 0;
+    for (index, cells) in body.iter().enumerate() {
+        if cells.iter().all(|cell| cell.trim().is_empty()) {
+            continue;
+        }
+        let row = index + 2;
+        let at = |e| bad(c, format!("row {row}: {e}"));
+        if cells.len() != head.len() {
+            return Err(at("expected three cells".to_string()));
+        }
+        let token = cells[element].trim();
+        let key = token.parse::<u64>().map_or_else(|_| json!(token), |id| json!(id));
+        let id = crate::commands::element_id(c, &s.model, &key).map_err(at)?;
+        let name = cells[parameter].trim();
+        let definition = s.model.parameters.get(name).ok_or_else(|| at(format!("no project parameter `{name}`")))?;
+        if definition.scope != Scope::Instance {
+            return Err(at(format!("`{name}` is not an instance parameter")));
+        }
+        let target = s.model.elements.get(id).ok_or_else(|| at(format!("no element {id}")))?;
+        let category = s.model.parameter_category(target);
+        if !definition.categories.iter().any(|cat| cat == category) || target.params().is_none() {
+            return Err(at(format!("element {id} does not hold `{name}`")));
+        }
+        let parsed = value_in_a_cell(&s.model, definition.kind, &cells[value]).map_err(|e| at(format!("`{name}`: {e}")))?;
+        let (first_row, patch) = patches.entry(id).or_insert_with(|| (row, serde_json::Map::new()));
+        if patch.insert(name.to_string(), parsed).is_some() {
+            return Err(at(format!("duplicate assignment to `{name}` on element {id} (element first appears on row {first_row})")));
+        }
+        values += 1;
+    }
+
+    let before = std::sync::Arc::clone(&s.model);
+    for (id, (row, patch)) in &patches {
+        crate::commands::modify(s, &json!({"id": id, "params": patch}))
+            .map_err(|e| bad(c, format!("element {id}, from row {row}: {e}")))?;
+    }
+    if dry_run {
+        let mut preview = (*s.model).clone();
+        preview.sync_library();
+        preview.check().map_err(|e| bad(c, e))?;
+        s.model = before;
+    }
+    Ok(json!({"elements": patches.len(), "values": values, "dry_run": dry_run}))
+}
+
+/// What a cell of a table of values gives a parameter of `kind`, read as a schedule's spreadsheet is (`schedule::exchange`): a
+/// length in mm, an area in m², a volume in m³, a decimal comma or point, yes or no, a picture by its name.
+fn value_in_a_cell(m: &Model, kind: ParameterKind, cell: &str) -> Result<Value, String> {
+    let said = if cell.trim().is_empty() { crate::xlsx::book::Said::Empty } else { crate::xlsx::book::Said::Text(cell.to_string()) };
+    let value = crate::schedule::exchange::meant(m, crate::schedule::held(kind), 1.0, &said)?;
+    match (kind, value.as_f64()) {
+        (ParameterKind::Integer, Some(x)) if x.fract() != 0.0 || x.abs() > MAX_COORD => {
+            Err(format!("`{}` isn't a whole number it can be", cell.trim()))
+        }
+        (ParameterKind::Integer, Some(x)) => Ok(json!(x as i64)),
+        _ => Ok(value),
+    }
+}
+
 /// The `parameter_export` command.
 pub(crate) fn export(s: &mut Session, p: &Value) -> R {
     let c = "parameter_export";
