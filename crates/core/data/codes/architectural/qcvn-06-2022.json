@@ -90,6 +90,8 @@
   }
  },
  "sources": {
+  "stairs": "Typed from public summaries of QCVN 06:2022/BXD, no clause named for it: common practice until someone reads the text (unchecked)",
+  "doors": "Typed from public summaries of QCVN 06:2022/BXD, no clause named for it: common practice until someone reads the text (unchecked)",
   "stairs.riser_max": "QCVN 06:2022/BXD 3.4.2, typical escape stair riser up to 220 mm (unchecked)",
   "stairs.going_min": "QCVN 06:2022/BXD 3.4.2, escape stair tread at least 250 mm (unchecked)",
   "stairs.flight_risers_max": "QCVN 06:2022/BXD 3.4.3, 3 to 18 risers per flight (unchecked)",
@@ -101,6 +103,15 @@
   "fire": "QCVN 06:2022/BXD Table 4 public fire-resistance ratings in minutes (unchecked)"
  },
  "kinds": {
+  "stairs": "practice",
+  "stairs.riser_max": "requirement",
+  "stairs.going_min": "requirement",
+  "stairs.flight_risers_max": "requirement",
+  "stairs.width_min": "requirement",
+  "stairs.winders": "requirement",
+  "doors": "practice",
+  "doors.clear_width_min": "requirement",
+  "doors.clear_height_min": "requirement",
   "stairs.riser": "practice",
   "stairs.going": "practice",
   "stairs.headroom": "forgiving",

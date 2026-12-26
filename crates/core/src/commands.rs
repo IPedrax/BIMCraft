@@ -5513,7 +5513,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Custom Technical Standard"),
         &[],
         "{name?, like?, from_project?, set?, rename?, delete?: true, …fields} a technical standard of the project's own, which is \
-         editable where a built-in one (NBR, ISO, ANSI, EU, JIS, UA) is read-only. Without `name`, it lists the project's standards and the \
+         editable where a built-in one (NBR, ISO, ANSI, EU, JIS, UA, VN) is read-only. Without `name`, it lists the project's standards and the \
          built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
          `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
          {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
@@ -5554,7 +5554,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{set?: nbr|iso|ansi|eu|jis|<one of the project's>, adapt_all?: bool, adapt_line_weights?: bool, \
          adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool, adopt_dimension_types?: bool} configures the project's technical standard \
-         (NBR, ISO, ANSI, EU, JIS, UA — ДСТУ Б А.2.4-4:2009, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
+         (NBR, ISO, ANSI, EU, JIS, UA — ДСТУ Б А.2.4-4:2009, VN — TCVN 5671 / 5570, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
          layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
          sheet margins and annotation types (level heads, spot elevations, section and elevation types, and text types) and the title block it owns \
          change only in a copy of the project's. `adopt_dimension_types` keeps the standard's dimension type in the project, gives it to \

@@ -123,11 +123,16 @@
   }
  },
  "sources": {
+  "stairs": "Typed from public summaries of QCVN 04:2021/BXD, no clause named for it: common practice until someone reads the text (unchecked)",
+  "doors": "Typed from public summaries of QCVN 04:2021/BXD, no clause named for it: common practice until someone reads the text (unchecked)",
   "rooms": "QCVN 04:2021/BXD public clear height (2.6 m habitable rooms, 2.2 m kitchen/WC/corridor) and apartment room minimum baselines (unchecked)",
   "ramps": "QCVN 10:2014/BXD accessible ramp 1:12 slope, 1200 mm clear width, 1500 mm landing (unchecked)",
   "stairs.guard_min": "QCVN 04:2021/BXD loggia/balcony guardrail height >= 1100 mm baseline (unchecked)"
  },
  "kinds": {
+  "stairs": "practice",
+  "stairs.guard_min": "requirement",
+  "doors": "practice",
   "stairs.headroom": "forgiving",
   "doors.frame_allowance": "assumption",
   "doors.exempt": "assumption",

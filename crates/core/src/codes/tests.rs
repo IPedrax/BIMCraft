@@ -48,6 +48,19 @@ fn every_code_reads_names_its_sources_and_keeps_its_own_rules() {
 }
 
 #[test]
+fn every_rule_of_the_vietnamese_codes_names_its_source() {
+    let codes: Vec<&BuildingCode> = Discipline::ALL.iter().flat_map(|d| of(*d)).filter(|c| c.region == "Vietnam").collect();
+    assert_eq!(codes.len(), 6);
+    for c in codes {
+        for (key, rules) in &c.sections {
+            for rule in rules.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !["standard", "classes", "items"].contains(&k.as_str())) {
+                assert!(c.source(key, rule).is_some_and(|s| !s.is_empty()), "{}: {key}.{rule} names no source", c.code);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));
