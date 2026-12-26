@@ -2031,7 +2031,7 @@ impl Look {
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
-        let of_a_family = |k: &str| parent_of(k).is_some_and(|p| COMPONENTS.contains(&p) || p == "door" || p == "window");
+        let of_a_family = |k: &str| parent_of(k).is_some_and(crate::subcategory::supports);
         let hidden: BTreeSet<String> = g.categories.keys().filter(|k| of_a_family(k) && g.hides(k)).cloned().collect();
         if !hidden.is_empty() {
             look.subs_hidden = Arc::new(hidden);
