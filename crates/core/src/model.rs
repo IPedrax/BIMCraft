@@ -2234,7 +2234,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.
@@ -7551,6 +7551,7 @@ impl Model {
         m.types.stair = stair_types();
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
+        crate::fascia::starters::types(&mut m, language);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));

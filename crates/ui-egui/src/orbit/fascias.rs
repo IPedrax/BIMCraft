@@ -4,7 +4,9 @@
 //! (Revit's Add/Remove Segments), lit in the error colour. The first click starts a fascia and the clicks after it go on with it on that
 //! roof, until Restart Fascia (the Placement panel) starts another; fascias mitre with any other of the same profile whose
 //! origin meets theirs (`fascia.rs`, in the core). The Type Selector picks the fascia type, which holds the profile and the
-//! material, as Revit's; the Options Bar has nothing of its own.
+//! material, as Revit's; the Options Bar has nothing of its own. A project with no fascia type says so as the tool starts:
+//! the Options Bar then adds the starter boards, the Type Selector lists the loaded profiles (one picked makes its type, and
+//! the first click makes the first one's), and Edit Type makes one to open.
 //!
 //! A placed fascia is selected with a click on it in Modify, as Revit's Modify | Fascias (the fascia, not its roof): its
 //! Properties are its type and instance values, Delete takes it alone, Flip About Horizontal Axis and Flip About Vertical
@@ -42,6 +44,9 @@ fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAi
     Some(FasciaAim { roof, edge, at: f.at, line, command, params, removing })
 }
 
+/// Over the loaded profiles in a list of fascia types: picking one makes its type.
+pub(crate) const FROM_PROFILES: &str = msg!("New type from a loaded profile");
+
 /// The eave a click would give or take a fascia: the roof, its edge, the line on it, the command and what it is given.
 pub(crate) struct FasciaAim {
     pub(crate) roof: Id,
@@ -59,6 +64,83 @@ impl BimApp {
     pub(crate) fn fascia_type(&self) -> Option<String> {
         let all = &self.session.model.types.fascia;
         self.types.get("fascia").filter(|t| all.contains_key(*t)).cloned().or_else(|| all.keys().next().cloned())
+    }
+
+    /// Whether Roof: Fascia is on in a project with no fascia type to place.
+    pub(crate) fn fascia_wants_type(&self) -> bool {
+        self.tool == Tool::Fascia && self.session.model.types.fascia.is_empty()
+    }
+
+    /// The loaded profiles no fascia type carries yet, each `Family : Type`: picked where a fascia type is, one makes its type.
+    pub(crate) fn fascia_profiles(&self) -> Vec<String> {
+        let m = &self.session.model;
+        let carried = |f: &str, ty: &str| m.types.fascia.values().any(|t| t.profile == f && t.profile_type == ty);
+        bimcraft_core::walls::sweeps::profiles(m)
+            .into_iter()
+            .flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty)))
+            // One with no outline drawn yet has nothing to carry.
+            .filter(|(f, ty)| !carried(f, ty) && m.families.get(f).is_some_and(|x| !x.profile.is_empty()))
+            .map(|(f, ty)| format!("{f} : {ty}"))
+            .collect()
+    }
+
+    /// The fascia type a loaded profile `label` (as [`Self::fascia_profiles`] names it) makes: named as it, with a number after
+    /// where another type has the name; with what `type` is given for it.
+    fn fascia_type_of(&self, label: &str) -> Option<(String, Value)> {
+        let (family, ty) = label.split_once(" : ")?;
+        let taken = &self.session.model.types.fascia;
+        let name = std::iter::once(label.to_string())
+            .chain((2..).map(|n| format!("{label} {n}")))
+            .take(taken.len() + 1)
+            .find(|n| !taken.contains_key(n))?;
+        let params = json!({"category": "fascia", "name": name, "profile": family, "profile_type": ty});
+        Some((name, params))
+    }
+
+    /// Makes that fascia type, and gives its name.
+    pub(crate) fn fascia_type_from(&mut self, label: &str) -> Option<String> {
+        let (name, params) = self.fascia_type_of(label)?;
+        self.run("type", params).map(|_| name)
+    }
+
+    /// Gives a project with no fascia type one, for Edit Type to open on: its first loaded profile's, else the starter boards.
+    pub(crate) fn ensure_fascia_type(&mut self) -> bool {
+        if !self.session.model.types.fascia.is_empty() {
+            return true;
+        }
+        match self.fascia_profiles().first().cloned() {
+            Some(profile) => self.fascia_type_from(&profile).is_some(),
+            None => self.run("fascia_starters", json!({})).is_some(),
+        }
+    }
+
+    /// Says what Roof: Fascia needs in a project with no fascia type: when the tool starts, and again where a click asks.
+    pub(crate) fn say_fascia_wants_type(&mut self) {
+        let text = match self.fascia_profiles().first() {
+            None => {
+                t("This project has no fascia type yet. Click Add 1x6 and 1x8 on the Options Bar to start with plain boards.").to_string()
+            }
+            Some(profile) => tf(
+                "This project has no fascia type yet: the first click on an eave makes one of the profile {}. Pick another at the top of Properties, or click Add 1x6 and 1x8 on the Options Bar.",
+                &[profile],
+            ),
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
+    /// Roof: Fascia's Options Bar: nothing, but in a project with no fascia type, where it adds the starter boards.
+    pub(crate) fn fascia_options(&mut self, ui: &mut Ui) {
+        if !self.fascia_wants_type() {
+            return;
+        }
+        ui.label(t("No fascia type in this project yet."));
+        if ui.button(t("Add 1x6 and 1x8")).clicked() && self.run("fascia_starters", json!({})).is_some() {
+            self.status = Status {
+                text: t("Added fascia types 1x6 and 1x8. Click a roof's level eave to run a fascia along it.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
+        }
     }
 
     /// Roof: Fascia's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every eave.
@@ -88,7 +170,8 @@ impl BimApp {
     /// profile there.
     fn fascia_aim(&self, base: &Model, roof: Id, edge: usize, at: FasciaAt) -> Option<FasciaAim> {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
-        let type_name = self.fascia_type()?;
+        // With no type yet the eave lights all the same; the click makes one or says what is missing (`place_fascia_3d`).
+        let type_name = self.fascia_type().unwrap_or_default();
         let line = fascia::eave_line(base, roof, edge, at)?;
         let this_profile = |f: &Fascia| f.type_name == type_name && f.at == at;
         // A fascia of this profile with the eave already: a click takes it off. Else the one the clicks go on with, on this
@@ -168,12 +251,10 @@ impl BimApp {
     /// A click of Roof: Fascia in the 3D view: the eave under the cursor given its fascia, or one it has taken off. Says why
     /// where it can't be.
     pub(crate) fn place_fascia_3d(&mut self) {
-        if self.fascia_type().is_none() {
-            self.status = Status {
-                text: t("Make a fascia type first: load a profile family (category Profile), then a fascia type of it.").into(),
-                error: true,
-                folders: Vec::new(),
-            };
+        // With no fascia type, the click makes one of the project's first loaded profile; with none loaded, says what to do.
+        let first = if self.fascia_wants_type() { self.fascia_profiles().first().and_then(|p| self.fascia_type_of(p)) } else { None };
+        if self.fascia_wants_type() && first.is_none() {
+            self.say_fascia_wants_type();
             return;
         }
         let Some(aim) = self.orbit.fascia.take() else {
@@ -183,7 +264,20 @@ impl BimApp {
         };
         let _ = (aim.edge, aim.at);
         let before = self.session.history().len();
-        self.run(aim.command, aim.params);
+        match first {
+            Some((name, made)) => {
+                let mut params = aim.params;
+                params["type"] = json!(name);
+                // The type and its first fascia, one step to undo.
+                self.status = match self.exec_batch(msg!("Roof: Fascia"), &[("type", made), (aim.command, params)]) {
+                    Ok(_) => Status::default(),
+                    Err(text) => Status { text, error: true, folders: Vec::new() },
+                };
+            }
+            None => {
+                self.run(aim.command, aim.params);
+            }
+        }
         // A fascia just started is the one the clicks after go on with.
         if aim.command == "fascia"
             && self.session.history().len() > before
@@ -288,6 +382,8 @@ impl BimApp {
         let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
         let Some(f) = r.fascias.get(n) else { return };
         let mut picked = None;
+        let mut made_of = None;
+        let profiles = self.fascia_profiles();
         ui.horizontal(|ui| {
             let l = ui.label(t("Type"));
             let r = egui::ComboBox::from_id_salt(("fascia-type", roof, n)).selected_text(&f.type_name).width(ui.available_width()).show_ui(
@@ -298,12 +394,28 @@ impl BimApp {
                             picked = Some(name.clone());
                         }
                     }
+                    if !profiles.is_empty() {
+                        ui.label(egui::RichText::new(t(FROM_PROFILES)).small().strong().color(pal().muted));
+                    }
+                    for profile in &profiles {
+                        if ui.selectable_label(false, profile).clicked() {
+                            made_of = Some(profile.clone());
+                        }
+                    }
                 },
             );
             r.response.labelled_by(l.id);
         });
         if let Some(name) = picked {
             self.fascia_set(roof, n, "type", json!(name));
+        }
+        // A loaded profile picked: its type made and given to the fascia, one step to undo.
+        if let Some((name, params)) = made_of.and_then(|profile| self.fascia_type_of(&profile)) {
+            let given = ("fascia_modify", json!({"roof": roof, "fascia": n, "type": name}));
+            self.status = match self.exec_batch(msg!("Fascia Type"), &[("type", params), given]) {
+                Ok(_) => Status::default(),
+                Err(text) => Status { text, error: true, folders: Vec::new() },
+            };
         }
         ui.horizontal(|ui| {
             ui.label(format!("{} (1)", crate::lang::category("fascia", true)));

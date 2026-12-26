@@ -16,6 +16,12 @@ fn the_roof(h: &Harness<BimApp>) -> (Id, bimcraft_core::model::Roof) {
     }
 }
 
+/// Roof: Fascia, with the script's Cornice picked in the Type Selector (a new project's own 1x6 comes first).
+fn cornice_tool(h: &mut Harness<BimApp>) {
+    h.state_mut().types.insert("fascia", "Cornice".into());
+    h.state_mut().set_tool(Tool::Fascia);
+}
+
 fn hover(h: &mut Harness<BimApp>, q: [f64; 3]) -> Pos2 {
     let at = h.state().screen3(q);
     for _ in 0..3 {
@@ -29,7 +35,7 @@ fn hover(h: &mut Harness<BimApp>, q: [f64; 3]) -> Pos2 {
 fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves() {
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     assert_eq!(h.state().fascia_type(), Some("Cornice".to_string()));
     let (id, r) = the_roof(&h);
@@ -63,7 +69,7 @@ fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves
 fn restart_fascia_starts_a_new_fascia_and_later_clicks_go_on_with_it() {
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     let (_, r) = the_roof(&h);
     let z = h.state().session.model.roof_eave_height(&r);
@@ -94,7 +100,7 @@ fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_
     // As Revit: a roof's eave has two edges to pick, its underside and its top; the one nearest the cursor lights.
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     let (_, r) = the_roof(&h);
     let m = h.state().session.model.clone();
@@ -124,7 +130,7 @@ type {"category": "fascia", "name": "Board 1x8", "profile": "Board", "profile_ty
     );
     let mut h = app(&script);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     assert!(h.query_by_label("Profile:").is_none(), "no Profile on the Options Bar");
     press(&mut h, "Type Selector");
@@ -206,7 +212,7 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         for _ in 0..4 {
             h.run();
         }
-        h.state_mut().set_tool(Tool::Fascia);
+        cornice_tool(&mut h);
         h.run();
         let (_, r) = the_roof(&h);
         let z = h.state().session.model.roof_eave_height(&r);
@@ -335,4 +341,175 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     key(&mut h, Key::Delete);
     assert!(the_roof(&h).1.fascias.is_empty());
     assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+}
+
+/// `script`'s project as one from before the starter fascias: no fascia type, and none of the profiles in `script` but its own.
+fn with_no_fascia_type(h: &mut Harness<BimApp>) {
+    let s = &mut h.state_mut().session;
+    let mut m = (*s.model).clone();
+    let board = m.types.fascia["1x6"].profile.clone();
+    m.types.fascia.clear();
+    m.families.remove(&board);
+    m.sync_library();
+    s.reset(m, None);
+    h.run();
+}
+
+const HOUSE: &str = r#"roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30}"#;
+const PROFILE: &str = r#"family {"name": "Cornice", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]}, {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]}"#;
+
+/// The middle of the south eave, under the cursor.
+fn south_eave(h: &mut Harness<BimApp>) -> Pos2 {
+    let z = h.state().session.model.roof_eave_height(&the_roof(h).1);
+    hover(h, [4000.0, 0.0, z])
+}
+
+#[test]
+fn a_new_project_places_a_fascia_at_once() {
+    for mut h in [app(HOUSE), bimcraft(HOUSE)] {
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        assert_eq!(h.state().status.text, "");
+        assert!(h.query_by_label("Add 1x6 and 1x8").is_none(), "nothing to add");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        assert_eq!(the_roof(&h).1.fascias[0].type_name, "1x6", "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn fascia_with_no_type_says_so_as_it_starts_and_adds_the_boards_from_the_options_bar() {
+    for mut h in [app(HOUSE), bimcraft(HOUSE)] {
+        with_no_fascia_type(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        let status = &h.state().status;
+        assert!(status.text.contains("no fascia type yet") && !status.error, "said as the tool starts: {}", status.text);
+        // The eave lights under the cursor all the same, and a click says it again.
+        let at = south_eave(&mut h);
+        assert!(h.state().fascia_lit().is_some(), "the eave lights");
+        click_at(&mut h, at);
+        assert!(h.state().status.text.contains("Add 1x6 and 1x8"), "{}", h.state().status.text);
+        assert!(the_roof(&h).1.fascias.is_empty());
+        press(&mut h, "Add 1x6 and 1x8");
+        assert_eq!(h.state().fascia_type().as_deref(), Some("1x6"), "{}", h.state().status.text);
+        assert!(h.query_by_label("Add 1x6 and 1x8").is_none(), "gone once it is done");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        assert_eq!(the_roof(&h).1.fascias[0].type_name, "1x6", "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn picking_a_loaded_profile_in_the_type_selector_makes_its_fascia_type() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    with_no_fascia_type(&mut h);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    press(&mut h, "Type Selector");
+    press(&mut h, "Cornice : Small");
+    assert_eq!(h.state().fascia_type().as_deref(), Some("Cornice : Small"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.fascia["Cornice : Small"];
+    assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("Cornice", "Small"));
+    let at = south_eave(&mut h);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    // Carried by a type now, it is offered as one no more.
+    assert!(h.state().fascia_profiles().is_empty());
+}
+
+#[test]
+fn with_a_profile_loaded_and_no_fascia_type_the_first_click_makes_the_type() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    with_no_fascia_type(&mut h);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    assert!(h.state().status.text.contains("Cornice : Small"), "says of what: {}", h.state().status.text);
+    let steps = h.state().session.history().len();
+    let at = south_eave(&mut h);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step to undo");
+    // The next click goes on with it, round the corner.
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h).1);
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!((f.len(), f[0].edges.len()), (1, 2), "{}", h.state().status.text);
+}
+
+#[test]
+fn edit_type_with_no_fascia_type_makes_one_and_opens_it() {
+    // Of the project's own profile where it has one, else the starter boards; Duplicate then makes another.
+    for (script, name) in [(format!("{PROFILE}\n{HOUSE}"), "Cornice : Small"), (HOUSE.to_string(), "1x6")] {
+        let mut h = app(&script);
+        with_no_fascia_type(&mut h);
+        press(&mut h, "Default 3D View");
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        press(&mut h, "Edit Type");
+        assert!(h.state().type_dialog.is_some(), "Type Properties: {}", h.state().status.text);
+        assert_eq!(h.state().fascia_type().as_deref(), Some(name));
+        press(&mut h, "Duplicate…");
+        press(&mut h, "Create");
+        press(&mut h, "OK");
+        assert_eq!(h.state().session.model.types.fascia.len(), if name == "1x6" { 3 } else { 2 }, "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn a_placed_fascia_takes_a_loaded_profile_in_one_step() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    press(&mut h, "Default 3D View");
+    let id = the_roof(&h).0;
+    h.state_mut().run("fascia", json!({"roof": id, "type": "1x6"}));
+    h.state_mut().selection = vec![id];
+    h.state_mut().fascia_sel = Some((id, 0));
+    h.run();
+    let steps = h.state().session.history().len();
+    h.get_all_by_label("Type").last().expect("the fascia's type").click();
+    h.run();
+    press(&mut h, "Cornice : Small");
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step to undo");
+}
+
+/// Screenshots of Roof: Fascia in a project with no fascia type, for a look (not a check).
+#[test]
+#[ignore]
+fn fascia_no_type_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script =
+        format!("{}\n{PROFILE}\n{HOUSE}", r#"wall {"points": [[600,600],[7400,600],[7400,5400],[600,5400],[600,600]], "height": 3000}"#);
+    for (name, profile, dark) in [("rev-light", Profile::Rev, false), ("bimcraft-dark", Profile::BimCraft, true)] {
+        let mut h = super::software::drawn(&script, profile, dark, false);
+        with_no_fascia_type(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().set_tool(Tool::Fascia);
+        south_eave(&mut h);
+        let shoot = |h: &mut Harness<BimApp>, what: &str| {
+            let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fascia-no-type-{what}-{name}.png")));
+        };
+        shoot(&mut h, "start");
+        press(&mut h, "Type Selector");
+        shoot(&mut h, "profiles");
+        h.key_press(Key::Escape);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        press(&mut h, "Add 1x6 and 1x8");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        shoot(&mut h, "placed");
+    }
 }

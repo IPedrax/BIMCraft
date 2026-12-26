@@ -4655,6 +4655,10 @@ impl BimApp {
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
+        // With no fascia type there is nothing to place yet: said now, not after a click.
+        if self.fascia_wants_type() {
+            self.say_fascia_wants_type();
+        }
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
         if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_))
@@ -7707,7 +7711,7 @@ impl BimApp {
             if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
                 self.toggle_properties();
             }
-            let typed = self.type_subject().is_some();
+            let typed = self.can_edit_type();
             if ui
                 .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
                 .inner
@@ -8731,6 +8735,7 @@ impl BimApp {
                     }
                 }
                 Tool::WallSweep => self.sweep_options(ui),
+                Tool::Fascia => self.fascia_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
