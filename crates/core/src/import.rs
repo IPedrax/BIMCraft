@@ -4017,8 +4017,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     // A product to place: it, its family and type, whether mirrored, where, its angle and its height.
     type Placed = (u64, String, String, bool, P2, f64, f64, Option<[P3; 2]>);
     // Reads product `x` as a component of a family of `category` in `made`, its type found or made, and puts it in `placed`; a
-    // generic family remembers `class`, its name apart from those `taken` and from a family of another class. Leaves it out
-    // where it breaks a rule; false where it has no body BIMCraft can read.
+    // generic family remembers `class`, its name apart from a family of another class; any, apart from those `taken`. Leaves
+    // it out where it breaks a rule; false where it has no body BIMCraft can read.
     let component = |id: u64,
                      x: &Entity,
                      category: Category,
@@ -4134,8 +4134,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // A generic family of the name but another class is another family, numbered on; so is one of the class with no room
         // left for another type's forms, its types going on in the next (a steel model's bolts, thousands of sizes).
         let names: Vec<String> = match &class {
-            None => vec![family.clone()],
-            Some(_) => (1..=MAX_NAMESAKES).map(|n| if n == 1 { family.clone() } else { clip(&format!("{family} ({n})")) }).collect(),
+            None if !taken.contains(&family) => vec![family.clone()],
+            _ => (1..=MAX_NAMESAKES).map(|n| if n == 1 { family.clone() } else { clip(&format!("{family} ({n})")) }).collect(),
         };
         let full = format!("family `{family}` has more shapes than one family holds ({} forms)", crate::family::MAX_FORMS);
         if forms.len() > crate::family::MAX_FORMS {
@@ -4151,7 +4151,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let (key, flipped_key) = (shape_key(&ident), shape_key(&flipped_ident));
         let mut chosen = None;
         for name in names {
-            if class.is_some() && (taken.contains(&name) || made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref())) {
+            if taken.contains(&name) || class.is_some() && made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref()) {
                 continue;
             }
             let fam = made.entry(name.clone()).or_insert_with(|| Made { category, ifc: class.clone(), ..Made::default() });
@@ -4339,6 +4339,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             m.families.insert(name, f);
         }
     };
+    // A new project's profiles, which its fascia types name: a wall sweep comes back as a family of solids named after its
+    // profile, and takes no profile's name.
+    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile()).map(|(n, _)| n.clone()).collect();
     let (mut made, mut placed) = (BTreeMap::new(), Vec::new());
     let read = Category::read_classes();
     let readable = named(&read);
@@ -4352,13 +4355,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             if Category::from_ifc(&x.name, enumeration(x.args.get(8)), text(x.args.get(4))) != Some(category) {
                 continue;
             }
-            if !component(id, x, category, None, &HashSet::new(), &mut made, &mut placed, &mut skipped, &mut seen) {
+            if !component(id, x, category, None, &profiles, &mut made, &mut placed, &mut skipped, &mut seen) {
                 leave(&mut skipped, &mut seen, id, NO_BODY);
             }
         }
     }
-    // The families of the file's, which a generic one takes no name of.
-    let of_file: HashSet<String> = made.keys().cloned().collect();
+    // The families of the file's and the project's profiles, which a generic one takes no name of.
+    let of_file: HashSet<String> = made.keys().cloned().chain(profiles).collect();
     settle(made, placed, &mut m, &mut skipped, &mut seen, &mut from, &mut origin, &mut elements_from);
 
     // A distribution board's data: what BIMCraft's property set says of it, else the IfcDistributionSystem it is assigned to for
