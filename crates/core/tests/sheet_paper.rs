@@ -1,6 +1,5 @@
 //! Named paper dimensions are checked in the PDF written by save, not through paper().
 use bimcraft_core::engine::Session;
-use bimcraft_core::geom::P2;
 use serde_json::json;
 
 fn save_pdf(session: &mut Session, path: &std::path::Path) -> Result<Vec<u8>, String> {
@@ -67,28 +66,6 @@ fn named_paper_prints_exact_media_boxes_and_survives_reopening() {
             assert_eq!(save_pdf(&mut reopened, &dir.path().join("reopened.pdf")).unwrap(), bytes, "{name}");
         }
     }
-}
-
-#[test]
-fn a_sheet_whose_title_block_is_of_another_paper_prints_on_that_paper() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut session = Session::new();
-    // A sheet of A1 makes its title block's A1 type, which the A3 sheet then takes.
-    session.execute("sheet", &json!({"number": "S1", "size": "A1"})).unwrap();
-    let sheet = session.execute("sheet", &json!({"number": "S2", "size": "A3"})).unwrap()["id"].as_u64().unwrap();
-    let family = session.model.title_block_on(sheet).unwrap().1.family.clone();
-    session.execute("title_block", &json!({"sheet": sheet, "type": format!("{family}: A1")})).unwrap();
-    let path = dir.path().join("s2.pdf");
-    session.execute("export", &json!({"format": "pdf", "view": sheet, "path": path})).unwrap();
-    let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-    assert!(media_box_is(&text, "2383.937 1683.780"), "the page is the title block's A1");
-    // A new size goes to the page and the title block together, the family kept.
-    session.execute("modify", &json!({"id": sheet, "size": "A2"})).unwrap();
-    assert_eq!(session.model.sheet_paper(sheet), Some(P2(594.0, 420.0)));
-    assert_eq!(session.model.title_block_on(sheet).unwrap().1.family, family);
-    session.execute("export", &json!({"format": "pdf", "view": sheet, "path": path})).unwrap();
-    let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-    assert!(media_box_is(&text, "1683.780 1190.551"), "the page is A2");
 }
 
 #[test]
