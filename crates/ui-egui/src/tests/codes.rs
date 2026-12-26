@@ -208,6 +208,8 @@ fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
         shortcut(&mut h, "CK");
         assert_eq!(h.state().code_findings, Some(id), "CK: its code check (rev {rev})");
         h.state_mut().code_findings = None;
+        // The frame that closes it: a dialog on top keeps the keys from the window until it is gone.
+        h.run();
         shortcut(&mut h, "SY");
         assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey (rev {rev})");
         shortcut(&mut h, "TS");
