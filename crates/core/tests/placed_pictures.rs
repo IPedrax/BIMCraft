@@ -449,7 +449,7 @@ mod tests {
             // Outside the frame nothing is picked either.
             let cut = d.prims.iter().any(|p| matches!(p, Prim::Image { full: Some(f), .. } if f.cut.is_some()));
             assert!(cut, "{view} {front}");
-            run(&mut s, "delete", json!({"ids": [v["id"]]}));
+            run(&mut s, "delete", json!({"ids": [v["id"], sheet_id]}));
         }
         // Part of it in the view stays where it is, whatever cuts it.
         let v = run(
