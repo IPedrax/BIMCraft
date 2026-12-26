@@ -1,14 +1,38 @@
 {
  "category": "lighting",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Ceiling Height + 85"
+   ],
+   "classification": "lighting",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guid": "affdcd92-60d2-4fb7-952c-d5f7e580c238",
+   "id": 998421,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
  "forms": [
   {
    "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet o = [];\nlet r = p.Diameter / 2;\nlet c = p.Ceiling_Height;\no.push(extrude(ngon(r, 28).hole(ngon(r - 14, 28)), c - 5, c).material(p.Rim_Material));\no.push(cyl(0, 0, r - 14, c, c + 4).material(\"Opal Glass\"));\no.push(cyl(0, 0, r - 8, c + 4, c + 85).material(p.Rim_Material));\no\n",
    "from": 0.0,
-   "guid": "599b89ed-ac87-4288-bf72-f70bd4599bae",
+   "guid": "a421b720-5df8-4b5a-af45-a27c00ed40d4",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998598,
+   "id": 998420,
    "to": 0.0
   }
  ],
@@ -31,6 +55,18 @@
    "kind": "material",
    "name": "Rim Material",
    "value": "White Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 9
   }
  ],
  "planes": [
@@ -110,14 +146,14 @@
     "radius": "Diameter / 2",
     "to": 360.0
    },
-   "guid": "942d8d7f-051d-4475-8637-45dcef29734d",
-   "id": 998601,
+   "guid": "09d20995-262e-469f-9de8-771cd08140a9",
+   "id": 998424,
    "style": "Overhead Lines",
    "visibility": {}
   },
   {
-   "guid": "62323477-7f01-494d-a280-53f8af9c12b6",
-   "id": 998600,
+   "guid": "a354592c-a500-4b4d-aeee-f6f58768cf59",
+   "id": 998423,
    "line": [
     [
      "-(Diameter / 2) * 0.7071",
@@ -132,8 +168,8 @@
    "visibility": {}
   },
   {
-   "guid": "b2a8b04a-263e-4ea6-a417-ac5b779a7dd0",
-   "id": 998599,
+   "guid": "6d315bd6-1779-468e-88dd-b210dfb14929",
+   "id": 998422,
    "line": [
     [
      "-(Diameter / 2) * 0.7071",

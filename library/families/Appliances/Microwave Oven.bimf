@@ -1,14 +1,38 @@
 {
  "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Counter Height + 100"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "ac3b0388-fe31-4d4a-99e6-165fabe66b78",
+   "id": 997908,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet z = p.Counter_Height;\no.push(rbox(-w / 2, -d + 20, z + 10, w / 2, 0, z + h, 10).material(p.Body_Material));\nfor x in [-1, 1] { for y in [-40, -d + 60] { o.push(cyl(x * (w / 2 - 40), y, 12, z, z + 10).material(\"Rubber\")); } }\no.push(bx(-w / 2 + 6, -d, z + 16, w / 2 - 125, -d + 20, z + h - 6).material(p.Door_Material));\no.push(bx(w / 2 - 121, -d, z + 16, w / 2 - 6, -d + 20, z + h - 6).material(p.Body_Material));\no.push(bx(w / 2 - 105, -d - 2, z + h - 70, w / 2 - 22, -d, z + h - 28).material(p.Door_Material));\no.push(cyl(0, 0, 24, 0, 20).rotate_x(90).move(w / 2 - 63, -d, z + 80).material(p.Door_Material));\no.push(bx(w / 2 - 140, -d - 26, z + 40, w / 2 - 128, -d - 16, z + h - 30).material(p.Body_Material));\no\n",
    "from": 0.0,
-   "guid": "15e73963-06fa-48ca-884a-56034bf4a0e5",
+   "guid": "308b5da0-0bdd-465e-9d10-41dd62b0a6ab",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 997814,
+   "id": 997907,
    "to": 0.0
   }
  ],
@@ -53,6 +77,18 @@
    "kind": "material",
    "name": "Door Material",
    "value": "Screen"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 1400
   }
  ],
  "planes": [

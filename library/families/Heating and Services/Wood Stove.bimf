@@ -1,14 +1,49 @@
 {
  "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    "-120 - Depth / 2",
+    "if(Flue, Flue Height, Height) + 40"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "cd47b565-c6c1-4229-9586-cfaf60aabc6a",
+   "id": 998392,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Flue",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 150.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(rbox(-w / 2 - 200, -d - 350, 0, w / 2 + 200, 0, 20, 10).material(p.Hearth_Material));\nlet y = -120;\nfor x in [-1, 1] { for q in [y - 45, y - d + 45] { o.push(leg([x * (w / 2 - 20), q, 20], [x * (w / 2 - 45), q, 130], 13, 20).material(p.Body_Material)); } }\no.push(cush(-w / 2, y - d, 130, w / 2, y, h - 25, 22).material(p.Body_Material));\no.push(rbox(-w / 2 - 15, y - d - 15, h - 25, w / 2 + 15, y + 10, h, 25).material(p.Body_Material));\no.push(ring(-w / 2 + 50, 220, w / 2 - 50, h - 90, 32, y - d - 16, y - d + 2).material(p.Body_Material));\no.push(bx(-w / 2 + 82, y - d - 8, 252, w / 2 - 82, y - d - 3, h - 122).material(\"Flame\"));\no.push(cyl(0, 0, 10, 0, 40).rotate_x(90).move(w / 2 - 62, y - d - 16, (h + 130) / 2).material(\"Brass\"));\nif p.Flue { o.push(cyl(0, y - d / 2, 75, h, max(p.Flue_Height, h + 100)).material(p.Body_Material)); o.push(cyl(0, y - d / 2, 90, h, h + 30).material(p.Body_Material)); }\no\n",
    "from": 0.0,
-   "guid": "fcdc3fe2-b0b1-42cc-ab66-b71b4bd3ad84",
+   "guid": "bdf4c855-67da-419c-b632-4b1d9252b20b",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998555,
+   "id": 998391,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Flue\no.push(mt(port([0, -120 - p.Depth / 2.0, (if p.Flue { p.Flue_Height } else { p.Height }) + 40], [0, 0, 1], 60, ngon(150 / 2.0, 24), ngon(150 / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "4a79fe83-9720-4128-9072-c79171aad31e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998390,
    "to": 0.0
   }
  ],
@@ -165,6 +200,20 @@
     138,
     52
    ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
   },
   "Sage Lacquer": {
    "color": [

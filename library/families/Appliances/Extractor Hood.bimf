@@ -1,14 +1,71 @@
 {
  "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    -140.0,
+    "Ceiling Height"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "07e4ba25-efdd-4559-ac00-125c9cf5db7d",
+   "id": 997929,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Exhaust",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 150.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    100.0,
+    0.0,
+    "Ceiling Height - 200"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "7221d0b6-294a-4a90-bd55-fddd44c41d31",
+   "id": 997928,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet b = p.Bottom_Height;\nlet e = p.Canopy_Height;\no.push(bx(-w / 2, -d, b, w / 2, 0, b + 40).material(p.Metal_Material));\no.push(stack([rr(-w / 2, -d, w / 2, 0, 2, b + 40), rr(-150, -290, 150, 0, 2, b + 40 + e)]).material(p.Metal_Material));\no.push(bx(-140, -280, b + 40 + e, 140, 0, max(p.Ceiling_Height, b + e + 60)).material(p.Metal_Material));\no.push(bx(-110, -d - 2, b + 10, 110, -d, b + 30).material(p.Trim_Material));\no\n",
    "from": 0.0,
-   "guid": "5cc6c881-79da-4105-ae51-170fba478156",
+   "guid": "40db6168-8c62-4408-b7bc-61e1c70255b8",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 997835,
+   "id": 997927,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Exhaust\no.push(mt(port([0, -140, p.Ceiling_Height], [0, 0, 1], 60, ngon(150 / 2.0, 24), ngon(150 / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "7769e785-2802-4792-ab67-b4e4c4a4e90f",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997926,
    "to": 0.0
   }
  ],
@@ -55,6 +112,18 @@
    "kind": "material",
    "name": "Trim Material",
    "value": "Screen"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 250
   }
  ],
  "planes": [
@@ -125,8 +194,8 @@
  ],
  "symbols": [
   {
-   "guid": "95b6958c-c6c0-42ef-8112-067307622a31",
-   "id": 997836,
+   "guid": "e34c0c19-bc18-4810-8a4d-dca6509c6621",
+   "id": 997930,
    "line": [
     [
      "-Width / 2",
@@ -175,6 +244,20 @@
     172,
     175,
     179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
    ],
    "texture": {
     "kind": "metal",

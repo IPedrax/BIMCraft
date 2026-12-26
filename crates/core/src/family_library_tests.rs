@@ -114,13 +114,129 @@ fn every_family_of_the_library_loads_and_builds_each_of_its_types() {
         assert!(names.insert(e.name.clone()), "two families named {}", e.name);
         assert_eq!(e.path.file_stem().unwrap().to_string_lossy(), e.name.as_str());
     }
-    // Four at a time: each family loads into a project of its own.
-    let parts: Vec<Vec<&library::Entry>> = (0..4).map(|n| all.iter().skip(n).step_by(4).collect()).collect();
+    // Eight at a time: each family loads into a project of its own.
+    let parts: Vec<Vec<&library::Entry>> = (0..8).map(|n| all.iter().skip(n).step_by(8).collect()).collect();
     let wrong: Vec<String> = std::thread::scope(|t| {
         let runs: Vec<_> = parts.iter().map(|p| t.spawn(|| p.iter().flat_map(|e| wrong_with(e)).collect::<Vec<_>>())).collect();
         runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The families of a service's category that join nothing.
+const UNJOINED: [&str; 1] = ["Fire Extinguisher"];
+
+/// What is wrong with a family's connectors, type by type: one missing where a service comes in, one that isn't on the
+/// object (nothing of it within 3 mm), or one whose pipe, duct or cable would run into the object it leaves.
+fn wrong_joins(name: &str, f: &crate::family::Family, types: &[String]) -> Vec<String> {
+    use crate::family::{Category, ConnectorKind};
+    let served = matches!(
+        f.category,
+        Category::Plumbing
+            | Category::Drain
+            | Category::Mechanical
+            | Category::Lighting
+            | Category::Equipment
+            | Category::AudioVisual
+            | Category::FireProtection
+            | Category::FireAlarm
+    );
+    let mut wrong = Vec::new();
+    if served && f.connectors.is_empty() && !UNJOINED.contains(&name) {
+        wrong.push(format!("{name}: no connector, though a service comes to it"));
+    }
+    for t in types.iter().filter(|_| !f.connectors.is_empty()) {
+        let none = std::collections::BTreeMap::new();
+        let tris: Vec<[[f64; 3]; 3]> = f.pieces(&f.values(t, &none).unwrap()).unwrap().into_iter().flat_map(|p| p.tris).collect();
+        for c in f.connector_values(t, &none).unwrap() {
+            let who = format!("{name} : {t}: {}", c.name);
+            let (Some(at), Some(way)) = (c.at, c.direction) else {
+                wrong.push(format!("{who}: no place or no direction"));
+                continue;
+            };
+            if matches!(c.kind, ConnectorKind::Pipe | ConnectorKind::Duct) && c.size.is_none() && c.width.is_none() {
+                wrong.push(format!("{who}: no size"));
+            }
+            let mut off = nearest(at, &tris);
+            // A duct on an opening, a chimney's flue, has nothing at its middle: its rim is on the object.
+            if let (true, ConnectorKind::Duct, Some(size)) = (off > 3.0, c.kind, c.size) {
+                off = rim(at, way, size / 2.0).into_iter().map(|p| nearest(p, &tris)).fold(0.0, f64::max);
+            }
+            if off > 3.0 {
+                wrong.push(format!("{who}: {off:.0} mm off the object, at {at:?}"));
+            }
+            if let Some(d) = tris.iter().filter_map(|t| ahead(at, way, t)).filter(|d| (3.0..60.0).contains(d)).reduce(f64::min) {
+                wrong.push(format!("{who}: faces into the object, {d:.0} mm on, at {at:?}"));
+            }
+        }
+    }
+    wrong
+}
+
+fn less(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// Eight points round a circle about `at` that faces `way`.
+fn rim(at: [f64; 3], way: [f64; 3], r: f64) -> Vec<[f64; 3]> {
+    let side = cross(way, if way[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] });
+    let long = dot(side, side).sqrt();
+    let u = side.map(|v| v / long);
+    let v = cross(way, u);
+    (0..8)
+        .map(|i| (f64::from(i) * 45.0).to_radians().sin_cos())
+        .map(|(s, c)| std::array::from_fn(|k| at[k] + r * (c * u[k] + s * v[k])))
+        .collect()
+}
+
+/// How far `p` is from the nearest of `tris`.
+fn nearest(p: [f64; 3], tris: &[[[f64; 3]; 3]]) -> f64 {
+    // No nearer than the box round it, which is quick to know.
+    let box_off = |t: &[[f64; 3]; 3]| {
+        (0..3).map(|k| (t[0][k].min(t[1][k]).min(t[2][k]) - p[k]).max(p[k] - t[0][k].max(t[1][k]).max(t[2][k]))).fold(0.0, f64::max)
+    };
+    tris.iter().fold(f64::MAX, |best, t| if box_off(t) >= best { best } else { best.min(away(p, t)) })
+}
+
+/// How far `p` is from a triangle.
+fn away(p: [f64; 3], t: &[[f64; 3]; 3]) -> f64 {
+    let n = cross(less(t[1], t[0]), less(t[2], t[0]));
+    let long = dot(n, n).sqrt();
+    let over = (0..3).all(|i| dot(cross(less(t[(i + 1) % 3], t[i]), less(p, t[i])), n) >= 0.0);
+    if long > 1e-9 && over {
+        return (dot(less(p, t[0]), n) / long).abs();
+    }
+    (0..3)
+        .map(|i| {
+            let (a, e) = (less(p, t[i]), less(t[(i + 1) % 3], t[i]));
+            let k = (dot(a, e) / dot(e, e).max(1e-12)).clamp(0.0, 1.0);
+            let d = less(a, [e[0] * k, e[1] * k, e[2] * k]);
+            dot(d, d).sqrt()
+        })
+        .fold(f64::MAX, f64::min)
+}
+
+/// How far on from `p`, going `way`, a triangle is met.
+fn ahead(p: [f64; 3], way: [f64; 3], t: &[[f64; 3]; 3]) -> Option<f64> {
+    let (a, b) = (less(t[1], t[0]), less(t[2], t[0]));
+    let h = cross(way, b);
+    let k = dot(a, h);
+    if k.abs() < 1e-9 {
+        return None;
+    }
+    let s = less(p, t[0]);
+    let u = dot(s, h) / k;
+    let q = cross(s, a);
+    let v = dot(way, q) / k;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0).then(|| dot(b, q) / k)
 }
 
 /// What is wrong with a family of the library, loaded into an empty project and each of its types placed.
@@ -148,6 +264,7 @@ fn wrong_with(e: &library::Entry) -> Vec<String> {
     if f.category == crate::family::Category::Generic {
         wrong.push(format!("{}: a generic family: say what it is in ci/family_library/categories.py", e.name));
     }
+    wrong.extend(wrong_joins(&e.name, f, &e.types));
     let hosted = f.category.hosted();
     if hosted {
         run(&mut s, "wall", json!({"points": [[0, 0], [200_000, 0]], "height": 6000}));

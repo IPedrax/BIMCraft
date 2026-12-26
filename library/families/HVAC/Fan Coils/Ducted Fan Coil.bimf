@@ -1,0 +1,423 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    "-Depth / 2 - 80",
+    "Bottom Height + Height / 2"
+   ],
+   "depth": "Height - 80",
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "fb4c40a5-6113-4a0e-b08e-858e5ed3fcb8",
+   "id": 998542,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 160"
+  },
+  {
+   "at": [
+    0.0,
+    "Depth / 2 + 80",
+    "Bottom Height + Height / 2"
+   ],
+   "depth": "Height - 60",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "return_air",
+   "flow": "in",
+   "guid": "6bf37ebb-299c-4aed-8803-003d285594e4",
+   "id": 998541,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Return air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 80"
+  },
+  {
+   "at": [
+    "Width / 2 + 45",
+    "Depth * 0.32",
+    "Bottom Height + Height * 0.7"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "0a6e1512-6f45-4c78-b4bc-f4bf6b5f3c0d",
+   "id": 998540,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 + 45",
+    "Depth * 0.18",
+    "Bottom Height + Height * 0.4"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "416ed468-3426-4fef-8904-942ecec8b231",
+   "id": 998539,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 + 45",
+    "Depth * 0.4",
+    "Bottom Height + 30"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "661a5c78-ead2-43e1-b007-6ed67f38ceb2",
+   "id": 998538,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condensate",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 + 70",
+    "-Depth / 2 + 95",
+    "Bottom Height + Height / 2"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "e52d9d2c-816b-4399-b34e-15fab9ecbce3",
+   "id": 998537,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\no.push(bx(-w / 2, -d / 2, b, w / 2, d / 2, b + h).material(p.Casing_Material));\n// its filter's frame on the return, and hangers\no.push(bx(-w / 2 - 12, d / 2 - 30, b - 6, w / 2 + 12, d / 2, b + h + 6).material(p.Casing_Material));\no.push(bx(w / 2, -d / 2 + 40, b + 40, w / 2 + 70, -d / 2 + 150, b + h - 40).material(\"White Steel\"));\nfor x in [-1, 1] { for y in [-1, 1] { o.push(bx(x * (w / 2 + 18) - 22, y * (d / 2 - 90) - 22, b + h - 6, x * (w / 2 + 18) + 22, y * (d / 2 - 90) + 22, b + h).material(\"Black Steel\")); o.push(cyl(x * (w / 2 + 24), y * (d / 2 - 90), 5, b + h - 25, b + h + 200).material(\"Black Steel\")); } }\no\n",
+   "from": 0.0,
+   "guid": "afd68161-a2f0-4dc3-bd86-13d66d45c34d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998536,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Supply air\no.push(mt(port([0, -p.Depth / 2.0 - 80, p.Bottom_Height + p.Height / 2.0], [0, -1, 0], 80, rect(-(p.Width - 160) / 2.0 - 0, -(p.Height - 80) / 2.0 - 0, (p.Width - 160) / 2.0 + 0, (p.Height - 80) / 2.0 + 0), rect(-(p.Width - 160) / 2.0 - 20, -(p.Height - 80) / 2.0 - 20, (p.Width - 160) / 2.0 + 20, (p.Height - 80) / 2.0 + 20)), \"Galvanized Steel\"));\n// Return air\no.push(mt(port([0, p.Depth / 2.0 + 80, p.Bottom_Height + p.Height / 2.0], [0, 1, 0], 80, rect(-(p.Width - 80) / 2.0 - 0, -(p.Height - 60) / 2.0 - 0, (p.Width - 80) / 2.0 + 0, (p.Height - 60) / 2.0 + 0), rect(-(p.Width - 80) / 2.0 - 20, -(p.Height - 60) / 2.0 - 20, (p.Width - 80) / 2.0 + 20, (p.Height - 60) / 2.0 + 20)), \"Galvanized Steel\"));\n// Chilled water supply\no.push(mt(port([p.Width / 2.0 + 45, p.Depth * 0.32, p.Bottom_Height + p.Height * 0.7], [1, 0, 0], 55, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water return\no.push(mt(port([p.Width / 2.0 + 45, p.Depth * 0.18, p.Bottom_Height + p.Height * 0.4], [1, 0, 0], 55, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Condensate\no.push(mt(port([p.Width / 2.0 + 45, p.Depth * 0.4, p.Bottom_Height + 30], [1, 0, 0], 50, ngon(25 / 2.0, 24), ngon(25 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "186cdc56-d7f7-40f4-84a1-4307d530924a",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998535,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "AIRCONDITIONINGUNIT"
+ },
+ "name": "Ducted Fan Coil",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 950
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 560
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 2700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 90
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "1e2e36d2-9710-4d21-81ab-762c2089d213",
+   "id": 998546,
+   "line": [
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "91e7a37a-e924-47dc-a403-009870e2f3b1",
+   "id": 998545,
+   "line": [
+    [
+     "-Width / 2",
+     "0"
+    ],
+    [
+     "Width / 2",
+     "0"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "61fc171a-077f-4ca8-a559-1e9acb79eb06",
+   "id": 998544,
+   "line": [
+    [
+     "0",
+     "Depth / 4"
+    ],
+    [
+     "0",
+     "-Depth / 4"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "05c4e313-270e-499f-97be-afc88dcc6da1",
+   "id": 998543,
+   "line": [
+    [
+     "-50",
+     "-Depth / 4 + 60"
+    ],
+    [
+     "0",
+     "-Depth / 4"
+    ],
+    [
+     "50",
+     "-Depth / 4 + 60"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "14 kW High Pressure": {
+   "Depth": 800,
+   "Height": 400,
+   "Load": 600,
+   "Width": 1550
+  },
+  "4 kW": {},
+  "7 kW": {
+   "Height": 280,
+   "Load": 180,
+   "Width": 1300
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

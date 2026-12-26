@@ -71,6 +71,7 @@ let r = p.Diameter / 2;
 let c = p.Ceiling_Height;
 o.push(lathe([[r * 0.5, c - 80], [r * 0.85, c - 74], [r - 14, c - 60], [r - 14, c - 10]]).material($Diffuser));
 o.push(extrude(ngon(r, 32).hole(ngon(r - 13, 32)), c - 62, c).material($Rim));
+o.push(cyl(0, 0, r * 0.4, c - 10, c).material($Rim));
 """, "400: ; 600: Diameter=600; 300 White: Diameter=300, Rim=White Lacquer", **over(r="Diameter / 2"))
 
 family(L, "Track Spotlights", "Length=1500, Ceiling Height=2600, #Spots=4, @Metal=Black Steel", """
@@ -570,11 +571,15 @@ for i in 0..n { let x = (i - (n - 1) / 2.0) * p.Hoop_Spacing;
     o.push(rod(q, 24).material($Metal)); for y in [-a, a] { o.push(cyl(x, y, 60, 0, 10).material($Metal)); } }
 """, "Four Hoops: ; One Hoop: Hoops=1; Eight Hoops: Hoops=8")
 
-family(G, "Bollard", "Diameter=170, Height=950, ?Light=no, @Body=Cast Iron", """
+family(G, "Bollard", "Diameter=170, Height=950, @Body=Cast Iron", """
 let r = p.Diameter / 2;
-if p.Light { o.push(cyl(0, 0, r, 0, h - 220).material($Body)); o.push(cyl(0, 0, r - 15, h - 220, h - 60).material("Opal Glass")); for i in 0..3 { o.push(extrude(ngon(r, 24).hole(ngon(r - 18, 24)), h - 185 + i * 45, h - 178 + i * 45).material($Body)); } o.push(cyl(0, 0, r, h - 60, h).material($Body)); }
-else { o.push(lathe([[r * 1.25, 0], [r * 1.25, 60], [r, 90], [r * 0.85, h - 190], [r * 1.02, h - 175], [r * 1.02, h - 140], [r * 0.82, h - 125], [r * 0.9, h - 50], [r * 0.6, h - 12], [r * 0.2, h]]).material($Body)); }
-""", "Cast Iron: ; Light: Diameter=140, Height=800, Light=yes; Concrete: Diameter=300, Height=600, Body=Cast Concrete")
+o.push(lathe([[r * 1.25, 0], [r * 1.25, 60], [r, 90], [r * 0.85, h - 190], [r * 1.02, h - 175], [r * 1.02, h - 140], [r * 0.82, h - 125], [r * 0.9, h - 50], [r * 0.6, h - 12], [r * 0.2, h]]).material($Body));
+""", "Cast Iron: ; Concrete: Diameter=300, Height=600, Body=Cast Concrete")
+
+family(G, "Lit Bollard", "Diameter=140, Height=800, @Body=Cast Iron", """
+let r = p.Diameter / 2;
+o.push(cyl(0, 0, r, 0, h - 220).material($Body)); o.push(cyl(0, 0, r - 15, h - 220, h - 60).material("Opal Glass")); for i in 0..3 { o.push(extrude(ngon(r, 24).hole(ngon(r - 18, 24)), h - 185 + i * 45, h - 178 + i * 45).material($Body)); } o.push(cyl(0, 0, r, h - 60, h).material($Body));
+""", "800: ; 1000 Black: Height=1000, Body=Black Steel")
 
 family(G, "Street Lamp", "Height=5000, Arm Length=1100, #Arms=1, @Metal=Cast Iron", """
 o.push(lathe([[140, 0], [140, 20], [85, 60], [80, 900], [60, 930], [38, h - 60], [38, h]]).material($Metal));

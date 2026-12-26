@@ -1,14 +1,38 @@
 {
  "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    200.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "fcd239ae-8fc4-4a29-9105-82972097b15d",
+   "id": 997950,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d + 50, 30, w / 2, 0, h).material(p.Body_Material));\no.push(bx(-w / 2 + 15, -d + 90, 0, w / 2 - 15, -40, 30).material(\"Black Steel\"));\no.push(rbox(-w / 2 + 2, -d, 80, w / 2 - 2, -d + 46, h - 30, 12).material(p.Body_Material));\no.push(mt(pull(w / 2 - 45, h - 200, 220, true, -d), p.Handles_Material));\no\n",
    "from": 0.0,
-   "guid": "954cd53d-d959-42c9-9ce1-e74a26d10962",
+   "guid": "0f0d2365-135d-43c1-b2a6-33c377f29881",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 997824,
+   "id": 997949,
    "to": 0.0
   }
  ],
@@ -47,6 +71,18 @@
    "kind": "material",
    "name": "Handles Material",
    "value": "Brushed Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 120
   }
  ],
  "planes": [

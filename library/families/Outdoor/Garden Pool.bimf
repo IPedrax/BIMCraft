@@ -1,14 +1,95 @@
 {
  "category": "site",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 190",
+    0.0,
+    -250.0
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "other",
+   "flow": "out",
+   "guid": "3b332e8b-2e71-47d9-9808-5d9bc766c90e",
+   "id": 998353,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Return to the filter",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 50.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length / 2 + 190",
+    0.0,
+    -500.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "other",
+   "flow": "in",
+   "guid": "12c71b31-6b55-467d-b2c3-7d29922276b4",
+   "id": 998352,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Inlet from the filter",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 50.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    0.0,
+    "-Depth Below - 190"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "0784a4d2-54fb-416b-971f-51d7bd848912",
+   "id": 998351,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Main drain",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 80.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\nlet a = p.Length / 2;\nlet b = w / 2;\nlet k = p.Depth_Below;\nlet c = p.Coping;\nfor s in [-1, 1] {\n    o.push(bx(-a - c, min(s * b, s * (b + c)), 0, a + c, max(s * b, s * (b + c)), 40).material(p.Edge_Material));\n    o.push(bx(min(s * a, s * (a + c)), -b, 0, max(s * a, s * (a + c)), b, 40).material(p.Edge_Material));\n    o.push(bx(-a - 150, min(s * b, s * (b + 150)), -k, a + 150, max(s * b, s * (b + 150)), 0).material(p.Lining_Material));\n    o.push(bx(min(s * a, s * (a + 150)), -b, -k, max(s * a, s * (a + 150)), b, 0).material(p.Lining_Material));\n}\no.push(bx(-a - 150, -b - 150, -k - 150, a + 150, b + 150, -k).material(p.Lining_Material));\no.push(bx(-a, -b, -110, a, b, -100).material(p.Water_Material));\nfor i in 1..5 { o.push(bx(-a, -b, -k, -a + 300 * i, b, -k * i / 5.0).material(p.Lining_Material)); }\nif p.Ladder { for y in [-250, 250] { o.push(rod([[a + 350, y, 40], [a + 350, y, 750], [a + 40, y, 850], [a - 70, y, 700], [a - 70, y, -900]], 20).material(\"Brushed Steel\")); } for i in 0..3 { o.push(bx(a - 100, -250, -250 - i * 280, a - 40, 250, -225 - i * 280).material(\"Brushed Steel\")); } }\no\n",
    "from": 0.0,
-   "guid": "8d362a07-d6db-478c-96a8-60f066dcc359",
+   "guid": "a4cbf820-bfca-44dd-b2e9-8d5ccce32b16",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998469,
+   "id": 998350,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Return to the filter\no.push(mt(port([-p.Length / 2.0 - 190, 0, -250], [-1, 0, 0], 40, ngon(50 / 2.0, 24), ngon(50 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Inlet from the filter\no.push(mt(port([p.Length / 2.0 + 190, 0, -500], [1, 0, 0], 40, ngon(50 / 2.0, 24), ngon(50 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Main drain\no.push(mt(port([0, 0, -p.Depth_Below - 190], [0, 0, -1], 40, ngon(80 / 2.0, 24), ngon(80 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "21824bbf-291c-42cb-9bb7-0250e8ad769c",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998349,
    "to": 0.0
   }
  ],
@@ -177,6 +258,13 @@
     194
    ],
    "transparency": 40
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
   }
  }
 }

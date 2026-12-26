@@ -1,14 +1,72 @@
 {
  "category": "plumbing",
+ "connectors": [
+  {
+   "at": [
+    "0 - Spread / 2",
+    0.0,
+    "Mounting Height - 60"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "hot",
+   "flow": "in",
+   "guid": "8c436e6f-eeaa-488b-9e35-62260a5144bf",
+   "id": 998649,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Hot water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "0 + Spread / 2",
+    0.0,
+    "Mounting Height - 60"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "ddcbeb64-64ca-4247-b5fe-2e51469362d5",
+   "id": 998648,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\nfn arch(x, y, z, up, r, drop) { let q = [[x, y, z]]; for i in 0..=12 { q.push([x, y - r + r * cosd(i * 15), z + up + r * sind(i * 15)]); } if drop > 0 { q.push([x, y - 2 * r, z + up - drop]); } q }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet z = p.Mounting_Height;\nlet r = p.Reach / 2.0;\nlet k = p.Spread / 2;\nfor s in [-1, 1] {\n    o.push(lathe([[27, z], [27, z + 6], [15, z + 16], [13, z + 78], [18, z + 84], [18, z + 96], [10, z + 104]]).move(s * k, 0, 0).material(p.Metal_Material));\n    // a lever of porcelain, out to the side\n    o.push(rod([[s * k, 0, z + 98], [s * (k + 75), 0, z + 112]], 7).material(p.Handles_Material));\n}\no.push(rod([[-k, 0, z + 62], [k, 0, z + 62]], 11).material(p.Metal_Material));\no.push(lathe([[17, z + 46], [17, z + 78], [12, z + 86]]).material(p.Metal_Material));\no.push(rod(arch(0, 0, z + 80, max(h - 80 - r, 20), r, 20), 11).material(p.Metal_Material));\no\n",
    "from": 0.0,
-   "guid": "338627a7-b0ba-4d13-a595-a4c583c12cff",
+   "guid": "878a5d2a-e290-4397-91d7-5922216fd7aa",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998643,
+   "id": 998647,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Hot water\no.push(mt(port([0 - p.Spread / 2.0, 0, p.Mounting_Height - 60], [0, 0, -1], 60, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Cold water\no.push(mt(port([0 + p.Spread / 2.0, 0, p.Mounting_Height - 60], [0, 0, -1], 60, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "4451099b-16e4-4264-afbf-124ff986c935",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998646,
    "to": 0.0
   }
  ],

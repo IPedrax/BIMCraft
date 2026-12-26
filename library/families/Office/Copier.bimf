@@ -1,14 +1,58 @@
 {
  "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    -100.0,
+    0.0,
+    300.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "ca928188-c58b-4f18-bf15-4ed855473979",
+   "id": 998073,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    100.0,
+    0.0,
+    300.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "c1201dde-dab1-422a-bb1e-1a02031ac1a6",
+   "id": 998072,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Data",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d + 40, 0, w / 2, 0, h - 330).material(p.Body_Material));\nfor i in 0..3 { let z = 60 + i * (h - 430) / 3.0; o.push(front(-w / 2 + 10, z, w / 2 - 10, z + (h - 430) / 3.0, -d + 40).material(if i == 2 { p.Trays_Material } else { p.Body_Material })); o.push(bx(-60, -d + 12, z + 60, 60, -d + 21, z + 85).material(p.Trays_Material)); }\no.push(bx(-w / 2, -d + 40, h - 330, -w / 2 + 90, 0, h - 160).material(p.Body_Material));\no.push(bx(-w / 2 + 90, -60, h - 330, w / 2, 0, h - 160).material(p.Trays_Material));\no.push(bx(-w / 2 - 10, -d + 20, h - 160, w / 2 + 10, 0, h - 90).material(p.Body_Material));\no.push(rbox(-w / 2, -d + 60, h - 90, w / 2, -10, h, 25).material(p.Trays_Material));\no.push(slab(rect(-130, 0, 130, 130), 0, 20).rotate_x(-55).move(w / 2 - 150, -d + 25, h - 130).material(\"Screen\"));\no\n",
    "from": 0.0,
-   "guid": "8c2de4f2-c4dc-4d26-9054-992bce65ce49",
+   "guid": "995f9e57-f9b8-49c3-abb4-b6fd5199d770",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998059,
+   "id": 998071,
    "to": 0.0
   }
  ],
@@ -43,6 +87,18 @@
    "kind": "material",
    "name": "Trays Material",
    "value": "Cast Iron"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 1500
   }
  ],
  "planes": [

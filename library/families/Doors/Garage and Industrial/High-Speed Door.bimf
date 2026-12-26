@@ -1,14 +1,38 @@
 {
  "category": "door",
+ "connectors": [
+  {
+   "at": [
+    "Width / 2 + 170",
+    "-Wall Thickness / 2 - 210",
+    "Height + 210"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "2025e3c4-383e-4fc9-977b-fae506c03a84",
+   "id": 998642,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet y = -t / 2;\nlet a = h * 0.38;\no.push(bx(-w / 2, y - 60, 0, w / 2, y - 54, a).material(p.Curtain_Material));\no.push(bx(-w / 2, y - 60, a, w / 2, y - 54, a + 700).material(p.Window_Material));\no.push(bx(-w / 2, y - 60, a + 700, w / 2, y - 54, h).material(p.Curtain_Material));\nfor z in [0, a - 20, a + 700, h * 0.85] { o.push(bx(-w / 2, y - 72, z, w / 2, y - 42, z + 45).material(p.Frame_Material)); }\nfor s in [-1, 1] { o.push(bx(min(s * (w / 2 - 20), s * (w / 2 + 160)), y - 150, 0, max(s * (w / 2 - 20), s * (w / 2 + 160)), y, h).material(p.Frame_Material)); o.push(bx(min(s * (w / 2 + 50), s * (w / 2 + 90)), y - 153, 600, max(s * (w / 2 + 50), s * (w / 2 + 90)), y - 150, 1600).material(\"Flame\")); }\no.push(rbox(-w / 2 - 170, y - 420, h, w / 2 + 170, y, h + 420, 40).material(p.Frame_Material));\no\n",
    "from": 0.0,
-   "guid": "fe28154a-0824-4a96-ae13-9d6f9418c843",
+   "guid": "ecd09e3f-699c-4399-84fa-7d4196fc43aa",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998300,
+   "id": 998641,
    "to": 0.0,
    "visibility": {
     "plan": false
@@ -59,6 +83,18 @@
    "kind": "material",
    "name": "Frame Material",
    "value": "Brushed Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 1500
   }
  ],
  "planes": [
@@ -129,8 +165,8 @@
  ],
  "symbols": [
   {
-   "guid": "a2f64cf8-594b-435b-afed-07833c476cac",
-   "id": 998304,
+   "guid": "ab8e692c-1459-4e4c-863c-b611536c1197",
+   "id": 998646,
    "line": [
     [
      "-Width / 2 - 160",
@@ -156,8 +192,8 @@
    "visibility": {}
   },
   {
-   "guid": "7c7fd941-ebd3-49e8-a35e-a92a2a635e58",
-   "id": 998303,
+   "guid": "158bb435-05e4-4a7a-bb86-d65e27784848",
+   "id": 998645,
    "line": [
     [
      "Width / 2",
@@ -183,8 +219,8 @@
    "visibility": {}
   },
   {
-   "guid": "f59a10fa-1414-4887-970c-9a510020015d",
-   "id": 998302,
+   "guid": "655df925-0d16-4c85-9d87-9c04a8e6bd15",
+   "id": 998644,
    "line": [
     [
      "-Width / 2",
@@ -211,8 +247,8 @@
    "visibility": {}
   },
   {
-   "guid": "1efecaac-4bee-4216-b896-08d1f0ef938d",
-   "id": 998301,
+   "guid": "679c4651-b66b-41fe-9da1-d04d42528259",
+   "id": 998643,
    "line": [
     [
      "-Width / 2 - 170",

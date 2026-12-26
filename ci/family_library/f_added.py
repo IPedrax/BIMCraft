@@ -1,4 +1,5 @@
 """Faucets, wall basins, ladders, chimneys and the bigger heating units. What stands at a wall has its back on the x axis."""
+from connections import duct
 from kit import family
 
 F, B, L, H = "Faucets", "Bathroom", "Ladders", "Heating and Services"
@@ -142,7 +143,6 @@ fn deck(w, d, rx, ry, k, z) {
 fn flat(q) { polygon(q.map(|c| [c[0], c[1]])) }
 """
 BASIN = """
-let n = max(p.Basins, 1);
 let e = w * 1.0 / n;
 let c = -(d - 95) / 2 - 80;
 let top = deck(w, d, rx, ry, 0, 0);
@@ -162,20 +162,23 @@ for i in 0..n {
 }
 """
 SET = "?Faucets=yes, @Ceramic=Glazed Ceramic, @Metal=Brushed Steel"
-family(B, "Oval Wall Basin", f"Width=600, Depth=460, Height=850, #Basins=1, {SET}", DECK + """
+OVAL = """
 fn bowl(x, y, a, b, z) { let q = []; for i in 0..40 { q.push([x + a * cosd(i * 9), y + b * sind(i * 9), z]); } q }
-let a = min(w * 0.5 / max(p.Basins, 1) - 55, 240);
+let a = min(w * 0.5 / n - 55, 240);
 let b = (d - 95) / 2 - 20;
-let rx = if p.Basins > 1 { min(w / 4.0, 300) } else { w / 2.0 - 1 };
+let rx = if n > 1 { min(w / 4.0, 300) } else { w / 2.0 - 1 };
 let ry = d * 0.72;
-""" + BASIN, "Single 600: ; Single 500: Width=500, Depth=420; Double 1200: Width=1200, Basins=2; Double 1400 Brass: Width=1400, Basins=2, Metal=Brass")
-family(B, "Rectangular Wall Basin", f"Width=600, Depth=460, Height=850, #Basins=1, {SET}", DECK + """
+"""
+RECTANGULAR = """
 fn bowl(x, y, a, b, z) { rr(x - a, y - b, x + a, y + b, 34, z) }
-let a = min(w * 0.5 / max(p.Basins, 1) - 32, 270);
+let a = min(w * 0.5 / n - 32, 270);
 let b = (d - 95) / 2 - 10;
 let rx = 18;
 let ry = 18;
-""" + BASIN, "Single 600: ; Single 500: Width=500, Depth=420; Double 1200: Width=1200, Basins=2; Double 1400 Black: Width=1400, Basins=2, Metal=Black Steel")
+"""
+for shape, bowl in (("Oval", OVAL), ("Rectangular", RECTANGULAR)):
+    family(B, f"{shape} Wall Basin", f"Width=600, Depth=460, Height=850, {SET}", DECK + "let n = 1;" + bowl + BASIN, "600: ; 500: Width=500, Depth=420; 600 Brass: Metal=Brass")
+    family(B, f"Double {shape} Wall Basin", f"Width=1200, Depth=460, Height=850, {SET}", DECK + "let n = 2;" + bowl + BASIN, "1200: ; 1400 Black: Width=1400, Metal=Black Steel")
 
 # ---- ladders: fixed to a wall behind them, up to a landing Height above their foot
 LADDER = """
@@ -219,8 +222,7 @@ for i in 0..v { let t = 20 + 140.0 * i / (v - 1); o.push(bx(-20, -4, z0, 20, 4, 
 """, "Galvanized: ; Black: Metal=Black Steel; Wide Cage: Cage Diameter=800, Width=500, Cage Bars=7")
 
 # ---- chimneys
-family(H, "Masonry Chimney", "Width=600, Depth=600, ~Height=6000, #Flues=1, Flue Diameter=220, Cap Overhang=60, Cap Thickness=90, Pot Height=350, @Body=Firebrick, @Cap=Cast Concrete, @Pots=Terracotta", """
-let n = max(p.Flues, 1);
+STACK = """
 let e = w * 1.0 / n;
 let r = max(min(p.Flue_Diameter / 2.0, min(e, d * 1.0) / 2 - 60), 20);
 let shaft = rect(-w / 2, -d / 2, w / 2, d / 2);
@@ -237,7 +239,11 @@ if p.Pot_Height > 0 { for i in 0..n {
     let u = p.Pot_Height;
     o.push(lathe([[r + 34, 0], [r + 26, u * 0.12], [r + 14, u * 0.82], [r + 26, u * 0.86], [r + 26, u], [r, u], [r, 1]]).move(-w / 2 + e * (i + 0.5), 0, h).material($Pots));
 } }
-""", "One Flue 600: ; Two Flues 1000: Width=1000, Flues=2; Three Flues 1400: Width=1400, Flues=3; Rendered 600: Body=White Lacquer, Cap=Dark Stone, Pot Height=0")
+"""
+FLUES = "Depth=600, ~Height=6000, Flue Diameter=220, Cap Overhang=60, Cap Thickness=90, Pot Height=350, @Body=Firebrick, @Cap=Cast Concrete, @Pots=Terracotta"
+for n, name, wide in ((1, "Masonry Chimney", 600), (2, "Two-Flue Masonry Chimney", 1000), (3, "Three-Flue Masonry Chimney", 1400)):
+    family(H, name, f"Width={wide}, {FLUES}", f"let n = {n};" + STACK, f"{wide}: ; {wide} Rendered: Body=White Lacquer, Cap=Dark Stone, Pot Height=0",
+           joins=[duct("Flue" if n == 1 else f"Flue {i + 1}", "exhaust_air", "in", (f"Width * {(i + 0.5) / n - 0.5:.6f}", 0, 0), "-z", "Flue Diameter", back=0) for i in range(n)])
 
 family(H, "Steel Chimney", "Diameter=250, ~Height=6000, Section Length=1000, Wall Distance=150, ?Rain Cap=yes, @Metal=Brushed Steel", """
 let r = p.Diameter / 2;
@@ -246,7 +252,7 @@ let s = max(p.Section_Length, 300);
 o.push(cyl(0, y, r, 150, h).material($Metal));
 // the tee it is swept through at its foot
 o.push(cyl(0, y, r + 8, 100, 150).material($Metal));
-o.push(rod([[0, y, 450], [0, 0, 450]], r * 0.7).material($Metal));
+o.push(rod([[0, y, 450], [0, 0, 450]], r * 0.98).material($Metal));
 let n = min(floor((h - 200.0) / s), 60).to_int();
 for i in 1..=n { let z = 150 + i * s; if z < h - 60 { o.push(cyl(0, y, r + 6, z - 25, z + 25).material($Metal)); } }
 // brackets, one to every other section
@@ -262,7 +268,7 @@ if p.Rain_Cap {
 """, "250: ; 150: Diameter=150, Wall Distance=100; 350 Black: Diameter=350, Metal=Black Steel")
 
 # ---- heating units
-family(H, "Warm Air Furnace", "Width=530, Depth=740, Height=1100, Plenum Height=450, Flue Height=2400, ?Ducts=yes, @Casing=White Steel, @Ducts=Galvanized Steel", """
+family(H, "Warm Air Furnace", "Width=530, Depth=740, Height=1100, Plenum Height=450, Flue Height=2400, @Casing=White Steel, @Ducts=Galvanized Steel", """
 o.push(bx(-w / 2 + 20, -d + 20, 0, w / 2 - 20, -20, 40).material("Rubber"));
 o.push(rbox(-w / 2, -d, 40, w / 2, 0, h, 8).material($Casing));
 let m = 40 + (h - 40) * 0.48;
@@ -277,7 +283,7 @@ o.push(bx(-w / 2 + 50, -d - 18, m - 130, -w / 2 + 170, -d - 12, m - 60).material
 o.push(rod([[w / 2, -d + 160, m + 60], [w / 2 + 90, -d + 160, m + 60], [w / 2 + 90, -d + 160, h + 300]], 13).material("Brass"));
 let f = max(p.Flue_Height, h + 200);
 o.push(cyl(-w / 2 + 110, -d + 130, 60, h, f).material($Ducts));
-if p.Ducts {
+{
     // the warm air's plenum over it, the return coming down beside it to the blower
     let u = h + p.Plenum_Height;
     o.push(bx(-w / 2 + 30, -d + 220, h, w / 2 - 30, -30, u).material($Ducts));
@@ -286,7 +292,7 @@ if p.Ducts {
     o.push(bx(-w / 2 - 290, -d + 180, 480, -w / 2 - 40, -80, u).material($Ducts));
     o.push(bx(-w / 2 - 298, -d + 172, 640, -w / 2 - 32, -72, 665).material($Ducts));
 }
-""", "530: ; 620: Width=620, Height=1200; Without Ducts: Ducts=no; Graphite 530: Casing=Cast Iron")
+""", "530: ; 620: Width=620, Height=1200; Graphite 530: Casing=Cast Iron")
 
 family(H, "Twin-Fan Heat Pump", "Width=1100, Depth=460, Height=1550, ?Feet=yes, @Casing=White Steel, @Grilles=Cast Iron", """
 let k = if p.Feet { 110 } else { 0 };
