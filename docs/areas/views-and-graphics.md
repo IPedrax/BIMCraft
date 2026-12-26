@@ -1077,7 +1077,7 @@ picture's nearest pixel to each of the view's, clipped to the view, as one `Prim
 moved (`transform` moves its middle; a turn keeps it upright, a mirror is refused) and deleted as any element. Linked, it keeps
 its file (`path`), which `reload_image {id, path?}` reads again for every image of that picture and file, and Manage Links lists on
 its Images tab; the picture it showed goes when nothing else shows it. The Asset Manager lists it among the picture's users.
-A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024):
+A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024; a texture of a larger one is looked up from the level that fits, `Sampler`):
 `Picture::import_at`. A file that fits is kept byte for byte, so a JPEG stays the JPEG it came in as (`Picture::is_jpeg`), as
 small as it was; one halved to fit is written again as what it was (a JPEG at quality 90 through jpeg-encoder, or a PNG). A
 project file holds either under the picture's `png` key, which every version reads (both are known by their first bytes).

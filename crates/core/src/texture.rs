@@ -265,7 +265,7 @@ impl TryFrom<PictureFile> for Picture {
     fn try_from(f: PictureFile) -> Result<Picture, String> {
         let bytes = unbase64(&f.png).ok_or("a picture's data isn't base64")?;
         let (mut w, mut h) = measured(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
-        while !fits((w, h), MAX_SIDE) {
+        while !fits((w, h), MAX_PLACED_SIDE) {
             (w, h) = halved((w, h));
         }
         Ok(Picture { name: f.name, png: Arc::new(bytes), size: (w, h), levels: Arc::default() })
@@ -290,10 +290,11 @@ fn held(base: Level) -> Arc<OnceLock<Arc<Vec<Level>>>> {
 }
 
 impl Picture {
-    /// Its levels, finest first. A project's file says only its size when it opens ([`measured`]): one spoilt after that is white.
+    /// Its levels, finest first, from as large as it was taken in: a placed one's are a drawing's, and [`Sampler`] looks a
+    /// texture up in those a texture has. A project's file says only its size when it opens ([`measured`]): one spoilt after that is white.
     fn levels(&self) -> &Arc<Vec<Level>> {
         self.levels.get_or_init(|| {
-            let base = decode(&self.png).map(|b| shrunk_to(b, MAX_SIDE));
+            let base = decode(&self.png).map(|b| shrunk_to(b, MAX_PLACED_SIDE));
             Arc::new(chain(base.unwrap_or_else(|_| Level { w: 1, h: 1, rgb: vec![255; 3] })))
         })
     }
@@ -890,7 +891,9 @@ pub fn level_for(texel: f64, foot: f64, count: usize) -> usize {
 /// A texture ready to look up: what colour a point `(u, v)` of a face's plane, in mm, shows.
 #[derive(Clone)]
 pub struct Sampler {
-    levels: Arc<Vec<Level>>,
+    all: Arc<Vec<Level>>,
+    /// Which of them is the finest it looks up in: the first of [`MAX_SIDE`] px a side at most, whatever a picture is kept at.
+    finest: usize,
     size: [f64; 2],
     turn: (f64, f64),
     offset: [f64; 2],
@@ -905,10 +908,22 @@ impl Sampler {
             Kind::Image => Arc::clone(images.get(&texture.image)?.levels()),
             kind => pattern(kind, color),
         };
-        let base = levels.first()?;
+        let finest = levels.iter().position(|l| fits((l.w, l.h), MAX_SIDE))?;
+        let base = levels.get(finest)?;
         let texel = (texture.size[0] / base.w as f64).max(texture.size[1] / base.h as f64);
         let (s, c) = texture.angle.to_radians().sin_cos();
-        (texel.is_finite() && texel > 0.0).then_some(Sampler { levels, size: texture.size, turn: (s, c), offset: texture.offset, texel })
+        (texel.is_finite() && texel > 0.0).then_some(Sampler {
+            all: levels,
+            finest,
+            size: texture.size,
+            turn: (s, c),
+            offset: texture.offset,
+            texel,
+        })
+    }
+
+    fn levels(&self) -> &[Level] {
+        self.all.get(self.finest..).unwrap_or_default()
     }
 
     /// The colour at `(u, v)` mm over its face, for a pixel that covers `foot` mm of it: the coarser level of the picture
@@ -918,19 +933,19 @@ impl Sampler {
         let (x, y) = (x * self.turn.1 + y * self.turn.0, y * self.turn.1 - x * self.turn.0);
         let (fu, fv) = (x / self.size[0], -y / self.size[1]);
         let (fu, fv) = (fu - fu.floor(), fv - fv.floor());
-        let Some(l) = self.levels.get(self.level_for(foot)) else { return Rgb(128, 128, 128) };
+        let Some(l) = self.levels().get(self.level_for(foot)) else { return Rgb(128, 128, 128) };
         let [r, g, b] = l.bilinear(fu, fv);
         Rgb(r.clamp(0.0, 255.0) as u8, g.clamp(0.0, 255.0) as u8, b.clamp(0.0, 255.0) as u8)
     }
 
     /// The level of the mip chain a pixel that covers `foot` mm of the face looks up in.
     pub fn level_for(&self, foot: f64) -> usize {
-        level_for(self.texel, foot, self.levels.len())
+        level_for(self.texel, foot, self.levels().len())
     }
 
     /// Its colour on average: its coarsest level's one pixel.
     pub fn average(&self) -> Rgb {
-        match self.levels.last().and_then(|l| l.rgb.get(..3)) {
+        match self.levels().last().and_then(|l| l.rgb.get(..3)) {
             Some(&[r, g, b]) => Rgb(r, g, b),
             _ => Rgb(128, 128, 128),
         }
@@ -943,7 +958,7 @@ impl Sampler {
             turn: self.turn,
             offset: self.offset,
             texel: self.texel,
-            levels: self.levels.iter().map(|l| (l.w, l.h, l.rgb.as_slice())).collect(),
+            levels: self.levels().iter().map(|l| (l.w, l.h, l.rgb.as_slice())).collect(),
         }
     }
 
@@ -1147,6 +1162,19 @@ mod tests {
         assert_eq!((kept.size(), kept.levels.get().is_none()), ((8, 4), true));
         assert_eq!(kept.rgba(2, 1), come.rgba(2, 1));
         assert!(kept.clone().levels.get().is_some(), "and once for every copy of it");
+    }
+
+    #[test]
+    fn a_placed_picture_is_read_back_whole_and_a_texture_of_it_is_a_textures_size() {
+        let come = Picture::import_at("shot", &png(1600, 800, [200, 10, 10, 255]), MAX_PLACED_SIDE).unwrap();
+        let kept: Picture = serde_json::from_str(&serde_json::to_string(&come).unwrap()).unwrap();
+        assert_eq!((kept.size(), kept.levels()[0].w), ((1600, 800), 1600));
+        let mut t = Texture::new(Kind::Image);
+        (t.image, t.size) = (kept.id(), [800.0, 400.0]);
+        let images = BTreeMap::from([(kept.id(), kept)]);
+        let s = Sampler::new(&t, [0; 3], &images).unwrap();
+        assert_eq!((s.plan().levels[0].0, s.plan().levels[0].1, s.texel), (800, 400, 1.0));
+        assert_eq!(s.at(10.0, 10.0, 1.0), Rgb(200, 10, 10));
     }
 
     #[test]

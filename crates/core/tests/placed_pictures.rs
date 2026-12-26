@@ -157,6 +157,15 @@ mod tests {
             let got = printed(&mut s, id, page.clone());
             assert!(near(&got, 1417, 1063), "{page}: {got:?}");
         }
+        // A project opened again has all of it still.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.bimc");
+        run(&mut s, "save", json!({"path": file}));
+        run(&mut s, "open", json!({"path": file}));
+        let shown = run(&mut s, "elements", json!({"category": "image"}));
+        assert!(shown.to_string().contains("\"size\":[1600,1200]"), "{shown}");
+        let got = printed(&mut s, id, json!({}));
+        assert!(near(&got, 1417, 1063), "opened again: {got:?}");
         let got = printed(&mut s, id, json!({"region": [230, 150, 330, 210]}));
         assert!(near(&got, 945, 709), "{got:?}");
         // No more than it has.
