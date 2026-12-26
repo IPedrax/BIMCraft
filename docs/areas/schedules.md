@@ -294,6 +294,13 @@ other view goes on one. A placement holds only its spot and its turn: the column
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
 
+**Filters joined by and and by or** (`schedule/matching.rs`). A schedule lists the elements that match all of its filters, or any of
+them (`Schedule.matching`, `match` in the command). Filters of one `group` count as one and join the other way round, so all with a
+group is `(A or B) and C`, and any with one `(A and B) or C`. On the Filter tab the first list says all or any, a frame holds a group,
+and Or (And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
+by This Value and Leave Out This Value narrow what is listed (`Match::narrowed`): where any will do they go with every choice. A
+view's filter (`ViewFilter`) holds every rule and refuses a group.
+
 `Schedule.visible_in` (List, on the Filter tab) lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
 (everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
 (`render::shown_in_plan`): its own passes draw the elements, cropped as it is, and what they leave ink of is listed, so its

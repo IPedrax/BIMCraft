@@ -24,6 +24,7 @@ use bimcraft_core::model::{
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
 use bimcraft_core::rooms::Rooms;
+use bimcraft_core::schedule::matching::Match;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
 use bimcraft_core::type_mark::TYPE_MARK;
@@ -6776,103 +6777,189 @@ impl BimApp {
     /// The rows of a filter editor, as Schedule Properties' Filter tab and the Filters dialog have
     /// them: each a field of `names`, how to compare it, and a value, with Remove, and Add Filter
     /// under them. `kind_of` says what a field holds, and `key` names the element whose field is
-    /// being typed in. Whether `filters` changed.
+    /// being typed in. A schedule's also have how they join (`matching`): all or any above them, and
+    /// Or (And, where any will do) beside each, which starts or lengthens its group. Whether
+    /// anything changed.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn filter_rows(
         &mut self,
         ui: &mut Ui,
         key: Id,
         filters: &mut Vec<Filter>,
+        mut matching: Option<&mut Match>,
         names: &[String],
         kind_of: &dyn Fn(&str) -> schedule::Kind,
         units: Units,
     ) -> bool {
         let mut edited = false;
-        Grid::new("schedule-filters").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-            let mut gone = None;
-            for (i, f) in filters.iter_mut().enumerate() {
-                let kind = kind_of(&f.field);
-                // Each row's caption names its field, its comparison and its value.
-                let caption = ui.label(t(if i == 0 { msg!("Filter by:") } else { msg!("And:") }));
-                let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
-                    for n in names {
-                        if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
-                            (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+        // Drawn with each group's together, and written so once something is changed.
+        schedule::matching::tidy(filters);
+        if let Some(how) = matching.as_deref_mut()
+            && filters.len() > 1
+        {
+            ui.horizontal(|ui| {
+                let l = ui.label(t(msg!("Show the rows that match")));
+                let word = |how: Match| t(if how.is_all() { msg!("All of these") } else { msg!("Any of these") });
+                let c = ComboBox::from_id_salt("filter-match").selected_text(word(*how)).width(140.0).show_ui(ui, |ui| {
+                    for one in [Match::All, Match::Any] {
+                        edited |= ui.selectable_value(how, one, word(one)).changed();
+                    }
+                });
+                c.response.labelled_by(l.id);
+            });
+            ui.add_space(6.0);
+        }
+        let all = matching.as_deref().is_none_or(Match::is_all);
+        let grouped = matching.is_some();
+        // What joins the filters that stand alone and the groups, and what joins those in a group.
+        let (between, within) = if all { (msg!("And:"), msg!("Or:")) } else { (msg!("Or:"), msg!("And:")) };
+        let (mut gone, mut more) = (None, None);
+        let mut start = 0;
+        while let Some(group) = filters.get(start).map(|f| f.group) {
+            let len = filters.iter().skip(start).take_while(|f| group != 0 && f.group == group).count().max(1);
+            // A group stands in a frame, its rows in line with the others.
+            let stroke = if len > 1 { Stroke::new(1.0, pal().border) } else { Stroke::NONE };
+            egui::Frame::new().stroke(stroke).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
+                for (i, f) in filters.iter_mut().enumerate().skip(start).take(len) {
+                    let caption = match i {
+                        0 => msg!("Filter by:"),
+                        _ if i == start => between,
+                        _ => within,
+                    };
+                    ui.horizontal(|ui| {
+                        edited |= self.filter_row(ui, key, i, f, caption, names, kind_of, units);
+                        if ui.button(t("Remove")).clicked() {
+                            gone = Some(i);
+                        }
+                        if grouped {
+                            let (label, tip) = if all {
+                                (msg!("Or"), msg!("Another filter beside this one: a row matches when either does"))
+                            } else {
+                                (msg!("And"), msg!("Another filter with this one: a row matches when both do"))
+                            };
+                            if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
+                                more = Some(i);
+                            }
+                        }
+                    });
+                }
+            });
+            start += len;
+        }
+        if let Some(i) = gone {
+            filters.remove(i);
+            schedule::matching::tidy(filters);
+            edited = true;
+        }
+        if let Some(i) = more {
+            let free = schedule::matching::free(filters);
+            if let Some(f) = filters.get_mut(i) {
+                if f.group == 0 {
+                    f.group = free;
+                }
+                // The same again, which changes no row until something else is asked of it.
+                let same = f.clone();
+                filters.insert(i + 1, same);
+                edited = true;
+            }
+        }
+        if ui.button(t("Add Filter")).clicked()
+            && let Some(first) = names.first()
+        {
+            // Where any will do, one that every row matches would show them all: one there is again shows none more.
+            let same = filters.iter().rev().find(|f| !all && f.group == 0).cloned();
+            let op = if all || filters.is_empty() { Op::HasValue } else { Op::HasNoValue };
+            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, group: 0 }));
+            edited = true;
+        }
+        edited
+    }
+
+    /// Filter `f`, the `i`th, on a row: its field, its comparison and its value, after `caption`. Whether it changed.
+    #[allow(clippy::too_many_arguments)]
+    fn filter_row(
+        &mut self,
+        ui: &mut Ui,
+        key: Id,
+        i: usize,
+        f: &mut Filter,
+        caption: &str,
+        names: &[String],
+        kind_of: &dyn Fn(&str) -> schedule::Kind,
+        units: Units,
+    ) -> bool {
+        let mut edited = false;
+        let kind = kind_of(&f.field);
+        let height = ui.spacing().interact_size.y;
+        // Each row's caption names its field, its comparison and its value.
+        let left = Layout::left_to_right(Align::Center);
+        let caption = ui.allocate_ui_with_layout(vec2(70.0, height), left, |ui| {
+            ui.set_min_width(70.0);
+            ui.label(t(caption))
+        });
+        let caption = caption.inner;
+        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
+            for n in names {
+                if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
+                    (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+                    edited = true;
+                }
+            }
+        });
+        c.response.labelled_by(caption.id);
+        let now = OPS.iter().find(|(op, _)| *op == f.op).map_or(msg!("equals"), |(_, n)| n);
+        let c = ComboBox::from_id_salt(("filter-op", i)).selected_text(t(now)).width(190.0).show_ui(ui, |ui| {
+            for (op, label) in ops(kind) {
+                if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
+                    f.op = op;
+                    let fits = match kind {
+                        schedule::Kind::Text | schedule::Kind::Image => f.value.is_string(),
+                        schedule::Kind::YesNo => f.value.is_boolean(),
+                        _ => f.value.is_number(),
+                    };
+                    if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
+                        f.value = blank(kind);
+                    }
+                    edited = true;
+                }
+            }
+        });
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Comparison")));
+        match (f.op, kind) {
+            (Op::HasValue | Op::HasNoValue, _) => {
+                ui.allocate_space(vec2(170.0, height));
+            }
+            (_, schedule::Kind::YesNo) => {
+                let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
+                let c = ComboBox::from_id_salt(("filter-yes", i)).selected_text(t(now)).width(170.0).show_ui(ui, |ui| {
+                    for (b, label) in [(true, "Yes"), (false, "No")] {
+                        if ui.selectable_label(f.value.as_bool() == Some(b), t(label)).clicked() {
+                            f.value = json!(b);
                             edited = true;
                         }
                     }
                 });
                 c.response.labelled_by(caption.id);
-                let now = OPS.iter().find(|(op, _)| *op == f.op).map_or(msg!("equals"), |(_, n)| n);
-                let c = ComboBox::from_id_salt(("filter-op", i)).selected_text(t(now)).width(190.0).show_ui(ui, |ui| {
-                    for (op, label) in ops(kind) {
-                        if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
-                            f.op = op;
-                            let fits = match kind {
-                                schedule::Kind::Text | schedule::Kind::Image => f.value.is_string(),
-                                schedule::Kind::YesNo => f.value.is_boolean(),
-                                _ => f.value.is_number(),
-                            };
-                            if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
-                                f.value = blank(kind);
-                            }
+            }
+            (_, kind) => {
+                let now = match (kind, f.value.as_f64()) {
+                    (schedule::Kind::Length, Some(x)) => units.length(x),
+                    (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
+                    _ => text(&f.value),
+                };
+                // A field of its own width: a grid cell would only be as wide as the last frame's.
+                let typed =
+                    ui.allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption.id, "")).inner;
+                if let Some(typed) = typed {
+                    match filter_value(kind, &typed, units) {
+                        Ok(v) => {
+                            f.value = v;
                             edited = true;
                         }
-                    }
-                });
-                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Comparison")));
-                match (f.op, kind) {
-                    (Op::HasValue | Op::HasNoValue, _) => {
-                        ui.label("");
-                    }
-                    (_, schedule::Kind::YesNo) => {
-                        let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
-                        let c = ComboBox::from_id_salt(("filter-yes", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
-                            for (b, label) in [(true, "Yes"), (false, "No")] {
-                                if ui.selectable_label(f.value.as_bool() == Some(b), t(label)).clicked() {
-                                    f.value = json!(b);
-                                    edited = true;
-                                }
-                            }
-                        });
-                        c.response.labelled_by(caption.id);
-                    }
-                    (_, kind) => {
-                        let now = match (kind, f.value.as_f64()) {
-                            (schedule::Kind::Length, Some(x)) => units.length(x),
-                            (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
-                            _ => text(&f.value),
-                        };
-                        // A field of its own width: a grid cell would only be as wide as the last frame's.
-                        let height = ui.spacing().interact_size.y;
-                        let typed = ui
-                            .allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption.id, ""))
-                            .inner;
-                        if let Some(typed) = typed {
-                            match filter_value(kind, &typed, units) {
-                                Ok(v) => {
-                                    f.value = v;
-                                    edited = true;
-                                }
-                                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
-                            }
-                        }
+                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                     }
                 }
-                if ui.button(t("Remove")).clicked() {
-                    gone = Some(i);
-                }
-                ui.end_row();
             }
-            if let Some(i) = gone {
-                filters.remove(i);
-                edited = true;
-            }
-        });
-        if ui.button(t("Add Filter")).clicked()
-            && let Some(first) = names.first()
-        {
-            filters.push(Filter { field: first.clone(), op: Op::HasValue, value: Value::Null });
-            edited = true;
         }
         edited
     }
@@ -7584,7 +7671,7 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(750.0).show(ctx, |ui| {
             ui.add_space(6.0);
             // The tabs sit above the one scrolling body: they stay fixed and clickable whatever the tab or its scroll.
             ui.horizontal(|ui| {
@@ -7779,8 +7866,9 @@ impl BimApp {
                     }
                     1 => {
                         let mut filters: Vec<Filter> = sc.filters.clone();
-                        if self.filter_rows(ui, key, &mut filters, &names, &|n| kind_of(&fields, n), units) {
-                            change = Some(json!({"filters": filters}));
+                        let mut matching = sc.matching;
+                        if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
+                            change = Some(json!({"filters": filters, "match": matching}));
                         }
                         if schedule::shows_in_plans(&cat) {
                             ui.add_space(8.0);

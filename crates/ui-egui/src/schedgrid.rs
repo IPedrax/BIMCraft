@@ -408,7 +408,7 @@ fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
         (false, true) => (Op::Equals, v.clone()),
         (false, false) => (Op::NotEquals, v.clone()),
     };
-    Filter { field: field.to_string(), op, value }
+    Filter { field: field.to_string(), op, value, group: 0 }
 }
 
 /// The schedule as the grid draws it.
@@ -488,7 +488,8 @@ impl Shown<'_> {
         }
         let filtered = self.sc.filters.iter().any(|x| x.field == f.name);
         if item(ui, false, self.open && filtered, msg!("Clear This Field's Filters")) {
-            let left: Vec<&Filter> = self.sc.filters.iter().filter(|x| x.field != f.name).collect();
+            let mut left: Vec<Filter> = self.sc.filters.iter().filter(|x| x.field != f.name).cloned().collect();
+            schedule::matching::tidy(&mut left);
             asked.change = Some(json!({"filters": left}));
         }
         ui.separator();
@@ -565,8 +566,7 @@ impl Shown<'_> {
         }
         for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
             if ui.add_enabled(self.open, egui::Button::new(t(label))).clicked() {
-                let mut filters = self.sc.filters.clone();
-                filters.push(filter_by(&f.name, v, keep));
+                let filters = self.sc.matching.narrowed(&self.sc.filters, &filter_by(&f.name, v, keep));
                 asked.change = Some(json!({"filters": filters}));
                 ui.close();
             }
