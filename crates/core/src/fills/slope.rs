@@ -162,8 +162,8 @@ fn plane_of(m: &Model, view: Option<Id>) -> Result<DrawingPlane, String> {
 
 /// The slope of roof `id` that rises from `edge`.
 pub fn of(m: &Model, id: Id, edge: u32) -> Result<Slope, String> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return Err(format!("{} is no roof", m.shown(id))) };
-    slopes(m, r).into_iter().find(|s| s.edges.contains(&(edge as usize))).ok_or_else(|| {
+    let Some(Element::Roof(_)) = m.elements.get(id) else { return Err(format!("{} is no roof", m.shown(id))) };
+    m.roof_slopes_kept(id).iter().find(|s| s.edges.contains(&(edge as usize))).cloned().ok_or_else(|| {
         format!("roof {id} has no slope that rises from edge {edge}: only a pitched roof by footprint has slopes whose patterns are laid")
     })
 }
@@ -189,13 +189,10 @@ fn seen(m: &Model, view: Option<Id>, id: Id, edge: u32) -> Result<(Slope, Shown)
     })?;
     // A section shows none of what is behind whoever looks.
     let limit = nearest_seen(plane);
-    let behind = |(ring, _, top): (Vec<P2>, Plane, Plane)| {
-        !ring.first().is_some_and(|q| same_plane(&slope.top, &top, *q)) || top.lift(&ring).into_iter().all(|p| toward(plane, p) > limit)
+    let behind = |(ring, _, top): &(Vec<P2>, Plane, Plane)| {
+        !ring.first().is_some_and(|q| same_plane(&slope.top, top, *q)) || top.lift(ring).into_iter().all(|p| toward(plane, p) > limit)
     };
-    if limit.is_finite()
-        && let Some(Element::Roof(r)) = m.elements.get(id)
-        && m.roof_prisms(r).into_iter().all(behind)
-    {
+    if limit.is_finite() && m.roof_prisms_kept(id).iter().all(behind) {
         return Err(format!("the slope of edge {edge} of roof {id} is behind this view's line, and none of it shows"));
     }
     Ok((slope, shown))
@@ -203,15 +200,15 @@ fn seen(m: &Model, view: Option<Id>, id: Id, edge: u32) -> Result<(Slope, Shown)
 
 /// The slope of roof `id` that `view` (without one, a plan) shows at its point `at`, by its edge: of several, the nearest to whoever looks.
 pub fn at(m: &Model, view: Option<Id>, id: Id, at: P2) -> Option<u32> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
     let plane = plane_of(m, view).ok()?;
     let limit = nearest_seen(plane);
-    let slopes: Vec<(Slope, Shown)> = slopes(m, r).into_iter().filter_map(|s| s.shown(plane).map(|shown| (s, shown))).collect();
+    let slopes: Vec<(Slope, Shown)> =
+        m.roof_slopes_kept(id).iter().filter_map(|s| s.shown(plane).map(|shown| (s.clone(), shown))).collect();
     let mut best: Option<(f64, u32)> = None;
-    for (ring, _, top) in m.roof_prisms(r) {
+    for (ring, _, top) in m.roof_prisms_kept(id).iter() {
         let Some(first) = ring.first() else { continue };
-        let Some((slope, shown)) = slopes.iter().find(|(s, _)| same_plane(&s.top, &top, *first)) else { continue };
-        let there: Vec<P2> = top.lift(&ring).into_iter().map(|p| plane.project(p)).collect();
+        let Some((slope, shown)) = slopes.iter().find(|(s, _)| same_plane(&s.top, top, *first)) else { continue };
+        let there: Vec<P2> = top.lift(ring).into_iter().map(|p| plane.project(p)).collect();
         let depth = toward(plane, slope.point(shown.on_side(at)));
         if geom::contains(&there, at) && depth <= limit && best.is_none_or(|(d, _)| depth > d) {
             best = Some((depth, slope.is.edge));
@@ -223,24 +220,21 @@ pub fn at(m: &Model, view: Option<Id>, id: Id, at: P2) -> Option<u32> {
 /// What `view` (without one, a plan) shows of the slope of `edge` of roof `id`: its pieces, each as a ring of the view's points. What a
 /// front end lights, moves and turns the lines of that slope alone by.
 pub fn outline(m: &Model, view: Option<Id>, id: Id, edge: u32) -> Vec<Vec<P2>> {
-    let (Some(Element::Roof(r)), Ok((slope, _)), Ok(plane)) = (m.elements.get(id), seen(m, view, id, edge), plane_of(m, view)) else {
-        return Vec::new();
-    };
-    (m.roof_prisms(r).into_iter())
+    let (Ok((slope, _)), Ok(plane)) = (seen(m, view, id, edge), plane_of(m, view)) else { return Vec::new() };
+    (m.roof_prisms_kept(id).iter())
         .filter(|(ring, _, top)| ring.first().is_some_and(|q| same_plane(&slope.top, top, *q)))
-        .map(|(ring, _, top)| top.lift(&ring).into_iter().map(|p| plane.project(p)).collect())
+        .map(|(ring, _, top)| top.lift(ring).into_iter().map(|p| plane.project(p)).collect())
         .collect()
 }
 
 /// The edge of a slope of roof `id` (its ridge, a hip, a valley, a rake or its eave) that `view` (without one, a plan) shows nearest its
 /// point `at`, within `near` mm: a line Align takes as a reference.
 pub fn edge_at(m: &Model, view: Option<Id>, id: Id, at: P2, near: f64) -> Option<Line> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
     let plane = plane_of(m, view).ok()?;
-    let slopes: Vec<Slope> = slopes(m, r).into_iter().filter(|s| s.shown(plane).is_some()).collect();
-    let prisms = m.roof_prisms(r);
+    let slopes: Vec<Slope> = m.roof_slopes_kept(id).iter().filter(|s| s.shown(plane).is_some()).cloned().collect();
+    let prisms = m.roof_prisms_kept(id);
     let mut best: Option<(f64, Line)> = None;
-    for (ring, _, top) in &prisms {
+    for (ring, _, top) in prisms.iter() {
         if !ring.first().is_some_and(|q| slopes.iter().any(|s| same_plane(&s.top, top, *q))) {
             continue;
         }

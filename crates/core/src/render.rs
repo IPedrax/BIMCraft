@@ -6475,7 +6475,7 @@ pub(crate) fn plan_raw(
             // the view range's top. Under the cut plane, another level's roof is seen from above, as a roof is on its own
             // level's plan: in projection down to the bottom, past it in the underlay.
             Element::Roof(r) => {
-                let (seen, eave, ridge) = roof_zone(m, r, &range);
+                let (seen, eave, ridge) = roof_zone(m, id, &range);
                 if seen {
                     if range.under(ridge) {
                         underlay.insert(id);
@@ -9284,33 +9284,23 @@ fn arrow(d: &mut Drawing, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
     (x, y)
 }
 
-/// A piece of the top of a roof that a plan shows: whose it is, its outline in plan, and its plane.
-type RoofTop = (Id, Vec<P2>, walls::Plane);
+/// A roof that a plan shows from above, and its pieces ([`Model::roof_prisms_kept`]).
+type RoofTop = (Id, std::sync::Arc<Vec<crate::derived::RoofPrism>>);
 
 /// The tops of the roofs that the plan of `level` of range `range` shows from above, to hide the patterns of those under them; none where
 /// it shows but one, which nothing hides.
 fn roof_tops_seen(m: &Model, level: Guid, range: &PlanRange, shown: impl Fn(Id) -> bool) -> Vec<RoofTop> {
-    let seen: Vec<(Id, &Roof)> = (m.rare("roof").into_iter())
-        .filter(|id| shown(*id))
-        .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Roof(r)) if r.level == level || roof_zone(m, r, range).0 => Some((id, r)),
-            _ => None,
-        })
-        .collect();
+    let above = |id: Id| matches!(m.elements.get(id), Some(Element::Roof(r)) if r.level == level || roof_zone(m, id, range).0);
+    let seen: Vec<Id> = m.rare("roof").into_iter().filter(|id| shown(*id) && above(*id)).collect();
     if seen.len() < 2 {
         return Vec::new();
     }
-    seen.into_iter().flat_map(|(id, r)| m.roof_prisms(r).into_iter().map(move |(ring, _, top)| (id, ring, top))).collect()
+    seen.into_iter().map(|id| (id, m.roof_prisms_kept(id))).collect()
 }
 
-/// Whether a plan of range `range` sees roof `r` from above, and the heights of its eave and its ridge.
-fn roof_zone(m: &Model, r: &Roof, range: &PlanRange) -> (bool, f64, f64) {
-    let (eave, ridge) = m
-        .roof_faces(r)
-        .into_iter()
-        .flatten()
-        .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+/// Whether a plan of range `range` sees roof `id` from above, and the heights of its eave and its ridge.
+fn roof_zone(m: &Model, id: Id, range: &PlanRange) -> (bool, f64, f64) {
+    let (eave, ridge) = m.roof_heights(id);
     (matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay)), eave, ridge)
 }
 
@@ -9322,7 +9312,7 @@ fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool, omitted: Op
     // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Top, omitted);
     if !no_fill {
-        roof_patterns(d, m, id, r, &cut_by, omitted, tops);
+        roof_patterns(d, m, id, &cut_by, omitted, tops);
     }
     // A shaped one's creases thin, as a shaped floor's are, its outline and courtyards as any roof's.
     let shaped = !r.shape.is_empty();
@@ -9350,7 +9340,6 @@ fn roof_patterns(
     d: &mut Drawing,
     m: &Model,
     id: Id,
-    r: &Roof,
     cut_by: &[Vec<P2>],
     omitted: Option<&std::collections::BTreeSet<Id>>,
     tops: &[RoofTop],
@@ -9378,32 +9367,33 @@ fn roof_patterns(
     let covers: Vec<Vec<P2>> = (m.rare("roof").into_iter())
         .filter(|other| omitted.is_none_or(|o| !o.contains(other)))
         .filter_map(|other| match m.elements.get(other) {
-            Some(Element::Roof(on)) if on.join.is_some_and(|h| m.same(h, id)) => Some(on),
+            Some(Element::Roof(on)) if on.join.is_some_and(|h| m.same(h, id)) => Some(m.roof_prisms_kept(other)),
             _ => None,
         })
-        .flat_map(|on| m.roof_prisms(on).into_iter().map(|(ring, ..)| ring))
+        .flat_map(|on| on.iter().map(|(ring, ..)| ring.clone()).collect::<Vec<_>>())
         .collect();
     // Each other roof stands over it where its top is the higher of the two.
     let higher = |ring: &[P2], top: &walls::Plane| -> Vec<Vec<P2>> {
         let near =
             |other: &[P2]| bounds(ring).zip(bounds(other)).is_some_and(|((a, b), (c, e))| a.0 < e.0 && c.0 < b.0 && a.1 < e.1 && c.1 < b.1);
-        (tops.iter().filter(|(other, ..)| *other != id && !m.same(*other, id)))
-            .filter(|(_, over, _)| near(over))
-            .map(|(_, over, at)| geom::clip(over, |q| at.at(q) - top.at(q) - 0.5))
+        (tops.iter().filter(|(other, _)| *other != id))
+            .flat_map(|(_, pieces)| pieces.iter())
+            .filter(|(over, ..)| near(over))
+            .map(|(over, _, at)| geom::clip(over, |q| at.at(q) - top.at(q) - 0.5))
             .filter(|over| over.len() > 2)
             .collect()
     };
-    let slopes = crate::fills::slope::slopes(m, r);
+    let slopes = m.roof_slopes_kept(id);
     // Each plane of its top, and its pieces in plan.
     let mut tops: Vec<(walls::Plane, Vec<Vec<P2>>)> = Vec::new();
-    for (ring, bottom, top) in m.roof_prisms(r) {
+    for (ring, bottom, top) in m.roof_prisms_kept(id).iter() {
         let Some(first) = ring.first().copied() else { continue };
         let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
-        let pieces = less_holes(less_holes(m.less_shafts(&bottom.lift(&ring), rise).0, cut_by), &covers);
-        let pieces = less_holes(pieces, &higher(&ring, &top));
-        match tops.iter_mut().find(|(p, _)| crate::fills::slope::same_plane(p, &top, first)) {
+        let pieces = less_holes(less_holes(m.less_shafts(&bottom.lift(ring), rise).0, cut_by), &covers);
+        let pieces = less_holes(pieces, &higher(ring, top));
+        match tops.iter_mut().find(|(p, _)| crate::fills::slope::same_plane(p, top, first)) {
             Some((_, all)) => all.extend(pieces),
-            None => tops.push((top, pieces)),
+            None => tops.push((*top, pieces)),
         }
     }
     let [lo, hi] = d.view.shown();
