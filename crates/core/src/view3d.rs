@@ -8534,6 +8534,45 @@ impl Image {
         }
     }
 
+    /// Paper with nothing on it, which parts of a picture too big to draw at once are [`put`](Self::put) on. It has no depth,
+    /// so no [`point`](Self::point), as a wireframe has none.
+    pub(crate) fn blank(width: u32, height: u32) -> Self {
+        let n = width as usize * height as usize;
+        Self {
+            width,
+            height,
+            view_width: width,
+            view_height: height,
+            rgba: vec![255; 4 * n],
+            hit: Arc::new(vec![u32::MAX; n]),
+            ..Self::empty()
+        }
+    }
+
+    /// The `size` pixels of `part` from `from` laid at `at`, with the elements and faces they show.
+    pub(crate) fn put(&mut self, part: &Image, from: (u32, u32), at: (u32, u32), size: (u32, u32)) {
+        let base = u32::try_from(self.owners.len()).unwrap_or(u32::MAX);
+        Arc::make_mut(&mut self.owners).extend_from_slice(&part.owners);
+        let faces = Arc::make_mut(&mut self.faces);
+        faces.0.resize(base as usize, 0);
+        faces.extend_codes(&part.faces.0);
+        let hit = Arc::make_mut(&mut self.hit);
+        let cols = size.0.min(part.width.saturating_sub(from.0)).min(self.width.saturating_sub(at.0)) as usize;
+        let rows = size.1.min(part.height.saturating_sub(from.1)).min(self.height.saturating_sub(at.1));
+        for row in 0..rows {
+            let a = (from.1 + row) as usize * part.width as usize + from.0 as usize;
+            let b = (at.1 + row) as usize * self.width as usize + at.0 as usize;
+            if let (Some(to), Some(px)) = (self.rgba.get_mut(4 * b..4 * (b + cols)), part.rgba.get(4 * a..4 * (a + cols))) {
+                to.copy_from_slice(px);
+            }
+            if let (Some(to), Some(seen)) = (hit.get_mut(b..b + cols), part.hit.get(a..a + cols)) {
+                for (to, t) in to.iter_mut().zip(seen) {
+                    *to = if *t == u32::MAX { *t } else { t.saturating_add(base) };
+                }
+            }
+        }
+    }
+
     /// A section's or an elevation's picture as a card drew it from `mesh` of `scene` ([`crate::render::SectionCard`]): its
     /// pixels `rgba`, `width` by `height`, and at each pixel the plane and the element the card's ids give (each one more than
     /// its number in the scene's planes and the mesh's owners; 0 for none). It picks, selects, tints and is covered as the

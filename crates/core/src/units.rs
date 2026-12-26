@@ -749,6 +749,17 @@ impl FormatOptions {
         if end.is_empty() { "0".into() } else { end }
     }
 
+    /// `text`, a length in feet and inches, without its feet when they are none and `suppress_zero_feet` asks: `0'-7"` is
+    /// `7"`, `-0'-7"` is `-7"` and `0'-0 1/2"` is `1/2"`, as inches read on their own.
+    pub fn without_zero_feet(&self, text: String) -> String {
+        let (sign, rest) = match text.strip_prefix('-') {
+            Some(rest) => ("-", rest),
+            None => ("", text.as_str()),
+        };
+        let Some(inches) = rest.strip_prefix("0'-").filter(|_| self.suppress_zero_feet) else { return text };
+        format!("{sign}{}", inches.strip_prefix("0 ").unwrap_or(inches))
+    }
+
     /// `text` with its integer digits grouped in threes by commas, when asked: `1234567.5` is `1,234,567.5`.
     pub fn grouped(&self, text: String) -> String {
         if !self.digit_grouping {

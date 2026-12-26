@@ -1068,7 +1068,8 @@ impl VAlign {
 /// origin and x axis, placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
-    Line(Vec<P2>),
+    /// A line through `pts`, in the project's line style `style`; none, its category's lines.
+    Line { pts: Vec<P2>, style: Option<String> },
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
     Fill { shape: FillShape, type_name: Option<String>, pattern: Option<String>, style: Option<String>, origin: P2, x: P2 },
@@ -1105,7 +1106,7 @@ impl Mark {
     /// The same mark with every point taken through `f`.
     pub fn map(&self, f: impl Fn(P2) -> P2) -> Mark {
         match self {
-            Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
+            Mark::Line { pts, style } => Mark::Line { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
             Mark::Fill { shape, type_name, pattern, style, origin, x } => Mark::Fill {
@@ -1122,7 +1123,7 @@ impl Mark {
     /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
     pub fn points(&self) -> Vec<P2> {
         match self {
-            Mark::Line(pts) => pts.clone(),
+            Mark::Line { pts, .. } => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
             Mark::Fill { shape, .. } => shape.rings().flatten().copied().collect(),
@@ -3703,10 +3704,10 @@ impl Family {
         let mut out = Vec::new();
         let of_mark = |mark: &Mark| -> Vec<SnapShape> {
             match mark {
-                Mark::Line(pts) if pts.len() >= 2 => {
+                Mark::Line { pts, .. } if pts.len() >= 2 => {
                     vec![SnapShape::Curve(Curve::Poly { points: pts.clone(), arcs: Vec::new(), closed: false })]
                 }
-                Mark::Line(_) => Vec::new(),
+                Mark::Line { .. } => Vec::new(),
                 Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
                 Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
                 // A region by its sketch's lines, as a drafting region's: an arc as an arc, not the chords it is filled with.
@@ -3854,7 +3855,7 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub, color)))
+        Ok(Some((Mark::Line { pts, style: sym.style.clone() }, sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what their cutters remove; `read`, its formulas as
@@ -5152,7 +5153,7 @@ mod tests {
         }))
         .unwrap();
         let values = f.values("T", &BTreeMap::new()).unwrap();
-        assert_eq!(f.symbol_mark(0, &values, None).unwrap(), Some(Mark::Line(vec![P2(0.0, 0.0), P2(600.0, 0.0)])));
+        assert_eq!(f.symbol_mark(0, &values, None).unwrap(), Some(Mark::Line { pts: vec![P2(0.0, 0.0), P2(600.0, 0.0)], style: None }));
         assert_eq!(f.symbol_mark(1, &values, None).unwrap(), None, "hidden by its Visible");
         assert!(matches!(f.symbol_mark(2, &values, Some(Detail::Coarse)).unwrap(), Some(Mark::Label { .. })));
         assert_eq!(f.symbol_mark(2, &values, Some(Detail::Fine)).unwrap(), None, "left out at Fine");

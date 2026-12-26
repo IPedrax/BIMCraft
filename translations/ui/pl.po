@@ -34086,6 +34086,10 @@ msgstr "{} wyznacza początek układu: nie jest kopiowany."
 msgid "{} defines the origin: it stays where it is."
 msgstr "{} wyznacza początek układu: pozostaje na miejscu."
 
+#: crates/ui-egui/src/paper.rs:353
+msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
+msgstr ""
+
 #: crates/ui-egui/src/cowork/chat.rs:261
 #: crates/ui-egui/src/cowork/chat.rs:345
 #: crates/ui-rune/src/app/cowork/ai.rs:201

@@ -187,7 +187,7 @@ impl Scene<'_> {
             Picked::Symbol(i) if matches!(self.which, Which::Plan | Which::Ceiling) => {
                 use bimcraft_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
-                    Ok(Some(Mark::Line(pts))) => open(&pts),
+                    Ok(Some(Mark::Line { pts, .. })) => open(&pts),
                     Ok(Some(Mark::Dot { centre, radius })) => {
                         let ring: Vec<P2> = (0..=12)
                             .map(|k| {
