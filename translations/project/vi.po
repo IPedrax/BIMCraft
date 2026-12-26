@@ -912,7 +912,7 @@ msgstr "Giai đoạn"
 msgid "Phases"
 msgstr "Các pha"
 
-#: crates/core/src/photos.rs:165
+#: crates/core/src/photos.rs:179
 msgid "Photo"
 msgstr "Ảnh"
 

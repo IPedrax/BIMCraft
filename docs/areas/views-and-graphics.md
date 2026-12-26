@@ -1125,14 +1125,15 @@ An image draws under the model, or over it with `front` (Properties' Draw in Fro
 the CAD drawings and after the model. `flip_x` and `flip_y` are what `mirror` makes of it about an upright or a level line (a
 slanted axis is refused: it stands square to the plan). `modify` takes its `width`, and for its size two keys that aren't
 fields: `height`, and a PDF's `scale` (1 : n, its paper's size n times), each setting the width at its aspect; `elements` shows
-a PDF's `paper` and `scale`. In the desktop its corners are grips (`image_grips.rs`): a drag resizes it about the corner
+a PDF's `paper` and `scale`. The right-click menu's Bring to Front and Send to Back set `front` of the images selected. In the
+desktop its corners are grips, on a sheet too (`image_grips.rs`): a drag resizes it about the corner
 across, keeping its aspect, and the Modify tab offers only Move, Copy, the Mirrors and Delete while images alone are
 selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: in sections, turned, and a PDF's clip
 paths (everything on a page is drawn, clipped or not).
 
 A picture goes on a sheet too: `image {view: "A101"}`, with the paper's millimetres for `at` and `width` (96 px to the inch
 unless given). `PlacedImage::level` is then none and `view` the sheet, which `Model::check` holds it to. `sheet::draw` draws it over
-the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all. `image` takes
+the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all (Properties' Draw in Front of Lines there). `image` takes
 a file's bytes as `data` (base64) besides a `path`: what a paste gives, so it reads no file, and a plugin or a Co-Work guest may
 ([copy and paste](copy-paste.md#pictures-from-other-programs)).
 

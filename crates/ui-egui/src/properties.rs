@@ -3905,6 +3905,9 @@ impl BimApp {
                     if ids.len() == 1 && !relevant(&first, key) {
                         continue;
                     }
+                    // On a sheet there is no model to be in front of.
+                    let on_paper = first["category"] == "image" && key == "front" && first["level"].is_null();
+                    let label = if on_paper { msg!("Draw in Front of Lines") } else { label };
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
                         // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).

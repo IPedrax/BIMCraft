@@ -912,7 +912,7 @@ msgstr "Стадия"
 msgid "Phases"
 msgstr "Стадии"
 
-#: crates/core/src/photos.rs:165
+#: crates/core/src/photos.rs:179
 msgid "Photo"
 msgstr "Фото"
 

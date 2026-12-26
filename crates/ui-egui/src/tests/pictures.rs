@@ -73,7 +73,7 @@ fn a_picture_pasted_on_a_sheet_stands_on_its_paper_and_drags_there() {
     assert_eq!((im.level, im.view), (None, Some(h.state().session.model.guid(id))));
     assert!(near(im.at, P2(200.0, 150.0), 2.0) && (im.width - 50.8).abs() < 1e-6, "{im:?}");
     assert_eq!(h.state().selection, [pic]);
-    let rows = ["Constraints", "Scale (1 : n)", "Draw in Front of Model"].map(|l| h.query_by_label(l).is_some());
+    let rows = ["Constraints", "Scale (1 : n)", "Draw in Front of Lines"].map(|l| h.query_by_label(l).is_some());
     assert_eq!(rows, [false, false, true], "its properties");
     drag(&mut h, P2(200.0, 150.0), P2(260.0, 180.0));
     let to = placed(&h)[0].1.at;
@@ -242,6 +242,181 @@ fn a_picture_selected_in_one_view_is_framed_and_gripped_in_no_other() {
     assert!(h.state().image_gripped(sheet).is_some() && h.state().image_gripped(LEVEL).is_none());
 }
 
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Err("a test's file is not read".into())
+    }
+}
+
+/// Files of the pictures `sizes`, each its own colour, in a folder of their own.
+fn files(sizes: &[(usize, usize)]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |(i, (w, h)): (usize, &(usize, usize))| {
+        let path = dir.path().join(format!("photo {i}.PNG"));
+        image::RgbaImage::from_pixel(*w as u32, *h as u32, image::Rgba([40 * i as u8, 90, 200, 255]))
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        path
+    };
+    let paths = sizes.iter().enumerate().map(write).collect();
+    (dir, paths)
+}
+
+fn drop_files(h: &mut Harness<BimApp>, paths: &[std::path::PathBuf]) {
+    h.input_mut().dropped_files.extend(paths.iter().map(|p| Arc::new(Dropped(p.clone())) as _));
+    h.run();
+}
+
+#[test]
+fn picture_files_dropped_on_a_view_stand_side_by_side_under_the_pointer() {
+    let (mut h, id) = sheet();
+    let (_dir, paths) = files(&[(192, 96), (96, 96)]);
+    hover(&mut h, P2(200.0, 150.0));
+    drop_files(&mut h, &paths);
+    let there = placed(&h);
+    assert_eq!(there.len(), 2, "{}", h.state().status.text);
+    let sheet = h.state().session.model.guid(id);
+    assert!(there.iter().all(|(_, im)| im.view == Some(sheet) && im.path.is_none()));
+    let (a, b) = (&there[0].1, &there[1].1);
+    assert!((a.width - 50.8).abs() < 1e-6 && (b.width - 25.4).abs() < 1e-6);
+    assert!((b.at.0 - b.width / 2.0 - (a.at.0 + a.width / 2.0) - 5.0).abs() < 1e-6, "5 mm apart");
+    assert!(near(P2((a.at.0 - 25.4 + b.at.0 + 12.7) / 2.0, a.at.1), P2(200.0, 150.0), 2.0), "{a:?} {b:?}");
+    assert_eq!(h.state().selection, there.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    let m = &h.state().session.model;
+    assert_eq!(m.images[&a.picture].name(), "photo 0");
+    h.state_mut().run("undo", json!({}));
+    assert!(placed(&h).is_empty(), "one step");
+}
+
+#[test]
+fn files_dropped_wait_for_the_pointer_and_else_go_in_the_middle() {
+    let mut h = app(BOX);
+    let (_dir, paths) = files(&[(96, 48)]);
+    // The pointer is off the window while a file is dragged from another.
+    h.event(Event::PointerGone);
+    h.run();
+    h.input_mut().dropped_files.push(Arc::new(Dropped(paths[0].clone())));
+    h.step();
+    h.step();
+    assert!(placed(&h).is_empty() && h.state().opens.is_empty());
+    hover(&mut h, P2(3000.0, 2000.0));
+    let first = placed(&h).pop().expect("placed once the pointer is back").1;
+    assert!(near(first.at, P2(3000.0, 2000.0), 30.0), "{:?}", first.at);
+    h.event(Event::PointerGone);
+    h.run();
+    h.input_mut().dropped_files.push(Arc::new(Dropped(paths[0].clone())));
+    for _ in 0..12 {
+        h.step();
+    }
+    assert_eq!(placed(&h).len(), 2, "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.images.values().filter(|p| p.name().starts_with("photo")).count(), 1, "one picture");
+}
+
+#[test]
+fn a_picture_dropped_where_none_goes_or_that_is_none_says_so() {
+    let mut h = app(BOX);
+    let (dir, paths) = files(&[(96, 48)]);
+    let heic = dir.path().join("IMG_1.heic");
+    std::fs::write(&heic, b"\0\0\0\x18ftypheic\0\0\0\0").unwrap();
+    hover(&mut h, P2(3000.0, 2000.0));
+    drop_files(&mut h, &[heic, paths[0].clone()]);
+    assert_eq!(placed(&h).len(), 1, "the good one is placed");
+    assert!(h.state().status.error && h.state().status.text.contains("HEIC"), "{}", h.state().status.text);
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    drop_files(&mut h, &paths);
+    assert_eq!(placed(&h).len(), 1);
+    assert!(h.state().status.text.starts_with("Pictures go in floor plans"), "{}", h.state().status.text);
+}
+
+/// The picture the window put on the system clipboard this frame, if any.
+fn copied_image(h: &Harness<BimApp>) -> Option<ColorImage> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyImage(image) => Some(image.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn one_picture_copied_is_a_picture_for_other_programs_and_itself_for_this_one() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Site\"}}"));
+    hover(&mut h, P2(3000.0, 2000.0));
+    let mut two = ColorImage::filled([96, 48], Color32::RED);
+    two.pixels_mut()[0] = Color32::BLUE;
+    h.event(Event::PasteImage(Arc::new(two)));
+    h.run();
+    let id = placed(&h)[0].0;
+    h.state_mut().run("modify", json!({"id": id, "width": 1234.0}));
+    h.state_mut().run("mirror", json!({"ids": [id], "axis": [[3000, 0], [3000, 1000]], "copy": false}));
+    h.state_mut().selection = vec![id];
+    h.event(Event::Copy);
+    h.step();
+    let image = copied_image(&h).expect("a picture on the system clipboard");
+    assert_eq!((image.size(), image.pixels()[95], image.pixels()[0]), ([96, 48], Color32::BLUE, Color32::RED), "as it stands, mirrored");
+    let image = Arc::new(image);
+    // Back in a plan it is the element it was, at its size, and follows the pointer.
+    h.event(Event::PasteImage(Arc::clone(&image)));
+    h.run();
+    assert_eq!(h.state().tool, Tool::Paste);
+    click(&mut h, P2(6000.0, 4000.0));
+    let widths: Vec<f64> = placed(&h).iter().map(|(_, im)| im.width).collect();
+    assert_eq!(widths, [1234.0, 1234.0]);
+    // On a sheet it is a picture.
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.event(Event::PasteImage(image));
+    h.run();
+    assert_eq!(placed(&h).len(), 3, "{}", h.state().status.text);
+    // With anything else, elements are copied.
+    h.state_mut().open_sheet(Sheet::Plan(LEVEL));
+    h.state_mut().selection = vec![id, ids(&h, "wall")[0]];
+    h.event(Event::Copy);
+    h.step();
+    assert!(copied_image(&h).is_none());
+}
+
+#[test]
+fn the_right_click_menu_brings_a_picture_to_the_front_and_sends_it_back() {
+    let mut h = app(BOX);
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 192, 96);
+    let id = placed(&h)[0].0;
+    let offered = |h: &Harness<BimApp>| -> Vec<bool> {
+        let items = h.state().context_items().concat();
+        items.iter().filter(|i| matches!(i.action, Action::BringToFront | Action::SendToBack)).map(|i| i.enabled).collect()
+    };
+    assert_eq!(offered(&h), [true, false]);
+    h.state_mut().act(Action::BringToFront);
+    assert!(placed(&h)[0].1.front);
+    assert_eq!((offered(&h), h.state().selection.clone()), (vec![false, true], vec![id]));
+    h.state_mut().act(Action::SendToBack);
+    assert!(!placed(&h)[0].1.front);
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    assert!(offered(&h).is_empty(), "pictures only");
+}
+
+#[test]
+fn a_corner_dragged_resizes_a_picture_on_a_sheet() {
+    let (mut h, _) = sheet();
+    hover(&mut h, P2(200.0, 150.0));
+    paste(&mut h, 192, 96);
+    let was = placed(&h)[0].1.clone();
+    let (w, tall) = (was.width / 2.0, was.width / 4.0);
+    // Its upper right corner, out to twice its size: the lower left stays.
+    drag(&mut h, was.at + P2(w, tall), was.at + P2(3.0 * w, 3.0 * tall));
+    let now = placed(&h)[0].1.clone();
+    assert!((now.width - 2.0 * was.width).abs() < 2.0, "{now:?}");
+    assert!(near(now.at - P2(now.width / 2.0, now.width / 4.0), was.at - P2(w, tall), 0.5), "{now:?}");
+}
+
 /// A made-up house's plan and its sheet with a picture pasted, to look at: `BIMCRAFT_PICTURES_DUMP=<folder>`, in both layouts, light and
 /// dark. `BIMCRAFT_PICTURES_FILE`, a PNG or JPEG to paste.
 #[test]
@@ -270,6 +445,12 @@ fn pasted_pictures_in_every_look() {
                 h.ctx.set_theme(theme);
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}.png"))).unwrap();
+                let pos = h.state().screen(at);
+                right_click_at(&mut h, pos);
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}-menu.png"))).unwrap();
+                // Shut by a press of Esc, which leaves the picture selected.
+                h.key_press(Key::Escape);
+                h.run();
             }
         }
     }
