@@ -9707,6 +9707,7 @@ mod family_open;
 mod family_origin;
 mod family_ortho;
 mod family_paint;
+mod family_path_edges;
 mod family_pin;
 mod family_pivots;
 mod family_properties;

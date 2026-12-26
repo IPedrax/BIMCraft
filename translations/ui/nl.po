@@ -44211,6 +44211,150 @@ msgstr ""
 msgid "Moved {}"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sweep_profile.rs:189
+msgid "A swept blend runs between two single outlines: this profile has holes or several."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1926
+msgid "Click a form's edge or a reference line to follow it, again to let it go; Tab takes the whole edge of a face. They join end to end; then Finish Edit Mode."
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:216
+msgid "Edges picked: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:142
+msgid "Edges: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2192
+msgid "Edit Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2193
+msgid "Edit Profile 1: sketch the profile at the path's start, square to it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2197
+msgid "Edit Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2198
+msgid "Edit Profile 2: sketch the profile at the path's end, square to it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2121
+msgid "Finish Edit Mode: the edges picked, end to end, become the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:512
+msgid "Flip Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:512
+msgid "Flip Profile 1: turned over, to stand out the other side of the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:513
+msgid "Flip Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:513
+msgid "Flip Profile 2: turned over, to stand out the other side of the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:445
+msgid "Form {}'s path follows what is picked: delete it too, or give it another path first. To hide the form it follows, turn its Visible off."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:355
+msgid "Modify | Sweep > Pick Edges"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:356
+msgid "Modify | Swept Blend > Pick Edges"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:479
+msgid "Other Face"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:480
+msgid "Other Face: for a path that starts along a form's edge. Pick Edges first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:477
+msgid "Other Face: stand the profile on the other face that meets along the first edge picked"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2176
+msgid "Pick Edges"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2174
+msgid "Pick Edges: pick edges of the family's forms, or reference lines, for the path to follow over any planes as they change"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:149
+msgid "Profile turned up to {}°"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:497
+msgid "Select Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:498
+msgid "Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Edit Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:501
+msgid "Select Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:502
+msgid "Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Edit Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1915
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile 1 and Edit Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1921
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1919
+msgid "Sketch Path, Pick Path or Pick Edges for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:813
+msgid "Swept Blend: a path with two ends, and a profile at each, one turning into the other along it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:147
+msgid "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1908
+msgid "The profile stands turned off the faces further along: Other Face lays it flat all the way."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:256
+#: crates/ui-rune/src/family/sketch/finish.rs:121
+msgid "it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out."
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:108
+msgid "pick at least one edge."
+msgstr ""
+
+#: crates/ui-egui/src/editor/drag_move.rs:191
+#: crates/ui-egui/src/editor/modify.rs:580
+#: crates/ui-rune/src/family/tools/edit.rs:143
+#: crates/ui-rune/src/family/tools/edit.rs:220
+msgid "{} follows other parts of the family: take those along, or edit its path."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
@@ -60540,4 +60684,16 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:693
 #: crates/ui-egui/src/editor/modify.rs:1323
 #~ msgid "{} doesn't take model lines yet: move or copy them, or draw them again."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/path_edges.rs:408
+#~ msgid "Other Face lays it flat"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sweep_profile.rs:498
+#~ msgid "Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Profile 1"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sweep_profile.rs:502
+#~ msgid "Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Profile 2"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sketch.rs:1900
+#~ msgid "Sketch Path, Pick Path or Pick Edges for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
 #~ msgstr ""

@@ -1618,11 +1618,12 @@ of no length or a crossing are refused, naming where. Arcs are chorded 32 to a t
 is mitred along the bisector (`stations`); where a bend's set-backs either side of a segment (the profile's reach on the
 inside times tan of half the turn) are longer than it, or the path turns back, it is refused ("would fold over itself").
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
-(no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
-(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else its triangles' outline
-seen from above (`family/silhouette.rs`: an H column's flanges, a tube's hole), or their hull where the solid hangs over
-itself. A component's symbols draw in the line style they name (`Mark::Styled`), in the category's pen when the project
-hasn't it. IFC writes the triangles as every form's (a closed face set).
+(no volume refused), capped where the path is open. A sweep's plan outline is what it covers (`forms::plan`):
+along a level path the band between the profile's farthest corners to each side, whichever way it stands, else its segments
+taken together (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws). Any other form
+not flat on a level plane has its triangles' outline seen from above (`family/silhouette.rs`: an H column's flanges, a tube's
+hole), or their hull where the solid hangs over itself. A component's symbols draw in the line style they name
+(`Mark::Styled`), in the category's pen when the project hasn't it. IFC writes the triangles as every form's (a closed face set).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -1646,22 +1647,56 @@ and Load Profile (Profile families, below); a Swept Blend's the same with Profil
 made a mode inside a mode (`FormSketch::nested`): Create > Sweep opens "Modify | Sweep" (or
 "Modify | Swept Blend"), which draws nothing itself (no Draw, Modify, Dimension or Work Plane panel; a click in the view adds
 nothing, and Find leaves out Delete, the dimension tools and the Modify panel's tools); Sketch Path and Pick Path open "Modify | Sweep > Sketch Path", Edit Profile (Profile 1, Profile 2) "… > Edit
-Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to be one line
-or one arc; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
+Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to have
+two ends; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
 Ctrl+Z inside one never goes back past where it began. The sweep's own Finish makes the form, one step of the history; a part
 at fault is opened in its own mode. A profile can't be edited before the path chains (said in the status bar); its plane
 faces along the path, so where the view shown doesn't see it flat Go To View is asked (`enter_part`, `work_plane::Then::Part`),
 listing only the views that do ({3D} where none does). Each profile's plane is marked where it crosses the path, a red dot
 and its two axes (`profile_planes`), in every view. The profile is
-sketched or a profile family's (`FormSketch::profile`; Profile families, below). Edit Vertices' Twist Left and Twist Right step `twist`. The
+sketched or a profile family's, a Swept Blend's two each its own (`FormSketch::profiles`; Profile families, below). Edit Vertices' Twist Left and Twist Right step `twist`. The
 Options Bar's Depth is a Blend's Second End less its First; Properties show First End and Second End, a sweep no ends.
 Finish checks each part (`finish_f6`), putting the part at fault on screen with its lines red, then builds the form with
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); a profile family for a swept blend's two
-profiles (they are drawn); dimensions between a
-sweep's profile and what lies off its plane; paths across planes and Pick Path of 3D edges (F6e).
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); dimensions between a sweep's profile and
+what lies off its plane; drawing a path's own lines on several planes in the window (the engine takes them; there, reference
+lines or a hidden form's edges lay such a path out).
+
+### Paths that follow edges
+
+`family/route.rs`. A Sweep's or a Swept Blend's path may be legs in place of its sketch: `sweep.path`, each a part with an id
+and a GUID (`PathLeg`), joined end to end in any order. A leg runs along an edge of another form of the family (`edge`), a
+reference line (`line`), or a line, an arc or a circle drawn on a plane of its own (`on`), so a path may leave its plane.
+
+- **An edge is named by the two faces that meet along it** (`EdgeRef`), by the face keys paint uses, so it is found again
+  whatever size a type gives the form. `after` tells two edges between the same faces apart (an arc closed by one line): the
+  face whose edge comes before, counter-clockwise round the first. Only a form's own edges can be named: not those a void or a
+  join makes, nor a mesh's or Model by Code's. A form followed is built before anything cuts it, and needn't be shown.
+- **How the profile stands** is the first leg's to say: its y out of `on_face`, one of the edge's two faces (the first named,
+  without it), its x out past the edge. From there it is carried along the path by the least turn at each bend, mitred on the
+  plane that halves it. Once the path has left its first plane it may no longer stand square on the faces further on, which
+  `validate` warns of, a line a form, with the legs, the angle (`Route::leans`) and whether standing on the first edge's other
+  face would lay it flat all the way, as a roof's slope does for its eaves and rakes. A closed path that would come back turned is refused, saying
+  where and by how much, as is one that crosses itself, turns back or follows itself through other sweeps.
+- Moving or copying a sweep alone leaves it on the edges it follows; copied with them, its copy follows theirs.
+- **In the window** (`editor/path_edges.rs`), Pick Edges on Modify | Sweep and Modify | Swept Blend opens a mode of its own in
+  {3D}: the edge under the pointer lit, a click adds it or lets it go, Tab takes the whole edge of one of its faces, then of
+  the other. Reference lines are picked the same way, drawn while there are any, so one drawn on each of several work
+  planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
+  changes to the other. A first edge let go leaves the profile standing as it did (`keep_standing`). Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
+  path then runs the other way. Lines drawn for the
+  path go once an edge is picked. The Options Bar counts the edges and says how far the profile leans; the status bar says when
+  Other Face lays it flat. A form or a reference line a sweep follows can't be deleted without it. The edges and the
+  path are worked out once a change (`refresh_path`): the pointer and the camera only read them.
+
+A **Swept Blend's** path is any open chain, drawn or followed: its profile changes evenly along the whole length
+(`Run::parts`), mitred at each bend at the size it has there, which is also the size checked against folding. A closed path is
+refused, having no ends for two profiles. A side only the second profile makes has one key along the whole path
+(`FormFace::TopSide`), so it is painted whole and no path can follow the corner between two stretches of it.
+
+FORMAT 22 holds them. Tests: `family_route_tests.rs`, and the window's `tests/family_path_edges.rs`.
 
 ## Profile families
 
@@ -1684,16 +1719,18 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   parameters set by numbers or formulas over the host's (as a nested instance's are, `Family::seeds`), and where its origin
   goes on the profile plane: mirrored across its y axis when `flip`, turned `angle` degrees counter-clockwise about the
   origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
-  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
-  swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
+  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both. A Swept
+  Blend's second profile is its `end` lines or a family's too, `sweep.end_family`, each of the two one outline; two sizes of
+  one profile family are paired line to line, so equal corners run straight (`forms::check_kind`). The family named must be nested, a profile family, of that
   type, and set only parameters it has; a profile family is swept, never placed as a nested instance.
-  In the Family Editor (`editor/sweep_profile.rs`), Select Profile on Modify | Sweep lists <By Sketch>, the profiles the
+  In the Family Editor (`editor/sweep_profile.rs`), Select Profile on Modify | Sweep (Select Profile 1 and 2 on Modify |
+  Swept Blend) lists <By Sketch>, the profiles the
   family nests and the active project's, with a filter over a long list. One of the project's is copied into the family at
   Finish, or by Edit Profile, which opens the family's copy over the sweep being made, never the project's; Cancel, or
   another pick, takes an unused copy out again. Where the family nests a profile of the name otherwise, the project's is
   listed too, Properties say they differ, and picking it asks Family Already Exists with the count of sweeps. Load Profile
   reads a file and picks it. A pick that can't be worked out is refused with the reason; its outline shows on the profile's
-  plane, its origin ringed, before Finish. Lines drawn wait while a profile is picked (`FormSketch::profile`, a step of the
+  plane, its origin ringed, before Finish. Lines drawn wait while a profile is picked (`FormSketch::profiles`, a step of the
   sketch's own history) and go at Finish, which says so. Properties' Profile group, while the sweep is made and on a
   finished one, sets the offsets, angle, flip and the profile's own sizes, each number with "=" (`nested::NestedRows`). A
   profile loaded again without a size a sweep sets lets it go and says so (`profiles_reloaded`).
@@ -2848,7 +2885,7 @@ In `crates/ui-egui`, the Family Editor:
   `editor/text_box.rs`: a text's and a label's box: its corner and side grips, its size given from its lettering's, and
   Align stretching a side of it onto a line ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
-- `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
+- `editor/sketch.rs`: sketch mode. `editor/path_edges.rs`: Pick Edges, a sweep's path along other forms' edges. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.
 - `editor/options.rs`: the family's options (Family Category and Parameters, Properties' Other).
 - `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/sweep_profile.rs`: a sweep's profile family, picked, placed, edited and loaded. `editor/pivot.rs`: its pivots and grips.

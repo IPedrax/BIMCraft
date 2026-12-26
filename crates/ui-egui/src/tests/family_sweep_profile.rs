@@ -111,7 +111,7 @@ fn a_sweep_takes_a_profile_of_the_project_which_finish_copies_into_the_family() 
     assert_eq!(title(&h), "Modify | Sweep");
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, RIBBON).value().as_deref(), Some("Casing : Wide"));
     // Its outline is there to be seen before Finish; nothing is in the family yet.
-    assert_eq!(h.state_mut().active_family_mut().unwrap().picked_outline().expect("drawn").1.0.len(), 1);
+    assert_eq!(h.state_mut().active_family_mut().unwrap().picked_outlines()[0].as_ref().expect("drawn").0.len(), 1);
     assert!(editor(&h).nested.is_empty());
     let steps = editor(&h).steps();
     button(&mut h, "Finish Edit Mode");
@@ -165,7 +165,7 @@ fn a_profile_drawn_waits_while_one_is_picked_and_ctrl_z_takes_the_pick_back() {
     click_plane(&mut h, P2(100.0, 200.0));
     button(&mut h, "Finish Edit Mode");
     let drawn = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().part_lines(Part::Profile).len();
-    let picked = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().profile.is_some();
+    let picked = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().profiles[0].is_some();
     pick(&mut h, RIBBON, "Casing : Narrow");
     assert_eq!((drawn(&h), picked(&h)), (4, true));
     h.state_mut().family_undo();
@@ -430,10 +430,26 @@ fn long_names_are_shown_whole_and_the_status_line_says_what_is_left() {
 }
 
 #[test]
-fn a_swept_blends_profiles_are_sketched_alone() {
-    let mut h = open();
+fn a_swept_blend_refuses_a_profile_of_several_outlines_at_the_pick() {
+    // A square with a hole in it.
+    let ring = |a: i32, b: i32| {
+        let p = [[a, a], [b, a], [b, b], [a, b]];
+        (0..4).map(|k| serde_json::json!({"start": p[k], "end": p[(k + 1) % 4]})).collect::<Vec<_>>()
+    };
+    let lines: Vec<_> = ring(0, 50).into_iter().chain(ring(10, 40)).collect();
+    let pipe = serde_json::json!({"name": "Pipe", "category": "profile", "types": {"P": {}}, "profile": lines});
+    let mut h = app(&format!("{CAP}\nfamily {pipe}\n{BOX}"));
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Box");
+    for _ in 0..3 {
+        h.run();
+    }
     button(&mut h, "Swept Blend");
-    assert!(h.get_by_role_and_label(Role::ComboBox, RIBBON).accesskit_node().is_disabled());
+    pick(&mut h, "Select Profile 2", "Cap : Square");
+    pick(&mut h, "Select Profile 2", "Pipe : P");
+    assert!(h.state().status.error && status(&h).contains("two single outlines"), "{}", status(&h));
+    let now = editor(&h).sketch.as_ref().unwrap().profiles[1].clone().unwrap();
+    assert_eq!(now.used.family, "Cap", "the last pick stays");
 }
 
 /// The sweep with a profile picked, its list open, and finished, in both looks and layouts, saved where
