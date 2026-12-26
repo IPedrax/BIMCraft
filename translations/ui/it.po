@@ -42170,6 +42170,14 @@ msgstr ""
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5817
+msgid "As its roof"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:270
+msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"

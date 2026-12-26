@@ -208,6 +208,65 @@ fn a_downspouts_note_is_said_when_it_comes_and_not_after_every_command() {
 }
 
 #[test]
+fn a_downspout_asked_for_in_a_corners_overhang_stands_before_the_walls_end() {
+    // The house's walls end 100 past their lines, at -100 and 8100; the eaves 500 past.
+    for (asked, stands) in [(8450.0, 8061.9), (8101.0 + 1.0, 8061.9), (-480.0, -61.9), (8090.0, 8090.0)] {
+        let (mut s, walls, roof) = house();
+        let r = run(&mut s, "downspout", json!({"roof": roof, "at": [asked, -500]}));
+        assert!((r["at"][0].as_f64().unwrap() - stands).abs() < 1.5, "{asked}: {r}");
+        assert_eq!(r["wall"], json!(walls[0]), "{r}");
+    }
+    let (mut s, _, roof) = house();
+    // Told to have no wall, it is where it was put.
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [8450, -500], "wall": null}));
+    assert_eq!(r["at"], json!([8450.0, -500.0]));
+    // Far past the wall's end, as on a porch, too.
+    let porch = id_of(&run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[20000, -500], [28500, -500], [28500, 6500], [20000, 6500]], "slope": 30, "level": "Level 2"}),
+    ));
+    run(&mut s, "gutter", json!({"roof": porch, "type": "Half Round 5 in"}));
+    run(&mut s, "wall", json!({"points": [[24000, 0], [28000, 0]], "height": 3000}));
+    let r = run(&mut s, "downspout", json!({"roof": porch, "at": [22000, -500]}));
+    assert_eq!((&r["at"], &r["wall"]), (&json!([22000.0, -500.0]), &json!(null)), "{r}");
+}
+
+#[test]
+fn pointing_at_gutters_and_downspouts_works_no_profile_out_again() {
+    let (mut s, _, roof) = house();
+    run(&mut s, "wall", json!({"points": [[20000, 0], [21000, 0]], "height": 1000}));
+    let m = &s.model;
+    let Some(Element::Roof(r)) = m.elements.get(roof) else { panic!("no roof") };
+    let r = r.clone();
+    let cam = crate::view3d::Scene::new(m).fit(-60.0, 20.0, 800, 600);
+    let point = |m: &crate::model::Model| {
+        let all = &|_| true;
+        let seen = (0..40).filter(|i| crate::downspout::pick(m, &cam, (f64::from(*i) * 20.0, 300.0), 400.0, all).is_some()).count();
+        assert!(seen > 0, "a gutter is pointed at");
+        assert!(crate::gutter::host_at(m, &cam, (400.0, 300.0), 400.0, all).is_some());
+        assert!(crate::downspout::preview(m, roof, P2(2000.0, -500.0), "Round 3 in").is_ok());
+        assert!(!crate::gutter::preview(m, roof, &r.gutters[0]).is_empty());
+    };
+    point(m);
+    let before = crate::family::profile::evals();
+    point(m);
+    assert_eq!(crate::family::profile::evals(), before, "the outlines are kept");
+}
+
+#[test]
+fn a_worked_out_downspout_says_when_its_wall_leaves_it_no_room() {
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    assert_eq!(shape(&s, id).note, None);
+    let out = shape(&s, id).centre()[0][1];
+    // A wall whose face is 28 mm behind the outlet's middle: the pipe, 38 mm from its middle to its side, is in it.
+    run(&mut s, "wall", json!({"points": [[0, out + 128.0], [8000, out + 128.0]], "height": 2600}));
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500]})));
+    assert!(shape(&s, id).note.is_some_and(|n| n.contains("into its wall")), "{:?}", shape(&s, id).note);
+}
+
+#[test]
 fn a_downspout_with_no_wall_goes_as_far_back_as_it_is_told() {
     let (mut s, _, roof) = house();
     let r = run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "wall": null}));
@@ -262,8 +321,9 @@ fn a_downspout_follows_its_roof_and_its_wall() {
     let (mut s, _, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8080, -500]})));
     assert!(spout(&s, id).wall.is_some());
-    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8300, -500]})));
-    assert_eq!(spout(&s, id).wall, None);
+    // Farther out it would go onto the wall's end, where that one is already.
+    let e = err(&mut s, "downspout", json!({"roof": roof, "at": [8300, -500]}));
+    assert!(e.contains("already there"), "{e}");
     // The house moved, its downspout with it.
     let (mut s, walls, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [1000, -500]})));
@@ -486,4 +546,21 @@ fn gutter_starters_gives_a_project_without_them_the_starter_gutters_and_keeps_wh
     );
     assert!(err(&mut s, "gutter_starters", json!({})).contains("K-Style Gutter"));
     assert!(err(&mut s, "gutter_starters", json!({"x": 1})).contains('x'));
+}
+
+#[test]
+fn a_downspout_lets_go_of_a_wall_that_a_lock_takes_away_in_the_same_command() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let south = s.model.elements.id(spout(&s, id).wall.unwrap()).unwrap();
+    assert!(walls.contains(&south));
+    let garden = run(&mut s, "wall", json!({"points": [[0, -4000], [8000, -4000]], "height": 1000}))["ids"][0].clone();
+    let d = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": garden}, {"id": south}], "at": [4000, -2000]})));
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+    // The wall held to the garden's comes out past the eave: the pipe has nothing behind it now, and the reply says so.
+    let r = run(&mut s, "move", json!({"ids": [garden], "by": [0, -1500]}));
+    let Some(Element::Wall(w)) = s.model.elements.get(south) else { panic!("no wall") };
+    assert_eq!(w.start.1, -1500.0, "the lock moved it");
+    assert_eq!(spout(&s, id).wall, None);
+    assert!(r["downspouts"][0]["note"].as_str().is_some_and(|n| n.contains("no longer behind it")), "{r}");
 }

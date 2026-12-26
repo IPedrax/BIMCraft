@@ -1114,6 +1114,9 @@ impl Session {
                     // A roof's fascias and gutters keep to its eaves where the command changed its footprint: by where
                     // they lie where it gave the outline again, else travelling with their edges.
                     let redrawn = redraws(cmd.id, params);
+                    crate::fills::lock::by_hand(self, &before);
+                    // Once the locks have moved what they hold, the eaves' parts follow.
+                    crate::constraints::keep(self, &before)?;
                     crate::fascia::keep(self, &before, redrawn);
                     crate::gutter::keep(self, &before, redrawn);
                     // A downspout keeps to its gutter and its wall; the reply says what became of one that couldn't.
@@ -1123,13 +1126,11 @@ impl Session {
                     {
                         o.insert("downspouts".into(), Value::Array(drained));
                     }
-                    crate::fills::lock::by_hand(self, &before);
                     // An eave made a gable under its fascia: the board runs up it now, and the reply says so.
                     let turned = crate::fascia::rake::turned(&self.model, &before);
                     if !turned.is_empty() && v.is_object() {
                         v["fascias_on_rakes"] = json!(turned);
                     }
-                    crate::constraints::keep(self, &before)?;
                     // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680).
                     layer_notes.extend(crate::pick_walls::follow(self, &before)?);
                     // A soffit's locked lines follow the roof edges and wall faces they are locked to.

@@ -200,22 +200,9 @@ impl BimApp {
         let m = Arc::clone(&self.session.model);
         let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
         let Some(f) = r.gutters.get(n) else { return };
-        let mut picked = None;
-        ui.horizontal(|ui| {
-            let l = ui.label(t("Type"));
-            let r = egui::ComboBox::from_id_salt(("gutter-type", roof, n)).selected_text(&f.type_name).width(ui.available_width()).show_ui(
-                ui,
-                |ui| {
-                    for name in m.types.gutter.keys() {
-                        if ui.selectable_label(*name == f.type_name, name).clicked() && *name != f.type_name {
-                            picked = Some(name.clone());
-                        }
-                    }
-                },
-            );
-            r.response.labelled_by(l.id);
-        });
-        if let Some(name) = picked {
+        let types: Vec<String> = m.types.gutter.keys().cloned().collect();
+        let category = crate::lang::category("gutter", false);
+        if let Some(name) = crate::properties::selector_card(ui, Icon::Gutter, &category, &f.type_name, &types) {
             self.gutter_set(roof, n, "type", json!(name));
         }
         ui.horizontal(|ui| {
