@@ -57,6 +57,14 @@ msgstr "Unterschrank"
 msgid "Base Finish"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:181
+msgid "Base Finish Totals"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1724
+msgid "Base Length"
+msgstr ""
+
 #: crates/core/src/family.rs:4604
 msgid "Bathtub"
 msgstr "Badewanne"
@@ -89,7 +97,7 @@ msgstr "Ziegel 225 x 75"
 msgid "Building Story"
 msgstr ""
 
-#: crates/core/src/commands.rs:10413
+#: crates/core/src/commands.rs:10424
 msgid "Camera"
 msgstr "Kamera"
 
@@ -104,6 +112,14 @@ msgstr ""
 
 #: crates/core/src/ready_made.rs:44
 msgid "Ceiling Finish"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1726
+msgid "Ceiling Finish Area"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:203
+msgid "Ceiling Finish Totals"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:319
@@ -257,7 +273,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23657
+#: crates/core/src/commands.rs:23668
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -275,7 +291,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23450
+#: crates/core/src/commands.rs:23461
 msgid "Detail"
 msgstr ""
 
@@ -352,14 +368,14 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:23289
-#: crates/core/src/commands.rs:23317
-#: crates/core/src/commands.rs:30074
+#: crates/core/src/commands.rs:23300
+#: crates/core/src/commands.rs:23328
+#: crates/core/src/commands.rs:30085
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
 
-#: crates/core/src/schedule.rs:1721
+#: crates/core/src/schedule.rs:1742
 msgid "Elevation from Level"
 msgstr ""
 
@@ -410,6 +426,14 @@ msgstr "Bodenablauf"
 
 #: crates/core/src/ready_made.rs:29
 msgid "Floor Finish"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1723
+msgid "Floor Finish Area"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:170
+msgid "Floor Finish Totals"
 msgstr ""
 
 #: crates/core/src/schedule.rs:885
@@ -661,7 +685,7 @@ msgstr "Beinbreite"
 msgid "Length"
 msgstr "Länge"
 
-#: crates/core/src/commands.rs:13536
+#: crates/core/src/commands.rs:13547
 #: crates/core/src/model.rs:7655
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -721,7 +745,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:17203
+#: crates/core/src/commands.rs:17214
 #: crates/core/src/schedule.rs:1620
 msgid "Mass"
 msgstr "Volumenkörper"
@@ -759,8 +783,8 @@ msgstr "Mittlere Linien"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:6921
-#: crates/core/src/commands.rs:27956
+#: crates/core/src/commands.rs:6925
+#: crates/core/src/commands.rs:27967
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4643
 #: crates/core/src/model.rs:10079
@@ -804,7 +828,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Neubau"
 
-#: crates/core/src/schedule.rs:3595
+#: crates/core/src/schedule.rs:3631
 msgid "No"
 msgstr "Nein"
 
@@ -931,7 +955,7 @@ msgstr "Grundfläche"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8959
+#: crates/core/src/commands.rs:8970
 msgid "Plant List"
 msgstr ""
 
@@ -964,8 +988,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7422
-#: crates/core/src/commands.rs:7457
+#: crates/core/src/commands.rs:7433
+#: crates/core/src/commands.rs:7468
 #: crates/core/src/engine.rs:1612
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -977,7 +1001,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14980
+#: crates/core/src/commands.rs:14991
 msgid "Property Line"
 msgstr ""
 
@@ -1041,13 +1065,17 @@ msgstr "Dachziegel"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18644
+#: crates/core/src/commands.rs:18655
 #: crates/core/src/rooms/unplaced.rs:90
 msgid "Room"
 msgstr "Raum"
 
-#: crates/core/src/ready_made.rs:147
+#: crates/core/src/ready_made.rs:214
 msgid "Room Areas"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Finish Quantities"
 msgstr ""
 
 #: crates/core/src/ready_made.rs:128
@@ -1088,8 +1116,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:23177
-#: crates/core/src/commands.rs:30073
+#: crates/core/src/commands.rs:23188
+#: crates/core/src/commands.rs:30084
 #: crates/core/src/schedule.rs:1598
 #: crates/core/src/schedule.rs:1617
 msgid "Section"
@@ -1327,7 +1355,7 @@ msgstr "Holz"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:15063
+#: crates/core/src/commands.rs:15074
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1382,7 +1410,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:24030
+#: crates/core/src/commands.rs:24041
 msgid "Unnamed"
 msgstr "Unbenannt"
 
@@ -1426,6 +1454,14 @@ msgstr "Wand"
 
 #: crates/core/src/ready_made.rs:39
 msgid "Wall Finish"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1725
+msgid "Wall Finish Area"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:192
+msgid "Wall Finish Totals"
 msgstr ""
 
 #: crates/core/src/schedule.rs:884
@@ -1513,7 +1549,7 @@ msgstr "Arbeitsplatte"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3595
+#: crates/core/src/schedule.rs:3631
 msgid "Yes"
 msgstr "Ja"
 

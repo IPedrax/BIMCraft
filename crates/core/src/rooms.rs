@@ -20,6 +20,7 @@ use crate::model::{
 };
 use crate::walls::Index;
 
+pub mod finishes;
 pub mod unplaced;
 
 /// What a level's rooms are found among, at one measure.
@@ -291,6 +292,39 @@ fn dirty_levels(m: &Model, before: &Model) -> Option<BTreeSet<Guid>> {
         return None;
     }
     let Changed::Ids(ids) = m.elements.changed_since(&before.elements) else { return None };
+    touched(m, before, ids)
+}
+
+/// The levels on which some room's boundary, how high a wall at it stands or what openings are in it may differ between `before`
+/// and `m`, whose settings are the same and whose elements `ids` differ; none, every level: what a kept schedule of rooms
+/// makes again. Stricter than [`dirty_levels`]: an element of a kind not known to be harmless reaches every level.
+pub(crate) fn reached(m: &Model, before: &Model, ids: &BTreeSet<Id>) -> Option<BTreeSet<Guid>> {
+    let mut on = BTreeSet::new();
+    for &id in ids {
+        for of in [before, m] {
+            match of.elements.get(id) {
+                None | Some(Element::Component(_) | Element::Wall(_) | Element::RoomSeparator(_)) => {}
+                Some(Element::Room(_) | Element::UnplacedRoom(_)) => {}
+                Some(Element::Door(o) | Element::Window(o)) => on.extend(of.elements.id(o.host)),
+                // One attached stands as high as what it is attached to lets it.
+                Some(Element::Column(c) | Element::StructuralColumn(c)) if c.attach_base.is_none() && c.attach_top.is_none() => {}
+                Some(Element::Floor(_) | Element::Ceiling(_)) => {
+                    let g = of.elements.guid(id)?;
+                    if of.lookup().referrers(&g).any(|other| of.elements.get(other).is_some_and(|e| e.column().is_some())) {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+        }
+    }
+    on.extend(ids);
+    touched(m, before, on)
+}
+
+/// The levels whose rooms elements `ids`, which differ between `before` and `m`, bound, stand on or are the finishes of; none,
+/// every level.
+fn touched(m: &Model, before: &Model, ids: impl IntoIterator<Item = Id>) -> Option<BTreeSet<Guid>> {
     let levels: Vec<Guid> = m.levels().into_iter().map(|(id, _)| m.guid(id)).collect();
     let mut dirty = BTreeSet::new();
     for id in ids {

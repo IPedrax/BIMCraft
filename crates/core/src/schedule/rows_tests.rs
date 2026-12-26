@@ -169,6 +169,11 @@ fn held(s: &mut Session, seed: u64, edits: usize, edit: impl Fn(&mut Session, &m
         Schedule { of: "door".into(), ..of("doors", &["Mark", "Type", "Width", "Height", "Level", "Wall", "Phase Created", "Count"]) },
         Schedule { of: "wall".into(), ..of("walls", &["ID", "Type", "Level", "Length", "Height", "Area", "Openings Area", "Volume"]) },
         Schedule { of: "component".into(), ..of("components", &["Family", "Type", "Level", "Work Plane", "Room Number", "Shared East"]) },
+        Schedule { of: "room".into(), ..of("rooms", &["Number", "Name", "Placed", "Unbounded Height", "Elevation from Level"]) },
+        Schedule {
+            of: "room".into(),
+            ..of("finishes", &["Number", "Area", "Volume", "Floor Finish Area", "Base Length", "Wall Finish Area", "Ceiling Finish Area"])
+        },
         reckoned(s),
     ]);
     let ask = |s: &Session, what: &str| {
@@ -295,4 +300,24 @@ fn what_a_sheets_plans_show_is_left_out_of_the_kept_rows_and_makes_none_again() 
     run(&mut s, "crop", json!({"view": levels[0], "region": [[900000, 900000], [901000, 901000]]}));
     assert_eq!(rows(&s, Some(on[0])), 0);
     assert_eq!(made(&s), Some(0));
+}
+
+#[test]
+fn a_rooms_finishes_are_kept_until_something_built_changes() {
+    let mut s = tower();
+    let sc = of("room", &["Number", "Floor Finish Area", "Base Length", "Wall Finish Area", "Ceiling Finish Area"]);
+    let t = table_kept(&s.model, None, &sc).unwrap();
+    assert!(t.rows.iter().any(|r| r[3].as_f64().is_some_and(|x| x > 0.0)), "the tower's rooms have walls");
+    assert!(std::sync::Arc::ptr_eq(&t, &table_kept(&s.model, None, &sc).unwrap()), "a repaint, or a turn of the camera, asks for the same");
+    let level = first(&s, "level");
+    run(&mut s, "text", json!({"at": [0, 0], "text": "Note", "view": level}));
+    table_kept(&s.model, None, &sc).unwrap();
+    assert_eq!(made(&s, "room"), Some(0), "a note is nothing built");
+    // A door is in the walls of the rooms at its sides: those of its floor are asked again, and no other floor's.
+    let door = first(&s, "door");
+    run(&mut s, "delete", json!({"ids": [door]}));
+    let after = table_kept(&s.model, None, &sc).unwrap();
+    let n = made(&s, "room").expect("a door gone reaches the rooms of its floor, not every room");
+    assert!((1..t.rows.len()).contains(&n), "{n} of {}", t.rows.len());
+    assert_ne!(after.rows, t.rows, "the wall it was in has more to paint");
 }

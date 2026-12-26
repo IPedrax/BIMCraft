@@ -4985,7 +4985,9 @@ pub static ALL: &[Command] = &[
          schedule of beams, columns, structural columns, footings, strip footings and floors, by level and category, with their count, \
          volume, formwork area and rebar weight, each totalled, as `quantities` works them out; it cannot split by a project parameter, \
          which `quantities` with `by` does. `template` \"door_schedule\", \"window_schedule\" (a row for each size, counted), \
-         \"room_finish_schedule\" or \"room_areas\" makes that schedule whole: it fills the Door or Window Schedule every project has \
+         \"room_finish_schedule\", \"room_finish_quantities\" (each room's floor, wall and ceiling finish areas and base length, \
+         less doors and windows), \"floor_finish_totals\", \"base_finish_totals\", \"wall_finish_totals\", \"ceiling_finish_totals\" \
+         (each finish once, added up over the building) or \"room_areas\" makes that schedule whole: it fills the Door or Window Schedule every project has \
          while the project hasn't changed it, else makes a new one with a number after its name (`name` says otherwise, \
          and one there is of that name is filled), the reply saying which, `filled` or `made`. The parameters its columns read are made where there are none \
          (`parameters_added`), or given to its category (`parameters_widened`), and a column it can't have is left out, `notes` saying why. `templates: true`, alone, lists them all",
@@ -6539,7 +6541,7 @@ pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
 
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    element_facts_of(m, id, rooms, Parts { told: true, quantities: true })
+    element_facts_of(m, id, rooms, Parts { told: true, quantities: true, finishes: true })
 }
 
 /// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
@@ -6550,6 +6552,8 @@ pub(crate) struct Parts {
     pub(crate) told: bool,
     /// Its areas and volume, measured from its solid, and what it takes of concrete, formwork and bars.
     pub(crate) quantities: bool,
+    /// How much of each finish a room takes ([`crate::rooms::finishes`]), found from its walls and their openings.
+    pub(crate) finishes: bool,
 }
 
 /// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
@@ -7151,6 +7155,13 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("unbounded_height".into(), json!(height));
             // To 0.01 m³, as a room's volume is told.
             put_measure(&mut extra, "volume_m3", region.as_ref().map_or(0.0, |g| g.area() * height), Told { per: 1e9, places: 1e2 });
+            // Left out of a room that isn't enclosed, rather than none.
+            if let Some(f) = parts.finishes.then(|| rooms.finishes(r)).flatten() {
+                put_measure(&mut extra, "wall_finish_area_m2", f.walls, M2);
+                put_measure(&mut extra, "floor_finish_area_m2", f.floor, M2);
+                put_measure(&mut extra, "ceiling_finish_area_m2", f.ceiling, M2);
+                put_measure(&mut extra, "base_length_m", f.base, METRES);
+            }
         }
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
