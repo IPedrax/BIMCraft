@@ -25252,6 +25252,14 @@ msgstr "顯示以前階段 + 新建"
 msgid "Show Reference Planes"
 msgstr ""
 
+#: crates/ui-egui/src/viewporttype.rs:90
+msgid "Show Rule"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:89
+msgid "Show Scale"
+msgstr ""
+
 #: crates/ui-egui/src/panelsched.rs:87
 msgid "Show Spaces"
 msgstr ""
@@ -29828,6 +29836,10 @@ msgstr ""
 msgid "Title"
 msgstr "標題"
 
+#: crates/ui-egui/src/viewporttype.rs:96
+msgid "Title Alignment"
+msgstr ""
+
 #: crates/core/src/commands.rs:2712
 #: crates/core/src/schedule.rs:1529
 #: crates/ui-egui/src/editor.rs:1517
@@ -29848,6 +29860,11 @@ msgstr ""
 msgid "Title Blocks"
 msgstr ""
 
+#: crates/ui-egui/src/headingui.rs:98
+#: crates/ui-egui/src/viewporttype.rs:127
+msgid "Title Family"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5367
 msgid "Title Margin"
 msgstr ""
@@ -29858,6 +29875,14 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5388
 msgid "Title Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:118
+msgid "Title Rule Extra"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:85
+msgid "Title Source"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5284
@@ -31419,6 +31444,14 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3290
 msgid "Viewer"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:67
+msgid "Viewport"
+msgstr ""
+
+#: crates/core/src/commands.rs:2408
+msgid "Viewport Types"
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:44
