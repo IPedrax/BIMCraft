@@ -1,7 +1,7 @@
 //! Schedules: one row per element of a category, as a schedule view lists them. Its fields are its
 //! columns: its category's own, the project parameters for it and, for components, doors and windows, their
 //! families' parameters; or calculated, worked out from the others by a formula, as a family's are. Its
-//! filters keep the elements every one of them holds for; its rows sort by its sort fields in turn
+//! filters keep the elements every one of them holds for, or any (`matching.rs`); its rows sort by its sort fields in turn
 //! (a phase by its place in the project's order, not its name) and, grouped, come together into one
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
 //! categories, with the fields they share.
@@ -36,6 +36,9 @@ mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
+pub mod matching;
+#[cfg(test)]
+mod matching_tests;
 pub(crate) mod rows;
 pub mod snapshot;
 #[cfg(test)]
@@ -793,6 +796,14 @@ pub struct Filter {
     pub op: Op,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
+    /// The group of a schedule's filters it joins (1 to [`MAX_FIELDS`]), none being 0: see [`matching::Match`].
+    #[serde(default, skip_serializing_if = "alone")]
+    pub group: u8,
+}
+
+/// Whether a filter is in no group.
+fn alone(group: &u8) -> bool {
+    *group == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2010,7 +2021,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
         }
-        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped || !sc.matching.is_all() {
             return Err("a takeoff has no fields, filters or sort of its own: it groups them by its `by`".to_string());
         }
         return crate::takeoff::check(m, t);
@@ -2214,6 +2225,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(f) = fields.iter().find(|f| f.total && f.middle) {
         return Err(format!("field `{}`: calculation is either total or middle, not both", f.name));
     }
+    matching::sound(&sc.filters)?;
     for flt in &sc.filters {
         check_filter(flt, &kinds, &unknown)?;
     }
@@ -2502,6 +2514,9 @@ fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&st
 pub fn check_rules(m: &Model, cats: &[String], rules: &[Filter]) -> Result<(), String> {
     if rules.len() > MAX_FIELDS {
         return Err(format!("it has {} rules; a filter has up to {MAX_FIELDS}", rules.len()));
+    }
+    if let Some(f) = rules.iter().find(|f| f.group != 0) {
+        return Err(format!("filter on `{}`: only a schedule's filters have a `group`; a view's filter holds every rule", f.field));
     }
     for cat in cats {
         let available = fields(m, cat);
@@ -4084,7 +4099,7 @@ mod tests {
     #[test]
     fn filters_compare_values_as_the_schedule_shows_them() {
         let (ft, feet) = (Units::FeetInches, Units::Feet);
-        let filter = |op, value| Filter { field: String::new(), op, value };
+        let filter = |op, value| Filter { field: String::new(), op, value, group: 0 };
         // 2'-11 7/16" typed is 900.1125 mm: a 900 mm door shows the same.
         assert!(keeps(&filter(Op::Equals, json!(900.1125)), &json!(900.0), Some(Kind::Length), ft));
         assert!(!keeps(&filter(Op::Equals, json!(910.0)), &json!(900.0), Some(Kind::Length), ft));
@@ -4161,7 +4176,7 @@ mod tests {
         );
         assert_eq!(t.ids.iter().map(Vec::len).collect::<Vec<_>>(), [2, 5]);
         sc.grouped = false;
-        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door") }];
+        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door"), group: 0 }];
         assert_eq!(table(&m, &sc).unwrap().rows.len(), 2);
     }
 

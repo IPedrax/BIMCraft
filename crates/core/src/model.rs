@@ -376,6 +376,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 25 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. An earlier build of
 /// 25 refuses the kind; a file without one needs no step.
+///
+/// 25 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). An earlier build of 25 leaves
+/// both out, says so, and lists only what matches every filter; a file without them reads as before.
 pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2428,6 +2431,9 @@ pub struct Schedule {
     pub fields: Vec<crate::schedule::Field>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filters: Vec<crate::schedule::Filter>,
+    /// Whether a row matches all of its filters or any of them.
+    #[serde(rename = "match", default, skip_serializing_if = "crate::schedule::matching::Match::is_all")]
+    pub matching: crate::schedule::matching::Match,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
