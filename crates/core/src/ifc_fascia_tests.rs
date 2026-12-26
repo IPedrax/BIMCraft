@@ -104,7 +104,7 @@ fn a_fascias_angle_is_written_in_the_files_plane_angle_unit_and_its_length_is_th
 }
 
 #[test]
-fn two_fascias_on_one_roof_are_two_coverings_of_it_and_a_run_on_a_gable_writes_nothing() {
+fn two_fascias_on_one_roof_are_two_coverings_of_it_and_one_goes_up_an_edge_made_a_gable() {
     let (mut s, id) = hip();
     run(&mut s, "fascia", json!({"roof": id, "edges": [0, 2], "type": "Small"}));
     run(&mut s, "fascia", json!({"roof": id, "edges": [1, 3], "type": "Large"}));
@@ -120,16 +120,82 @@ fn two_fascias_on_one_roof_are_two_coverings_of_it_and_a_run_on_a_gable_writes_n
     assert_eq!(covers.len(), 1, "one relation for the roof");
     assert_eq!(refs(&f.args(covers[0])[5]).len(), 2);
     assert_eq!(f.of("IFCCOVERINGTYPE").len(), 2);
-    // The east edge made a gable: the second fascia's run there is a rake now, and only its west run is written.
+    // The east edge made a gable: the second fascia is its west run and a board up each of the gable's slopes.
     run(&mut s, "modify", json!({"id": id, "gables": [1]}));
-    let f = File::read(&ifc::export(&s.model));
-    let second = f.of("IFCCOVERING").into_iter().find(|c| f.args(*c)[0] == fascia_guid(&s, id, 1)).unwrap();
-    assert_eq!(f.items(second).len(), 1);
-    // Both of its edges gables: nothing written for it, and the first still is.
+    as_drawn(&s, id, 1, 3);
+    // Both of its edges gables: four boards, and the first fascia still its two eaves.
     run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
-    let f = File::read(&ifc::export(&s.model));
-    let left: Vec<&str> = f.of("IFCCOVERING").into_iter().map(|c| f.args(c)[0].as_str()).collect::<Vec<_>>();
-    assert_eq!(left, [fascia_guid(&s, id, 0).as_str()]);
+    as_drawn(&s, id, 1, 4);
+    as_drawn(&s, id, 0, 2);
+}
+
+/// Fascia `n` of roof `id` goes out as `items` closed bodies, in every schema, the very corners the 3D view draws; its own set
+/// in IFC4.
+fn as_drawn(s: &Session, id: Id, n: usize, items: usize) -> std::collections::BTreeMap<String, String> {
+    let mut own = Default::default();
+    let scene = crate::view3d::Scene::new(&s.model);
+    let drawn: Vec<[[f64; 3]; 3]> = (0..).map_while(|i| scene.corners_of(i)).collect();
+    for schema in [Schema::Ifc2x3, Schema::Ifc4, Schema::Ifc4x3] {
+        let f = File::read(&ifc::export_as(&s.model, Origin::default(), schema));
+        let c = f.of("IFCCOVERING").into_iter().find(|c| f.args(*c)[0] == fascia_guid(s, id, n)).expect("a covering of the fascia");
+        let written = f.items(c);
+        let (_, built) = crate::fascia::built_each(&s.model, id).into_iter().find(|(i, _)| *i == n).expect("the fascia built");
+        assert_eq!([written.len(), built.len()], [items; 2], "{schema:?}");
+        for (item, piece) in written.iter().zip(&built) {
+            assert!(!piece.tris.is_empty() && piece.tris.iter().all(|t| drawn.contains(t)), "the 3D view draws the piece");
+            let points = f.points(c, *item);
+            let has = |p: &[f64; 3]| points.iter().any(|q| (0..3).all(|k| (p[k] - q[k]).abs() < 0.002));
+            assert!(piece.tris.iter().flatten().all(has), "{schema:?}: every corner drawn is written");
+            // Closed: each side of a triangle is run once each way.
+            let key = |p: [f64; 3]| p.map(|v| (v * 1e3).round() as i64);
+            let sides: Vec<_> =
+                piece.tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (key(a), key(b))).collect();
+            assert!(sides.iter().all(|(a, b)| a == b || sides.iter().any(|(c, d)| a == d && b == c)), "a closed body");
+        }
+        if schema == Schema::Ifc4 {
+            own = f.set(c, "BIMCraft_Fascia");
+            let length: f64 = f.set(c, "BIMCraft_CoveringQuantities")["Length"].parse().unwrap();
+            assert!((length - crate::fascia::length(&s.model, id, n)).abs() < 1e-3, "{length}");
+        }
+    }
+    own
+}
+
+#[test]
+fn a_gables_boards_go_out_with_each_end_cut_as_the_3d_view_draws_them() {
+    let (mut s, id) = hip();
+    run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": "all", "type": "Small"}));
+    let mut bodies = Vec::new();
+    for cut in ["vertical", "horizontal", "perpendicular"] {
+        run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": cut}));
+        let built = crate::fascia::built(&s.model, id);
+        let own = as_drawn(&s, id, 0, built.len());
+        assert_eq!(own["RakeCut"], format!("IFCLABEL('{cut}')"));
+        assert_eq!(own.contains_key("RakeCutOffset"), cut == "horizontal");
+        assert!(!own.contains_key("Gable"));
+        bodies.push(built.into_iter().map(|b| b.tris).collect::<Vec<_>>());
+    }
+    assert!(bodies[0] != bodies[1] && bodies[0] != bodies[2] && bodies[1] != bodies[2], "each cut a body of its own");
+    // On a two cut it runs level round the corner first: more pieces, each written.
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb", "fascia_depth": 60}));
+    let pieces = crate::fascia::built(&s.model, id).len();
+    assert!(pieces > bodies[2].len(), "{pieces}");
+    as_drawn(&s, id, 0, pieces);
+    // On the eaves alone it has no end cut to say.
+    run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "edges": [0, 2]}));
+    assert!(!as_drawn(&s, id, 0, 2).contains_key("RakeCut"));
+}
+
+#[test]
+fn a_level_return_goes_out_round_the_corner_as_the_3d_view_draws_it() {
+    let (mut s, id) = hip();
+    run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": [0, 1], "type": "Small", "gable": "return", "return_length": 400}));
+    let pieces = crate::fascia::built(&s.model, id).len();
+    assert!(pieces > 1, "the eave's run and its return");
+    let own = as_drawn(&s, id, 0, pieces);
+    assert_eq!([own["Gable"].as_str(), own["ReturnLength"].as_str()], ["IFCLABEL('return')", "IFCLENGTHMEASURE(400.)"]);
 }
 
 #[test]
@@ -160,8 +226,8 @@ fn a_roof_with_a_fascia_comes_back_from_its_ifc_with_the_fascia_a_generic_compon
     assert_eq!(m.elements.values().filter(|e| matches!(e, Element::Component(_))).count(), 1, "{:?}", i.skipped);
 }
 
-/// With `BIMCRAFT_IFC_OUT` set to a folder, writes a hip roof with a fascia round it and a gable roof with one on its eaves,
-/// in each schema, to open in IfcOpenShell or a viewer.
+/// With `BIMCRAFT_IFC_OUT` set to a folder, writes a hip roof with a fascia round it and a gable roof with one on its
+/// eaves and up its gables, in each schema, to open in IfcOpenShell or a viewer.
 #[test]
 fn fascias_written_for_a_look() {
     let Ok(dir) = std::env::var("BIMCRAFT_IFC_OUT") else { return };
@@ -169,7 +235,7 @@ fn fascias_written_for_a_look() {
     run(&mut s, "fascia", json!({"roof": id, "type": "Small", "mark": "F1"}));
     let gable =
         run(&mut s, "roof", json!({"boundary": [[6000, 0], [12000, 0], [12000, 4000], [6000, 4000]], "slope": 30, "gables": [1, 3]}));
-    run(&mut s, "fascia", json!({"roof": gable["id"], "type": "Large"}));
+    run(&mut s, "fascia", json!({"roof": gable["id"], "type": "Large", "edges": "all"}));
     for (schema, name) in [(Schema::Ifc4, "ifc4"), (Schema::Ifc4x3, "ifc4x3"), (Schema::Ifc2x3, "ifc2x3")] {
         let path = std::path::Path::new(&dir).join(format!("fascias-{name}.ifc"));
         std::fs::write(path, ifc::export_as(&s.model, Origin::default(), schema)).unwrap();

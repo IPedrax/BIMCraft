@@ -1724,6 +1724,28 @@ fn roof_fascias<'m>(m: &'m Model, id: Id, r: &'m crate::model::Roof) -> Vec<cove
                 crate::fascia::FasciaAt::Top => "top",
             };
             let edges: Vec<String> = f.edges.iter().map(ToString::to_string).collect();
+            let mut values = vec![
+                ("Edges", Label(edges.join(" "))),
+                ("At", Label(at.into())),
+                ("Horizontal", Length(f.horizontal)),
+                ("Vertical", Length(f.vertical)),
+                ("Flip", Bool(f.flip)),
+                ("UpsideDown", Bool(f.upside_down)),
+                ("Angle", coverings::Value::Angle(f.angle)),
+            ];
+            // What it does along a gable, where it runs along one: its end cut up the slope, or its level return's length.
+            if crate::fascia::rake::climbs(m, r, f) {
+                let cut = crate::fascia::RakeCut::ALL.iter().find(|(c, _)| *c == f.rake_cut).map_or("", |(_, name)| *name);
+                values.push(("RakeCut", Label(cut.into())));
+                if f.rake_cut == crate::fascia::RakeCut::Horizontal {
+                    values.push(("RakeCutOffset", Length(f.rake_cut_offset)));
+                }
+            } else if f.gable == crate::fascia::GableRun::Return {
+                values.push(("Gable", Label("return".into())));
+                if let Some(long) = f.return_length {
+                    values.push(("ReturnLength", Length(long)));
+                }
+            }
             Some(coverings::Swept {
                 guid: f.guid,
                 pieces,
@@ -1732,15 +1754,7 @@ fn roof_fascias<'m>(m: &'m Model, id: Id, r: &'m crate::model::Roof) -> Vec<cove
                 type_name: &kind.profile_type,
                 kind: coverings::Kind::User("FASCIA"),
                 set: "BIMCraft_Fascia",
-                values: vec![
-                    ("Edges", Label(edges.join(" "))),
-                    ("At", Label(at.into())),
-                    ("Horizontal", Length(f.horizontal)),
-                    ("Vertical", Length(f.vertical)),
-                    ("Flip", Bool(f.flip)),
-                    ("UpsideDown", Bool(f.upside_down)),
-                    ("Angle", coverings::Value::Angle(f.angle)),
-                ],
+                values,
                 tag: if f.mark.is_empty() { f.id.to_string() } else { f.mark.clone() },
                 length: Some(crate::fascia::length(m, id, i)),
             })
