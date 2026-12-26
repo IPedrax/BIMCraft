@@ -1205,10 +1205,12 @@ pub fn opening_rectangle(width: f64, height: f64) -> Option<TypeGraphic> {
 fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, height: f64) -> Option<TypeGraphic> {
     let values = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok()?;
     let pieces = f.pieces(&values).ok()?;
-    type EdgeKey = ((i64, i64), (i64, i64));
-    let mut points: BTreeMap<(i64, i64), P2> = BTreeMap::new();
-    let mut edges: BTreeMap<EdgeKey, EdgeFaces> = BTreeMap::new();
-    let quant = |p: P2| ((p.0 * 1000.0).round() as i64, (p.1 * 1000.0).round() as i64);
+    // An edge is known by its ends in the family's three axes: seen from the front, a front face's edge and a back face's
+    // may fall on each other, and the diagonals across the two would read as a crease between them.
+    type Corner = [i64; 3];
+    let mut edges: BTreeMap<(Corner, Corner), EdgeFaces> = BTreeMap::new();
+    let micron = |v: f64| (v * 1000.0).round() as i64;
+    let quant = |p: P2| (micron(p.0), micron(p.1));
     for piece in &pieces {
         if let Some(vis) = piece.vis
             && !vis.along(crate::family::visibility::Class::FrontBack, crate::graphics::Detail::Medium, false)
@@ -1220,12 +1222,10 @@ fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, heig
             let projected = [P2(tri[0][0], tri[0][2]), P2(tri[1][0], tri[1][2]), P2(tri[2][0], tri[2][2])];
             for k in 0..3 {
                 let (a, b) = (projected[k], projected[(k + 1) % 3]);
-                let (ka, kb) = (quant(a), quant(b));
-                if ka == kb {
+                if quant(a) == quant(b) {
                     continue;
                 }
-                points.entry(ka).or_insert(a);
-                points.entry(kb).or_insert(b);
+                let (ka, kb) = (tri[k].map(micron), tri[(k + 1) % 3].map(micron));
                 let key = if ka < kb { (ka, kb) } else { (kb, ka) };
                 let entry = edges.entry(key).or_default();
                 if entry.faces.is_empty() {
@@ -1236,7 +1236,8 @@ fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, heig
         }
     }
     let mut lines: Vec<Vec<P2>> = Vec::new();
-    for (key, edge) in &edges {
+    let mut drawn: BTreeSet<((i64, i64), (i64, i64))> = BTreeSet::new();
+    for edge in edges.values() {
         let keep = match edge.faces.as_slice() {
             [] => false,
             [(_, _)] => true,
@@ -1254,9 +1255,9 @@ fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, heig
         if !keep {
             continue;
         }
-        let a = points.get(&key.0).copied().unwrap_or(edge.points.0);
-        let b = points.get(&key.1).copied().unwrap_or(edge.points.1);
-        if a.dist(b) > 1e-6 {
+        let (a, b) = edge.points;
+        let (ka, kb) = (quant(a), quant(b));
+        if drawn.insert(if ka < kb { (ka, kb) } else { (kb, ka) }) {
             lines.push(vec![a, b]);
         }
         if lines.len() > MAX_GRAPHIC_SEGMENTS {
