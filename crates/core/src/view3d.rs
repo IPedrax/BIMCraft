@@ -2903,8 +2903,13 @@ fn solids_in_with(
             // A rectangular run is a prism of its outline — mitred where it joins, as the plan fills it — which a
             // section cuts; a round one a tube, its ends cut by the same planes, shown beyond its line; a steel
             // section, its pieces swept along it and cut by those planes too, which a section cuts.
-            crate::model::run_arm!(_) => {
+            crate::model::run_arm!(r) => {
                 if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
+                    let g = if !crate::runs::joinable(&g) && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+                        g.extended(r.start_extension, r.end_extension)
+                    } else {
+                        g
+                    };
                     let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let tex = skin(m, &t.material);
                     // A steel section's pieces end where its outline does: cut by the planes of its joints.
@@ -2935,7 +2940,12 @@ fn solids_in_with(
                             });
                         }
                     } else if g.round {
-                        let (tris, caps) = g.tube();
+                        let tube_g = if crate::runs::joinable(&g) && (r.start_extension > 0.0 || r.end_extension > 0.0) {
+                            g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0))
+                        } else {
+                            g
+                        };
+                        let (tris, caps) = tube_g.tube();
                         let cuts: Vec<_> = [false, true]
                             .into_iter()
                             .filter_map(|at_end| crate::runs::end_cuts(m, id, at_end, &g, index))
