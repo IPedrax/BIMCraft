@@ -442,6 +442,39 @@ impl Framing {
 }
 
 impl FramingType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FramingType {
+            spacing: _,
+            layout: _,
+            thickness: _,
+            depth: _,
+            material,
+            bottom_plates: _,
+            top_plates: _,
+            kings: _,
+            jacks: _,
+            window_rough: _,
+            door_rough: _,
+            headers: _,
+            sill_plates: _,
+            corner: _,
+            tee: _,
+            blocking: _,
+            stock: _,
+            rim: _,
+            lap: _,
+            bridging: _,
+            trimmers: _,
+            under_partitions: _,
+            ridge: _,
+            direction: _,
+            sections,
+        } = self;
+        material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::MATERIAL, f));
+        sections.values_mut().for_each(|x| x.names_mut(f));
+    }
+
     /// North American light framing: 2x4s (38 x 89) 16 inches (406.4 mm) on centre, a double top plate, 2x headers,
     /// lumber in 8 to 20 foot stock. The default, in `material`.
     pub fn american(material: Option<String>) -> FramingType {

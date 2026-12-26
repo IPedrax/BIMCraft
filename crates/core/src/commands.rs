@@ -4216,7 +4216,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{category?: wall|floor|door|window|column|roof|ceiling|railing|…|grid, family?, type?} deletes a type of a category \
          (`category` and `type`), a family (`family`) or one of a family's types (`family` and `type`), as Revit's Delete on one \
-         in the Project Browser does; refused while an element uses it (it says how many), and for the last type of a \
+         in the Project Browser does; refused while an element uses it (it says which), and for the last type of a \
          category or of a family",
         delete_type,
     ),
@@ -24094,11 +24094,8 @@ fn material(s: &mut Session, p: &Value) -> R {
         if !m.materials.contains_key(&name) {
             return Err(bad(c, format!("the library has no `{name}`")));
         }
-        if let Some((cat, n, ..)) = m.layered_types().find(|(.., l)| l.iter().any(|l| l.material == name)) {
-            return Err(bad(c, format!("`{name}` is in {cat} type `{n}`'s layers; take it out of them first")));
-        }
-        if let Some(user) = m.material_user(&name) {
-            return Err(bad(c, format!("`{name}` is in {user}; take it out of it first")));
+        if let Some(by) = crate::assets::in_use(m, &LibKind::Material, &name) {
+            return Err(bad(c, format!("`{name}` is used by {by}: take it off them first")));
         }
         m.materials.remove(&name);
         prune_images(m);
@@ -24196,9 +24193,7 @@ fn material(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("the library already has `{to}`")));
             }
             m.materials.remove(&name);
-            m.library.renamed(&LibKind::Material, &name, &to);
-            m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
-            m.rename_material_in_families(&name, &to);
+            rename_entry(m, &LibKind::Material, &name, &to);
             to
         }
         None => name,
@@ -31545,8 +31540,12 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
             if !names.contains(&ty.as_str()) {
                 return Err(bad(c, format!("there is no {cat} type `{ty}`{}", known_names(&names))));
             }
-            // A grid's type is a library entry of its own, not a `type:grid` of the model's types.
-            let kind = if cat == "grid" { LibKind::GridType } else { LibKind::Type(cat) };
+            // A grid's type is a library entry of its own, not a `type:grid` of the model's types; a hardscape's is a floor's.
+            let kind = match cat.as_str() {
+                "grid" => LibKind::GridType,
+                "hardscape" => LibKind::Type("floor".into()),
+                _ => LibKind::Type(cat),
+            };
             Ok((kind, ty))
         }
         (None, Some(f), None) => {
@@ -31859,12 +31858,8 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let (kind, name) = entry_of(c, m, p)?;
     let label = kind.label();
-    let used = m.library_uses().get(&(kind.clone(), name.clone())).copied().unwrap_or(0);
-    if used > 0 {
-        return Err(bad(
-            c,
-            format!("{label} `{name}` is used {used} time{}: change or delete what uses it first", if used == 1 { "" } else { "s" }),
-        ));
+    if let Some(by) = crate::assets::in_use(m, &kind, &name) {
+        return Err(bad(c, format!("{label} `{name}` is used by {by}: change or delete what uses it first")));
     }
     match &kind {
         // A project needs no framing type: `frame` makes one again.

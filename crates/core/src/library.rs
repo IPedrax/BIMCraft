@@ -1586,7 +1586,7 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
 /// A component's (or a family door's) family and its type of it, each given to `f`: the type as `family: type`, or as the
 /// GUID it is in a file. The family is given first when it is a GUID (a file read: its name, then the type's), else last
 /// (its name, while the type is looked up by it).
-fn family_and_type(family: &mut String, type_name: &mut String, f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn family_and_type(family: &mut String, type_name: &mut String, f: &mut dyn FnMut(&Kind, &mut String)) {
     let is_guid = |t: &str| Guid::parse(t).is_some_and(|g| g.pending().is_none());
     if is_guid(family) {
         f(&Kind::Family, family);
@@ -1607,14 +1607,14 @@ fn family_and_type(family: &mut String, type_name: &mut String, f: &mut dyn FnMu
 
 /// Option `option` of set `set`, given to `f` by its full name (`set: option`), or as the GUID it is in a file; what `f`
 /// makes of it, as the option's own name, or the GUID it is in a file.
-fn option_ref(set: &str, option: &str, f: &mut dyn FnMut(&Kind, &mut String)) -> String {
+pub(crate) fn option_ref(set: &str, option: &str, f: &mut dyn FnMut(&Kind, &mut String)) -> String {
     let mut full = if Guid::parse(option).is_some_and(|g| g.pending().is_none()) { option.to_string() } else { format!("{set}: {option}") };
     f(&Kind::DesignOption, &mut full);
     full.rsplit_once(": ").map_or(full.clone(), |(_, o)| o.to_string())
 }
 
 /// The fields, and the phases and design options compared, a schedule's or a view filter's rules name.
-fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter], f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter], f: &mut dyn FnMut(&Kind, &mut String)) {
     for name in fields.iter_mut() {
         f(&Kind::Parameter, name);
     }
@@ -1692,7 +1692,27 @@ impl crate::model::Element {
     /// compare, and the materials its imported shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
+        self.names_mut(&mut |_, k, n| f(k, n));
+    }
+
+    /// [`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut) with each name's place, which says how a file holds it. (Its
+    /// values of its family's material parameters need the family: the model's walk adds them.)
+    pub(crate) fn names_mut(&mut self, sink: &mut crate::names::Sink) {
         use crate::model::{Element, run_arm};
+        use crate::names::{Slot, material};
+        // Names a file holds as they are.
+        match self {
+            Element::Toposolid(x) => {
+                let along = x.path.iter_mut().flat_map(|p| [&mut p.curbs.left, &mut p.curbs.right]).flatten();
+                along.chain(x.curbs.iter_mut().map(|e| &mut e.curb)).for_each(|c| c.names_mut(sink));
+            }
+            Element::Toposurface(x) => material(&mut x.material, Slot::by_name("material"), sink),
+            Element::FramingSystem(x) => x.rule.names_mut(sink),
+            // Hardscape types are floor types.
+            Element::Floor(x) if x.hardscape.is_some() => sink(Slot::by_name("type"), &Kind::Type("floor".into()), &mut x.type_name),
+            _ => {}
+        }
+        let f: &mut dyn FnMut(&Kind, &mut String) = &mut |k, n| sink(Slot::PLAIN, k, n);
         let category = self.category().to_string();
         // The materials its imported shape is drawn in.
         for p in self.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| !p.material.is_empty()) {
@@ -1711,8 +1731,11 @@ impl crate::model::Element {
                     }
                 }
             }
+            // (A hardscape's type is given above.)
             Element::Floor(x) => {
-                f(&Kind::Type(category), &mut x.type_name);
+                if x.hardscape.is_none() {
+                    f(&Kind::Type(category), &mut x.type_name);
+                }
                 if let Some(framing) = &mut x.framing {
                     f(&Kind::Type("framing".into()), framing);
                 }
@@ -1830,7 +1853,31 @@ impl crate::model::Element {
                 }
             }
             Element::Schedule(sc) => schedule_refs(sc, f),
-            _ => {}
+            // A stair, a ramp, a system or a sheet of no type, and what names nothing but what follows. No `_`: a new kind of
+            // element says here whether it does. (A nested instance's names follow its host's, and a legend may list types the
+            // project no longer has.)
+            Element::Stair(_)
+            | Element::Ramp(_)
+            | Element::FramingSystem(_)
+            | Element::FramingMember(_)
+            | Element::Sheet(_)
+            | Element::RefPlane(_)
+            | Element::Shaft(_)
+            | Element::Mass(_)
+            | Element::RoomSeparator(_)
+            | Element::PropertyLine(_)
+            | Element::Rebar(_)
+            | Element::Nested(_)
+            | Element::Table(_)
+            | Element::Toposurface(_)
+            | Element::NorthArrow(_)
+            | Element::PlanView(_)
+            | Element::DetailView(_)
+            | Element::Link(_)
+            | Element::PanelSchedule(_)
+            | Element::RebarDetail(_)
+            | Element::ProjectInfo(_)
+            | Element::ScopeBox(_) => {}
         }
         if let Some(g) = crate::graphics::graphics_mut(self) {
             graphics_refs(g, f);
@@ -1857,7 +1904,7 @@ impl crate::model::Element {
 }
 
 /// Each key of `map` is a name of a library entry of `kind`: each is given to `f`, which may put another in its place.
-fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
     let keys: Vec<String> = map.keys().cloned().collect();
     let mut moved = Vec::new();
     for key in keys {
@@ -1875,217 +1922,6 @@ fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(
 }
 
 impl Model {
-    /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
-    /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
-    /// materials, its pictures, its view filters' rules, its view templates' graphics, its named schedule styles' text
-    /// types and line styles, its option sets' primaries and its distribution systems' voltages. (A family's forms name
-    /// their materials themselves.)
-    pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
-        for e in self.elements.values_mut() {
-            e.lib_refs_mut(f);
-        }
-        for d in self.parameters.values_mut().filter_map(|p| p.dictionary.as_mut()) {
-            f(&Kind::Dictionary, d);
-        }
-        self.classification.lib_refs_mut(f);
-        let t = &mut *self.types;
-        let layers = t
-            .wall
-            .values_mut()
-            .flat_map(|x| x.layers.iter_mut())
-            .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
-        for l in layers.filter(|l| !l.material.is_empty()) {
-            f(&Kind::Material, &mut l.material);
-        }
-        for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
-            f(&Kind::Material, &mut r.material);
-        }
-        for framing in t.framing.values_mut() {
-            if let Some(m) = framing.material.as_mut() {
-                f(&Kind::Material, m);
-            }
-            for section in framing.sections.values_mut().filter(|x| !x.material.is_empty()) {
-                f(&Kind::Material, &mut section.material);
-            }
-        }
-        // A Framing System type follows a Framing Rule, and each role's section may name a material.
-        for s in t.framing_system.values_mut() {
-            if let Some(rule) = s.framing_type.as_mut().filter(|r| !r.is_empty()) {
-                f(&Kind::Type("framing".into()), rule);
-            }
-            for section in s.sections.values_mut().filter(|x| !x.material.is_empty()) {
-                f(&Kind::Material, &mut section.material);
-            }
-        }
-        // A room type's floor and ceiling are types of the project's.
-        for r in t.room.values_mut() {
-            if let Some(floor) = &mut r.floor {
-                f(&Kind::Type("floor".into()), floor);
-            }
-            if let Some(ceiling) = &mut r.ceiling {
-                f(&Kind::Type("ceiling".into()), ceiling);
-            }
-        }
-        for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
-            l.names_mut(f);
-        }
-        // A wall type's framing type, and a floor's or a roof's.
-        for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
-            f(&Kind::Type("framing".into()), framing);
-        }
-        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
-        {
-            f(&Kind::Type("framing".into()), framing);
-        }
-        // A mullion type's profile family and its type of it.
-        for x in t.mullion.values_mut().chain(t.corner_mullion.values_mut()) {
-            if let crate::curtain::MullionProfile::Family { family, type_name } = &mut x.profile {
-                family_and_type(family, type_name, f);
-            }
-        }
-        // A fascia type's profile family and type, and its material.
-        for x in t.fascia.values_mut() {
-            family_and_type(&mut x.profile, &mut x.profile_type, f);
-            if !x.material.is_empty() {
-                f(&Kind::Material, &mut x.material);
-            }
-        }
-        let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
-        for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
-            if !material.is_empty() {
-                f(&Kind::Material, material);
-            }
-        }
-        // A railing type's parts' materials.
-        for r in t.railing.values_mut() {
-            let rails = r.rails.iter_mut().map(|x| &mut x.material);
-            let posts = r.posts.iter_mut().map(|x| &mut x.material);
-            for material in rails.chain(posts).chain(r.panel.iter_mut().map(|x| &mut x.material)) {
-                if !material.is_empty() {
-                    f(&Kind::Material, material);
-                }
-            }
-        }
-        for t in self.section_types.values_mut() {
-            if let Some(h) = &mut t.heading.family {
-                f(&Kind::Family, &mut h.family);
-            }
-            for family in [&mut t.start_family, &mut t.end_family].into_iter().flatten() {
-                f(&Kind::Family, &mut family.family);
-            }
-        }
-        for t in self.elevation_types.values_mut() {
-            if let Some(h) = &mut t.heading.family {
-                f(&Kind::Family, &mut h.family);
-            }
-        }
-        for t in self.level_types.values_mut() {
-            if let Some(h) = &mut t.heading.family {
-                f(&Kind::Family, &mut h.family);
-            }
-        }
-        for t in self.spot_elevation_types.values_mut() {
-            if let Some(h) = &mut t.heading.family {
-                f(&Kind::Family, &mut h.family);
-            }
-        }
-        for t in self.grid_types.values_mut() {
-            if let Some(h) = &mut t.heading.family {
-                f(&Kind::Family, &mut h.family);
-            }
-        }
-        for m in self.materials.values_mut() {
-            for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
-                f(&Kind::Picture, &mut tx.image);
-            }
-        }
-        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
-            f(&Kind::Picture, &mut l.image);
-        }
-        for vf in self.view_filters.values_mut() {
-            rules_refs(&mut [], &mut vf.rules, f);
-        }
-        for vt in self.view_templates.values_mut() {
-            graphics_refs(&mut vt.graphics, f);
-        }
-        for style in self.schedule_styles.values_mut() {
-            schedule_style_refs(style, f);
-        }
-        for o in self.phase_overrides.values_mut() {
-            for name in o.patterns_mut() {
-                f(&Kind::FillPattern, name);
-            }
-        }
-        for (set, s) in self.option_sets.iter_mut() {
-            s.primary = option_ref(set, &s.primary, f);
-        }
-        for fam in self.families.values_mut() {
-            fam.material_refs_mut(&mut |m| f(&Kind::Material, m));
-        }
-        for t in self.region_types.values_mut() {
-            for p in [&mut t.foreground, &mut t.background].into_iter().flatten() {
-                f(&Kind::FillPattern, p);
-            }
-        }
-        for p in self.line_styles.values_mut().filter_map(|s| s.pattern.as_mut()) {
-            f(&Kind::LinePattern, p);
-        }
-        for p in self.grid_types.values_mut().filter_map(|t| t.line_pattern.as_mut()) {
-            f(&Kind::LinePattern, p);
-        }
-        for m in self.detail_groups.values_mut().chain(self.model_groups.values_mut()).flat_map(|g| g.members.iter_mut()) {
-            m.element.lib_refs_mut(f);
-        }
-        for x in self.materials.values_mut() {
-            for p in x.fills_mut() {
-                f(&Kind::FillPattern, p);
-            }
-        }
-        f(&Kind::Location, &mut self.coordinates.active);
-        for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
-            f(&Kind::PrintSet, &mut e.print_set);
-        }
-        for d in self.distribution_systems.values_mut() {
-            for v in d.voltages_mut() {
-                f(&Kind::Voltage, v);
-            }
-        }
-        if let Some(crate::standards::StandardRef::Custom(name)) = &mut self.standard {
-            f(&Kind::Standard, name);
-        }
-        for definition in self.standards.values_mut() {
-            if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
-                f(&Kind::Standard, custom);
-            }
-            rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
-            rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
-            rekey_names(&mut definition.section_types, &Kind::SectionType, f);
-            rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
-            rekey_names(&mut definition.text_types, &Kind::TextType, f);
-            rekey_names(&mut definition.annotation_families, &Kind::Family, f);
-            for heading in definition
-                .section_types
-                .values_mut()
-                .map(|t| &mut t.heading)
-                .chain(definition.elevation_types.values_mut().map(|t| &mut t.heading))
-                .chain(definition.level_heads.values_mut().map(|t| &mut t.heading))
-                .chain(definition.spot_elevations.values_mut().map(|t| &mut t.heading))
-            {
-                if let Some(family) = &mut heading.family {
-                    f(&Kind::Family, &mut family.family);
-                }
-            }
-            if let Some(block) = &mut definition.title_block {
-                for logo in &mut block.logos {
-                    f(&Kind::Picture, &mut logo.image);
-                }
-            }
-        }
-    }
-
     /// Each component's and family door's or window's values of its family's instance parameters, keyed by what `key`
     /// makes of `family: parameter` (a GUID in a file); a material parameter's value, by what `material` makes of it.
     fn rekey_family_params(&mut self, key: &dyn Fn(&str, &str) -> Option<String>, material: &dyn Fn(&str) -> Option<String>) {
@@ -2124,8 +1960,8 @@ impl Model {
         }
     }
 
-    /// The project as a file holds it: every name of a library entry its GUID, and the values of project parameters
-    /// keyed by theirs.
+    /// The project as a file holds it: every name of a library entry its GUID (but the few [`crate::names::Written`] says a
+    /// file holds as they are), and the values of project parameters keyed by theirs.
     pub fn to_json(&self) -> Result<String, String> {
         self.to_json_as(false)
     }
@@ -2144,8 +1980,10 @@ impl Model {
         m.rekey_family_params(&|family, n| lib.guid(&Kind::FamilyParameter, &format!("{family}: {n}")).map(|g| g.to_string()), &|name| {
             lib.guid(&Kind::Material, name).map(|g| g.to_string())
         });
-        m.lib_refs_mut(&mut |kind, name| {
-            if let Some(g) = lib.guid(kind, name) {
+        m.names_mut(&mut |_, slot, kind, name| {
+            if slot.written == crate::names::Written::Guid
+                && let Some(g) = lib.guid(kind, name)
+            {
                 *name = g.to_string();
             }
         });

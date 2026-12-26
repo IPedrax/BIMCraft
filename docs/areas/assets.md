@@ -8,13 +8,14 @@ the core's commands answer and runs them.
 ## What uses an asset (`assets`)
 
 `assets.rs` answers `assets {kind?}`: a row for each asset with its library `id` and `guid` (`library.rs`), `uses` and
-`used_by`. Users are found as Purge Unused counts them (`Model::lib_refs_mut`), but each by who holds the name:
+`used_by`. Users are found as Purge Unused counts them (`names.rs`, the one list of what names what), each by who holds the name:
 
 - an element (`{kind: element, id, category}`): a detail line its style, a filled region its type, a face painted its material;
-- a type (`{kind: type, category, name, what}`): a wall, floor, roof, ceiling or toposolid type's layer, a run type's material,
-  a curtain panel's or mullion's material;
+- a type (`{kind: type, category, name, what}`): a wall, floor, roof, ceiling, toposolid or ramp type's layer, a run, stair, ramp,
+  framing or fascia type's material, a railing type's rail, a curtain panel's or mullion's material;
 - a family, a material (its picture and its cut and surface fill patterns), a fill type (its patterns), a line style (its
-  line pattern), a grid type (its line pattern), a view template's overrides, a group type's members, a phase override.
+  line pattern), a grid type (its line pattern), a view template's overrides, a group type's members, a phase
+  override, a schedule's style, any other library entry (`{kind: entry, entry, name}`), a project setting (`{kind: project, name}`).
 
 `delete_assets {<kind>: [names], …}` takes assets out (the Asset Manager's Delete, on the checked ones or the one picked): refused,
 naming up to three users, for one something uses that isn't among those named, so a line style and its own pattern go
