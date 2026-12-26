@@ -8,7 +8,7 @@ What a new project starts with, for a project that lacks it, and the user's own 
 
 A tool puts its starter types and families in `Model::new_in`, and nowhere else. `starters::own` is that new project, with the
 plain title block (`starters/sheet.rs`: a border and a strip down the right edge, for building sheets from 11 x 17 in to ARCH E;
-it stands on no standard's title block) and the starter title blocks (`title_starters.rs`) as families of a type for each paper, so what a tool adds there is in the library
+it stands on no standard's title block), so what a tool adds there is in the library
 with no list to add it to, and a project from before the tool gets it from the library. A tool needs no `<tool>_starters`
 command and no button of its own; its first click on a project without a type may call `starters::add` for its category.
 

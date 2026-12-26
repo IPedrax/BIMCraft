@@ -10544,7 +10544,7 @@ pub(crate) fn family_alone(
     let c = "render";
     // What its type comes to, so the host is sized to the opening it makes.
     let values = family
-        .values_in(&ty, &BTreeMap::new(), crate::family::DEFAULT_WALL)
+        .values_in(ty, &BTreeMap::new(), crate::family::DEFAULT_WALL)
         .map_err(|e| bad(c, format!("family `{name}` type `{ty}`: {e}")))?;
     let number = |what: &str| match values.get(what) {
         Some(crate::family::Val::Number(x)) => Some(*x),
@@ -10613,7 +10613,7 @@ pub(crate) fn family_alone(
             ),
             "a sheet",
         )?;
-        let [lo, _hi] = crate::family::annotation::bounds(&family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
+        let [lo, _hi] = crate::family::annotation::bounds(family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
         made(
             scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [30.0 - lo.0, 40.0 - lo.1]})),
             "the annotation",

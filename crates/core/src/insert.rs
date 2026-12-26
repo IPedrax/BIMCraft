@@ -681,7 +681,6 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
             "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
             "downspout" => one(&mut t.downspout, Some(&f.downspout), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
-            "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
         Kind::Material => one(&mut to.materials, Some(&from.materials), name),

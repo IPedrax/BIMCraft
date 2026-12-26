@@ -108,7 +108,7 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     let m = &*s.model;
     if !family.is_paper() {
         // It alone: not the wall or the floor it stands in, nor the levels.
-        let others = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
+        let others: Vec<_> = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
         let (scene, look) = (Scene::new(m), Look::without(others));
         let mut image = scene.render_in(&scene.fill(side, &look), &[], &look);
         let empty: Vec<usize> = (0..(side * side) as usize).filter(|i| image.empty_at(*i)).collect();

@@ -653,7 +653,7 @@ impl BimApp {
             }
             Back::TitleBlock(select) => {
                 let Some((family, ty)) = first(&|f| f.is_title_block()) else { return false };
-                select.picked = Some(format!("{family}: {ty}"));
+                select.picked = Some(crate::select_title_block::pick_of(&m, format!("{family}: {ty}")));
                 true
             }
         }

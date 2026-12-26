@@ -51,7 +51,7 @@ fn a_new_project_has_all_of_it_but_the_title_blocks_and_listing_changes_nothing(
                 assert_eq!(i["have"], if category == "title_block" { "no" } else { "same" }, "{language:?} {category}: {i}");
             }
         }
-        assert_eq!(library["title_block"].as_array().unwrap().len(), crate::title_starters::names().len() + 1, "and the plain one");
+        assert_eq!(library["title_block"].as_array().unwrap().len(), 1, "the plain one");
         for category in ["door", "wall", "curtainpanel", "ramp", "material"] {
             assert!(library.contains_key(category), "{category}");
         }

@@ -17,8 +17,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::bima::Existing;
-use crate::family::{Family, title_block};
-use crate::geom::P2;
+use crate::family::Family;
 use crate::ids::Guid;
 use crate::insert::{Wanted, copy_definition, insert_entries};
 use crate::language::Language;
@@ -91,20 +90,12 @@ pub struct Added {
     pub left_out: Vec<String>,
 }
 
-/// BIMCraft's own library in `language`: a new project, with the plain title block ([`sheet::title_block`]) and the starter
-/// title blocks as families of a type for each paper.
+/// BIMCraft's own library in `language`: a new project, with the plain title block ([`sheet::title_block`]), a family of a
+/// type for each paper. There are no other title blocks to start with: a project's are its sheet types'.
 pub fn own(language: Language) -> Library {
     let mut m = Model::new_in("", language);
     if let Some(f) = sheet::title_block(language) {
         m.families.insert(language.word(sheet::NAME).to_string(), f);
-    }
-    for name in crate::title_starters::names() {
-        let Some(tb) = crate::title_starters::make(name, language) else { continue };
-        let papers: Vec<(String, P2)> =
-            tb.sizes.iter().filter_map(|s| crate::model::paper(s).map(|p| (title_block::type_name(s, p), p))).collect();
-        if let Ok(f) = title_block::from_old(&m, &tb, &papers, &BTreeMap::new()) {
-            m.families.insert(name.to_string(), f);
-        }
     }
     m.sync_library();
     Library { model: Arc::new(m), own: true }

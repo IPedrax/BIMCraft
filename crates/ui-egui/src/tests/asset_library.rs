@@ -223,7 +223,7 @@ fn select_title_block_takes_what_was_added_and_comes_back() {
     press(&mut h, "Add to Project");
     assert!(h.state().asset_manager.is_none());
     let picked = h.state().select_title_block.as_ref().unwrap().picked.clone().unwrap();
-    assert!(picked.starts_with(&format!("{name}: ")), "{picked}");
+    assert!(matches!(&picked, crate::select_title_block::Pick::TitleBlock(c) if c.starts_with(&format!("{name}: "))), "{picked:?}");
     press(&mut h, "OK");
     assert!(h.state().session.model.families.contains_key(&name));
 }

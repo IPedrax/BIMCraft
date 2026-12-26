@@ -32,6 +32,14 @@ pub(crate) fn choices(m: &Model) -> Vec<String> {
     m.families.iter().filter(|(_, f)| f.is_title_block()).flat_map(|(n, f)| f.types.keys().map(move |t| format!("{n}: {t}"))).collect()
 }
 
+/// The row of title block type `c` (`Family: Type`): the sheet type that names it, else the title block itself.
+pub(crate) fn pick_of(m: &Model, c: String) -> Pick {
+    match m.types.sheet.iter().find(|(_, t)| t.title_block.as_ref().is_some_and(|tb| tb.to_string() == c)) {
+        Some((n, _)) => Pick::SheetType(n.clone()),
+        None => Pick::TitleBlock(c),
+    }
+}
+
 /// What the dialog lists: each sheet type with the title block it names (none for none), then the title block types no
 /// sheet type names.
 fn listed(m: &Model) -> Vec<(Pick, String)> {

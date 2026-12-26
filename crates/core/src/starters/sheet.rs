@@ -5,7 +5,7 @@
 use bimcraft_i18n::msg;
 use serde_json::{Value, json};
 
-use crate::family::title_block::{SHEET_HEIGHT, SHEET_WIDTH, type_name};
+use crate::family::title_block::{SHEET_HEIGHT, SHEET_WIDTH};
 use crate::family::{Expr, Family};
 use crate::language::Language;
 use crate::model::paper;
@@ -84,7 +84,8 @@ pub fn title_block(language: Language) -> Option<Family> {
         json!({"text": {"at": [middle, up(4.0)], "height": 10.0, "text_type": lettered(10.0), "value": "", "align": "center", "valign": "bottom",
             "parts": [{"parameter": "Sheet Number", "sample": "A101"}]}}),
     ]);
-    let papers: Vec<_> = PAPERS.iter().filter_map(|s| paper(s).map(|p| (type_name(s, p), p))).collect();
+    // Each paper is a named one, lying as its name has it, so its type takes that name.
+    let papers: Vec<_> = PAPERS.iter().filter_map(|s| paper(s).map(|p| (s.to_string(), p))).collect();
     let first = papers.first()?.1;
     let types: serde_json::Map<String, Value> =
         papers.iter().map(|(n, p)| (n.clone(), json!({SHEET_WIDTH: p.0, SHEET_HEIGHT: p.1}))).collect();
