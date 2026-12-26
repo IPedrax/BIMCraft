@@ -32,7 +32,7 @@ msgstr ""
 msgid "(Default)"
 msgstr "(за умовчанням)"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:627
+#: crates/ui-egui/src/editor/types_dialog.rs:628
 #: crates/ui-rune/src/family/dialogs/types.rs:221
 msgid "(default)"
 msgstr "(за умовчанням)"
@@ -51,14 +51,14 @@ msgstr "(без імені)"
 #: crates/ui-egui/src/editor/parameter_image.rs:126
 #: crates/ui-egui/src/editor/sketch.rs:2645
 #: crates/ui-egui/src/editor/sketch.rs:2648
-#: crates/ui-egui/src/editor/types_dialog.rs:999
-#: crates/ui-egui/src/editor/types_dialog.rs:1075
+#: crates/ui-egui/src/editor/types_dialog.rs:1000
+#: crates/ui-egui/src/editor/types_dialog.rs:1076
 #: crates/ui-egui/src/editor.rs:1861
 #: crates/ui-egui/src/editor.rs:1864
 #: crates/ui-egui/src/filter.rs:64
 #: crates/ui-egui/src/key_tables.rs:725
 #: crates/ui-egui/src/key_tables.rs:727
-#: crates/ui-egui/src/key_tables.rs:1255
+#: crates/ui-egui/src/key_tables.rs:1254
 #: crates/ui-egui/src/keynote_tool.rs:285
 #: crates/ui-egui/src/properties.rs:3910
 #: crates/ui-egui/src/properties.rs:3913
@@ -110,7 +110,7 @@ msgstr "+ Пост"
 msgid "+ Rail"
 msgstr "+ Рейка"
 
-#: crates/ui-egui/src/key_tables.rs:1011
+#: crates/ui-egui/src/key_tables.rs:1010
 msgid ", {} deleted"
 msgstr ""
 
@@ -322,7 +322,7 @@ msgstr ""
 msgid "; and {} more"
 msgstr "; і ще {}"
 
-#: crates/ui-egui/src/key_tables.rs:999
+#: crates/ui-egui/src/key_tables.rs:998
 msgid "; {} can't be read"
 msgstr ""
 
@@ -359,7 +359,7 @@ msgstr "<Відсутній>"
 #: crates/ui-egui/src/editor/nested.rs:40
 #: crates/ui-egui/src/editor/nested.rs:43
 #: crates/ui-egui/src/editor/nested.rs:387
-#: crates/ui-egui/src/editor/types_dialog.rs:1089
+#: crates/ui-egui/src/editor/types_dialog.rs:1090
 #: crates/ui-egui/src/fillpatterns.rs:403
 #: crates/ui-egui/src/fillpatterns.rs:405
 #: crates/ui-egui/src/graphics.rs:834
@@ -399,7 +399,7 @@ msgstr "<в сесії>"
 msgid "<none>"
 msgstr "<немає>"
 
-#: crates/ui-egui/src/key_tables.rs:1277
+#: crates/ui-egui/src/key_tables.rs:1276
 #: crates/ui-egui/src/properties.rs:6058
 #: crates/ui-egui/src/properties.rs:6077
 msgid "<varies>"
@@ -492,7 +492,7 @@ msgstr "Коло, еліпс або дуга вказують на його ос
 msgid "A city, a country, an EPSG code or words of a name: São Paulo, Germany, 31983, UTM 23S"
 msgstr "Місто, країна, код EPSG або слова назви: São Paulo, Germany, 31983, UTM 23S"
 
-#: crates/ui-egui/src/key_tables.rs:905
+#: crates/ui-egui/src/key_tables.rs:904
 msgid "A column needs a name."
 msgstr ""
 
@@ -588,7 +588,7 @@ msgstr "Напрямок від останньої точки дотримуєт
 msgid "A distance round the project's origin"
 msgstr "Відстань навколо джерела проєкту"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:365
+#: crates/ui-egui/src/editor/types_dialog.rs:366
 #: crates/ui-rune/src/family/dialogs/types.rs:271
 msgid "A door or a window needs lengths named Width and Height; its formulas can read Wall Thickness, the wall's."
 msgstr "Для дверей або вікна потрібні довжини з назвами Width і Height; його формули можуть читати товщину стіни, стіни."
@@ -629,7 +629,7 @@ msgstr "Сімʼя потребує імені"
 msgid "A family shapes it, standing on its origin. The railing sets the family's Height parameter to the height each one has where it stands."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1163
+#: crates/ui-egui/src/editor/types_dialog.rs:1164
 #: crates/ui-rune/src/family/dialogs/param.rs:311
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Для параметра типу родини потрібна категорія родин, типи яких він вибирає."
@@ -857,7 +857,7 @@ msgstr "Новий аркуш із заголовком, який ви вибе�
 msgid "A new table, {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:395
+#: crates/ui-egui/src/editor/types_dialog.rs:396
 msgid "A new type, a copy of the type shown"
 msgstr "Новий тип, копія показаного типу"
 
@@ -902,7 +902,7 @@ msgid "A numbering keeps the type it was made with"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:275
-#: crates/ui-egui/src/editor/types_dialog.rs:1157
+#: crates/ui-egui/src/editor/types_dialog.rs:1158
 #: crates/ui-rune/src/family/dialogs/param.rs:305
 msgid "A parameter needs a name."
 msgstr "Для параметра потрібна назва."
@@ -1145,7 +1145,7 @@ msgstr ""
 msgid "A symbol is drawn only in plan: only its detail levels change"
 msgstr "Символ малюється тільки в плані: змінюється лише рівень його деталізації"
 
-#: crates/ui-egui/src/key_tables.rs:878
+#: crates/ui-egui/src/key_tables.rs:877
 msgid "A table needs a name."
 msgstr ""
 
@@ -1153,7 +1153,7 @@ msgstr ""
 msgid "A table of your own: code, name, #rrggbb"
 msgstr "Власна таблиця: код, назва, #rrggbb"
 
-#: crates/ui-egui/src/tagtypes.rs:449
+#: crates/ui-egui/src/tagtypes.rs:451
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1198,7 +1198,7 @@ msgstr ""
 msgid "A type needs a name"
 msgstr "Для типу потрібна назва"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:942
+#: crates/ui-egui/src/editor/types_dialog.rs:943
 #: crates/ui-rune/src/family/dialogs/types.rs:436
 msgid "A type needs a name."
 msgstr "Для типу потрібна назва."
@@ -1530,7 +1530,7 @@ msgid "Add Option"
 msgstr "Додати варіант"
 
 #: crates/ui-egui/src/materials.rs:1041
-#: crates/ui-egui/src/tagtypes.rs:234
+#: crates/ui-egui/src/tagtypes.rs:236
 msgid "Add Parameter"
 msgstr "Додати параметр"
 
@@ -3156,7 +3156,7 @@ msgid "Arrow Filled Wide"
 msgstr "Стрілка заповнена широка"
 
 #: crates/ui-egui/src/spots.rs:289
-#: crates/ui-egui/src/tagtypes.rs:605
+#: crates/ui-egui/src/tagtypes.rs:607
 msgid "Arrowhead Size"
 msgstr "Розмір наконечника стріли"
 
@@ -3228,7 +3228,7 @@ msgid "As thick as the framing type's Depth"
 msgstr "Товщина, рівна глибині типу обрамлення"
 
 #: crates/ui-egui/src/editor/revision_table.rs:249
-#: crates/ui-egui/src/editor/types_dialog.rs:898
+#: crates/ui-egui/src/editor/types_dialog.rs:899
 #: crates/ui-egui/src/properties.rs:8512
 #: crates/ui-rune/src/family/dialogs/types.rs:315
 msgid "Ascending"
@@ -3544,7 +3544,7 @@ msgstr "Осьова лінія: лінія, навколо якої оберт�
 
 #: crates/core/src/commands.rs:6099
 #: crates/ui-egui/src/camera.rs:26
-#: crates/ui-egui/src/editor/types_dialog.rs:281
+#: crates/ui-egui/src/editor/types_dialog.rs:282
 #: crates/ui-egui/src/view_house.rs:1021
 #: crates/ui-rune/src/ui/topbar.rs:107
 msgid "Axonometric"
@@ -4316,7 +4316,7 @@ msgstr "Панель відділення"
 msgid "Break"
 msgstr "Перерва"
 
-#: crates/ui-egui/src/tagtypes.rs:570
+#: crates/ui-egui/src/tagtypes.rs:572
 msgid "Break Long Lines"
 msgstr ""
 
@@ -4874,8 +4874,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/purge.rs:76
 #: crates/ui-egui/src/editor/selection.rs:247
 #: crates/ui-egui/src/editor/selection.rs:292
-#: crates/ui-egui/src/editor/types_dialog.rs:930
-#: crates/ui-egui/src/editor/types_dialog.rs:1120
+#: crates/ui-egui/src/editor/types_dialog.rs:931
+#: crates/ui-egui/src/editor/types_dialog.rs:1121
 #: crates/ui-egui/src/editor/view_graphics.rs:370
 #: crates/ui-egui/src/editor/view_graphics.rs:526
 #: crates/ui-egui/src/editor/visibility.rs:113
@@ -4892,7 +4892,7 @@ msgstr ""
 #: crates/ui-egui/src/groups.rs:579
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:153
-#: crates/ui-egui/src/key_tables.rs:830
+#: crates/ui-egui/src/key_tables.rs:829
 #: crates/ui-egui/src/keynote_tool.rs:314
 #: crates/ui-egui/src/linestyles.rs:440
 #: crates/ui-egui/src/lineweights.rs:165
@@ -4970,7 +4970,7 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:880
 #: crates/ui-egui/src/standards.rs:936
 #: crates/ui-egui/src/tagdrawn.rs:180
-#: crates/ui-egui/src/tagtypes.rs:452
+#: crates/ui-egui/src/tagtypes.rs:454
 #: crates/ui-egui/src/takeoff.rs:98
 #: crates/ui-egui/src/templates.rs:781
 #: crates/ui-egui/src/texttypes.rs:433
@@ -5221,7 +5221,7 @@ msgid "Category name search:"
 msgstr "Пошук за назвою категорії:"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1229
-#: crates/ui-egui/src/editor/types_dialog.rs:1074
+#: crates/ui-egui/src/editor/types_dialog.rs:1075
 #: crates/ui-egui/src/editor.rs:2696
 #: crates/ui-egui/src/table_edit.rs:362
 #: crates/ui-rune/src/family/dialogs/param.rs:198
@@ -5342,7 +5342,7 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:577
+#: crates/ui-egui/src/tagtypes.rs:579
 msgid "Center"
 msgstr ""
 
@@ -5849,7 +5849,7 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1139
 msgid "Choose what picks from this table: rooms, doors and so on"
 msgstr ""
 
@@ -6864,7 +6864,7 @@ msgstr "Клацніть третю точку робочої площини."
 msgid "Click to add a note"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1193
+#: crates/ui-egui/src/key_tables.rs:1192
 msgid "Click to add a row"
 msgstr ""
 
@@ -9446,7 +9446,7 @@ msgstr "Товщина за замовчуванням"
 msgid "Default Units"
 msgstr "Одиниці за замовчуванням"
 
-#: crates/ui-egui/src/tagtypes.rs:552
+#: crates/ui-egui/src/tagtypes.rs:554
 msgid "Default for {}"
 msgstr ""
 
@@ -9528,7 +9528,7 @@ msgstr "Градуси, 6:12 або 50%. Натисніть Enter, потім Ap
 #: crates/ui-egui/src/fillpatterns.rs:444
 #: crates/ui-egui/src/fillpatterns.rs:629
 #: crates/ui-egui/src/graphics.rs:599
-#: crates/ui-egui/src/key_tables.rs:838
+#: crates/ui-egui/src/key_tables.rs:837
 #: crates/ui-egui/src/keynote_list.rs:170
 #: crates/ui-egui/src/keynotes.rs:312
 #: crates/ui-egui/src/linestyles/creator.rs:200
@@ -9630,7 +9630,7 @@ msgstr "Видалити нумерацію"
 msgid "Delete Option"
 msgstr "Видалити параметр"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:879
+#: crates/ui-egui/src/editor/types_dialog.rs:880
 #: crates/ui-rune/src/family/dialogs/types.rs:312
 msgid "Delete Parameter"
 msgstr "Видалити параметр"
@@ -9686,7 +9686,7 @@ msgstr "Видалити набір: набір зберігається, і к�
 msgid "Delete Snapshot"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1126
+#: crates/ui-egui/src/key_tables.rs:1125
 msgid "Delete Table"
 msgstr ""
 
@@ -9696,7 +9696,7 @@ msgstr "Видаліть їх теж"
 
 #: crates/core/src/commands.rs:5361
 #: crates/ui-egui/src/browser.rs:239
-#: crates/ui-egui/src/editor/types_dialog.rs:402
+#: crates/ui-egui/src/editor/types_dialog.rs:403
 #: crates/ui-rune/src/family/dialogs/types.rs:266
 msgid "Delete Type"
 msgstr "Тип видалення"
@@ -9921,7 +9921,7 @@ msgid "Depth:"
 msgstr "Глибина:"
 
 #: crates/ui-egui/src/editor/revision_table.rs:249
-#: crates/ui-egui/src/editor/types_dialog.rs:901
+#: crates/ui-egui/src/editor/types_dialog.rs:902
 #: crates/ui-egui/src/properties.rs:8512
 #: crates/ui-rune/src/family/dialogs/types.rs:316
 msgid "Descending"
@@ -10181,7 +10181,7 @@ msgstr "Файл словника"
 msgid "Dictionary Path"
 msgstr "Шлях до словника"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:997
+#: crates/ui-egui/src/editor/types_dialog.rs:998
 msgid "Dictionary:"
 msgstr "словник:"
 
@@ -10911,7 +10911,7 @@ msgstr ""
 msgid "Drawing the preview…"
 msgstr "Малювання попереднього перегляду…"
 
-#: crates/ui-egui/src/tagtypes.rs:560
+#: crates/ui-egui/src/tagtypes.rs:562
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -10919,7 +10919,7 @@ msgstr ""
 msgid "Drawing…"
 msgstr "Малювання…"
 
-#: crates/ui-egui/src/tagtypes.rs:528
+#: crates/ui-egui/src/tagtypes.rs:530
 msgid "Drawn By"
 msgstr "Накреслив"
 
@@ -11027,7 +11027,7 @@ msgstr "Дубльований стандарт"
 msgid "Duplicate with Detailing"
 msgstr "Дублікат з деталізацією"
 
-#: crates/ui-egui/src/key_tables.rs:1118
+#: crates/ui-egui/src/key_tables.rs:1117
 #: crates/ui-egui/src/lineweights.rs:166
 #: crates/ui-egui/src/objectstyles.rs:265
 #: crates/ui-egui/src/plants.rs:934
@@ -11339,7 +11339,7 @@ msgstr "Редагувати екструзію: знову намалювати
 #: crates/ui-egui/src/editor/nested.rs:609
 #: crates/ui-egui/src/sketch.rs:2135
 #: crates/ui-egui/src/sketch.rs:2139
-#: crates/ui-egui/src/tagtypes.rs:537
+#: crates/ui-egui/src/tagtypes.rs:539
 #: crates/ui-rune/src/messages.rs:124
 msgid "Edit Family"
 msgstr "Редагувати сімʼю"
@@ -11439,7 +11439,7 @@ msgstr "Параметр редагування"
 msgid "Edit Option: new elements are made in this option, and the view on screen shows it"
 msgstr "Параметр редагування: у цьому параметрі створюються нові елементи, і це відображається на екрані"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:858
+#: crates/ui-egui/src/editor/types_dialog.rs:859
 #: crates/ui-rune/src/family/dialogs/types.rs:311
 msgid "Edit Parameter"
 msgstr "Редагувати параметр"
@@ -11559,7 +11559,7 @@ msgstr "Редагувати розгорнуту суміш"
 msgid "Edit Swept Blend: sketch its path and its profiles again"
 msgstr "Edit Swept Blend: знову намалюйте його шлях і профілі"
 
-#: crates/ui-egui/src/key_tables.rs:1255
+#: crates/ui-egui/src/key_tables.rs:1254
 msgid "Edit Table…"
 msgstr ""
 
@@ -12187,7 +12187,7 @@ msgstr "Кожен край, що визначає нахил, використ�
 msgid "Every tab and every tool"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:383
+#: crates/ui-egui/src/tagtypes.rs:385
 msgid "Every tag is clear already"
 msgstr ""
 
@@ -12215,7 +12215,7 @@ msgstr "Кожен перегляд набору для друку, кожна �
 msgid "Everything"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:419
+#: crates/ui-egui/src/tagtypes.rs:421
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -12736,7 +12736,7 @@ msgstr "Сімʼя написи"
 msgid "Family name"
 msgstr "Прізвище"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:989
+#: crates/ui-egui/src/editor/types_dialog.rs:990
 #: crates/ui-rune/src/messages.rs:140
 msgid "Family parameter"
 msgstr "Сімейний параметр"
@@ -13965,7 +13965,7 @@ msgstr "Для агента без командного рядка (вікна �
 msgid "For example: {}"
 msgstr "Наприклад: {}"
 
-#: crates/ui-egui/src/tagtypes.rs:554
+#: crates/ui-egui/src/tagtypes.rs:556
 msgid "For kinds with no default tag type of their own."
 msgstr ""
 
@@ -14042,7 +14042,7 @@ msgstr "Форми та хост"
 msgid "Forms {} and {} are not joined any more."
 msgstr "Форми {} і {} більше не зʼєднані."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:529
+#: crates/ui-egui/src/editor/types_dialog.rs:530
 #: crates/ui-egui/src/parameters.rs:1702
 #: crates/ui-egui/src/parameters.rs:1805
 #: crates/ui-egui/src/properties.rs:8414
@@ -14480,7 +14480,7 @@ msgstr "Розрив на стовпах"
 msgid "Gap at the top"
 msgstr "Розрив вгорі"
 
-#: crates/ui-egui/src/tagtypes.rs:589
+#: crates/ui-egui/src/tagtypes.rs:591
 msgid "Gap on Paper"
 msgstr ""
 
@@ -14929,7 +14929,7 @@ msgstr "Група {}"
 msgid "Group parameter under"
 msgstr "Параметр групи під"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1094
+#: crates/ui-egui/src/editor/types_dialog.rs:1095
 #: crates/ui-rune/src/family/dialogs/param.rs:200
 msgid "Group parameter under:"
 msgstr "Параметр групи під:"
@@ -15425,7 +15425,7 @@ msgstr "Сховати невибране"
 msgid "Hide annotation"
 msgstr "Приховати анотацію"
 
-#: crates/ui-egui/src/key_tables.rs:1212
+#: crates/ui-egui/src/key_tables.rs:1211
 msgid "Hide refused"
 msgstr ""
 
@@ -15522,7 +15522,7 @@ msgstr "Горизонт"
 #: crates/ui-egui/src/orbit/reveals.rs:344
 #: crates/ui-egui/src/orbit/sweep_edit.rs:452
 #: crates/ui-egui/src/orbit/sweeps.rs:143
-#: crates/ui-egui/src/tagtypes.rs:592
+#: crates/ui-egui/src/tagtypes.rs:594
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Горизонтальна"
@@ -15996,7 +15996,7 @@ msgid "Images (PNG, JPEG, WebP)"
 msgstr "Зображення (PNG, JPEG, WebP)"
 
 #: crates/ui-egui/src/editor/document.rs:1076
-#: crates/ui-egui/src/key_tables.rs:837
+#: crates/ui-egui/src/key_tables.rs:836
 #: crates/ui-egui/src/lib.rs:8833
 #: crates/ui-egui/src/materials.rs:1205
 #: crates/ui-egui/src/parameters.rs:916
@@ -16549,7 +16549,7 @@ msgstr "Встановлення погоджується з цим:"
 #: crates/ui-egui/src/adaptive_editor.rs:744
 #: crates/ui-egui/src/editor/dimensions.rs:1221
 #: crates/ui-egui/src/editor/edit_label.rs:458
-#: crates/ui-egui/src/editor/types_dialog.rs:1048
+#: crates/ui-egui/src/editor/types_dialog.rs:1049
 #: crates/ui-egui/src/parameters.rs:62
 #: crates/ui-egui/src/parameters.rs:1820
 #: crates/ui-rune/src/ui/family/dims.rs:355
@@ -16797,7 +16797,7 @@ msgstr ""
 msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:542
+#: crates/ui-egui/src/tagtypes.rs:544
 msgid "It can show"
 msgstr "Може показувати"
 
@@ -16968,7 +16968,7 @@ msgstr "Його внутрішнє походження в цьому проє�
 msgid "Its line is there already"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:535
+#: crates/ui-egui/src/tagtypes.rs:537
 msgid "Its lines, labels and lettering are the family's: change them in the Family Editor."
 msgstr "Її лінії, написи й шрифт належать сімейству: змінюйте їх у редакторі сімейств."
 
@@ -17267,7 +17267,7 @@ msgstr "Пропил"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:999
 #: crates/ui-egui/src/key_tables.rs:591
-#: crates/ui-egui/src/key_tables.rs:1154
+#: crates/ui-egui/src/key_tables.rs:1153
 #: crates/ui-egui/src/keynotes.rs:292
 #: crates/ui-rune/src/discipline/framing_members.rs:233
 #: crates/ui-rune/src/props/table.rs:116
@@ -17692,7 +17692,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10251
 #: crates/ui-egui/src/lib.rs:10312
 #: crates/ui-egui/src/properties.rs:524
-#: crates/ui-egui/src/tagtypes.rs:600
+#: crates/ui-egui/src/tagtypes.rs:602
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "Лідер"
@@ -17798,7 +17798,7 @@ msgstr "Залиште параметр файлу."
 #: crates/ui-egui/src/export/mod.rs:995
 #: crates/ui-egui/src/leveltypes.rs:22
 #: crates/ui-egui/src/properties.rs:601
-#: crates/ui-egui/src/tagtypes.rs:577
+#: crates/ui-egui/src/tagtypes.rs:579
 #: crates/ui-egui/src/viewporttype.rs:56
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Left"
@@ -18544,7 +18544,7 @@ msgstr ""
 msgid "Load Profile: a profile family's file, loaded into this family and swept"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:448
+#: crates/ui-egui/src/tagtypes.rs:450
 msgid "Load Starter Types"
 msgstr ""
 
@@ -18792,8 +18792,8 @@ msgid "Locations"
 msgstr "Розташування"
 
 #: crates/ui-egui/src/editor/sketch.rs:2200
-#: crates/ui-egui/src/editor/types_dialog.rs:529
-#: crates/ui-egui/src/editor/types_dialog.rs:778
+#: crates/ui-egui/src/editor/types_dialog.rs:530
+#: crates/ui-egui/src/editor/types_dialog.rs:779
 #: crates/ui-egui/src/sketch.rs:2508
 #: crates/ui-rune/src/family/dialogs/types.rs:278
 msgid "Lock"
@@ -18833,7 +18833,7 @@ msgstr "Прив'язати до вибраної лінії"
 msgid "Lock: each line picked is locked to what it was picked from, as Align's padlock locks it"
 msgstr "Блокування: кожен вибраний рядок заблоковано для того, з чого його було вибрано, оскільки замок Align блокує його"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:31
+#: crates/ui-egui/src/editor/types_dialog.rs:32
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Заблокувати: розміри, позначені цим параметром, зберігають своє значення під час перетягування площин"
 
@@ -19925,7 +19925,7 @@ msgstr "Режим"
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:10230
 #: crates/ui-egui/src/stairtype.rs:306
-#: crates/ui-egui/src/tagtypes.rs:594
+#: crates/ui-egui/src/tagtypes.rs:596
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:456
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -20422,7 +20422,7 @@ msgstr "Перемістити адаптивну точку"
 
 #: crates/ui-egui/src/editor/document.rs:2129
 #: crates/ui-egui/src/editor/edit_label.rs:543
-#: crates/ui-egui/src/editor/types_dialog.rs:894
+#: crates/ui-egui/src/editor/types_dialog.rs:895
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:8378
 #: crates/ui-egui/src/revisions.rs:593
@@ -20466,12 +20466,12 @@ msgstr "Перемістити підкладку: клацніть туди, к
 
 #: crates/ui-egui/src/editor/document.rs:2126
 #: crates/ui-egui/src/editor/edit_label.rs:536
-#: crates/ui-egui/src/editor/types_dialog.rs:891
+#: crates/ui-egui/src/editor/types_dialog.rs:892
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:8370
 #: crates/ui-egui/src/revisions.rs:593
-#: crates/ui-egui/src/tagtypes.rs:219
-#: crates/ui-egui/src/tagtypes.rs:220
+#: crates/ui-egui/src/tagtypes.rs:221
+#: crates/ui-egui/src/tagtypes.rs:222
 #: crates/ui-rune/src/family/dialogs/types.rs:313
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -20501,11 +20501,11 @@ msgstr ""
 msgid "Move the flights apart, or make the stair narrower"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:894
+#: crates/ui-egui/src/editor/types_dialog.rs:895
 msgid "Move the parameter down in its group"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:891
+#: crates/ui-egui/src/editor/types_dialog.rs:892
 msgid "Move the parameter up in its group"
 msgstr ""
 
@@ -20700,7 +20700,7 @@ msgstr "НЕ ОГОРОДЖЕНО"
 #: crates/ui-egui/src/editor/edit_label.rs:446
 #: crates/ui-egui/src/editor/groups.rs:501
 #: crates/ui-egui/src/editor/selection.rs:327
-#: crates/ui-egui/src/editor/types_dialog.rs:917
+#: crates/ui-egui/src/editor/types_dialog.rs:918
 #: crates/ui-egui/src/editor/work_plane.rs:227
 #: crates/ui-egui/src/electrical.rs:296
 #: crates/ui-egui/src/electrical.rs:347
@@ -20774,11 +20774,11 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:738
 #: crates/ui-egui/src/areas.rs:680
-#: crates/ui-egui/src/editor/types_dialog.rs:920
-#: crates/ui-egui/src/editor/types_dialog.rs:1040
+#: crates/ui-egui/src/editor/types_dialog.rs:921
+#: crates/ui-egui/src/editor/types_dialog.rs:1041
 #: crates/ui-egui/src/editor/work_plane.rs:212
 #: crates/ui-egui/src/electrical.rs:420
-#: crates/ui-egui/src/key_tables.rs:1018
+#: crates/ui-egui/src/key_tables.rs:1017
 #: crates/ui-egui/src/lib.rs:10263
 #: crates/ui-egui/src/phasing.rs:497
 #: crates/ui-egui/src/phasing.rs:686
@@ -20853,7 +20853,7 @@ msgid "Needs a decision"
 msgstr "Потрібне рішення"
 
 #: crates/ui-egui/src/editor/purge.rs:55
-#: crates/ui-egui/src/editor/types_dialog.rs:1086
+#: crates/ui-egui/src/editor/types_dialog.rs:1087
 #: crates/ui-rune/src/family/dialogs/purge.rs:83
 msgid "Nested Families"
 msgstr "Вкладені родини"
@@ -20960,7 +20960,7 @@ msgid "New Model by Code"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:773
-#: crates/ui-egui/src/editor/types_dialog.rs:839
+#: crates/ui-egui/src/editor/types_dialog.rs:840
 #: crates/ui-egui/src/parameters.rs:989
 #: crates/ui-egui/src/parameters.rs:1562
 #: crates/ui-egui/src/parameters.rs:2030
@@ -21041,7 +21041,7 @@ msgstr ""
 
 #: crates/ui-egui/src/areas.rs:872
 #: crates/ui-egui/src/browser.rs:2271
-#: crates/ui-egui/src/editor/types_dialog.rs:395
+#: crates/ui-egui/src/editor/types_dialog.rs:396
 #: crates/ui-rune/src/family/dialogs/types.rs:264
 msgid "New Type"
 msgstr "Новий тип"
@@ -21173,7 +21173,7 @@ msgstr "Новий {}"
 msgid "Newels"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1115
+#: crates/ui-egui/src/key_tables.rs:1114
 #: crates/ui-egui/src/revisions.rs:260
 #: crates/ui-egui/src/texttypes.rs:296
 msgid "New…"
@@ -21199,7 +21199,7 @@ msgstr "Наступна ширина прогону"
 msgid "Next Unclassified"
 msgstr "Далі Некласифіковано"
 
-#: crates/core/src/schedule.rs:4118
+#: crates/core/src/schedule.rs:4121
 #: crates/ui-egui/src/properties.rs:1823
 #: crates/ui-egui/src/properties.rs:4721
 #: crates/ui-rune/src/props/panel.rs:460
@@ -21223,7 +21223,7 @@ msgid "No Title Block"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4322
-#: crates/ui-egui/src/tagtypes.rs:438
+#: crates/ui-egui/src/tagtypes.rs:440
 msgid "No Type"
 msgstr ""
 
@@ -21411,7 +21411,7 @@ msgstr ""
 msgid "No preview"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:294
+#: crates/ui-egui/src/editor/types_dialog.rs:295
 msgid "No preview yet"
 msgstr ""
 
@@ -21975,7 +21975,7 @@ msgstr "Нічого невикористаного."
 
 #: crates/ui-egui/src/browser.rs:723
 #: crates/ui-egui/src/editor/document.rs:3449
-#: crates/ui-egui/src/editor/types_dialog.rs:581
+#: crates/ui-egui/src/editor/types_dialog.rs:582
 #: crates/ui-rune/src/family/dialogs/category.rs:264
 #: crates/ui-rune/src/family/dialogs/types.rs:304
 msgid "Nothing matches the search."
@@ -22003,7 +22003,7 @@ msgstr "Нічого подібного не повʼязано та не імп
 msgid "Nothing on the clipboard is drawn in this view: paste it in a view that shows it, or Aligned to Same Place."
 msgstr "Нічого в буфері обміну не намальовано в цьому поданні: вставте його в поданні, де це показано, або вирівняно за тим самим місцем."
 
-#: crates/ui-egui/src/key_tables.rs:1145
+#: crates/ui-egui/src/key_tables.rs:1144
 msgid "Nothing picks from it yet"
 msgstr ""
 
@@ -22197,8 +22197,8 @@ msgstr "Числовий"
 #: crates/ui-egui/src/editor/purge.rs:77
 #: crates/ui-egui/src/editor/selection.rs:248
 #: crates/ui-egui/src/editor/selection.rs:293
-#: crates/ui-egui/src/editor/types_dialog.rs:931
-#: crates/ui-egui/src/editor/types_dialog.rs:1121
+#: crates/ui-egui/src/editor/types_dialog.rs:932
+#: crates/ui-egui/src/editor/types_dialog.rs:1122
 #: crates/ui-egui/src/editor/view_graphics.rs:371
 #: crates/ui-egui/src/editor/view_graphics.rs:527
 #: crates/ui-egui/src/editor/visibility.rs:114
@@ -22211,7 +22211,7 @@ msgstr "Числовий"
 #: crates/ui-egui/src/graphics.rs:1250
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:154
-#: crates/ui-egui/src/key_tables.rs:839
+#: crates/ui-egui/src/key_tables.rs:838
 #: crates/ui-egui/src/keynote_tool.rs:315
 #: crates/ui-egui/src/linestyles.rs:441
 #: crates/ui-egui/src/lineweights.rs:170
@@ -22251,7 +22251,7 @@ msgstr "Числовий"
 #: crates/ui-egui/src/stairdisplay.rs:139
 #: crates/ui-egui/src/standards.rs:937
 #: crates/ui-egui/src/tagdrawn.rs:182
-#: crates/ui-egui/src/tagtypes.rs:453
+#: crates/ui-egui/src/tagtypes.rs:455
 #: crates/ui-egui/src/takeoff.rs:99
 #: crates/ui-egui/src/templates.rs:782
 #: crates/ui-egui/src/texttypes.rs:434
@@ -22599,7 +22599,7 @@ msgstr ""
 msgid "One Row for Joined Windows"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:598
+#: crates/ui-egui/src/tagtypes.rs:600
 msgid "One Tag for Joined Windows"
 msgstr ""
 
@@ -22647,7 +22647,7 @@ msgstr "Тільки розмір одного сегмента приймає �
 msgid "Only a dimension of one segment takes a value."
 msgstr "Тільки розмір одного сегмента має значення."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:32
+#: crates/ui-egui/src/editor/types_dialog.rs:33
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Можна заблокувати лише параметр, який позначає розмір і не працює жодна формула."
 
@@ -22962,7 +22962,7 @@ msgstr ""
 msgid "Options:"
 msgstr "Опції:"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1106
+#: crates/ui-egui/src/editor/types_dialog.rs:1107
 #: crates/ui-rune/src/family/dialogs/param.rs:201
 msgid "Or a heading of its own:"
 msgstr "Або окремий заголовок:"
@@ -23024,7 +23024,7 @@ msgstr "Орієнтувати на перегляд"
 msgid "Orientation"
 msgstr "Орієнтація"
 
-#: crates/ui-egui/src/tagtypes.rs:596
+#: crates/ui-egui/src/tagtypes.rs:598
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -23441,7 +23441,7 @@ msgid "Parallel to Ground"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3395
-#: crates/ui-egui/src/editor/types_dialog.rs:529
+#: crates/ui-egui/src/editor/types_dialog.rs:530
 #: crates/ui-egui/src/parameters.rs:991
 #: crates/ui-egui/src/parameters.rs:1566
 #: crates/ui-egui/src/parameters.rs:2033
@@ -23460,7 +23460,7 @@ msgstr "Параметр Batch"
 msgid "Parameter Dictionary"
 msgstr "Словник параметрів"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:758
+#: crates/ui-egui/src/editor/types_dialog.rs:759
 #: crates/ui-rune/src/family/dialogs/types.rs:246
 msgid "Parameter Formula"
 msgstr "Формула параметра"
@@ -23491,13 +23491,13 @@ msgstr "Назва параметра"
 
 #: crates/ui-egui/src/adaptive_editor.rs:730
 #: crates/ui-egui/src/editor/dimensions.rs:1209
-#: crates/ui-egui/src/editor/types_dialog.rs:984
+#: crates/ui-egui/src/editor/types_dialog.rs:985
 #: crates/ui-rune/src/family/dialogs/param.rs:202
 #: crates/ui-rune/src/ui/family/dims.rs:391
 msgid "Parameter Properties"
 msgstr "Властивості параметра"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:656
+#: crates/ui-egui/src/editor/types_dialog.rs:657
 #: crates/ui-rune/src/family/dialogs/types.rs:234
 #: crates/ui-rune/src/family/dialogs/types.rs:239
 #: crates/ui-rune/src/family/dialogs/types.rs:642
@@ -23509,7 +23509,7 @@ msgstr "Параметр Значення"
 msgid "Parameter type: {}"
 msgstr "Тип параметра: {}"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1020
+#: crates/ui-egui/src/editor/types_dialog.rs:1021
 #: crates/ui-rune/src/family/dialogs/param.rs:178
 msgid "Parameter:"
 msgstr "Параметр:"
@@ -23684,7 +23684,7 @@ msgstr "Комутаційні панелі"
 #: crates/core/src/site/path.rs:672
 #: crates/ui-egui/src/editor/extrusion.rs:383
 #: crates/ui-egui/src/editor/path_edges.rs:476
-#: crates/ui-egui/src/editor/types_dialog.rs:1012
+#: crates/ui-egui/src/editor/types_dialog.rs:1013
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/props/table.rs:105
 msgid "Path"
@@ -24130,7 +24130,7 @@ msgstr "Виберіть лінію: клацніть опорну лінію в
 msgid "Pick a map system first: latitude and longitude reach the grid through it."
 msgstr "Спочатку виберіть систему карти: через неї широта та довгота досягають сітки."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1160
+#: crates/ui-egui/src/editor/types_dialog.rs:1161
 #: crates/ui-rune/src/family/dialogs/param.rs:308
 msgid "Pick a parameter of the shared parameters file."
 msgstr "Виберіть параметр зі спільного файлу параметрів."
@@ -25526,7 +25526,7 @@ msgstr "Портретна"
 #: crates/ui-egui/src/properties.rs:869
 #: crates/ui-egui/src/properties.rs:6432
 #: crates/ui-egui/src/railingtype.rs:418
-#: crates/ui-egui/src/tagtypes.rs:584
+#: crates/ui-egui/src/tagtypes.rs:586
 #: crates/ui-egui/src/underlay.rs:445
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:427
@@ -25692,7 +25692,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:701
 #: crates/ui-egui/src/standards.rs:728
-#: crates/ui-egui/src/tagtypes.rs:550
+#: crates/ui-egui/src/tagtypes.rs:552
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "Попередній перегляд"
@@ -26568,7 +26568,7 @@ msgstr "Читання {} скасовано."
 msgid "Reading {} was cancelled; the project stays as it was."
 msgstr "Читання {} скасовано; проєкт залишається таким, як був."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1051
+#: crates/ui-egui/src/editor/types_dialog.rs:1052
 msgid "Reads a dimension and never drives one: a length or an angle"
 msgstr "Зчитує розмір і ніколи не керує одним: довжиною чи кутом"
 
@@ -27120,8 +27120,8 @@ msgstr "Видалити фарбу"
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr "Видалити фарбу: видалити фарбу з грані, на яку ви натискаєте у 3D-вигляді"
 
-#: crates/ui-egui/src/tagtypes.rs:214
-#: crates/ui-egui/src/tagtypes.rs:215
+#: crates/ui-egui/src/tagtypes.rs:216
+#: crates/ui-egui/src/tagtypes.rs:217
 msgid "Remove Parameter"
 msgstr ""
 
@@ -27283,7 +27283,7 @@ msgid "Rename Table"
 msgstr ""
 
 #: crates/core/src/commands.rs:5371
-#: crates/ui-egui/src/editor/types_dialog.rs:399
+#: crates/ui-egui/src/editor/types_dialog.rs:400
 #: crates/ui-rune/src/family/dialogs/types.rs:265
 msgid "Rename Type"
 msgstr "Перейменувати тип"
@@ -27294,7 +27294,7 @@ msgid "Rename to"
 msgstr "Перейменувати на..."
 
 #: crates/ui-egui/src/cells.rs:674
-#: crates/ui-egui/src/key_tables.rs:1123
+#: crates/ui-egui/src/key_tables.rs:1122
 #: crates/ui-egui/src/templates.rs:502
 #: crates/ui-egui/src/texttypes.rs:304
 #: crates/ui-egui/src/typeprops.rs:138
@@ -27452,7 +27452,7 @@ msgid "Report"
 msgstr "Звіт"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1233
-#: crates/ui-egui/src/editor/types_dialog.rs:1050
+#: crates/ui-egui/src/editor/types_dialog.rs:1051
 #: crates/ui-rune/src/ui/family/dims.rs:362
 msgid "Reporting Parameter"
 msgstr "Параметр звітності"
@@ -27921,7 +27921,7 @@ msgstr "Конькова дошка"
 #: crates/ui-egui/src/leveltypes.rs:23
 #: crates/ui-egui/src/properties.rs:602
 #: crates/ui-egui/src/spots.rs:368
-#: crates/ui-egui/src/tagtypes.rs:577
+#: crates/ui-egui/src/tagtypes.rs:579
 #: crates/ui-egui/src/viewporttype.rs:58
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Right"
@@ -28507,35 +28507,35 @@ msgstr ""
 msgid "Row {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:985
+#: crates/ui-egui/src/key_tables.rs:984
 msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:981
+#: crates/ui-egui/src/key_tables.rs:980
 msgid "Row {}, {}: {} needs a length, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:979
+#: crates/ui-egui/src/key_tables.rs:978
 msgid "Row {}, {}: {} needs a number, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:983
+#: crates/ui-egui/src/key_tables.rs:982
 msgid "Row {}, {}: {} needs a volume, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:980
+#: crates/ui-egui/src/key_tables.rs:979
 msgid "Row {}, {}: {} needs a whole number, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:984
+#: crates/ui-egui/src/key_tables.rs:983
 msgid "Row {}, {}: {} needs an angle, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:982
+#: crates/ui-egui/src/key_tables.rs:981
 msgid "Row {}, {}: {} needs an area, not \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:973
+#: crates/ui-egui/src/key_tables.rs:972
 msgid "Row {}: {}"
 msgstr ""
 
@@ -29195,7 +29195,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:583
 #: crates/ui-egui/src/family_browser.rs:388
-#: crates/ui-egui/src/key_tables.rs:1301
+#: crates/ui-egui/src/key_tables.rs:1300
 #: crates/ui-egui/src/keynote_list.rs:105
 #: crates/ui-egui/src/keynotes.rs:235
 #: crates/ui-egui/src/parameters.rs:1057
@@ -29236,7 +29236,7 @@ msgstr ""
 msgid "Search materials"
 msgstr "Пошук матеріалів"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:356
+#: crates/ui-egui/src/editor/types_dialog.rs:357
 #: crates/ui-egui/src/parameters.rs:1648
 #: crates/ui-rune/src/family/dialogs/types.rs:268
 msgid "Search parameters"
@@ -29262,7 +29262,7 @@ msgstr "Пошук:"
 
 #: crates/ui-egui/src/browser.rs:686
 #: crates/ui-egui/src/editor/document.rs:3378
-#: crates/ui-egui/src/editor/types_dialog.rs:352
+#: crates/ui-egui/src/editor/types_dialog.rs:353
 #: crates/ui-egui/src/printsets.rs:169
 #: crates/ui-egui/src/publisher.rs:896
 #: crates/ui-egui/src/revisions/add_to_sheets.rs:73
@@ -30012,7 +30012,7 @@ msgstr "Відкриваємо вал: натискаємо два протил�
 #: crates/ui-egui/src/railingtype.rs:465
 #: crates/ui-egui/src/railingtype.rs:597
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:567
+#: crates/ui-egui/src/tagtypes.rs:569
 msgid "Shape"
 msgstr "Форма"
 
@@ -30076,8 +30076,8 @@ msgstr "Загальні параметри"
 msgid "Shared coordinates"
 msgstr "Спільні координати"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:990
-#: crates/ui-egui/src/editor/types_dialog.rs:1021
+#: crates/ui-egui/src/editor/types_dialog.rs:991
+#: crates/ui-egui/src/editor/types_dialog.rs:1022
 #: crates/ui-rune/src/family/dialogs/param.rs:229
 msgid "Shared parameter"
 msgstr "Розширений параметр"
@@ -30390,7 +30390,7 @@ msgstr "Показати або приховати палітри, і підіб
 msgid "Show outfall {} in the plan"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1212
+#: crates/ui-egui/src/key_tables.rs:1211
 msgid "Show refused"
 msgstr ""
 
@@ -30560,7 +30560,7 @@ msgstr "Силуети"
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
 #: crates/ui-egui/src/framing_members.rs:95
-#: crates/ui-rune/src/family/doc.rs:299
+#: crates/ui-rune/src/family/doc.rs:302
 msgid "Sill"
 msgstr "Підвіконня"
 
@@ -31167,11 +31167,11 @@ msgstr ""
 msgid "Sort by:"
 msgstr "Сортувати за:"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:898
+#: crates/ui-egui/src/editor/types_dialog.rs:899
 msgid "Sort each group's parameters by name, A to Z"
 msgstr "Сортування параметрів кожної групи за назвою, A до Z"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:901
+#: crates/ui-egui/src/editor/types_dialog.rs:902
 msgid "Sort each group's parameters by name, Z to A"
 msgstr "Сортування параметрів кожної групи за назвою, Z до A"
 
@@ -32540,7 +32540,7 @@ msgstr "Система"
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
 #: crates/ui-egui/src/spots.rs:141
-#: crates/ui-egui/src/tagtypes.rs:506
+#: crates/ui-egui/src/tagtypes.rs:508
 #: crates/ui-egui/src/viewporttype.rs:70
 msgid "System Family: {}"
 msgstr "Сімʼя системи: {}"
@@ -32632,7 +32632,7 @@ msgstr "Вкладка: {} витоки {}, протектори {}"
 #: crates/ui-egui/src/classification.rs:536
 #: crates/ui-egui/src/classification.rs:813
 #: crates/ui-egui/src/export/mod.rs:158
-#: crates/ui-egui/src/key_tables.rs:1051
+#: crates/ui-egui/src/key_tables.rs:1050
 msgid "Table"
 msgstr "Таблиця"
 
@@ -32641,7 +32641,7 @@ msgstr "Таблиця"
 msgid "Table Height"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1103
+#: crates/ui-egui/src/key_tables.rs:1102
 msgid "Table {}"
 msgstr ""
 
@@ -32663,7 +32663,7 @@ msgid "Tag"
 msgstr "Навігація"
 
 #: crates/ui-egui/src/lib.rs:8409
-#: crates/ui-egui/src/tagtypes.rs:430
+#: crates/ui-egui/src/tagtypes.rs:432
 msgid "Tag All"
 msgstr "Показати всі"
 
@@ -32722,11 +32722,11 @@ msgstr "позначений елемент"
 msgid "Tagged twice: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:384
+#: crates/ui-egui/src/tagtypes.rs:386
 msgid "Tags moved to a clear spot: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:385
+#: crates/ui-egui/src/tagtypes.rs:387
 msgid "Tags moved to a clear spot: {}. With no clear spot near: {}"
 msgstr ""
 
@@ -33013,7 +33013,7 @@ msgstr ""
 msgid "Text (TX): type the note in the Options Bar, then click where it goes"
 msgstr "Текст (TX): ввести замітку в Барі Параметри, потім натисніть, де він йде"
 
-#: crates/ui-egui/src/tagtypes.rs:578
+#: crates/ui-egui/src/tagtypes.rs:580
 msgid "Text Alignment"
 msgstr ""
 
@@ -33080,7 +33080,7 @@ msgstr "Розмір тексту"
 #: crates/ui-egui/src/properties.rs:8563
 #: crates/ui-egui/src/properties.rs:9586
 #: crates/ui-egui/src/tagtypes.rs:161
-#: crates/ui-egui/src/tagtypes.rs:563
+#: crates/ui-egui/src/tagtypes.rs:565
 msgid "Text Type"
 msgstr ""
 
@@ -33706,13 +33706,13 @@ msgstr "Сімʼя має параметр названий {} вже, який 
 
 #: crates/ui-egui/src/adaptive_editor.rs:753
 #: crates/ui-egui/src/editor/edit_label.rs:279
-#: crates/ui-egui/src/editor/types_dialog.rs:1166
+#: crates/ui-egui/src/editor/types_dialog.rs:1167
 #: crates/ui-rune/src/family/dialogs/param.rs:314
 #: crates/ui-rune/src/family/props/associate.rs:153
 msgid "The family has a parameter named {} already."
 msgstr "Сімʼя має параметр названий {} вже."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:944
+#: crates/ui-egui/src/editor/types_dialog.rs:945
 #: crates/ui-rune/src/family/dialogs/types.rs:439
 msgid "The family has a type named {} already."
 msgstr "Сімʼя має тип названий {} вже."
@@ -33928,7 +33928,7 @@ msgstr "Види дроту, за матеріалом і утепленням, 
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:404
+#: crates/ui-egui/src/editor/types_dialog.rs:405
 #: crates/ui-rune/src/family/dialogs/types.rs:513
 msgid "The last type can't be deleted: a family needs a type to place."
 msgstr "Останній тип не може бути видалений: сімʼя потребує типу, щоб розмістити."
@@ -35072,7 +35072,7 @@ msgstr "Не існує параметрів проєкту. Натисніть 
 msgid "There are too many dimensions."
 msgstr "Є занадто багато розмірів."
 
-#: crates/ui-egui/src/key_tables.rs:909
+#: crates/ui-egui/src/key_tables.rs:908
 msgid "There is a column {} already."
 msgstr ""
 
@@ -35094,7 +35094,7 @@ msgstr ""
 msgid "There is a script named {} already."
 msgstr "Є скрипт названий {} вже."
 
-#: crates/ui-egui/src/key_tables.rs:884
+#: crates/ui-egui/src/key_tables.rs:883
 msgid "There is a table {} already."
 msgstr ""
 
@@ -35122,7 +35122,7 @@ msgstr "Немає кнопки {}"
 msgid "There is no entry to change: use New"
 msgstr "Немає входу до зміни: використовуйте новий"
 
-#: crates/ui-rune/src/family/doc.rs:88
+#: crates/ui-rune/src/family/doc.rs:91
 msgid "There is no family {} in the project"
 msgstr "Немає сімʼї {} в проєкті"
 
@@ -36129,7 +36129,7 @@ msgstr ""
 msgid "Toposurface: kept as it came"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3872
+#: crates/core/src/schedule.rs:3875
 #: crates/core/src/takeoff.rs:326
 #: crates/ui-rune/src/sched.rs:192
 msgid "Total"
@@ -36224,7 +36224,7 @@ msgstr "Прозорість"
 msgid "Transparent"
 msgstr "Прозорий"
 
-#: crates/ui-egui/src/tagtypes.rs:580
+#: crates/ui-egui/src/tagtypes.rs:582
 msgid "Transparent Background"
 msgstr ""
 
@@ -36510,11 +36510,11 @@ msgstr "Дво- і три клавішні ярлики бувають одно�
 #: crates/ui-egui/src/editor/edit_label.rs:457
 #: crates/ui-egui/src/editor/nested.rs:502
 #: crates/ui-egui/src/editor/nested.rs:689
-#: crates/ui-egui/src/editor/types_dialog.rs:1047
+#: crates/ui-egui/src/editor/types_dialog.rs:1048
 #: crates/ui-egui/src/family_browser.rs:428
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
-#: crates/ui-egui/src/key_tables.rs:1067
+#: crates/ui-egui/src/key_tables.rs:1066
 #: crates/ui-egui/src/orbit/fascias.rs:528
 #: crates/ui-egui/src/parameters.rs:63
 #: crates/ui-egui/src/parameters.rs:1820
@@ -36537,7 +36537,7 @@ msgstr "Тип категорії з"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:389
+#: crates/ui-egui/src/editor/types_dialog.rs:390
 #: crates/ui-rune/src/family/dialogs/types.rs:630
 msgid "Type Name"
 msgstr "Імʼя користувача"
@@ -36562,7 +36562,7 @@ msgstr "Параметри типу"
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:324
 #: crates/ui-egui/src/spots.rs:133
-#: crates/ui-egui/src/tagtypes.rs:501
+#: crates/ui-egui/src/tagtypes.rs:503
 #: crates/ui-egui/src/viewporttype.rs:62
 #: crates/ui-rune/src/finder.rs:175
 #: crates/ui-rune/src/ui/types.rs:264
@@ -36601,7 +36601,7 @@ msgstr "Введіть нове імʼя, потім перейменуйте: �
 msgid "Type name"
 msgstr "Назва типу"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:386
+#: crates/ui-egui/src/editor/types_dialog.rs:387
 #: crates/ui-rune/src/family/dialogs/types.rs:262
 msgid "Type name:"
 msgstr "Назва типу:"
@@ -36619,7 +36619,7 @@ msgstr "Тип параметра"
 
 #: crates/ui-egui/src/adaptive_editor.rs:747
 #: crates/ui-egui/src/editor/dimensions.rs:1226
-#: crates/ui-egui/src/editor/types_dialog.rs:1055
+#: crates/ui-egui/src/editor/types_dialog.rs:1056
 #: crates/ui-rune/src/family/dialogs/param.rs:194
 msgid "Type of Parameter:"
 msgstr "Тип параметра:"
@@ -36643,7 +36643,7 @@ msgstr "Тип або елемент"
 msgid "Type or paste an ID, a GUID or an IFC GlobalId."
 msgstr "Тип або вставте ідентифікатор, GUID або IFC GlobalId."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:274
+#: crates/ui-egui/src/editor/types_dialog.rs:275
 msgid "Type preview"
 msgstr ""
 
@@ -36761,7 +36761,7 @@ msgid "Type: {} (shared type is not modified)"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager/rows.rs:185
-#: crates/ui-egui/src/key_tables.rs:1067
+#: crates/ui-egui/src/key_tables.rs:1066
 msgid "Types"
 msgstr ""
 
@@ -37294,7 +37294,7 @@ msgstr ""
 msgid "Use Leave Central in Co-Work before replacing this project or saving a separate file."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1139
+#: crates/ui-egui/src/key_tables.rs:1138
 msgid "Use On…"
 msgstr ""
 
@@ -37390,7 +37390,7 @@ msgid "Used"
 msgstr "Використовується"
 
 #: crates/ui-egui/src/asset_manager/rows.rs:192
-#: crates/ui-egui/src/key_tables.rs:1167
+#: crates/ui-egui/src/key_tables.rs:1166
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr "Використовується"
@@ -37458,7 +37458,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1183
 #: crates/ui-egui/src/editor/document.rs:3396
 #: crates/ui-egui/src/editor/sketch_dims.rs:500
-#: crates/ui-egui/src/editor/types_dialog.rs:529
+#: crates/ui-egui/src/editor/types_dialog.rs:530
 #: crates/ui-egui/src/parameters.rs:1701
 #: crates/ui-egui/src/properties.rs:9304
 #: crates/ui-egui/src/templates.rs:596
@@ -37555,7 +37555,7 @@ msgstr "Версія {} → {}"
 #: crates/ui-egui/src/orbit/reveals.rs:348
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #: crates/ui-egui/src/orbit/sweeps.rs:146
-#: crates/ui-egui/src/tagtypes.rs:593
+#: crates/ui-egui/src/tagtypes.rs:595
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Вертикальна"
@@ -38395,7 +38395,7 @@ msgstr "Що малює вікно. Автоматичні креслення н
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Що кожен ручка малює на папері, мм. Змонтовані номери прочитано-тільки, копія проєкту зберігає власну."
 
-#: crates/ui-egui/src/tagtypes.rs:432
+#: crates/ui-egui/src/tagtypes.rs:434
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -38761,7 +38761,7 @@ msgstr "Ширина фактора"
 msgid "Width of {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:574
+#: crates/ui-egui/src/tagtypes.rs:576
 msgid "Width on Paper"
 msgstr ""
 
@@ -38779,7 +38779,7 @@ msgstr "Ширина:"
 msgid "Wiki"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:997
+#: crates/ui-egui/src/key_tables.rs:996
 msgid "Will add {}, change {}, leave {} as they are"
 msgstr ""
 
@@ -38973,7 +38973,7 @@ msgstr "Довжина лінії вологості"
 msgid "Wood"
 msgstr "Дерево"
 
-#: crates/ui-egui/src/tagtypes.rs:520
+#: crates/ui-egui/src/tagtypes.rs:522
 msgid "Words and a shape"
 msgstr "Слова і фігура"
 
@@ -39181,7 +39181,7 @@ msgstr ""
 msgid "Years to maturity:"
 msgstr ""
 
-#: crates/core/src/schedule.rs:4118
+#: crates/core/src/schedule.rs:4121
 #: crates/ui-egui/src/properties.rs:1822
 #: crates/ui-egui/src/properties.rs:4721
 #: crates/ui-rune/src/discipline/codecheck.rs:520
@@ -40640,7 +40640,7 @@ msgstr "розʼєм пішов"
 msgid "the family has no form {}"
 msgstr "Сімʼя не має форми {}"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:1187
+#: crates/ui-egui/src/editor/types_dialog.rs:1188
 msgid "the family has no parameter `{}`"
 msgstr "`{}`"
 
@@ -40951,10 +40951,10 @@ msgstr "{} (приміський)"
 msgid "{} ({} without a tag)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3988
-#: crates/core/src/schedule.rs:3989
-#: crates/core/src/schedule.rs:4028
-#: crates/core/src/schedule.rs:4392
+#: crates/core/src/schedule.rs:3991
+#: crates/core/src/schedule.rs:3992
+#: crates/core/src/schedule.rs:4031
+#: crates/core/src/schedule.rs:4395
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
@@ -41003,7 +41003,7 @@ msgid "{} Settings"
 msgstr "{} Налаштування"
 
 #: crates/ui-egui/src/tagtypes.rs:130
-#: crates/ui-egui/src/tagtypes.rs:506
+#: crates/ui-egui/src/tagtypes.rs:508
 msgid "{} Tag"
 msgstr ""
 
@@ -41019,7 +41019,7 @@ msgstr "{}: ширина"
 msgid "{} across, {} up"
 msgstr "{} через, {} вгору"
 
-#: crates/ui-egui/src/key_tables.rs:1009
+#: crates/ui-egui/src/key_tables.rs:1008
 msgid "{} added, {} changed, {} unchanged, {} refused"
 msgstr ""
 
@@ -41089,7 +41089,7 @@ msgstr ""
 msgid "{} can be columns now."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:887
+#: crates/ui-egui/src/editor/types_dialog.rs:888
 #: crates/ui-rune/src/family/dialogs/types.rs:549
 msgid "{} can't be deleted: {}"
 msgstr "{}Не можна видалити: {}"
@@ -41443,7 +41443,7 @@ msgstr "{}Це редагування: це їх для моменту"
 msgid "{} is here already"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:937
+#: crates/ui-egui/src/key_tables.rs:936
 msgid "{} is in Properties now."
 msgstr ""
 
@@ -41676,7 +41676,7 @@ msgstr "{} більше рядків: Копія займає все це."
 msgid "{} more rows: write the file to see them all."
 msgstr "{} докладніше рядків: напишіть файл, щоб побачити їх всі."
 
-#: crates/ui-egui/src/key_tables.rs:1349
+#: crates/ui-egui/src/key_tables.rs:1348
 msgid "{} more: type to find one"
 msgstr ""
 
@@ -41789,7 +41789,7 @@ msgstr "{} вказує, що зберігаються: їх частини ох
 msgid "{} outlines replaced by their building parts"
 msgstr "{} намітки, замінені їх будівельними частинами"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:360
+#: crates/ui-egui/src/editor/types_dialog.rs:361
 msgid "{} parameters"
 msgstr ""
 
@@ -41817,7 +41817,7 @@ msgstr "{} схеми, імпортовані; зліва: {}"
 msgid "{} picked"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1127
+#: crates/ui-egui/src/key_tables.rs:1126
 msgid "{} picks from it."
 msgstr ""
 

@@ -509,7 +509,7 @@ msgstr "Elektro Energie"
 
 #: crates/core/src/commands.rs:27228
 #: crates/core/src/commands.rs:27258
-#: crates/core/src/commands.rs:35067
+#: crates/core/src/commands.rs:35024
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -1014,10 +1014,10 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:8020
-#: crates/core/src/commands.rs:32599
+#: crates/core/src/commands.rs:32556
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5456
-#: crates/core/src/model.rs:11675
+#: crates/core/src/model.rs:11681
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metall"
@@ -1072,7 +1072,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Neubau"
 
-#: crates/core/src/schedule.rs:4118
+#: crates/core/src/schedule.rs:4121
 msgid "No"
 msgstr "Nein"
 
@@ -1481,7 +1481,7 @@ msgid "Seat Height"
 msgstr "Sitzhöhe"
 
 #: crates/core/src/commands.rs:27114
-#: crates/core/src/commands.rs:35066
+#: crates/core/src/commands.rs:35023
 #: crates/core/src/schedule.rs:1727
 #: crates/core/src/schedule.rs:1755
 msgid "Section"
@@ -1786,7 +1786,7 @@ msgstr ""
 msgid "Toposurface"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3872
+#: crates/core/src/schedule.rs:3875
 #: crates/core/src/takeoff.rs:326
 msgid "Total"
 msgstr "Gesamt"
@@ -2046,7 +2046,7 @@ msgstr "Arbeitsplatte"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:4118
+#: crates/core/src/schedule.rs:4121
 msgid "Yes"
 msgstr "Ja"
 
