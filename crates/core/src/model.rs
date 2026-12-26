@@ -2226,7 +2226,8 @@ pub struct CadImport {
 /// Revit's Insert > PDF: the project's `picture` (one of
 /// `Model::images`) with its middle on `at` on `level`, `width` mm across and as tall as its pixels say. With a `view`, only
 /// that plan shows it; without, every plan of its level does. On a sheet, its `view`, it has no level, and `at` and `width` are
-/// the paper's mm. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and
+/// the paper's mm; in a section, an elevation or a detail of one it has none either, and `at` is along the line and up. It is
+/// drawn under the model, as a CAD import is (behind all a section shows), and on a sheet over its views and under its lines and
 /// notes. Linked, it
 /// keeps the file it came from, which `reload_image` reads again; the project holds the picture, so it opens without it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2255,7 +2256,21 @@ pub struct PlacedImage {
     /// A PDF's page snapped to: its lines' and shapes' edges, their ends and middles, as a CAD import's (`snap.rs`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub snaps: bool,
+    /// How far it is turned about its middle, degrees counter-clockwise.
+    #[serde(default, skip_serializing_if = "is_level")]
+    pub angle: f64,
+    /// How much of its picture is cut off at the picture's own left, top, right and bottom, each a share of the whole of it:
+    /// `at`, `width` and its height are of what is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<[f64; 4]>,
 }
+
+fn is_level(angle: &f64) -> bool {
+    *angle == 0.0
+}
+
+/// The least of a picture's width or height a crop leaves.
+pub const LEAST_SHOWN: f64 = 0.001;
 
 /// The widest an image placed may be, mm: 10 km.
 pub const MAX_IMAGE_WIDTH: f64 = 1e7;
@@ -2275,15 +2290,110 @@ impl PlacedImage {
             && pw > 0.0
             && ph > 0.0
         {
-            return Some(self.width * ph / pw);
+            return Some(self.width * ph / pw * self.crop_aspect());
         }
-        (w > 0).then_some(self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64 * self.crop_aspect())
     }
 
-    /// Its corners, lower left and upper right, in plan.
-    pub fn bounds(&self, m: &Model) -> Option<[P2; 2]> {
+    /// The share of its picture's width and height its crop leaves.
+    fn left(&self) -> (f64, f64) {
+        let [l, t, r, b] = self.crop.unwrap_or_default();
+        ((1.0 - l - r).max(LEAST_SHOWN), (1.0 - t - b).max(LEAST_SHOWN))
+    }
+
+    /// How much taller for its width its crop makes it.
+    fn crop_aspect(&self) -> f64 {
+        let (across, down) = self.left();
+        down / across
+    }
+
+    /// How wide the whole of its picture is where it stands, what its crop cuts off with it, mm.
+    pub fn whole_width(&self) -> f64 {
+        self.width / self.left().0
+    }
+
+    /// Where a point of its picture, 0 to 1 across and down the whole of it, is on what shows, 0 to 1 from its left and its top
+    /// as it stands, mirrored as it says; past those where the crop cuts it off.
+    pub(crate) fn shown_at(&self, (u, v): (f64, f64)) -> (f64, f64) {
+        let [l, t, ..] = self.crop.unwrap_or_default();
+        let (across, down) = self.left();
+        let (u, v) = ((u - l) / across, (v - t) / down);
+        (if self.flip_x { 1.0 - u } else { u }, if self.flip_y { 1.0 - v } else { v })
+    }
+
+    /// The point of its picture at `(s, t)` of what shows: [`PlacedImage::shown_at`] undone.
+    pub fn picture_at(&self, (s, t): (f64, f64)) -> (f64, f64) {
+        let [l, top, ..] = self.crop.unwrap_or_default();
+        let (across, down) = self.left();
+        let (s, t) = (if self.flip_x { 1.0 - s } else { s }, if self.flip_y { 1.0 - t } else { t });
+        (l + s * across, top + t * down)
+    }
+
+    /// A vector of the view turned by its angle, `back` or on.
+    fn turn(&self, q: P2, back: bool) -> P2 {
+        if self.angle == 0.0 {
+            return q;
+        }
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let sin = if back { -sin } else { sin };
+        P2(q.0 * cos - q.1 * sin, q.0 * sin + q.1 * cos)
+    }
+
+    /// Where `(s, t)` of what shows, 0 to 1 from its left and its top, is in its view; `h` is its height.
+    pub fn place(&self, h: f64, (s, t): (f64, f64)) -> P2 {
+        self.at + self.turn(P2((s - 0.5) * self.width, (0.5 - t) * h), false)
+    }
+
+    /// Where the view's point `q` is on what shows, 0 to 1 from its left and its top: [`PlacedImage::place`] undone.
+    pub fn unplace(&self, h: f64, q: P2) -> (f64, f64) {
+        let d = self.turn(q - self.at, true);
+        (0.5 + d.0 / self.width, 0.5 - d.1 / h)
+    }
+
+    /// The crop that puts edge `side` of what shows (0 its left as it stands, 1 its top, 2 its right, 3 its bottom) at `(s, t)` of
+    /// what shows now, as far as the picture goes and leaving some of it.
+    pub fn crop_to(&self, side: usize, (s, t): (f64, f64)) -> Option<[f64; 4]> {
+        // The least of what shows now that a drag leaves.
+        const LEFT: f64 = 0.02;
+        if !(s.is_finite() && t.is_finite()) {
+            return None;
+        }
+        // The whole picture's edges, which nothing goes past.
+        let (a, b) = (self.shown_at((0.0, 0.0)), self.shown_at((1.0, 1.0)));
+        let mut shown = [0.0, 0.0, 1.0, 1.0];
+        *shown.get_mut(side)? = match side {
+            0 => s.max(a.0.min(b.0)).min(1.0 - LEFT),
+            1 => t.max(a.1.min(b.1)).min(1.0 - LEFT),
+            2 => s.min(a.0.max(b.0)).max(LEFT),
+            _ => t.min(a.1.max(b.1)).max(LEFT),
+        };
+        let [s0, t0, s1, t1] = shown;
+        let ((u0, v0), (u1, v1)) = (self.picture_at((s0, t0)), self.picture_at((s1, t1)));
+        // To a hundred-millionth: a whole edge is a whole edge.
+        let cut = |v: f64| ((v * 1e8).round() / 1e8).clamp(0.0, 1.0);
+        Some([cut(u0.min(u1)), cut(v0.min(v1)), cut(1.0 - u0.max(u1)), cut(1.0 - v0.max(v1))])
+    }
+
+    /// Its corners in its view, in turn: lower left, lower right, upper right and upper left as it stands, turned with it.
+    pub fn corners(&self, m: &Model) -> Option<[P2; 4]> {
         let h = self.height(m)?;
-        Some([P2(self.at.0 - self.width / 2.0, self.at.1 - h / 2.0), P2(self.at.0 + self.width / 2.0, self.at.1 + h / 2.0)])
+        Some([(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)].map(|q| self.place(h, q)))
+    }
+
+    /// The least and greatest corners of the box round it, in its view.
+    pub fn bounds(&self, m: &Model) -> Option<[P2; 2]> {
+        let [a, b, c, d] = self.corners(m)?;
+        let of = |f: fn(f64, f64) -> f64| P2(f(f(a.0, b.0), f(c.0, d.0)), f(f(a.1, b.1), f(c.1, d.1)));
+        Some([of(f64::min), of(f64::max)])
+    }
+
+    /// It with `crop` in place of its own, what shows of both staying where it is and as large.
+    pub fn cropped(&self, m: &Model, crop: Option<[f64; 4]>) -> Option<PlacedImage> {
+        let h = self.height(m)?;
+        let mut im = PlacedImage { crop: crop.filter(|c| *c != [0.0; 4]), ..self.clone() };
+        im.at = self.place(h, self.shown_at(im.picture_at((0.5, 0.5))));
+        im.width = self.whole_width() * im.left().0;
+        Some(im)
     }
 }
 
@@ -15549,22 +15659,42 @@ impl Model {
                 if !(im.width.is_finite() && im.width > 0.0 && im.width <= MAX_IMAGE_WIDTH) {
                     return Err(format!("{who}: its width is above 0 and up to {MAX_IMAGE_WIDTH} mm, not {}", im.width));
                 }
+                coord(&format!("{who} angle"), im.angle)?;
+                if let Some([l, t, r, b]) = im.crop
+                    && !([l, t, r, b].iter().all(|v| (0.0..1.0).contains(v)) && l + r <= 1.0 - LEAST_SHOWN && t + b <= 1.0 - LEAST_SHOWN)
+                {
+                    return Err(format!(
+                        "{who}: `crop` is the shares cut off its left, top, right and bottom, each from 0 to 1 and leaving some of it, not {:?}",
+                        [l, t, r, b]
+                    ));
+                }
                 if im.path.as_ref().is_some_and(|p| p.len() > MAX_TEXT) {
                     return Err(format!("{who}: its path is longer than {MAX_TEXT} bytes"));
                 }
                 match (im.level, im.view) {
-                    (None, None) => return Err(format!("{who} is in no view: give it a level, or a sheet as its `view`")),
+                    (None, None) => {
+                        return Err(format!("{who} is in no view: give it a level, or a sheet, a section or an elevation as its `view`"));
+                    }
                     (None, Some(_)) if im.snaps => {
-                        return Err(format!("{who}: an image on a sheet has no `snaps`: they are a plan's"));
+                        return Err(format!("{who}: `snaps` is an image's in a plan: one on a sheet or in a section has none"));
                     }
                     (Some(_), Some(v)) if matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
                         return Err(format!("{who} is on a sheet, which has no level: leave `level` out"));
                     }
-                    (None, Some(v)) if !matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
-                        return Err(format!("{who}: view {} isn't a sheet; an image in a plan has its level", self.shown(v)));
+                    (None, Some(v))
+                        if self.plan_level(v).is_some()
+                            || !matches!(
+                                self.elements.get(v),
+                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_))
+                            ) =>
+                    {
+                        return Err(format!(
+                            "{who}: view {} isn't a sheet, a section, an elevation or a detail of one; an image in a plan has its level",
+                            self.shown(v)
+                        ));
                     }
                     (Some(level), Some(v))
-                        if !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_)))
+                        if !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)))
                             && self.plan_level(v).map(|l| self.guid(l)) == Some(level)) =>
                     {
                         return Err(format!(

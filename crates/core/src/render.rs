@@ -4910,15 +4910,21 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     let (lookup, look, view) = (m.lookup(), Look::of(m, id), d.view);
     // A detail of a section keeps its annotation in its parent's coordinates: its own view starts where its region does,
     // so what is drawn in it moves back by that much.
-    let shift = match m.elements.get(id) {
-        Some(Element::DetailView(dv)) => dv.region[0].0,
-        _ => 0.0,
-    };
+    let shift = section_shift(m, id);
     d.view.cx += shift;
     // What is drawn in it, from what points at it: its regions, notes, details and spot elevations.
     let own: Vec<(Id, &Element)> =
         lookup.referrers(&m.guid(id)).filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))).collect();
-    // Filled regions over the model, under the annotation.
+    // Pictures in front of the model, then filled regions over it, both under the annotation.
+    for &(nid, e) in &own {
+        if let Element::Image(im) = e
+            && im.front
+            && im.view.is_some_and(|v| m.same(v, id))
+        {
+            d.owner = Some(nid);
+            image(&mut d, m, im);
+        }
+    }
     for &(nid, e) in &own {
         if cancelled() {
             return None;
@@ -4972,6 +4978,51 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     (!cancelled()).then_some(d)
 }
 
+/// The pictures at the back of section, elevation or detail `id`: those placed in it behind the model.
+fn section_backs<'a>(m: &'a Model, id: Id) -> Vec<(Id, &'a crate::model::PlacedImage)> {
+    let look = Look::of(m, id);
+    let back = |i: Id| match m.elements.get(i)? {
+        Element::Image(im) if !im.front && im.level.is_none() && im.view.is_some_and(|v| m.same(v, id)) => Some((i, im)),
+        _ => None,
+    };
+    m.lookup().referrers(&m.guid(id)).filter(|i| look.shows(*i)).filter_map(back).collect()
+}
+
+/// Whether section, elevation or detail `id` holds a picture at its back, so its own picture's paper is clear
+/// ([`section_behind`]).
+pub fn section_has_behind(m: &Model, id: impl Key) -> bool {
+    m.elements.id(id).is_some_and(|id| m.plan_level(id).is_none() && !section_backs(m, id).is_empty())
+}
+
+/// What stands behind the model in section, elevation or detail `id` through `view`: the pictures placed at its back, drawn
+/// under its own picture, whose paper is then clear ([`Image::clear_paper`]). None where it holds none, and its picture is
+/// drawn as it always was.
+pub fn section_behind(m: &Model, id: impl Key, view: View) -> Option<Drawing> {
+    let id = m.elements.id(id)?;
+    let backs = section_backs(m, id);
+    if backs.is_empty() || m.plan_level(id).is_some() {
+        return None;
+    }
+    let mut d = Drawing::new(view);
+    d.view.cx += section_shift(m, id);
+    for (i, im) in backs {
+        d.own(Some(i));
+        image(&mut d, m, im);
+    }
+    d.own(None);
+    d.view = view;
+    Some(d)
+}
+
+/// How far along its parent's line a detail of a section starts, mm: what is drawn in it is kept in its parent's coordinates.
+/// 0 in a section or an elevation itself.
+pub fn section_shift(m: &Model, id: impl Key) -> f64 {
+    match m.elements.get(id) {
+        Some(Element::DetailView(v)) if m.plan_level(v.parent).is_none() => v.region[0].0,
+        _ => 0.0,
+    }
+}
+
 /// Section or elevation `id` through `view`, as a PNG: its picture, and its drawing over it.
 pub fn section_png(m: &Model, id: impl Key, view: View) -> Result<Vec<u8>, String> {
     section_png_noted(m, id, view).map(|(png, _)| png)
@@ -4980,10 +5031,21 @@ pub fn section_png(m: &Model, id: impl Key, view: View) -> Result<Vec<u8>, Strin
 /// [`section_png`], and what its drawing could not draw as asked ([`Drawing::notes`]).
 pub fn section_png_noted(m: &Model, id: impl Key, view: View) -> Result<(Vec<u8>, Vec<String>), String> {
     let w = SectionWork::new(m);
-    let image = section_picture_in(m, &w, id, view, &[]).ok_or_else(|| format!("{id} is not a section or an elevation"))?;
+    let mut image = section_picture_in(m, &w, id, view, &[]).ok_or_else(|| format!("{id} is not a section or an elevation"))?;
     let size = tiny_skia::IntSize::from_wh(image.width, image.height).ok_or("the image size is out of range")?;
     let drawing = section_in(m, &w, id, view, annotation(m, id, view), scale_of(m, id), Some(&image));
-    let mut pm = Pixmap::from_vec(image.rgba, size).ok_or("the image size is out of range")?;
+    let mut pm = match section_behind(m, id, view) {
+        Some(behind) => {
+            image.clear_paper();
+            let mut under = Pixmap::new(image.width, image.height).ok_or("the image size is out of range")?;
+            under.fill(tiny_skia::Color::from_rgba8(PAPER.0, PAPER.1, PAPER.2, 255));
+            paint(&mut under, &behind, Transform::identity(), None);
+            let model = Pixmap::from_vec(image.rgba, size).ok_or("the image size is out of range")?;
+            under.draw_pixmap(0, 0, model.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            under
+        }
+        None => Pixmap::from_vec(image.rgba, size).ok_or("the image size is out of range")?,
+    };
     paint(&mut pm, &drawing, Transform::identity(), None);
     Ok((pm.encode_png().map_err(|e| e.to_string())?, drawing.notes))
 }
@@ -5420,18 +5482,18 @@ pub(crate) fn image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage) 
     let Some(h) = im.height(m) else { return };
     let part = std::mem::replace(&mut d.part, Part::Picture);
     match m.pdfs.get(&im.picture) {
-        Some(doc) if !doc.drawing().items.is_empty() => pdf_page(d, im, h, doc.drawing()),
+        Some(doc) if !doc.drawing().items.is_empty() && im.angle == 0.0 && im.crop.is_none() => pdf_page(d, im, h, doc.drawing()),
+        Some(doc) if !doc.drawing().items.is_empty() => pdf_page_turned(d, im, h, doc.drawing()),
         _ => picture_image(d, m, im, h),
     }
     d.part = part;
 }
 
 /// Where a point of a placed image is in the view, px, from where it is across and down its picture, 0 to 1.
-fn image_px(view: View, im: &crate::model::PlacedImage, h: f64) -> impl Fn(f64, f64) -> (f32, f32) + use<> {
+fn image_px(view: View, im: &crate::model::PlacedImage, h: f64) -> impl Fn(f64, f64) -> (f32, f32) + use<'_> {
     let (left, top, w) = (im.at.0 - im.width / 2.0, im.at.1 + h / 2.0, im.width);
-    let (fx, fy) = (im.flip_x, im.flip_y);
     move |u: f64, v: f64| {
-        let (u, v) = (if fx { 1.0 - u } else { u }, if fy { 1.0 - v } else { v });
+        let (u, v) = im.shown_at((u, v));
         view.px(P2(left + u * w, top - v * h))
     }
 }
@@ -5444,15 +5506,21 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
     let (cx, cy) = d.view.px(im.at);
     let (w_px, h_px) = (im.width * d.view.scale, h * d.view.scale);
     let (x0, y0) = (f64::from(cx) - w_px / 2.0, f64::from(cy) - h_px / 2.0);
-    let (a, b) = (x0.max(0.0).floor(), y0.max(0.0).floor());
-    let (c, dd) = ((x0 + w_px).min(vw).ceil(), (y0 + h_px).min(vh).ceil());
+    // Clockwise on the pixels, whose y is down. The view as the picture lies before it is turned: the box round it.
+    let turn = -im.angle.to_radians();
+    let [vx0, vy0, vx1, vy1] = if im.angle == 0.0 { [0.0, 0.0, vw, vh] } else { turned_box((cx, cy), -turn, (vw, vh)) };
+    let (a, b, c, dd) = (x0.max(vx0), y0.max(vy0), (x0 + w_px).min(vx1), (y0 + h_px).min(vy1));
+    // Whole pixels; none of what a crop cuts off.
+    let (a, b, c, dd) = match im.crop {
+        None => (a.floor(), b.floor(), c.ceil(), dd.ceil()),
+        Some(_) => (a.ceil(), b.ceil(), c.floor(), dd.floor()),
+    };
     if !(c > a && dd > b) {
         return;
     }
-    let share = |v: f64, from: f64, of: f64, flip: bool| if flip { 1.0 - (v - from) / of } else { (v - from) / of };
-    let (across, down) = (|x: f64| share(x, x0, w_px, im.flip_x), |y: f64| share(y, y0, h_px, im.flip_y));
-    let full = Full { picture: picture.clone(), part: [across(a), down(b), across(c), down(dd)], grey: false };
-    d.push(Prim::Image {
+    let ((l, t), (r, bottom)) = (im.picture_at(((a - x0) / w_px, (b - y0) / h_px)), im.picture_at(((c - x0) / w_px, (dd - y0) / h_px)));
+    let full = Full { picture: picture.clone(), part: [l, t, r, bottom], grey: false };
+    let prim = Prim::Image {
         at: (a as f32, b as f32),
         width: (c - a) as u32,
         height: (dd - b) as u32,
@@ -5460,7 +5528,43 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
         ink: false,
         angle: 0.0,
         full: Some(full),
-    });
+    };
+    d.push(if im.angle == 0.0 { prim } else { prim.rotated((cx, cy), turn as f32) });
+}
+
+/// The box round a view `w` by `h` px turned `angle` radians about `about`: its left, top, right and bottom.
+fn turned_box(about: (f32, f32), angle: f64, (w, h): (f64, f64)) -> [f64; 4] {
+    let (sin, cos) = angle.sin_cos();
+    let mut out = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (x, y) in [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)] {
+        let (dx, dy) = (x - f64::from(about.0), y - f64::from(about.1));
+        let (x, y) = (f64::from(about.0) + dx * cos - dy * sin, f64::from(about.1) + dx * sin + dy * cos);
+        out = [out[0].min(x), out[1].min(y), out[2].max(x), out[3].max(y)];
+    }
+    out
+}
+
+/// A PDF's page turned or cropped: drawn square, as [`pdf_page`] does, in a view that covers this one whichever way it is turned,
+/// cut to what its crop leaves, then turned.
+fn pdf_page_turned(d: &mut Drawing, im: &crate::model::PlacedImage, h: f64, page: &crate::pdf_in::Drawing) {
+    let (vw, vh) = (f64::from(d.view.width), f64::from(d.view.height));
+    let side = vw.hypot(vh).ceil() as u32;
+    let (sin, cos) = im.angle.to_radians().sin_cos();
+    let from = P2(d.view.cx, d.view.cy) - im.at;
+    let middle = im.at + P2(from.0 * cos + from.1 * sin, -from.0 * sin + from.1 * cos);
+    let square = View { angle: 0.0, cx: middle.0, cy: middle.1, width: side, height: side, ..d.view };
+    let mut on = Drawing::new(square);
+    pdf_page(&mut on, im, h, page);
+    let (lo, hi) = (square.px(im.at + P2(-im.width / 2.0, h / 2.0)), square.px(im.at + P2(im.width / 2.0, -h / 2.0)));
+    let (dx, dy) = (((vw - f64::from(side)) / 2.0) as f32, ((vh - f64::from(side)) / 2.0) as f32);
+    let (about, turn) = (((vw / 2.0) as f32, (vh / 2.0) as f32), -(im.angle + d.view.angle).to_radians() as f32);
+    for prim in on.prims {
+        let left = if im.crop.is_some() { prim.cropped(lo, hi) } else { vec![prim] };
+        for prim in left {
+            let prim = prim.moved(dx, dy);
+            d.push(if turn == 0.0 { prim } else { prim.rotated(about, turn) });
+        }
+    }
 }
 
 /// A PDF's page placed: its fills, its lines (as wide as they print, scaled with the page, a pixel at least) and the pictures
@@ -5474,7 +5578,7 @@ fn pdf_page(d: &mut Drawing, im: &crate::model::PlacedImage, h: f64, page: &crat
     let px = image_px(d.view, im, h);
     let at = |p: &[f32; 2]| px(f64::from(p[0]) / pw, f64::from(p[1]) / ph);
     // Pixels for each of the page's points.
-    let k = (im.width * d.view.scale / pw) as f32;
+    let k = (im.whole_width() * d.view.scale / pw) as f32;
     let (vw, vh) = (d.view.width as f32, d.view.height as f32);
     let seen = |b: [f32; 4]| {
         let (p, q) = (at(&[b[0], b[1]]), at(&[b[2], b[3]]));

@@ -1116,31 +1116,21 @@ fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, wi
     if !(pw > 0.0 && ph > 0.0 && im.width > 0.0 && h > 0.0) {
         return;
     }
-    let (left, top, w) = (im.at.0 - im.width / 2.0, im.at.1 + h / 2.0, im.width);
-    let place = |q: [f32; 2]| {
-        let (mut u, mut v) = (f64::from(q[0]) / pw, f64::from(q[1]) / ph);
-        if im.flip_x {
-            u = 1.0 - u;
-        }
-        if im.flip_y {
-            v = 1.0 - v;
-        }
-        P2(left + u * w, top - v * h)
-    };
-    // The window on the page, points: its corners taken back through the image, flipped or not.
+    let place = |q: [f32; 2]| im.place(h, im.shown_at((f64::from(q[0]) / pw, f64::from(q[1]) / ph)));
+    // The window on the page, points: its corners taken back through the image, turned, cropped, flipped or not.
     let unplace = |q: P2| {
-        let (mut u, mut v) = ((q.0 - left) / w, (top - q.1) / h);
-        if im.flip_x {
-            u = 1.0 - u;
-        }
-        if im.flip_y {
-            v = 1.0 - v;
-        }
+        let (u, v) = im.picture_at(im.unplace(h, q));
         [(u * pw) as f32, (v * ph) as f32]
     };
-    let (a, b) = (unplace(P2(p.0 - window, p.1 - window)), unplace(P2(p.0 + window, p.1 + window)));
-    let (lo, hi) = ([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    let around = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| unplace(p + P2(x * window, y * window)));
+    let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+    for q in around {
+        (lo, hi) = ([lo[0].min(q[0]), lo[1].min(q[1])], [hi[0].max(q[0]), hi[1].max(q[1])]);
+    }
     let near = |b: [f32; 4]| b[0] <= hi[0] && b[2] >= lo[0] && b[1] <= hi[1] && b[3] >= lo[1];
+    let [l, t, r, b] = im.crop.unwrap_or_default();
+    let on_page = |u: f64, v: f64| [(u * pw) as f32, (v * ph) as f32];
+    let cropped = im.crop.map(|_| (on_page(l, t), on_page(1.0 - r, 1.0 - b)));
     let mut edges = 0;
     let mut take = |s: &mut Scene, pts: &[[f32; 2]], closed: bool| {
         let close = closed.then(|| pts.last().copied().zip(pts.first().copied())).flatten();
@@ -1148,6 +1138,15 @@ fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, wi
             if edges >= MAX_PDF_EDGES {
                 return;
             }
+            // What its crop cuts off isn't there to snap to.
+            let (a, b) = match cropped {
+                Some((lo, hi)) => {
+                    let mm = |q: [f32; 2]| P2(f64::from(q[0]), f64::from(q[1]));
+                    let Some((a, b)) = crate::render::clip(mm(a), mm(b), mm(lo), mm(hi)) else { continue };
+                    ([a.0 as f32, a.1 as f32], [b.0 as f32, b.1 as f32])
+                }
+                None => (a, b),
+            };
             if !near([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]) {
                 continue;
             }

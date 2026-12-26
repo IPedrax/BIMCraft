@@ -73,6 +73,8 @@ pub(crate) enum Action {
     /// The pictures selected drawn over their view's lines, or under them.
     BringToFront,
     SendToBack,
+    /// The pictures selected shown whole again.
+    ResetCrop,
     /// The linked CAD drawings selected, read again from their files.
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
@@ -127,6 +129,7 @@ impl Action {
             Action::Delete => "Delete",
             Action::BringToFront => msg!("Bring to Front"),
             Action::SendToBack => msg!("Send to Back"),
+            Action::ResetCrop => msg!("Reset Crop"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
@@ -314,10 +317,12 @@ impl BimApp {
                 .collect();
             let front: Vec<bool> = self.pictures_selected().map(|(_, im)| im.front).collect();
             if !front.is_empty() {
-                groups.push(vec![
-                    Item::new(Action::BringToFront, front.contains(&false)),
-                    Item::new(Action::SendToBack, front.contains(&true)),
-                ]);
+                let mut items =
+                    vec![Item::new(Action::BringToFront, front.contains(&false)), Item::new(Action::SendToBack, front.contains(&true))];
+                if self.pictures_selected().any(|(_, im)| im.crop.is_some()) {
+                    items.push(Item::new(Action::ResetCrop, true));
+                }
+                groups.push(items);
             }
             if !self.linked_cads().is_empty() {
                 groups.push(vec![Item::new(Action::ReloadCad, true)]);
@@ -410,6 +415,7 @@ impl BimApp {
             Action::SelectAlongGrid => self.select_along_grid(),
             Action::BringToFront => self.order_pictures(true),
             Action::SendToBack => self.order_pictures(false),
+            Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
                     self.run("reload_cad", serde_json::json!({"cad": cad}));

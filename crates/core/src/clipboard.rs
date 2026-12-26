@@ -190,15 +190,14 @@ fn fits(e: &Element, to: &Frame) -> bool {
     match e {
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
-        Element::Image(_) => matches!(to, Frame::Plan { .. } | Frame::Sheet),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
         Element::Spot(_) => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
         _ => !matches!(to, Frame::ThreeD),
     }
 }
 
-/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead.
-fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
+/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead; `section` is whether it was in a section.
+fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
     let plan = |frame: &Frame| match frame {
         Frame::Plan { level, .. } => Some(*level),
         _ => None,
@@ -218,7 +217,11 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
                 ci.level = l;
             }
         }
-        Element::Image(im) => (im.view, im.level) = (Some(view), plan(frame)),
+        Element::Image(im) => {
+            // From elsewhere into a section it comes in front, where the model doesn't hide it.
+            im.front |= matches!(frame, Frame::Section { .. }) && !section;
+            (im.view, im.level) = (Some(view), plan(frame));
+        }
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
@@ -750,14 +753,15 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                         continue;
                     }
                 };
-                into_view(&mut e, *view, frame);
-                // A picture from a plan onto a sheet, or back, stays as big on paper as the plan's scale makes it.
+                let was = clip.frame_of(from_e);
+                into_view(&mut e, *view, frame, matches!(was, Some(Frame::Section { .. })));
+                // A picture from a plan or a section onto a sheet, or back, stays as big on paper as that view's scale makes it.
                 if let Element::Image(im) = &mut e {
-                    im.width *= match (clip.frame_of(from_e), frame) {
-                        (Some(Frame::Plan { .. }), Frame::Sheet) => {
+                    im.width *= match (was, frame) {
+                        (Some(Frame::Plan { .. } | Frame::Section { .. }), Frame::Sheet) => {
                             1.0 / view_of(from, from_e).map_or(1.0, |v| crate::graphics::scale_of(from, v))
                         }
-                        (Some(Frame::Sheet), Frame::Plan { .. }) => crate::graphics::scale_of(to, *view),
+                        (Some(Frame::Sheet), Frame::Plan { .. } | Frame::Section { .. }) => crate::graphics::scale_of(to, *view),
                         _ => 1.0,
                     };
                 }

@@ -564,14 +564,15 @@ pub static ALL: &[Command] = &[
         "image",
         ui_msg!("Image"),
         &[],
-        "{path | data | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
-         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), as Revit's Insert > Image and Insert > PDF. A PDF's \
+        "{path | data | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?, angle?, crop?} places a picture (optional file stem `name`) in the plans of `level` (the \
+         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), or in a section, an elevation or a detail view (`view`; `at` is along its line and up), as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG, JPEG or WebP file (`path`, taken into \
          the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file), such a file's bytes as base64 (`data`, up \
          to 32 MB of it; `name` is Pasted picture unless given, numbered when taken) or a picture the project holds (`picture`, its \
          id from `assets`). Its middle stands on `at` (the origin unless given), `width` mm across (10 mm a pixel unless \
-         given), as tall as its pixels say; on a sheet `at` and `width` are the paper's, 96 px to the inch unless given. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and notes; it moves and copies as any \
+         given), as tall as its pixels say, turned `angle` degrees counter-clockwise about it; `crop`, [left, top, right, bottom], cuts that share \
+         of the picture off each side, `at` and `width` being of what is left (`modify` with `crop` alone leaves it standing where it was); on a sheet `at` and `width` are the paper's, 96 px to the inch unless given. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and notes, in a section behind all it shows, seen where no model stands; it moves, turns and copies as any \
          element. `link: true` keeps its file, which `reload_image` and Manage Links read again. `front: true` draws it over \
          the model, or a sheet's lines and notes. `snaps: true` (a PDF's, `modify` sets it after) snaps to its lines and its shapes' edges, their ends and \
          middles, as a CAD import's; its letters aren't snapped to. A PDF's text is drawn in the \
@@ -6673,9 +6674,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("size".into(), json!([w, h]));
             }
             extra.insert("height".into(), json!(im.height(m)));
+            extra.insert("angle".into(), json!(im.angle));
             if let Some([w, h]) = im.paper(m) {
                 extra.insert("paper".into(), json!(format!("{} × {} mm", w.round(), h.round())));
-                extra.insert("scale".into(), json!((im.width / w * 100.0).round() / 100.0));
+                extra.insert("scale".into(), json!((im.whole_width() / w * 100.0).round() / 100.0));
             }
             if let Some(missing) = m.pdfs.get(&im.picture).map(|d| d.missing_fonts()).filter(|f| !f.is_empty()) {
                 extra.insert("missing_fonts".into(), json!(missing.join(", ")));
@@ -14486,15 +14488,25 @@ fn page_param(c: &str, p: &Value) -> Result<Option<u32>, String> {
 /// The most `data` an `image` may be given: a picture's file in base64.
 const MAX_IMAGE_DATA: usize = 32 << 20;
 
-/// The sheet `view` names, by its id or its number, unless a plan has that name.
-fn sheet_view(m: &Model, p: &Value) -> Option<Guid> {
+/// The sheet, the section, the elevation or the detail `view` names, by its id, its number or its name; none for a plan's.
+fn flat_view(m: &Model, p: &Value) -> Option<Id> {
     let id = match p.get("view")? {
-        Value::String(n) if Guid::parse(n).is_none() && m.view_named(n).is_none() => {
-            m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|sh| sh.number == *n))?
+        Value::String(n) if Guid::parse(n).is_none() => {
+            m.view_named(n).or_else(|| m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|sh| sh.number == *n)))?
         }
         v => m.elements.id(serde_json::from_value::<Guid>(v.clone()).ok()?)?,
     };
-    m.sheet(id).map(|_| m.guid(id))
+    matches!(m.elements.get(id)?, Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)).then_some(id)
+}
+
+/// `crop`, how much of a picture is cut off at its left, top, right and bottom.
+fn crop_param(c: &str, v: &Value) -> Result<Option<[f64; 4]>, String> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value::<[f64; 4]>(v.clone())
+        .map(|crop| Some(crop).filter(|v| *v != [0.0; 4]))
+        .map_err(|_| bad(c, format!("`crop` is [left, top, right, bottom], the share of the picture cut off at each, not {v}")))
 }
 
 fn image(s: &mut Session, p: &Value) -> R {
@@ -14502,14 +14514,16 @@ fn image(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let (level, view) = if absent(p.get("view")) {
         (Some(level_param(c, m, p, "level")?), None)
-    } else if let Some(sheet) = sheet_view(m, p) {
+    } else if let Some(id) = flat_view(m, p) {
         if !absent(p.get("level")) {
-            return Err(bad(c, "a sheet has no level: leave `level` out"));
+            return Err(bad(c, "a sheet, a section or a detail has no level to give: leave `level` out"));
         }
-        if flag(c, p, "snaps")? {
-            return Err(bad(c, "`snaps` is a plan's: leave it out on a sheet"));
+        // A detail of a plan is of its level.
+        let level = m.plan_level(id).map(|l| m.guid(l));
+        if level.is_none() && flag(c, p, "snaps")? {
+            return Err(bad(c, "`snaps` is a plan's: leave it out on a sheet or in a section"));
         }
-        (None, Some(sheet))
+        (level, Some(m.guid(id)))
     } else {
         let (level, plan) = plan_param(c, m, p, "view")?;
         if !absent(p.get("level")) && level_param(c, m, p, "level")? != level {
@@ -14570,11 +14584,16 @@ fn image(s: &mut Session, p: &Value) -> R {
     let (w, h) = picture.size();
     // A PDF's page at its paper's size at the plan's scale, so a drawing made at that scale lies true; a picture, 10 mm a pixel.
     // On a sheet, its paper's size, and a picture as big as a screen shows it.
-    let width = match (num(c, p, "width")?, paper) {
-        (Some(w), _) => w,
-        (None, Some([mm, _])) => mm * level.map_or(1.0, |l| crate::graphics::scale_of(&s.model, view.unwrap_or(l))),
-        (None, None) => w as f64 * if level.is_some() { 10.0 } else { crate::photos::SCREEN_PX },
+    let crop = p.get("crop").map(|v| crop_param(c, v)).transpose()?.flatten();
+    let on_paper = view.is_some_and(|v| s.model.sheet(v).is_some());
+    let shown = crop.map_or(1.0, |[l, _, r, _]| 1.0 - l - r);
+    let width = match (num(c, p, "width")?, paper, view.or(level)) {
+        (Some(w), ..) => w,
+        (None, Some([mm, _]), _) if on_paper => mm * shown,
+        (None, Some([mm, _]), Some(v)) => mm * crate::graphics::scale_of(&s.model, v) * shown,
+        _ => w as f64 * if on_paper { crate::photos::SCREEN_PX } else { 10.0 } * shown,
     };
+    let angle = degrees(num(c, p, "angle")?.unwrap_or(0.0));
     let page = paper.map(|_| page.unwrap_or(1));
     let id = picture.id();
     let front = flag(c, p, "front")?;
@@ -14584,8 +14603,21 @@ fn image(s: &mut Session, p: &Value) -> R {
     if let Some(doc) = pdf {
         m.pdfs.entry(id.clone()).or_insert(doc);
     }
-    let placed =
-        crate::model::PlacedImage { picture: id.clone(), level, at, width, view, path, page, front, flip_x: false, flip_y: false, snaps };
+    let placed = crate::model::PlacedImage {
+        picture: id.clone(),
+        level,
+        at,
+        width,
+        view,
+        path,
+        page,
+        front,
+        flip_x: false,
+        flip_y: false,
+        snaps,
+        angle,
+        crop,
+    };
     let height = placed.height(m);
     let missing = m.pdfs.get(&id).map(|d| d.missing_fonts().to_vec()).unwrap_or_default();
     let new = m.insert(Element::Image(placed));
@@ -28510,10 +28542,24 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         .ok_or_else(|| bad(c, format!("image {id}: `{k}` is a number above 0, not {val}")))?;
                     let width = match k.as_str() {
                         "height" => im.height(m).filter(|h| *h > 0.0).map(|h| n * im.width / h),
-                        _ => im.paper(m).map(|[w, _]| n * w),
+                        _ => im.paper(m).map(|[w, _]| n * w * im.width / im.whole_width()),
                     };
                     let width = width.ok_or_else(|| bad(c, format!("image {id} is no PDF's page: give its `width`")))?;
                     obj.insert("width".into(), json!(width));
+                    continue;
+                }
+                // Cropped, what is left of an image stays where it is, as large as it was, unless it is moved or sized too.
+                "crop" if matches!(e, Element::Image(_)) => {
+                    let Element::Image(im) = e else { continue };
+                    let crop = crop_param(c, val)?;
+                    if let Some(now) = im.cropped(m, crop) {
+                        for (key, v) in [("at", json!(now.at)), ("width", json!(now.width))] {
+                            if !fields.contains_key(key) {
+                                obj.insert(key.into(), v);
+                            }
+                        }
+                    }
+                    obj.insert("crop".into(), json!(crop));
                     continue;
                 }
                 // A component's Offset from Host: its host's offset on a plane, else its height over its level. Its Work Plane
@@ -29015,23 +29061,20 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
         }
         Element::Image(im) => {
-            // It stands square to the plan: turned, its middle goes round and it stays upright. Mirrored about an upright
-            // line it flips left to right, about a level one top to bottom.
+            // Turned, it turns with the rest. Mirrored about an upright line it flips left to right, about a level one top to
+            // bottom, about any other one or the other, turned as little as shows the same.
+            (im.at, im.angle) = turned(f, im.at, im.angle);
             if mo.mirror {
-                let (o, x, y) = (f(im.at), f(im.at + P2(1.0, 0.0)), f(im.at + P2(0.0, 1.0)));
-                let (ex, ey) = (x - o, y - o);
-                if (ex.0 + 1.0).abs() < 1e-6 && (ey.1 - 1.0).abs() < 1e-6 {
+                if im.angle.abs() > 90.0 + 1e-9 {
                     im.flip_x = !im.flip_x;
-                } else if (ex.0 - 1.0).abs() < 1e-6 && (ey.1 + 1.0).abs() < 1e-6 {
-                    im.flip_y = !im.flip_y;
+                    im.angle = degrees(im.angle - 180.0 * im.angle.signum());
                 } else {
-                    return Err(bad(
-                        c,
-                        format!("image {id} is mirrored about an upright or a level line only: it stands square to the plan"),
-                    ));
+                    im.flip_y = !im.flip_y;
                 }
             }
-            im.at = f(im.at);
+            if im.angle.abs() < 1e-9 {
+                im.angle = 0.0;
+            }
         }
         Element::PointCloud(pc) => {
             if mo.mirror {

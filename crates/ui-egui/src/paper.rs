@@ -78,7 +78,7 @@ impl BimApp {
         if self.tool != Tool::Modify {
             self.paper.title_drag = None;
         }
-        self.image_grip_drag(ui, &response, rect, &view, id);
+        self.image_grip_drag(ui, &response, rect, &view, id, None);
         let gripped = self.image_grip.is_some();
         let papers = &mut self.paper;
         let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
@@ -211,7 +211,7 @@ impl BimApp {
         if let Some(by) = by {
             for vp in &self.selection {
                 let outline = match model.elements.get(*vp) {
-                    Some(Element::Image(im)) => im.bounds(&model).map(|[lo, hi]| crate::image_grips::corners(lo, hi)),
+                    Some(Element::Image(im)) => im.corners(&model),
                     _ => sheet::corners(&model, *vp),
                 };
                 if let Some(corners) = outline {

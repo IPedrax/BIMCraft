@@ -295,7 +295,6 @@ fn an_image_mirrors_about_an_upright_or_level_line_and_resizes_by_its_width() {
     let id = run(&mut s, "image", json!({"path": path.to_string_lossy(), "width": 4000}))["id"].as_u64().unwrap();
     run(&mut s, "mirror", json!({"ids": [id], "axis": [[0, -1000], [0, 1000]]}));
     assert_eq!(colour_at(&s, P2(-1000.0, 0.0)), Rgb(BLUE[0], BLUE[1], BLUE[2]), "flipped left to right");
-    assert!(s.execute("mirror", &json!({"ids": [id], "axis": [[0, 0], [1000, 1000]]})).is_err(), "not about a slant");
     run(&mut s, "modify", json!({"id": id, "width": 8000}));
     assert_eq!(colour_at(&s, P2(3000.0, 0.0)), Rgb(RED[0], RED[1], RED[2]), "twice as wide, and still flipped");
     assert!(s.execute("modify", &json!({"id": id, "width": -5})).is_err());

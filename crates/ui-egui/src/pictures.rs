@@ -4,15 +4,15 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, PlacedImage};
-use bimcraft_core::render::{Prim, View};
+use bimcraft_core::model::{Element, Id, Model, PlacedImage};
+use bimcraft_core::render::{Drawing, Full, Prim, View};
 use bimcraft_core::texture::{MAX_IMAGES, MAX_PLACED_SIDE, Picture};
-use bimcraft_core::{graphics, photos};
+use bimcraft_core::{clipboard, graphics, photos, render};
 use bimcraft_i18n::msg;
-use egui::{Color32, ColorImage, Context, TextureFilter, TextureHandle, TextureOptions};
+use egui::{Color32, ColorImage, Context, TextureFilter, TextureHandle, TextureId, TextureOptions};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
@@ -105,6 +105,40 @@ impl Pictures {
     }
 }
 
+/// The textures of the pictures a drawing holds, for as long as it is the one shown.
+#[derive(Clone, Default)]
+pub(crate) struct Loaded(Option<(Weak<Drawing>, Vec<TextureHandle>)>);
+
+impl Loaded {
+    /// The textures loaded.
+    #[cfg(test)]
+    pub(crate) fn textures(&self) -> &[TextureHandle] {
+        self.0.as_ref().map_or(&[], |(_, t)| t)
+    }
+
+    /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
+    pub(crate) fn of(&mut self, ctx: &Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
+        if !matches!(&self.0, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
+            let k = f64::from(ctx.pixels_per_point());
+            let loaded = d
+                .prims
+                .iter()
+                .filter_map(|p| match p {
+                    // A placed picture is the project's own, sent once for all the views.
+                    Prim::Image { full: Some(_), .. } => side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
+                    Prim::Image { width, height, rgba, .. } => {
+                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                        Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
+                    }
+                    _ => None,
+                })
+                .collect();
+            self.0 = Some((Arc::downgrade(d), loaded));
+        }
+        self.0.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()
+    }
+}
+
 /// The picture on the system clipboard, if it holds one.
 fn on_clipboard() -> Option<Arc<ColorImage>> {
     let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
@@ -126,6 +160,11 @@ fn seen(view: &View) -> [P2; 2] {
     let least = |of: fn(&P2) -> f64| corners.iter().map(of).fold(f64::INFINITY, f64::min);
     let most = |of: fn(&P2) -> f64| corners.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
     [P2(least(|p| p.0), least(|p| p.1)), P2(most(|p| p.0), most(|p| p.1))]
+}
+
+/// `view` of view `key` in the coordinates its pictures are kept in: a detail of a section's are its section's.
+pub(crate) fn own_place(m: &Model, key: Id, view: View) -> View {
+    View { cx: view.cx + render::section_shift(m, key), ..view }
 }
 
 /// The part of `a` in `b`; `a` where they share none.
@@ -181,7 +220,7 @@ pub(crate) struct Copied {
 /// What tells `image` from any other.
 fn mark(image: &ColorImage) -> u64 {
     let mut h = DefaultHasher::new();
-    (image.size(), image.pixels()).hash(&mut h);
+    (image.resolution(), image.pixels()).hash(&mut h);
     h.finish()
 }
 
@@ -213,30 +252,39 @@ struct Place {
     room: Option<[P2; 2]>,
     /// How much of it a millimetre of paper is.
     scale: f64,
+    /// Whether a picture put there comes in front: in a section or an elevation, where the building would hide it.
+    front: bool,
 }
 
 impl BimApp {
-    /// The plan or the sheet on screen, to put a picture in: at `point`, where on the window it was asked for, or else under the
+    /// The plan, the section, the elevation or the sheet on screen, to put a picture in: at `point`, where on the window it was asked for, or else under the
     /// pointer. None in any other view.
     fn picture_place(&self, point: Option<egui::Pos2>) -> Option<Place> {
         let m = &self.session.model;
-        let (key, on_paper) = match self.sheet {
+        let (key, on_paper, section) = match self.sheet {
             _ if self.active_family().is_some() => return None,
-            Sheet::Plan(k) if matches!(m.elements.get(k), Some(Element::Level(_) | Element::PlanView(_))) => (k, false),
-            Sheet::Paper(k) => (k, true),
+            Sheet::Plan(k) if matches!(m.elements.get(k), Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_))) => {
+                (k, false, false)
+            }
+            Sheet::Section(k) => (k, false, true),
+            Sheet::Paper(k) => (k, true, false),
             _ => return None,
         };
-        let view = self.canvas.view(key)?;
+        let view = own_place(m, key, self.canvas.view(key)?);
         let rect = self.canvas.rect;
         let asked = point.filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
-        let at = asked.or(self.cowork_seen.pointer.filter(|(of, _)| *of == key).map(|(_, p)| p));
+        let at = asked.or(self.cowork_seen.pointer.filter(|(of, _)| *of == key).map(|(_, p)| P2(p.0 + render::section_shift(m, key), p.1)));
         let paper = m.sheet(key).and_then(|s| s.paper()).map(|corner| [P2(0.0, 0.0), corner]);
         // A crop on a turned scope box is in its own turned terms: the picture goes under the pointer there.
-        let crop = m.shown_crop(key).filter(|_| bimcraft_core::scope_box::crop_turn(m, key).is_none_or(|turn| turn == 0.0));
+        let region = match m.elements.get(key) {
+            Some(Element::DetailView(v)) if section => Some(v.region),
+            _ => None,
+        };
+        let crop = region.or(m.shown_crop(key)).filter(|_| bimcraft_core::scope_box::crop_turn(m, key).is_none_or(|turn| turn == 0.0));
         let room = if on_paper { paper } else { crop };
         let shown = seen(&view);
         let shown = room.map_or(shown, |room| within(shown, room));
-        Some(Place { key, at, shown, room, scale: if on_paper { 1.0 } else { graphics::scale_of(m, key) } })
+        Some(Place { key, at, shown, room, scale: if on_paper { 1.0 } else { graphics::scale_of(m, key) }, front: section })
     }
 
     /// Pastes `image`, a picture another program copied, into the plan or onto the sheet on screen: under the pointer, or in the
@@ -244,10 +292,12 @@ impl BimApp {
     pub(crate) fn paste_picture(&mut self, image: &ColorImage, point: Option<egui::Pos2>) {
         let Some(place) = self.picture_place(point) else {
             let text = match self.sheet {
-                _ if self.active_family().is_some() => msg!("Pictures go in plans and sheets: open one, then paste."),
+                _ if self.active_family().is_some() => {
+                    msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then paste.")
+                }
                 Sheet::Ceiling(_) => msg!("A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."),
                 Sheet::Schedule(_) | Sheet::Table(_) => msg!("A photo goes in a column of photos: pick one of its cells, then paste."),
-                _ => msg!("Pictures go in plans and sheets: open one, then paste."),
+                _ => msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then paste."),
             };
             self.status = Status { text: t(text).into(), error: true, folders: Vec::new() };
             return;
@@ -263,7 +313,11 @@ impl BimApp {
                 return;
             }
         };
-        let Some(made) = self.run("image", json!({"data": data, "view": place.key, "at": [at.0, at.1], "width": width})) else { return };
+        let Some(made) =
+            self.run("image", json!({"data": data, "view": place.key, "at": [at.0, at.1], "width": width, "front": place.front}))
+        else {
+            return;
+        };
         self.set_tool(crate::Tool::Modify);
         self.selection = made["id"].as_u64().into_iter().collect();
         self.status = Status { text: t(msg!("Picture pasted. Drag it to move it.")).into(), error: false, folders: Vec::new() };
@@ -305,7 +359,7 @@ impl BimApp {
             return;
         }
         let Some(place) = self.picture_place(point) else {
-            self.status = refused(msg!("Pictures go in floor plans and on sheets: open one, then drop them there."));
+            self.status = refused(msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."));
             return;
         };
         let mut wrong: Vec<String> = Vec::new();
@@ -330,6 +384,7 @@ impl BimApp {
                     p["view"] = json!(place.key);
                     p["at"] = json!([corner.0 + at.0 * k, corner.1 + at.1 * k]);
                     p["width"] = json!(size.0 * k);
+                    p["front"] = json!(place.front);
                     ("image", p)
                 })
                 .collect();
@@ -359,8 +414,12 @@ impl BimApp {
             return None;
         }
         let picture = m.images.get(&im.picture)?;
-        let (w, h) = picture.size();
-        let mut image = ColorImage::from_rgba_unmultiplied([w, h], &picture.rgba(u32::try_from(w).ok()?, u32::try_from(h).ok()?));
+        // What its crop leaves of it.
+        let [l, top, r, b] = im.crop.unwrap_or_default();
+        let left = |n: usize, cut: f64| ((n as f64 * (1.0 - cut)).round() as usize).clamp(1, n.max(1));
+        let (w, h) = (left(picture.size().0, l + r), left(picture.size().1, top + b));
+        let shows = Full { part: [l, top, 1.0 - r, 1.0 - b], ..Full::whole(picture.clone()) };
+        let mut image = ColorImage::from_rgba_unmultiplied([w, h], &shows.rgba(u32::try_from(w).ok()?, u32::try_from(h).ok()?));
         // All of it backwards is it mirrored both ways; each row backwards, left to right.
         if im.flip_y {
             image.pixels_mut().reverse();
@@ -376,8 +435,9 @@ impl BimApp {
     /// the element it was, as large on paper, and the project keeps the one picture.
     pub(crate) fn own_picture(&self, image: &ColorImage) -> bool {
         self.copied_picture.is_some_and(|c| {
-            let there = self.picture_place(None).is_some() && !(c.in_every_plan && matches!(self.sheet, Sheet::Paper(_)));
-            there && c.pixels == mark(image)
+            // A detail takes no elements pasted, and one in every plan of its level is no view's own.
+            let there = self.picture_place(None).is_some_and(|p| clipboard::Frame::of(&self.session.model, p.key).is_some());
+            there && !(c.in_every_plan && !matches!(self.sheet, Sheet::Plan(_))) && c.pixels == mark(image)
         })
     }
 
@@ -385,6 +445,14 @@ impl BimApp {
     pub(crate) fn pictures_selected(&self) -> impl Iterator<Item = (Id, &PlacedImage)> {
         let m = &self.session.model;
         self.selection.iter().filter_map(|id| if let Some(Element::Image(im)) = m.elements.get(*id) { Some((*id, im)) } else { None })
+    }
+
+    /// Reset Crop: the pictures selected shown whole, what showed of them staying where it is.
+    pub(crate) fn uncrop_pictures(&mut self) {
+        let ids: Vec<Id> = self.pictures_selected().filter(|(_, im)| im.crop.is_some()).map(|(id, _)| id).collect();
+        if !ids.is_empty() {
+            self.run("modify", json!({"ids": ids, "crop": null}));
+        }
     }
 
     /// Bring to Front and Send to Back: the pictures selected drawn over their view's lines, or under them.

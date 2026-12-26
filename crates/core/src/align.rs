@@ -94,7 +94,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PointCloud(p) => axes(p.at, p.angle, 100.0),
         Element::Link(l) => axes(l.at, l.angle, 100.0),
         // Its edges, square to the plan.
-        Element::Image(im) => im.bounds(m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
+        Element::Image(im) => im.corners(m).map_or(Vec::new(), |c| path(&c, true)),
         Element::CadImport(ci) => {
             let Some(cad) = m.cads.get(&ci.cad) else { return Vec::new() };
             let place = crate::model::cad_place(ci);
