@@ -1140,7 +1140,7 @@ pub(crate) fn paint_prim(
                     (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
                 };
                 let mut mesh = Mesh { texture_id: *texture, ..Default::default() };
-                for (x, y) in &ring {
+                for &(x, y) in &ring {
                     let uv = pos2((l + (r - l) * x) as f32, (t + (b - t) * y) as f32);
                     let (x, y) = turn((corner.0 + w * x as f32, corner.1 + h * y as f32));
                     mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv, color: tint });
