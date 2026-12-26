@@ -490,7 +490,7 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
             if !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) {
                 return None;
             }
-            let size = sheet::size_on(m, Some(sheet), vp.view, vp.scale)?;
+            let size = sheet::viewport_size(m, vp)?;
             let half = P2(size.0 / 2.0, size.1 / 2.0);
             Some([P2(vp.at.0 - half.0, vp.at.1 - half.1), P2(vp.at.0 + half.0, vp.at.1 + half.1)])
         })

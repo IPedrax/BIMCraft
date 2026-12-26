@@ -162,7 +162,7 @@ fn read_as(m: &Model, sc: &Schedule) -> (Schedule, Vec<usize>) {
         }
     }
     let sort = match own.first() {
-        Some(first) if sc.sort.is_empty() && !sc.grouped => vec![Sort { field: first.name.clone(), descending: false }],
+        Some(first) if sc.sort.is_empty() && !sc.grouped => vec![Sort { field: first.name.clone(), ..Sort::default() }],
         _ => sc.sort.clone(),
     };
     let of = Schedule {
