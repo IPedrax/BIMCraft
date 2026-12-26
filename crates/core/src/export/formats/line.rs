@@ -7,8 +7,8 @@
 //! - **Lines** are LINEs and LWPOLYLINEs with the pen's weight on paper (group 370) and their dashes as a linetype of their
 //!   own; fills are solid HATCHes. Colours are true colours (420), with the nearest standard index (62) for a reader that
 //!   knows only those. Lettering is the lines it is drawn with.
-//! - **Masks.** The paper behind a tag, a dimension's text, a view's head or a masking region is a WIPEOUT, so it hides
-//!   what is under it here too. The file asks for no frame round one.
+//! - **Masks.** The paper behind a tag, a dimension's text, a view's head or a masking region, and inside a note's hollow
+//!   arrowhead, is a WIPEOUT, so it hides what is under it here too. The file asks for no frame round one.
 //! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and the model's
 //!   own white fills, which only hide what is under them on paper.
 //!
@@ -171,7 +171,7 @@ impl Writer {
 type Place<'a> = &'a dyn Fn((f32, f32)) -> (f64, f64);
 
 /// The categories whose white fills are masks, which a CAD program's user expects to hide what is under them: annotation, not the model.
-const MASKS: [&str; 9] = ["tag", "dimension", "region", "annotation", "grid", "level", "section", "elevation", "detail"];
+const MASKS: [&str; 10] = ["tag", "text", "dimension", "region", "annotation", "grid", "level", "section", "elevation", "detail"];
 
 /// The DXF text of `paged`, in the colours and lines `options` asks for.
 fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
@@ -805,6 +805,24 @@ mod tests {
         let text = written_text(&s, "Level 1");
         let (before, after) = text.split_once("0\nWIPEOUT\n").unwrap();
         assert!(before.contains("8\nwall\n") && !before.contains("8\ntag\n") && after.contains("8\ntag\n"));
+    }
+
+    #[test]
+    fn a_notes_hollow_arrowhead_hides_its_leader() {
+        let mut s = project();
+        s.script(r#"text {"text": "Lintel", "at": [2000, 3000], "leader": [3500, 2000], "view": "Level 1"}"#).unwrap();
+        let types: Vec<String> = s.model.text_types.keys().cloned().collect();
+        for (head, masks) in [("filled_wide", 0), ("empty", 1), ("empty_dot", 1), ("none", 0)] {
+            for name in &types {
+                s.execute("text_type", &serde_json::json!({"name": name, "leader_arrowhead": head})).unwrap();
+            }
+            let text = written_text(&s, "Level 1");
+            assert_eq!(text.matches("0\nWIPEOUT\n").count(), masks, "{head}");
+            // Over the leader, under the outline.
+            if let Some((before, after)) = text.split_once("0\nWIPEOUT\n") {
+                assert!(before.contains("8\ntext\n") && after.contains("8\ntext\n"), "{head}");
+            }
+        }
     }
 
     #[test]
