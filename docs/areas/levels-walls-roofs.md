@@ -243,8 +243,9 @@ are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal P
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
 eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
-goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, cornice returns, a rake mitred with an eave, fascias on roofs by extrusion and on shaped roofs, segments on
-another roof than the fascia's, and IFC.
+goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, a rake mitred with an eave, fascias on roofs by extrusion and on shaped roofs, segments on
+another roof than the fascia's. In IFC each fascia is a product of its own covering its roof
+([IFC exchange](ifc-exchange.md#fascias)).
 
 Up a gable a fascia is a rake board (`fascia/rake.rs`). Its line is read from the roof's faces as built (`rake::Faces::lines`:
 the sides of `roof_faces_by_edge`'s rings that lie on the edge, `roof_tops` for `at: top`), so it has the roof's pitches, one
