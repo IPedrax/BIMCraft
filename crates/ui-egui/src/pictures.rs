@@ -181,7 +181,7 @@ pub(crate) struct Copied {
 /// What tells `image` from any other.
 fn mark(image: &ColorImage) -> u64 {
     let mut h = DefaultHasher::new();
-    (image.size(), image.pixels()).hash(&mut h);
+    (image.resolution(), image.pixels()).hash(&mut h);
     h.finish()
 }
 
