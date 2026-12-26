@@ -402,7 +402,7 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
-#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:248
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "Mặt bằng trần không hiển thị ảnh: hãy dán vào mặt bằng sàn hoặc bản vẽ."
 
@@ -786,7 +786,7 @@ msgstr ""
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Bộ lọc giai đoạn vẽ một trạng thái theo cách này ở nơi nó ghi “Ghi đè”."
 
-#: crates/ui-egui/src/pictures.rs:248
+#: crates/ui-egui/src/pictures.rs:249
 #: crates/ui-egui/src/schedgrid/photos.rs:80
 msgid "A photo goes in a column of photos: pick one of its cells, then paste."
 msgstr ""
@@ -11428,7 +11428,7 @@ msgstr ""
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Hãy hoàn tất hoặc hủy phác thảo trước khi rời mặt bằng của nó."
 
-#: crates/ui-egui/src/pictures.rs:303
+#: crates/ui-egui/src/pictures.rs:304
 msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr "Hãy hoàn tất hoặc hủy bản phác trước, rồi thả ảnh."
 
@@ -20786,7 +20786,7 @@ msgstr ""
 msgid "Picture"
 msgstr "Hình ảnh"
 
-#: crates/ui-egui/src/pictures.rs:268
+#: crates/ui-egui/src/pictures.rs:269
 msgid "Picture pasted. Drag it to move it."
 msgstr "Đã dán ảnh. Kéo để di chuyển."
 
@@ -20797,16 +20797,20 @@ msgstr "Đã dán ảnh. Kéo để di chuyển."
 msgid "Pictures"
 msgstr "Hình ảnh"
 
-#: crates/ui-egui/src/pictures.rs:307
+#: crates/ui-egui/src/pictures.rs:308
 msgid "Pictures go in floor plans and on sheets: open one, then drop them there."
 msgstr "Ảnh được đặt trong mặt bằng và trên bản vẽ: hãy mở một cái rồi thả vào đó."
 
-#: crates/ui-egui/src/pictures.rs:246
-#: crates/ui-egui/src/pictures.rs:249
+#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:250
 msgid "Pictures go in plans and sheets: open one, then paste."
 msgstr "Ảnh được đặt trong mặt bằng và bản vẽ: hãy mở một cái rồi dán."
 
-#: crates/ui-egui/src/pictures.rs:336
+#: crates/ui-egui/src/pictures.rs:314
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Số ảnh bị bỏ qua vì vượt mức tối đa của dự án: {}"
+
+#: crates/ui-egui/src/pictures.rs:341
 msgid "Pictures placed. Drag them to move them."
 msgstr "Đã đặt ảnh. Kéo để di chuyển."
 

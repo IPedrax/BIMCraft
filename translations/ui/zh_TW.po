@@ -402,7 +402,7 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
-#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:248
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "天花板平面不顯示圖片：請貼到樓板平面或圖紙上。"
 
@@ -786,7 +786,7 @@ msgstr ""
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "階段過濾器在標明“已替換”之處以此方式繪製該狀態。"
 
-#: crates/ui-egui/src/pictures.rs:248
+#: crates/ui-egui/src/pictures.rs:249
 #: crates/ui-egui/src/schedgrid/photos.rs:80
 msgid "A photo goes in a column of photos: pick one of its cells, then paste."
 msgstr ""
@@ -11428,7 +11428,7 @@ msgstr ""
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "離開草圖所在平面之前，請先完成或取消草圖。"
 
-#: crates/ui-egui/src/pictures.rs:303
+#: crates/ui-egui/src/pictures.rs:304
 msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr "請先完成或取消草圖，然後再放入圖片。"
 
@@ -20786,7 +20786,7 @@ msgstr ""
 msgid "Picture"
 msgstr "圖片"
 
-#: crates/ui-egui/src/pictures.rs:268
+#: crates/ui-egui/src/pictures.rs:269
 msgid "Picture pasted. Drag it to move it."
 msgstr "已貼上圖片。拖曳即可移動。"
 
@@ -20797,16 +20797,20 @@ msgstr "已貼上圖片。拖曳即可移動。"
 msgid "Pictures"
 msgstr "圖片"
 
-#: crates/ui-egui/src/pictures.rs:307
+#: crates/ui-egui/src/pictures.rs:308
 msgid "Pictures go in floor plans and on sheets: open one, then drop them there."
 msgstr "圖片可放在樓層平面圖和圖紙上：請開啟一個，再拖放到其中。"
 
-#: crates/ui-egui/src/pictures.rs:246
-#: crates/ui-egui/src/pictures.rs:249
+#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:250
 msgid "Pictures go in plans and sheets: open one, then paste."
 msgstr "圖片只能放在平面和圖紙中：請先開啟一個，再貼上。"
 
-#: crates/ui-egui/src/pictures.rs:336
+#: crates/ui-egui/src/pictures.rs:314
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "超出專案上限而未放入的圖片：{}"
+
+#: crates/ui-egui/src/pictures.rs:341
 msgid "Pictures placed. Drag them to move them."
 msgstr "圖片已放置。拖曳即可移動。"
 

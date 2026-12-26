@@ -402,7 +402,7 @@ msgstr "Кнопка на вкладці PyAddins, яка запускає це�
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Калькулятор координат: введіть точку так, як її дає одна система, і прочитайте її в іншій. Використовуйте його, щоб порівняти точку зйомки з моделлю, щоб надати підряднику чи консультанту координати точки, яку ви знаєте в моделі, або щоб знайти, де в будівлі падає показання GPS. Він лише прораховує: нічого в проєкті не змінюється. Довжини в мм; широта і довгота в градусах."
 
-#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:248
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "План стелі не показує зображень: вставте його в план поверху або на аркуш."
 
@@ -786,7 +786,7 @@ msgstr "Візерунок, створений із вибраних ліній 
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Фазовий фільтр малює статус таким чином, де написано Перевизначено."
 
-#: crates/ui-egui/src/pictures.rs:248
+#: crates/ui-egui/src/pictures.rs:249
 #: crates/ui-egui/src/schedgrid/photos.rs:80
 msgid "A photo goes in a column of photos: pick one of its cells, then paste."
 msgstr ""
@@ -11428,7 +11428,7 @@ msgstr "Оздоблення бічного звису"
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Закінчіть або скасуйте ескіз, перш ніж залишити його план."
 
-#: crates/ui-egui/src/pictures.rs:303
+#: crates/ui-egui/src/pictures.rs:304
 msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr "Спочатку завершіть або скасуйте ескіз, потім перетягніть зображення."
 
@@ -20786,7 +20786,7 @@ msgstr "Виберіть…"
 msgid "Picture"
 msgstr "малюнок"
 
-#: crates/ui-egui/src/pictures.rs:268
+#: crates/ui-egui/src/pictures.rs:269
 msgid "Picture pasted. Drag it to move it."
 msgstr "Зображення вставлено. Перетягніть його, щоб перемістити."
 
@@ -20797,16 +20797,20 @@ msgstr "Зображення вставлено. Перетягніть його
 msgid "Pictures"
 msgstr "Картинки"
 
-#: crates/ui-egui/src/pictures.rs:307
+#: crates/ui-egui/src/pictures.rs:308
 msgid "Pictures go in floor plans and on sheets: open one, then drop them there."
 msgstr "Зображення розміщують на планах поверхів і аркушах: відкрийте один із них і перетягніть їх туди."
 
-#: crates/ui-egui/src/pictures.rs:246
-#: crates/ui-egui/src/pictures.rs:249
+#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:250
 msgid "Pictures go in plans and sheets: open one, then paste."
 msgstr "Зображення вставляються в плани та на аркуші: відкрийте один із них і вставте."
 
-#: crates/ui-egui/src/pictures.rs:336
+#: crates/ui-egui/src/pictures.rs:314
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Пропущено зображень понад межу проєкту: {}"
+
+#: crates/ui-egui/src/pictures.rs:341
 msgid "Pictures placed. Drag them to move them."
 msgstr "Зображення розміщено. Перетягніть їх, щоб перемістити."
 

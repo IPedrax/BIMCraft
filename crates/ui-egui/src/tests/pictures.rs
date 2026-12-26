@@ -368,19 +368,30 @@ fn one_picture_copied_is_a_picture_for_other_programs_and_itself_for_this_one() 
     click(&mut h, P2(6000.0, 4000.0));
     let widths: Vec<f64> = placed(&h).iter().map(|(_, im)| im.width).collect();
     assert_eq!(widths, [1234.0, 1234.0]);
-    // On a sheet it is a picture.
+    // On a sheet too, as large on paper, and the project keeps the one picture.
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
+    let held = h.state().session.model.images.len();
     h.event(Event::PasteImage(image));
     h.run();
-    assert_eq!(placed(&h).len(), 3, "{}", h.state().status.text);
+    click(&mut h, P2(200.0, 150.0));
+    let (last, scale) = (placed(&h).pop().unwrap().1, bimcraft_core::graphics::scale_of(&h.state().session.model, LEVEL));
+    assert_eq!((placed(&h).len(), last.level), (3, None), "{}", h.state().status.text);
+    assert!((last.width - 1234.0 / scale).abs() < 1e-6 && h.state().session.model.images.len() == held, "{last:?}");
     // With anything else, elements are copied.
     h.state_mut().open_sheet(Sheet::Plan(LEVEL));
     h.state_mut().selection = vec![id, ids(&h, "wall")[0]];
     h.event(Event::Copy);
     h.step();
     assert!(copied_image(&h).is_none());
+    // A linked file's is copied as the element, which keeps its file.
+    let (_dir, paths) = files(&[(96, 48)]);
+    let made = h.state_mut().run("image", json!({"path": paths[0], "link": true, "view": LEVEL})).unwrap();
+    h.state_mut().selection = vec![made["id"].as_u64().unwrap()];
+    h.event(Event::Copy);
+    h.step();
+    assert!(copied_image(&h).is_none() && h.state().status.text.starts_with("Copied 1"), "{}", h.state().status.text);
 }
 
 #[test]
