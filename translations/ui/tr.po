@@ -43774,6 +43774,18 @@ msgstr ""
 msgid "The notes on its sheet"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

@@ -43814,6 +43814,18 @@ msgstr ""
 msgid "The notes on its sheet"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

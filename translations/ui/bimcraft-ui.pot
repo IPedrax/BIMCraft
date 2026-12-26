@@ -43810,3 +43810,15 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:7197
 msgid "The notes on its sheet"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
+msgstr ""

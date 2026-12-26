@@ -41796,6 +41796,18 @@ msgstr ""
 msgid "The notes on its sheet"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"
