@@ -148,6 +148,7 @@ icon_names! {
     ReferenceLine,
     Arc,
     Flip,
+    FlipArrow,
     Attach,
     Detach,
     EditProfile,
@@ -179,6 +180,7 @@ icon_names! {
     Materials,
     Component,
     LoadFamily,
+    InsertFamily,
     Link,
     PointCloud,
     ImportCad,
@@ -199,6 +201,7 @@ icon_names! {
     Paint,
     Unpaint,
     Favorite,
+    StarterLibrary,
     FamilyEditor,
     TempHide,
     Reveal,
@@ -1395,6 +1398,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // The third click: a smaller grip at its apex, where the arc passes through.
             g.closed(&[(10.0, 4.0), (14.0, 4.0), (14.0, 8.0), (10.0, 8.0)]);
         }
+        Icon::FlipArrow => {
+            // Two arrowheads on one shaft, over the dashed line it turns about.
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(7.0, 8.0), (3.0, 12.0), (7.0, 16.0)]);
+            g.line(&[(17.0, 8.0), (21.0, 12.0), (17.0, 16.0)]);
+            g.line(&[(12.0, 3.0), (12.0, 6.0)]);
+            g.line(&[(12.0, 18.0), (12.0, 21.0)]);
+        }
         Icon::Flip => {
             // Opposed arrows on either side of the wall centerline.
             g.closed(&[(3.0, 10.0), (21.0, 10.0), (21.0, 14.0), (3.0, 14.0)]);
@@ -1763,6 +1774,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 8.0), (12.0, 13.0), (21.0, 8.0)]);
             g.line(&[(12.0, 13.0), (12.0, 21.0)]);
         }
+        Icon::InsertFamily => {
+            // A chair from the front: the back behind the seat, and three of the legs.
+            g.line(&[(5.0, 12.5), (5.0, 5.0), (12.0, 2.5), (12.0, 9.5)]);
+            g.closed(&[(5.0, 12.5), (12.0, 9.5), (19.0, 12.5), (12.0, 15.5)]);
+            g.line(&[(5.0, 12.5), (5.0, 18.5)]);
+            g.line(&[(12.0, 15.5), (12.0, 21.5)]);
+            g.line(&[(19.0, 12.5), (19.0, 18.5)]);
+        }
         Icon::LoadFamily => {
             // Load into an open container: entry path and arrow stay legible.
             g.line(&[(4.0, 12.0), (8.0, 12.0)]);
@@ -1939,6 +1958,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 (3.0, 9.6),
                 (9.2, 8.7),
             ]);
+        }
+        Icon::StarterLibrary => {
+            // Two shelves: books on the upper one, the last leaning, and boxes on the lower.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(6.5, 12.0), (6.5, 6.0), (9.5, 6.0), (9.5, 12.0)]);
+            g.line(&[(9.5, 7.5), (12.0, 7.5), (12.0, 12.0)]);
+            g.line(&[(14.0, 6.5), (17.5, 12.0)]);
+            g.line(&[(6.5, 21.0), (6.5, 16.0), (12.0, 16.0), (12.0, 21.0)]);
+            g.line(&[(12.0, 18.0), (17.5, 18.0), (17.5, 21.0)]);
         }
         Icon::PointElement => {
             // A reference point: a dot on a work plane seen at an angle, its normal standing up.

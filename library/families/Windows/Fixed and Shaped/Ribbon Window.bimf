@@ -1,0 +1,352 @@
+{
+ "category": "window",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n// The sills: outside sloping past the wall's face, and a board inside\nfn sills(w, t, y0, y1, out, inside) {\n    let q = [];\n    q.push(extrude(polygon([[y1, 0], [t / 2 + 40, -8], [t / 2 + 40, -32], [t / 2 + 34, -32], [t / 2 + 34, -13], [y1, -5]]), w).rotate_x(90).rotate_z(90).move(-w / 2, 0, 5).material(out));\n    if t / 2 + y0 > 5 { q.push(bx(-w / 2 - 30, -t / 2 - 45, -25, w / 2 + 30, -t / 2, 0).material(inside)); q.push(bx(-w / 2, -t / 2, -25, w / 2, y0, 0).material(inside)); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet y1 = t / 2 - min(p.Setback, t / 3);\nlet y0 = y1 - min(p.Frame_Depth, t);\nlet m = (y0 + y1) / 2;\no.push(sills(w, t, y0, y1, p.Sill_Material, p.Frame_Material));\no.push(ring(-w / 2, 0, w / 2, h, f, y0, y1).material(p.Frame_Material));\n\nlet n = max(floor(w / max(p.Module, 300) + 0.5).to_int(), 1);\nfor i in 0..n { let c = (w - 2 * f) / (n * 1.0); for y in [m - 12, m + 8] { o.push(bx(-w / 2 + f + c * i, y, f, -w / 2 + f + c * (i + 1), y + 5, h - f).material(p.Glass_Material)); } if i > 0 { o.push(bx(-w / 2 + f + c * i - 25, y0, f, -w / 2 + f + c * i + 25, y1, h - f).material(p.Frame_Material)); } }\no\n",
+   "from": 0.0,
+   "guid": "7cea96c3-9d12-4634-9c64-98834067d9d6",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998189,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Ribbon Window",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 6000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 55
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Depth",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Setback",
+   "value": 70
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Module",
+   "value": 1200
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Sill Material",
+   "value": "Pale Stone"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "21db4a86-807e-4447-8f07-5ccf3508c7d8",
+   "id": 998199,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "b27c4ff9-3dfa-498f-b211-d4f8852d83fa",
+   "id": 998198,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "62080b61-c1eb-4258-a7f2-84bc127aaf6a",
+   "id": 998197,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "d7f51a83-5da6-4ea8-aea9-6891e2801507",
+   "id": 998196,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "5b3736fc-5006-4863-8501-f3c42ed9fbbf",
+   "id": 998195,
+   "line": [
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "5809c2d3-2ef3-4d2e-8f9e-9f3b8a80cb8f",
+   "id": 998194,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "3d3c0e43-0498-4ca0-9c59-e8b4a793fc9d",
+   "id": 998193,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "8c5f9cac-4870-4322-9328-6ead5a853b75",
+   "id": 998192,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "ba0f7ae8-a337-43de-af2c-4c19beab19ad",
+   "id": 998191,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "7e4046bd-d195-4c70-a182-0bd2869fb264",
+   "id": 998190,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "3600 x 600 Clerestory": {
+   "Height": 600,
+   "Sill Height": 2200,
+   "Width": 3600
+  },
+  "6000 x 1200": {},
+  "9000 x 1500": {
+   "Height": 1500,
+   "Width": 9000
+  }
+ },
+ "materials": {
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  }
+ }
+}

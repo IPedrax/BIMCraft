@@ -1,0 +1,152 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\nfn small(r, h, tm, fm) {\n    let q = [lathe([[r - 5, h - 20], [r, h - 14], [r, h]]).material(tm)];\n    for i in 0..3 { let a = 30 + i * 120; q.push(rod([[(r - 40) * cosd(a), (r - 40) * sind(a), 0], [(r - 40) * cosd(a), (r - 40) * sind(a), h - 20]], 8).material(fm)); }\n    let ring = [];\n    for i in 0..=12 { ring.push([(r - 40) * cosd(30 + i * 30), (r - 40) * sind(30 + i * 30), 10]); }\n    q.push(sweep(ngon(8, 8), ring).material(fm));\n    q\n}\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\no.push(small(r, h, p.Tops_Material, p.Frame_Material));\no.push(mv(small(r * 0.7, h * 0.78, p.Tops_Material, p.Frame_Material), r * 0.95, -r * 0.55, 0));\no\n",
+   "from": 0.0,
+   "guid": "de206672-c010-470f-8315-fcf8b9c11a1e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998135,
+   "to": 0.0
+  }
+ ],
+ "name": "Nesting Tables",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 480
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Tops Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Stone and Black": {},
+  "Walnut and Brass": {
+   "Frame Material": "Brass",
+   "Tops Material": "Walnut"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

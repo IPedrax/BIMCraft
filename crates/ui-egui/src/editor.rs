@@ -56,6 +56,7 @@ use bimcraft_core::family::{
     Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
     Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
+use bimcraft_core::flips::{FlipArrow, FlipWay};
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
@@ -442,9 +443,11 @@ pub(crate) enum Part {
     Text,
     Dot,
     Fill,
+    /// A flip arrow, and which way it turns an instance over.
+    Flip(FlipWay),
 }
 
-/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
+/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre, a label's point or a flip arrow's middle; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -520,6 +523,7 @@ impl SymbolText {
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
+            Part::Flip(_) => SymbolText { centre: [s("0"), s("0")], ..base },
         }
     }
 
@@ -554,6 +558,8 @@ impl SymbolText {
             t.fill = loops_text(&f.rings);
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
+        } else if let Some(a) = &y.flip {
+            (t.part, t.centre) = (Part::Flip(a.way), [ex(&a.at[0]), ex(&a.at[1])]);
         }
         t
     }
@@ -601,6 +607,7 @@ impl SymbolText {
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
             }
+            Part::Flip(way) => Symbol { flip: Some(FlipArrow { way, at: centre }), ..base },
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
     }
@@ -868,6 +875,13 @@ impl FamilyEditor {
         // form has reach it (`Family::profile_twin`); `stored` gives it back as the outline.
         let twin = f.profile_twin();
         let f = twin.as_ref().unwrap_or(f);
+        // A column drawn before families had top levels is given its own.
+        let column = (f.category == Category::Column && f.top_level().is_none()).then(|| {
+            let mut f = f.clone();
+            f.settle_levels();
+            f
+        });
+        let f = column.as_ref().unwrap_or(f);
         let own: Vec<&Parameter> = f.parameters.iter().filter(|p| !p.instance && p.formula.is_none()).collect();
         let types = f
             .types
@@ -1109,6 +1123,16 @@ impl FamilyEditor {
         true
     }
 
+    /// A column family's top level given to the draft where it has none ([`Family::settle_levels`]): once it is made a
+    /// column's from the category `was`, and its own let go once it is a column's no more.
+    pub(crate) fn category_changed(&mut self, was: Category) {
+        let Ok(mut f) = self.family() else { return };
+        f.category_changed(was);
+        if f.planes != self.planes || f.dimensions.len() != self.dimensions.len() {
+            (self.planes, self.dimensions) = (f.planes, f.dimensions);
+        }
+    }
+
     /// Its name, as typed.
     pub(crate) fn title(&self) -> &str {
         self.name.trim()
@@ -1130,6 +1154,8 @@ impl FamilyEditor {
     pub(crate) fn blank(category: Category) -> FamilyEditor {
         let length = |name: &str, value: f64| json!({"name": name, "value": value});
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
+        // Each on the line it turns the family about, so it stays where it was clicked.
+        let flip = |way: &str, at: [&str; 2]| json!({"flip": {"way": way, "at": at}});
         let family = if category == Category::TitleBlock {
             // The default standard's paper, border and title box; New Family starts on the open project's.
             bimcraft_core::family::title_block::starter(&Model::new("Title Block"))
@@ -1145,15 +1171,33 @@ impl FamilyEditor {
                    "types": {"900": {}},
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
-                             block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+                             block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])],
+                   "symbols": [flip("hand", ["0", if category == Category::Door { "Wall Thickness / 2 + 150" } else { "-Wall Thickness / 2 - 150" }]),
+                               flip("facing", ["Width / 4", "0"])]})
+        } else if category == Category::Column {
+            // As tall as its levels make it: `Height` is each column's own, never a type's.
+            json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
+                       json!({"name": "Height", "value": 3000.0, "instance": true})],
+                   "types": {"300 x 300": {}},
+                   "forms": [{"profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]],
+                              "from": 0, "to": 3000}]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
-                   "types": {"1000 x 600": {}},
-                   "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
+            "types": {"1000 x 600": {}},
+            "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])],
+            // What is made left- and right-handed: a cabinet, a fixture, a desk.
+            "symbols": if matches!(category, Category::Casework | Category::Plumbing | Category::Furniture) {
+                vec![flip("hand", ["0", "-Depth / 2 - 150"])]
+            } else {
+                Vec::new()
+            }})
         };
         let mut family: Family = serde_json::from_value(family).unwrap_or_default();
         if category == Category::Window {
             sill_plane(&mut family);
+        }
+        if category == Category::Column {
+            shaft_between_levels(&mut family);
         }
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
@@ -1386,7 +1430,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 33] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1405,6 +1449,15 @@ pub(crate) const CATEGORIES: [Category; 24] = [
     Category::Rack,
     Category::Planting,
     Category::Site,
+    Category::Column,
+    Category::StructuralColumn,
+    Category::Beam,
+    Category::Mechanical,
+    Category::Specialty,
+    Category::AudioVisual,
+    Category::FireProtection,
+    Category::FireAlarm,
+    Category::Entourage,
     Category::Lighting,
     Category::Generic,
     Category::Door,
@@ -1438,6 +1491,15 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Rack => msg!("Racks"),
         Category::Planting => msg!("Planting"),
         Category::Site => msg!("Site"),
+        Category::Column => msg!("Columns"),
+        Category::StructuralColumn => msg!("Structural Columns"),
+        Category::Beam => msg!("Beams"),
+        Category::Mechanical => msg!("Mechanical Equipment"),
+        Category::Specialty => msg!("Specialty Equipment"),
+        Category::AudioVisual => msg!("Audio Visual Devices"),
+        Category::FireProtection => msg!("Fire Protection"),
+        Category::FireAlarm => msg!("Fire Alarm Devices"),
+        Category::Entourage => msg!("Entourage"),
         Category::Lighting => msg!("Lighting"),
         Category::Generic => msg!("Generic"),
         Category::Door => "Door",
@@ -1627,6 +1689,14 @@ fn pick_name(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, name: St
     c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.as_str()));
 }
 
+/// The words for the way a flip arrow turns an instance over.
+pub(crate) fn flip_label(way: FlipWay) -> &'static str {
+    match way {
+        FlipWay::Hand => msg!("Left/Right"),
+        FlipWay::Facing => msg!("Front/Back"),
+    }
+}
+
 fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &StyleChoices) {
     let patterns = &choices.fill_patterns;
     use crate::adaptive_editor::{Field, Slot};
@@ -1639,6 +1709,11 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let annotation = ed.category.is_paper();
     let typed = ed.typed_text(i);
+    // The other way a flip arrow may turn to, where the family has no arrow for it yet.
+    let ways: Vec<FlipWay> = [FlipWay::Hand, FlipWay::Facing]
+        .into_iter()
+        .filter(|w| ed.symbols.get(i).is_some_and(|y| y.part == Part::Flip(*w)) || ed.flip_arrow(*w).is_none())
+        .collect();
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     document::group(ui, msg!("Constraints"), |ui| {
@@ -1695,6 +1770,12 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
             ui.end_row();
         }
+        if let Part::Flip(way) = &mut y.part {
+            ui.label(t("Flips"));
+            let options: Vec<(FlipWay, &str)> = ways.iter().map(|w| (*w, flip_label(*w))).collect();
+            choice(ui, format!("{} {n}", t(msg!("Symbol Flips"))), way, &options, w);
+            ui.end_row();
+        }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
         for (k, what) in [msg!("Symbol Centre X"), msg!("Symbol Centre Y")].into_iter().enumerate() {
             ui.label(format!("{} {}", t(centre), ["X", "Y"][k]));
@@ -1703,7 +1784,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         }
         // A text in one of the family's text types is as tall as its type says (Edit Type); one in the family's own lettering
         // has a height of its own.
-        if !typed {
+        if !typed && !matches!(y.part, Part::Flip(_)) {
             let size = if y.part == Part::Text { msg!("Height") } else { msg!("Radius") };
             ui.label(t(size));
             links.field(ui, format!("{} {n}", t(msg!("Symbol Radius"))), &mut y.radius, w, Holds::Length, (Field::Symbol(Slot::Radius), i));
@@ -1817,6 +1898,10 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 &params,
             ));
         }
+        // A flip arrow is never printed: nothing else says how it is drawn.
+        if matches!(y.part, Part::Flip(_)) {
+            return;
+        }
         // Drawn in a subcategory a view hides or restyles apart (a door's swing in Doors > Opening), or the category.
         if !subs.is_empty() || !y.subcategory.is_empty() {
             ui.label(t("Subcategory"));
@@ -1920,6 +2005,8 @@ impl FamilyEditor {
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),
+            Some(Part::Flip(FlipWay::Hand)) => t("Flip Arrow, Left/Right"),
+            Some(Part::Flip(FlipWay::Facing)) => t("Flip Arrow, Front/Back"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
@@ -1971,10 +2058,24 @@ impl FamilyEditor {
         self.selection.taken_out(select_box::Picked::Form(i));
     }
 
-    /// Symbol `i` taken away.
+    /// The symbol that is the family's flip arrow for `way`, if it has one.
+    pub(crate) fn flip_arrow(&self, way: FlipWay) -> Option<usize> {
+        self.symbols.iter().position(|y| y.part == Part::Flip(way))
+    }
+
+    /// Whether it has a flip arrow placed.
+    pub(crate) fn has_flip_arrows(&self) -> bool {
+        self.symbols.iter().any(|y| matches!(y.part, Part::Flip(_)))
+    }
+
+    /// Symbol `i` taken away. A door's or a window's last flip arrow taken out, it turns over neither way: with none placed
+    /// and nothing said, it would turn both.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
-            self.symbols.remove(i);
+            let gone = self.symbols.remove(i);
+            if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.has_flip_arrows() {
+                self.options.flip_arrows = false;
+            }
             self.selection.taken_out(select_box::Picked::Symbol(i));
         }
     }
@@ -1986,6 +2087,10 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        // The materials it brings are a project's: Load Family takes them.
+        bimcraft_core::family_library::take_materials(o);
+    }
     let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     Ok((name.unwrap_or(stem), family))
 }
@@ -2120,7 +2225,7 @@ impl BimApp {
         }
     }
 
-    /// The family the selection is of, else the one the Component tool places.
+    /// The family the selection is of, else the one the Component or the Column tool places.
     pub(crate) fn family_in_hand(&self) -> Option<String> {
         let m = &self.session.model;
         // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
@@ -2132,7 +2237,11 @@ impl BimApp {
             }
             Some(f.to_string())
         });
-        selected.or_else(|| if matches!(self.tool, Tool::Component | Tool::Fixture(_)) { self.placing().map(|(f, _)| f) } else { None })
+        selected.or_else(|| match self.tool {
+            Tool::Component | Tool::Fixture(_) => self.placing().map(|(f, _)| f),
+            Tool::Column => self.opening_pick("column").0,
+            _ => None,
+        })
     }
 
     /// Whether the selection is shared nested instances whose family the project hasn't loaded on its own (T6b): Edit
@@ -2394,6 +2503,32 @@ fn sill_plane(family: &mut Family) {
         alignment: true,
         kind: DimKind::Aligned,
     });
+}
+
+/// A column's shaft Align-locked at its foot to the level it stands on and at its head to its top level, which `Height` holds
+/// up: a top level dragged, or a placed column's levels, stretch it.
+fn shaft_between_levels(family: &mut Family) {
+    use bimcraft_core::family::{DimKind, DimRef, DimView, Extent, FamilyDimension};
+    family.settle_levels();
+    let Some(top) = family.top_level().map(|p| p.guid) else { return };
+    let Some(shaft) = family.forms.first_mut() else { return };
+    shaft.guid = bimcraft_core::ids::Guid::new();
+    let shaft = shaft.guid;
+    for (level, end) in [(REF_LEVEL, Extent::Start), (top, Extent::End)] {
+        family.dimensions.push(FamilyDimension {
+            id: 0,
+            guid: bimcraft_core::ids::Guid::new(),
+            pinned: false,
+            view: DimView::Front,
+            refs: vec![DimRef::Plane(level), DimRef::Form(shaft, end)],
+            at: [150.0, 0.0, 0.0],
+            label: None,
+            locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+            equal: false,
+            alignment: true,
+            kind: DimKind::Aligned,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -2746,7 +2881,7 @@ mod tests {
         assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
         let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
         assert_eq!(SymbolText::of(&red).symbol().unwrap(), red);
-        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill] {
+        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill, Part::Flip(FlipWay::Hand)] {
             assert_eq!(SymbolText::of(&SymbolText::blank(part).symbol().unwrap()).part, part);
         }
         let p = Parameter { name: "Legs".into(), kind: Holds::YesNo, instance: true, value: json!(true), ..Parameter::default() };

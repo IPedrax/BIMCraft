@@ -145,6 +145,8 @@ fn a_conditional_command_says_which_parameters_reach_the_disk() {
     assert!(given("family", json!({"save": "door.json"})), "a family written to a file");
     assert!(given("family", json!({"path": "door.json"})), "a family read from a file");
     assert!(!given("family", json!({"category": "door"})), "a family made in the project");
+    assert!(given("starters", json!({"path": "library.bimc"})), "a library read from a file");
+    assert!(!given("starters", json!({"category": "door"})), "BIMCraft's own library is no file");
     // The binary writers: any path they take is a file they write.
     for id in ["schedule", "export_fill_patterns", "export_crosscheck"] {
         assert!(given(id, json!({"path": "out.bin"})), "`{id}` writes a file");
@@ -2555,6 +2557,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"elevation": "high"}),
         json!({"cloud": "x", "path": 5, "index": "maybe"}),
         json!({"path": "/nowhere/scan.las", "index": true}),
+        json!({"names": [{"category": "x", "name": 5}], "existing": "replace", "path": 5}),
+        json!({"category": "wall", "names": [], "path": "/nowhere/library.bimc"}),
         json!({"elevation": 1e300}),
         json!({"crs": "EPSG:31983", "eastings": 1e300, "rotation": "x", "scale": -1, "clear": "yes", "map_zone": 5}),
         json!({"crs": "EPSG:31983", "northings": 1e12, "height": -1e12, "rotation": 359, "scale": 1e-300, "description": "a\nb"}),
@@ -6488,7 +6492,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
     let e = s.execute("material", &json!({"name": "Ceramic tile", "delete": true})).unwrap_err();
-    assert!(e.contains("paint of floor"), "{e}");
+    assert!(e.contains("is used by floor 1"), "{e}");
     run(&mut s, "material", json!({"name": "Ceramic tile", "rename": "Glazed"}));
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.

@@ -1365,6 +1365,10 @@ impl BimApp {
         if tab == DocTab::Create && ed.adaptive.is_none() {
             connectors_panel(ui, ed);
         }
+        // What turns its instances over in a project: a 2D family has no arrows, nor one its points place.
+        if tab == DocTab::Annotate && ed.adaptive.is_none() && !ed.category.is_paper() && ed.category != Category::Profile {
+            control_panel(ui, ed);
+        }
         let into_host = ed.into_host;
         // Kept whole while the tab makes room, as Revit's: the family's way back into the project stays in sight.
         ribbon::kept(ui, msg!("Family Editor"), |ui| {
@@ -1514,20 +1518,28 @@ impl BimApp {
         }
         // A reference plane selected in a plan or an elevation: its name, and its pivot (F7d).
         if let Some(g) = ed.selected_plane() {
-            selector(ui, Icon::RefPlane, t("Reference Plane"));
+            // A column's two levels; its top one is its own.
+            let level = ed.category == bimcraft_core::family::Category::Column && ed.planes.iter().any(|p| p.guid == g && p.level);
+            let top = level && g != bimcraft_core::family::REF_LEVEL;
+            let (icon, what) = if level { (Icon::Level, t("Level")) } else { (Icon::RefPlane, t("Reference Plane")) };
+            selector(ui, icon, what);
             ui.add_space(6.0);
             if let Some(p) = ed.planes.iter_mut().find(|p| p.guid == g) {
                 let datum = p.datum();
                 group(ui, msg!("Identity Data"), |ui| {
                     let l = ui.label(t("Name"));
                     if datum {
-                        ui.label(t(&p.name)).labelled_by(l.id);
+                        ui.label(if level { t("Base Level") } else { t(&p.name) }).labelled_by(l.id);
                     } else {
                         ui.add(TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY)).labelled_by(l.id);
                     }
                     ui.end_row();
                 });
-                if !datum && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
+                // A column's top level lies flat: it is never turned, nor the family's origin.
+                if !datum
+                    && !top
+                    && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units)
+                {
                     self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
@@ -1535,6 +1547,7 @@ impl BimApp {
             // plane, the other of its direction lets go; a datum ticked stays so until another plane takes it. An adaptive family
             // has no insertion point.
             if ed.adaptive.is_none()
+                && !top
                 && let Some(p) = ed.planes.iter().find(|p| p.guid == g)
             {
                 let (mut on, square, datum) = (p.defines_origin, p.direction().is_some(), p.datum());
@@ -1732,9 +1745,14 @@ impl BimApp {
                     } else if profile {
                         vec![(msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
+                        let base = if self.active_family().is_some_and(|ed| ed.planes.iter().any(|p| p.level && !p.datum())) {
+                            "Base Level"
+                        } else {
+                            "Ref. Level"
+                        };
                         vec![
-                            (msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")]),
-                            (msg!("Ceiling Plans"), vec![(Some(Which::Ceiling), "Ref. Level")]),
+                            (msg!("Floor Plans"), vec![(Some(Which::Plan), base)]),
+                            (msg!("Ceiling Plans"), vec![(Some(Which::Ceiling), base)]),
                             (msg!("3D Views"), vec![(None, VIEW)]),
                             (msg!("Elevations"), elevations),
                         ]
@@ -2955,7 +2973,8 @@ fn category_body(ed: &mut FamilyEditor, ui: &mut Ui, units: Units) {
         ui.label(RichText::new(t("Parameter")).strong());
         ui.label(RichText::new(t("Value")).strong());
         ui.end_row();
-        super::options::rows(ui, &mut ed.options, ed.category, units, "family-category-dialog", value_w);
+        let arrows = ed.has_flip_arrows();
+        super::options::rows(ui, &mut ed.options, ed.category, arrows, units, "family-category-dialog", value_w);
         if ed.category.hosted() {
             let l = ui.label(t("Operation"));
             let shown = ed.operation.map_or(t("(none)"), |op| t(op.label()));
@@ -3000,7 +3019,8 @@ fn category_list(ed: &mut FamilyEditor, ui: &mut Ui, filter: &str, first: bool) 
             r.scroll_to_me(Some(Align::Center));
         }
         if r.clicked() {
-            ed.category = c;
+            let was = std::mem::replace(&mut ed.category, c);
+            ed.category_changed(was);
         }
     }
     if !any {
@@ -3052,6 +3072,30 @@ fn connectors_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
             for (kind, label, tip) in super::connectors::KINDS {
                 if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
                     ed.add_connector(kind);
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+/// The Annotate tab's Control panel, beside the plan's other symbols: a flip arrow for each way, placed by a click in the plan,
+/// one of a kind.
+fn control_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
+    use super::views::SymbolKind;
+    use bimcraft_core::flips::FlipWay;
+    ribbon::panel(ui, msg!("Control"), |ui| {
+        let on = ed.views.symbol.as_ref().is_some_and(|d| matches!(d.kind, SymbolKind::Flip(_)));
+        let tip = msg!(
+            "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
+        );
+        let r = big_button(ui, Icon::FlipArrow, msg!("Flip Arrow"), on, tip);
+        ribbon::choices(ui, &r, on, |ui| {
+            for way in [FlipWay::Hand, FlipWay::Facing] {
+                let has = ed.flip_arrow(way).is_some();
+                let button = ui.add_enabled(!has, egui::Button::new(t(super::flip_label(way))));
+                if button.on_disabled_hover_text(t("The family has this arrow already.")).clicked() {
+                    ed.start_symbol_draw(SymbolKind::Flip(way), "");
                     ui.close();
                 }
             }
@@ -3157,7 +3201,8 @@ fn identity(ui: &mut Ui, name: &mut String, category: &str) {
 fn other(ui: &mut Ui, ed: &mut FamilyEditor, units: Units) {
     let category = ed.category;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
-    group(ui, msg!("Other"), |ui| super::options::rows(ui, &mut ed.options, category, units, "family-properties-other", w));
+    let arrows = ed.has_flip_arrows();
+    group(ui, msg!("Other"), |ui| super::options::rows(ui, &mut ed.options, category, arrows, units, "family-properties-other", w));
 }
 
 /// Where Properties names what it shows, as Revit's type selector does: an icon and the name, on a box of its own.
@@ -3372,7 +3417,7 @@ impl BimApp {
         // What the pointer is over and what a click picks, in the picture on screen: the connectors' symbols first.
         let marks = ed.connector_marks();
         let pickable_marks =
-            (!ed.selecting.pins).then(|| marks.iter().copied().filter(|m| !ed.is_pinned(Picked::Connector(m.index))).collect::<Vec<_>>());
+            (!ed.selecting.pins).then(|| marks.iter().filter(|m| !ed.is_pinned(Picked::Connector(m.index))).cloned().collect::<Vec<_>>());
         let pick_connector = |p| super::connector_marks::pick(pickable_marks.as_deref().unwrap_or(&marks), &project, p);
         // A Modify tool in hand: a click is a point of its, on the work plane, and selects nothing.
         let mut tool_click = None;

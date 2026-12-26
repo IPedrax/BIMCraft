@@ -35,7 +35,7 @@ pub(super) fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
 
 #[test]
 fn nothing_selected_shows_the_familys_own_properties_and_no_forms_list() {
-    let h = document(Category::Furniture);
+    let h = document(Category::Generic);
     assert_eq!(editor(&h).selected_form(), None);
     for row in ["Family name", "Identity Data", "Other", "Work Plane-Based", "Always Vertical"] {
         assert!(h.query_by_label(row).is_some(), "{row}");
@@ -118,7 +118,7 @@ fn ctrl_u_in_family_symbol_text_keeps_its_prefix_and_backspace_still_edits() {
 
 #[test]
 fn annotates_detail_panel_makes_symbols_the_browser_lists_and_selects_and_deletes() {
-    let mut h = document(Category::Door);
+    let mut h = document(Category::Generic);
     press(&mut h, "Annotate");
     press(&mut h, "Text");
     assert_eq!(editor(&h).selected_symbol(), Some(0), "made selected");
@@ -267,6 +267,43 @@ fn creates_connectors_panel_places_connectors_the_browser_lists_and_properties_t
     assert!(row.starts_with("1. power"), "{row}");
     browser_menu(&mut h, &row, "Delete");
     assert!(editor(&h).draft_family().unwrap().connectors.is_empty());
+}
+
+#[test]
+fn a_duct_connector_is_shaped_and_sized_by_its_width_and_depth() {
+    use bimcraft_core::family::{ConnectorKind, ConnectorShape, Domain, Expr};
+    let mut h = document(Category::Mechanical);
+    press(&mut h, "Connector");
+    press(&mut h, "Duct Connector");
+    assert_eq!(editor(&h).selected_connector(), Some(0));
+    // It starts round, with supply air.
+    let c = editor(&h).draft_family().unwrap().connectors[0].clone();
+    assert_eq!((c.kind, c.domain, c.shape, c.size), (ConnectorKind::Duct, Some(Domain::SupplyAir), None, Some(Expr::Number(200.0))));
+    choose(&mut h, "Connector Shape 1", "Rectangular");
+    type_into(&mut h, "Connector Width 1", "400");
+    type_into(&mut h, "Connector Depth 1", "W / 2");
+    let f = editor(&h).draft_family().unwrap();
+    let c = &f.connectors[0];
+    assert_eq!((c.shape, c.size.clone()), (Some(ConnectorShape::Rect), None), "a rectangular one has no diameter");
+    assert_eq!((c.width.clone(), c.depth.clone()), (Some(Expr::Number(400.0)), Some(Expr::Formula("W / 2".into()))));
+    let row = editor(&h).connector_name(0);
+    assert!(row.contains("rect 400 × W / 2"), "{row}");
+    // Its domains are a duct's: the air it carries.
+    choose(&mut h, "Connector Domain 1", "return_air");
+    assert_eq!(editor(&h).draft_family().unwrap().connectors[0].domain, Some(Domain::ReturnAir));
+    // A tray's and a conduit's from the same list; each builds as the `family` command checks it (W is no parameter yet,
+    // so the depth goes back to a number first).
+    type_into(&mut h, "Connector Depth 1", "200");
+    for (kind, name) in [(ConnectorKind::Tray, "Cable Tray Connector"), (ConnectorKind::Conduit, "Conduit Connector")] {
+        press(&mut h, "Create");
+        press(&mut h, "Connector");
+        press(&mut h, name);
+        let f = editor(&h).draft_family().unwrap();
+        assert_eq!(f.connectors.last().map(|c| c.kind), Some(kind));
+    }
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.connectors[1].shape, Some(ConnectorShape::Rect), "a tray's starts rectangular");
+    assert_eq!(f.check(&|_| true), Ok(()));
 }
 
 /// Undo takes a connector placed since away again and Redo puts it back, as for every other part of the family: each step of

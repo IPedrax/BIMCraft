@@ -780,8 +780,13 @@ struct KeptShapes {
     pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
+    /// What plans cut of columns' shapes in their own axes ([`Derived::column_cut`]).
+    column_cuts: HashMap<ColumnCutKey, Arc<crate::render::ColumnCut>>,
     bytes: usize,
 }
+
+/// A column's shape, how finely its curves are built, and how high over its base it is cut (as bits).
+pub(crate) type ColumnCutKey = (crate::component_geometry::Key, crate::family::Fineness, u64);
 
 /// The most bytes of shapes' pieces kept with a model's copies; past that the oldest are let go, all at once.
 const SHAPES_BYTES: usize = 512 << 20;
@@ -796,6 +801,8 @@ const LOOKS: usize = 16;
 thread_local! {
     /// How many looks were made of every element rather than kept or brought up to date: what tests count.
     pub(crate) static LOOKS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many cuts of columns were worked out rather than kept.
+    pub(crate) static COLUMN_CUTS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A model's box, with the token and version of its elements and the types, families and materials it was made of.
@@ -1267,6 +1274,7 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.column_cuts.clear();
                 kept.bytes = 0;
             }
             if bytes <= SHAPES_BYTES {
@@ -1351,10 +1359,47 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.column_cuts.clear();
                 kept.bytes = 0;
             }
             kept.bytes += bytes;
             kept.model_lines.insert(key.clone(), Arc::clone(&made));
+        }
+        made
+    }
+
+    /// What a plan cuts of column shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by
+    /// `make` and kept.
+    pub(crate) fn column_cut(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &ColumnCutKey,
+        make: impl FnOnce() -> crate::render::ColumnCut,
+    ) -> Arc<crate::render::ColumnCut> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(cut) = kept.column_cuts.get(key)
+        {
+            return Arc::clone(cut);
+        }
+        #[cfg(test)]
+        COLUMN_CUTS_MADE.with(|n| n.set(n.get() + 1));
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let points = made.rings.iter().map(|r| r.ring.len()).sum::<usize>()
+                + made.under.iter().map(|(_, o, h)| o.len() + h.iter().map(Vec::len).sum::<usize>()).sum::<usize>();
+            let bytes = 16 * points + 80 * (made.rings.len() + made.under.len()) + 200;
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.model_lines.clear();
+                kept.column_cuts.clear();
+                kept.bytes = 0;
+            }
+            kept.bytes += bytes;
+            kept.column_cuts.insert(key.clone(), Arc::clone(&made));
         }
         made
     }

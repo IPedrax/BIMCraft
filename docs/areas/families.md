@@ -26,7 +26,7 @@ names, whatever the project's language) size the wall's opening, `Sill Height` i
 the opening's axes (x along the wall from the middle of the opening, y across it from the wall's middle plane and + toward its
 exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
 `Opening` holds a `family`, or none (one of the project's own types): `Model::opening_dims` gives its size either way
-(`opening_type` returns it by value), its flips are mirrors (`opening_local`), and `Element::family()` is the one way to ask what
+(`opening_type` returns it by value), its flips are mirrors (`opening_local`; which it has, [flip arrows](#flip-arrows)), and `Element::family()` is the one way to ask what
 family a component or an opening is of. A section cuts a family opening's forms where its line passes through them.
 A hosted family's voids cut its wall as Revit's do (`Family::host_voids`): a void that reaches into the wall (its `Wall
 Thickness` about the opening's middle plane), wherever it is listed, is the opening's shape in the wall in place of the
@@ -140,8 +140,9 @@ remembered else the `Family:Type` name, and a type object only where IFC4 has a 
 `*StandardCase` or a flow terminal), with the predefined type but `USERDEFINED`, which a type object would have to name. A
 class IFC4 doesn't have (IFC4X3's `IfcKerb`) goes out as a proxy, `USERDEFINED`, its object type the class. The `family`
 command sets it (`ifc`, written in capitals, `null` to forget it) and `Family::check` refuses what IFC can't write: a class that
-isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. A
-family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
+isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. So
+does a family of a category in `Category::SORTED` (mechanical and specialty equipment, columns, beams…), which goes out as its
+category's class where it has none; a family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
 a project and opens it, its components going out as proxies, so the field took no `FORMAT` step.
 A generic family is full at `family::MAX_FORMS` forms or `MAX_PLANES` less three planes. Then its types go on in a family of
 the same name and class numbered on, `Bolt assembly (2)`, `(3)`, up to `import::MAX_NAMESAKES` (100); past that a product is
@@ -278,7 +279,7 @@ the selection go. A reference plane selected in a plan or an elevation, and Work
 marks depth tested as the project's work plane is (`view3d::PlaneMark`); a reference line selected, as a strip a few pixels wide.
 The connectors' symbols, the sketch and its padlocks are drawn over it through the `Orbit`'s camera.
 
-A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, power, switch, data
+A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, duct, cable tray, conduit, power, switch, data
 or earthing one at the origin, selected; the browser lists them under Connectors, and a selected one's Properties type its name,
 domain, flow, size, place and direction (numbers or formulas), and a device's poles, voltage, load, power factor and
 classification. Each with a place is drawn over {3D}, the plans and the elevations as a symbol the same size on screen at any
@@ -1468,8 +1469,10 @@ is mitred along the bisector (`stations`); where a bend's set-backs either side 
 inside times tan of half the turn) are longer than it, or the path turns back, it is refused ("would fold over itself").
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
 (no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
-(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes the triangles as every form's (a closed face set).
+(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else its triangles' outline
+seen from above (`family/silhouette.rs`: an H column's flanges, a tube's hole), or their hull where the solid hangs over
+itself. A component's symbols draw in the line style they name (`Mark::Styled`), in the category's pen when the project
+hasn't it. IFC writes the triangles as every form's (a closed face set).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -1538,6 +1541,23 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 - **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
 
+### Picking a profile
+
+A profile is universal: any tool that takes a profile may take any profile the project has. A family records nothing of what
+it is for, the template it was started from least of all, so no tool leaves a profile out of its list. One function lists them
+for every tool, `family::profile::choices`: each type of each profile family as a `Choice` (family, type), by family and type
+name, one not drawn yet included (it is refused where it is used, with the reason). A profile reads as `Family : Type`
+(`Choice::label`), and a label is turned back into its profile by looking it up in the list (`family::profile::named`), never
+by splitting it, so a family's or a type's name may hold ` : `. Whether the project has a profile is asked without the list
+(`family::profile::has`).
+
+The window picks a profile through one module, `crates/ui-egui/src/profile_pick.rs` (`Profiles::of` a model): a tool's Options
+Bar (`bar`: `Profile:` and a drop-down whose list is as wide as its longest name), a row of a type's
+properties (`row`, under a first entry where the row may have no profile, as a mullion type's Default (Rectangular)), and a
+placed piece's type selector in Properties (`card`). Wall: Sweep's Options Bar, a wall sweep's Properties, a fascia type's
+Profile and a mullion type's Profile use it; a tool that takes a profile adds a call, never a list of its own. A Sweep in the
+Family Editor names a profile nested in its own family, so its list is its own.
+
 ### A profile's dimensions, Align and locks
 
 A profile family's outline is dimensioned, aligned and locked as a form's sketch is (F7b), so a profile is made parametric
@@ -1562,8 +1582,7 @@ Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `
 build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
 
 Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
-by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
+by the `family` command and then edited) and Select Profile on screen; a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
 and CAD files placed in a profile, drawn where its sweeps are cut.
 
 ## Face tags
@@ -1920,6 +1939,40 @@ opening has no family face key. It uses the form material unless the whole compo
 IFC writes an opening on each product whose material the tool removes, including shared parts of an assembly. Import
 keeps the opening on that product even when another occurrence occupies exactly the same space.
 
+## Column families
+
+A family of category `column` is a column of any shape, such as a porch column with a base and a cap, filed with the project's
+own columns. Its check asks for a length parameter named `Height`, each instance's own (no formula, not reporting): what its
+levels make. New Family > Columns starts one with it, its shaft locked to both of its levels.
+
+A column family has two levels, seen in its elevations: its base level, which is Ref. Level (shown as Base Level), and its top
+level (`Family::top_level`), a plane of its own marked `level`, `Height` over the first by a labelled dimension. What is locked to
+the top level, or reads `Height`, stretches with it; dragging it changes `Height`. `Family::settle_levels` gives one to a family
+drawn without it (a plane `Height` already holds there becomes it), when a command makes it and when the Family Editor opens it. The
+Family Editor doesn't delete it, and a list of `ref_planes` that leaves it out keeps it.
+
+- **Placed** by the `column` command with `family` (and `type`), which the Column tool passes when the Type Selector's pick is
+  `Family: Type`; the Component tool doesn't offer it. It is an `Element::Component`, so shapes, sections, the 3D view, picking and
+  painting are a component's, kept by the same caches.
+- **From level to level.** `Component::top_level` and `top_offset` hold its top; `offset` over `level` is its base (`base_offset`
+  in `modify` and in its JSON). `Model::settle_hosts` (`hosting.rs`, `column_settled`) sets its `Height` after each command that moved
+  a level or changed it, so instances of one height share one shape. Held to a level, `Height` is refused in `params`; `height`
+  lets the top go and sets it. Levels and offsets are each column's own, never a type's; schedules list them (Level, Base Offset,
+  Top Level, Top Offset), for the project's own types of columns too. A family filed as something else later lets its columns' tops go, each as tall as it stood.
+- **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, `tag`, `clash`, Filter and the
+  desktop (whatever picks elements by category asks it, not `Element::category`; its own JSON still says `component`);
+  `graphics::component_category` for Visibility/Graphics and Object Styles. IFC writes `IfcColumn` and `IfcColumnType`.
+- **Cut in plan** at the cut plane with the walls and the other columns (`family_column_cuts`, `render.rs`): poché, one outline
+  with a wall it stands in, a wall's layers stopping at it. What stands out from the cut under it, a base or a plinth, is seen
+  (`under_column_cut`); a cap over the cut isn't. Both are worked out once for a shape and a height of cut (`ColumnCut`), kept with
+  the shape (`Derived::column_cut`) and placed for each column.
+- **To a family and back**: `modify {id, family, type}` puts a column of the project's own types on a family, `{id, family: null,
+  type}` takes it off; it stays the same element, id and GUID.
+
+Not yet: attaching one to a roof or a floor, its bounding rooms, the arrows at its ends in a 3D view. A family of category
+`structuralcolumn` is a component as tall as its own parameters say, held to no top level: the Structural Column tool, the steel
+list and the rebar are of the project's own structural columns. Its project parameters are the `component` category's.
+
 ## Plan symbols
 
 A family's `symbols`, of any category, are what its plan draws besides its forms, in its own axes: each is exactly one of a
@@ -1961,6 +2014,33 @@ A symbol may name the subcategory of its family's category it is drawn in (`subc
 restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
 windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's subcategories.
 
+### Flip arrows
+
+A symbol may be a flip arrow (`flip: {way, at}`, `crates/core/src/flips.rs`): it says that the family's instances turn over that
+way, `hand` left to right or `facing` front to back, and where the arrow a person clicks stands. `Family::symbol_read` gives a
+mark for it only in the Family Editor's own drawing (`Family::samples`), so no plan, sheet or export meets one. It takes `at` and
+`visible` alone, one a way; a 2D or an adaptive family has none, and `Family::check_flip_arrows` refuses the rest.
+
+What an instance turns (`Family::flips`) is the ways of its family's arrows. A door's or a window's family with none turns both
+ways, as families made before arrows did or should have, with the usual ones (`FlipArrow::usual`, the starters' and New Family's too); its option
+`flip_arrows: false` says it turns neither, which the Family Editor sets when the last arrow is taken out, and which a family
+with an arrow is refused. A door of a project type turns both ways (a sectional or a roller one, its face), a window its face.
+An opening turned a way its family has since lost can still be turned back (`Model::opening_flips`), and is no error. An arrow
+whose `visible` hides it for a type isn't shown on it, but the type still turns that way.
+
+An opening's flips are its `flip_hand` and `flip_facing`. A component's are its `mirrored`, which turns its front to its back,
+and half a turn: left to right is both (`flips::turn_component`), always about its insertion point, which stays where it is, so a
+family drawn from a corner jumps its width. One placed by adaptive points or lying tilted turns nothing over, and one on a wall's
+face left to right alone: front to back would put it through the wall.
+
+An arrow on the line it turns the family about (x 0 for `hand`, y 0 for `facing`) stays under the pointer when it is clicked: the
+starter doors and windows and the New Family templates place theirs so, clear of the wall by a formula over `Wall Thickness`, and
+the Family Editor's Annotate > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
+right (a double door, a fixed window) has the `facing` arrow alone. The first arrow placed in a door's or a window's family that
+turned both ways brings the other way's with it, so nothing is lost unsaid. The editor's plan shows each on the project's disc,
+which a click selects and a drag moves over the plane it stands on; a formula keeps its wall, what it moved by added to it. Copies
+leave arrows out, as a family takes one a way.
+
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
 and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
 as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
@@ -1969,7 +2049,7 @@ stands (the simplest rule; no flipping by quadrant). Symbols are annotation of t
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
 on no other level's; the forms are outlined by the old rule (whole while any of them is between the view's depth and cut plane,
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
-all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
+the lines, arcs, texts, dots and fills. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
 out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
 refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
@@ -2438,6 +2518,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
+- `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).

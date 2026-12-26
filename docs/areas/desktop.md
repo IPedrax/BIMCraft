@@ -138,7 +138,7 @@ handler nests a run loop in it, and on macOS a drag reaching the window meanwhil
 (issue 43). The dialog (`rfd::AsyncFileDialog`) is begun on the window's thread, where AppKit wants it and where a sheet does not
 block, and waited for on a thread of its own; `ask_file` is given what to do with the path, and `BimApp::dialog_answered` does it in a later frame (a cancel does nothing; one dialog is open at a time). A step
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
-`opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
+`opens`, as one the system asked for, but a family dropped on a project, which is loaded into it ([the family library](family-library.md)). A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
 An ask made while the window is drawn is queued and begun at the frame's end (`BimApp::start_dialogs`), where the frame's
 `eframe::Frame` is known: the dialog is parented with `rfd::AsyncFileDialog::set_parent`, so the window manager keeps it above
@@ -229,12 +229,18 @@ command on a scratch `Session`, made once for each model and each setting. A too
 still reads `session.model`. What may be hidden, for the moment or for good (Hide in View, Override Graphics by element), is what
 `graphics::draws` says views draw, a camera view's mark on a plan among it, and its category is `graphics::category_of`'s (`camera`,
 Cameras). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
-sketch is the element the click makes (`render::sketch`). When placing a single-swing door in plan, Space swaps its hinge jamb
-and moving the pointer across the wall centre swaps its facing; a window's face follows the pointer's side, and Space turns it over.
-A click takes the pending hinge or face and the next one starts as placed. With doors or windows selected, Space turns every one it
-can: a swing door steps through the four Opens pictures in Inspector order, a window turns its face, and a sliding or fixed door
-is left alone. Walls in the selection turn as Space always did, and each press is one `flip` and one Undo step. A door's or a window's
-flip capabilities are `Model::opening_flips`, from its operation; the flip arrows on the plan do the same. With nothing in the
+sketch is the element the click makes (`render::sketch`). When placing a door in plan, Space turns it left/right (a swing door's hinge jamb) and moving the pointer across the wall centre
+swaps the side it opens to; a window's face follows the pointer's side, and Space turns it over, then left/right with it.
+A click takes the pending flips and the next one starts as placed (`BimApp::place_space`). With doors or windows selected, Space
+turns every one it can through all it can turn: a swing door through the four Opens pictures in Inspector order, a window its face
+first. Walls in the selection turn as Space always did, and each press is one `flip` and one Undo step.
+
+A door, a window or a component selected alone with Modify shows its flip arrows on the plan (`flips.rs`): `Model::flip_arrows`
+says where each stands and which way it points, and which ways there are is its family's
+([families](families.md#flip-arrows)). A click runs one `flip`; a drag begun on one does nothing. They keep their size on the
+screen, move apart where they would run together zoomed out, and are drawn over the kept picture, so selecting redraws no plan;
+nothing prints them. A pinned element shows none, nor do several selected, an element the view doesn't draw, or an elevation or
+the 3D view. A component keeps Space for its quarter turn and turns over about its insertion point. With nothing in the
 selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
@@ -665,7 +671,7 @@ type without layers as one band. A wall's run from its exterior face to its inte
 dashed where it runs (`walls::depth`, the core's own rule) and named under it; a click on the picture sets the line nearest it, through
 `modify`. A floor's, a roof's or a ceiling's run from the top down. Under it, for doors that swing, which way they open (`opening_picker`): four
 plans of a door in its wall (as placed, hand flipped, facing flipped, both), the one the selected doors share lit, a click setting
-their `flip_hand` and `flip_facing` through `flip`; a door whose leaves slide, fold or stay put has no such pictures. A room's colour on plans is its type's, so it is set in the room type's Type Properties
+their `flip_hand` and `flip_facing` through `flip`; a door whose leaves slide, fold or stay put, or whose family turns one way alone, has no such pictures. A room's colour on plans is its type's, so it is set in the room type's Type Properties
 (`properties::RoomRows`, Edit Type with a room selected): under Floor and Ceiling, the floor type and the ceiling type its rooms have
 of their own (None first) and each one's offset from the room's level; under Graphics, Colour on plans and its swatches or any other
 colour (`RoomType::colour`, red, green and blue, none for no fill), which plans draw as a fill of each of its rooms' regions behind

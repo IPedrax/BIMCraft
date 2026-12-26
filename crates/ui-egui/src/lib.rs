@@ -47,6 +47,7 @@ mod fillpatterns;
 mod filter;
 mod find;
 mod finishes;
+mod flips;
 mod fly;
 mod footer;
 mod framing_diagram;
@@ -60,6 +61,7 @@ mod plugin_form;
 mod plugin_panels;
 mod printsets;
 mod profile;
+mod profile_pick;
 mod publisher;
 mod railingtype;
 mod rehost;
@@ -70,6 +72,8 @@ mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
 mod coordination;
+mod family_browser;
+mod family_files;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -1370,6 +1374,10 @@ pub struct BimApp {
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
+    /// The projects kept as libraries, the one shown last (none for BIMCraft's own), and what the Asset Manager showed last.
+    pub(crate) library_files: Vec<std::path::PathBuf>,
+    pub(crate) library_shown: Option<std::path::PathBuf>,
+    pub(crate) asset_source: Option<asset_manager::Source>,
     /// The family documents open, each a tab or more beside the project's (`editor/tabs.rs`), and the next one's id.
     families: Vec<editor::tabs::FamilyDoc>,
     next_doc: u32,
@@ -1504,6 +1512,12 @@ pub struct BimApp {
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
+    /// Insert > Insert Family's window, kept when closed; and the type the family being loaded is to be placed as, its tool
+    /// started once it is in the project (none, loaded only).
+    pub(crate) family_browser: Option<Box<family_browser::FamilyBrowser>>,
+    pub(crate) place_loaded: Option<String>,
+    /// Family files picked or dropped, being loaded into the project one after another.
+    pub(crate) family_files: Option<Box<family_files::FamilyFiles>>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
@@ -1547,13 +1561,13 @@ pub struct BimApp {
     /// The family and type the Component tool places, as picked, and how far it's turned, degrees.
     component: Option<(String, String)>,
     component_angle: f64,
-    /// Hinge hand for this run of the Door tool. Facing follows the pointer.
-    door_flip_hand: bool,
+    /// Hand for this run of the Door or the Window tool, as Space turns it. Facing follows the pointer.
+    opening_flip_hand: bool,
     rehost: Option<rehost::Pending>,
     /// Face for this run of the Window tool, over the one the pointer's side picks.
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
-    sweep_pick: Option<(String, String)>,
+    sweep_pick: Option<bimcraft_core::family::profile::Choice>,
     /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
@@ -2660,6 +2674,9 @@ impl BimApp {
             materials_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
+            library_files: Vec::new(),
+            library_shown: None,
+            asset_source: None,
             families: Vec::new(),
             next_doc: 1,
             projects: Vec::new(),
@@ -2735,6 +2752,9 @@ impl BimApp {
             manage_links: None,
             coordination: None,
             asset_manager: None,
+            family_browser: None,
+            place_loaded: None,
+            family_files: None,
             select_by_id: None,
             curtain_location: None,
             run_script: None,
@@ -2757,7 +2777,7 @@ impl BimApp {
             new_takeoff: None,
             component: None,
             component_angle: 0.0,
-            door_flip_hand: false,
+            opening_flip_hand: false,
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
@@ -3265,6 +3285,7 @@ impl BimApp {
         self.family_keys(&ctx);
         self.os_requests(&ctx);
         self.dialog_answered(&ctx);
+        self.poll_family_files(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
         let title = match self.family_title() {
@@ -3412,6 +3433,7 @@ impl BimApp {
         self.apply_pending_pick(&ctx);
         self.palette_windows(&ctx);
         self.drag_and_drop(&ctx);
+        self.family_drop_hint(&ctx);
         self.warning(&ctx);
         self.dialogs(&ctx);
         self.find_window(&ctx);
@@ -3679,6 +3701,8 @@ impl BimApp {
             || self.manage_links.is_some()
             || self.coordination.as_ref().is_some_and(|d| d.visible)
             || self.asset_manager.is_some()
+            || self.family_browser_open()
+            || self.family_loading.is_some()
             || self.pdf_page_box.is_some()
             || self.select_by_id.is_some()
             || self.run_script.is_some()
@@ -4358,10 +4382,7 @@ impl BimApp {
             Some(Element::StructuralColumn(_)) => Tool::Stand("structuralcolumn"),
             Some(Element::Footing(_)) => Tool::Stand("footing"),
             Some(e) if e.run().is_some() => Tool::Run(e.category(), None),
-            Some(Element::Component(c)) => {
-                self.component = Some((c.family.clone(), c.type_name.clone()));
-                Tool::Component
-            }
+            Some(Element::Component(c)) => self.pick_to_place(c.family.clone(), c.type_name.clone()),
             Some(Element::Stair(_)) => Tool::Stair(Vec::new()),
             Some(Element::Ramp(_)) => Tool::Ramp(Vec::new()),
             Some(Element::Railing(_)) => Tool::Railing(Vec::new()),
@@ -4400,6 +4421,9 @@ impl BimApp {
         if let Some((id, e)) = picked
             && let Some(name) = element_json(&m, id)["type"].as_str()
         {
+            if matches!(e, Element::Column(_)) {
+                self.opening_families.remove("column");
+            }
             self.types.insert(e.category(), name.to_string());
         }
         self.set_tool(tool);
@@ -4450,10 +4474,13 @@ impl BimApp {
         };
         if self.selection.len() == 1 {
             if let Some(el) = self.session.model.elements.get(first) {
+                if matches!(el, Element::Column(_)) {
+                    self.opening_families.remove("column");
+                }
                 self.types.insert(el.category(), typ.to_string());
             }
             if let Some(f) = src["family"].as_str() {
-                self.component = Some((f.to_string(), typ.to_string()));
+                self.pick_to_place(f.to_string(), typ.to_string());
             }
             self.status = Status {
                 text: tf("Match Properties: source type '{}' selected. Select target elements and press MA again.", &[typ]),
@@ -4652,8 +4679,7 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
-        self.door_flip_hand = false;
-        self.window_flip_facing = false;
+        self.forget_flips();
         self.tool = tool;
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
@@ -4819,18 +4845,11 @@ impl BimApp {
         }
     }
 
-    /// While placing a swinging door Space changes only its pending hand; while placing a window it changes the
-    /// pending face. With one door selected, step through the four Opens tiles in order with the same instance edit
-    /// as a tile click.
+    /// While placing a door Space changes only its pending hand; while placing a window it changes the pending face, then the
+    /// hand with it. With doors and windows selected, it steps each through all its family can turn.
     fn opening_space(&mut self) -> bool {
         match self.tool {
-            Tool::Door if self.plan_level().is_some() => {
-                if !self.picked_door_swings() {
-                    return false;
-                }
-                self.door_flip_hand = !self.door_flip_hand;
-            }
-            Tool::Window if self.plan_level().is_some() => self.window_flip_facing = !self.window_flip_facing,
+            Tool::Door | Tool::Window if self.plan_level().is_some() => return self.place_space(self.tool == Tool::Door),
             Tool::Modify if self.sketch.is_none() => {
                 let ids = self.flippable();
                 if ids.is_empty() {
@@ -4872,12 +4891,6 @@ impl BimApp {
         true
     }
 
-    /// Whether the Door tool's picked type is a swing door, whose hinge Space can turn.
-    fn picked_door_swings(&self) -> bool {
-        let (family, ty) = self.opening_pick("door");
-        ty.as_deref().is_some_and(|t| self.session.model.door_flips(family.as_deref(), t).hand)
-    }
-
     /// Whether every selected element is an opening that Space can turn, so the status can say what Space does.
     fn selection_flips(&self) -> bool {
         let m = &self.session.model;
@@ -4885,14 +4898,18 @@ impl BimApp {
             && self.selection.iter().all(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| flips.any()))
     }
 
-    /// Whether the selection is only doors with no Opens positions, so Space has no swing to turn.
-    fn selection_has_no_swing(&self) -> bool {
+    /// Whether the selection is one component with flip arrows.
+    fn component_arrows(&self) -> bool {
+        let m = &self.session.model;
+        let [id] = self.selection.as_slice() else { return false };
+        matches!(m.elements.get(*id), Some(Element::Component(c)) if m.component_flips(c).any())
+    }
+
+    /// Whether the selection is only doors and windows whose families turn nothing over, so Space has nothing to do.
+    fn selection_flips_nothing(&self) -> bool {
         let m = &self.session.model;
         !self.selection.is_empty()
-            && self
-                .selection
-                .iter()
-                .all(|id| matches!(m.elements.get(*id), Some(Element::Door(o)) if !m.door_flips(o.family.as_deref(), &o.type_name).any()))
+            && self.selection.iter().all(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| !flips.any()))
     }
 
     /// The selected elements Space and Flip turn over: walls, stairs, and doors and windows whose type flips.
@@ -5924,6 +5941,7 @@ impl BimApp {
         fresh.family_loading = self.family_loading.take();
         fresh.family_decided = self.family_decided.take();
         fresh.favorites_path = self.favorites_path.take();
+        (fresh.library_files, fresh.library_shown) = (std::mem::take(&mut self.library_files), self.library_shown.take());
         fresh.family_clip = self.family_clip.take();
         fresh.paste_asked = self.paste_asked.take();
         fresh
@@ -5948,6 +5966,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // On a project, a family is loaded into it.
+        self.drop_on_project(&mut dropped);
         self.opens.extend(dropped);
         // A Revit file being read holds the files that come meanwhile, which are opened in turn once it is over: the last one wins.
         if !self.importing()
@@ -7372,6 +7392,14 @@ impl BimApp {
     /// Manage: the project's settings, as Revit's tab has them.
     /// Insert: what comes into the project from other files, as Revit's tab. Link: other projects, and laser scans.
     fn insert_tab(&mut self, ui: &mut Ui) {
+        panel(ui, msg!("Family"), |ui| {
+            let tip = msg!(
+                "Insert Family: the library that comes with BIMCraft, doors, windows, furniture, columns, beams and more, looked through as pictures, and the family picked loaded and placed"
+            );
+            if big_button(ui, Icon::InsertFamily, "Insert Family", self.family_browser_open(), tip).clicked() {
+                self.open_family_browser();
+            }
+        });
         panel(ui, msg!("Link"), |ui| {
             let tip = msg!(
                 "Link Model (LK): another project, a BIMCraft file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
@@ -7442,6 +7470,7 @@ impl BimApp {
                 }
             });
         });
+        panel(ui, msg!("Library"), |ui| self.asset_manager_button(ui));
     }
 
     /// Collaborate: Co-Work, others working on this project live.
@@ -7495,11 +7524,8 @@ impl BimApp {
                 || self.line_styles_dialog.is_some()
                 || self.fill_patterns_dialog.is_some()
                 || self.text_types_dialog.is_some()
-                || self.asset_manager.is_some()
                 || self.halftone_dialog.is_some();
-            let tip = msg!(
-                "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
-            );
+            let tip = msg!("Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone");
             let r = big_button(ui, Icon::AnnotationSettings, "Annotation Settings", open, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 // As wide as its longest name, not the window.
@@ -7532,12 +7558,6 @@ impl BimApp {
                 );
                 if list_row(ui, Icon::Halftone, "Halftone/Underlay", false, tip).clicked() {
                     self.open_halftone();
-                }
-                let tip = msg!(
-                    "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
-                );
-                if list_row(ui, Icon::Materials, "Asset Manager", false, tip).clicked() {
-                    self.open_asset_manager();
                 }
             });
             let now_std = self.session.model.standard();
@@ -9150,9 +9170,12 @@ impl BimApp {
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
-                msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
+                msg!("Click a flip arrow, or press Space, to turn it left/right or inside/outside.")
             }
-            Tool::Modify if self.selection_has_no_swing() => msg!("This door has no swing to flip."),
+            Tool::Modify if self.component_arrows() => {
+                msg!("Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round.")
+            }
+            Tool::Modify if self.selection_flips_nothing() => msg!("Its family has no flip arrows, so it turns over neither way."),
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),
             Tool::Wall(chain) if chain.is_empty() => msg!("Click to enter the wall's start point; Q pins a guide there."),
             Tool::Wall(_) => msg!(
@@ -9161,9 +9184,18 @@ impl BimApp {
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
             Tool::PickNewHost => msg!("Pick another straight wall on the same level and base. Click to place; Esc cancels."),
-            Tool::Door if !self.picked_door_swings() => msg!("This door has no swing to flip. Click a wall to place it."),
+            Tool::Door if !self.picked_flips(true).hand => {
+                msg!("Click a wall to place the door; the pointer's side of the wall sets which side it opens to.")
+            }
             Tool::Door => {
-                msg!("Click a wall to place the door. Space flips the hinge; the pointer's side of the wall sets the swing.")
+                msg!(
+                    "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
+                )
+            }
+            Tool::Window if self.picked_flips(false).hand => {
+                msg!(
+                    "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
+                )
             }
             Tool::Window => {
                 msg!("Click a wall to place the window. Space flips its face; the pointer's side sets which face is out.")
@@ -9598,12 +9630,26 @@ impl BimApp {
         let fits = |f: &bimcraft_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
             // A profile is swept along a wall or a path, never placed on its own.
-            _ => !f.is_profile(),
+            // A column of a family is the Column tool's.
+            _ => !f.is_profile() && f.category != bimcraft_core::family::Category::Column,
         };
         self.component
             .clone()
             .filter(|(f, t)| m.families.get(f).is_some_and(|f| fits(f) && f.types.contains_key(t)))
             .or_else(|| m.families.iter().filter(|(_, f)| fits(f)).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone()))))
+    }
+
+    /// Family `family`'s type `ty` made what its tool places, and that tool: Column for a column family, else Component.
+    pub(crate) fn pick_to_place(&mut self, family: String, ty: String) -> Tool {
+        let column = self.session.model.families.get(&family).is_some_and(|f| f.category == bimcraft_core::family::Category::Column);
+        if column {
+            self.opening_families.insert("column", family);
+            self.types.insert("column", ty);
+            Tool::Column
+        } else {
+            self.component = Some((family, ty));
+            Tool::Component
+        }
     }
 
     /// The annotation family and type the Symbol tool places, when what it picked is one.
@@ -10118,6 +10164,7 @@ impl BimApp {
         self.manage_links_window(ctx);
         self.coordination_window(ctx);
         self.asset_manager_window(ctx);
+        self.family_browser_window(ctx);
         self.pdf_page_window(ctx);
         self.purge_window(ctx);
         self.cowork_window(ctx);

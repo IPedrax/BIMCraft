@@ -199,9 +199,17 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 /// File > New > Family…'s category `name`, then OK: the row in the dialog, under its "Category:", not a ribbon button of the name.
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
-    let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
-    click_at(h, row.expect("the category is listed").center());
+    let heading = h.get_by_label("Category:").rect();
+    // The list is longer than a small window: scrolled to the row, as a person does, then the row where it stands.
+    // Under the heading and in line with it: the window behind the dialog has labels of the same words.
+    let below = |n: &egui_kittest::Node<'_>| n.rect().top() > heading.top() && (n.rect().left() - heading.left()).abs() < 20.0;
+    let row = h.get_all_by_label(name).filter(below).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    let row = row.expect("the category is listed");
+    row.scroll_to_me();
+    let id = row.accesskit_node().id();
+    h.run_steps(8);
+    let row = h.get_all_by_label(name).find(|n| n.accesskit_node().id() == id).map(|n| n.rect());
+    click_at(h, row.expect("the category is still listed").center());
     press_near(h, "OK", "Category:");
 }
 
@@ -7667,6 +7675,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 mod adaptive_modelling;
 mod align;
 mod annotation_views;
+mod asset_library;
 mod asset_manager;
 mod assistant;
 mod autosave;
@@ -7682,6 +7691,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod column_families;
 mod component_paint;
 mod contour;
 mod control;
@@ -7699,6 +7709,7 @@ mod dock_policy;
 mod draw;
 mod electrical;
 mod export;
+mod family_browser;
 mod family_formulas;
 mod fascia;
 mod file_extensions;
@@ -7747,6 +7758,7 @@ mod presets;
 mod printsets;
 mod profile;
 mod profile_align;
+mod profile_pick;
 mod project_tab;
 mod project_templates;
 mod projectinfo;
@@ -8966,6 +8978,7 @@ mod family_witness_lines;
 #[cfg(test)]
 mod family_work_plane;
 mod family_zoom;
+mod flip_arrows;
 mod fly;
 mod highlight3d;
 mod industrial_doors;

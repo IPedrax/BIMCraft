@@ -2,23 +2,29 @@
 //! fill patterns, line patterns, line styles and pictures, each with its id, its GUID and where it is used: what names it,
 //! and where that is.
 //!
-//! What uses an asset is found as Purge Unused counts it (`Model::lib_refs_mut`), each place by who holds it: an element
-//! (a detail line its style, a face painted its material), a type's layer, a family, another asset (a material its picture
-//! and fill patterns, a fill type its patterns, a line style its pattern), a view template's overrides or a group's member.
+//! What uses an asset is read off the one list of what names what (`names.rs`), as Purge Unused, a rename and a delete read it,
+//! each place by who holds it: an element (a detail line its style, a face painted its material), a type's layer, a family,
+//! another asset (a material its picture and fill patterns, a fill type its patterns, a line style its pattern), a view
+//! template's overrides or a group's member.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
 use crate::ids::Id;
-use crate::library::Kind;
+use crate::library::{Entry, Kind};
 use crate::model::Model;
+use crate::names::{Holder, Part, Slot};
 
 /// The kinds the Asset Manager lists, as `assets` names them, in the order its tabs have them.
 pub const KINDS: [&str; 6] = ["materials", "fill_types", "fill_patterns", "line_patterns", "line_styles", "pictures"];
 
 /// Their names, for an error.
 pub const KIND_NAMES: &str = "materials, fill_types, fill_patterns, line_patterns, line_styles or pictures";
+
+/// What `assets` lists besides, to look at: families and system types. A `.bima` doesn't hold them and `delete_assets` doesn't
+/// take them; they come in from a library (`starters`).
+pub const LISTED: [&str; 2] = ["families", "types"];
 
 /// The library kind each of [`KINDS`] is.
 fn library_kind(kind: &str) -> Option<Kind> {
@@ -56,6 +62,13 @@ pub enum User {
     Group(String),
     /// What a phase filter draws a status with.
     PhaseOverride(String),
+    /// Any other entry of the library.
+    Entry {
+        kind: Kind,
+        name: String,
+    },
+    /// The project itself, by which setting.
+    Project(String),
 }
 
 impl User {
@@ -76,102 +89,89 @@ impl User {
             User::ScheduleStyle(n) => json!({"kind": "schedule_style", "name": n}),
             User::Group(n) => json!({"kind": "group", "name": n}),
             User::PhaseOverride(n) => json!({"kind": "phase_override", "name": n}),
+            User::Entry { kind, name } => json!({"kind": "entry", "entry": kind.label(), "name": name}),
+            User::Project(setting) => json!({"kind": "project", "name": setting}),
+        }
+    }
+}
+
+impl User {
+    /// The user a name's holder is.
+    fn of(holder: &Holder, slot: Slot) -> User {
+        let (kind, name) = match holder {
+            Holder::Element(id) => return User::Element(*id),
+            Holder::ScheduleStyle(n) => return User::ScheduleStyle(n.to_string()),
+            Holder::Phase(status) => return User::PhaseOverride(format!("{status:?}")),
+            Holder::Project(setting) => return User::Project(setting.to_string()),
+            Holder::Entry(kind, name) => (*kind, name.to_string()),
+        };
+        match kind {
+            Kind::Type(category) => {
+                let category = match category.as_str() {
+                    "curtainpanel" => "curtain_panel",
+                    "cornermullion" => "corner_mullion",
+                    c => c,
+                };
+                let what = match slot.part {
+                    Part::Layer(i) => format!("layer {}", i + 1),
+                    Part::Is(what) => what.to_string(),
+                };
+                User::Type { category: category.into(), name, what }
+            }
+            Kind::Family => User::Family(name),
+            Kind::Material => User::Material(name),
+            Kind::FilledRegionType => User::FillType(name),
+            Kind::LineStyle => User::LineStyle(name),
+            Kind::GridType => User::GridType(name),
+            Kind::ViewTemplate => User::ViewTemplate(name),
+            Kind::DetailGroup | Kind::ModelGroup => User::Group(name),
+            kind => User::Entry { kind: kind.clone(), name },
         }
     }
 }
 
 /// Who uses each asset of the project, by its kind and name: each user once, in order.
 pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
+    users_of(m, &|kind, _| library_kind_listed(kind))
+}
+
+/// Who uses the entry `name` of `kind`, whatever kind that is: each user once, in order.
+pub fn users_of_entry(m: &Model, kind: &Kind, name: &str) -> Vec<User> {
+    users_of(m, &|k, n| k == kind && n == name).into_values().next().unwrap_or_default()
+}
+
+/// Who uses the entries `wanted` picks, by kind and name: read off the one list ([`Model::names_mut`]).
+/// ponytail: on a copy of the model, as `Model::library_uses` (the list takes `&mut`).
+fn users_of(m: &Model, wanted: &dyn Fn(&Kind, &str) -> bool) -> BTreeMap<(Kind, String), Vec<User>> {
     let mut out: BTreeMap<(Kind, String), Vec<User>> = BTreeMap::new();
-    let mut add = |kind: &Kind, name: &str, who: User| {
-        if library_kind_listed(kind) && !name.is_empty() {
-            let list = out.entry((kind.clone(), name.to_string())).or_default();
-            if !list.contains(&who) {
-                list.push(who);
+    // One holder's names come one after another, but an element's may name one entry twice (two faces of a paint).
+    let mut seen: BTreeSet<(Kind, String, User)> = BTreeSet::new();
+    m.clone().names_mut(&mut |holder, slot, kind, name| {
+        if !name.is_empty() && wanted(kind, name) {
+            let who = User::of(holder, slot);
+            if seen.insert((kind.clone(), name.clone(), who.clone())) {
+                out.entry((kind.clone(), name.clone())).or_default().push(who);
             }
         }
-    };
-    for (id, e) in m.elements.iter() {
-        e.clone().lib_refs_mut(&mut |k, n| add(k, n, User::Element(*id)));
-    }
-    let t = &*m.types;
-    let layered = [
-        ("wall", t.wall.iter().map(|(n, x)| (n, &x.layers[..])).collect::<Vec<_>>()),
-        ("floor", t.floor.iter().map(|(n, x)| (n, &x.layers[..])).collect()),
-        ("roof", t.roof.iter().map(|(n, x)| (n, &x.layers[..])).collect()),
-        ("ceiling", t.ceiling.iter().map(|(n, x)| (n, &x.layers[..])).collect()),
-        ("toposolid", t.toposolid.iter().map(|(n, x)| (n, &x.layers[..])).collect()),
-    ];
-    for (category, types) in layered {
-        for (name, layers) in types {
-            for (i, l) in layers.iter().enumerate() {
-                let what = format!("layer {}", i + 1);
-                add(&Kind::Material, &l.material, User::Type { category: category.into(), name: name.clone(), what });
-            }
-        }
-    }
-    for (category, types) in t.runs.iter() {
-        for (name, r) in types {
-            add(&Kind::Material, &r.material, User::Type { category: category.clone(), name: name.clone(), what: "material".into() });
-        }
-    }
-    for (name, x) in &t.curtain_panel {
-        add(&Kind::Material, &x.material, User::Type { category: "curtain_panel".into(), name: name.clone(), what: "material".into() });
-    }
-    for (category, types) in [("mullion", &t.mullion), ("corner_mullion", &t.corner_mullion)] {
-        for (name, x) in types {
-            add(&Kind::Material, &x.material, User::Type { category: category.into(), name: name.clone(), what: "material".into() });
-        }
-    }
-    for (name, f) in m.families.iter() {
-        f.clone().material_refs_mut(&mut |mat| add(&Kind::Material, mat, User::Family(name.clone())));
-    }
-    for (name, x) in m.materials.iter() {
-        if let Some(tx) = &x.texture {
-            add(&Kind::Picture, &tx.image, User::Material(name.clone()));
-        }
-        for p in [&x.cut_pattern, &x.surface_pattern].into_iter().flatten() {
-            add(&Kind::FillPattern, p, User::Material(name.clone()));
-        }
-    }
-    for (name, x) in &m.region_types {
-        for p in [&x.foreground, &x.background].into_iter().flatten() {
-            add(&Kind::FillPattern, p, User::FillType(name.clone()));
-        }
-    }
-    for (name, x) in &m.line_styles {
-        if let Some(p) = &x.pattern {
-            add(&Kind::LinePattern, p, User::LineStyle(name.clone()));
-        }
-    }
-    for (name, x) in &m.grid_types {
-        if let Some(p) = &x.line_pattern {
-            add(&Kind::LinePattern, p, User::GridType(name.clone()));
-        }
-    }
-    for (name, vt) in &m.view_templates {
-        crate::library::graphics_refs(&mut vt.graphics.clone(), &mut |k, n| add(k, n, User::ViewTemplate(name.clone())));
-    }
-    for (name, style) in &m.schedule_styles {
-        let mut style = style.clone();
-        crate::library::schedule_style_refs(&mut style, &mut |k, n| add(k, n, User::ScheduleStyle(name.clone())));
-    }
-    for (name, g) in m.detail_groups.iter().chain(m.model_groups.iter()) {
-        for member in &g.members {
-            member.element.clone().lib_refs_mut(&mut |k, n| add(k, n, User::Group(name.clone())));
-        }
-    }
-    for (status, o) in &m.phase_overrides {
-        for p in o.clone().patterns_mut() {
-            add(&Kind::FillPattern, p, User::PhaseOverride(format!("{status:?}")));
-        }
-    }
+    });
     out
+}
+
+/// Why the entry `name` of `kind` can't go: what uses it, by name, up to three of them. None where nothing does.
+pub fn in_use(m: &Model, kind: &Kind, name: &str) -> Option<String> {
+    let users = users_of_entry(m, kind, name);
+    (!users.is_empty()).then(|| told(m, &users))
+}
+
+/// `users` in a message: the first three, and how many more.
+fn told(m: &Model, users: &[User]) -> String {
+    let more = if users.len() > 3 { format!(" and {} more", users.len() - 3) } else { String::new() };
+    format!("{}{more}", users.iter().take(3).map(|u| describe(u, m)).collect::<Vec<_>>().join(", "))
 }
 
 /// Whether the Asset Manager lists entries of `kind`.
 fn library_kind_listed(kind: &Kind) -> bool {
-    KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
+    matches!(kind, Kind::Type(_) | Kind::Family) || KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
 }
 
 /// The names of the project's assets of one of [`KINDS`], in order.
@@ -188,7 +188,8 @@ pub fn names(m: &Model, kind: &str) -> Vec<String> {
 }
 
 /// The list for each kind `kind` names, or for every kind: `{materials: [row, …], …}`, a row `{name, id, guid, uses,
-/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with.
+/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with. Of [`LISTED`], a row says its `category` too, and
+/// a family's its `types`.
 pub fn list(m: &Model, kind: Option<&str>) -> Value {
     let users = users(m);
     let mut out = serde_json::Map::new();
@@ -215,6 +216,26 @@ pub fn list(m: &Model, kind: Option<&str>) -> Value {
             .collect();
         out.insert((*k).to_string(), Value::Array(rows));
     }
+    let wants = |k: &str| kind.is_none_or(|want| want == k);
+    let row = |lk: &Kind, name: &str, category: &str| {
+        let by: Vec<Value> = users.get(&(lk.clone(), name.to_string())).into_iter().flatten().map(|u| u.json(m)).collect();
+        let (id, guid) = (m.library.id(lk, name), m.library.guid(lk, name));
+        json!({"name": name, "category": category, "id": id, "guid": guid, "uses": by.len(), "used_by": by})
+    };
+    if wants("families") {
+        let rows = m.families.iter().map(|(name, f)| {
+            let mut row = row(&Kind::Family, name, &crate::family::category_name(f.category));
+            row["types"] = json!(f.types.keys().collect::<Vec<_>>());
+            row
+        });
+        out.insert("families".into(), rows.collect());
+    }
+    if wants("types") {
+        let mut types: Vec<(&str, &Entry)> =
+            m.library.entries().filter_map(|(_, e)| if let Kind::Type(c) = &e.kind { Some((c.as_str(), e)) } else { None }).collect();
+        types.sort_by_key(|(category, e)| (*category, &e.name));
+        out.insert("types".into(), types.into_iter().map(|(category, e)| row(&e.kind, &e.name, category)).collect());
+    }
     Value::Object(out)
 }
 
@@ -227,20 +248,15 @@ pub fn delete(m: &mut Model, chosen: &[(String, String)]) -> Result<Vec<(String,
             return Err(format!("the project has no {} named `{name}`", lk.label()));
         }
         // What else of the chosen uses it goes with it, so a material and its own picture are taken together.
-        let by: Vec<String> = users
+        let by: Vec<User> = users
             .get(&(lk.clone(), name.clone()))
             .into_iter()
             .flatten()
             .filter(|u| !chosen.iter().any(|(k, n)| user_is(u, k, n)))
-            .map(|u| describe(u, m))
+            .cloned()
             .collect();
         if !by.is_empty() {
-            let more = if by.len() > 3 { format!(" and {} more", by.len() - 3) } else { String::new() };
-            return Err(format!(
-                "{} `{name}` is used by {}{more}: take it off them first",
-                lk.label(),
-                by.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
-            ));
+            return Err(format!("{} `{name}` is used by {}: take it off them first", lk.label(), told(m, &by)));
         }
     }
     for (kind, name) in chosen {
@@ -294,5 +310,7 @@ fn describe(u: &User, m: &Model) -> String {
         User::ScheduleStyle(n) => format!("schedule style {n}"),
         User::Group(n) => format!("group {n}"),
         User::PhaseOverride(n) => format!("phase override {n}"),
+        User::Entry { kind, name } => format!("{} {name}", kind.label()),
+        User::Project(setting) => format!("the project's {setting}"),
     }
 }

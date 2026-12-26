@@ -1,0 +1,234 @@
+{
+ "category": "plumbing",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Seat Height - 200"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "ac8d6801-cbb1-42d1-a95b-868e8477230a",
+   "id": 997918,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Waste",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 100.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Seat Height - 70"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "5c4eadb8-1aaa-486e-8ef2-150c61df0fef",
+   "id": 997917,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Flush water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\nfn d_shape(a, y0, z) { let q = [[a, 0, z]]; for i in 0..=16 { let t = -i * 180.0 / 16; q.push([a * cosd(t), y0 + a * 1.15 + a * 1.15 * sind(t), z]); } q.push([-a, 0, z]); q.reverse(); q }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet s = p.Seat_Height;\nlet a = w / 2;\no.push(stack([d_shape(a * 0.45, -d * 0.55, s - 290), d_shape(a * 0.72, -d * 0.82, s - 190), d_shape(a * 0.95, -d + 8, s - 45), d_shape(a * 0.97, -d + 4, s - 24)]).material(p.Ceramic_Material));\no.push(stack([d_shape(a, -d, s - 22), d_shape(a, -d, s + 6), d_shape(a * 0.95, -d + 10, s + 16)]).material(p.Ceramic_Material));\nif p.Flush_Plate { o.push(rbox(-125, -12, 1000, 125, 0, 1165, 6).material(p.Plate_Material)); for x in [-52, 52] { o.push(cyl(0, 0, 36, 0, 5).rotate_x(90).move(x, -12, 1082).material(p.Plate_Material)); } }\no\n",
+   "from": 0.0,
+   "guid": "668fc07a-402c-4628-b5a1-2ec27208de5e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997916,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Waste\no.push(mt(port([0, 0, p.Seat_Height - 200], [0, 1, 0], 40, ngon(100 / 2.0, 24), ngon(100 / 2.0 + 5, 24)), \"White Steel\"));\n// Flush water\no.push(mt(port([0, 0, p.Seat_Height - 70], [0, 1, 0], 40, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "fb426ac7-bea4-43f7-aaab-03e5fae0434f",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997915,
+   "to": 0.0
+  }
+ ],
+ "kind": "wc",
+ "name": "Wall-Hung Toilet",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 370
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 540
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Seat Height",
+   "value": 430
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Flush Plate",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Ceramic Material",
+   "value": "Glazed Ceramic"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Plate Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {
+   "Ceramic Material": "Dark Stone",
+   "Plate Material": "Black Steel"
+  },
+  "Compact": {
+   "Depth": 480,
+   "Width": 350
+  },
+  "Standard": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Dark Stone": {
+   "color": [
+    74,
+    76,
+    80
+   ]
+  },
+  "Glazed Ceramic": {
+   "color": [
+    246,
+    246,
+    243
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

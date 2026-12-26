@@ -90,6 +90,14 @@ pub struct Curb {
     pub ramps: Vec<CurbRamp>,
 }
 
+impl Curb {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let Curb { height: _, width: _, reveal: _, profile: _, material, ramps: _ } = self;
+        crate::names::material(material, crate::names::Slot::by_name("curb"), f);
+    }
+}
+
 impl Default for Curb {
     fn default() -> Curb {
         Curb { height: 300.0, width: 150.0, reveal: 150.0, profile: CurbProfile::Square, material: String::new(), ramps: Vec::new() }
@@ -122,7 +130,7 @@ pub fn offset(line: &[P2], d: f64) -> Option<Vec<P2>> {
     let normal = |a: P2, b: P2| {
         let v = b - a;
         let len = v.length();
-        (len > TOL).then(|| P2(-v.1 / len, v.0 / len))
+        (len > TOL).then_some(P2(-v.1 / len, v.0 / len))
     };
     let n = line.len();
     let mut out = Vec::with_capacity(n);

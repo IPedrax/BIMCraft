@@ -52,6 +52,8 @@ pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
 pub mod codes;
+// Its tests of file sizes stand beside what they test.
+#[allow(clippy::items_after_test_module)]
 mod commands;
 #[cfg(test)]
 mod component_dims_tests;
@@ -134,6 +136,9 @@ mod family_face_tests;
 mod family_fineness_tests;
 #[cfg(test)]
 mod family_label_tests;
+pub mod family_library;
+#[cfg(test)]
+mod family_library_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;
 #[cfg(test)]
@@ -187,6 +192,7 @@ pub mod fills;
 mod fixtures;
 #[cfg(test)]
 mod flip_tests;
+pub mod flips;
 #[cfg(test)]
 mod flow_tests;
 mod font;
@@ -294,6 +300,7 @@ pub mod mesh_in;
 #[cfg(test)]
 mod mesh_in_tests;
 pub mod model;
+pub mod names;
 pub mod nbr5410;
 pub mod nested_elements;
 pub mod network;
@@ -425,6 +432,9 @@ mod spot_coordinate_tests;
 pub mod spots;
 pub mod stairs;
 pub mod standards;
+pub mod starters;
+#[cfg(test)]
+mod starters_tests;
 pub mod starting_view;
 #[cfg(test)]
 mod starting_view_tests;

@@ -1,0 +1,346 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length * 0.02",
+    0.0,
+    0.0
+   ],
+   "depth": "Width - 600",
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "b701389b-7db7-44ad-a2e2-4f6d0769de09",
+   "id": 998646,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Length * 0.2"
+  },
+  {
+   "at": [
+    "-Length * 0.32",
+    0.0,
+    0.0
+   ],
+   "depth": "Width - 600",
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "return_air",
+   "flow": "in",
+   "guid": "9aa8ef5b-6e3a-4761-9cbb-4ff4d9819ac9",
+   "id": 998645,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Return air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Length * 0.2"
+  },
+  {
+   "at": [
+    "Length * 0.12",
+    "-Width / 2 - 60",
+    "Curb Height + 160"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "gas",
+   "flow": "in",
+   "guid": "b13dbb79-3a91-4acf-bee6-348ba6ba444b",
+   "id": 998644,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Gas",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length * 0.05",
+    "-Width / 2 - 60",
+    "Curb Height + 50"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "10f962ce-0122-4816-b4a4-8d02d719f7ba",
+   "id": 998643,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condensate",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 32.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.02",
+    "-Width / 2 - 14",
+    "Curb Height + 500"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "85dc4ef3-110e-4784-b16d-61f971153115",
+   "id": 998642,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\nfn casing(x0, x1, y0, y1, z0, z1, joints, skin, frame) {\n    let k = 42;\n    let e = 5;\n    let q = [bx(x0, y0, z0, x1, y1, z1).material(skin)];\n    for y in [y0, y1 - k] { for z in [z0, z1 - k] { q.push(bx(x0 - e, if y == y0 { y - e } else { y }, if z == z0 { z - e } else { z }, x1 + e, if y == y0 { y + k } else { y + k + e }, if z == z0 { z + k } else { z + k + e }).material(frame)); } }\n    for x in joints { let a = max(x - k / 2.0, x0 - e); let b = min(x + k / 2.0, x1 + e);\n        for y in [y0 - e, y1] { q.push(bx(a, y, z0, b, y + e, z1).material(frame)); }\n        q.push(bx(a, y0, z1, b, y1, z1 + e).material(frame)); }\n    q\n}\n// A door in a casing's front: its leaf, two handles, and a round window where it has one\nfn door(x0, x1, y, z0, z1, glass, skin) {\n    let q = [rbox(x0, y - 9, z0, x1, y, z1, 10).material(skin)];\n    for z in [z0 + (z1 - z0) * 0.25, z0 + (z1 - z0) * 0.75] { q.push(bx(x1 - 55, y - 32, z - 45, x1 - 35, y - 9, z + 45).material(\"Black Steel\")); }\n    if glass { q.push(cyl(0, 0, 85, 0, 6).rotate_x(90).move((x0 + x1) / 2, y - 9, (z0 + z1) / 2).material(\"Black Steel\")); q.push(cyl(0, 0, 68, 0, 3).rotate_x(90).move((x0 + x1) / 2, y - 15, (z0 + z1) / 2).material(\"Clear Glass\")); }\n    q\n}\nfn rotor(x, y, z, r, up, ring) {\n    let q = [extrude(ngon(r + r * 0.09, 32).hole(ngon(r, 32)), up).material(ring), cyl(0, 0, r - 1, 0, 4).material(\"Screen\"), cyl(0, 0, r * 0.22, 4, up * 0.8).material(\"Black Steel\")];\n    for a in 0..6 { q.push(bx(r * 0.2, -r * 0.13, 0, r * 0.94, r * 0.13, 5).rotate_x(20).rotate_z(a * 60).move(0, 0, up * 0.5).material(\"Cast Iron\")); }\n    for k in [0.42, 0.72] { q.push(extrude(ngon(r * k + 5, 28).hole(ngon(r * k - 5, 28)), up - 5, up + 3).material(\"Black Steel\")); }\n    for a in 0..3 { q.push(bx(-r, -4, up - 5, r, 4, up + 2).rotate_z(a * 60).material(\"Black Steel\")); }\n    q.map(|s| s.move(x, y, z))\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\n// a packaged unit on its curb: air up and down through the roof, its condenser's fans at the right\nlet l = p.Length;\nlet b = p.Curb_Height;\nlet y = -w / 2;\nlet c = l * 0.16;\no.push(extrude(rect(-l / 2 + 80, y + 80, l / 2 - 80, w / 2 - 80).hole(rect(-l / 2 + 130, y + 130, l / 2 - 130, w / 2 - 130)), 0, b - 5).material(p.Hood_Material));\no.push(casing(-l / 2, l / 2, y, w / 2, b, b + h, [-l / 2 + l * 0.3, c, l / 2 - 20], p.Casing_Material, p.Frame_Material));\no.push(door(-l / 2 + 60, -l * 0.2 - 40, y - 5, b + 70, b + h - 70, false, p.Casing_Material));\no.push(door(-l * 0.2 + 40, c - 60, y - 5, b + 70, b + h - 70, false, p.Casing_Material));\n// the coil round the condenser\nfor i in 0..14 { let z = b + 110 + i * (h - 220) / 14.0; o.push(bx(c + 60, y - 9, z, l / 2 - 60, y - 5, z + 28).material(\"Cast Iron\")); o.push(bx(l / 2, y + 90, z, l / 2 + 9, w / 2 - 90, z + 28).material(\"Cast Iron\")); o.push(bx(c + 60, w / 2 + 5, z, l / 2 - 60, w / 2 + 9, z + 28).material(\"Cast Iron\")); }\nlet r = min((l / 2 - c) / 2 - 90, w / 4 - 70);\nfor s in [-1, 1] { o.push(rotor((c + l / 2) / 2, s * w / 4, b + h + 4, r, 110, p.Frame_Material)); }\n// the outside air's hood\no.push(extrude(polygon([[0, 0], [0, h * 0.62], [-420, h * 0.2], [-420, 0]]), w - 300).rotate_x(90).move(-l / 2 - 5, w / 2 - 150, b + h * 0.3).material(p.Hood_Material));\no\n",
+   "from": 0.0,
+   "guid": "28e772bf-7827-47f2-b7af-e0857e7a09fe",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998641,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Supply air\no.push(mt(port([-p.Length * 0.02, 0, 0], [0, 0, -1], p.Curb_Height, rect(-(p.Length * 0.2) / 2.0 - 0, -(p.Width - 600) / 2.0 - 0, (p.Length * 0.2) / 2.0 + 0, (p.Width - 600) / 2.0 + 0), rect(-(p.Length * 0.2) / 2.0 - 20, -(p.Width - 600) / 2.0 - 20, (p.Length * 0.2) / 2.0 + 20, (p.Width - 600) / 2.0 + 20)), \"Galvanized Steel\"));\n// Return air\no.push(mt(port([-p.Length * 0.32, 0, 0], [0, 0, -1], p.Curb_Height, rect(-(p.Length * 0.2) / 2.0 - 0, -(p.Width - 600) / 2.0 - 0, (p.Length * 0.2) / 2.0 + 0, (p.Width - 600) / 2.0 + 0), rect(-(p.Length * 0.2) / 2.0 - 20, -(p.Width - 600) / 2.0 - 20, (p.Length * 0.2) / 2.0 + 20, (p.Width - 600) / 2.0 + 20)), \"Galvanized Steel\"));\n// Gas\no.push(mt(port([p.Length * 0.12, -p.Width / 2.0 - 60, p.Curb_Height + 160], [0, -1, 0], 70, ngon(25 / 2.0, 24), ngon(25 / 2.0 + 5, 24)), \"Brass\"));\n// Condensate\no.push(mt(port([-p.Length * 0.05, -p.Width / 2.0 - 60, p.Curb_Height + 50], [0, -1, 0], 70, ngon(32 / 2.0, 24), ngon(32 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "ab841a42-9440-4105-87be-e8a5eded3b1d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998640,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "ROOFTOPUNIT"
+ },
+ "name": "Rooftop Unit",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 3200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Curb Height",
+   "value": 350
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Hood Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 14000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "18 kW": {
+   "Height": 1100,
+   "Length": 2300,
+   "Load": 7000,
+   "Width": 1300
+  },
+  "35 kW": {},
+  "70 kW": {
+   "Height": 1700,
+   "Length": 4400,
+   "Load": 28000,
+   "Width": 2200
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

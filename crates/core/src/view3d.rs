@@ -6007,6 +6007,23 @@ impl Scene {
         self.fit_from(cam, look)
     }
 
+    /// What `look` shows of the model from the 3D view's usual side, filling a small square picture: no margin for a view's
+    /// marks, and as near as a small thing needs.
+    pub(crate) fn fill(&self, side: u32, look: &Look) -> Camera {
+        let cam = Camera {
+            azimuth: AZIMUTH,
+            elevation: ELEVATION,
+            scale: 1.0,
+            target: [0.0; 3],
+            width: side,
+            height: side,
+            lens: None,
+            oblique: None,
+        };
+        let Some((target, w, h)) = extent(&cam, &self.fitting_points(look)) else { return cam };
+        Camera { target, scale: (0.88 * f64::from(side) / w.max(h).max(1.0)).clamp(1e-6, 50.0), ..cam }
+    }
+
     fn fitting_points(&self, look: &Look) -> Vec<P3> {
         let cut = look.section_box();
         let mut pts = Vec::new();
@@ -6365,6 +6382,20 @@ impl Scene {
         let mut image = self.render_detailed(&scale.camera(cam), tints, look, detail);
         (image.view_width, image.view_height) = (cam.width.max(1), cam.height.max(1));
         image
+    }
+
+    /// What the scene holds and nothing else, no level drawn, filling a picture of `width` by `height` px seen from
+    /// `azimuth` and `elevation`: a family's preview.
+    pub(crate) fn alone(mut self, azimuth: f64, elevation: f64, width: u32, height: u32) -> Image {
+        self.levels.clear();
+        let look = Look::default();
+        // Fitted at a size its margin is a small part of, then brought to the picture's.
+        const K: u32 = 8;
+        let cam = self.fit_in(azimuth, elevation, width * K, height * K, &look);
+        // Fitted again about its middle: a view of a model takes in a metre at the least, and a clock is less.
+        let cam = self.fit_from_target(cam, &look);
+        let cam = Camera { scale: cam.scale / f64::from(K), width, height, ..cam };
+        self.render_in(&cam, &[], &look)
     }
 
     /// A section's or an elevation's picture: what `clip` keeps, in hidden line (faces the paper's
@@ -8379,7 +8410,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {

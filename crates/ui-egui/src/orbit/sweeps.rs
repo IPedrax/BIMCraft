@@ -5,9 +5,10 @@
 //! (`section.rs`) the face the cursor's ray meets first takes it the same way (`sweeps::wall_on_ray`).
 
 use super::*;
+use crate::profile_pick::Profiles;
+use bimcraft_core::family::profile::{self, Choice};
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
 use bimcraft_core::walls::{self, Axis};
-use egui::ComboBox;
 use serde_json::Value;
 
 /// The sweep a click in the 3D view would add: what `wall_sweep` would be given, and its triangles where it builds.
@@ -20,9 +21,9 @@ impl BimApp {
     /// The profile family and type the Wall: Sweep tool places: the one picked in the Options Bar while the project still has
     /// it, else its first profile's first type.
     pub(crate) fn sweep_profile(&self) -> Option<(String, String)> {
-        let all = sweeps::profiles(&self.session.model);
-        let picked = self.sweep_pick.as_ref().filter(|(f, t)| all.iter().any(|(name, types)| name == f && types.contains(t)));
-        picked.cloned().or_else(|| all.into_iter().find_map(|(f, types)| types.into_iter().next().map(|t| (f, t))))
+        let m = &self.session.model;
+        let picked = self.sweep_pick.clone().filter(|c| profile::has(m, c)).or_else(|| profile::choices(m).into_iter().next());
+        picked.map(|c| (c.family, c.type_name))
     }
 
     /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on. Off every
@@ -147,21 +148,10 @@ impl BimApp {
 impl BimApp {
     /// Wall: Sweep's Options Bar: the profile and its type, and Horizontal or Vertical.
     pub(crate) fn sweep_options(&mut self, ui: &mut Ui) {
-        let all = sweeps::profiles(&self.session.model);
-        let now = self.sweep_profile();
-        let l = ui.label(t("Profile:"));
-        let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f} : {ty}"));
-        let c = ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-            for (f, types) in &all {
-                for ty in types {
-                    let on = now.as_ref().is_some_and(|(a, b)| a == f && b == ty);
-                    if ui.selectable_label(on, format!("{f} : {ty}")).clicked() {
-                        self.sweep_pick = Some((f.clone(), ty.clone()));
-                    }
-                }
-            }
-        });
-        c.response.labelled_by(l.id);
+        let now = self.sweep_profile().map(|(f, ty)| Choice::new(f, ty));
+        if let Some(picked) = Profiles::of(&self.session.model).bar(ui, "sweep-profile", now.as_ref()) {
+            self.sweep_pick = Some(picked);
+        }
         ui.separator();
         ui.label(t("Placement:"));
         if ui.selectable_label(!self.sweep_vertical, t("Horizontal")).clicked() {

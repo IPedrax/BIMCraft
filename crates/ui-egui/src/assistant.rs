@@ -371,6 +371,11 @@ impl State {
     }
 }
 
+/// Whether the pointer was over the palette a moment ago, `at` its last time there.
+fn over_since(at: Option<f64>, now: f64) -> bool {
+    at.is_some_and(|at| now - at < 0.5)
+}
+
 impl BimApp {
     /// Opens or closes the palette, as AI does.
     pub(crate) fn toggle_assistant(&mut self) {
@@ -722,11 +727,16 @@ impl BimApp {
         }
     }
 
+    /// Whether files dragged now are over the palette, which takes them for the message.
+    pub(crate) fn over_assistant(&self, ctx: &Context) -> bool {
+        self.assistant.chat.is_some() && over_since(self.assistant.over_at, ctx.input(|i| i.time))
+    }
+
     /// Files dropped on the window while the pointer is over the palette go to the message; the caller opens the others as projects.
     pub(crate) fn drop_on_assistant(&mut self, ctx: &Context, dropped: &mut Vec<std::path::PathBuf>) {
         let now = ctx.input(|i| i.time);
         let Some(chat) = self.assistant.chat.as_mut() else { return };
-        if self.assistant.over_at.is_some_and(|at| now - at < 0.5) {
+        if over_since(self.assistant.over_at, now) {
             dropped.drain(..).for_each(|p| chat.attach(&p));
         }
     }

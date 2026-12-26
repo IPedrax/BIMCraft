@@ -163,10 +163,10 @@ impl BimApp {
                 "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
             );
             if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
-                let editing = matches!(
-                    self.selection.as_slice().first().and_then(|id| self.session.model.elements.get(*id)),
-                    Some(Element::FramingSystem(_))
-                );
+                // A system that is selected is changed; without one, a new one is drawn.
+                let elements = &self.session.model.elements;
+                let picked = self.selection.first().and_then(|id| elements.get(*id));
+                let editing = matches!(picked, Some(Element::FramingSystem(_)));
                 if editing {
                     self.open_framing_system();
                 } else {
@@ -405,18 +405,29 @@ impl BimApp {
     /// A click of the Column tool at `at`: an architectural column on `level`, its base `base` mm over it (on a face in the 3D
     /// view), as high as the Options Bar says.
     pub(crate) fn place_column(&mut self, level: Id, at: P2, base: f64) {
-        match top_params(&self.session.model, level, self.column_top, &self.column_height) {
-            Ok(mut p) => {
-                p["at"] = json!([at.0, at.1]);
-                p["level"] = json!(level);
-                if base != 0.0 {
-                    p["base_offset"] = json!(base);
-                }
-                let p = self.typed("column", p);
+        match self.column_params(&self.session.model, level, at, base) {
+            Ok(p) => {
                 self.run("column", p);
             }
             Err(e) => self.status = Status { text: tf("column: {}", &[&e]), error: true, folders: Vec::new() },
         }
+    }
+
+    /// The `column` command's parameters for a click of the Column tool at `at`: of the type picked, one of the project's own
+    /// or a column family's.
+    fn column_params(&self, m: &Model, level: Id, at: P2, base: f64) -> Result<Value, String> {
+        let mut p = top_params(m, level, self.column_top, &self.column_height)?;
+        p["at"] = json!([at.0, at.1]);
+        p["level"] = json!(level);
+        if base != 0.0 {
+            p["base_offset"] = json!(base);
+        }
+        Ok(self.typed("column", p))
+    }
+
+    /// The column a click of the Column tool at `at` would put down.
+    pub(crate) fn column_sketch(&self, m: &Model, level: Id, at: P2) -> Option<Element> {
+        self.column_params(m, level, at, 0.0).ok().and_then(|p| stood_of(m, &p, "column").ok())
     }
 
     /// What a click would make with the run's tool, its start picked, the end at `b`; none while the Options Bar says what

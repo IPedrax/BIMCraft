@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>StarterLibrary</title>
+<g transform="translate(0 0) scale(1.3333)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 11.6V5.4h2.8v6.2Z M8.8 11.6V6.8h2.4v4.8Z" fill="#dededc"/>
+<path d="M13.6 6.1l2-.9 2.9 6.4h-2.4Z" fill="none"/>
+<path d="M6 20.6v-5h5.4v5Z M11.4 20.6v-3.4h5v3.4Z" fill="#dededc"/>
+<path d="M3 2.8v18.6 M21 2.8v18.6 M3 11.6h18 M3 20.6h18" fill="none"/>
+</g>
+</g>
+</svg>

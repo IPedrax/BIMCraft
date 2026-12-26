@@ -1,0 +1,263 @@
+{
+ "category": "site",
+ "connectors": [
+  {
+   "at": [
+    "Width / 2",
+    0.0,
+    "Height - 30"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "efef5834-5236-41c4-80b5-f3eb0fdd318a",
+   "id": 998359,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "Width / 2 + 40",
+    "Depth / 4",
+    100.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "b58e6400-c956-4691-ad68-fa4a1b966fec",
+   "id": 998358,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Drain",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 40.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet a = w / 2;\nlet b = d / 2;\nlet n = floor(w / 95.0).to_int();\nlet m = floor(d / 95.0).to_int();\nfor i in 0..n { let x = -a + 30 + i * (w - 60.0) / n; for y in [-b + 5, b - 30] { o.push(bx(x + 3, y, 40, x + (w - 60.0) / n - 3, y + 25, h - 60).material(p.Cladding_Material)); } }\nfor i in 0..m { let y = -b + 30 + i * (d - 60.0) / m; for x in [-a + 5, a - 30] { o.push(bx(x, y + 3, 40, x + 25, y + (d - 60.0) / m - 3, h - 60).material(p.Cladding_Material)); } }\no.push(stack([rr(-a + 32, -b + 32, a - 32, b - 32, 5, 0), rr(-a + 32, -b + 32, a - 32, b - 32, 5, h - 61), rr(-a, -b, a, b, 160, h - 60), rr(-a, -b, a, b, 160, h - 10), rr(-a + 20, -b + 20, a - 20, b - 20, 150, h), rr(-a + 190, -b + 190, a - 190, b - 190, 220, h), rr(-a + 230, -b + 230, a - 230, b - 230, 200, 420), rr(-a + 560, -b + 560, a - 560, b - 560, 150, 410), rr(-a + 600, -b + 600, a - 600, b - 600, 140, 120)]).material(p.Shell_Material));\no.push(stack([rr(-a + 215, -b + 215, a - 215, b - 215, 205, h - 125), rr(-a + 212, -b + 212, a - 212, b - 212, 205, h - 110)]).material(p.Water_Material));\no\n",
+   "from": 0.0,
+   "guid": "674051be-1487-4c24-8fb1-e9ea5edbb22b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998357,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Drain\no.push(mt(port([p.Width / 2.0 + 40, p.Depth / 4.0, 100], [1, 0, 0], 80, ngon(40 / 2.0, 24), ngon(40 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "784969a7-87d0-4e7a-a009-760895776a21",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998356,
+   "to": 0.0
+  }
+ ],
+ "name": "Hot Tub",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 900
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cladding Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Shell Material",
+   "value": "Glazed Ceramic"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Water Material",
+   "value": "Pool Water"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 6000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "43982d33-6364-4ee0-a1c6-3ed9eef4e91f",
+   "id": 998360,
+   "line": [
+    [
+     "-Width / 2 + 190",
+     "-Depth / 2 + 190"
+    ],
+    [
+     "Width / 2 - 190",
+     "-Depth / 2 + 190"
+    ],
+    [
+     "Width / 2 - 190",
+     "Depth / 2 - 190"
+    ],
+    [
+     "-Width / 2 + 190",
+     "Depth / 2 - 190"
+    ],
+    [
+     "-Width / 2 + 190",
+     "-Depth / 2 + 190"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1800": {
+   "Depth": 1800,
+   "Width": 1800
+  },
+  "2100": {}
+ },
+ "materials": {
+  "Glazed Ceramic": {
+   "color": [
+    246,
+    246,
+    243
+   ]
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Pool Water": {
+   "color": [
+    96,
+    176,
+    194
+   ],
+   "transparency": 40
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

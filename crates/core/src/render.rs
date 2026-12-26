@@ -1154,6 +1154,146 @@ fn cut_outlines(m: &Model, elements: &[(Id, &Element)], z: f64, look: &Look, ind
         .collect()
 }
 
+/// What a plan cutting at height `z` cuts of the columns made as families among `elements`, as [`cut_outlines`] finds the
+/// others': each form the plane passes through, as its rings there (a ring with a hole, the pieces round it), but for those
+/// `look` hides and the forms the plan leaves out at `detail`.
+fn family_column_cuts(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    z: f64,
+    look: &Look,
+    detail: Detail,
+    components: &mut crate::component_geometry::Components,
+) -> Vec<(Id, Vec<P2>)> {
+    let mut out = Vec::new();
+    for (id, e) in elements {
+        let Element::Component(c) = e else { continue };
+        if !m.is_column(c) || !look.shows(*id) {
+            continue;
+        }
+        let cut = components.column_cut(c, z);
+        out.extend(cut.rings.into_iter().filter(|r| r.vis.is_none_or(|v| v.in_plan(detail, r.crossed))).map(|r| (*id, r.ring)));
+    }
+    out
+}
+
+/// What a plan cutting a column made as a family draws of it, from its pieces: kept with its shape
+/// ([`crate::component_geometry::Components::column_cut`]), so a plan drawn again works out no column's again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ColumnCut {
+    /// The rings the plane cuts, each round what it encloses.
+    pub(crate) rings: Vec<CutRing>,
+    /// What is seen under the plane, by piece: its outline and the holes in it. A piece wholly under it that no project cut
+    /// has changed is seen as it is, and isn't here.
+    pub(crate) under: Vec<(usize, Vec<P2>, Vec<Vec<P2>>)>,
+}
+
+/// A ring a plan cuts of a piece.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CutRing {
+    pub(crate) ring: Vec<P2>,
+    /// Its piece's Visibility Settings, and whether the plane passes through it rather than along its foot.
+    pub(crate) vis: Option<crate::family::Visibility>,
+    pub(crate) crossed: bool,
+}
+
+/// What a plan cutting `pieces` at height `z` draws of them: the forms the plane passes through as their rings there, and of
+/// each the part under it that stands out from the cut (a base wider than its shaft). `cut_by_project` where the project's
+/// voids cut them, so an outline says less than its triangles do.
+pub(crate) fn column_cut(pieces: &[crate::family::Piece], z: f64, cut_by_project: bool) -> ColumnCut {
+    let mut out = ColumnCut::default();
+    for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.bottom <= z) {
+        let through = z < p.top;
+        if !through && !cut_by_project {
+            continue;
+        }
+        let mut facets: Vec<(Id, Vec<P2>)> =
+            p.tris.iter().map(|t| (0, under_plane(t, z))).filter(|(_, r)| r.len() >= 3 && geom::area(r) > 1e-9).collect();
+        let rises = !facets.is_empty();
+        if through {
+            for mut ring in crate::family::views::plan_cut(&p.tris, z) {
+                let area = geom::area(&ring);
+                if area < 0.0 {
+                    ring.reverse();
+                }
+                if rises {
+                    facets.push((0, ring.clone()));
+                }
+                if area.abs() > 1e-6 {
+                    out.rings.push(CutRing { ring, vis: p.vis, crossed: p.bottom < z });
+                }
+            }
+        }
+        // Where nothing under the cut faces up, the cut is all there is to see.
+        if rises && p.bottom < z {
+            out.under.extend(projected_rings(&facets).into_iter().map(|(outline, holes)| (i, outline, holes)));
+        }
+    }
+    out
+}
+
+/// A column's `pieces`, where it stands, as a plan cutting at height `z` sees them under the cut `cut`: those `shown` keeps.
+fn under_column_cut(
+    pieces: &[crate::family::Piece],
+    cut: &ColumnCut,
+    z: f64,
+    cut_by_project: bool,
+    shown: impl Fn(&crate::family::Piece) -> bool,
+) -> Vec<crate::family::Piece> {
+    let mut out = Vec::new();
+    for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.bottom < z && shown(p)) {
+        if p.top <= z && !cut_by_project {
+            out.push(p.clone());
+            continue;
+        }
+        out.extend(cut.under.iter().filter(|(of, ..)| *of == i).map(|(_, outline, holes)| crate::family::Piece {
+            outline: outline.clone(),
+            holes: holes.clone(),
+            top: p.top.min(z),
+            ..p.clone()
+        }));
+    }
+    out
+}
+
+/// What of triangle `t` is under height `z`, seen from above.
+fn under_plane(t: &[[f64; 3]; 3], z: f64) -> Vec<P2> {
+    let mut out = Vec::with_capacity(4);
+    for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+        if a[2] <= z {
+            out.push(P2(a[0], a[1]));
+        }
+        if (a[2] <= z) != (b[2] <= z) {
+            let k = (z - a[2]) / (b[2] - a[2]);
+            out.push(P2(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k));
+        }
+    }
+    out
+}
+
+/// `facets`, polygons in plan facing up, as the outlines of all they cover together, each with the holes in it.
+fn projected_rings(facets: &[(Id, Vec<P2>)]) -> Vec<(Vec<P2>, Vec<Vec<P2>>)> {
+    let edges = union_edges(facets, 1e-5, None, &|_| true);
+    let segs = edges.iter().flat_map(|(_, runs)| runs).flat_map(|r| r.windows(2).map(|p| (p[0], p[1]))).collect::<Vec<_>>();
+    let rings: Vec<_> = geom::faces(&segs, 1e-4).into_iter().filter(|r| geom::area(r) > 0.0).collect();
+    let depth: Vec<_> =
+        rings.iter().map(|r| rings.iter().filter(|h| geom::area(h) > geom::area(r) && geom::contains(h, r[0])).count()).collect();
+    rings
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| depth[*i].is_multiple_of(2))
+        .map(|(i, r)| {
+            let holes = rings
+                .iter()
+                .enumerate()
+                .filter(|(j, h)| depth[*j] == depth[i] + 1 && geom::contains(r, h[0]))
+                .map(|(_, h)| h.clone())
+                .collect();
+            (r.clone(), holes)
+        })
+        .collect()
+}
+
 /// Where a framing system starts: the corner its grips gave it, else its outline's first point, else its plan point. Drawn as
 /// the small faint cross that marks its own origin, as the project's origins are marked.
 fn system_origin(sys: &crate::model::FramingSystem) -> Option<P2> {
@@ -2103,6 +2243,43 @@ pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     let level = m.guid(level);
     let view = fit_turned(&plan_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
     draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
+}
+
+/// The plan of `level` and nothing of the view's own, no name lettered, filling a picture of `width` by `height` px: a
+/// family's preview.
+pub(crate) fn bare_plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
+    let level = m.guid(level);
+    let shows = plan_shows(m, level);
+    let lo = shows.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+    let hi = shows.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+    let (lo, hi) = if shows.is_empty() { (P2(-500.0, -500.0), P2(500.0, 500.0)) } else { (lo, hi) };
+    let room = |px: u32, long: f64| f64::from(px) * 0.9 / long.max(50.0);
+    let scale = room(width, hi.0 - lo.0).min(room(height, hi.1 - lo.1));
+    let view = View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width, height };
+    // Symbols reach past what a plan is fitted to (a leaf's swing): drawn small first, to see how far.
+    let small = View { scale: scale / 4.0, ..view };
+    // Its pens as wide as a sheet's on the screen, however near the family is seen.
+    let draw = |view: View| draw_plan(m, level, view, false, annotation(m, level, view), sheet::DENSITY * 1.2 / view.scale, false);
+    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for prim in &draw(small).prims {
+        let points = match prim {
+            Prim::Line { pts, .. } => std::slice::from_ref(pts),
+            Prim::Fill { rings, .. } => rings.as_slice(),
+            _ => &[],
+        };
+        for p in points.iter().flatten().filter(|p| p.0.is_finite() && p.1.is_finite()) {
+            lo = (lo.0.min(p.0), lo.1.min(p.1));
+            hi = (hi.0.max(p.0), hi.1.max(p.1));
+        }
+    }
+    if lo.0 > hi.0 || lo.1 > hi.1 {
+        return draw(view);
+    }
+    let across = |a: f32, b: f32| f64::from(b - a) / small.scale;
+    let scale = room(width, across(lo.0, hi.0)).min(room(height, across(lo.1, hi.1)));
+    let middle = |a: f32, b: f32, px: u32| (f64::from(a + b) - f64::from(px)) / 2.0 / small.scale;
+    let view = View { scale, cx: view.cx + middle(lo.0, hi.0, width), cy: view.cy - middle(lo.1, hi.1, height), ..view };
+    draw(view)
 }
 
 /// What a plan of `level` takes on paper: all it shows, or cropped, its crop region and the grids'
@@ -5882,8 +6059,16 @@ pub(crate) fn plan_raw(
                 }
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 let piece_count = pieces.len();
-                pieces.retain(|p| plan_draws(p, d.detail, range.cut));
-                component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
+                if m.is_column(c) {
+                    // A column is cut, with the walls and the other columns below: here, what is seen of it under the cut.
+                    let cut = components.column_cut(c, range.cut);
+                    let by_project = !c.void_cuts.is_empty();
+                    pieces = under_column_cut(&pieces, &cut, range.cut, by_project, |p| plan_draws(p, d.detail, range.cut));
+                    outlined(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
+                } else {
+                    pieces.retain(|p| plan_draws(p, d.detail, range.cut));
+                    component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
+                }
                 // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
                 let seen = || {
                     let [lo, hi] = d.view.shown();
@@ -6124,15 +6309,28 @@ pub(crate) fn plan_raw(
             })
             .collect()
     };
+    let cut_detail = d.detail;
+    let family_columns = |elements: &[(Id, &Element)], components: &mut crate::component_geometry::Components| {
+        family_column_cuts(m, elements, range.cut, &look, cut_detail, components)
+    };
     let outlines = match kept {
         // Those not drawn again are as they were (their layers already apart): what an outline joins is near it, and drawn
         // again with it.
         Some(mut kept) => {
             kept.extend(layered(cut_outlines(m, mine, range.cut, &look, index)));
+            kept.extend(family_columns(mine, &mut components));
             kept.sort_by_key(|(id, _)| *id);
             kept
         }
-        None => layered(cut_outlines(m, &elements, range.cut, &look, index)),
+        None => {
+            let mut all = layered(cut_outlines(m, &elements, range.cut, &look, index));
+            let of_families = family_columns(&elements, &mut components);
+            if !of_families.is_empty() {
+                all.extend(of_families);
+                all.sort_by_key(|(id, _)| *id);
+            }
+            all
+        }
     };
     d.stage(stage::UNION);
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
@@ -6202,8 +6400,11 @@ pub(crate) fn plan_raw(
     // A compound wall's layers: each its material's cut pattern where it's wide enough to hold it,
     // else lighter where it isn't the wall's structure; a thin line between each two. A column the plan cuts stands in the wall's
     // way: its poche is solid, so the layers stop at its outline.
-    let columns: Vec<&[P2]> =
-        outlines.iter().filter(|(id, _)| m.elements.get(*id).is_some_and(|e| e.column().is_some())).map(|(_, o)| o.as_slice()).collect();
+    let columns: Vec<&[P2]> = outlines
+        .iter()
+        .filter(|(id, _)| m.elements.get(*id).is_some_and(|e| e.column().is_some() || matches!(e, Element::Component(_))))
+        .map(|(_, o)| o.as_slice())
+        .collect();
     d.stage(stage::LAYER);
     // Framed walls' members, drawn once every wall's layers are: a wall that mitres with a framed one would otherwise clear
     // its own structure band over the end of the other's members.
@@ -6789,6 +6990,15 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
         match mark {
             Mark::Fill { .. } => {}
             Mark::Line(pts) => d.line(pts, BY_CATEGORY, ink, false),
+            Mark::Styled { pts, style } => match m.line_styles.get(style) {
+                Some(st) => {
+                    let mut st = st.clone();
+                    st.color = color.unwrap_or(st.color);
+                    d.styled(m, &st, pts.iter().map(|p| d.view.px(*p)).collect(), false);
+                }
+                // A project without the style draws the line in the category's pen, as one that names none.
+                None => d.line(pts, BY_CATEGORY, ink, false),
+            },
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
                     d.line(&line, BY_CATEGORY, ink, false);
@@ -6932,34 +7142,23 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
                     .filter(|r| geom::area(r) > 1e-9)
                     .map(|r| (0, r))
                     .collect::<Vec<_>>();
-                let edges = union_edges(&facets, 1e-5, None, &|_| true);
-                let segs = edges.iter().flat_map(|(_, runs)| runs).flat_map(|r| r.windows(2).map(|p| (p[0], p[1]))).collect::<Vec<_>>();
-                let rings: Vec<_> = geom::faces(&segs, 1e-4).into_iter().filter(|r| geom::area(r) > 0.0).collect();
-                let depth: Vec<_> = rings
-                    .iter()
-                    .map(|r| rings.iter().filter(|h| geom::area(h) > geom::area(r) && geom::contains(h, r[0])).count())
-                    .collect();
-                rings
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| depth[*i].is_multiple_of(2))
-                    .map(|(i, r)| {
-                        let holes = rings
-                            .iter()
-                            .enumerate()
-                            .filter(|(j, h)| depth[*j] == depth[i] + 1 && geom::contains(r, h[0]))
-                            .map(|(_, h)| h.clone())
-                            .collect();
-                        (piece, r.clone(), holes, p.top)
-                    })
-                    .collect::<Vec<(usize, Vec<P2>, Vec<Vec<P2>>, f64)>>()
+                projected_rings(&facets).into_iter().map(|(r, holes)| (piece, r, holes, p.top)).collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
         component_rings(d, m, projected.iter().map(|(i, r, h, z)| (*i, r.as_slice(), h.as_slice(), *z)), no_fill, edge);
     } else {
-        component_rings(d, m, pieces.iter().enumerate().map(|(i, p)| (i, p.outline.as_slice(), p.holes.as_slice(), p.top)), no_fill, edge);
+        outlined(d, m, pieces, no_fill, edge);
     }
 }
+
+/// [`component`] by its pieces' outlines, whatever cut them.
+fn outlined(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool, edge: impl FnMut(usize, P2, P2)) {
+    component_rings(d, m, pieces.iter().enumerate().map(|(i, p)| (i, p.outline.as_slice(), p.holes.as_slice(), p.top)), no_fill, edge);
+}
+
+/// The shortest stretch of a component's edge a plan draws where forms over it hide the rest, mm: what a form with a hole covers
+/// is split into pieces that meet to within rounding, and an edge under it would show through as a dot at each joint.
+const HAIR: f64 = 0.01;
 
 fn component_rings<'a>(
     d: &mut Drawing,
@@ -7002,14 +7201,14 @@ fn component_rings<'a>(
             hidden.sort_by(|x, y| x.0.total_cmp(&y.0));
             let mut at = 0.0;
             for (s0, s1) in hidden {
-                if s0 > at {
+                if s0 > at + HAIR {
                     let (from, to) = (a + u * at, a + u * s0);
                     d.line(&[from, to], BY_CATEGORY, INK, false);
                     edge(i, from, to);
                 }
                 at = f64::max(at, s1);
             }
-            if at < len {
+            if at == 0.0 || at < len - HAIR {
                 let from = a + u * at;
                 d.line(&[from, b], BY_CATEGORY, INK, false);
                 edge(i, from, b);
@@ -7162,14 +7361,9 @@ fn nested_picks(d: &mut Drawing, m: &Model, (host, c): (Id, &crate::model::Compo
         let rings: Vec<Vec<(f32, f32)>> =
             pieces.iter().filter(|p| p.nested == path).map(|p| p.outline.iter().map(|q| d.view.px(*q)).collect()).collect();
         let lines: Vec<Vec<(f32, f32)>> = match m.elements.get(id) {
-            Some(Element::Nested(n)) if marks && d.detail != Detail::Coarse => n
-                .marks
-                .iter()
-                .filter_map(|k| match k {
-                    crate::family::Mark::Line(pts) => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
-                    _ => None,
-                })
-                .collect(),
+            Some(Element::Nested(n)) if marks && d.detail != Detail::Coarse => {
+                n.marks.iter().filter_map(|k| k.polyline().map(|pts| pts.iter().map(|q| d.view.px(*q)).collect())).collect()
+            }
             _ => Vec::new(),
         };
         if !rings.is_empty() || !lines.is_empty() {
