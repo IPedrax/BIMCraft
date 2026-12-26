@@ -530,6 +530,10 @@ msgstr ""
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:6998
+msgid "A curved edge's length is changed by its grips, not by a number"
+msgstr ""
+
 #: crates/ui-egui/src/site/limits.rs:208
 msgid "A dashed line in a plan; in 3D a see-through volume up to the height limit"
 msgstr ""
@@ -6097,6 +6101,16 @@ msgstr "Clicca la linea di un piano in questa sezione o prospetto: gli elementi 
 msgid "Click a level the pasted elements go onto. Esc cancels."
 msgstr "Clicca il piano su cui vanno gli elementi incollati. Esc annulla."
 
+#: crates/ui-egui/src/lib.rs:9412
+#: crates/ui-egui/src/sketch.rs:2217
+msgid "Click a line of the roof's footprint: it raises a slope again."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9416
+#: crates/ui-egui/src/sketch.rs:2216
+msgid "Click a line of the roof's footprint: turn its slope off, leaving it level."
+msgstr ""
+
 #: crates/ui-egui/src/editor/modify.rs:1972
 msgid "Click a line of the sketch where it is split."
 msgstr ""
@@ -6317,6 +6331,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/hardscape.rs:154
 msgid "Click an edge of a hardscape, a floor or a toposolid to stand a curb along it"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9414
+msgid "Click an edge of a roof's footprint: it raises a slope again."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9418
+msgid "Click an edge of a roof's footprint: leave it level, with no slope."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11129
@@ -9466,6 +9488,14 @@ msgstr "Definisce l'origine"
 
 #: crates/ui-egui/src/properties.rs:4151
 msgid "Defines Slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1728
+msgid "Defines Slope: click a line of the roof's footprint: it raises a slope again"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8169
+msgid "Defines Slope: click an edge of a roof's footprint to have it raise a slope again"
 msgstr ""
 
 #: crates/core/src/units.rs:516
@@ -21218,6 +21248,23 @@ msgstr "Ancora nessuna chiave API. Aggiungine una nelle impostazioni dell'assist
 msgid "No Clip"
 msgstr "Nessun taglio"
 
+#: crates/ui-egui/src/lib.rs:8166
+#: crates/ui-egui/src/properties.rs:3479
+#: crates/ui-egui/src/properties.rs:3492
+#: crates/ui-egui/src/properties.rs:3573
+#: crates/ui-egui/src/properties.rs:3588
+#: crates/ui-egui/src/sketch.rs:1725
+msgid "No Slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1724
+msgid "No Slope: click a line of the roof's footprint: turn off to leave the edge level, with no slope"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8165
+msgid "No Slope: click an edge of a roof's footprint to leave it level, raising no slope of its own"
+msgstr ""
+
 #: crates/core/src/model.rs:4469
 msgid "No Title Block"
 msgstr ""
@@ -22650,6 +22697,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:33
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Si può bloccare solo un parametro che etichetta una quota e che nessuna formula calcola."
+
+#: crates/ui-egui/src/canvas.rs:5013
+msgid "Only a pitched roof by footprint has edges to change"
+msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1412
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
@@ -28051,6 +28102,15 @@ msgstr "Copertura"
 msgid "Roof (the shape the OpenStreetMap tags give, else flat)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:2963
+#: crates/ui-egui/src/properties.rs:3581
+msgid "Roof Edge"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1723
+msgid "Roof Edges"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3338
 msgid "Roof Profile"
 msgstr "Profilo della copertura"
@@ -28101,6 +28161,11 @@ msgstr "Tegole"
 
 #: crates/ui-egui/src/properties.rs:5124
 msgid "Roof {}: eave elevation {} → {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3498
+#: crates/ui-egui/src/properties.rs:3595
+msgid "Roof's slope"
 msgstr ""
 
 #: crates/core/src/commands.rs:4702
@@ -30885,6 +30950,10 @@ msgstr "Pendenza:"
 
 #: crates/ui-egui/src/site/surface.rs:160
 msgid "Slope: `{}` is not a number"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3621
+msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
 msgstr ""
 
 #: crates/ui-egui/src/site/excavate.rs:165
@@ -40988,6 +41057,11 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:316
 msgid "{} BCF components could not be located."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2965
+#: crates/ui-egui/src/properties.rs:3581
+msgid "{} Roof Edges"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:304
