@@ -536,3 +536,51 @@ fn a_dormer_roof_that_comes_out_over_the_ridge_opens_the_main_roof_only_by_its_w
     assert!(c.outline.len() == 1 && extent(&c)[3] < 4001.0, "{:?}", c.outline);
     assert!(h.covers(6000.0, 7000.0));
 }
+
+#[test]
+fn an_edit_that_opens_a_side_of_the_hole_is_refused() {
+    let mut h = house();
+    let cut = h.cut("inside");
+    // The front wall back past the hole's peak: what is left would run out in front of it, under no wall.
+    let e = err(&mut h.s, "move", json!({"ids": [h.front], "by": [0, 1700]}));
+    assert!(e.contains(&format!("dormercut {cut}")), "{e}");
+    // A little way back, and the dormer moved whole, are fine.
+    run(&mut h.s, "move", json!({"ids": [h.front], "by": [0, 300]}));
+    run(&mut h.s, "undo", json!({}));
+    run(&mut h.s, "move", json!({"ids": [h.dormer, h.front, h.west, h.east], "by": [400, 0]}));
+    assert!((extent(h.hole(cut))[0] - 5500.0).abs() < 0.5, "{:?}", extent(h.hole(cut)));
+}
+
+#[test]
+fn a_cut_leaves_the_dormers_roof_in_the_pieces_its_slopes_are() {
+    for face in ["inside", "outside"] {
+        let mut h = house();
+        h.cut(face);
+        let pieces = |m: &crate::model::Model| m.roof_faces(h.roof(h.dormer)).unwrap().len();
+        // As the two roofs run into each other with no hole.
+        let mut closed = (*h.s.model).clone();
+        let Some(Element::Roof(r)) = closed.elements.get_mut(h.main) else { panic!("a roof") };
+        assert!(!r.dormer_cuts.is_empty() && h.roof(h.dormer).join.is_some());
+        r.dormer_cuts.clear();
+        assert_eq!(pieces(&h.s.model), pieces(&closed), "{face}");
+    }
+}
+
+#[test]
+fn the_valley_that_shows_is_picked_as_the_line_the_hole_ends_on() {
+    let mut h = house();
+    let mut picks = Picking::default();
+    let none = How::default();
+    click(&h, &mut picks, [2000.0, 1000.0], none).unwrap();
+    click(&h, &mut picks, [6000.0, 1600.0], none).unwrap();
+    assert_eq!((picks.lines.len(), picks.valleys.len()), (2, 2));
+    // The dormer's top is 300 / cos 30° over its underside, so the valley is that far up the 45° slope from the hole's end.
+    let up = 300.0 / 30f64.to_radians().cos();
+    for x in [5500.0, 6500.0] {
+        let level = h.s.model.elements.id(h.roof(h.main).level).unwrap();
+        let aim = picks.aim_plan(&h.s.model, level, P2(x, meets(500.0) + up), None, 20.0, none);
+        let there = picks.aim_plan(&h.s.model, level, P2(x, meets(500.0)), None, 20.0, none);
+        assert!(matches!(aim, Some(Aim::Meeting(_))) && aim == there, "{aim:?} {there:?}");
+    }
+    h.cut("inside");
+}

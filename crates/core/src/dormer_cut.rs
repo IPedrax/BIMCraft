@@ -147,13 +147,25 @@ type Side = (P2, P2, Along);
 /// A side's ends as bits, for looking it up exactly.
 type SideKey = ((u64, u64), (u64, u64));
 
-/// The main roof's top and the dormer roof's underside, each in convex pieces, both uncut and the dormer roof not trimmed to
-/// the roof it joins.
-fn surfaces(m: &Model, host: &Roof, dormer: &Roof) -> (Pieces, Pieces) {
+/// Which face of the dormer's roof is met with the main roof's top: its underside, where the hole ends, or its own top, where the
+/// valley shows.
+#[derive(Clone, Copy, PartialEq)]
+enum DormerFace {
+    Under,
+    Top,
+}
+
+/// The main roof's top and the dormer roof's underside (or its top), each in convex pieces, both uncut and the dormer roof not
+/// trimmed to the roof it joins.
+fn surfaces(m: &Model, host: &Roof, dormer: &Roof, of: DormerFace) -> (Pieces, Pieces) {
     let convex = |ring: &[P2], p: Plane| walls::convex_pieces(ring).into_iter().map(move |c| (c, p)).collect::<Vec<_>>();
     let tops = m.roof_prisms(&whole(host)).iter().flat_map(|(ring, _, top)| convex(ring, *top)).collect();
     let free = Roof { join: None, ..whole(dormer) };
-    let unders = m.roof_prisms(&free).iter().flat_map(|(ring, bottom, _)| convex(ring, *bottom)).collect();
+    let unders = m
+        .roof_prisms(&free)
+        .iter()
+        .flat_map(|(ring, bottom, top)| convex(ring, if of == DormerFace::Top { *top } else { *bottom }))
+        .collect();
     (tops, unders)
 }
 
@@ -300,10 +312,15 @@ fn edge_line(r: &Roof, k: usize) -> Option<(P2, P2)> {
 
 /// The hole `cut` makes, worked out from its roofs, walls and edges as they are.
 pub fn solve(m: &Model, cut: &DormerCut) -> Result<Hole, String> {
+    solve_to(m, cut, DormerFace::Under)
+}
+
+/// [`solve`], with the hole ending where the face `of` of the dormer's roof meets the main roof's top.
+fn solve_to(m: &Model, cut: &DormerCut, of: DormerFace) -> Result<Hole, String> {
     #[cfg(test)]
     SOLVED.with(|n| n.set(n.get() + 1));
     let (host, dormer) = roofs(m, cut)?;
-    let (tops, unders) = surfaces(m, host, dormer);
+    let (tops, unders) = surfaces(m, host, dormer, of);
     let (roof_name, dormer_name) = (named(m, cut.roof), named(m, cut.dormer));
     // Under the dormer roof: where its underside is over the main roof's top.
     let (mut region, mut over) = (Vec::new(), 0.0);
@@ -466,8 +483,30 @@ const ONE_LINE: f64 = 0.96;
 /// The lines two roofs meet in, where `dormer` runs into `roof`: what the Dormer Cut tool lights and picks. Each a run of points
 /// in the model, on the main roof's top. Empty where they don't meet.
 pub fn meeting_lines(m: &Model, roof: Guid, dormer: Guid) -> Vec<Vec<[f64; 3]>> {
+    met_in(m, roof, dormer, DormerFace::Under)
+}
+
+/// The valleys that show, one for each of `lines` ([`meeting_lines`]): where the dormer roof's own top comes down on the main
+/// roof, a roof's thickness out from where the hole ends. Empty for a line without one.
+pub(crate) fn valleys(m: &Model, roof: Guid, dormer: Guid, lines: &[Vec<[f64; 3]>]) -> Vec<Vec<[f64; 3]>> {
+    let ends = |l: &[[f64; 3]]| l.first().zip(l.last()).map(|(a, b)| (P2(a[0], a[1]), P2(b[0], b[1])));
+    let all = met_in(m, roof, dormer, DormerFace::Top);
+    lines
+        .iter()
+        .map(|l| {
+            let Some((a, b)) = ends(l) else { return Vec::new() };
+            let gap = |v: &&Vec<[f64; 3]>| {
+                let (c, d) = ends(v)?;
+                ((b - a).unit().dot((d - c).unit()).abs() >= ONE_LINE).then(|| ((a + b) * 0.5).dist((c + d) * 0.5))
+            };
+            all.iter().filter_map(|v| Some((gap(&v)?, v))).min_by(|x, y| x.0.total_cmp(&y.0)).map(|(_, v)| v.clone()).unwrap_or_default()
+        })
+        .collect()
+}
+
+fn met_in(m: &Model, roof: Guid, dormer: Guid, of: DormerFace) -> Vec<Vec<[f64; 3]>> {
     let cut = DormerCut { roof, dormer, ..Default::default() };
-    let Ok(hole) = solve(m, &cut) else { return Vec::new() };
+    let Ok(hole) = solve_to(m, &cut, of) else { return Vec::new() };
     let on = |a: &[P2], b: &[P2]| -> bool {
         let (Some(q), Some(r)) = (a.last(), b.first()) else { return false };
         let (Some(p), Some(s)) = (a.len().checked_sub(2).and_then(|i| a.get(i)), b.get(1)) else { return false };
@@ -678,7 +717,20 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
                 });
         }
         match solve(m, &next) {
-            Ok(hole) => next.outline = hole.rings,
+            Ok(hole) => {
+                // An edit may not open a side that was closed. A wall deleted takes its side with it, and one a file holds open
+                // already stops nothing.
+                if let (Some(Element::DormerCut(old)), Some(open)) = (before.elements.get(*id), still_open(m, &next, &hole))
+                    && old.walls.len() == next.walls.len()
+                    && solve(before, old).is_ok_and(|was| still_open(before, old, &was).is_none())
+                {
+                    return Err(format!(
+                        "this would break {}: {open}. Move the dormer's walls and roof together, or edit or delete the cut first",
+                        named(m, m.guid(*id))
+                    ));
+                }
+                next.outline = hole.rings;
+            }
             Err(why) => match before.elements.get(*id) {
                 None => {
                     dropped.push(*id);
@@ -784,10 +836,10 @@ pub(crate) fn said(c: &DormerCut) -> Vec<(&'static str, Value)> {
     vec![("area_m2", json!(crate::commands::m2(c.outline.iter().map(|r| geom::area(r).abs()).sum())))]
 }
 
-/// The side of wall `g` that faces into a cut of `region`, as the finish face there.
-fn inner_face(m: &Model, cut: &DormerCut, i: usize) -> Face {
-    let Ok((host, dormer)) = roofs(m, cut) else { return Face::InteriorFinish };
-    let (tops, unders) = surfaces(m, host, dormer);
+/// The side of each wall of `cut` that faces into it, as the finish face there.
+pub fn inner_faces(m: &Model, cut: &DormerCut) -> Vec<Face> {
+    let Ok((host, dormer)) = roofs(m, cut) else { return vec![Face::InteriorFinish; cut.walls.len()] };
+    let (tops, unders) = surfaces(m, host, dormer, DormerFace::Under);
     let mut region = Vec::new();
     for (ring, under) in &unders {
         for (piece, top) in &tops {
@@ -796,8 +848,8 @@ fn inner_face(m: &Model, cut: &DormerCut, i: usize) -> Face {
     }
     match bounds(m, cut, &region) {
         // The exterior side is the wall's left.
-        Ok(b) if b.get(i).is_some_and(|b| b.inside > 0.0) => Face::ExteriorFinish,
-        _ => Face::InteriorFinish,
+        Ok(b) => b.iter().map(|b| if b.inside > 0.0 { Face::ExteriorFinish } else { Face::InteriorFinish }).collect(),
+        Err(_) => vec![Face::InteriorFinish; cut.walls.len()],
     }
 }
 
@@ -865,7 +917,7 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
             sides.push((named, face == "outside", core));
             cut.walls.push(CutWall { wall: m.guid(id), face: named.unwrap_or(Face::InteriorFinish), offset });
         }
-        let inner: Vec<Face> = (0..sides.len()).map(|i| inner_face(m, &cut, i)).collect();
+        let inner = inner_faces(m, &cut);
         for ((w, (named, outside, core)), inner) in cut.walls.iter_mut().zip(sides).zip(inner) {
             let face = named.unwrap_or(if outside { inner.flipped() } else { inner });
             w.face = if core { face.with_core(true) } else { face };

@@ -745,17 +745,21 @@ The cut is an element (category `dormercut`, id and GUID) holding both roofs, it
 made; the roof it opens keeps the outlines of all its cuts, joined where they touch, in `Roof::dormer_cuts`. Whatever reads a roof's
 openings (its faces, solids, framing, quantities, IFC, the 3D mesh) goes through `Roof::holes()`. `dormer_cut::keep` works a cut out
 again after a command that touched one of its roofs, its walls or a level, and never otherwise: turning a view or an edit elsewhere
-solves nothing (`SOLVED` counts them in a test). An edit that leaves a cut nothing to cut is refused, naming the cut and what stops
-it. Deleting either roof or the last of its walls deletes the cut; deleting one of several walls keeps the rest. Copying or mirroring
+solves nothing (`SOLVED` counts them in a test). An edit that leaves a cut nothing to cut, or a side of its hole open that was
+closed (the front wall dragged back past the hole's peak), is refused, naming the cut and what stops it. The dormer's roof is parted
+along the main roof's slopes only, never along the hole, so a plan draws it as without the cut. Deleting either roof or the last of its walls deletes the cut; deleting one of several walls keeps the rest. Copying or mirroring
 the dormer's roof and walls together copies its cut, tied to the copies.
 
-In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) is under Dormer: the button's name opens its drop-down. What a click would take, in a plan or the 3D view,
-and what the picks make is `dormer_cut/pick.rs`: the two roofs (either order), then every side: walls on the side clicked, the
-sloped lines the roofs meet in, the eave. Nothing is picked for the user. The engine always ends the hole where the roofs meet; the
+In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) is under Dormer: the button's name opens its drop-down. What a click
+would take, in a plan or the 3D view, and what the picks make is `dormer_cut/pick.rs`: the two roofs (either order), then every side: walls on the side clicked, the
+sloped lines the roofs meet in, the eave. Such a line is the dormer roof's underside on the main roof's top, hidden inside the
+dormer's roof, so a click on the valley that shows, a roof's thickness out, takes it too (`Picking::valleys`). Space turns the next
+wall alone to its other side. Nothing is picked for the user. The engine always ends the hole where the roofs meet; the
 window asks for those lines to be clicked too, as it does for the walls. A cut is selected in 3D by its outline, or from its
 roofs' and walls' contextual tab.
 
-What it doesn't do: a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws nothing new for
+What it doesn't do: a wall dormer moved up the roof keeps its notch out to the eave, in front of a front wall that isn't one of its
+picks; deleting a cheek opens that side without a word; a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws nothing new for
 one, as it draws no roof opening.
 
 ## Framing members
