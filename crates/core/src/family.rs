@@ -1777,7 +1777,7 @@ pub struct Piece {
 
 impl Piece {
     /// `other` taken into it, as one piece: its triangles, its faces (each key once), its heights, its outline seen from
-    /// above the hull of both. What a form whose code makes several solids is where one piece is asked for.
+    /// above the hull of both. What a form that makes several solids is where one piece is asked for.
     pub(crate) fn absorb(&mut self, other: Piece) {
         let mut tags = Vec::with_capacity(other.keys.len());
         for key in other.keys {
@@ -3685,7 +3685,7 @@ impl Family {
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
-    /// says it isn't there. `read`, its formulas as read already. A form whose code makes several solids is them together,
+    /// says it isn't there. `read`, its formulas as read already. A form that makes several solids (by its code, or a sketch of several outlines) is them together,
     /// as one piece of the first one's material.
     pub(crate) fn solid<'a>(
         &'a self,
@@ -3702,7 +3702,7 @@ impl Family {
         Ok(Some(first))
     }
 
-    /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or a form's code's several; none where its
+    /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or an extrusion's for each region of its sketch, or a form's code's several; none where its
     /// `visible` says it isn't there.
     fn mesh_form<'a>(
         &'a self,
@@ -3789,44 +3789,70 @@ impl Family {
                         path: Vec::new(),
                     }
                 }
-                None => {
-                    let kernel::Mesh { tris, caps, faces, keys } = sweep(&regions, &edges, from, to, &frame)?;
-                    let (bottom, top) = heights(&tris);
-                    // Seen from above: on a level plane, the profile where it lies (one loop); else the hull of what it sweeps.
-                    let outline = match regions.as_slice() {
-                        [one] if frame.z[0].abs() < 1e-12 && frame.z[1].abs() < 1e-12 => {
-                            let mut ring: Vec<P2> = one.outer.iter().map(|p| frame.point(*p, 0.0)).map(|q| P2(q[0], q[1])).collect();
-                            if crate::geom::area(&ring) < 0.0 {
-                                ring.reverse();
-                            }
-                            ring
-                        }
-                        _ => crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()),
-                    };
-                    Piece {
-                        tris,
-                        caps,
-                        outline,
-                        holes: Vec::new(),
-                        bottom,
-                        top,
-                        material,
-                        round: form.circle().is_some(),
-                        vis: None,
-                        nested: Vec::new(),
-                        faces,
-                        keys,
-                        paint: Vec::new(),
-                        form: crate::ids::Guid::default(),
-                        path: Vec::new(),
-                    }
-                }
+                None => return Family::extruded(form, &regions, &edges, (from, to), &frame, &material),
             }
         };
         let mut piece = Piece { vis: form.visibility, form: form.guid, ..piece };
         // It names only the faces it has: a full turn's ends, say, out.
         faces::prune(&mut piece.faces, &mut piece.keys);
         Ok(vec![piece])
+    }
+
+    /// The solids an extrusion of `form`'s `regions` makes, from `from` to `to` along `frame`'s normal, `edges` the face each
+    /// ring edge sweeps ([`sweep`]): one for each region, so a view from above outlines each where it lies, with nothing
+    /// between them. A void's regions are one solid, which cuts as one.
+    fn extruded(
+        form: &Form,
+        regions: &[crate::geom::Region],
+        edges: &[Vec<FormFace>],
+        (from, to): (f64, f64),
+        frame: &Frame,
+        material: &str,
+    ) -> Result<Vec<Piece>, String> {
+        let level = frame.z[0].abs() < 1e-12 && frame.z[1].abs() < 1e-12;
+        let ring = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|p| frame.point(*p, 0.0)).map(|q| P2(q[0], q[1])).collect() };
+        let solids: Vec<&[crate::geom::Region]> = if form.void { vec![regions] } else { regions.chunks(1).collect() };
+        let mut first = 0;
+        let mut out = Vec::with_capacity(solids.len());
+        for solid in solids {
+            let rings = rings(solid).count();
+            let own = edges.get(first..(first + rings).min(edges.len())).unwrap_or_default();
+            first += rings;
+            let kernel::Mesh { tris, caps, faces, keys } = sweep(solid, own, from, to, frame)?;
+            let (bottom, top) = heights(&tris);
+            // Seen from above: on a level plane, the profile where it lies, its holes in it; else the hull of what it sweeps.
+            let (outline, holes) = match solid {
+                [one] if level => {
+                    let (mut outline, mut holes) = (ring(&one.outer), one.holes.iter().map(|h| ring(h)).collect::<Vec<_>>());
+                    if crate::geom::area(&outline) < 0.0 {
+                        outline.reverse();
+                        holes.iter_mut().for_each(|h| h.reverse());
+                    }
+                    (outline, holes)
+                }
+                _ => (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()),
+            };
+            let mut piece = Piece {
+                tris,
+                caps,
+                outline,
+                holes,
+                bottom,
+                top,
+                material: material.to_string(),
+                round: form.circle().is_some(),
+                vis: form.visibility,
+                nested: Vec::new(),
+                faces,
+                keys,
+                paint: Vec::new(),
+                form: form.guid,
+                path: Vec::new(),
+            };
+            faces::prune(&mut piece.faces, &mut piece.keys);
+            out.push(piece);
+        }
+        Ok(out)
     }
 
     /// What form `i`'s code makes over `values` (a type's or a component's, worked out), and the material each of its shapes

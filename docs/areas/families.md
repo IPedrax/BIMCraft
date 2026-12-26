@@ -619,7 +619,9 @@ shape's lines (its family, type, mirroring and values) are solved once and kept 
 
 A form's `host` is a `PlaneRef`, `{"plane": guid}` or `{"line": guid, "face": …}`, Ref. Level when none: its profile is
 drawn in the host's axes and `from` and `to` run along its normal (Revit's Extrusion Start and End); a revolve turns in it
-(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). `plane` (`xy`, `xz`, `yz`) is the
+(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). An extrusion's sketch of several
+outlines makes a solid for each (`Family::extruded`), so a plan draws each where it lies, with its holes, and nothing between them; a
+void's are one, which cuts as one. `plane` (`xy`, `xz`, `yz`) is the
 shorthand from before (`family::Plane`), read as it always was by the command and by a file of 17 (`FormIn`): `xy` and `yz`
 are Ref. Level and Center (Left/Right) as they were; `xz` swept along +y and Center (Front/Back)'s normal is -y, so its
 `from` and `to` are negated and swap places (a formula wrapped as `-(…)`), a revolve's angles kept. The starter families
