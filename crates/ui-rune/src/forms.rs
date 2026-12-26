@@ -568,6 +568,10 @@ mod tests {
             undoable: true,
             menu: None,
             files: bimcraft_core::engine::Files::None,
+            keywords: &[],
+            phrases: &[],
+            see_also: &[],
+            since: "1.0",
         };
         Form::of(&cmd)
     }
