@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::ids::Id;
-use crate::library::Kind;
+use crate::library::{Entry, Kind};
 use crate::model::Model;
 use crate::names::{Holder, Part, Slot};
 
@@ -21,6 +21,10 @@ pub const KINDS: [&str; 6] = ["materials", "fill_types", "fill_patterns", "line_
 
 /// Their names, for an error.
 pub const KIND_NAMES: &str = "materials, fill_types, fill_patterns, line_patterns, line_styles or pictures";
+
+/// What `assets` lists besides, to look at: families and system types. A `.bima` doesn't hold them and `delete_assets` doesn't
+/// take them; they come in from a library (`starters`).
+pub const LISTED: [&str; 2] = ["families", "types"];
 
 /// The library kind each of [`KINDS`] is.
 fn library_kind(kind: &str) -> Option<Kind> {
@@ -167,7 +171,7 @@ fn told(m: &Model, users: &[User]) -> String {
 
 /// Whether the Asset Manager lists entries of `kind`.
 fn library_kind_listed(kind: &Kind) -> bool {
-    KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
+    matches!(kind, Kind::Type(_) | Kind::Family) || KINDS.iter().any(|k| library_kind(k).as_ref() == Some(kind))
 }
 
 /// The names of the project's assets of one of [`KINDS`], in order.
@@ -184,7 +188,8 @@ pub fn names(m: &Model, kind: &str) -> Vec<String> {
 }
 
 /// The list for each kind `kind` names, or for every kind: `{materials: [row, …], …}`, a row `{name, id, guid, uses,
-/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with.
+/// used_by}`, and a picture's `size` (px) and `label`, the name it came in with. Of [`LISTED`], a row says its `category` too, and
+/// a family's its `types`.
 pub fn list(m: &Model, kind: Option<&str>) -> Value {
     let users = users(m);
     let mut out = serde_json::Map::new();
@@ -210,6 +215,26 @@ pub fn list(m: &Model, kind: Option<&str>) -> Value {
             })
             .collect();
         out.insert((*k).to_string(), Value::Array(rows));
+    }
+    let wants = |k: &str| kind.is_none_or(|want| want == k);
+    let row = |lk: &Kind, name: &str, category: &str| {
+        let by: Vec<Value> = users.get(&(lk.clone(), name.to_string())).into_iter().flatten().map(|u| u.json(m)).collect();
+        let (id, guid) = (m.library.id(lk, name), m.library.guid(lk, name));
+        json!({"name": name, "category": category, "id": id, "guid": guid, "uses": by.len(), "used_by": by})
+    };
+    if wants("families") {
+        let rows = m.families.iter().map(|(name, f)| {
+            let mut row = row(&Kind::Family, name, &crate::family::category_name(f.category));
+            row["types"] = json!(f.types.keys().collect::<Vec<_>>());
+            row
+        });
+        out.insert("families".into(), rows.collect());
+    }
+    if wants("types") {
+        let mut types: Vec<(&str, &Entry)> =
+            m.library.entries().filter_map(|(_, e)| if let Kind::Type(c) = &e.kind { Some((c.as_str(), e)) } else { None }).collect();
+        types.sort_by_key(|(category, e)| (*category, &e.name));
+        out.insert("types".into(), types.into_iter().map(|(category, e)| row(&e.kind, &e.name, category)).collect());
     }
     Value::Object(out)
 }

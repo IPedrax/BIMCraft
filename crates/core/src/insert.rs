@@ -129,23 +129,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             }
         }
     }
-    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), &mut out)?;
-    let param_renames = bring_parameters(to, from, &take, ids.is_empty(), same, &mut out)?;
-    // The materials that came in hold their values under the names their parameters have here; what has none here stays behind.
-    for (name, x) in &mut to.materials {
-        if from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
-            for (old, new) in &param_renames {
-                if let Some(v) = x.parameters.remove(old) {
-                    x.parameters.insert(new.clone(), v);
-                }
-            }
-        }
-    }
-    crate::materials::tidy(to);
-    for (old, new) in &param_renames {
-        renames.insert((Kind::Parameter, old.clone()), new.clone());
-    }
-    bring_type_values(to, from, &renames, &mut out.left_out);
+    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), None, &mut out)?;
+    let param_renames = bring_parameters(to, from, &take, &[], ids.is_empty(), same, &mut out)?;
+    settle_values(to, from, &mut renames, &param_renames, None, &mut out);
     let mut names = Names::of(to, whole);
     // Keep an explicit cut or join only when both elements come along.
     let coming: BTreeSet<Guid> = take.iter().filter_map(|id| from.elements.guid(*id)).collect();
@@ -223,6 +209,65 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     Ok(out)
 }
 
+/// The library entries [`insert_entries`] brings, by kind and name.
+#[derive(Debug, Default)]
+pub(crate) struct Wanted {
+    pub entries: BTreeSet<(Kind, String)>,
+    /// Those of them that come in beside one the project has, as `name 2`.
+    pub beside: BTreeSet<(Kind, String)>,
+}
+
+/// The library entries `wanted` of `from` that `to` hasn't, brought into it with no element, as [`insert`] brings a whole
+/// library, with the values project parameters give the types that came in. What each goes by here, where it differs.
+pub(crate) fn insert_entries(to: &mut Model, from: &Model, wanted: &Wanted) -> Result<(Inserted, Renames), String> {
+    let mut out = Inserted::default();
+    let had: BTreeSet<Guid> = to.library.entries().map(|(_, e)| e.guid).collect();
+    let mut renames = bring_library(to, from, true, Some(wanted), &mut out)?;
+    let came: Vec<(Guid, String)> = from
+        .library
+        .entries()
+        .filter(|(_, e)| !had.contains(&e.guid) && to.library.by_guid(e.guid).is_some())
+        .filter_map(|(_, e)| match &e.kind {
+            Kind::Type(c) => Some((e.guid, c.clone())),
+            Kind::FamilyType => {
+                let family = wanted.entries.iter().find(|(k, n)| *k == Kind::Family && e.name.starts_with(&format!("{n}: ")))?;
+                Some((e.guid, crate::family::category_name(from.families.get(&family.1)?.category)))
+            }
+            _ => None,
+        })
+        .collect();
+    let param_renames = bring_parameters(to, from, &BTreeSet::new(), &came, false, &BTreeSet::new(), &mut out)?;
+    let guids: BTreeSet<Guid> = came.into_iter().map(|(g, _)| g).collect();
+    settle_values(to, from, &mut renames, &param_renames, Some(&guids), &mut out);
+    Ok((out, renames))
+}
+
+/// The values of project parameters that what came in holds, under the names the parameters have here (`params`, which join
+/// `renames`): the materials' and the types', of `only` those types where given. What has none here stays behind.
+fn settle_values(
+    to: &mut Model,
+    from: &Model,
+    renames: &mut Renames,
+    params: &BTreeMap<String, String>,
+    only: Option<&BTreeSet<Guid>>,
+    out: &mut Inserted,
+) {
+    for (name, x) in &mut to.materials {
+        if from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
+            for (old, new) in params {
+                if let Some(v) = x.parameters.remove(old) {
+                    x.parameters.insert(new.clone(), v);
+                }
+            }
+        }
+    }
+    crate::materials::tidy(to);
+    for (old, new) in params {
+        renames.insert((Kind::Parameter, old.clone()), new.clone());
+    }
+    bring_type_values(to, from, renames, only, &mut out.left_out);
+}
+
 /// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
 /// it with (T23), which are left behind.
 fn needs(e: &Element) -> Vec<Guid> {
@@ -243,13 +288,14 @@ fn needs(e: &Element) -> Vec<Guid> {
 }
 
 /// The names each library entry `from` names goes by here, where they differ: `(kind, name there)` to the name here.
-type Renames = HashMap<(Kind, String), String>;
+pub(crate) type Renames = HashMap<(Kind, String), String>;
 
 /// The library entries of `from` that `to` hasn't: types, materials, pictures, families, project parameters, line patterns
 /// and line styles come along,
 /// each with its GUID. An entry this project has by GUID is its own, under the name it has here (the names in what comes in
-/// follow); one it has by name, with another GUID, is this project's. What comes in names entries by the names returned.
-fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) -> Result<Renames, String> {
+/// follow); one it has by name, with another GUID, is this project's. What comes in names entries by the names returned. With
+/// `wanted`, only those entries come.
+fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Wanted>, out: &mut Inserted) -> Result<Renames, String> {
     let mut renames = Renames::new();
     if !bring {
         return Ok(renames);
@@ -260,7 +306,12 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
         if matches!(e.kind, Kind::Parameter | Kind::Dictionary) {
             continue;
         }
-        if let Some((_, here)) = to.library.by_guid(e.guid) {
+        let entry = (e.kind.clone(), e.name.clone());
+        if wanted.is_some_and(|w| !w.entries.contains(&entry)) {
+            continue;
+        }
+        let beside = wanted.is_some_and(|w| w.beside.contains(&entry));
+        if let Some((_, here)) = to.library.by_guid(e.guid).filter(|_| !beside) {
             if here.kind == e.kind && here.name != e.name {
                 renames.insert((e.kind.clone(), e.name.clone()), here.name.clone());
             }
@@ -270,7 +321,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
         // another comes in apart, as `name 2`.
         let name = match to.library.id(&e.kind, &e.name) {
             None => e.name.clone(),
-            Some(_) if matches!(e.kind, Kind::DetailGroup | Kind::ModelGroup) => {
+            Some(_) if beside || matches!(e.kind, Kind::DetailGroup | Kind::ModelGroup) => {
                 (2..).map(|k| format!("{} {k}", e.name)).find(|n| to.library.id(&e.kind, n).is_none()).unwrap_or_default()
             }
             Some(_) => continue,
@@ -282,14 +333,17 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
             renames.insert((e.kind.clone(), e.name.clone()), name.clone());
         }
         let id = to.fresh_library_id();
-        to.library.insert(id, Entry { kind: e.kind.clone(), name: name.clone(), guid: e.guid })?;
+        // One brought in beside the project's own of that GUID is another entry.
+        let guid = if to.library.by_guid(e.guid).is_some() { to.elements.fresh() } else { e.guid };
+        to.library.insert(id, Entry { kind: e.kind.clone(), name: name.clone(), guid })?;
         out.library.push(format!("{}: {}", e.kind.label(), name));
         copied.push((e.kind.clone(), name));
     }
     // Toposolid types aren't entries of the library yet, so they come by name alone.
     let toposolid = Kind::Type("toposolid".into());
     for name in from.types.toposolid.keys() {
-        if !to.types.toposolid.contains_key(name) && copy_definition(to, from, &toposolid, name, name) {
+        let asked = wanted.is_none_or(|w| w.entries.contains(&(toposolid.clone(), name.clone())));
+        if asked && !to.types.toposolid.contains_key(name) && copy_definition(to, from, &toposolid, name, name) {
             out.library.push(format!("{}: {name}", toposolid.label()));
             copied.push((toposolid.clone(), name.clone()));
         }
@@ -324,7 +378,7 @@ fn e_family_holds(from: &Model, id: Id, name: &str) -> bool {
         .is_some_and(|f| f.parameters.iter().any(|q| q.name == name))
 }
 
-/// The project parameters of `from` that the elements `take` use (all of them, for a whole project), brought into `to`: by
+/// The project parameters of `from` that the elements `take` and the types `types` (each with its category) use (all of them, for a whole project), brought into `to`: by
 /// GUID first, so one renamed here or there is still itself; one of a name taken by another GUID kept apart, unless `same`
 /// names it. A parameter that's here takes on the categories what comes in holds it for. What each goes by here, where it
 /// differs.
@@ -332,6 +386,7 @@ fn bring_parameters(
     to: &mut Model,
     from: &Model,
     take: &BTreeSet<Id>,
+    types: &[(Guid, String)],
     whole: bool,
     same: &BTreeSet<String>,
     out: &mut Inserted,
@@ -368,6 +423,12 @@ fn bring_parameters(
             for text in sc.fields.iter().filter_map(|f| f.formula.as_ref()) {
                 used.extend(from.parameters.keys().filter(|n| crate::parameters::formula_names(text, n)).cloned());
             }
+        }
+    }
+    for (g, category) in types {
+        for (name, _) in from.parameters.iter().filter(|(_, p)| p.type_values.contains_key(g)) {
+            used.insert(name.clone());
+            holders.entry(name.clone()).or_default().insert(category.clone());
         }
     }
     // A material that came in brings the parameters it holds values of.
@@ -452,12 +513,13 @@ fn bring_parameters(
 }
 
 /// The values of type parameters of `from`, set on the types they're on as `to` has them. A type's GUID may differ here, so a
-/// type is found by its name, after `renames`. A parameter that is an instance one here takes none, and says so.
-fn bring_type_values(to: &mut Model, from: &Model, renames: &Renames, why: &mut Vec<String>) {
+/// type is found by its name, after `renames`; of `only` those types, by their GUIDs there, where given. A parameter that is
+/// an instance one here takes none, and says so.
+fn bring_type_values(to: &mut Model, from: &Model, renames: &Renames, only: Option<&BTreeSet<Guid>>, why: &mut Vec<String>) {
     to.sync_library();
     for (name, p) in from.parameters.iter().filter(|(_, p)| !p.type_values.is_empty()) {
         let here = renames.get(&(Kind::Parameter, name.clone())).unwrap_or(name).clone();
-        for (g, v) in &p.type_values {
+        for (g, v) in p.type_values.iter().filter(|(g, _)| only.is_none_or(|o| o.contains(g))) {
             let Some((_, entry)) = from.library.by_guid(*g) else { continue };
             let there = renames.get(&(entry.kind.clone(), entry.name.clone())).unwrap_or(&entry.name);
             let Some(type_here) = to.library.guid(&entry.kind, there) else { continue };
@@ -498,7 +560,7 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
 }
 
 /// Entry `kind` `name` of `from`, put in `to` as it is there, as `as_name`: whether it was one to put.
-fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_name: &str) -> bool {
+pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_name: &str) -> bool {
     fn one<T: Clone>(to: &mut BTreeMap<String, T>, from: Option<&BTreeMap<String, T>>, (name, as_name): (&str, &str)) -> bool {
         from.and_then(|f| f.get(name)).map(|v| to.insert(as_name.to_string(), v.clone())).is_some()
     }
@@ -520,12 +582,12 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "room" => one(&mut t.room, Some(&f.room), name),
             "stair" => one(&mut t.stair, Some(&f.stair), name),
             "ramp" => one(&mut t.ramp, Some(&f.ramp), name),
-            "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
             "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
+            "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
         Kind::Material => one(&mut to.materials, Some(&from.materials), name),

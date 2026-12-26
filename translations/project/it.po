@@ -855,6 +855,10 @@ msgstr "Fasi"
 msgid "Pine"
 msgstr ""
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
+
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
 msgstr "Superficie in pianta"
@@ -946,6 +950,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Rev."
+
+#: crates/core/src/starters/sheet.rs:67
+msgid "Revision"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -1447,3 +1455,6 @@ msgstr ""
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "SCALA COME INDICATO"
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

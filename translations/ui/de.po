@@ -1198,6 +1198,10 @@ msgstr ""
 msgid "Add Landings Due"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:138
+msgid "Add Library…"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:410
 #: crates/ui-rune/src/discipline/patternlines.rs:159
 msgid "Add Line"
@@ -1467,6 +1471,10 @@ msgstr "{} zum Projekt hinzugefügt"
 #: crates/ui-egui/src/parameters.rs:1513
 #: crates/ui-egui/src/parameters.rs:1823
 msgid "Added: {}. Skipped because the name is already taken: {}."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:372
+msgid "Adding it brings in the types the project's family lacks"
 msgstr ""
 
 #: crates/ui-egui/src/groups.rs:256
@@ -1873,6 +1881,10 @@ msgstr ""
 msgid "Already in this folder as this format"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:197
+msgid "Also adds"
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:221
 #: crates/ui-rune/src/ui/assistant/page.rs:113
 msgid "Also protect it with a passphrase"
@@ -2034,6 +2046,10 @@ msgstr ""
 msgid "Anchor"
 msgstr "Verankerung"
 
+#: crates/ui-egui/src/asset_manager.rs:828
+msgid "And {} more like it."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6688
 msgid "And:"
 msgstr "Und:"
@@ -2159,6 +2175,10 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7503
 msgid "Annotation Settings"
 msgstr "Beschriftungseinstellungen"
+
+#: crates/ui-egui/src/lib.rs:7508
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7501
 msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
@@ -2568,6 +2588,23 @@ msgstr ""
 msgid "Asset Manager"
 msgstr ""
 
+#: crates/ui-egui/src/select_title_block.rs:79
+msgid "Asset Manager: BIMCraft's title blocks, and those of your library files"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1665
+msgid "Asset Manager: a family of BIMCraft's, or of a library file of yours, brought in to place"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:469
+msgid "Asset Manager: the project's families, types, materials, patterns, line styles and pictures, where each is used, and their import and export; and what BIMCraft or a project of yours has to bring into this one"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1093
+#: crates/ui-egui/src/select_title_block.rs:80
+msgid "Asset Manager…"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7537
 msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
 msgstr ""
@@ -2829,6 +2866,10 @@ msgstr "BIMCraft-Projekt"
 #: crates/ui-egui/src/links.rs:58
 msgid "BIMCraft project or IFC"
 msgstr "BIMCraft-Projekt oder IFC"
+
+#: crates/ui-egui/src/asset_manager.rs:747
+msgid "BIMCraft project or template"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6040
 msgid "BIMCraft project, IFC or Revit"
@@ -4608,6 +4649,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:501
 msgid "Choose the points file."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:358
+msgid "Choose {}"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1301
@@ -8313,6 +8358,10 @@ msgstr ""
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:375
+msgid "Different in project"
+msgstr ""
+
 #: crates/ui-egui/src/site/excavate.rs:208
 msgid "Dig"
 msgstr ""
@@ -9941,6 +9990,10 @@ msgstr ""
 msgid "Evaluation and host references"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager.rs:796
+msgid "Every material, pattern, line style and picture, in a .bima file"
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:594
 msgid "Every other row shifted half a place"
 msgstr ""
@@ -10328,6 +10381,10 @@ msgstr ""
 #: crates/ui-rune/src/views.rs:145
 msgid "Families"
 msgstr "Familien"
+
+#: crates/ui-egui/src/asset_manager.rs:789
+msgid "Families and types aren't exported or deleted from here yet"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:907
 msgid "Families checked: {}   Parameters to create: {}"
@@ -13281,6 +13338,14 @@ msgstr ""
 #: crates/ui-rune/src/ui/cowork.rs:136
 msgid "In it: {} and {}"
 msgstr "Darin: {} und {}"
+
+#: crates/ui-egui/src/asset_manager/rows.rs:369
+msgid "In project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:367
+msgid "In project as {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/find_replace.rs:98
 msgid "In the family's text; what is in braces, a parameter, is left as it is."
@@ -17654,6 +17719,10 @@ msgstr ""
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Kein Objekt hat diese ID oder GUID: {}"
 
+#: crates/ui-egui/src/asset_manager/rows.rs:274
+msgid "Nothing here has that name."
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:607
 msgid "Nothing here yet."
 msgstr "Hier ist noch nichts."
@@ -19704,6 +19773,10 @@ msgstr ""
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:159
+msgid "Pick one to see what comes in with it."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2081
 msgid "Pick sketch lines (a box picks several); drag a picked line's end over its plane to move it; Shift and the middle button orbit; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "Skizzenlinien wählen (ein Rahmen wählt mehrere); das Ende einer gewählten Linie zum Verschieben über ihre Ebene ziehen; Umschalt und mittlere Taste umkreisen das Modell; Entf entfernt sie. Bearbeitungsmodus abschließen, wenn jede Schleife geschlossen ist."
@@ -20325,6 +20398,10 @@ msgstr ""
 #: crates/ui-egui/src/settings.rs:1119
 msgid "Plain"
 msgstr "Einfach"
+
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
 
 #: crates/ui-egui/src/plant_pick.rs:181
 #: crates/ui-egui/src/templates.rs:45
@@ -21614,6 +21691,10 @@ msgstr ""
 #: crates/core/src/commands.rs:7339
 #: crates/core/src/commands.rs:7364
 msgid "Reading the file"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:264
+msgid "Reading the library…"
 msgstr ""
 
 #: crates/core/src/cloud.rs:765
@@ -23717,6 +23798,10 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:934
 msgid "Search by code or name"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:63
+msgid "Search every category"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:161
@@ -25841,6 +25926,10 @@ msgstr "Bogen Start-Ende-Radius"
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Bogen Start-Ende-Radius: Start, Ende und einen Punkt darauf anklicken"
 
+#: crates/core/src/commands.rs:3465
+msgid "Starter Library"
+msgstr ""
+
 #: crates/ui-egui/src/clouds.rs:463
 #: crates/ui-egui/src/opening.rs:195
 msgid "Starting"
@@ -26710,6 +26799,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4654
 msgid "Take this landing away: the runs on its two sides become one"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:140
+msgid "Take this library off the list; its file stays"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:275
@@ -27664,6 +27757,10 @@ msgstr ""
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:276
+msgid "The library has nothing to add."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8553
 msgid "The line of the stair your clicks follow. It stays put when you change the width."
 msgstr ""
@@ -27947,6 +28044,14 @@ msgstr ""
 msgid "The project follows a built-in standard: make your own copy to change its text types."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:255
+msgid "The project has all of these"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:376
+msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1455
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "Das Projekt enthält keine CAD-Zeichnungen: Einfügen > CAD importieren fügt eine hinzu."
@@ -28096,6 +28201,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4474
 msgid "The ramp's slope: typed in any of the three, the others follow"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:380
+msgid "The read stopped without an answer."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:270
@@ -28700,6 +28809,11 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:446
 #: crates/ui-egui/src/site/mod.rs:493
 msgid "This BIMCraft has no network access."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:118
+#: crates/ui-egui/src/asset_manager/rows.rs:124
+msgid "This Project"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8580
@@ -29823,6 +29937,10 @@ msgstr "Typ:"
 msgid "Type: {}"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:180
+msgid "Types"
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:331
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
@@ -30347,6 +30465,10 @@ msgstr "Benutzeroberfläche"
 #: crates/core/src/schedule.rs:1370
 #: crates/ui-egui/src/plants.rs:611
 msgid "Uses"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:204
+msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:598
@@ -31154,6 +31276,10 @@ msgstr ""
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:150
+msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:797
 msgid "What is picked and what has focus are drawn in it, in every theme; its lettering is made dark or light enough to read"
 msgstr "Was gewählt ist und was den Fokus hat, wird in dieser Farbe gezeichnet, in jedem Design; ihre Beschriftung wird dunkel oder hell genug gemacht, um lesbar zu sein"
@@ -31299,6 +31425,10 @@ msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:547
 msgid "Where do the pasted elements go?"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1094
+msgid "Where each material is used, and materials from a file or a library"
 msgstr ""
 
 #: crates/ui-rune/src/discipline/codecheck.rs:603
@@ -33450,6 +33580,10 @@ msgstr ""
 msgid "{} checked"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager.rs:699
+msgid "{} chosen"
+msgstr ""
+
 #: crates/ui-egui/src/coordination.rs:232
 msgid "{} clashes"
 msgstr ""
@@ -33907,6 +34041,10 @@ msgstr ""
 msgid "{} of {} in the project"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:256
+msgid "{} of {} not in the project"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:653
 msgid "{} of {} pages ({} × {})"
 msgstr ""
@@ -34107,6 +34245,10 @@ msgstr ""
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager.rs:674
+msgid "{} things in this file are left out: this BIMCraft can't read them."
+msgstr ""
+
 #: crates/ui-egui/src/editor/extrusion.rs:198
 #: crates/ui-rune/src/family/props/form.rs:82
 msgid "{} triangles, from a file"
@@ -34132,12 +34274,20 @@ msgstr ""
 msgid "{} type {}, {}"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:372
+msgid "{} types not in project"
+msgstr ""
+
 #: crates/ui-rune/src/app/actions.rs:110
 msgid "{} unframed."
 msgstr ""
 
 #: crates/ui-egui/src/site/mod.rs:525
 msgid "{} used the default height"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:825
+msgid "{} uses this project's {}, which differs from the library's."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:593
@@ -45695,4 +45845,37 @@ msgstr "Oben"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7512
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7548
+#~ msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+#~ msgstr ""
+#: crates/ui-egui/src/asset_manager.rs:183
+#~ msgid "Check it to export or delete it"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7455
+#~ msgid "Load from Library"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:671
+#~ msgid "Nothing in the library has that name."
+#~ msgstr ""
+#: crates/ui-egui/src/select_title_block.rs:79
+#~ msgid "Starter Library: BIMCraft's title blocks, and those of your library files"
+#~ msgstr ""
+#: crates/ui-egui/src/sketch.rs:1665
+#~ msgid "Starter Library: a family of BIMCraft's, or of a library file of yours, brought in to place"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:324
+#~ msgid "Starter Library: the families, types and materials a new project starts with, and those of your own library files, brought into this project"
+#~ msgstr ""
+#: crates/ui-egui/src/select_title_block.rs:80
+#~ msgid "Starter Library…"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:607
+#~ msgid "The library shown: BIMCraft's own, or a project or template of yours"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
 #~ msgstr ""

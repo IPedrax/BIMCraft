@@ -855,6 +855,10 @@ msgstr "Стадії"
 msgid "Pine"
 msgstr "Сосна"
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr "Простий основний напис"
+
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
 msgstr "Площа в плані"
@@ -946,6 +950,10 @@ msgstr "Видалити профіль стіни"
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Ред."
+
+#: crates/core/src/starters/sheet.rs:67
+msgid "Revision"
+msgstr "Редакція"
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -1426,3 +1434,6 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""
