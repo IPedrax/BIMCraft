@@ -1611,18 +1611,15 @@ impl FamilyEditor {
         }
         let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
         for (i, mark) in marks {
-            match &mark {
-                PaperMark::Line { pts, .. } => {
-                    // A grip first, so an end can be moved without moving the whole symbol.
-                    if let Some(arc) = self.symbols.get(i).filter(|y| y.part == super::Part::Arc) {
-                        if let Some(node) = arc_grips(arc).and_then(|g| g.iter().position(|p| p.dist(q) <= reach)) {
-                            return Some((i, Some(SymbolNode::ArcGrip(node))));
-                        }
-                    } else if let Some(node) = pts.iter().position(|p| p.dist(q) <= reach) {
-                        return Some((i, Some(SymbolNode::Line(node))));
+            if let PaperMark::Line { pts, .. } = &mark {
+                // A grip first, so an end can be moved without moving the whole symbol.
+                if let Some(arc) = self.symbols.get(i).filter(|y| y.part == super::Part::Arc) {
+                    if let Some(node) = arc_grips(arc).and_then(|g| g.iter().position(|p| p.dist(q) <= reach)) {
+                        return Some((i, Some(SymbolNode::ArcGrip(node))));
                     }
+                } else if let Some(node) = pts.iter().position(|p| p.dist(q) <= reach) {
+                    return Some((i, Some(SymbolNode::Line(node))));
                 }
-                _ => {}
             }
             if symbol_covers(m, &f, &mark, q, reach) {
                 return Some((i, None));
