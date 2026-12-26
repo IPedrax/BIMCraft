@@ -210,6 +210,8 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts:
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, p.line_break, format!("{} {n}", t("New line after"))));
             r.on_hover_text(t("The next parameter starts a new line."));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // One glyph each, not padded as a dialog's buttons are: [`ROW_BUTTON`] is what the row leaves them.
+                ui.spacing_mut().button_padding.x = 4.0;
                 let r = ui.add_enabled(count > 1, egui::Button::new("×").min_size(vec2(24.0, 22.0)));
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, count > 1, format!("{} {n}", t("Remove Parameter"))));
                 if r.on_hover_text(t("Remove Parameter")).clicked() {

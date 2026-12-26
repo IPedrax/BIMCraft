@@ -13,12 +13,11 @@ fn open(h: &Harness<BimApp>) -> bool {
     h.state().display_dialog.is_some()
 }
 
-/// The dialog's own button `label`: of those so named (Properties has an Apply too), the one under its title nearest across.
+/// The dialog's own button `label`: of those so named (Properties has an Apply too), the last drawn, as the dialog is.
 fn button_of_dialog(h: &mut Harness<BimApp>, label: &str) {
-    let title = h.get_by_label("Graphic Display Options").rect().center();
-    let off = |r: egui::Rect| (r.center().x - title.x).abs();
-    let at = h.get_all_by_label(label).map(|n| n.rect()).filter(|r| r.top() > title.y).min_by(|a, b| off(*a).total_cmp(&off(*b)));
-    click_at(h, at.map(|r| r.center()).unwrap_or(title));
+    assert!(h.query_by_label("Graphic Display Options").is_some(), "the dialog is open");
+    let at = h.get_all_by_label(label).last().map(|n| n.rect().center());
+    click_at(h, at.expect("the dialog's own button"));
 }
 
 #[test]

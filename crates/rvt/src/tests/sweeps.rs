@@ -79,6 +79,13 @@ fn project() -> (Project, Model, bimcraft_core::model::Id) {
     (p, m, wall)
 }
 
+/// The profile families the import made: those a new project (which has fascia and gutter profiles) doesn't start with.
+fn profiles_made(i: &bimcraft_core::import::Imported) -> Vec<&str> {
+    let starters = Model::new("New").families;
+    let made = i.model.families.iter().filter(|(n, f)| f.category == Category::Profile && !starters.contains_key(*n));
+    made.map(|(n, _)| n.as_str()).collect()
+}
+
 /// Writes triangles `tris` (mm, the project's axes) as element `id`'s graphics, a mesh in feet, and the sweep's record naming `refs`.
 fn drawn(p: &mut Project, id: u32, tris: &[[P3; 3]], refs: &[u64]) {
     let feet: Vec<[f32; 3]> = tris.iter().flatten().map(|v| v.map(|c| (c / 304.8) as f32)).collect();
@@ -185,8 +192,22 @@ fn a_mirrored_sweep_of_a_profile_already_made_is_that_profile_flipped_and_an_unn
     assert_eq!((a.profile.as_str(), a.flip), ("Cornice", false));
     assert_eq!((b.profile.as_str(), b.flip, b.offset), ("Cornice", true, 150.0), "{b:?}");
     assert_eq!(c.profile, "Revit sweep profile 302");
-    let profiles = i.model.families.values().filter(|f| f.category == Category::Profile).count();
-    assert_eq!(profiles, 2);
+    assert_eq!(profiles_made(&i), ["Cornice", "Revit sweep profile 302"]);
+}
+
+#[test]
+fn a_sweep_whose_profile_is_named_as_a_starter_ones_makes_its_own() {
+    let (mut p, m, wall) = project();
+    drawn(&mut p, 300, &preview(&m, wall, &sweep(SweepFace::Exterior, 500.0, 0.0, false, (0.0, 0.0))), &[100, 800]);
+    p.names.push(NameEntry { id: 800, name: "Fascia Board".into(), category: PROFILES });
+    let i = import(&p);
+    assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+    let [s] = sweeps_of(&i)[..] else { panic!("{:?}", i.skipped) };
+    assert_eq!(s.profile, "Fascia Board (2)");
+    assert_eq!(profiles_made(&i), ["Fascia Board (2)"]);
+    // The starter is as every new project has it.
+    let starter = |m: &Model| m.families["Fascia Board"].profile.iter().map(|l| format!("{:?}", l.curve)).collect::<Vec<_>>();
+    assert_eq!(starter(&i.model), starter(&Model::new("New")));
 }
 
 #[test]
@@ -209,7 +230,7 @@ fn a_sweep_whose_shape_its_rebuilt_sweep_isnt_comes_in_as_its_shape_with_the_rea
     assert!(notes.contains("isn't rebuilt as a wall sweep, its host wall isn't named"), "{notes}");
     assert!(notes.contains("comes in with its shape"), "{notes}");
     // No profile family is left over from the one that fell back.
-    assert!(i.model.families.values().all(|f| f.category != Category::Profile), "{:?}", i.model.families.keys().collect::<Vec<_>>());
+    assert!(profiles_made(&i).is_empty(), "{:?}", profiles_made(&i));
 }
 
 #[test]

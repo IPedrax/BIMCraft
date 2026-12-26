@@ -265,8 +265,9 @@ fn a_hedge_is_drawn_as_a_line_and_planted_as_the_options_bar_says() {
     press(&mut h, "Hedge");
     type_into(&mut h, "Spacing:", "near");
     press(&mut h, "Line");
-    click(&mut h, P2(0.0, 5000.0));
-    click(&mut h, P2(6000.0, 5000.0));
+    // Clear of the Options Bar, which stands over the view's top in two rows here.
+    click(&mut h, P2(0.0, 3000.0));
+    click(&mut h, P2(6000.0, 3000.0));
     press(&mut h, "Finish Edit Mode");
     assert!(h.state().sketch.is_some() && h.state().status.error && h.state().status.text.contains("near"), "{}", h.state().status.text);
     assert_eq!(ids(&h, "planting").len(), 1);
