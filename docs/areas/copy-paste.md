@@ -53,12 +53,11 @@ project's library comes over as Insert from File brings it.
 
 ## Pictures from other programs
 
-A picture on the system clipboard (a screenshot, a photo, one copied in a browser) pastes into a plan, a section, an elevation, a detail or
-onto a sheet as a placed
-image (`image {data}`, [views and graphics](views-and-graphics.md)): at once, under the pointer, and selected; in the middle of
+A picture on the system clipboard (a screenshot, a photo, one copied in a browser) pastes into a plan, a section, an elevation, a detail,
+a drafting view or onto a sheet as a placed image (`image {data}`, [views and graphics](views-and-graphics.md)): at once, under the pointer, and selected; in the middle of
 the view when the pointer is elsewhere, and where the menu was opened from the right-click menu. It is as large on paper as on a
 screen, 96 px to the inch, or as two thirds of what the view shows where that is smaller, and stays whole on a sheet's paper or in
-a plan's crop. In a plan it shows in that plan only, behind the lines; in a section, an elevation or a detail of one it comes in
+a plan's crop. In a plan it shows in that plan only, behind the lines, as in a drafting view; in a section, an elevation or a detail of one it comes in
 front, where the building doesn't hide it, and Send to Back puts it behind.
 
 What a clipboard with several things in it gives, first to last: a note, a name or a cell being typed in takes its text;
@@ -74,8 +73,8 @@ system tells a window nothing of the pointer while files are dragged, so they wa
 go in the middle. A file that can't be read is said, and the others are placed. A file of another kind dropped opens as a project.
 
 One picture selected alone goes on the system clipboard as a picture, as many of its pixels as its crop leaves, mirrored as it stands, so it pastes into any
-program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, as large on paper, in a plan, a section or
-on a sheet, and the project keeps the one picture. Another BIMCraft window takes it as from any program, at a screen's size. A PDF's
+program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, as large on paper, in a plan, a section,
+a drafting view or on a sheet, and the project keeps the one picture. Another BIMCraft window takes it as from any program, at a screen's size. A PDF's
 page, a linked file's picture and anything else selected are copied as elements, as above.
 
 ## Commands

@@ -504,11 +504,11 @@ fn the_detail_panels_create_group_button_groups_what_is_selected() {
     let mut h = app(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [3000, 1000]}}"));
     press(&mut h, "Annotate");
     // Nothing selected: it says what to select, and makes nothing.
-    press(&mut h, "Create Group");
+    press_in_panel(&mut h, "Detail", "Create Group");
     assert!(h.state().status.error && ids(&h, "detailgroup").is_empty());
     click(&mut h, P2(2000.0, 1000.0));
     press(&mut h, "Annotate");
-    press(&mut h, "Create Group");
+    press_in_panel(&mut h, "Detail", "Create Group");
     assert_eq!((ids(&h, "detailgroup").len(), ids(&h, "line").len()), (1, 1), "the line stays, its member");
     assert_eq!(h.state().selection, ids(&h, "detailgroup"));
 }

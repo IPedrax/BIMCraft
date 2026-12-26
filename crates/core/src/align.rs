@@ -129,6 +129,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::UnplacedRoom(_)
         | Element::View3D(_)
         | Element::PlanView(_)
+        | Element::DraftingView(_)
         | Element::DetailView(_) => Vec::new(),
         Element::Room(_)
         | Element::Spot(_)

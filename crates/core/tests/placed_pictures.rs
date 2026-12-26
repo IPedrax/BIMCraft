@@ -409,4 +409,64 @@ mod tests {
             fails(&mut s, "modify", json!({"id": id, "crop": crop}));
         }
     }
+
+    fn in_drafting(s: &Session, id: u64, p: P2) -> [u8; 3] {
+        colour(&render::drafting(&s.model, id, render::drafting_fit(&s.model, id, 800, 500)), p)
+    }
+
+    #[test]
+    fn a_drafting_views_picture_lies_under_its_drawing_unless_in_front() {
+        let (mut s, page) = with_sheet();
+        let id = run(&mut s, "drafting_view", json!({"name": "Eave", "scale": 5}))["id"].as_u64().unwrap();
+        let v = run(&mut s, "image", json!({"data": data(200, 100, RED, BLUE), "view": id, "at": [100, 50], "width": 200}));
+        assert_eq!((placed(&s, &v).level, placed(&s, &v).view), (None, Some(s.model.guid(id))));
+        let [lo, hi] = render::drafting_extent(&s.model, id).unwrap();
+        assert_eq!((lo, hi), (P2(-1000.0, -1000.0), P2(1200.0, 1100.0)), "its extent takes the picture in");
+        assert_eq!([50.0, 150.0, 400.0].map(|x| in_drafting(&s, id, P2(x, 50.0))), [RED, BLUE, WHITE]);
+        // A solid region over it, until it is brought to the front.
+        let square = json!([[0, 0], [100, 0], [100, 100], [0, 100]]);
+        run(&mut s, "filled_region", json!({"view": id, "points": square, "type": "Solid Black"}));
+        assert_ne!(in_drafting(&s, id, P2(50.0, 50.0)), RED);
+        run(&mut s, "modify", json!({"id": v["id"], "front": true}));
+        assert_eq!(in_drafting(&s, id, P2(50.0, 50.0)), RED);
+        // On a sheet, at the view's scale.
+        run(&mut s, "place", json!({"sheet": page, "view": id, "at": [200, 150]}));
+        let d = sheet::draw(&s.model, page).unwrap();
+        let wide =
+            d.prims.iter().find_map(|p| if let Prim::Image { width, .. } = p { Some(f64::from(*width) / d.view.scale) } else { None });
+        assert!(wide.is_some_and(|w| (w - 40.0).abs() < 1.0), "{wide:?}");
+        // Duplicated with it, and gone with it.
+        let copy = run(&mut s, "duplicate_view", json!({"view": id}))["id"].as_u64().unwrap();
+        assert_eq!(in_drafting(&s, copy, P2(50.0, 50.0)), RED);
+        run(&mut s, "delete", json!({"ids": [copy]}));
+        assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::Image(_))).count(), 1);
+    }
+
+    #[test]
+    fn a_picture_copied_between_a_sheet_and_a_drafting_view_stays_as_big_on_paper() {
+        let (mut s, page) = with_sheet();
+        let id = run(&mut s, "drafting_view", json!({"name": "Eave", "scale": 5}))["id"].as_u64().unwrap();
+        let v = run(&mut s, "image", json!({"data": data(60, 30, RED, BLUE), "view": page, "at": [200, 100], "width": 60}));
+        run(&mut s, "copy_to_clipboard", json!({"ids": [v["id"]], "view": page}));
+        let there = run(&mut s, "paste", json!({"mode": "manual", "view": id, "at": [0, 0]}));
+        let im = placed(&s, &json!({"id": there["ids"][0]}));
+        assert_eq!((im.view, im.width, im.front), (Some(s.model.guid(id)), 300.0, false));
+        run(&mut s, "copy_to_clipboard", json!({"ids": [there["ids"][0]], "view": id}));
+        let back = run(&mut s, "paste", json!({"mode": "manual", "view": page, "at": [100, 100]}));
+        assert_eq!(placed(&s, &json!({"id": back["ids"][0]})).width, 60.0);
+        // It shows no model, and takes none.
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].clone();
+        run(&mut s, "copy_to_clipboard", json!({"ids": [wall], "view": PLAN}));
+        let e = fails(&mut s, "paste", json!({"mode": "manual", "view": id, "at": [0, 0]}));
+        assert!(e.contains("drafting view"), "{e}");
+    }
+
+    #[test]
+    fn a_reference_callout_has_no_drawing_to_put_a_picture_in() {
+        let mut s = Session::new();
+        let id = run(&mut s, "drafting_view", json!({"name": "Eave"}))["id"].clone();
+        let mark = json!({"parent": "Level 1", "region": [[1000, 1000], [3000, 3000]], "drafting": id});
+        let mark = run(&mut s, "detail_view", mark)["id"].clone();
+        fails(&mut s, "image", json!({"data": data(60, 30, RED, BLUE), "view": mark}));
+    }
 }

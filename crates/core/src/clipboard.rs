@@ -36,18 +36,21 @@ pub enum Frame {
     Section { start: P2, end: P2 },
     /// A sheet: paper millimetres.
     Sheet,
+    /// A drafting view: its own coordinates.
+    Drafting,
     /// A 3D view.
     ThreeD,
 }
 
 impl Frame {
-    /// The frame of view `key` of `m`: a level's plan, a plan view, a section, an elevation, a sheet or a 3D view.
+    /// The frame of view `key` of `m`: a level's plan, a plan view, a section, an elevation, a sheet, a drafting view or a 3D view.
     pub fn of(m: &Model, key: impl crate::model::Key) -> Option<Frame> {
         Some(match m.elements.get(key)? {
             Element::Level(l) => Frame::Plan { level: m.elements.guid(key)?, elevation: l.elevation },
             Element::PlanView(v) => Frame::Plan { level: v.level, elevation: m.elevation(v.level) },
             Element::Section(v) | Element::Elevation(v) => Frame::Section { start: v.start, end: v.end },
             Element::Sheet(_) => Frame::Sheet,
+            Element::DraftingView(_) => Frame::Drafting,
             Element::View3D(_) => Frame::ThreeD,
             _ => return None,
         })
@@ -59,8 +62,14 @@ impl Frame {
             Frame::Plan { .. } => "a plan",
             Frame::Section { .. } => "a section or an elevation",
             Frame::Sheet => "a sheet",
+            Frame::Drafting => "a drafting view",
             Frame::ThreeD => "a 3D view",
         }
+    }
+
+    /// Whether it shows no model: a sheet's, a drafting view's.
+    fn flat(&self) -> bool {
+        matches!(self, Frame::Sheet | Frame::Drafting)
     }
 
     /// A section's direction along its line.
@@ -94,6 +103,12 @@ impl Frame {
             _ => false,
         }
     }
+}
+
+/// Why no model element is pasted into a view of frame `to`, one that shows none.
+fn no_model(to: &Frame) -> String {
+    let there = if matches!(to, Frame::Drafting) { "into a drafting view" } else { "onto a sheet" };
+    format!("model elements can't be pasted {there}: paste them into a plan, a section or a 3D view")
 }
 
 /// Where a clipboard's elements were copied from.
@@ -459,7 +474,7 @@ impl Clip {
     pub fn shift_of(&self, id: Id, to: &Frame) -> Option<P2> {
         let e = self.model.elements.get(id)?;
         match sort(e).ok()? {
-            Sort::Model => (!matches!(to, Frame::Sheet)).then_some(P2(0.0, 0.0)),
+            Sort::Model => (!to.flat()).then_some(P2(0.0, 0.0)),
             Sort::Annotation => fits(e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
         }
     }
@@ -546,10 +561,10 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
                     Some(l) => (*by, Some(to.level(*l).ok_or_else(|| format!("no level {l}"))?.elevation - base)),
                     None => (*by, None),
                 },
-                Frame::Sheet => (P2(0.0, 0.0), None),
+                Frame::Sheet | Frame::Drafting => (P2(0.0, 0.0), None),
             };
-            if !model.is_empty() && matches!(frame, Frame::Sheet) {
-                return Err("model elements can't be pasted onto a sheet: paste them into a plan, a section or a 3D view".into());
+            if !model.is_empty() && frame.flat() {
+                return Err(no_model(&frame));
             }
             let levels = match dz {
                 Some(dz) => by_height(clip, to, dz),
@@ -563,8 +578,8 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
                 Frame::Plan { elevation, .. } => by_height(clip, to, *elevation - base),
                 _ => by_name(clip, to),
             };
-            if !model.is_empty() && matches!(frame, Frame::Sheet) {
-                return Err("model elements can't be pasted onto a sheet: paste them into a plan, a section or a 3D view".into());
+            if !model.is_empty() && frame.flat() {
+                return Err(no_model(&frame));
             }
             let in_place =
                 clip.source.project == to.uid && matches!(&frame, Frame::Plan { level, .. } if Some(*level) == clip.source.level);
@@ -755,13 +770,15 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 };
                 let was = clip.frame_of(from_e);
                 into_view(&mut e, *view, frame, matches!(was, Some(Frame::Section { .. })));
-                // A picture from a plan or a section onto a sheet, or back, stays as big on paper as that view's scale makes it.
+                // A picture from a plan, a section or a drafting view onto a sheet, or back, stays as big on paper as that view's scale makes it.
                 if let Element::Image(im) = &mut e {
                     im.width *= match (was, frame) {
-                        (Some(Frame::Plan { .. } | Frame::Section { .. }), Frame::Sheet) => {
+                        (Some(Frame::Plan { .. } | Frame::Section { .. } | Frame::Drafting), Frame::Sheet) => {
                             1.0 / view_of(from, from_e).map_or(1.0, |v| crate::graphics::scale_of(from, v))
                         }
-                        (Some(Frame::Sheet), Frame::Plan { .. } | Frame::Section { .. }) => crate::graphics::scale_of(to, *view),
+                        (Some(Frame::Sheet), Frame::Plan { .. } | Frame::Section { .. } | Frame::Drafting) => {
+                            crate::graphics::scale_of(to, *view)
+                        }
                         _ => 1.0,
                     };
                 }

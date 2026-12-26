@@ -490,6 +490,58 @@ fn a_picture_in_a_detail_of_a_section_goes_where_the_pointer_is() {
 }
 
 #[test]
+fn a_picture_pasted_in_a_drafting_view_goes_behind_its_lines_and_drags_there() {
+    let mut h = app("");
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().run("detail_line", json!({"view": id, "points": [[-300, 0], [300, 0]]}));
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    hover(&mut h, P2(200.0, 100.0));
+    paste(&mut h, 192, 96);
+    let (pic, im) = placed(&h).pop().expect("a picture in the drafting view");
+    assert_eq!((im.level, im.view, im.front), (None, Some(h.state().session.model.guid(id)), false));
+    assert!(near(im.at, P2(200.0, 100.0), 10.0) && (im.width - 254.0).abs() < 0.1, "{im:?}");
+    assert_eq!(h.state().selection, [pic]);
+    assert!(h.query_by_label("Draw in Front of Lines").is_some(), "its properties");
+    drag(&mut h, im.at, im.at + P2(300.0, 200.0));
+    let now = placed(&h)[0].1.clone();
+    assert!(near(now.at, im.at + P2(300.0, 200.0), 10.0), "{now:?}");
+    // A corner resizes it, and moves nothing else.
+    let corner = now.corners(&h.state().session.model).unwrap()[1];
+    drag(&mut h, corner, corner + P2(254.0, -127.0));
+    let larger = placed(&h)[0].1.clone();
+    assert!((larger.width / now.width - 2.0).abs() < 0.1, "{larger:?}");
+    // Sent once, and the view drawn again only when something changed.
+    assert_eq!(h.state().pictures.uploads, 1);
+    let times = h.state().drafted.times;
+    hover(&mut h, P2(-100.0, -100.0));
+    hover(&mut h, P2(-200.0, -100.0));
+    assert_eq!(h.state().drafted.times, times);
+}
+
+#[test]
+fn a_picture_copied_in_a_plan_pastes_in_a_drafting_view_as_itself() {
+    let mut h = app(BOX);
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 96, 48);
+    let width = placed(&h)[0].1.width;
+    h.event(Event::Copy);
+    h.step();
+    let copied = copied_image(&h).expect("the picture copied");
+    h.run();
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    h.event(Event::PasteImage(Arc::new(copied)));
+    h.run();
+    click(&mut h, P2(500.0, 300.0));
+    let all = placed(&h);
+    let there = all.iter().map(|(_, im)| im).find(|im| im.view == Some(h.state().session.model.guid(id))).expect("pasted there");
+    assert!(near(there.at, P2(500.0, 300.0), 20.0) && there.width == width, "{there:?}");
+    assert_eq!((all.len(), h.state().session.model.images.len()), (2, 1), "the one picture");
+}
+
+#[test]
 fn a_pictures_grips_crop_it_and_turn_it() {
     let (mut h, id) = sheet();
     hover(&mut h, P2(200.0, 150.0));

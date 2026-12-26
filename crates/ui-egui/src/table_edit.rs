@@ -285,6 +285,27 @@ impl BimApp {
         }
     }
 
+    /// [`place_table`] in a view of its own (a drafting view), in the view's millimetres.
+    pub(crate) fn place_table_in_view(&mut self, view: Id, at: P2, kind: TableKind) {
+        let (command, params) = match kind {
+            TableKind::Table => (
+                "table",
+                json!({"view": view, "at": [at.0, at.1],
+                       "columns": [{"heading": "Item"}, {"heading": "Quantity"}],
+                       "rows": [["", ""]]}),
+            ),
+            TableKind::Legend => {
+                ("legend", json!({"view": view, "at": [at.0, at.1], "category": "wall", "columns": ["Type", "Thickness"]}))
+            }
+            TableKind::Notes => ("note_block", json!({"view": view, "at": [at.0, at.1], "width": 90.0, "items": ["Note"]})),
+        };
+        if let Some(made) = self.run(command, params)
+            && let Some(id) = made["id"].as_u64()
+        {
+            self.open_table_editor(id);
+        }
+    }
+
     pub(crate) fn open_table_editor(&mut self, id: Id) {
         self.table_edit = TableEditor::of(&self.session.model, id);
         self.selection = vec![id];

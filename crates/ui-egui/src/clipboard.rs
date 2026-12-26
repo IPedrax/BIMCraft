@@ -210,11 +210,12 @@ pub(crate) struct Choose {
 }
 
 impl BimApp {
-    /// The view on screen a copy is made in and a paste goes into: a plan, a section or an elevation, a sheet, the 3D view.
+    /// The view on screen a copy is made in and a paste goes into: a plan, a section or an elevation, a
+    /// drafting view, a sheet, the 3D view.
     pub(crate) fn clipboard_view(&self) -> Option<Id> {
         match self.sheet {
             Sheet::Plan(k) | Sheet::Ceiling(k) => Some(k),
-            Sheet::Section(id) | Sheet::Paper(id) => Some(id),
+            Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) => Some(id),
             Sheet::View3D => self.active_3d(),
             _ => None,
         }
@@ -484,13 +485,14 @@ impl BimApp {
     }
 
     /// The views Aligned to Selected Views offers: those like the ones the view-specific elements were copied from (plans
-    /// for a plan, sections and elevations looking the same way for a section or an elevation, sheets for a sheet).
+    /// for a plan, sections and elevations looking the same way for a section or an elevation, drafting views for one,
+    /// sheets for a sheet).
     fn views_like(&self, c: &Clip) -> Vec<(Id, String)> {
         let m = &self.session.model;
         let from: Vec<&Frame> = c.source.views.values().collect();
         let like = |f: &Frame| {
             from.iter().any(|g| match (g, f) {
-                (Frame::Sheet, Frame::Sheet) => true,
+                (Frame::Sheet, Frame::Sheet) | (Frame::Drafting, Frame::Drafting) => true,
                 _ => g.same_orientation(f),
             })
         };
@@ -498,7 +500,15 @@ impl BimApp {
             .elements
             .iter()
             .filter(|(_, e)| {
-                matches!(e, Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_) | Element::Sheet(_))
+                matches!(
+                    e,
+                    Element::Level(_)
+                        | Element::PlanView(_)
+                        | Element::Section(_)
+                        | Element::Elevation(_)
+                        | Element::DraftingView(_)
+                        | Element::Sheet(_)
+                )
             })
             .filter_map(|(id, e)| {
                 let f = Frame::of(m, *id)?;
