@@ -3054,6 +3054,44 @@ pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f6
     Some([lo, P2(hi.0 + f64::from(k * level_names(m, id)) / scale, hi.1)])
 }
 
+/// What section or elevation `id` takes on paper at `scale` px per mm, along its line and up. Uncropped, all it shows, with room
+/// past its end for the names of the levels it shows. Cropped, its crop is its middle: as much room either side for the names
+/// of the levels in it, and over and under it for the grids that run past it, where it shows any.
+pub(crate) fn section_on_paper(m: &Model, w: &SectionWork, id: impl Key, scale: f64) -> Option<[P2; 2]> {
+    let v = m.section_geometry(id)?;
+    let look = Look::of(m, id);
+    let within = |z: f64| v.crop.is_none_or(|[bottom, top]| (bottom..=top).contains(&z));
+    let names = f64::from(level_names_of(m, id, |level, l| look.shows(level) && within(l.elevation))) / scale;
+    let Some([bottom, top]) = v.crop else {
+        let [lo, hi] = section_bare(m, w, id, &|| false)?;
+        return Some([lo, P2(hi.0 + names, hi.1)]);
+    };
+    let len = v.start.dist(v.end);
+    let past = if section_grids(m, &v, &look, (0.0, len)).next().is_some() { GRID_PAST } else { 0.0 };
+    Some([P2(-names, bottom - past), P2(len + names, top + past)])
+}
+
+/// The grids section or elevation `v` shows between `first` and `last` along its line, each with how far along it stands:
+/// those across its line that reach into its band (past its near clip, within its depth).
+fn section_grids<'a>(
+    m: &'a Model,
+    v: &'a Section,
+    look: &'a Look,
+    (first, last): (f64, f64),
+) -> impl Iterator<Item = (Id, &'a Grid, f64)> + 'a {
+    let u = (v.end - v.start).unit();
+    let past = |q: P2| (q - v.start).dot(v.looking());
+    let grids: Vec<Id> = m.lookup().grids().filter(|id| look.shows(*id)).collect();
+    grids.into_iter().filter_map(move |id| {
+        let Some(Element::Grid(g)) = m.elements.get(id) else { return None };
+        let along = (geom::line_intersection(v.start, v.end, g.start, g.end)? - v.start).dot(u);
+        let seen = past(g.start).max(past(g.end)) >= v.near.unwrap_or(0.0) - TOL
+            && v.depth.is_none_or(|far| past(g.start).min(past(g.end)) <= far)
+            && (first..=last).contains(&along);
+        seen.then_some((id, g, along))
+    })
+}
+
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
 /// Cropped, from its start to its end; else as far as anything it shows reaches.
 fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
@@ -3065,9 +3103,19 @@ fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() 
 
 /// The room, px, the widest level name or height takes past the end of a section's line, drawn at the size it is laid out at.
 fn level_names(m: &Model, id: impl Key) -> f32 {
+    // With no level at all, still the gap before one's name.
+    level_names_of(m, id, |_, _| true).max(LEVEL_NAME_GAP)
+}
+
+/// Room left past the widest level name, px.
+const LEVEL_NAME_GAP: f32 = 12.0;
+
+/// [`level_names`], of the levels `named` keeps: none where it keeps none.
+fn level_names_of(m: &Model, id: impl Key, named: impl Fn(Id, &crate::model::Level) -> bool) -> f32 {
     let scale = scale_of(m, id);
     m.levels()
         .iter()
+        .filter(|(level, l)| named(*level, l))
         .map(|(_, l)| {
             let t = m.level_type(l);
             if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily
@@ -3100,8 +3148,8 @@ fn level_names(m: &Model, id: impl Key) -> f32 {
             };
             text + marker + t.heading.text_offset[0].abs() as f32
         })
-        .fold(0.0, f32::max)
-        + 12.0
+        .reduce(f32::max)
+        .map_or(0.0, |widest| widest.max(0.0) + LEVEL_NAME_GAP)
 }
 
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
@@ -4363,26 +4411,17 @@ fn section_base_cancellable(
         drop(label);
     }
     // Grids running into what it sees: across its line, reaching into its band (past its near clip, within its depth).
-    let past = |q: P2| (q - v.start).dot(v.looking());
-    for (grid_id, e) in lookup.grids().filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
+    for (grid_id, g, along) in section_grids(m, &v, &look, (first, last)) {
         if cancelled() {
             return None;
         }
-        if let Element::Grid(g) = e
-            && let Some(x) = geom::line_intersection(v.start, v.end, g.start, g.end)
-            && past(g.start).max(past(g.end)) >= v.near.unwrap_or(0.0) - TOL
-            && v.depth.is_none_or(|far| past(g.start).min(past(g.end)) <= far)
-            && (first..=last).contains(&(x - v.start).dot(u))
-        {
-            let along = (x - v.start).dot(u);
-            d.owner = Some(grid_id);
-            // On a scope box, it stands from the box's bottom to its top; else past every level.
-            let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
-                Some(Element::ScopeBox(b)) => (b.bottom, b.top),
-                _ => (lo - GRID_PAST, hi + GRID_PAST),
-            };
-            grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
-        }
+        d.owner = Some(grid_id);
+        // On a scope box, it stands from the box's bottom to its top; else past every level.
+        let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
+            Some(Element::ScopeBox(b)) => (b.bottom, b.top),
+            _ => (lo - GRID_PAST, hi + GRID_PAST),
+        };
+        grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
     }
     // Scope boxes its line crosses, where it is in their band: each as far along as its line runs inside, between its heights.
     for box_id in m.rare(crate::scope_box::CATEGORY) {
