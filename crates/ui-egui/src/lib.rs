@@ -3076,7 +3076,7 @@ impl BimApp {
             Tool::Roof => Some(msg!("Create Roof Footprint")),
             Tool::ExtrusionRoof(_) => Some(msg!("Create Extrusion Roof")),
             Tool::Dormer => Some("Dormer"),
-            Tool::DormerCut => Some(msg!("Dormer Cut")),
+            Tool::DormerCut => Some(dormercut::CUT_TOOL),
             Tool::Floor => Some(msg!("Create Floor")),
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
@@ -6649,7 +6649,11 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL || *label == EXTRUSION_TOOL)
+                if (*label == CURTAIN_TOOL
+                    || *label == SWEEP_TOOL
+                    || *label == FASCIA_TOOL
+                    || *label == EXTRUSION_TOOL
+                    || *label == dormercut::CUT_TOOL)
                     && !ribbon::listing()
                 {
                     continue;
@@ -6667,6 +6671,10 @@ impl BimApp {
                 }
                 // Roof drops down its kinds the same way, as Revit's Roof button does: by Footprint, by Extrusion, and Fascia.
                 if *label == "Roof" && !ribbon::listing() && self.roof_drop_down(ui, &r) {
+                    continue;
+                }
+                // Dormer's are the one-click dormer and Dormer Cut.
+                if *label == "Dormer" && !ribbon::listing() && self.dormer_drop_down(ui, &r) {
                     continue;
                 }
                 if r.clicked() {
@@ -6950,20 +6958,8 @@ impl BimApp {
                     msg!("Shaft Opening: click two opposite corners; it cuts the floors, ceilings and roofs it passes through"),
                     Tool::Shaft(None),
                 ),
-                (
-                    Icon::Dormer,
-                    "Dormer",
-                    msg!("Dormer: click a roof's slope where its front wall goes; the roof opens under it"),
-                    Tool::Dormer,
-                ),
-                (
-                    Icon::DormerCut,
-                    msg!("Dormer Cut"),
-                    msg!(
-                        "Dormer Cut: open a main roof under a dormer of your own walls and roof; click the main roof, the dormer's roof, then each side of the hole"
-                    ),
-                    Tool::DormerCut,
-                ),
+                (Icon::Dormer, "Dormer", dormercut::DORMER_TIP, Tool::Dormer),
+                (Icon::DormerCut, dormercut::CUT_TOOL, dormercut::CUT_TIP, Tool::DormerCut),
             ],
         );
         // Datum, and the Work Plane's Set and Ref Plane beside its levels and grids, as Revit's Work Plane panel has them.

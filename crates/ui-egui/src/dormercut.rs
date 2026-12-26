@@ -1,4 +1,4 @@
-//! Architecture > Dormer Cut, in a plan and in the 3D view: click the main roof, then the dormer's, then each side of the hole: a
+//! Architecture > Dormer Cut (under Dormer on the ribbon), in a plan and in the 3D view: click the main roof, then the dormer's, then each side of the hole: a
 //! wall on the side the main roof stops at, the sloped lines where the two roofs meet, and the main roof's edge where the dormer
 //! breaks through it. A strip lights what a click would take and stays on what is picked; the hole's outline shows as soon as the
 //! picks close it, and Enter, Finish or a click on empty space cuts it. What is under the cursor, and what the picks make, is the
@@ -15,14 +15,21 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Element, Model};
 use bimcraft_core::walls::Face;
-use egui::{self, Pos2, Stroke, TextEdit, Ui};
+use egui::{self, Pos2, Response, Stroke, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::icons::Icon;
 use crate::lang::{t, tf};
-use crate::style::canvas_pal;
-use crate::{BimApp, Sheet, Status, Tool, big_button};
+use crate::style::{canvas_pal, pal};
+use crate::{BimApp, Sheet, Status, Tool, big_button, menu_row};
 use bimcraft_i18n::msg;
+
+/// Dormer Cut's name: on the ribbon a row of Dormer's drop-down, a button of its own in the panel's list and the palette.
+pub(crate) const CUT_TOOL: &str = msg!("Dormer Cut");
+pub(crate) const CUT_TIP: &str = msg!(
+    "Dormer Cut: open a main roof under a dormer of your own walls and roof; click the main roof, the dormer's roof, then each side of the hole"
+);
+pub(crate) const DORMER_TIP: &str = msg!("Dormer: click a roof's slope where its front wall goes; the roof opens under it");
 
 type P3 = [f64; 3];
 
@@ -240,6 +247,37 @@ impl BimApp {
             .collect()
     }
 
+    /// Dormer's drop-down on the ribbon, as Wall's and Roof's: a caret by its name, which a click on the name opens. Its rows are
+    /// Dormer and Dormer Cut, each the tool. True when the click was the drop-down's, not the tool's.
+    pub(crate) fn dormer_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
+        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+        let ink = if r.hovered() { pal().accent } else { pal().muted };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
+            ink,
+            Stroke::NONE,
+        ));
+        let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
+        if on_name {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+        }
+        let mut picked = None;
+        egui::Popup::menu(r).open_memory(None).show(|ui| {
+            ui.set_min_width(170.0);
+            ui.set_max_width(220.0);
+            if menu_row(ui, Icon::Dormer, "Dormer", DORMER_TIP).clicked() {
+                picked = Some(Tool::Dormer);
+            }
+            if menu_row(ui, Icon::DormerCut, CUT_TOOL, CUT_TIP).clicked() {
+                picked = Some(Tool::DormerCut);
+            }
+        });
+        if let Some(tool) = picked {
+            self.set_tool(tool);
+        }
+        on_name
+    }
+
     /// The contextual tab's Dormer Cut panel, with a cut or what it is made of selected.
     pub(crate) fn dormer_cut_panel(&mut self, ui: &mut Ui) {
         if self.tool != Tool::Modify || self.fascia_in_hand().is_some() {
@@ -247,7 +285,7 @@ impl BimApp {
         }
         let cuts = self.dormer_cuts_selected();
         let [cut] = cuts.as_slice() else { return };
-        crate::ribbon::panel(ui, msg!("Dormer Cut"), |ui| {
+        crate::ribbon::panel(ui, CUT_TOOL, |ui| {
             let tip = msg!("Edit Dormer Cut: pick the sides of the hole again");
             if big_button(ui, Icon::DormerCut, msg!("Edit Dormer Cut"), false, tip).clicked() {
                 self.edit_dormer_cut(*cut);
