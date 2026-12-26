@@ -22300,6 +22300,9 @@ fn place_note(s: &mut Session, p: &Value, key: &str, (type_name, _, leader, orie
         found: false,
         by_view: false,
         label: None,
+        member: None,
+        span: None,
+        attach: Default::default(),
     };
     let m = s.model_mut();
     let id = m.insert(Element::Tag(tag));
@@ -22647,6 +22650,11 @@ fn framing_tag(
         part: None,
         found: false,
         by_view: false,
+        note: None,
+        prefix: String::new(),
+        suffix: String::new(),
+        above: String::new(),
+        below: String::new(),
     })
 }
 
@@ -22786,6 +22794,11 @@ fn framing_tag_all(
                 part: None,
                 found: false,
                 by_view: false,
+                note: None,
+                prefix: String::new(),
+                suffix: String::new(),
+                above: String::new(),
+                below: String::new(),
             });
         }
     }

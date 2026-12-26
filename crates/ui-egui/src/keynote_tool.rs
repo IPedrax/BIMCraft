@@ -3,7 +3,6 @@
 //! whose the number is before it changes every tag of that. What a tag says is the core's (`bimcraft_core::classification::keynotes::tags`).
 
 use bimcraft_core::classification::Table;
-use bimcraft_core::classification::keynotes::KEYNOTE;
 use bimcraft_core::classification::keynotes::tags::{self as keynotes, Keeper, Note};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, Tag};
@@ -11,7 +10,6 @@ use bimcraft_i18n::msg;
 use egui::{Align, Context, Id as UiId, Layout, RichText, Ui, vec2};
 use serde_json::json;
 
-use crate::classification::{ClassificationManager, Tab};
 use crate::key_tables::{Picked, Words, pick_row};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -142,7 +140,7 @@ impl BimApp {
     /// A click of the Keynote tool at `at` of view `view`, over `host`.
     pub(crate) fn keynote_click(&mut self, host: Option<Id>, view: Id, at: P2) {
         if keynotes::list(&self.session.model).is_none_or(|(_, l)| l.items.is_empty()) {
-            self.open_keynotes();
+            self.open_keynotes_to_number();
             return;
         }
         if let Some(key) = self.keynote_of_place().cloned() {
@@ -194,10 +192,9 @@ impl BimApp {
         self.run("tag", p).is_some()
     }
 
-    /// The Classification Manager, on the project's keynotes.
-    pub(crate) fn open_keynotes(&mut self) {
-        let d = self.classification.get_or_insert_with(|| ClassificationManager::new(&self.session.model));
-        (d.system, d.tab) = (KEYNOTE.to_string(), Tab::Setup);
+    /// Manage > Keynotes, opened on the project's list, saying what to do there.
+    pub(crate) fn open_keynotes_to_number(&mut self) {
+        self.open_keynotes();
         self.status = Status {
             text: t("Load your keynotes here, or write them, then number the drawing.").into(),
             error: false,
@@ -216,7 +213,7 @@ impl BimApp {
         let m = &self.session.model;
         let Some(Element::Tag(tag)) = m.elements.get(id) else { return };
         if keynotes::list(m).is_none() {
-            self.open_keynotes();
+            self.open_keynotes_to_number();
             return;
         }
         let key = m.tagged_keynote(tag).map(|k| k.number.to_string());
@@ -229,7 +226,7 @@ impl BimApp {
         let Some((_, list)) = keynotes::list(&model).filter(|(_, l)| !l.items.is_empty()) else {
             ui.label(RichText::new(t("The project has no keynotes yet.")).color(pal().muted));
             if ui.button(t("Load or Write Keynotes…")).clicked() {
-                self.open_keynotes();
+                self.open_keynotes_to_number();
             }
             return;
         };
@@ -254,7 +251,7 @@ impl BimApp {
         match picked {
             Some(Picked::Key(key)) => self.keynote_note = Some(key),
             Some(Picked::Nothing) => self.keynote_note = None,
-            Some(Picked::EditTable) => self.open_keynotes(),
+            Some(Picked::EditTable) => self.open_keynotes_to_number(),
             None => {}
         }
     }
@@ -324,7 +321,7 @@ impl BimApp {
             return;
         }
         if edit {
-            self.open_keynotes();
+            self.open_keynotes_to_number();
             return;
         }
         if let Some(key) = d.key.clone().filter(|_| ok) {

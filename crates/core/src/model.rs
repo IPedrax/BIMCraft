@@ -19362,9 +19362,8 @@ impl Model {
                 if !v.title_offset.is_finite() {
                     return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [v.title_offset.0, v.title_offset.1]));
                 }
-                if v.title_offset != P2(0.0, 0.0)
-                    && matches!(self.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)))
-                {
+                let untitled = matches!(self.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                if untitled && v.title_offset != P2(0.0, 0.0) {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
                 if !self.viewport_types.contains_key(&v.type_name) {
