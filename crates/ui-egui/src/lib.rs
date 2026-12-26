@@ -506,8 +506,11 @@ pub enum Tool {
     ExtrusionRoof(Vec<P2>),
     /// A dormer where a roof's slope is clicked.
     Dormer,
-    /// The roof footprint edge clicked stands upright, a gable end, or slopes again.
-    GableEdge,
+    /// The edge clicked of a roof's footprint (in a roof's sketch, the line clicked) raises a slope, or raises none: a gable's end
+    /// where two slopes meet it, a shed's high edge where one runs along it.
+    RoofEdge {
+        slopes: bool,
+    },
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -3464,7 +3467,7 @@ impl BimApp {
             | Tool::Demolish
             | Tool::Linework
             | Tool::Attach
-            | Tool::GableEdge
+            | Tool::RoofEdge { .. }
             | Tool::JoinRoofs
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
@@ -5389,7 +5392,7 @@ impl BimApp {
                 | Tool::FasciaSegments { .. }
         );
         let digging = matches!(tool, Tool::Excavate(..));
-        let keeps = matches!(tool, Tool::Modify | Tool::Attach | Tool::GableEdge | Tool::JoinRoofs);
+        let keeps = matches!(tool, Tool::Modify | Tool::Attach | Tool::RoofEdge { .. } | Tool::JoinRoofs);
         if !keeps && !shaping && !edits && !placing_grid && !digging {
             // Walls selected stay for Wall: Reveal, whose click on one of them cuts them all.
             let m = &self.session.model;
@@ -6504,7 +6507,7 @@ impl BimApp {
             | Tool::AddPoint
             | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
-            | Tool::GableEdge
+            | Tool::RoofEdge { .. }
             | Tool::JoinRoofs
             | Tool::ToposolidPoints { .. } => self.tool = Tool::Modify,
             _ => {}
@@ -9133,6 +9136,7 @@ impl BimApp {
             self.ramp_sketch_panel(ui);
             self.walls_outline_panel(ui);
             self.pick_walls_panels(ui);
+            self.sketch_roof_edges_panel(ui);
             self.sketch_modify_panel(ui);
             if ribbon::listing() {
                 self.mode_panel(ui);
@@ -9630,16 +9634,13 @@ impl BimApp {
         // A roof selected: which of its edges stand upright; a flat one's shape too.
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
-            && (matches!(self.tool, Tool::Modify | Tool::GableEdge | Tool::JoinRoofs) || shaping)
+            && (matches!(self.tool, Tool::Modify | Tool::RoofEdge { .. } | Tool::JoinRoofs) || shaping)
             && self.fascia_sel.is_none()
             && self.gutter_sel.is_none()
         {
             // Kept whole where the ribbon is narrow, Modify Roof beside it folding under its name.
             ribbon::kept(ui, msg!("Shape Editing"), |ui| {
-                let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
-                if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
-                    self.set_tool(Tool::GableEdge);
-                }
+                self.roof_edge_buttons(ui);
                 if self.selected_shapeable().is_some() {
                     self.shape_tools(ui, roof);
                 }
@@ -11126,7 +11127,10 @@ impl BimApp {
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
-            Tool::GableEdge => msg!("Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."),
+            Tool::RoofEdge { slopes: true } => msg!("Click an edge of a roof's footprint: it raises a slope again."),
+            Tool::RoofEdge { slopes: false } => {
+                msg!("Click an edge of a roof's footprint: it raises no slope, a gable's end or a shed's high edge.")
+            }
             Tool::Floor => msg!("Click inside the walls to floor them: the slab runs under their outline, its top at the level."),
             Tool::Ceiling => msg!("Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."),
             Tool::ScopeBox(None) => msg!("Click one corner of the scope box."),

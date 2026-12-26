@@ -1490,7 +1490,7 @@ The ordinary whole-element hover/selection is suppressed. A table lists each slo
 clicking its row picks it, as does clicking the edge or its "Edge n" name in the view. Selected pitch and Selected plate offset
 stage changes; all pending edge numbers are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
 another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
-updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+updates after Apply; Defines Slope there turns the picked edges' slopes off or on, and Edit Boundary changes the footprint.
 
 Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
 Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show
