@@ -295,8 +295,11 @@ fn held(cx: &mut Import, walls: &BTreeSet<Id>, these: &[&Candidate]) -> Vec<Held
         .collect()
 }
 
+/// Each of a wall's sweeps as built, by its index: its triangles.
+type Built = Vec<(usize, Vec<[P3; 3]>)>;
+
 /// The triangles of the sweeps at `here`, (wall, index) each, of what each wall `built`.
-fn solid(built: &BTreeMap<Id, Vec<(usize, Vec<[P3; 3]>)>>, here: &[(Id, usize)]) -> Vec<[P3; 3]> {
+fn solid(built: &BTreeMap<Id, Built>, here: &[(Id, usize)]) -> Vec<[P3; 3]> {
     here.iter()
         .flat_map(|(w, i)| built.get(w).into_iter().flatten().filter(move |(k, _)| k == i).flat_map(|(_, t)| t.iter().copied()))
         .collect()
