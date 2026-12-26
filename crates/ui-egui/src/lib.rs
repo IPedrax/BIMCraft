@@ -55,6 +55,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+mod pictures;
 mod plant_pick;
 mod plants;
 mod plugin_form;
@@ -895,8 +896,10 @@ pub struct BimApp {
     pending_pick: Option<(Vec<Id>, Modifiers)>,
     /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
     schedule_views: HashMap<Sheet, schedgrid::View>,
-    /// The photos schedules' cells show, on the graphics card.
-    schedule_photos: schedgrid::photos::Shown,
+    /// The project's pictures on the graphics card, one texture each for every view, sheet and cell that shows it.
+    pub(crate) pictures: pictures::Pictures,
+    /// What reads the system clipboard's picture.
+    pub(crate) clipboard_picture: fn() -> Option<Arc<egui::ColorImage>>,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -1539,6 +1542,9 @@ pub struct BimApp {
     pub(crate) pasting: Option<clipboard::Pasting>,
     /// What the right-click menu (or a family tab's Find) asked of the clipboard, for the next frame.
     pub(crate) clip_request: Option<clipboard::Request>,
+    /// Where on the window the right-click menu was opened last, and where a paste asked in one goes.
+    pub(crate) menu_at: Option<egui::Pos2>,
+    pub(crate) paste_point: Option<egui::Pos2>,
     /// What Copy to Clipboard last kept on a family tab (`editor/clipboard.rs`): the window's, so it outlives views and tabs.
     pub(crate) family_clip: Option<editor::clipboard::Held>,
     /// A paste the ribbon asked the system clipboard's text for, when, and on which tab (a family document's, or none: the
@@ -2407,7 +2413,8 @@ impl BimApp {
             passive: false,
             pending_pick: None,
             schedule_views: HashMap::new(),
-            schedule_photos: Default::default(),
+            pictures: Default::default(),
+            clipboard_picture: pictures::reader(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             dragging: None,
@@ -2773,6 +2780,8 @@ impl BimApp {
             pasting: None,
             paste_asked: None,
             clip_request: None,
+            menu_at: None,
+            paste_point: None,
             family_clip: None,
             paste_choose: None,
             paste_where: None,

@@ -11,7 +11,6 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
-use bimcraft_core::texture::Picture;
 use egui::{
     Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
 };
@@ -20,6 +19,7 @@ use serde_json::json;
 use crate::browser::DragSchedule;
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::tf;
+use crate::pictures::{PHOTO, PLACED};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -37,40 +37,10 @@ struct TitleDrag {
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
-    photos: Photos,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
-}
-
-/// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
-const PHOTO: f32 = 512.0;
-
-/// The photos of the sheet on screen, on the graphics card: each picture sent once, however many cells show it, and kept
-/// through edits while the sheet shows it.
-#[derive(Default)]
-pub(crate) struct Photos(Vec<(Picture, TextureHandle)>);
-
-impl Photos {
-    /// The texture of `photo`, one of what is drawn now, from `last`, what was drawn before, where it was there.
-    fn texture(&mut self, last: &Photos, ctx: &egui::Context, photo: &Picture) -> TextureHandle {
-        if let Some((_, there)) = self.0.iter().chain(&last.0).find(|(p, _)| p == photo) {
-            let there = there.clone();
-            if !self.0.iter().any(|(p, _)| p == photo) {
-                self.0.push((photo.clone(), there.clone()));
-            }
-            return there;
-        }
-        let (w, h) = photo.size();
-        let to = (PHOTO / w.max(h).max(1) as f32).min(1.0);
-        let (w, h) = ((w as f32 * to).round().max(1.0) as u32, (h as f32 * to).round().max(1.0) as u32);
-        let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &photo.rgba(w, h));
-        let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
-        let texture = ctx.load_texture("sheet photo", image, options);
-        self.0.push((photo.clone(), texture.clone()));
-        texture
-    }
 }
 
 impl BimApp {
@@ -109,14 +79,16 @@ impl BimApp {
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            let last = std::mem::take(&mut papers.photos);
-            let photos = &mut papers.photos;
             papers.pictures = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
-                    // A schedule's photo from its own picture, so it is sharp zoomed in too.
-                    Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ui.ctx(), photo)),
+                    // A placed picture and a schedule's photo from the project's own, so each is sharp zoomed in too: the
+                    // photo has its pixels in the drawing, small ones.
+                    Prim::Image { full: Some(full), rgba, .. } => {
+                        let side = if rgba.is_empty() { PLACED } else { PHOTO };
+                        Some(self.pictures.texture(ui.ctx(), &full.picture, side))
+                    }
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
@@ -164,7 +136,10 @@ impl BimApp {
                     Some(TitleDrag { viewport: vid, start_offset: v.title_offset, from: view.mm((o.x - rect.min.x, o.y - rect.min.y)) });
                 self.grab(vid);
             } else if let Some(vp) = pick(o).filter(|v| {
-                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
+                matches!(
+                    model.elements.get(v),
+                    Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_) | Element::Image(_))
+                )
             }) {
                 papers.title_drag = None;
                 papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
@@ -189,6 +164,7 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        self.image_frames(&p, rect, &view, hovered);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
@@ -222,7 +198,11 @@ impl BimApp {
         // Where a dragged view would go: its turned frame, moved.
         if let Some(by) = by {
             for vp in &self.selection {
-                if let Some(corners) = sheet::corners(&model, *vp) {
+                let outline = match model.elements.get(*vp) {
+                    Some(Element::Image(im)) => im.bounds(&model).map(|[lo, hi]| crate::image_grips::corners(lo, hi)),
+                    _ => sheet::corners(&model, *vp),
+                };
+                if let Some(corners) = outline {
                     let pts: Vec<Pos2> = corners
                         .iter()
                         .map(|q| {

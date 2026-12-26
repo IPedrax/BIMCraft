@@ -51,6 +51,21 @@ uid, the view and its frame, the level). The window puts it on the system clipbo
 process, another project) pastes it as this one does; Paste reads it through `insert`, Insert from File's engine, so a
 project's library comes over as Insert from File brings it.
 
+## Pictures from other programs
+
+A picture on the system clipboard (a screenshot, a photo, one copied in a browser) pastes into a plan or onto a sheet as a placed
+image (`image {data}`, [views and graphics](views-and-graphics.md)): at once, under the pointer, and selected; in the middle of
+the view when the pointer is elsewhere, and where the menu was opened from the right-click menu. It is as large on paper as on a
+screen, 96 px to the inch, or as two thirds of what the view shows where that is smaller, and stays whole on a sheet's paper or in
+a plan's crop. In a plan it shows in that plan only, behind the lines.
+
+What a clipboard with several things in it gives, first to last: a note, a name or a cell being typed in takes its text;
+BIMCraft's own copy pastes as elements; a picture pastes as a picture, also where text comes with it, as cells copied from a
+spreadsheet do; other text does what it did (`clipboard_events`, `pictures::reader`). A schedule's cell takes a photo
+([schedules](schedules.md#photos-in-cells)). A 3D view, a section, a ceiling plan and a family's tab take none and say where
+pictures go. The clipboard hands over pixels, which are kept as a PNG, or as a JPEG where that would be over 2 MB
+(`photos::placed_pixels`).
+
 ## Commands
 
 - `copy_to_clipboard {ids, view?}` → `{clipboard, count}`: the text, also kept by the session for a `paste` without one.
@@ -65,6 +80,7 @@ project's library comes over as Insert from File brings it.
 - `crates/core/src/clipboard.rs`: the clipboard's text (written, read, checked), the views' frames, and the paste.
 - `crates/ui-egui/src/clipboard.rs`: the Clipboard panel, Ctrl+C / Ctrl+X / Ctrl+V, the system clipboard, the paste preview
   that follows the cursor, and the Selected Levels and Selected Views dialogs.
+- `crates/ui-egui/src/pictures.rs`: a picture pasted, where it goes and how large.
 
 ## Status
 

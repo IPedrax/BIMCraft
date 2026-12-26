@@ -13,7 +13,7 @@ use crate::{BimApp, Tool};
 const TINT: f32 = 0.14;
 
 /// An image's corners in plan, in turn: lower left, lower right, upper right, upper left.
-fn corners(lo: P2, hi: P2) -> [P2; 4] {
+pub(crate) fn corners(lo: P2, hi: P2) -> [P2; 4] {
     [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)]
 }
 

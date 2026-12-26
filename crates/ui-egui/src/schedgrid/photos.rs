@@ -2,7 +2,7 @@
 //! column of them added in one step. A photo is a value like any other, given through `schedule_edit`; what one is and where a
 //! type or an element keeps it is the core's (`bimcraft_core::photos`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use bimcraft_core::ids::Guid;
@@ -11,18 +11,17 @@ use bimcraft_core::photos;
 use bimcraft_core::schedule::{Alignment, Kind, Table};
 use bimcraft_core::texture::{MAX_IMAGES, Picture};
 use bimcraft_i18n::msg;
-use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2, vec2};
+use egui::{Color32, ColorImage, Context, Rect, Ui, pos2, vec2};
 use serde_json::Value;
 
 use super::{Asked, ROW, View, edit};
 use crate::lang::{t, tf};
+use crate::pictures::{PHOTO, Pictures};
 use crate::{BimApp, Status};
 
 /// A row's height at zoom 1 where the schedule has a column of photos, and that column's width.
 const TALL: f32 = 76.0;
 pub(super) const WIDTH: f32 = 112.0;
-/// The most pixels a side a photo is drawn from: a cell at the closest zoom on a fine screen.
-const SIDE: f32 = 384.0;
 
 /// What an empty photo cell says while it is picked, and on hover.
 pub(super) const HINT: &str = msg!("Paste a photo");
@@ -33,42 +32,25 @@ pub(super) fn row(table: &Table) -> f32 {
     if table.columns.iter().any(|c| c.kind == Kind::Image) { TALL } else { ROW }
 }
 
-/// The photos on the graphics card, by picture: each scaled and sent once, however often its cell is drawn, scrolled or zoomed.
-#[derive(Default)]
-pub(crate) struct Shown(HashMap<String, TextureHandle>);
-
-impl Shown {
-    /// Draws `photo`, the project's picture `id`, whole in `cell`, of which `area` is in sight.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw(&mut self, ui: &Ui, id: &str, photo: &Picture, cell: Rect, area: Rect, alignment: Alignment, k: f32) {
-        let (w, h) = photo.size();
-        let (w, h) = (w.max(1) as f32, h.max(1) as f32);
-        if !self.0.contains_key(id) {
-            // Another project's, or what was taken away: let go, and what is in sight comes back.
-            if self.0.len() >= MAX_IMAGES {
-                self.0.clear();
-            }
-            let to = (SIDE / w.max(h)).min(1.0);
-            let (tw, th) = ((w * to).round().max(1.0) as u32, (h * to).round().max(1.0) as u32);
-            let image = ColorImage::from_rgba_unmultiplied([tw as usize, th as usize], &photo.rgba(tw, th));
-            let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
-            self.0.insert(id.to_string(), ui.ctx().load_texture("schedule photo", image, options));
-        }
-        let Some(texture) = self.0.get(id) else { return };
-        let room = cell.shrink(3.0 * k);
-        if !room.is_positive() {
-            return;
-        }
-        let size = vec2(w, h) * (room.width() / w).min(room.height() / h);
-        let x = match alignment {
-            Alignment::Left => room.left(),
-            Alignment::Center => room.center().x - size.x / 2.0,
-            Alignment::Right => room.right() - size.x,
-        };
-        let at = Rect::from_min_size(pos2(x, room.center().y - size.y / 2.0), size);
-        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter().with_clip_rect(area.intersect(ui.clip_rect())).image(texture.id(), at, whole, Color32::WHITE);
+/// Draws `photo` whole in `cell`, of which `area` is in sight.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw(pictures: &mut Pictures, ui: &Ui, photo: &Picture, cell: Rect, area: Rect, alignment: Alignment, k: f32) {
+    let (w, h) = photo.size();
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let texture = pictures.texture(ui.ctx(), photo, PHOTO);
+    let room = cell.shrink(3.0 * k);
+    if !room.is_positive() {
+        return;
     }
+    let size = vec2(w, h) * (room.width() / w).min(room.height() / h);
+    let x = match alignment {
+        Alignment::Left => room.left(),
+        Alignment::Center => room.center().x - size.x / 2.0,
+        Alignment::Right => room.right() - size.x,
+    };
+    let at = Rect::from_min_size(pos2(x, room.center().y - size.y / 2.0), size);
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    ui.painter().with_clip_rect(area.intersect(ui.clip_rect())).image(texture.id(), at, whole, Color32::WHITE);
 }
 
 impl super::Shown<'_> {
