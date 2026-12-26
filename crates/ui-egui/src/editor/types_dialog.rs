@@ -40,7 +40,7 @@ pub(crate) struct TypesDialog {
     collapsed: BTreeSet<Under>,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
     selected: Option<String>,
-    /// The value being typed.
+    /// The value or the formula being typed.
     typing: Option<Typing>,
     naming: Option<Naming>,
     editing: Option<Editing>,
@@ -60,6 +60,15 @@ impl TypesDialog {
 }
 
 /// A value being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
+/// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
+/// into `3'-0"`.
+struct Typing {
+    name: String,
+    id: egui::Id,
+    text: String,
+}
+
+/// A value or a formula being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
 /// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
 /// into `3'-0"`.
 struct Typing {
@@ -518,6 +527,7 @@ fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::pr
 /// The table's heading, on a band, and what is under it.
 fn table_inside(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format, base: &Model) {
     let values = ed.values();
+    let formulas = Formulas::of(ed, f.units);
     let band = ui.painter().add(egui::Shape::Noop);
     let top = ui.cursor().top();
     ui.horizontal(|ui| {
@@ -562,7 +572,7 @@ fn table_inside(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &cr
                 Grid::new(("family-types-group", g.label())).num_columns(4).striped(false).spacing(vec2(COLUMN_GAP, 11.0)).show(ui, |ui| {
                     let last = rows.len().saturating_sub(1);
                     for (k, i) in rows.into_iter().enumerate() {
-                        if row(ed, ui, i, &values, materials, f, (k < last, base)) {
+                        if row(ed, ui, i, &values, materials, f, (k < last, base, &formulas)) {
                             select = Some(ed.params[i].name.trim().to_string());
                         }
                         ui.end_row();
@@ -599,7 +609,7 @@ fn row(
     values: &BTreeMap<String, Val>,
     materials: &[String],
     f: &crate::properties::Format,
-    (more, base): (bool, &Model),
+    (more, base, formulas): (bool, &Model, &Formulas),
 ) -> bool {
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
@@ -755,7 +765,18 @@ fn row(
         let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
         r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
-        field(ui, formula_label, &mut p.formula, FORMULA_W);
+        // As a value is: what is typed stands until the field is left, and one only looked at is never written again.
+        let typing = types_dialog
+            .typing
+            .as_ref()
+            .filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && formulas.typed(&y.text, p.kind) == p.formula);
+        let mut text = typing.map_or_else(|| formulas.shown(&p.formula, p.kind), |y| y.text.clone());
+        let before = text.clone();
+        let r = field(ui, formula_label, &mut text, FORMULA_W);
+        if text != before {
+            p.formula = formulas.typed(&text, p.kind);
+            types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text });
+        }
     }
     let lock_label = format!("{} {name}", t("Lock"));
     // Locked, the dimensions it labels: a drag in a view that would change it is refused (T21).

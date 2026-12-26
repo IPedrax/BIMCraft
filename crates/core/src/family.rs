@@ -17,6 +17,7 @@ use crate::font;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::{MAX_COORD, MAX_TEXT};
+use crate::units::{FOOT, INCH};
 use crate::view3d::{P3, add, cross, dot, mul};
 
 pub mod annotation;
@@ -34,6 +35,7 @@ pub mod faces;
 pub mod forms;
 pub mod groups;
 pub mod handles;
+mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
@@ -63,6 +65,7 @@ pub(crate) use validate::check_family_edits;
 
 pub mod fineness;
 pub use fineness::Fineness;
+pub use imperial::say_lengths;
 
 pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
@@ -2333,18 +2336,25 @@ pub const MAX_TYPES: usize = 1000;
 pub const MAX_FORMULA: usize = 1024;
 
 /// The units a number in a formula may be given in, each with what one of it is in the family's own: lengths in mm, areas in
-/// mm², volumes in mm³. An angle's `°` (or `º`) is a degree, as angles already are.
-const UNITS: [(&str, f64, u8); 10] = [
+/// mm², volumes in mm³, and what it makes the number: a length 1, an area 2, a volume 3. An angle's `°` (or `º`) is a degree,
+/// as angles already are; feet and inches also take their marks (`imperial.rs`).
+const UNITS: [(&str, f64, u8); 16] = [
     ("mm", 1.0, 1),
     ("cm", 10.0, 1),
     ("dm", 100.0, 1),
     ("m", 1000.0, 1),
+    ("in", INCH, 1),
+    ("ft", FOOT, 1),
     ("mm²", 1.0, 2),
     ("cm²", 100.0, 2),
     ("m²", 1.0e6, 2),
+    ("in²", INCH * INCH, 2),
+    ("ft²", FOOT * FOOT, 2),
     ("mm³", 1.0, 3),
     ("cm³", 1000.0, 3),
     ("m³", 1.0e9, 3),
+    ("in³", INCH * INCH * INCH, 3),
+    ("ft³", FOOT * FOOT * FOOT, 3),
 ];
 
 /// How long the word at the start of `chars` is (a letter, then letters, digits and `_`, `²` and `³` among them); none when
@@ -2372,9 +2382,25 @@ struct Reader {
     chars: Vec<char>,
     at: usize,
     depth: usize,
+    /// Where each number read ends, in order; none for one that says its unit.
+    numbers: Vec<Option<usize>>,
 }
 
 impl Reader {
+    fn new(formula: &str) -> Reader {
+        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new() }
+    }
+
+    /// The formula from its first character to its last; or why it doesn't read, with where it stopped: a character of it
+    /// counted from 1, since what can't be read is worth pointing at, not only naming.
+    fn whole(&mut self) -> Result<Node, String> {
+        let node = self.compare().map_err(|e| format!("{e} (character {})", self.at + 1))?;
+        match self.peek() {
+            Some(c) => Err(format!("`{c}` follows where it should end (character {})", self.at + 1)),
+            None => Ok(node),
+        }
+    }
+
     fn peek(&mut self) -> Option<char> {
         while self.chars.get(self.at).is_some_and(|c| c.is_whitespace()) {
             self.at += 1;
@@ -2394,7 +2420,8 @@ impl Reader {
         if self.depth > MAX_DEPTH { Err(format!("it's nested too deep (more than {MAX_DEPTH} levels)")) } else { Ok(()) }
     }
 
-    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees); none, 1.
+    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees), and what it
+    /// makes the number (`UNITS`); none, 1.
     /// A word after a number is a unit or nothing a formula may say, since a number is never followed by a name.
     fn unit(&mut self) -> Result<(f64, u8), String> {
         let start = self.at;
@@ -2402,6 +2429,10 @@ impl Reader {
         if matches!(c, '°' | 'º') {
             self.at += 1;
             return Ok((1.0, 0));
+        }
+        if let Some((x, end)) = imperial::mark(&self.chars, start) {
+            self.at = end;
+            return Ok((x, 1));
         }
         let Some(len) = unit_word(self.chars.get(self.at..).unwrap_or_default()) else {
             self.at = start;
@@ -2415,6 +2446,23 @@ impl Reader {
             }
             None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, ..)| u).join(", "))),
         }
+    }
+
+    /// The number `x` just read, in the unit after it.
+    fn united(&mut self, x: f64) -> Result<Node, String> {
+        let end = self.at;
+        let (unit, d) = self.unit()?;
+        if self.at > end {
+            return Ok(self.number(x * unit, d));
+        }
+        self.numbers.push(Some(end));
+        Ok(Node::Number(x, 0))
+    }
+
+    /// A number that says its unit.
+    fn number(&mut self, x: f64, d: u8) -> Node {
+        self.numbers.push(None);
+        Node::Number(x, d)
     }
 
     fn compare(&mut self) -> Result<Node, String> {
@@ -2496,6 +2544,10 @@ impl Reader {
             }
             Some(c) if c.is_ascii_digit() || c == '.' => {
                 let start = self.at;
+                if let Some(q) = imperial::quantity(&self.chars, start)? {
+                    self.at = q.end;
+                    return if q.length { Ok(self.number(q.x, 1)) } else { self.united(q.x) };
+                }
                 while self.chars.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
                     self.at += 1;
                 }
@@ -2511,8 +2563,7 @@ impl Reader {
                 }
                 let text: String = self.chars.get(start..self.at).unwrap_or_default().iter().collect();
                 let x: f64 = text.parse().map_err(|_| format!("`{text}` isn't a number"))?;
-                let (unit, d) = self.unit()?;
-                Ok(Node::Number(x * unit, d))
+                self.united(x)
             }
             // A name may hold spaces, as Revit's do: `Leg Height`.
             Some(c) if c.is_alphabetic() || c == '_' => {
@@ -2698,17 +2749,7 @@ pub(crate) fn parse(formula: &str) -> Result<Node, String> {
     if formula.trim().is_empty() {
         return Err("a formula is empty".into());
     }
-    let mut r = Reader { chars: formula.chars().collect(), at: 0, depth: 0 };
-    // Where it stopped, a character of the formula counted from 1: what can't be read is worth
-    // pointing at, not only naming.
-    let node = match r.compare() {
-        Ok(node) => node,
-        Err(e) => return Err(format!("formula `{formula}`: {e} (character {})", r.at + 1)),
-    };
-    match r.peek() {
-        Some(c) => Err(format!("formula `{formula}`: `{c}` follows where it should end (character {})", r.at + 1)),
-        None => Ok(node),
-    }
+    Reader::new(formula).whole().map_err(|e| format!("formula `{formula}`: {e}"))
 }
 
 /// `formula`, read as `node`, worked out: a number, or why it isn't one.

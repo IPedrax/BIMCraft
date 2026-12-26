@@ -538,6 +538,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 25 also: a tag may have words of its own around what it says (`Tag.prefix`, `suffix`, `above`, `below`). An earlier build leaves
 /// them out of a file and lists them; a file without them needs no step.
+///
+/// 22 also: a family's formula may say feet and inches (`Width - 3 1/2"`). An earlier build of 22 refuses such a formula; a file
+/// of 21 holds none, reads as it did and needs no step.
 pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

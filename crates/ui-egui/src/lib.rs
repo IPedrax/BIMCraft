@@ -96,6 +96,7 @@ mod keynote_list;
 mod keynote_tool;
 mod keynotes;
 pub mod lang;
+mod length;
 mod levelheads;
 mod leveltypes;
 mod linestyles;
@@ -3819,6 +3820,7 @@ impl BimApp {
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
+        length::follow(self.session.model.units);
         self.dialog_answered(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);

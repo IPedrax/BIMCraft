@@ -256,11 +256,12 @@ impl FamilyEditor {
             }
             return done;
         }
+        let units = self.views.modify_options.units;
         let said = match end {
-            Some((true, ..)) => tf("{} = {}", &[t("Extrusion End"), &number_text(self.end_after(true, d).unwrap_or(d))]),
-            Some((false, ..)) => tf("{} = {}", &[t("Extrusion Start"), &number_text(self.end_after(false, d).unwrap_or(d))]),
-            // Said to a hundredth of a millimetre: a pointer read through {3D} lands a hair off a round number.
-            None => tf("Moved {} mm", &[&number_text((d * 100.0).round() / 100.0)]),
+            Some((true, ..)) => tf("{} = {}", &[t("Extrusion End"), &units.field(self.end_after(true, d).unwrap_or(d))]),
+            Some((false, ..)) => tf("{} = {}", &[t("Extrusion Start"), &units.field(self.end_after(false, d).unwrap_or(d))]),
+            // Rounded as the project shows lengths: a pointer read through {3D} lands a hair off a round number.
+            None => tf("Moved {}", &[&units.with_unit(d)]),
         };
         self.views.said = Some(if self.lined_up() { format!("{said} {}", t("Aligned.")) } else { said });
         Ok(())
