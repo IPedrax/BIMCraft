@@ -213,15 +213,18 @@ fn core_range(layers: &[Layer]) -> Option<(f64, f64)> {
 pub fn exterior_offset(m: &Model, w: &Wall, phase: Option<&str>) -> f64 {
     let Some(t) = m.types.wall.get(&w.type_name) else { return m.wall_thickness_at(w, phase) / 2.0 };
     let standing = depth(t.thickness, &t.layers, w.location);
-    if m.wall_snapshot_at(w, phase).is_none() {
-        return standing;
-    }
+    let Some(snapshot) = m.wall_snapshot_at(w, phase) else { return standing };
     let held = core_range(&t.layers).unwrap_or((0.0, t.thickness));
     // The layers standing in this phase: a finish demolished in an earlier one is gone,
     // and the wall shrinks from that side, the core unmoved.
     let standing_layers = m.wall_layers_at(w, phase);
     let thickness: f64 = standing_layers.iter().map(|l| l.thickness.max(0.0)).sum();
     let core = core_range(&standing_layers).unwrap_or((0.0, thickness));
+    if let Some(offset) = snapshot.core_offset {
+        // The core centre recorded when the snapshot was made, negated by a flip:
+        // the finishes mirror around it and the structure does not move.
+        return offset + (core.0 + core.1) / 2.0;
+    }
     match w.location {
         Location::ExteriorCore => standing - held.0 + core.0,
         Location::InteriorCore => standing - held.1 + core.1,
@@ -812,6 +815,28 @@ fn end_geometry(
         && let Some(end) = compound::corner(m, me, next, phase)
     {
         return end;
+    }
+    // Walls of unlike thickness meeting square — one running on from another, or three
+    // arms at a node, as Fabio's thick yard wall meeting a thinner one showed — end
+    // square, with a clean step where the thickness changes, instead of mitring on the
+    // diagonal through the hub and leaving a sliver. Each arm runs to the far face of
+    // the perpendicular wall it meets (its own end, where it only runs on), so the
+    // outlines overlap orthogonally and no band stops short. Mitres at an angle, and
+    // joins of like thickness, are as they were.
+    let unlike = arms.iter().any(|a| (a.thick - me.thick).abs() > TOL);
+    let square = arms.iter().all(|a| {
+        let dot = me.way.dot(a.way).abs();
+        dot < 1e-9 || dot > 1.0 - 1e-9
+    });
+    if unlike && square && !through && arms.iter().all(|a| !a.leans) {
+        let d = arms
+            .iter()
+            .filter(|a| me.way.dot(a.way).abs() < 1e-9)
+            .flat_map(|a| [a.cw, a.ccw])
+            .filter_map(|face| geom::line_intersection(me.centre, me.centre + me.way, face, face + me.way.perp()))
+            .map(|c| (me.centre - c).dot(me.way))
+            .fold(0.0, f64::max);
+        return WallEnd::plain(vec![me.cw - me.way * d, me.ccw - me.way * d]);
     }
     let node = if at_end { w.end } else { w.start };
     let limit = arms.iter().map(|a| a.thick).fold(0.0, f64::max);

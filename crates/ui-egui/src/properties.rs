@@ -30,6 +30,24 @@ use egui::{
 };
 use serde_json::{Value, json};
 
+/// Whether a composition dialog's action may run in this frame, recording that it
+/// did. egui may discard a pass and run the dialog again in the same frame with the
+/// same click — a grid whose rows just swapped is exactly what asks for that — and
+/// an unguarded swap then runs twice and undoes itself, which is how a finish moved
+/// above the structure stayed where it was. One click, one action.
+fn composition_act_once(ctx: &Context, dialog: &'static str, id: Id) -> bool {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        let key = UiId::unique((dialog, id));
+        if data.get_temp::<u64>(key) == Some(frame) {
+            false
+        } else {
+            data.insert_temp(key, frame);
+            true
+        }
+    })
+}
+
 pub(crate) struct RoofSlopeDialog {
     before: Arc<Model>,
     params: Value,
@@ -3588,21 +3606,27 @@ impl BimApp {
                             },
                         );
                     });
-                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
-                        layers.remove(index);
-                    }
-                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
-                        layers.swap(index, index - 1);
-                    }
-                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
-                        layers.swap(index, index + 1);
+                    if (remove.is_some() || move_up.is_some() || move_down.is_some())
+                        && composition_act_once(ui.ctx(), "floor-composition-acted", id)
+                    {
+                        if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                            layers.remove(index);
+                        }
+                        if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                            layers.swap(index, index - 1);
+                        }
+                        if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                            layers.swap(index, index + 1);
+                        }
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(t("Add Layer")).clicked() {
+                        if ui.button(t("Add Layer")).clicked() && composition_act_once(ui.ctx(), "floor-composition-acted", id) {
                             let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
                             layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
                         }
-                        if ui.button(t("Restore Floor Type composition")).clicked() {
+                        if ui.button(t("Restore Floor Type composition")).clicked()
+                            && composition_act_once(ui.ctx(), "floor-composition-acted", id)
+                        {
                             // The type's build-up as the editor seeds it, implicit structure and all.
                             layers = if floor_type.layers.is_empty() {
                                 vec![Layer {
@@ -3756,6 +3780,12 @@ impl BimApp {
                             ui.label(RichText::new(t("Demolish")).color(pal().muted));
                             ui.label("");
                             ui.end_row();
+                            ui.label(RichText::new(t("Exterior")).small().color(pal().muted));
+                            ui.label("");
+                            ui.label("");
+                            ui.label("");
+                            ui.label("");
+                            ui.end_row();
                             let structure_flags: Vec<bool> =
                                 layers.iter().map(|layer| layer.function == Function::Structure).collect();
                             for (index, layer) in layers.iter_mut().enumerate() {
@@ -3846,21 +3876,33 @@ impl BimApp {
                             }
                         });
                     });
-                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
-                        layers.remove(index);
-                    }
-                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
-                        layers.swap(index, index - 1);
-                    }
-                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
-                        layers.swap(index, index + 1);
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button(t("Add Layer")).clicked() {
-                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
-                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                    if (remove.is_some() || move_up.is_some() || move_down.is_some())
+                        && composition_act_once(ui.ctx(), "wall-composition-acted", id)
+                    {
+                        if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                            layers.remove(index);
                         }
-                        if ui.button(t("Restore Wall Type composition")).clicked() {
+                        if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                            layers.swap(index, index - 1);
+                        }
+                        if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                            layers.swap(index, index + 1);
+                        }
+                    }
+                    ui.label(RichText::new(t("Interior")).small().color(pal().muted));
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() && composition_act_once(ui.ctx(), "wall-composition-acted", id) {
+                            // A new finish is a cladding on the outside until the
+                            // project says otherwise: it enters on the exterior side
+                            // of the structure, not at the interior end of the list,
+                            // where it silently lined the inside of the wall instead.
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            let at = layers.iter().position(|layer| layer.function == Function::Structure).unwrap_or(layers.len());
+                            layers.insert(at, Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Restore Wall Type composition")).clicked()
+                            && composition_act_once(ui.ctx(), "wall-composition-acted", id)
+                        {
                             layers = if wall_type.layers.is_empty() {
                                 vec![Layer {
                                     function: Function::Structure,

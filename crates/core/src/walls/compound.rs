@@ -21,13 +21,38 @@ pub(super) struct Butt {
 }
 
 /// A wall's build-up in `phase` where a compound corner can share it: one structure
-/// layer with finishes either side of it, every layer real and named, on its centreline.
-fn corner_layers<'a>(m: &'a Model, a: &Arm, reach: f64, phase: Option<&str>) -> Option<(std::borrow::Cow<'a, [Layer]>, usize)> {
+/// layer with finishes either side of it, every finish real and named, on its centreline.
+/// A type that holds only its thickness stands as one structure layer of no material —
+/// the build-up its editor seeds — and a snapshot over it keeps that unnamed structure;
+/// neither is a bar to the corner closing where a phase's composition is in play, as
+/// Fabio's concrete yard walls showed: both clad in ceramic, both refused here, and the
+/// finish bands stopped short of the corner. With no snapshot on either wall the corner
+/// is the ordinary mitre it always was.
+fn corner_layers<'a>(
+    m: &'a Model,
+    a: &Arm,
+    reach: f64,
+    phase: Option<&str>,
+    composed: bool,
+) -> Option<(std::borrow::Cow<'a, [Layer]>, usize)> {
     let w = m.wall(a.id)?;
     let layers = m.wall_layers_at(w, phase);
+    let layers = if layers.is_empty() && composed {
+        let t = m.types.wall.get(&w.type_name)?;
+        std::borrow::Cow::Owned(vec![Layer {
+            function: Function::Structure,
+            material: String::new(),
+            thickness: t.thickness,
+            ..Default::default()
+        }])
+    } else {
+        layers
+    };
     let core = layers.iter().position(|l| l.function == Function::Structure)?;
     if layers.iter().filter(|l| l.function == Function::Structure).count() != 1
-        || layers.iter().any(|l| l.material.is_empty() || l.thickness <= 0.0 || l.variable)
+        || layers
+            .iter()
+            .any(|l| ((l.function != Function::Structure || !composed) && l.material.is_empty()) || l.thickness <= 0.0 || l.variable)
         || w.arc != 0.0
         || w.location != Location::Centre
         || w.attach_base.is_some()
@@ -74,8 +99,9 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         return None;
     }
     let reach = me.thick.max(other.thick);
-    let (mine, my_core) = corner_layers(m, me, reach, phase)?;
-    let (theirs, their_core) = corner_layers(m, other, reach, phase)?;
+    let composed = m.wall_snapshot_at(wall, phase).is_some() || m.wall_snapshot_at(neighbour, phase).is_some();
+    let (mine, my_core) = corner_layers(m, me, reach, phase, composed)?;
+    let (theirs, their_core) = corner_layers(m, other, reach, phase, composed)?;
     // Walk each arm clockwise to counterclockwise. Opposing sides meet in pairs: my
     // clockwise side against the other's counterclockwise, and the other way round.
     // Which of a wall's sides is clockwise depends on which end leaves the node.

@@ -16445,6 +16445,20 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     for id in walls {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
+            // A composition snapshot flips with the wall: its layers reverse, exterior
+            // trading with interior, demolished marks riding their layers, and the
+            // recorded core centre negates — the finishes mirror around a structure
+            // that stays exactly where it was drawn, whatever line the wall stands on.
+            // Without this the snapshot's build-up, resolved against the type as drawn,
+            // displaced the structure by however asymmetric the wall was.
+            let wall_type = m.types.wall.get(&w.type_name).cloned();
+            for composition in &mut w.compositions {
+                let offset = composition.core_offset.unwrap_or_else(|| {
+                    wall_type.as_ref().map_or(0.0, |t| crate::model::snapshot_core_offset(w.location, t, &composition.layers))
+                });
+                composition.layers.reverse();
+                composition.core_offset = Some(-offset);
+            }
             std::mem::swap(&mut w.start, &mut w.end);
             // Its end caps keep their paint where they are.
             crate::paint::swap_faces(&mut w.params, &[("start", "end")]);

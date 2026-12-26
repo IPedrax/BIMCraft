@@ -1216,6 +1216,14 @@ pub struct WallComposition {
     /// simply no longer carries it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+    /// Where the core's centre stands, mm to the left of the wall's location line, as
+    /// the wall was drawn. Recorded when the snapshot is made so flipping the wall —
+    /// exterior and interior trading sides about the same location line — mirrors the
+    /// finishes around a core that does not move, whatever line the wall was drawn on.
+    /// None in a snapshot written before this field: the core then stands where the
+    /// type and location line put it, as it did when the snapshot was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_offset: Option<f64>,
     /// Read and dropped, never written: see [`LegacyWallAnchor`].
     #[serde(default, skip_serializing)]
     pub anchor: LegacyWallAnchor,
@@ -1226,8 +1234,46 @@ impl WallComposition {
     /// the structure stands where the wall was drawn and the finishes accommodate
     /// themselves around it, growing or shrinking to their own side.
     pub fn new(phase: String, layers: Vec<Layer>) -> WallComposition {
-        WallComposition { phase, layers, anchor: LegacyWallAnchor }
+        WallComposition { phase, layers, core_offset: None, anchor: LegacyWallAnchor }
     }
+}
+
+/// The core of a build-up, from its exterior face: where its first structure layer
+/// starts and its last ends; none without one.
+pub(crate) fn core_range(layers: &[Layer]) -> Option<(f64, f64)> {
+    let mut core: Option<(f64, f64)> = None;
+    let mut at = 0.0;
+    for l in layers {
+        if l.function == Function::Structure {
+            core = Some((core.map_or(at, |c| c.0), at + l.thickness));
+        }
+        at += l.thickness;
+    }
+    core
+}
+
+/// Where a snapshot's core centre stands, mm to the left of the location line, when
+/// the snapshot is made on a wall drawn on `location` with `wall_type`: the core as
+/// the type and line put it, a thickened structure growing about its centre — or
+/// about the core face the wall was drawn on, which stands instead.
+pub(crate) fn snapshot_core_offset(location: Location, wall_type: &WallType, layers: &[Layer]) -> f64 {
+    let held = core_range(&wall_type.layers).unwrap_or((0.0, wall_type.thickness));
+    let thickness: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+    let core = core_range(layers).unwrap_or((0.0, thickness));
+    let standing = match location {
+        Location::Centre => wall_type.thickness / 2.0,
+        Location::CoreCentre => (held.0 + held.1) / 2.0,
+        Location::ExteriorFinish => 0.0,
+        Location::InteriorFinish => wall_type.thickness,
+        Location::ExteriorCore => held.0,
+        Location::InteriorCore => held.1,
+    };
+    let exterior = match location {
+        Location::ExteriorCore => standing - held.0 + core.0,
+        Location::InteriorCore => standing - held.1 + core.1,
+        _ => standing - (held.0 + held.1) / 2.0 + (core.0 + core.1) / 2.0,
+    };
+    exterior - (core.0 + core.1) / 2.0
 }
 
 /// The structure layers of a build-up, by the flags a snapshot may not change: how many
@@ -1316,13 +1362,23 @@ impl Wall {
     /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
     /// Refuses an unknown phase, a curtain wall and a snapshot that demolishes, drops or
     /// adds a structure layer ([`Wall::composition_refusal`]).
-    pub fn set_composition(&mut self, phases: &[String], wall_type: &WallType, composition: WallComposition) -> Result<(), String> {
+    pub fn set_composition(&mut self, phases: &[String], wall_type: &WallType, mut composition: WallComposition) -> Result<(), String> {
         let at = phases
             .iter()
             .position(|p| p == &composition.phase)
             .ok_or_else(|| format!("unknown wall composition phase `{}`", composition.phase))?;
         if let Some(why) = self.composition_refusal(wall_type, &composition) {
             return Err(why);
+        }
+        if composition.core_offset.is_none() {
+            // Replacing a snapshot keeps where its core stands — a flipped wall's core
+            // is not where the type and line would put it afresh.
+            composition.core_offset = Some(
+                self.snapshot_at(phases, &composition.phase)
+                    .and_then(|c| c.core_offset)
+                    .or_else(|| self.compositions.iter().find_map(|c| c.core_offset))
+                    .unwrap_or_else(|| snapshot_core_offset(self.location, wall_type, &composition.layers)),
+            );
         }
         if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
             *existing = composition;
