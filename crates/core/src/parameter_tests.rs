@@ -71,8 +71,9 @@ fn instance_values_read_as_every_other_table_does() {
     assert_eq!(params_of(&s, a)["Count"], 3);
     let book = dir.path().join("values.xlsx");
     let cell = |t: &str| crate::xlsx::Cell::Text(t.to_string());
-    let rows = vec![vec![cell("Element"), cell("Parameter"), cell("Value")], vec![cell(&a.to_string()), cell("Label"), cell("West")]];
-    std::fs::write(&book, crate::xlsx::write("Values", &rows)).unwrap();
+    let heads = ["Element", "Parameter", "Value"].map(String::from);
+    let rows = vec![vec![cell(&a.to_string()), cell("Label"), cell("West")]];
+    std::fs::write(&book, crate::xlsx::workbook("Values", &heads, &rows)).unwrap();
     run(&mut s, "parameter_values_import", json!({"path": book}));
     assert_eq!(params_of(&s, a)["Label"], "West");
     let e = s.execute("parameter_values_import", &json!({"path": dir.path().join("values.json")})).unwrap_err();
