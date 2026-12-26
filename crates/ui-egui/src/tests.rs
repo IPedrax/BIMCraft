@@ -8446,6 +8446,7 @@ mod framing_floors;
 mod framing_members;
 mod framing_roofs;
 mod gpu;
+mod graphic_schedule;
 mod graphics;
 mod groups;
 mod guides;

@@ -30,14 +30,12 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
   navigation gizmo, replacing the ViewCube), project browser quick-open, central-folder worksharing through MCP for
   agents, and packages for Windows, Linux (AppImage, Flatpak, deb, rpm, Arch, tarball, riscv64) and macOS. Auto-update
   from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
-- **In review (section 7):** multiple projects and families open at once (#886), arrays (#777), drafting views (#789),
-  graphic legends and graphic schedules (#872), the family-editor series (model lines, nested families by Family Type,
+- **In review (section 7):** multiple projects and families open at once (#886), arrays (#777), the family-editor series (model lines, nested families by Family Type,
   face paint, cut and join geometry, subcategories, family styles, regions on the shared sketch code, curve refinement),
   title block families stages 3 and 4 (#852), curtain wall panel openings (#847), a central model with borrowing in
   desktop Co-Work (#864), parallel and axonometric views on sheets (#883), viewport title templates (#890), letter spacing
   (#884), a live 3D view during edits (#903) and a Starting View (#902).
-- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (29 now;
-  25 and 26 are taken by other open PRs): an older file, `.bimcraft` and `.json` ones too, is migrated
+- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (30 now): an older file, `.bimcraft` and `.json` ones too, is migrated
   on open, and a newer one is refused, saying so. A field this version doesn't know (a newer one's, in the same format) is
   left out and named, and the rest opens; commands still refuse a key they don't know.
 - **Ids and GUIDs**, as Revit's ElementId and UniqueId: every element, every library entry (types, materials, families,
@@ -142,14 +140,14 @@ The goal is a printable, coordinated drawing set.
 | Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned, rotated and locked to a line on regions, floors, ceilings and toposolids, and drawn on walls and roofs in sections and elevations, where a wall's is aligned, rotated and locked too, to a roof's slope as well: done, as are roofs' own, a slope at a time, one set of courses in plans and elevations, and curved walls'; left: walls both curved and slanted; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M | Open requests: #796 (origin and rotation of textures and fill patterns), #795 (curved walls map textures distorted) |
 | Detail annotation: done (insulation along any curve; Linework in plans; Detail Groups, placed, turned, mirrored and ungrouped; repeating details along a line; ~~Edit Group in place, model groups, group types~~, [groups](docs/areas/groups.md)); left: groups placed outside plans | M | In review: #877 hides whole detail and model groups in a view (issue #809, item 1) |
 | Better than Revit: line patterns and fill patterns made from lines drawn on a plan, as Archicad and pyRevit's pattern maker do: fill patterns done (Fill Patterns > New Pattern > Custom, `make_fill_pattern`), and line patterns as a command (`make_line_pattern`); left: Line Patterns' screen for it | M | |
-| ~~Drafting views~~, detail components (2D families), legends | L | Drafting views: done (`drafting_view`, `replace_view`, reference callouts; [drafting views](docs/areas/views-and-graphics.md#drafting-views-and-replace-view)). In review: #872 (Graphic Legend in drafting views and Graphic Schedule in the schedule browser, answering #807 and #819; it is based on #789). Detail components: a `detail_item` family category placed with `detail_component` ([detail items](docs/areas/detail-items.md)); left: their constraints, line-based items, draw order, repeating, schedules, tags and nesting, and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
+| ~~Drafting views~~, detail components (2D families), legends | L | Drafting views: done (`drafting_view`, `replace_view`, reference callouts; [drafting views](docs/areas/views-and-graphics.md#drafting-views-and-replace-view)). A Graphic Legend draws a door's or a window's front elevation in a drafting view, and a Graphic Schedule lists their types with theirs ([graphic schedule](docs/areas/schedules.md#graphic-schedule), #807 and #819): done. Detail components: a `detail_item` family category placed with `detail_component` ([detail items](docs/areas/detail-items.md)); left: their constraints, line-based items, draw order, repeating, schedules, tags and nesting, and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
 | Annotation types: tag styles (text types and dimension types are done); room tags with fields and tag families that look like Revit's (`tag` names any element with a field of its schedule, drawn as plain text, a door's in a box and a window's in a hexagon) | M | Open requests: #894 (tag by category in sections and elevations, associative to the host), #873 (a tag following the orientation of the element it names) |
 | ~~Area plans, area sets (gross, rentable)~~ and colour-fill legends by parameter | L | Done: area lines, areas, types, plans and the Area Summary, by command and in the desktop app ([area plans](docs/areas/area-plans.md)); the legends are to come |
 | Plan regions (a local view range) and depth cueing in elevations | M | |
 | A format for revisions' dates, and a revision table in the ready-made title block ([revisions](docs/areas/revisions.md)). The list, its numbering sequences (by project or by sheet), Revisions on Sheet, clouds, their schedule and tags as families, and both tables are done | S | |
 | Title blocks are families: a title block family placed on a sheet by its sheet type, its paper its type's, its labels the sheet's built-in parameters, the project's information and the project parameters for Sheets and Title Blocks, no built-in title block ([plan](docs/titleblock-families-plan.md), stages 1 to 3); in review: #852 (stages 3 and 4: sheet types, Family Editor text and label boxes with grips, region types); left: a basic title block family to load, ready-made, pictures, nested annotations and CAD in them (stages 5 and 6), labels that wrap or shrink a long value to their width (the old built-in title box fitted the project name, sheet name and number to their cells; a label doesn't yet), and view titles under viewports as types | M | |
 | Viewports as windows onto their views (activate one to work through it, crop it, viewport types), and Object Styles' annotation categories, subcategories, colours and patterns. Paper space, Line Weights and Object Styles (each model category's pens, cut and seen) are in: every view has a scale (named in feet and inches as architects and engineers do), lines are pens 1 to 16 whose widths the project's Line Weights give by scale, and 0 a hairline at any scale | M | In review: #890 adds an editable `{Parameter}` template to a viewport's title (issue #808 asks for movable titles, a project font and hiding; #809 item 3 asks for line weights editable in millimetres) |
-| ~~Print dialog: sheets to PDF or a printer, sizes, ranges, colour or monochrome~~: done in File > Export… (Ctrl+P), with print sets and the Publisher ([export](docs/areas/export.md)) | S | In review: #888 shows pictures, including a sheet's 3D viewport, in the export preview; #889 makes folder paths in the status box clickable; #767 adds opt-in vector projected edges for sections and elevations on PDF sheets |
+| ~~Print dialog: sheets to PDF or a printer, sizes, ranges, colour or monochrome~~: done in File > Export… (Ctrl+P), with print sets and the Publisher ([export](docs/areas/export.md)) | S | Done: the export preview shows pictures, a sheet's 3D views included, folder paths in the status box are links, and a PDF sheet may have the projected edges of its sections and elevations as vector lines (`pdf.vector_projected_edges`) |
 | The rest of Revit's view control bar: Show/Hide Crop Region and Crop View buttons, Sun Path and Shadows, Temporary View Properties, a visual style for plans and sections (scale, detail level, visual style, Temporary Hide/Isolate and Reveal Hidden Elements are done, and view templates control the first three; ~~a detail level for the 3D view~~ is done; Crop View is on the View tab) | M | In review: #883 (parallel and axonometric 3D views on sheets, including Military and Cavalier oblique views; issue #809 item 2) and #884 (letter spacing in text types; issue #809 item 4). Issue #679 asks for Graphic Display Options in a plan view |
 | Keynotes from a user-supplied keynote table (no bundled third-party data): on types, materials and places, in tags and in a legend (of the whole project or of one sheet), and shared through a linked file, edited and synced back, done ([classification](docs/areas/classification.md#keynotes)) | S | |
 
@@ -455,8 +453,6 @@ and the roadmap rows name each one beside the item it advances.
 - **#876 UI: the window's text in static faces, the fonts set before the first frame, and the icons cached across passes**
   — fixes mangled text and stale atlases on macOS retina.
 - **#889 Clickable folder paths in the status box**.
-- **#888 Export preview: show pictures including a sheet's 3D viewport** — draws picture content in the Export/Print preview
-  instead of blank paper; advances 0.9's print and export leftovers.
 - **#770 Core features and the first model/IO crates** — splits `bimcraft-core` into build layers and optional heavy
   dependencies, and begins the crate split (`bimcraft-core-model`, …).
 - **#775 Move egui/eframe/egui_kittest to 0.38.1**.
@@ -494,16 +490,11 @@ and the roadmap rows name each one beside the item it advances.
 
 ### Drawing, documentation and annotation
 
-- **#789 Drafting views, Replace View and reference callouts** — 0.7's drafting views row.
-- **#872 Graphic Legend in drafting views and Graphic Schedule in the schedule browser** — answers #807 and #819; based on
-  #789; also ports the OpenGL-only renderer fix.
 - **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 22.
 - **#883 Parallel and axonometric 3D views on sheets** — parallel cameras on sheets, Military and Cavalier oblique views,
   axonometric presets; answers #809 item 2; FORMAT 22.
 - **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 22.
 - **#877 Hide whole detail and model groups in a view** — answers #809 item 1.
-- **#767 Export: vector projected edges for sections and elevations on PDF sheets** — opt-in `pdf.vector_projected_edges`;
-  #731 part 2, builds on merged #766.
 - **#786 Project Browser: organized by parameters or in folders, icons, sheets that unfold, views dragged to sheets** —
   stacked on merged #776.
 - **#866 Archicad-style workspace and keyboard shortcuts** — left toolbox, Info Box, view tabs, searchable Navigator; carries
@@ -590,9 +581,9 @@ request or a roadmap row already carries the request, it is named. "Not schedule
   review; line weights (keep the pen table, edit mm in Object Styles) is under discussion.
 - **#808 Viewport titles on sheets: movable, project font, can be hidden** — in review: #890 gives viewport titles an
   editable `{Parameter}` template.
-- **#819 Graphic schedules for doors and windows** — in review: #872.
+- **#819 Graphic schedules for doors and windows** — done: `graphic_schedule`.
 - **#807 Legends are not usable on drawings: types only as a table, forced uppercase, schematic fills, no line or symbol
-  entries** — in review: #872 adds a Graphic Legend in drafting views; line and symbol entries remain.
+  entries** — a Graphic Legend draws one door or window in a drafting view; line and symbol entries remain.
 - **#894 Tag by Category: allow placing tags in section and elevation views** — associative tags that follow the host when
   it moves; 0.7's annotation types row; not scheduled.
 - **#873 Tags: an option to follow the orientation of the element they name** (Horizontal / Vertical / Model); a commenter
@@ -642,4 +633,4 @@ request or a roadmap row already carries the request, it is named. "Not schedule
   elevations and sections, smart 2D component placement and patterning, automatic internal room dimensioning, automatic
   door position dimensioning, intelligent automatic building dimensioning, scan-to-BIM from scanned drawings and point
   cloud to native BIM. A maintainer suggested (17 December 2026) that these belong in scripts or plugins rather than the
-  core, keeping BIMCraft to the basics; not scheduled in the core. Graphic schedules (#819) are in review (#872).
+  core, keeping BIMCraft to the basics; not scheduled in the core. Graphic schedules (#819) are done.
