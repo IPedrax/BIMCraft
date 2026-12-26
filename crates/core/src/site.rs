@@ -30,6 +30,7 @@ pub mod scanned;
 pub mod scatter;
 pub mod season;
 pub mod simplify;
+pub mod sloped;
 pub mod split;
 pub mod stormwater;
 pub mod subdivide;

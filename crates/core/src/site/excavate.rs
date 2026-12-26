@@ -22,6 +22,7 @@ use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::model::{Element, Id, MAX_SPLIT_LINES, Model, SplitLine, TOL, Toposolid};
+use crate::site::sloped::{self, Lay, Pad};
 use crate::site::topo::{self, Slab};
 use crate::walls::Plane;
 
@@ -417,162 +418,52 @@ pub fn excavate(s: &mut Session, p: &Value) -> Result<Value, String> {
 /// How far a sloped excavation's side may run before it meets the ground, mm.
 const REACH: f64 = 200_000.0;
 
-/// The most places round the cutters' outlines a sloped excavation's side is worked out at.
-const MAX_STATIONS: usize = 400;
+/// The most corners the outlines of a sloped excavation have, all together.
+const MAX_CORNERS: usize = 400;
 
-/// The outline element `id` stands on in plan, for a sloped excavation: a floor's, a roof's and a toposolid's own, a
-/// component's box. Counter-clockwise.
-fn footprint(m: &Model, id: Id) -> Vec<P2> {
-    let ring = match m.elements.get(id) {
+/// What element `id` digs a sloped excavation with: outlines in plan, each with the plane of the underside over it. A
+/// floor's, a roof's and a toposolid's own outline and a wall's all round, where one plane is under all of it; else each
+/// piece of its underside, the sides of all of them together the lowest there.
+fn undersides(m: &Model, id: Id) -> Vec<(Vec<P2>, Plane)> {
+    let pieces: Vec<(Vec<P2>, Plane)> = prisms(m, id).into_iter().map(|(ring, low, _)| (ring, low)).collect();
+    let Some((_, first)) = pieces.first().cloned() else { return Vec::new() };
+    let one = pieces.iter().all(|(ring, low)| ring.iter().all(|q| (first.at(*q) - low.at(*q)).abs() <= TOUCH));
+    let whole = match m.elements.get(id) {
         Some(Element::Floor(f)) => f.boundary.clone(),
         Some(Element::Roof(r)) => r.boundary.clone(),
         Some(Element::Toposolid(t)) => t.boundary.clone(),
-        _ => prisms(m, id).into_iter().next().map(|(ring, _, _)| ring).unwrap_or_default(),
+        Some(Element::Wall(_)) => crate::walls::outline(m, id),
+        _ => Vec::new(),
     };
-    if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring }
+    if one && whole.len() >= 3 { vec![(whole, first)] } else { pieces }
 }
 
-/// The nearest point of `ring`'s edges to `q`, and how far.
-fn nearest(ring: &[P2], q: P2) -> (P2, f64) {
-    geom::ring_edges(ring)
-        .map(|(a, b)| {
-            let along = b - a;
-            let len2 = along.dot(along);
-            let t = if len2 > 0.0 { ((q - a).dot(along) / len2).clamp(0.0, 1.0) } else { 0.0 };
-            let on = a + along * t;
-            (on, on.dist(q))
-        })
-        .min_by(|x, y| x.1.total_cmp(&y.1))
-        .unwrap_or((q, f64::INFINITY))
-}
-
-/// One cutter of a sloped excavation: its outline, and its underside's planes over the rings they are over.
-struct Pad {
-    id: Id,
-    ring: Vec<P2>,
-    under: Vec<(Vec<P2>, Plane)>,
-}
-
-impl Pad {
-    /// Its underside's height at `q`: of the piece `q` is over, else of the nearest.
-    fn under_at(&self, q: P2) -> f64 {
-        self.under
-            .iter()
-            .map(|(ring, low)| (if geom::contains(ring, q) { 0.0 } else { nearest(ring, q).1 }, low.at(q)))
-            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
-            .map_or(0.0, |x| x.1)
-    }
-
-    /// How far `q` is from it in plan (0 over it), and its underside's height at the nearest point of it.
-    fn from(&self, q: P2) -> (f64, f64) {
-        if geom::contains(&self.ring, q) {
-            return (0.0, self.under_at(q));
-        }
-        let (on, d) = nearest(&self.ring, q);
-        (d, self.under_at(on))
-    }
-}
-
-/// How high the ground stands at `q` once it is graded to `pads` at `slope` (rise over run): the ground as it lay
-/// (`natural`), held under each pad's underside and the side climbing from it, and with `fill` over the side falling
-/// from it.
-fn graded(pads: &[Pad], slope: f64, fill: bool, q: P2, natural: f64) -> f64 {
-    let mut z = natural;
-    for pad in pads {
-        let (d, under) = pad.from(q);
-        let (low, high) = (under - slope * d, under + slope * d);
-        if natural > high {
-            z = z.min(high);
-        } else if fill && natural < low {
-            z = z.max(low);
-        }
-    }
-    z
-}
-
-/// From `from` on edge `e` of `ring`, round it forward or back: the first place where `changed` is so no more, when one
-/// is within [`REACH`]. Where a side that ran out at the ground's edge ends along that edge.
-fn along_edge(ring: &[P2], e: usize, from: P2, forward: bool, changed: &dyn Fn(P2) -> bool) -> Option<P2> {
-    let n = ring.len();
-    let (mut here, mut walked) = (from, 0.0);
-    let mut k = if forward { (e + 1) % n } else { e };
-    for _ in 0..n {
-        let target = *ring.get(k)?;
-        let len = here.dist(target);
-        let steps = (len / 250.0).ceil().max(1.0) as usize;
-        let mut prev = here;
-        for j in 1..=steps {
-            let q = here + (target - here) * (j as f64 / steps as f64);
-            if !changed(q) {
-                let (mut a, mut b) = (prev, q);
-                for _ in 0..40 {
-                    let mid = (a + b) * 0.5;
-                    if changed(mid) { a = mid } else { b = mid }
-                }
-                return Some(b);
-            }
-            prev = q;
-        }
-        walked += len;
-        if walked > REACH {
-            return None;
-        }
-        here = target;
-        k = if forward { (k + 1) % n } else { (k + n - 1) % n };
-    }
-    None
-}
-
-/// The sloped excavation: the top of toposolid `id` reshaped to the elements of `by`, its sides at `slope` percent.
+/// The sloped excavation: the top of toposolid `id` reshaped to the elements of `by`, its sides at `slope` percent
+/// ([`crate::site::sloped`]).
 fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -> Result<Value, String> {
     if !(slope.is_finite() && (1.0..=1000.0).contains(&slope)) {
         return Err(bad(c, format!("`slope` is percent, 1 to 1000 (100 is 1 up for 1 along), not {slope}")));
     }
-    let k = slope / 100.0;
     let m = &s.model;
     let mut f = m.shapeable(id).map_err(|e| bad(c, format!("{id}: {e}")))?;
     let Some(Element::Toposolid(t)) = m.elements.get(id) else {
         return Err(bad(c, format!("{id} is not a toposolid")));
     };
     let at = |p: P2| format!("({:.0}, {:.0})", p.0, p.1);
-    // The ground as it lies, read from its top's pieces.
-    let pieces = topo::whole_top(m, t);
-    let boxes: Vec<[P2; 2]> = pieces
-        .iter()
-        .map(|(ring, _)| {
-            ring.iter().fold([P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)], |[lo, hi], q| {
-                [P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1))]
-            })
-        })
-        .collect();
-    let natural = |q: P2| -> Option<f64> {
-        let mut near: Option<(f64, f64)> = None;
-        for ((ring, plane), [lo, hi]) in pieces.iter().zip(&boxes) {
-            if q.0 < lo.0 - TOL || q.1 < lo.1 - TOL || q.0 > hi.0 + TOL || q.1 > hi.1 + TOL {
-                continue;
-            }
-            if geom::contains(ring, q) {
-                return Some(plane.at(q));
-            }
-            let d = nearest(ring, q).1;
-            if d <= TOL && near.is_none_or(|(best, _)| d < best) {
-                near = Some((d, plane.at(q)));
-            }
-        }
-        near.map(|x| x.1)
-    };
-    let on_edge = |ring: &[P2], q: P2| geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
+    // The ground as it lies.
+    let lay = Lay::new(topo::whole_top(m, t));
+    let edges: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
+    let on_edge = |ring: &[P2], q: P2| sloped::off(ring, q) <= TOL;
     let on_ground = |q: P2| {
         (geom::contains(&f.boundary, q) || on_edge(&f.boundary, q)) && !f.openings.iter().any(|o| geom::contains(o, q) && !on_edge(o, q))
     };
-    let mut pads = Vec::new();
+    let mut pads: Vec<Pad> = Vec::new();
     for cutter in by {
-        let ring = footprint(m, *cutter);
-        let under: Vec<(Vec<P2>, Plane)> = prisms(m, *cutter).into_iter().map(|(ring, low, _)| (ring, low)).collect();
-        if ring.len() < 3 || under.is_empty() {
+        let outlines = undersides(m, *cutter);
+        if outlines.is_empty() {
             return Err(bad(c, format!("{cutter} has no outline to slope the ground from")));
         }
-        if let Some(q) = ring.iter().find(|q| !on_ground(**q)) {
+        if let Some(q) = outlines.iter().flat_map(|(ring, _)| ring).find(|q| !on_ground(**q)) {
             return Err(bad(
                 c,
                 format!(
@@ -582,245 +473,104 @@ fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -
                 ),
             ));
         }
-        pads.push(Pad { id: *cutter, ring, under });
+        let corners = pads.iter().map(|p| p.ring.len()).sum::<usize>() + outlines.iter().map(|(ring, _)| ring.len()).sum::<usize>();
+        if corners > MAX_CORNERS {
+            return Err(bad(c, format!("the outlines to slope from have {corners} corners, more than {MAX_CORNERS}")));
+        }
+        for (ring, under) in outlines {
+            pads.push(Pad::new(&ring, under, slope / 100.0, fill, lay.around()).map_err(|e| bad(c, format!("{cutter}: {e}")))?);
+        }
     }
-    // How far along the ray from `from` towards `n` the ground's outline or a hole in it is met.
-    let edge_at = |from: P2, n: P2| -> f64 {
-        std::iter::once(&f.boundary)
-            .chain(&f.openings)
-            .flat_map(|r| geom::ring_edges(r))
-            .filter_map(|(a, b)| {
-                let (e, w) = (b - a, a - from);
-                let det = n.0 * e.1 - n.1 * e.0;
-                if det.abs() < 1e-12 {
-                    return None;
-                }
-                let (along, on) = ((w.0 * e.1 - w.1 * e.0) / det, (w.0 * n.1 - w.1 * n.0) / det);
-                (along > TOL && (-1e-9..=1.0 + 1e-9).contains(&on)).then_some(along)
-            })
-            .fold(REACH * 2.0, f64::min)
-    };
-    // The places round each outline: its corners, and points between them no further apart than `step`.
-    let around: f64 = pads.iter().map(|p| geom::ring_edges(&p.ring).map(|(a, b)| a.dist(b)).sum::<f64>()).sum();
-    let corners: usize = pads.iter().map(|p| p.ring.len()).sum();
-    if corners > MAX_STATIONS {
-        return Err(bad(c, format!("the outlines to slope from have {corners} corners, more than {MAX_STATIONS}")));
-    }
-    let step = (around / (MAX_STATIONS - corners).max(1) as f64).max(1500.0);
-    // Each new point of the shape: where, and how high.
-    let mut points: Vec<(P2, f64)> = Vec::new();
-    let mut lines: Vec<(P2, P2)> = Vec::new();
+    // Round the outlines: how many of their corners the ground comes down at, and up.
     let (mut lowered, mut raised) = (0usize, 0usize);
-    for pad in &pads {
-        let n = pad.ring.len();
-        let normal = |a: P2, b: P2| {
-            let e = b - a;
-            let len = e.0.hypot(e.1);
-            if len > 0.0 { P2(e.1 / len, -e.0 / len) } else { P2(0.0, 0.0) }
-        };
-        // The stations in order round the ring: each its place and the way out from there.
-        let mut stations: Vec<(P2, P2)> = Vec::new();
-        for i in 0..n {
-            let (prev, here, next) = (pad.ring[(i + n - 1) % n], pad.ring[i], pad.ring[(i + 1) % n]);
-            let (before, after) = (normal(prev, here), normal(here, next));
-            let both = before + after;
-            let len = both.0.hypot(both.1);
-            stations.push((here, if len > 1e-6 { P2(both.0 / len, both.1 / len) } else { after }));
-            let parts = (here.dist(next) / step).ceil().max(1.0) as usize;
-            for j in 1..parts {
-                stations.push((here + (next - here) * (j as f64 / parts as f64), after));
-            }
-        }
-        let mut inner: Vec<P2> = Vec::new();
-        let mut outer: Vec<Option<P2>> = Vec::new();
-        // The stations whose side ran out at the ground's edge before it met the ground.
-        let mut ran_out: Vec<usize> = Vec::new();
-        for (here, out) in &stations {
-            let Some(lies) = natural(*here) else {
-                return Err(bad(c, format!("{} stands off the toposolid at {}", pad.id, at(*here))));
-            };
-            let z = graded(&pads, k, fill, *here, lies);
-            if z < lies - 0.5 {
-                lowered += 1;
-            } else if z > lies + 0.5 {
-                raised += 1;
-            }
-            inner.push(*here);
-            points.push((*here, z));
-            if (z - lies).abs() <= 0.5 {
-                outer.push(None);
-                continue;
-            }
-            // Out along the ray until the side meets the ground as it lay, or the ground ends.
-            let end = edge_at(*here, *out);
-            let changed =
-                |d: f64| natural(*here + *out * d).is_some_and(|g| (graded(&pads, k, fill, *here + *out * d, g) - g).abs() > 0.001);
-            let stride = ((z - lies).abs() / k / 8.0).clamp(50.0, 1000.0);
-            let (mut lo, mut hi) = (0.0, f64::NAN);
-            let mut d = stride;
-            while d < end.min(REACH) {
-                if !changed(d) {
-                    hi = d;
-                    break;
-                }
-                lo = d;
-                d += stride;
-            }
-            let daylit = !hi.is_nan();
-            let met = if hi.is_nan() {
-                if end > REACH {
-                    return Err(bad(
-                        c,
-                        format!(
-                            "the side from {} at {slope} % does not meet the ground within {} m: give a steeper `slope`",
-                            at(*here),
-                            REACH / 1000.0
-                        ),
-                    ));
-                }
-                // The ground ends first: the side stops at its edge.
-                end
-            } else {
-                for _ in 0..40 {
-                    let mid = (lo + hi) / 2.0;
-                    if changed(mid) { lo = mid } else { hi = mid }
-                }
-                hi
-            };
-            let there = *here + *out * met;
-            // In a notch of the outline a ray runs towards another stretch of it: the sides from there shape that ground.
-            let own = nearest(&pad.ring, there).1;
-            if met <= 1.0 || own < met * 0.98 {
-                outer.push(None);
-                continue;
-            }
-            let Some(lies) = natural(there) else {
-                outer.push(None);
-                continue;
-            };
-            // Where the side meets the ground it is the ground; at the ground's edge it is as high as it got.
-            points.push((there, if daylit { lies } else { graded(&pads, k, fill, there, lies) }));
-            if !daylit {
-                ran_out.push(outer.len());
-            }
-            outer.push(Some(there));
-        }
-        // The fold lines: round the outline, out along each ray, and round where the sides end.
-        let count = inner.len();
-        for i in 0..count {
-            let j = (i + 1) % count;
-            lines.push((inner[i], inner[j]));
-        }
-        for i in 0..count {
-            if let Some(o) = outer[i] {
-                lines.push((inner[i], o));
-            }
-        }
-        // Where a side ran out at the ground's edge next to one that did not, the graded ground ends somewhere along
-        // that edge: a point there, the ground's own height, which the line round the sides' ends runs through.
-        let rings: Vec<&Vec<P2>> = std::iter::once(&f.boundary).chain(&f.openings).collect();
-        let still = |q: P2| natural(q).is_some_and(|g| (graded(&pads, k, fill, q, g) - g).abs() > 0.001);
-        let mut after: Vec<Option<P2>> = vec![None; count];
-        let mut before: Vec<Option<P2>> = vec![None; count];
-        for &i in &ran_out {
-            let Some(there) = outer[i] else { continue };
-            let Some((ring, e)) = rings.iter().find_map(|ring| {
-                (0..ring.len()).find(|&e| geom::dist_to_segment(there, ring[e], ring[(e + 1) % ring.len()]) <= 0.01).map(|e| (*ring, e))
-            }) else {
-                continue;
-            };
-            for (j, slot) in [((i + 1) % count, &mut after), ((i + count - 1) % count, &mut before)] {
-                if ran_out.contains(&j) {
-                    continue;
-                }
-                let towards = outer[j].unwrap_or(inner[j]) - there;
-                let forward = (ring[(e + 1) % ring.len()] - ring[e]).dot(towards) > 0.0;
-                if let Some(w) = along_edge(ring, e, there, forward, &still)
-                    && let Some(lies) = natural(w)
-                {
-                    points.push((w, lies));
-                    slot[i] = Some(w);
-                }
-            }
-        }
-        let edge_of_ground = |q: P2| rings.iter().any(|ring| on_edge(ring, q));
-        for i in 0..count {
-            let j = (i + 1) % count;
-            if outer[i].is_none() && outer[j].is_none() {
-                continue;
-            }
-            // From this station's end to the next's, by way of the points on the ground's edge between them. A stretch
-            // along the ground's edge is that edge, and needs no fold.
-            let way: Vec<P2> = [Some(outer[i].unwrap_or(inner[i])), after[i], before[j], Some(outer[j].unwrap_or(inner[j]))]
-                .into_iter()
-                .flatten()
-                .collect();
-            for pair in way.windows(2) {
-                if !(edge_of_ground(pair[0]) && edge_of_ground(pair[1])) {
-                    lines.push((pair[0], pair[1]));
-                }
-            }
-        }
+    for q in pads.iter().flat_map(|p| &p.ring) {
+        let Some(lies) = lay.at(*q) else { continue };
+        let z = sloped::graded(&pads, fill, *q, lies);
+        lowered += usize::from(z < lies - 0.5);
+        raised += usize::from(z > lies + 0.5);
     }
+    let corners: Vec<P2> = edges.iter().map(|e| e.0).collect();
+    let own: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(corners.iter().copied()).collect();
     // The ground's own points and its corners where the grading passes over them take its height there.
-    let mut moved = 0usize;
-    let own: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(f.boundary.iter().chain(f.openings.iter().flatten()).copied()).collect();
-    let mut reset: Vec<(P2, f64)> = Vec::new();
-    for q in own {
-        let Some(lies) = natural(q) else { continue };
-        let z = graded(&pads, k, fill, q, lies);
-        if (z - lies).abs() > 0.5 {
-            reset.push((q, z));
-            moved += 1;
-        }
+    let reset: Vec<(P2, f64)> = own
+        .iter()
+        .filter_map(|q| {
+            let lies = lay.at(*q)?;
+            let z = sloped::graded(&pads, fill, *q, lies);
+            ((z - lies).abs() > 0.5).then_some((*q, z))
+        })
+        .collect();
+    let folds = sloped::folds(&pads, fill, &lay, &edges, &own);
+    // A side runs only so far.
+    let made = folds.lines.iter().take(folds.own).filter_map(|(i, _)| folds.points.get(*i));
+    let from = |q: P2| pads.iter().map(|p| if p.over(q) { 0.0 } else { sloped::off(&p.ring, q) }).fold(f64::INFINITY, f64::min);
+    if let Some((q, _)) = made.chain(&reset).find(|(q, _)| from(*q) > REACH) {
+        return Err(bad(
+            c,
+            format!(
+                "a side at {slope} % does not meet the ground within {} m: at {} it is still on its way; give a steeper `slope`",
+                REACH / 1000.0,
+                at(*q)
+            ),
+        ));
     }
-    // New points first, each once: one within 2 mm of another is that one.
-    let mut placed: Vec<(P2, f64)> = Vec::new();
-    let place = |placed: &mut Vec<(P2, f64)>, q: P2, z: f64| -> P2 {
-        match placed.iter().find(|(x, _)| x.dist(q) <= 2.0) {
-            Some((x, _)) => *x,
-            None => {
-                placed.push((q, z));
-                q
-            }
-        }
-    };
-    for (q, z) in reset.iter().chain(&points) {
-        place(&mut placed, *q, *z);
-    }
-    let snap = |q: P2| placed.iter().find(|(x, _)| x.dist(q) <= 2.0).map_or(q, |(x, _)| *x);
-    // A point of the ground within 2 mm of a new one gives way to it.
-    f.shape.points.retain(|x| placed.iter().all(|(q, _)| q.dist(x.at) > 2.0 || q.dist(x.at) <= TOL));
-    let added = placed.len();
+    // The ground's own points and corners take their heights, then the new ones are placed; one within 2 mm of a corner a
+    // digging has gives way to it.
+    let mut placed: Vec<(P2, f64)> = reset.clone();
+    placed.extend(folds.points.iter().filter(|(q, _)| !reset.iter().any(|(x, _)| x.dist(*q) <= TOL)));
+    f.shape.points.retain(|x| folds.points.iter().all(|(q, _)| q.dist(x.at) > 2.0 || q.dist(x.at) <= TOL));
+    let was = f.shape.points.len();
     for (q, z) in &placed {
         super::grade::set(m, &mut f, *q, *z);
     }
-    // The new fold lines, none crossing another, the ground's outline or a hole; a fold of the ground a new one crosses
-    // gives way.
+    let added = f.shape.points.len().saturating_sub(was);
+    // The new fold lines, but along the ground's edges, which are folds as they are.
     let cross = |a: P2, b: P2, c2: P2, d: P2| super::grade::crossing(a, b, c2, d).is_some();
-    let edges: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
+    let along_edge =
+        |a: P2, b: P2| edges.iter().any(|(x, y)| [a, b, (a + b) * 0.5].iter().all(|q| geom::dist_to_segment(*q, *x, *y) <= TOL));
+    let ends = |l: &(usize, usize)| Some((folds.points.get(l.0)?.0, folds.points.get(l.1)?.0));
     let mut taken: Vec<(P2, P2)> = Vec::new();
-    for (a, b) in lines {
-        let (a, b) = (snap(a), snap(b));
-        if a.dist(b) <= TOL {
+    for (i, (a, b)) in folds.lines.iter().enumerate().filter_map(|(i, l)| Some((i, ends(l)?))) {
+        // The ground's own folds beside the grading are held only while there is room for them.
+        if a.dist(b) <= TOL || along_edge(a, b) || (i >= folds.own && taken.len() + f.shape.lines.len() >= MAX_SPLIT_LINES) {
             continue;
         }
-        let same = |x: &(P2, P2)| (x.0.dist(a) <= TOL && x.1.dist(b) <= TOL) || (x.0.dist(b) <= TOL && x.1.dist(a) <= TOL);
-        if taken.iter().any(same) || taken.iter().chain(&edges).any(|(x, y)| cross(a, b, *x, *y)) {
-            continue;
+        if !taken.iter().chain(&edges).any(|(x, y)| cross(a, b, *x, *y)) {
+            taken.push((a, b));
         }
-        taken.push((a, b));
     }
-    f.shape.lines.retain(|l| !taken.iter().any(|(a, b)| cross(l.a, l.b, *a, *b)));
-    let known: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(f.boundary.iter().chain(f.openings.iter().flatten()).copied()).collect();
-    let ends = |q: P2| known.iter().any(|x| x.dist(q) <= TOL);
-    f.shape.lines.retain(|l| ends(l.a) && ends(l.b));
+    // A fold of the ground a new one crosses is cut there, and what lies on ground left as it was stays.
+    let known: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(corners).collect();
+    let is_known = |q: P2| known.iter().any(|x| x.dist(q) <= TOL);
+    let mut kept: Vec<SplitLine> = Vec::new();
+    for l in std::mem::take(&mut f.shape.lines) {
+        if !(is_known(l.a) && is_known(l.b)) {
+            continue;
+        }
+        if !taken.iter().any(|(a, b)| cross(l.a, l.b, *a, *b)) {
+            kept.push(l);
+            continue;
+        }
+        let mut stops: Vec<(f64, P2)> = known
+            .iter()
+            .filter(|q| geom::dist_to_segment(**q, l.a, l.b) <= TOL)
+            .map(|q| (geom::param_on_segment(*q, l.a, l.b), *q))
+            .collect();
+        stops.sort_by(|x, y| x.0.total_cmp(&y.0));
+        for pair in stops.windows(2) {
+            let (a, b) = (pair[0].1, pair[1].1);
+            if a.dist(b) > TOL && !taken.iter().any(|(x, y)| cross(a, b, *x, *y)) {
+                kept.push(SplitLine { a, b, ..Default::default() });
+            }
+        }
+    }
+    let same = |l: &SplitLine, a: P2, b: P2| (l.a.dist(a) <= TOL && l.b.dist(b) <= TOL) || (l.a.dist(b) <= TOL && l.b.dist(a) <= TOL);
     for (a, b) in taken {
-        let there = f.shape.lines.iter().any(|l| (l.a.dist(a) <= TOL && l.b.dist(b) <= TOL) || (l.a.dist(b) <= TOL && l.b.dist(a) <= TOL));
-        if !there && f.shape.lines.len() < MAX_SPLIT_LINES {
-            f.shape.lines.push(SplitLine { a, b, ..Default::default() });
+        if !kept.iter().any(|l| same(l, a, b)) {
+            kept.push(SplitLine { a, b, ..Default::default() });
         }
     }
+    f.shape.lines = kept;
     let (faces, top) = super::grade::put(s, id, f);
     Ok(json!({
         "id": id,
@@ -829,7 +579,7 @@ fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -
         "fill": fill,
         "by": by,
         "points": added,
-        "moved": moved,
+        "moved": reset.len(),
         "lowered": lowered,
         "raised": raised,
         "faces": faces,

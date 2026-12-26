@@ -29300,6 +29300,10 @@ msgstr "Er staat één paneel tussen elk paar staanders."
 msgid "There's no ceiling here to place it on."
 msgstr "Hier is geen plafond om het op te plaatsen."
 
+#: crates/ui-egui/src/lib.rs:8823
+msgid "There's no floor, roof or toposolid here to place it on."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8826
 msgid "There's no floor or roof here to place it on."
 msgstr "Hier is geen vloer of dak om het op te plaatsen."
@@ -35328,6 +35332,10 @@ msgstr "{}: kolom {}, rij {}"
 #: crates/ui-egui/src/viewrange.rs:165
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: hoe ver boven het niveau het gemeten wordt"
+
+#: crates/ui-egui/src/orbit.rs:2404
+msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one"
+msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:2391
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"

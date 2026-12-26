@@ -345,6 +345,9 @@ the tab has no width left for a panel of its own):
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
+  A plant clicked onto a toposolid stands on its top, hosted, and follows it: in the 3D view on whatever slope is under the
+  cursor, and in a plan of any level, where the plan's own level has no floor or roof there (Place on Toposolid on the
+  Options Bar off, it stands on the level).
 - **Hedge** sketches a line, planted as the Options Bar says: its plant, its **Spacing**, 1 to 3 **Rows**, **Stagger**, and
   the age or height of a plant that grows. It makes one hedge: selected, all of these are in Properties, and Modify > Hedge
   has **Edit Line** and **Bake**.
