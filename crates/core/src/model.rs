@@ -346,6 +346,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a project may hold dormer cuts (the `dormercut` category) and a roof the holes they make in it
+/// (`Roof::dormer_cuts`). An earlier build of 22 lists both as left out, shows the roof closed, and loses them on save; a file
+/// of 21 holds none, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3332,6 +3335,10 @@ pub struct Roof {
     pub offset: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub openings: Vec<Vec<P2>>,
+    /// The holes its dormer cuts make ([`crate::dormer_cut`]), as they were last worked out: the engine writes them after a
+    /// command that touches a cut, so what reads a roof's holes ([`Roof::holes`]) has them without the cuts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dormer_cuts: Vec<Vec<P2>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<Guid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3806,6 +3813,11 @@ macro_rules! visit_refs {
             Element::ScopeBox(b) => {
                 for g in & $($m)? b.hidden_in { f(g) }
                 for g in & $($m)? b.shown_in { f(g) }
+            }
+            Element::DormerCut(c) => {
+                f(& $($m)? c.roof);
+                f(& $($m)? c.dormer);
+                for w in & $($m)? c.walls { f(& $($m)? w.wall) }
             }
             Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::Toposurface(_) => {}
             Element::PlanView(v) => {
@@ -4419,6 +4431,9 @@ pub enum Element {
     FramingSystem(FramingSystem),
     /// A scope box ([`crate::scope_box`]): an outline in plan between two heights that grids, levels and views follow.
     ScopeBox(crate::scope_box::ScopeBox),
+    /// A dormer cut ([`crate::dormer_cut`]): a main roof opened under a dormer's roof, inside its walls.
+    #[serde(rename = "dormercut")]
+    DormerCut(crate::dormer_cut::DormerCut),
 }
 
 impl Element {
@@ -4696,6 +4711,7 @@ impl Element {
             Element::Spot(_) => "spot",
             Element::NorthArrow(_) => "northarrow",
             Element::ScopeBox(_) => "scopebox",
+            Element::DormerCut(_) => crate::dormer_cut::CATEGORY,
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -10124,6 +10140,8 @@ impl Model {
             // On a stair or a ramp, its host's.
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
+            // The roof's it opens.
+            Element::DormerCut(c) => self.elements.get(c.roof).filter(|e| matches!(e, Element::Roof(_))).and_then(|e| self.level_of(e)),
             Element::Door(o) | Element::Window(o) => wall_level(o),
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
@@ -10301,7 +10319,7 @@ impl Model {
             type_name: String::new(),
             level: r.level,
             boundary: ccw(&r.boundary),
-            openings: r.courtyards.iter().chain(&r.openings).cloned().collect(),
+            openings: r.courtyards.iter().chain(r.holes()).cloned().collect(),
             offset: r.offset + self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness),
             slope: 0.0,
             arrow: None,
@@ -10859,6 +10877,7 @@ impl Model {
         }
         let mut whole = r.clone();
         whole.openings.clear();
+        whole.dormer_cuts.clear();
         let gross: f64 = self
             .roof_prisms_under(&whole, tops)
             .into_iter()
@@ -10905,11 +10924,8 @@ impl Model {
 
     /// A roof's slopes less the holes in them and its openings, in convex pieces where a hole cuts one.
     pub fn roof_pieces(&self, r: &Roof) -> Result<Vec<(Vec<P2>, walls::Plane)>, String> {
-        Ok(self
-            .roof_faces(r)?
-            .into_iter()
-            .flat_map(|(loops, plane)| solid(&loops, &r.openings).into_iter().map(move |p| (p, plane)))
-            .collect())
+        let holes: Vec<Vec<P2>> = r.holes().cloned().collect();
+        Ok(self.roof_faces(r)?.into_iter().flat_map(|(loops, plane)| solid(&loops, &holes).into_iter().map(move |p| (p, plane))).collect())
     }
 
     /// A floor's top: level, at its level and offset; or through there at its slope arrow's tail,
@@ -15343,6 +15359,7 @@ impl Model {
             }
             // Its rules, and those of what follows it, are `scope_box::check`'s, above.
             Element::ScopeBox(_) => {}
+            Element::DormerCut(c) => crate::dormer_cut::check(self, &who, c)?,
             Element::Toposurface(t) => crate::site::toposurface::check(self, &who, t)?,
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
@@ -16094,6 +16111,7 @@ impl Model {
                 for o in &r.openings {
                     boundary(&format!("{who} opening"), o)?;
                 }
+                crate::dormer_cut::check_rings(&who, &r.dormer_cuts)?;
                 if r.extrusion.is_some() && !r.courtyards.is_empty() {
                     return Err(format!("{who}: courtyards are holes in a roof's footprint; cut an extrusion roof with `openings`"));
                 }
@@ -17008,7 +17026,7 @@ pub(crate) fn kept(who: &str, r: &Room) -> Result<(), String> {
     Ok(())
 }
 
-fn boundary(who: &str, ring: &[P2]) -> Result<(), String> {
+pub(crate) fn boundary(who: &str, ring: &[P2]) -> Result<(), String> {
     if ring.len() < 3 || ring.len() > MAX_POINTS {
         return Err(format!("{who}: a boundary needs 3 to {MAX_POINTS} points"));
     }

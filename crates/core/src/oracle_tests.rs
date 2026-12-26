@@ -408,6 +408,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "curb",
     "detail",
     "detailgroup",
+    "dormercut",
     "downconductor",
     "duct",
     "elevation",

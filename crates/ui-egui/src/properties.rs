@@ -910,6 +910,7 @@ fn icon(category: &str) -> Icon {
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
         "fascia" => Icon::Fascia,
+        "dormercut" => Icon::DormerCut,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -2947,6 +2948,9 @@ impl BimApp {
         // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
         if let Some((roof, n)) = self.fascia_in_hand() {
             self.fascia_properties(ui, roof, n);
+            return;
+        }
+        if self.dormer_cut_properties(ui) {
             return;
         }
         if self.roof_edge_launcher(ui) {

@@ -13,7 +13,7 @@ use bimcraft_core::model::{Element, Id, Line, Model, TOL, Wall};
 use bimcraft_core::render::View;
 use bimcraft_core::sketch::{self as solver, Problem, SketchLine};
 use bimcraft_core::units::Units;
-use bimcraft_core::walls::{self, Axis, Face};
+use bimcraft_core::walls::{self, Face};
 use egui::{Align2, Color32, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Shape, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::json;
 
@@ -669,15 +669,9 @@ fn on(x: P2, a: P2, b: P2) -> bool {
 /// on the location line, the side of an earlier pick of the same wall, and the interior side when there is none. `core`
 /// takes the core face rather than the finish.
 pub(crate) fn picked_face(m: &Model, id: Id, w: &Wall, at: P2, picks: &BTreeMap<usize, Pick>, core: bool, flip: bool) -> Face {
-    let side = Axis::of(w).project(at).1;
-    let centre = walls::centre(m, w);
-    let left = if (side - centre).abs() <= TOL {
-        picks.iter().rev().find(|(_, p)| p.wall == id).is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore))
-    } else {
-        side > centre
-    };
-    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
-    if flip { face.flipped() } else { face }
+    let earlier = picks.iter().rev().find(|(_, p)| p.wall == id);
+    let exterior = earlier.is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore));
+    walls::picked_face(m, w, at, exterior, core, flip)
 }
 
 /// What a picked line's face is called, for the status bar and a tooltip: `Core — interior, Offset 0`.
