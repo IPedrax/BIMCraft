@@ -219,6 +219,46 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         example: Some("null"),
         since: "1.0",
     },
+    FieldSchema {
+        name: "surface_patterns",
+        kind: "object|null",
+        writable: true,
+        constraint: "where the surface pattern on each of its sides starts, how far it is turned and what it is locked to; null clears",
+        example: Some("null"),
+        since: "1.0",
+    },
+    FieldSchema {
+        name: "sweeps",
+        kind: "array",
+        writable: true,
+        constraint: "its sweeps: profile families carried along its faces (the `wall_sweep` command makes them); [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
+    FieldSchema {
+        name: "reveals",
+        kind: "array",
+        writable: true,
+        constraint: "its reveals: grooves profile families cut along its faces (the `wall_reveal` command makes them); [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
+    FieldSchema {
+        name: "void_cuts",
+        kind: "array",
+        writable: true,
+        constraint: "the components whose voids cut it, by GUID (`cut_geometry` and `uncut_geometry` change them); [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
+    FieldSchema {
+        name: "joined_by",
+        kind: "array",
+        writable: true,
+        constraint: "the walls, floors, roofs and ceilings that cut it, by GUID (`join_geometry` and `unjoin_geometry` change them); [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
 ];
 
 pub static WALL: CategorySchema = CategorySchema {
