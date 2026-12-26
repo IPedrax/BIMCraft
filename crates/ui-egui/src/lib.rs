@@ -4537,6 +4537,7 @@ impl BimApp {
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.project_tab.clear();
+        self.canvas.cancel_camera_drag();
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true, folders: Vec::new() };
             return;
@@ -5147,6 +5148,11 @@ impl BimApp {
     /// Escape: dismiss the error, drop the chain being drawn, else leave the tool, else clear the
     /// selection.
     fn escape(&mut self) {
+        // An unfinished camera drag is cancelled without a command, and its release commits nothing.
+        if self.canvas.cancel_camera_drag() {
+            self.status = Status::default();
+            return;
+        }
         if self.cancel_roof_edge_edit() {
             return;
         }
@@ -5460,6 +5466,7 @@ impl BimApp {
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
         if sheet != self.sheet {
             self.project_tab.clear();
+            self.canvas.cancel_camera_drag();
         }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
