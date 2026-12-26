@@ -1253,3 +1253,17 @@ fn a_family_and_a_parameter_groups_members_use_are_renamed_and_merged_with_them(
     assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::Component(c) if c.family == "Crate")).count(), 2);
     assert_eq!(wall_values(&s, "Coating"), ["Paint"; 2]);
 }
+
+/// A detail group made in a level's own plan and placed in another plan of that level has its members in that plan.
+#[test]
+fn a_detail_group_placed_in_another_plan_of_its_level_is_drawn_there() {
+    let mut s = Session::new();
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": 100000, "start": [0, 0], "end": [1000, 0]})));
+    run(&mut s, "create_group", json!({"ids": [line], "name": "G"}));
+    let plan = id_of(&run(&mut s, "duplicate_view", json!({"view": 100000})));
+    let there = id_of(&run(&mut s, "detail_group", json!({"type": "G", "view": plan, "at": [5000, 0]})));
+    let members = crate::groups::members(&s.model, there);
+    let views: Vec<_> = members.iter().filter_map(|m| s.model.annotation_plan(s.model.elements.get(*m)?)).collect();
+    assert_eq!(views, [s.model.guid(plan)]);
+    assert_eq!(s.model.check(), Ok(()));
+}

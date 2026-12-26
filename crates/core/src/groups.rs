@@ -837,6 +837,15 @@ pub fn place(m: &Model, t: &GroupType, x: &Member, f: &Frame) -> Result<Element,
     let mut e = x.element.clone();
     // Keep the type's ties to excluded members for Restore Excluded.
     retain_relations(&mut e, |g| f.map.contains_key(g));
+    // A type made in a level's own plan, which the level itself is, has its members' view as the view's level; only a dimension
+    // names a level beside its view.
+    if f.view.is_some() && !matches!(e, Element::Dimension(_)) {
+        e.refs_mut(&mut |g| {
+            if *g == view_level_token() {
+                *g = view_token();
+            }
+        });
+    }
     let e = swapped(e, &f.map);
     let e = dimension_placed(e, f);
     let fwd = p.forward();
