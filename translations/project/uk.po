@@ -78,7 +78,7 @@ msgstr "Цегла 225 x 75"
 msgid "Butt"
 msgstr "Плоский"
 
-#: crates/core/src/commands.rs:10160
+#: crates/core/src/commands.rs:10162
 msgid "Camera"
 msgstr "Камера"
 
@@ -246,7 +246,7 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:23622
+#: crates/core/src/commands.rs:23624
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -264,7 +264,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23415
+#: crates/core/src/commands.rs:23417
 msgid "Detail"
 msgstr "Деталь"
 
@@ -345,9 +345,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:23254
-#: crates/core/src/commands.rs:23282
-#: crates/core/src/commands.rs:29855
+#: crates/core/src/commands.rs:23256
+#: crates/core/src/commands.rs:23284
+#: crates/core/src/commands.rs:29857
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -448,7 +448,7 @@ msgstr "Засувка"
 
 #: crates/core/src/family.rs:4690
 #: crates/core/src/model.rs:5746
-#: crates/core/src/view3d.rs:3642
+#: crates/core/src/view3d.rs:3647
 msgid "Glass"
 msgstr "Скло"
 
@@ -619,7 +619,7 @@ msgstr "Ширина ніжки"
 msgid "Length"
 msgstr "Довжина"
 
-#: crates/core/src/commands.rs:13285
+#: crates/core/src/commands.rs:13287
 #: crates/core/src/model.rs:7780
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -678,7 +678,7 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскування"
 
-#: crates/core/src/commands.rs:17129
+#: crates/core/src/commands.rs:17131
 #: crates/core/src/schedule.rs:1563
 msgid "Mass"
 msgstr "Маса"
@@ -724,8 +724,8 @@ msgstr "Середні лінії"
 msgid "Membrane"
 msgstr "Мембрана"
 
-#: crates/core/src/commands.rs:6767
-#: crates/core/src/commands.rs:27934
+#: crates/core/src/commands.rs:6769
+#: crates/core/src/commands.rs:27936
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4690
 #: crates/core/src/model.rs:10099
@@ -770,7 +770,7 @@ msgstr "Баланс виїмки й насипу"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:3049
+#: crates/core/src/schedule.rs:3054
 msgid "No"
 msgstr "Ні"
 
@@ -889,7 +889,7 @@ msgstr "Площа в плані"
 msgid "Plant Family"
 msgstr "Родина рослин"
 
-#: crates/core/src/commands.rs:8754
+#: crates/core/src/commands.rs:8756
 msgid "Plant List"
 msgstr "Відомість рослин"
 
@@ -922,8 +922,8 @@ msgstr "Портретна"
 msgid "Profile"
 msgstr "Профіль"
 
-#: crates/core/src/commands.rs:7269
-#: crates/core/src/commands.rs:7304
+#: crates/core/src/commands.rs:7271
+#: crates/core/src/commands.rs:7306
 #: crates/core/src/engine.rs:1627
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -935,7 +935,7 @@ msgstr "Проєкт"
 msgid "Project no."
 msgstr "Номер проєкту"
 
-#: crates/core/src/commands.rs:14715
+#: crates/core/src/commands.rs:14717
 msgid "Property Line"
 msgstr "Межа ділянки"
 
@@ -1006,7 +1006,7 @@ msgstr "Покрівельна черепиця"
 msgid "Roof: Fascia"
 msgstr "Дах: лобова дошка"
 
-#: crates/core/src/commands.rs:18563
+#: crates/core/src/commands.rs:18565
 msgid "Room"
 msgstr "Приміщення"
 
@@ -1048,8 +1048,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:23142
-#: crates/core/src/commands.rs:29854
+#: crates/core/src/commands.rs:23144
+#: crates/core/src/commands.rs:29856
 #: crates/core/src/schedule.rs:1541
 #: crates/core/src/schedule.rs:1560
 msgid "Section"
@@ -1286,7 +1286,7 @@ msgstr "Деревина"
 msgid "Title"
 msgstr "Заголовок"
 
-#: crates/core/src/commands.rs:14798
+#: crates/core/src/commands.rs:14800
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1337,7 +1337,7 @@ msgstr "Необмежена висота"
 msgid "Unclassified"
 msgstr "Без класифікації"
 
-#: crates/core/src/commands.rs:23995
+#: crates/core/src/commands.rs:23997
 msgid "Unnamed"
 msgstr "Без назви"
 
@@ -1468,7 +1468,7 @@ msgstr "Стільниця"
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:3049
+#: crates/core/src/schedule.rs:3054
 msgid "Yes"
 msgstr "Так"
 

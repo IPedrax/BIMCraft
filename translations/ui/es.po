@@ -4625,7 +4625,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
-#: crates/core/src/commands.rs:7525
+#: crates/core/src/commands.rs:7527
 #: crates/core/src/import.rs:5908
 msgid "Checking the model"
 msgstr ""
@@ -8191,7 +8191,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23622
+#: crates/core/src/commands.rs:23624
 msgid "Dependent"
 msgstr "Dependiente"
 
@@ -8297,7 +8297,7 @@ msgstr "Separar parte superior/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23415
+#: crates/core/src/commands.rs:23417
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -17428,7 +17428,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3049
+#: crates/core/src/schedule.rs:3054
 #: crates/ui-egui/src/properties.rs:1632
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -20778,7 +20778,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8754
+#: crates/core/src/commands.rs:8756
 msgid "Plant List"
 msgstr ""
 
@@ -21592,7 +21592,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1030
-#: crates/core/src/commands.rs:14715
+#: crates/core/src/commands.rs:14717
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -22014,8 +22014,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7457
-#: crates/core/src/commands.rs:7482
+#: crates/core/src/commands.rs:7459
+#: crates/core/src/commands.rs:7484
 msgid "Reading the file"
 msgstr ""
 
@@ -29816,7 +29816,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1080
-#: crates/core/src/commands.rs:14798
+#: crates/core/src/commands.rs:14800
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30648,11 +30648,11 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alineación"
 
-#: crates/core/src/commands.rs:23995
+#: crates/core/src/commands.rs:23997
 msgid "Unnamed"
 msgstr "Sin nombre"
 
-#: crates/core/src/commands.rs:7499
+#: crates/core/src/commands.rs:7501
 msgid "Unpacking the project"
 msgstr ""
 
@@ -32328,7 +32328,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3049
+#: crates/core/src/schedule.rs:3054
 #: crates/ui-egui/src/properties.rs:1631
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -33895,9 +33895,9 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (principal)"
 
-#: crates/core/src/schedule.rs:2924
-#: crates/core/src/schedule.rs:2925
-#: crates/core/src/schedule.rs:2964
+#: crates/core/src/schedule.rs:2929
+#: crates/core/src/schedule.rs:2930
+#: crates/core/src/schedule.rs:2969
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
