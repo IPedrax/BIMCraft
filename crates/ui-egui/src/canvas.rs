@@ -6304,6 +6304,7 @@ impl BimApp {
             && self.spot_grip.is_none()
             && self.image_grip.is_none()
             && self.scope_box_grip.is_none()
+            && self.array_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
