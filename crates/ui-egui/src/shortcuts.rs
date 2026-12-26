@@ -4271,6 +4271,28 @@ mod tests {
         assert_eq!(archicad.binding_owner(parse_binding("Ctrl+D").unwrap()).map(|s| s.to_string()), Some("cmd.move".to_string()));
     }
 
+    /// Letters given to two actions are only the first's: the other's never run, and nothing says so. Those meant to be shared are
+    /// named here.
+    #[test]
+    fn no_two_actions_are_given_the_same_letters_in_any_profile() {
+        for profile in [Profile::BimCraft, Profile::Revit, Profile::Archicad] {
+            let s = Shortcuts::defaults(profile);
+            let mut lost = Vec::new();
+            for a in registry().actions().iter().filter(|a| a.kind.bindable()) {
+                for keys in &a.defaults {
+                    let b = parse_binding(keys).unwrap();
+                    let owner = s.binding_owner(b).unwrap();
+                    if *owner != a.id {
+                        lost.push((*keys, a.label));
+                    }
+                }
+            }
+            lost.sort();
+            // CL is Revit's for both columns, the view on screen picking one; Mirror's letters are its two tools'.
+            assert_eq!(lost, [("CL", "Structural Column"), ("DM", "Mirror"), ("MM", "Mirror")], "{profile:?}");
+        }
+    }
+
     #[test]
     fn an_action_keeps_several_bindings_and_one_binding_has_one_owner() {
         let mut s = Shortcuts::empty(Profile::Custom);

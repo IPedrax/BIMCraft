@@ -8986,15 +8986,7 @@ impl BimApp {
             if big_button(ui, Icon::Tree, "Plant Database", self.plants_dialog.is_some(), tip).clicked() {
                 self.open_plant_database();
             }
-            let tip = msg!(
-                "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
-            );
-            // The settings are the first sections of the Building Codes' Electrical tab.
-            let open = self.codes_dialog.as_ref().is_some_and(codes::CodesDialog::on_electrical_settings);
-            if big_button(ui, Icon::Wire, "Electrical Settings", open, tip).clicked() {
-                self.codes_dialog = Some(codes::CodesDialog::electrical_settings(&self.session.model));
-            }
-            // Object styles, snaps and units, stacked.
+            // Object styles, snaps and units, stacked: before the settings below, which hand over to the list first in a narrow window.
             stacked(ui, |ui| {
                 let tip = msg!("Object Styles: the pen each category draws in, seen and cut, in every view");
                 if stacked_button(ui, Icon::ObjectStyles, "Object Styles", self.object_styles_dialog.is_some(), tip).clicked() {
@@ -9013,6 +9005,14 @@ impl BimApp {
                     self.open_project_units();
                 }
             });
+            let tip = msg!(
+                "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
+            );
+            // The settings are the first sections of the Building Codes' Electrical tab.
+            let open = self.codes_dialog.as_ref().is_some_and(codes::CodesDialog::on_electrical_settings);
+            if big_button(ui, Icon::Wire, "Electrical Settings", open, tip).clicked() {
+                self.codes_dialog = Some(codes::CodesDialog::electrical_settings(&self.session.model));
+            }
             let tip = msg!("Keyboard Shortcuts (KS): customize, edit, and load shortcut keys");
             if big_button(ui, Icon::Keyboard, "Shortcuts", self.show_shortcuts, tip).clicked() {
                 self.open_shortcuts();

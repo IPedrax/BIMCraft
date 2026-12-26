@@ -10,7 +10,8 @@ fn said(h: &Harness<BimApp>) -> Option<String> {
 
 fn open(h: &mut Harness<BimApp>) {
     press(h, "Manage");
-    press(h, "Electrical Settings");
+    // From Settings' list: a window 1280 wide shows Object Styles, Snaps and Project Units and hands this one over.
+    from_list(h, "Settings", "Electrical Settings");
     assert!(h.state().codes_dialog.as_ref().is_some_and(|d| d.on_electrical_settings()), "the button opens the Electrical tab's settings");
 }
 

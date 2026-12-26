@@ -503,11 +503,14 @@ fn location_specify_coordinates_rotate_project_north_and_spot_coordinate_have_th
         shortcut(&mut h, "LO");
         assert!(h.state().coordinates_dialog.is_some(), "LO opens the Location window (rev {rev})");
         h.state_mut().coordinates_dialog = None;
+        // The frame that closes it: a dialog on top keeps the keys from the window until it is gone.
+        h.run();
         shortcut(&mut h, "CP");
         assert_eq!(h.state().tool, Tool::SpecifyPoint, "CP picks Specify Coordinates' point (rev {rev})");
         assert!(h.state().coordinates_dialog.as_ref().is_some_and(|d| d.picking()), "the window waits aside (rev {rev})");
         key(&mut h, egui::Key::Escape);
         h.state_mut().coordinates_dialog = None;
+        h.run();
         shortcut(&mut h, "TN");
         assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North (rev {rev})");
         key(&mut h, egui::Key::Escape);

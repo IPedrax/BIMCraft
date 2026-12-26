@@ -295,13 +295,17 @@ fn a_sketch_keeps_its_panels_with_the_modify_tab_hidden_by_its_box() {
 }
 
 /// The Archicad-style workspace has no ribbon: its Design menu lists what runs along a roof's eaves, and the toolbox holds the
-/// sketch's Mode panel, Slope and Create Roof with it.
+/// sketch's Mode panel. Pick Walls' face and overhang are on the Info Box, as on the Options Bar in the other look without a ribbon.
 #[test]
 fn the_archicad_workspace_has_the_eave_tools_and_the_sketchs_panels() {
     let mut h = bimcraft(HOUSE);
     h.state_mut().change_profile(crate::style::Profile::Archicad);
     h.run();
-    press(&mut h, "Design");
+    // The menu at the top, not the toolbox's group of the same name under it.
+    let menus: Vec<_> = h.query_all_by_label("Design").collect();
+    let top = menus.iter().min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the Design menu");
+    top.click_accesskit();
+    h.run();
     for name in ["Roof: Soffit", "Roof: Fascia", "Roof: Gutter", "Roof: Downspout"] {
         assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
@@ -311,7 +315,7 @@ fn the_archicad_workspace_has_the_eave_tools_and_the_sketchs_panels() {
     assert!(h.state().sketch.is_some());
     h.state_mut().set_tool(Tool::SketchPick);
     h.run();
-    for name in ["Define Slope", "Extend Into Wall", "Finish Edit Mode"] {
+    for name in ["Extend into wall (to core)", "Overhang:", "Finish Edit Mode"] {
         assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
     press(&mut h, "Cancel Edit Mode");
