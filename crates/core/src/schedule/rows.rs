@@ -57,13 +57,6 @@ pub(super) struct Made {
     pub(super) keys: Vec<Key>,
 }
 
-impl Made {
-    /// Whether the two come together where rows are grouped.
-    pub(super) fn groups_with(&self, other: &Made) -> bool {
-        self.keys.iter().zip(&other.keys).all(|(a, b)| a.order(b) == Ordering::Equal)
-    }
-}
-
 /// What makes the rows of one schedule of one model.
 pub(super) struct Maker<'a> {
     pub(super) m: &'a Model,

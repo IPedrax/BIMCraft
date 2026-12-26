@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use self::rows::Key;
 use crate::classification::keynotes;
-use crate::commands::{EXACT, Parts, category, element_facts_of};
+use crate::commands::{EXACT, Parts, category, element_facts_of, element_json_with};
 use crate::family::{self, MAX_FORMULA};
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
@@ -3879,7 +3879,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         for &i in areas.iter().filter(|i| fields.get(**i).is_some_and(|f| f.total)) {
             if let Some(v) = totals.get_mut(i) {
                 let column = || rows.iter().filter_map(|r: &Vec<Value>| r.get(i));
-                *v = open_area(m, column()).unwrap_or_else(|| sum(column()));
+                *v = open_area(m, column()).unwrap_or_else(|| sum(column().cloned()));
             }
         }
     }
@@ -3976,7 +3976,7 @@ fn sum_known<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Value {
         return word;
     }
     let numbers: Vec<&Value> = values.into_iter().filter(|v| v.is_number()).collect();
-    if numbers.is_empty() { Value::Null } else { sum(numbers.into_iter()) }
+    if numbers.is_empty() { Value::Null } else { sum(numbers.into_iter().cloned()) }
 }
 
 /// The arithmetic mean of the numbers among `values`; null when there are none.
@@ -4385,7 +4385,7 @@ fn by_unit(m: &Model, fields: &[Field], rows: Vec<Listed>) -> Vec<Listed> {
                 let mut column = rows.iter().filter_map(|(cells, ..)| cells.get(i));
                 let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
                 if f.total && !own {
-                    return sum(column);
+                    return sum(column.cloned());
                 }
                 let first = column.next().cloned().unwrap_or(Value::Null);
                 if own || column.all(|v| natural(v, &first) == Ordering::Equal) {
