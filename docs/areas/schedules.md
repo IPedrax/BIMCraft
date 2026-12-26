@@ -434,7 +434,10 @@ kept table as the sheet is drawn, so a row added on the first sheet moves the la
   one continuation each, never round, and only of a viewport that may leave rows over (`height` and `blocks`). A schedule that
   lists what its sheet's plans show (`visible_in: sheet`) has no continuation.
 - Deleting a viewport ties what continued it to the one before.
-- `place` answers with `rows_left`; Properties shows it, with Continue on Sheet.
+- `place` answers with `rows_left`, and `lines_left` with the group headings and totals; Properties shows them, with Continue on
+  Sheet. A continuation takes the block height of what it carries on and no number of blocks, so it holds all that is left.
+- What is left over and carried on by nothing is on no sheet (`split::lost`): the drawing notes it for `render` and `export`, and the
+  window says so under the schedule, on screen only.
 
 `duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
 

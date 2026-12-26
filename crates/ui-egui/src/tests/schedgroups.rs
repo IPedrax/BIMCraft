@@ -50,6 +50,9 @@ fn groups_stand_between_the_rows_and_are_no_row_to_pick() {
     let here = h.state_mut().schedule_view().at;
     click_at(&mut h, foot.center());
     assert_eq!((h.state().selection.clone(), h.state_mut().schedule_view().at), (picked, here));
+    // Nor does a double click there open a cell to type in.
+    double_click_at(&mut h, foot.center());
+    assert!(!h.state_mut().schedule_view().typing());
     // The keys go from row to row, over what stands between.
     click_at(&mut h, rows[3].center());
     h.key_press(Key::ArrowDown);
@@ -108,6 +111,12 @@ fn a_heading_is_written_over_the_columns_picked() {
     h.key_press(Key::Escape);
     h.run();
     assert_eq!(on_screen(&h).fields[2].over.as_deref(), Some("Size"));
+    // Its own menu takes it away.
+    let size = at(&h, "Size").center();
+    right_click_at(&mut h, size);
+    choose_item(&mut h, "Remove");
+    h.run();
+    assert!(on_screen(&h).fields.iter().all(|f| f.over.is_none()));
 }
 
 #[test]
@@ -136,6 +145,12 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
     assert_eq!(split(&h).map(|s| (s.height, s.blocks)), Some((Some(35.0), None)));
     fill(&mut h, "Blocks", "1");
     assert_eq!(split(&h).map(|s| (s.height, s.blocks)), Some((Some(35.0), Some(1))));
+    // Said on the sheet too, without picking the schedule.
+    h.state_mut().selection.clear();
+    h.run();
+    assert!(h.query_by_label_contains("Rows on no sheet").is_some());
+    h.state_mut().selection = vec![vp];
+    h.run();
     h.get_by_label("Continue on Sheet").scroll_to_me();
     h.run();
     h.get_by_label("Continue on Sheet").click();
@@ -158,6 +173,7 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
         .collect();
     assert_eq!(on, [false, true]);
     assert!(h.query_by_label("Continued on sheet A2").is_some());
+    assert!(h.query_by_label_contains("no sheet").is_none(), "the next holds all that is left");
 }
 
 #[test]
@@ -213,8 +229,10 @@ fn schedule_group_shots() {
         let b = h.state_mut().run("sheet", json!({"number": "A602", "name": "Door Schedule"})).unwrap()["id"].as_u64().unwrap();
         let split = json!({"height": 90, "blocks": 2});
         let vp = h.state_mut().run("place", json!({"sheet": a, "view": id, "split": split})).unwrap()["id"].as_u64().unwrap();
-        h.state_mut().run("place", json!({"sheet": b, "continues": vp}));
         h.state_mut().open_sheet(Sheet::Paper(a));
+        h.run_steps(3);
+        h.render().unwrap().save(format!("{folder}/lost-{theme}.png")).unwrap();
+        h.state_mut().run("place", json!({"sheet": b, "continues": vp}));
         h.state_mut().selection = vec![vp];
         h.run_steps(3);
         h.render().unwrap().save(format!("{folder}/sheet-{theme}.png")).unwrap();

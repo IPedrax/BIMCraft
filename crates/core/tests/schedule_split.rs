@@ -73,13 +73,19 @@ mod tests {
         let first = run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 45, "blocks": 1}}));
         let here = shown(&s, id(&first)).1[0];
         assert!(here > 1 && here < 10, "{here} lines");
-        assert_eq!((&first["blocks"], &first["rows_left"]), (&json!([here]), &json!(11 - here)));
+        assert_eq!((&first["blocks"], &first["rows_left"]), (&json!([here]), &json!(10 - here)));
+        assert_eq!(first["lines_left"], json!(11 - here), "and the total");
+        assert_eq!(split::lost(&s.model, sheet).len(), 1);
+        assert!(draw(&s.model, sheet).unwrap().notes.iter().any(|n| n.contains("not all on sheets")));
         assert!(size(&s, id(&first)).1 <= 45.1, "no taller than it may be");
         let other = id(&run(&mut s, "sheet", json!({"name": "More"})));
         let more = id(&run(&mut s, "place", json!({"sheet": other, "continues": id(&first)})));
-        assert_eq!(viewport(&s, more).split, viewport(&s, id(&first)).split, "split the same");
+        let kept = viewport(&s, more).split.unwrap();
+        assert_eq!((kept.height, kept.blocks), (Some(45.0), None), "as tall, and as many as it takes");
         let (from, blocks) = shown(&s, more);
-        assert_eq!((from, blocks.len()), (here, 1), "from the first left over");
+        assert_eq!((from, blocks.iter().sum::<usize>()), (here, 11 - here), "all that was left over");
+        assert!(split::lost(&s.model, sheet).is_empty() && split::lost(&s.model, other).is_empty());
+        assert!(draw(&s.model, sheet).unwrap().notes.is_empty());
         assert_eq!(split::next(&s.model, s.model.guid(id(&first))), Some(more));
         // The second is given what is left, however many there are.
         run(&mut s, "modify", json!({"id": more, "split": {"blocks": 2}}));
@@ -96,7 +102,7 @@ mod tests {
     fn a_continuation_may_stand_on_the_same_sheet_and_outlives_what_it_carries_on() {
         let (mut s, schedule, sheet) = walls(12);
         let a = id(&run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 30, "blocks": 1}})));
-        let b = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": a})));
+        let b = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": a, "split": {"height": 30, "blocks": 1}})));
         let c = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": b})));
         let second = shown(&s, b).0;
         assert!(shown(&s, c).0 > second && second > 0);

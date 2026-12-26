@@ -5493,7 +5493,7 @@ impl BimApp {
             }
         });
         let mut on: Option<Id> = None;
-        if let Some((left, next)) = split::left(model, id) {
+        if let Some(left) = split::left(model, id) {
             let place = |v: Id| match model.elements.get(v) {
                 Some(Element::Viewport(v)) => model.sheet(v.sheet).map(|s| s.number.clone()),
                 _ => None,
@@ -5501,12 +5501,12 @@ impl BimApp {
             if let Some(sheet) = vp.continues.and_then(|up| place(model.elements.id(up)?)) {
                 ui.label(tf(msg!("Continued from sheet {}"), &[&sheet]));
             }
-            match next.and_then(place) {
+            match left.next.and_then(place) {
                 Some(sheet) => {
                     ui.label(tf(msg!("Continued on sheet {}"), &[&sheet]));
                 }
-                None if left > 0 && vp.split.is_some_and(|s| s.leaves()) => {
-                    let said = tf(msg!("Rows left over: {}"), &[&left.to_string()]);
+                None if left.lines > 0 => {
+                    let said = crate::paper::left_over(left);
                     ui.label(RichText::new(said).color(pal().error));
                     ui.menu_button(t(msg!("Continue on Sheet")), |ui| {
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {

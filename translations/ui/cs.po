@@ -2680,7 +2680,7 @@ msgstr ""
 msgid "As in the type"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:797
+#: crates/ui-egui/src/schedgrid.rs:811
 msgid "As on Sheet"
 msgstr ""
 
@@ -2966,7 +2966,7 @@ msgstr "Automaticky ukládat na pozadí"
 msgid "Available fields:"
 msgstr "Dostupná pole:"
 
-#: crates/ui-egui/src/schedgrid.rs:1383
+#: crates/ui-egui/src/schedgrid.rs:1396
 msgid "Average: {}"
 msgstr ""
 
@@ -3982,7 +3982,7 @@ msgstr "Kabeláž (CB): klikněte na její počátek a konec; řetězec kliknut�
 msgid "Calculate"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:544
+#: crates/ui-egui/src/schedgrid.rs:558
 msgid "Calculate Total"
 msgstr ""
 
@@ -5064,7 +5064,7 @@ msgstr ""
 msgid "Clear Overrides"
 msgstr "Vymazat přepsání"
 
-#: crates/ui-egui/src/schedgrid.rs:605
+#: crates/ui-egui/src/schedgrid.rs:619
 msgid "Clear Photo"
 msgstr ""
 
@@ -5072,7 +5072,7 @@ msgstr ""
 msgid "Clear Recent Files"
 msgstr "Vymazat nedávné soubory"
 
-#: crates/ui-egui/src/schedgrid.rs:531
+#: crates/ui-egui/src/schedgrid.rs:545
 msgid "Clear This Field's Filters"
 msgstr ""
 
@@ -6474,7 +6474,7 @@ msgstr ""
 msgid "Column width (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1205
+#: crates/ui-egui/src/schedgrid.rs:1218
 msgid "Column: {}"
 msgstr ""
 
@@ -7314,7 +7314,7 @@ msgstr ""
 msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1376
+#: crates/ui-egui/src/schedgrid.rs:1389
 msgid "Count: {}"
 msgstr ""
 
@@ -9495,7 +9495,7 @@ msgstr "EQ"
 msgid "EQ needs two segments: the dimension is no longer EQ."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:853
+#: crates/ui-egui/src/schedgrid.rs:867
 msgid "Each column's heading, alignment, units and conditional formats"
 msgstr ""
 
@@ -10423,7 +10423,7 @@ msgstr ""
 msgid "Evaluation and host references"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1253
+#: crates/ui-egui/src/schedgrid.rs:1266
 msgid "Every Cell"
 msgstr ""
 
@@ -11077,7 +11077,7 @@ msgstr "Pole"
 msgid "Fields:"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:789
+#: crates/ui-egui/src/schedgrid.rs:803
 msgid "Fields…"
 msgstr ""
 
@@ -11251,7 +11251,7 @@ msgstr "Pravidla filtru"
 msgid "Filter Selection"
 msgstr "Filtrovat výběr"
 
-#: crates/ui-egui/src/schedgrid.rs:611
+#: crates/ui-egui/src/schedgrid.rs:625
 msgid "Filter by This Value"
 msgstr ""
 
@@ -11333,8 +11333,8 @@ msgstr "Najít nástroj, pohled nebo nastavení (Ctrl+K)"
 msgid "Find guides from every wall and corner in the model, not only the drawing's own context and marked references"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:812
-#: crates/ui-egui/src/schedgrid.rs:814
+#: crates/ui-egui/src/schedgrid.rs:826
+#: crates/ui-egui/src/schedgrid.rs:828
 msgid "Find in schedule"
 msgstr ""
 
@@ -11542,7 +11542,7 @@ msgstr "První konec"
 msgid "Fit"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:584
+#: crates/ui-egui/src/schedgrid.rs:598
 msgid "Fit Column to Its Cells"
 msgstr ""
 
@@ -12020,7 +12020,7 @@ msgstr ""
 msgid "Formatting"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:550
+#: crates/ui-egui/src/schedgrid.rs:564
 msgid "Format…"
 msgstr ""
 
@@ -12257,7 +12257,7 @@ msgstr ""
 msgid "Free Framing Members"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:588
+#: crates/ui-egui/src/schedgrid.rs:602
 msgid "Freeze up to This Column"
 msgstr ""
 
@@ -12975,16 +12975,17 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:7903
 #: crates/ui-egui/src/properties.rs:8186
-#: crates/ui-egui/src/schedgrid.rs:1184
+#: crates/ui-egui/src/schedgrid.rs:1197
 msgid "Heading"
 msgstr "Záhlaví"
 
 #: crates/ui-egui/src/properties.rs:8196
-#: crates/ui-egui/src/schedgrid/groups.rs:123
+#: crates/ui-egui/src/schedgrid/groups.rs:124
 msgid "Heading Above"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:540
+#: crates/ui-egui/src/schedgrid/groups.rs:144
+#: crates/ui-egui/src/schedgrid.rs:554
 msgid "Heading Above…"
 msgstr ""
 
@@ -13111,7 +13112,7 @@ msgstr ""
 msgid "Hidden"
 msgstr "Skrytá"
 
-#: crates/ui-egui/src/schedgrid.rs:799
+#: crates/ui-egui/src/schedgrid.rs:813
 msgid "Hidden Columns"
 msgstr ""
 
@@ -13162,7 +13163,7 @@ msgstr "Skrýt kategorii (HC)"
 msgid "Hide Category (VH): leave every category the selection is of out of this view"
 msgstr "Skrýt kategorii (VH): vynechá z tohoto pohledu všechny kategorie, do kterých výběr patří"
 
-#: crates/ui-egui/src/schedgrid.rs:581
+#: crates/ui-egui/src/schedgrid.rs:595
 msgid "Hide Column"
 msgstr ""
 
@@ -13229,7 +13230,7 @@ msgstr ""
 msgid "Highest column"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:805
+#: crates/ui-egui/src/schedgrid.rs:819
 msgid "Highlight in Model"
 msgstr ""
 
@@ -13442,7 +13443,7 @@ msgstr ""
 msgid "How it shows what is, in the view's phase:"
 msgstr "Způsob zobrazení prvků ve fázi pohledu:"
 
-#: crates/ui-egui/src/schedgrid.rs:852
+#: crates/ui-egui/src/schedgrid.rs:866
 msgid "How its rows are sorted and grouped, and its totals"
 msgstr ""
 
@@ -14079,7 +14080,7 @@ msgstr "Vložit za"
 msgid "Insert Before"
 msgstr "Vložit před"
 
-#: crates/ui-egui/src/schedgrid.rs:555
+#: crates/ui-egui/src/schedgrid.rs:569
 msgid "Insert Field"
 msgstr ""
 
@@ -14092,7 +14093,7 @@ msgstr "Vložit vrstvu"
 msgid "Insert Member"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:573
+#: crates/ui-egui/src/schedgrid.rs:587
 msgid "Insert Photo Column"
 msgstr ""
 
@@ -14536,7 +14537,7 @@ msgstr ""
 msgid "Its start is not a number"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:854
+#: crates/ui-egui/src/schedgrid.rs:868
 msgid "Its text, lines, fills and stripes on a sheet"
 msgstr ""
 
@@ -15119,7 +15120,7 @@ msgstr "Odejít"
 msgid "Leave Out"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:611
+#: crates/ui-egui/src/schedgrid.rs:625
 msgid "Leave Out This Value"
 msgstr ""
 
@@ -15747,7 +15748,7 @@ msgstr ""
 msgid "Load Parameters"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:601
+#: crates/ui-egui/src/schedgrid.rs:615
 msgid "Load Photo…"
 msgstr ""
 
@@ -18142,7 +18143,7 @@ msgstr "Dosud žádné nedávné projekty"
 msgid "No region drawn yet"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:708
+#: crates/ui-egui/src/schedgrid.rs:722
 #: crates/ui-rune/src/sched.rs:165
 msgid "No rows yet: the {} is empty."
 msgstr "Dosud žádné řádky: {} je prázdný."
@@ -19100,7 +19101,7 @@ msgstr ""
 msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:689
+#: crates/ui-egui/src/schedgrid.rs:703
 msgid "On a sheet, this lists only what that sheet's plans show."
 msgstr ""
 
@@ -21264,11 +21265,11 @@ msgstr ""
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:395
+#: crates/ui-egui/src/paper.rs:420
 msgid "Placed {} on {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:394
+#: crates/ui-egui/src/paper.rs:419
 msgid "Placed {} on {}: {}"
 msgstr ""
 
@@ -23084,6 +23085,7 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:274
 #: crates/ui-egui/src/railingtype.rs:726
 #: crates/ui-egui/src/schedgrid/checks.rs:653
+#: crates/ui-egui/src/schedgrid/groups.rs:148
 #: crates/ui-rune/src/discipline/codecheck.rs:490
 #: crates/ui-rune/src/ui/start.rs:34
 msgid "Remove"
@@ -23276,7 +23278,7 @@ msgstr "Přejmenovat"
 msgid "Rename Checked"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:537
+#: crates/ui-egui/src/schedgrid.rs:551
 msgid "Rename Heading"
 msgstr ""
 
@@ -23374,7 +23376,7 @@ msgid "Replace"
 msgstr ""
 
 #: crates/ui-egui/src/editor/find_replace.rs:103
-#: crates/ui-egui/src/schedgrid.rs:836
+#: crates/ui-egui/src/schedgrid.rs:850
 msgid "Replace All"
 msgstr ""
 
@@ -23411,7 +23413,7 @@ msgstr ""
 msgid "Replace imported by same name"
 msgstr "Nahradit importované se stejným názvem"
 
-#: crates/ui-egui/src/schedgrid.rs:835
+#: crates/ui-egui/src/schedgrid.rs:849
 msgid "Replace it in every cell that can be typed in, as one undo step"
 msgstr ""
 
@@ -23426,8 +23428,8 @@ msgstr ""
 #: crates/ui-egui/src/key_tables.rs:724
 #: crates/ui-egui/src/key_tables.rs:733
 #: crates/ui-egui/src/parameters.rs:1013
-#: crates/ui-egui/src/schedgrid.rs:830
-#: crates/ui-egui/src/schedgrid.rs:832
+#: crates/ui-egui/src/schedgrid.rs:844
+#: crates/ui-egui/src/schedgrid.rs:846
 msgid "Replace with"
 msgstr ""
 
@@ -24308,8 +24310,8 @@ msgstr ""
 msgid "Rows added in the file, which make no elements: {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5509
-msgid "Rows left over: {}"
+#: crates/ui-egui/src/paper.rs:53
+msgid "Rows on no sheet: {}"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:110
@@ -24328,7 +24330,7 @@ msgstr ""
 msgid "Rows:"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1374
+#: crates/ui-egui/src/schedgrid.rs:1387
 msgid "Rows: {}"
 msgstr ""
 
@@ -24731,13 +24733,13 @@ msgid "Scatter: components over the selected toposolid or sub-division, on a gri
 msgstr ""
 
 #: crates/core/src/commands.rs:4885
-#: crates/ui-egui/src/schedgrid.rs:848
+#: crates/ui-egui/src/schedgrid.rs:862
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
 msgstr "Výkaz"
 
-#: crates/ui-egui/src/schedgrid.rs:854
+#: crates/ui-egui/src/schedgrid.rs:868
 msgid "Schedule Appearance"
 msgstr ""
 
@@ -24745,15 +24747,15 @@ msgstr ""
 msgid "Schedule Checks"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:850
+#: crates/ui-egui/src/schedgrid.rs:864
 msgid "Schedule Fields"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:851
+#: crates/ui-egui/src/schedgrid.rs:865
 msgid "Schedule Filter"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:853
+#: crates/ui-egui/src/schedgrid.rs:867
 msgid "Schedule Formatting"
 msgstr ""
 
@@ -24762,7 +24764,7 @@ msgstr ""
 msgid "Schedule Level"
 msgstr "Podlaží výkazu"
 
-#: crates/ui-egui/src/schedgrid.rs:789
+#: crates/ui-egui/src/schedgrid.rs:803
 msgid "Schedule Properties: the fields it shows"
 msgstr ""
 
@@ -24770,7 +24772,7 @@ msgstr ""
 msgid "Schedule Properties: {}"
 msgstr "Vlastnosti výkazu: {}"
 
-#: crates/ui-egui/src/schedgrid.rs:852
+#: crates/ui-egui/src/schedgrid.rs:866
 msgid "Schedule Sorting"
 msgstr ""
 
@@ -25354,7 +25356,7 @@ msgstr ""
 msgid "Select what {} takes first."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:802
+#: crates/ui-egui/src/schedgrid.rs:816
 msgid "Selected Only"
 msgstr ""
 
@@ -25883,7 +25885,7 @@ msgstr ""
 msgid "Show level name"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:801
+#: crates/ui-egui/src/schedgrid.rs:815
 msgid "Show only the rows of what is selected in the model"
 msgstr ""
 
@@ -25907,11 +25909,11 @@ msgstr "Zobrazovat klávesové zkratky v popisech tlačítek"
 msgid "Show temporary alignment guides (smart snapping) when drawing"
 msgstr "Při kreslení zobrazovat dočasná vodítka zarovnání (chytré přichytávání)"
 
-#: crates/ui-egui/src/schedgrid.rs:799
+#: crates/ui-egui/src/schedgrid.rs:813
 msgid "Show the columns it hides, dimmed; a sheet never has them"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:797
+#: crates/ui-egui/src/schedgrid.rs:811
 msgid "Show the fills, colours and letter case the sheet has"
 msgstr ""
 
@@ -25923,7 +25925,7 @@ msgstr ""
 msgid "Show the rows that match"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:804
+#: crates/ui-egui/src/schedgrid.rs:818
 msgid "Show the selected elements in a view of the model"
 msgstr ""
 
@@ -26577,11 +26579,11 @@ msgstr "Někdo žádá o připojení"
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:524
+#: crates/ui-egui/src/schedgrid.rs:538
 msgid "Sort Ascending"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:527
+#: crates/ui-egui/src/schedgrid.rs:541
 msgid "Sort Descending"
 msgstr ""
 
@@ -27486,7 +27488,7 @@ msgstr "Přípona:"
 msgid "Suggested"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1382
+#: crates/ui-egui/src/schedgrid.rs:1395
 msgid "Sum: {}"
 msgstr ""
 
@@ -28810,7 +28812,7 @@ msgstr "Rodina {}, kterou načítáte, už v této rodině existuje, ale je defi
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "Rodina {}, kterou načítáte, už v tomto projektu existuje, ale je definována jinak. Co chcete udělat?"
 
-#: crates/ui-egui/src/schedgrid.rs:850
+#: crates/ui-egui/src/schedgrid.rs:864
 msgid "The fields the schedule shows, and their order"
 msgstr ""
 
@@ -28942,6 +28944,10 @@ msgstr ""
 
 #: crates/core/src/codes.rs:564
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:55
+msgid "The last totals are on no sheet"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:256
@@ -31350,7 +31356,7 @@ msgstr "Vrátit zpět {} kroků"
 msgid "Unfold"
 msgstr "Rozbalit"
 
-#: crates/ui-egui/src/schedgrid.rs:591
+#: crates/ui-egui/src/schedgrid.rs:605
 msgid "Unfreeze Columns"
 msgstr ""
 
@@ -31379,7 +31385,7 @@ msgstr "Odkrýt kategorii"
 msgid "Unhide Category (VU): bring back every category the selection is of that this view hides"
 msgstr "Odkrýt kategorii (VU): znovu zobrazí všechny kategorie odpovídající výběru, které jsou v tomto pohledu skryté"
 
-#: crates/ui-egui/src/schedgrid.rs:578
+#: crates/ui-egui/src/schedgrid.rs:592
 msgid "Unhide Column"
 msgstr ""
 
@@ -32822,7 +32828,7 @@ msgstr ""
 msgid "Which circuits need a high-sensitivity residual-current device (RCD), by place and type of point, and the highest residual current allowed."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:851
+#: crates/ui-egui/src/schedgrid.rs:865
 msgid "Which elements the schedule lists"
 msgstr ""
 
@@ -32915,7 +32921,7 @@ msgstr ""
 msgid "Width Factor"
 msgstr "Faktor šířky"
 
-#: crates/ui-egui/src/schedgrid.rs:1228
+#: crates/ui-egui/src/schedgrid.rs:1241
 msgid "Width of {}"
 msgstr ""
 
@@ -34667,7 +34673,7 @@ msgid "this project has no level or reference plane to set"
 msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
-#: crates/ui-egui/src/paper.rs:364
+#: crates/ui-egui/src/paper.rs:389
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "tento nástroj funguje v půdorysných pohledech: otevřete některý z Prohlížeče projektu"
@@ -47403,4 +47409,7 @@ msgstr "Horní"
 #~ msgstr ""
 #: crates/ui-egui/src/properties.rs:6836
 #~ msgid "Or"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:5509
+#~ msgid "Rows left over: {}"
 #~ msgstr ""

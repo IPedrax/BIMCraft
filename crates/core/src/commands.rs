@@ -2886,9 +2886,9 @@ pub static ALL: &[Command] = &[
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. `split` stands a long schedule in blocks side by side under the headings \
          again: each up to `height` mm tall, title and headings with it, up to `blocks` of them, `gap` mm apart (5 by default); with \
-         `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and a viewport of \
-         the same schedule placed with `continues`, the id of the one it carries on, shows, on that sheet or another, split the same \
-         unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and `lines_left` with its group headings and totals; a viewport of \
+         the same schedule placed with `continues`, the id of the one it carries on, shows it, on that sheet or another, in blocks as tall \
+         and as many as it takes unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
          `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
@@ -24395,7 +24395,8 @@ fn place(s: &mut Session, p: &Value) -> R {
     let scale = num(c, p, "scale")?;
     let angle = angle_param(c, p, "angle")?.map_or(0.0, crate::model::normalize_angle);
     let at = point_opt(c, p, "at")?;
-    // A viewport that carries another on shows its schedule, split as it is unless told another.
+    // A viewport that carries another on shows its schedule, in blocks as tall unless told another, and as many as its rows take:
+    // told how many, it could leave some on no sheet.
     let before = match p.get("continues").filter(|v| !v.is_null()) {
         None => None,
         Some(v) => {
@@ -24407,7 +24408,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
     };
     let split: Option<sheet::split::Split> = match p.get("split") {
-        None => before.as_ref().and_then(|(_, vp)| vp.split),
+        None => before.as_ref().and_then(|(_, vp)| vp.split).map(|s| sheet::split::Split { blocks: None, ..s }),
         Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`split`: {e}")))?),
     };
@@ -24489,7 +24490,10 @@ fn place(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     let warning = own_detail.or_else(|| match (split, continues) {
-        (None, None) => sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style),
+        (None, None) => sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style).map(|w| {
+            let long = matches!(s.model.elements.get(view), Some(Element::Schedule(_)));
+            if long { format!("{w}; or stand it in blocks side by side: `split`, Split Schedule in Properties") } else { w }
+        }),
         _ => past,
     });
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
@@ -24519,9 +24523,10 @@ fn place(s: &mut Session, p: &Value) -> R {
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
-    if let (Some((_, blocks)), Some((left, _))) = (sheet::split::shown(&s.model, id), sheet::split::left(&s.model, id)) {
+    if let (Some((_, blocks)), Some(left)) = (sheet::split::shown(&s.model, id), sheet::split::left(&s.model, id)) {
         out["blocks"] = json!(blocks);
-        out["rows_left"] = json!(left);
+        out["rows_left"] = json!(left.rows);
+        out["lines_left"] = json!(left.lines);
     }
     Ok(out)
 }
