@@ -2341,11 +2341,18 @@ impl PlacedImage {
 
     /// Where `(s, t)` of what shows, 0 to 1 from its left and its top, is in its view; `h` is its height.
     pub fn place(&self, h: f64, (s, t): (f64, f64)) -> P2 {
+        if self.angle == 0.0 {
+            // From its corner, so what is a round number from there comes out as one.
+            return P2(self.at.0 - self.width / 2.0 + s * self.width, self.at.1 + h / 2.0 - t * h);
+        }
         self.at + self.turn(P2((s - 0.5) * self.width, (0.5 - t) * h), false)
     }
 
     /// Where the view's point `q` is on what shows, 0 to 1 from its left and its top: [`PlacedImage::place`] undone.
     pub fn unplace(&self, h: f64, q: P2) -> (f64, f64) {
+        if self.angle == 0.0 {
+            return ((q.0 - (self.at.0 - self.width / 2.0)) / self.width, (self.at.1 + h / 2.0 - q.1) / h);
+        }
         let d = self.turn(q - self.at, true);
         (0.5 + d.0 / self.width, 0.5 - d.1 / h)
     }
