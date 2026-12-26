@@ -973,8 +973,9 @@ goes from the plan's own level at the height it was (`view_range::rebased`). A t
 (`view_range::relative`).
 
 What a plan draws of an element follows where its heights stand in the range (`PlanRange::zone`, `Zone`): over the cut plane and
-under the top, only doors, windows, casework and generic models (`shown_over_cut`), and the dashed overhead lines of roofs, runs and
-bars; a door or a window all over the cut in a wall the plane cuts is drawn by its jambs and a line between them, the wall not opened
+under the top, only doors, windows, casework and generic models (`shown_over_cut`; one that starts on the top itself stands on the
+level above and is left out), and the dashed overhead lines of roofs, runs and bars; a door or a window all over the cut in a wall
+the plane cuts is drawn by its jambs and a line between them, the wall not opened
 (`render::opening_over`). What the plane passes through is cut. What lies under it with its top at or over the bottom is seen in
 projection (a floor whose top touches the bottom too). What lies under the bottom with its top over the view depth is the underlay:
 drawn as it would be, then every line and fill of it lightened (`Drawing::fade_owned`, after `Look::dress`). Walls, columns, runs,
