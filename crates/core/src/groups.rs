@@ -1068,6 +1068,55 @@ pub fn member_elements_mut(m: &mut Model) -> impl Iterator<Item = &mut Element> 
     m.model_groups.values_mut().chain(m.detail_groups.values_mut()).flat_map(|t| t.members.iter_mut().map(|x| &mut x.element))
 }
 
+/// The members whose elements were deleted, with what they hosted, out of their group types and out of
+/// every group of them, those `gone` names out of the types too: what a command that takes elements away for the whole
+/// project does, which edits no group. A type left with none goes, with its groups.
+pub(crate) fn drop_members(m: &mut Model, gone: impl Fn(&Element) -> bool) {
+    for kind in [Kind::Model, Kind::Detail] {
+        let mut drop: BTreeMap<String, BTreeSet<Guid>> = BTreeMap::new();
+        for (name, t) in types(m, kind) {
+            let named = t.members.iter().filter(|x| gone(&x.element)).map(|x| x.guid);
+            drop.entry(name.clone()).or_default().extend(named);
+        }
+        let placed: Vec<Id> =
+            instances(m).into_iter().filter(|id| m.elements.get(*id).and_then(instance).is_some_and(|i| i.kind == kind)).collect();
+        for id in &placed {
+            let Some(inst) = m.elements.get(*id).and_then(instance) else { continue };
+            let went = inst.members.iter().filter(|s| !s.excluded && !s.element.is_nil() && m.elements.id(s.element).is_none());
+            drop.entry(inst.type_name.to_string()).or_default().extend(went.map(|s| s.member));
+        }
+        for (name, t) in types(m, kind) {
+            let Some(out) = drop.get_mut(name).filter(|out| !out.is_empty()) else { continue };
+            // A door or a window goes with its wall, in a type with no group placed too.
+            let hosted = t.members.iter().filter(|x| matches!(&x.element, Element::Door(o) | Element::Window(o) if out.contains(&o.host)));
+            let hosted: Vec<Guid> = hosted.map(|x| x.guid).collect();
+            out.extend(hosted);
+        }
+        drop.retain(|_, out| !out.is_empty());
+        for (name, out) in &drop {
+            let Some(t) = types_mut(m, kind).get_mut(name) else { continue };
+            t.members.retain(|x| !out.contains(&x.guid));
+            for x in &mut t.members {
+                retain_relations(&mut x.element, |g| !out.contains(g));
+            }
+            let empty = t.members.is_empty();
+            if empty {
+                types_mut(m, kind).remove(name);
+            }
+            for id in &placed {
+                if m.elements.get(*id).and_then(instance).is_none_or(|i| i.type_name != name) {
+                    continue;
+                }
+                if empty {
+                    commands::unplace(m, *id);
+                } else if let Some(slots) = m.elements.get_mut(*id).and_then(slots_mut) {
+                    slots.retain(|s| !out.contains(&s.member));
+                }
+            }
+        }
+    }
+}
+
 /// Parameter `name` aligned per group type: each instance's members take their type's value of it, or have none where it has
 /// none. How many values that changed.
 pub fn align(m: &mut Model, name: &str) -> usize {

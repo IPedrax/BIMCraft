@@ -46,6 +46,10 @@ looked at:
 
 - **Its placement changed** (moved, turned, mirrored, copied, given another level or type): its members are placed again from the
   type, keeping their ids and GUIDs. Move, Copy, Rotate, Mirror and Delete given an instance take its members with it.
+- **A change to the whole project edits no group**: a phase, a design option, a parameter or a family renamed or merged is
+  renamed in group types' members too (`groups::member_elements_mut`), so every group stays as its type has it. A design
+  option that goes takes its members out of their types and out of every group of them (`groups::drop_members`); a type left
+  with none goes.
 - **A member changed, or went, outside Edit Group**: a conflict. The command is refused with an error that starts
   `groups::CONFLICT` and names the group and what changed, and that says how to go on: `resolve_group {fix, command, params}`
   runs the same command again with `fix: ungroup` (the instances it changes are ungrouped first, their members kept as they
