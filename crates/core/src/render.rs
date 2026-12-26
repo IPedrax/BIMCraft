@@ -12702,6 +12702,10 @@ fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
         const K: f32 = sheet::DENSITY as f32;
         let (w, h, out) = crate::tag_types::TagType::half(words, &ty.layout(m, words));
         let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
+        // A door's box is the one a tag of no type has.
+        if ty.shape == crate::tag_types::TagShape::Box && matches!(m.elements.get(t.host), Some(Element::Door(_))) {
+            return rounded_box(-w, -h, w, h, TAG_RADIUS);
+        }
         return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
     }
     let wide = words.text.split('\n').map(|l| font::width(l, LABEL)).fold(0.0, f32::max);
