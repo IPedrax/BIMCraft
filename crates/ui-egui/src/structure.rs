@@ -305,6 +305,7 @@ impl BimApp {
             ui.add(TextEdit::singleline(&mut self.footing_top).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
         }
         ui.checkbox(&mut self.chain, t("Chain"));
+        self.routed_options(ui, category);
     }
 
     /// The Options Bar of a standing tool: a structural column's height; a footing's thickness and where its top is.
@@ -341,7 +342,9 @@ impl BimApp {
         } else {
             p["offset"] = json!(height(&self.footing_top)?);
         }
-        Ok(self.typed(category, p))
+        let mut p = self.typed(category, p);
+        self.routed_params(m, category, level, a, &mut p)?;
+        Ok(p)
     }
 
     /// The parameters a standing thing made at `at` on `level` has, from the Options Bar; `lift` mm over the level, where it

@@ -40,11 +40,14 @@ files! {
     "electrical/nf-c-14-100.json",
     "electrical/nec.json",
     "mechanical/generic.json",
+    "mechanical/en-ducts.json",
     "mechanical/ashrae-62-1.json",
     "plumbing/generic.json",
+    "plumbing/iso-pipes.json",
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
     "plumbing/hec-22.json",
+    "plumbing/ipc.json",
 }
 
 /// Every code the files hold. One that doesn't read is left out, which a test keeps from happening.

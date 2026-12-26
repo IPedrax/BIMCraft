@@ -118,6 +118,18 @@ pub enum Category {
     PipeFitting,
     /// A valve, a cleanout.
     PipeAccessory,
+    /// An elbow, a tee, a transition: what joins ducts.
+    #[serde(rename = "ductfitting")]
+    DuctFitting,
+    /// A damper, a duct silencer.
+    #[serde(rename = "ductaccessory")]
+    DuctAccessory,
+    /// A cable tray's bend, tee or cross.
+    #[serde(rename = "cabletrayfitting")]
+    CableTrayFitting,
+    /// A conduit's bend, tee or box.
+    #[serde(rename = "conduitfitting")]
+    ConduitFitting,
     /// A distribution board.
     Equipment,
     /// A power outlet (tomada).
@@ -194,12 +206,16 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 19] = [
+    pub const PLACED: [Category; 23] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
         Category::PipeFitting,
         Category::PipeAccessory,
+        Category::DuctFitting,
+        Category::DuctAccessory,
+        Category::CableTrayFitting,
+        Category::ConduitFitting,
         Category::Equipment,
         Category::Outlet,
         Category::Switch,
@@ -247,7 +263,24 @@ impl Category {
                 | Category::Beam
                 | Category::PipeFitting
                 | Category::PipeAccessory
+                | Category::DuctFitting
+                | Category::DuctAccessory
+                | Category::CableTrayFitting
+                | Category::ConduitFitting
         )
+    }
+
+    /// The carrier whose runs a family of it joins or sits in, for a fitting's or an accessory's: its connectors take their
+    /// run's domain, and a network goes through it.
+    pub fn fitting_of(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            Category::PipeFitting | Category::PipeAccessory => Some(Carrier::Pipe),
+            Category::DuctFitting | Category::DuctAccessory => Some(Carrier::Duct),
+            Category::CableTrayFitting => Some(Carrier::CableTray),
+            Category::ConduitFitting => Some(Carrier::Conduit),
+            _ => None,
+        }
     }
 
     /// How IFC writes a component of it: the product's class, its predefined type, and the object type a proxy carries where
@@ -260,6 +293,12 @@ impl Category {
             Category::Drain => ("IFCWASTETERMINAL", ".FLOORTRAP.", None),
             Category::PipeFitting => ("IFCPIPEFITTING", OPEN, None),
             Category::PipeAccessory => ("IFCVALVE", OPEN, None),
+            Category::DuctFitting => ("IFCDUCTFITTING", OPEN, None),
+            // A duct's accessory is most often a damper; IFC4 has a class for each kind (a silencer, a filter), none for all.
+            Category::DuctAccessory => ("IFCDAMPER", OPEN, None),
+            Category::CableTrayFitting => ("IFCCABLECARRIERFITTING", OPEN, None),
+            // IFC4 writes a conduit's fittings as a tray's, cable carrier fittings: the object type tells them apart.
+            Category::ConduitFitting => ("IFCCABLECARRIERFITTING", ".USERDEFINED.", Some("ConduitFitting")),
             Category::Equipment => ("IFCELECTRICDISTRIBUTIONBOARD", ".DISTRIBUTIONBOARD.", None),
             Category::Outlet => ("IFCOUTLET", ".POWEROUTLET.", None),
             Category::Switch => ("IFCSWITCHINGDEVICE", ".TOGGLESWITCH.", None),
@@ -307,12 +346,27 @@ impl Category {
                 ("urinal", ".URINAL."),
             ],
             Category::Drain => &[("floor_drain", ".FLOORTRAP."), ("floor_waste", ".FLOORWASTE."), ("roof_drain", ".ROOFDRAIN.")],
-            Category::PipeFitting => &[
+            // A pipe's and a duct's fittings share IFC4's predefined types.
+            Category::PipeFitting | Category::DuctFitting => &[
                 ("bend", ".BEND."),
                 ("tee", ".JUNCTION."),
+                ("wye", ".JUNCTION."),
                 ("cross", ".JUNCTION."),
                 ("transition", ".TRANSITION."),
                 ("coupling", ".CONNECTOR."),
+                ("cap", ".EXIT."),
+                ("tap", ".JUNCTION."),
+            ],
+            // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer; it has no
+            // coupling and no cap, which go out as NOTDEFINED (read back as the first of them, a coupling).
+            Category::CableTrayFitting | Category::ConduitFitting => &[
+                ("bend", ".BEND."),
+                ("tee", ".TEE."),
+                ("wye", ".TEE."),
+                ("cross", ".CROSS."),
+                ("transition", ".REDUCER."),
+                ("coupling", ".NOTDEFINED."),
+                ("cap", ".NOTDEFINED."),
             ],
             _ => &[],
         }
@@ -1316,6 +1370,18 @@ impl ConnectorKind {
         matches!(self, ConnectorKind::Pipe | ConnectorKind::Duct | ConnectorKind::Tray | ConnectorKind::Conduit)
     }
 
+    /// The carrier whose run it joins: a pipe's, a duct's, a tray's or a conduit's; none for the others.
+    pub fn carrier(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            ConnectorKind::Pipe => Some(Carrier::Pipe),
+            ConnectorKind::Duct => Some(Carrier::Duct),
+            ConnectorKind::Tray => Some(Carrier::CableTray),
+            ConnectorKind::Conduit => Some(Carrier::Conduit),
+            _ => None,
+        }
+    }
+
     /// Its connector's word, as a file spells it.
     pub fn word(self) -> &'static str {
         match self {
@@ -1971,6 +2037,10 @@ pub struct Family {
     /// Family Editor's drawing of it, never a project's, and never kept in a file.
     #[serde(skip)]
     pub show_drawn: bool,
+    /// A fitting family's contract with the solver ([`crate::routing::contract`]): which carrier's fitting it is, which
+    /// part, and the parameters its angle and its connectors' sizes are set by; none for any other family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::FittingRole>,
 }
 
 impl Default for Family {
@@ -2022,6 +2092,7 @@ impl Default for Family {
             arrays: Vec::new(),
             samples: false,
             show_drawn: false,
+            routing: None,
         }
     }
 }
@@ -3659,6 +3730,7 @@ impl Family {
         self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
+        self.check_routing()?;
         self.check_nested(has_material, chain, total)?;
         // Each formula read once across the types; past what a family may build, refused.
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
@@ -3755,13 +3827,13 @@ impl Family {
             }
             let kind = c.kind.word();
             let domains = || Domain::of(c.kind).iter().map(|d| d.word()).collect::<Vec<_>>().join(", ");
-            match (c.kind.routed(), c.domain) {
-                (false, Some(_)) => {
+            match (c.kind.carrier(), c.domain) {
+                (None, Some(_)) => {
                     return Err(format!(
                         "{who}: a `domain` is a pipe's, a duct's, a tray's or a conduit's connector's, not a {kind} one's"
                     ));
                 }
-                (true, Some(d)) if !Domain::of(c.kind).contains(&d) => {
+                (Some(_), Some(d)) if !Domain::of(c.kind).contains(&d) => {
                     return Err(format!("{who}: a {kind} connector's domain is one of {}, not {}", domains(), d.word()));
                 }
                 _ => {}
@@ -3790,17 +3862,21 @@ impl Family {
                     return Err(format!("{who}: only a power connector carries a load; leave `load_va` out"));
                 }
             }
-            if c.kind.routed() {
-                // A fitting's or a valve's takes the domain of the pipe it joins, as its system is the pipe's. A tray's and a
-                // conduit's may carry none: a tray carries power and data side by side.
-                let pipe = c.kind == ConnectorKind::Pipe;
-                let fitting = pipe && matches!(self.category, Category::PipeFitting | Category::PipeAccessory);
-                if c.domain.is_none() && (pipe || c.kind == ConnectorKind::Duct) && !fitting {
-                    let but = if pipe { " (only a pipe fitting's or accessory's takes its pipe's)" } else { "" };
-                    return Err(format!("{who}: a {kind} connector needs its `domain`: {}{but}", domains()));
+            if let Some(carrier) = c.kind.carrier() {
+                // A fitting's or an accessory's takes the domain of the run it joins, as its system is the run's. A tray's
+                // and a conduit's may carry none: a tray carries power and data side by side.
+                let run = carrier.noun();
+                if c.domain.is_none()
+                    && matches!(c.kind, ConnectorKind::Pipe | ConnectorKind::Duct)
+                    && self.category.fitting_of() != Some(carrier)
+                {
+                    return Err(format!(
+                        "{who}: a {kind} connector needs its `domain`: {} (only a {run} fitting's or accessory's takes its {run}'s)",
+                        domains()
+                    ));
                 }
                 if c.direction.is_none() {
-                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {kind} leaves it"));
+                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {run} leaves it"));
                 }
                 match c.shape.unwrap_or_default() {
                     ConnectorShape::Round => {
@@ -3861,10 +3937,21 @@ impl Family {
 
     /// Its connectors, worked out for type `type_name` and a component's `instance` values.
     pub fn connector_values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<Vec<ConnectorValues>, String> {
+        self.connector_values_seeded(type_name, instance, &BTreeMap::new())
+    }
+
+    /// [`Family::connector_values`], with `seeds` taken as some of its parameters' values over its type's and the instance's
+    /// ([`Family::values_seeded`]): what the fitting contract's check and the solver set a fitting's sizes and angle by.
+    pub fn connector_values_seeded(
+        &self,
+        type_name: &str,
+        instance: &BTreeMap<String, Value>,
+        seeds: &BTreeMap<String, Val>,
+    ) -> Result<Vec<ConnectorValues>, String> {
         if self.connectors.is_empty() {
             return Ok(Vec::new());
         }
-        let values = self.values(type_name, instance)?;
+        let values = self.values_seeded(type_name, instance, DEFAULT_WALL, seeds)?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         for (i, c) in self.connectors.iter().enumerate() {
@@ -5435,6 +5522,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
     families.extend(crate::gutter::starters::library(language));

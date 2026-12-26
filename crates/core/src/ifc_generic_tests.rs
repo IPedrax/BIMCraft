@@ -138,6 +138,10 @@ fn generics(s: &mut Session) -> BTreeMap<String, Value> {
     for e in components["elements"].as_array().into_iter().flatten() {
         let family = e["family"].as_str().unwrap_or_default().to_string();
         let f = run(s, "family", json!({"name": family}));
+        // A duct fitting is of its own category, not generic.
+        if f["family"]["category"] == "ductfitting" {
+            continue;
+        }
         assert_eq!(f["family"]["category"], "generic", "{f}");
         let key = format!("{family}:{}", e["type"].as_str().unwrap_or_default());
         out.entry(key).or_insert_with(|| f["family"]["ifc"].clone());
@@ -168,16 +172,18 @@ fn what_has_no_element_comes_in_as_a_generic_component_of_its_class_and_goes_bac
     let mut s = Session::new();
     let r = run(&mut s, "open", json!({"path": path}));
     let _ = std::fs::remove_file(&path);
-    // The duct is a duct, as ever; the rest of what has a body comes in as generic components, and the reply counts them.
+    // The duct is a duct, as ever, and its elbow a duct fitting; the rest of what has a body comes in as generic
+    // components, and the reply counts them.
     assert_eq!(r["elements"]["duct"], 1, "{r}");
     // The terrain, a closed solid with a top, is the ground: a toposolid.
     assert_eq!(r["elements"]["component"], 6, "{r}");
-    assert_eq!(r["generic"], 6, "{r}");
+    assert_eq!(r["generic"], 5, "{r}");
+    let elbow = &s.model.families["Elbow"];
+    assert_eq!((elbow.category, elbow.kind.as_deref()), (crate::family::Category::DuctFitting, Some("bend")));
     assert_eq!(r["elements"]["toposolid"], 1, "{r}");
     let classes = |c: &str, p: &str| json!({"class": c, "predefined": p});
     let want = BTreeMap::from([
         ("Cladding:Stone".to_string(), classes("IFCCOVERING", "CLADDING")),
-        ("Elbow:90".to_string(), classes("IFCDUCTFITTING", "BEND")),
         ("System Panel:Glazed".to_string(), classes("IFCPLATE", "CURTAIN_PANEL")),
         ("Mullion:50 x 150".to_string(), classes("IFCMEMBER", "MULLION")),
         // A product of its own type, as its object type says, remembers it.
@@ -238,7 +244,7 @@ fn what_has_no_element_comes_in_as_a_generic_component_of_its_class_and_goes_bac
     let again = run(&mut s, "open", json!({"path": out}));
     let _ = std::fs::remove_file(&out);
     assert_eq!(again["elements"], r["elements"], "{again}");
-    assert_eq!(again["generic"], 6, "{again}");
+    assert_eq!(again["generic"], 5, "{again}");
     assert_eq!(generics(&mut s), want);
 }
 

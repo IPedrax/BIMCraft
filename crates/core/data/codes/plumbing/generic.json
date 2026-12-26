@@ -4,5 +4,113 @@
  "name": "No building code",
  "default": true,
  "note": "No code's numbers. The sections a module reads come from the first of BIMCraft's codes that has them, and say so.",
- "sections": {}
+ "sections": {
+  "pipe_systems": {
+   "Domestic Cold Water": {
+    "classification": "cold",
+    "abbreviation": "DCW",
+    "colour": [
+     0,
+     112,
+     192
+    ]
+   },
+   "Domestic Hot Water": {
+    "classification": "hot",
+    "abbreviation": "DHW",
+    "colour": [
+     192,
+     0,
+     0
+    ]
+   },
+   "Hot Water Return": {
+    "classification": "recirculation",
+    "abbreviation": "HWR",
+    "colour": [
+     255,
+     102,
+     0
+    ]
+   },
+   "Sanitary": {
+    "classification": "waste",
+    "abbreviation": "SAN",
+    "colour": [
+     112,
+     48,
+     0
+    ]
+   },
+   "Vent": {
+    "classification": "vent",
+    "abbreviation": "V",
+    "colour": [
+     128,
+     128,
+     128
+    ]
+   },
+   "Storm": {
+    "classification": "storm",
+    "abbreviation": "ST",
+    "colour": [
+     0,
+     153,
+     153
+    ]
+   },
+   "Gas": {
+    "classification": "gas",
+    "abbreviation": "G",
+    "colour": [
+     255,
+     192,
+     0
+    ]
+   },
+   "Fire Protection": {
+    "classification": "fire",
+    "abbreviation": "FP",
+    "colour": [
+     255,
+     0,
+     0
+    ]
+   },
+   "Irrigation": {
+    "classification": "irrigation",
+    "abbreviation": "IRR",
+    "colour": [
+     0,
+     153,
+     0
+    ]
+   },
+   "Hydronic Supply": {
+    "classification": "hydronic_supply",
+    "abbreviation": "HS",
+    "colour": [
+     204,
+     0,
+     102
+    ]
+   },
+   "Hydronic Return": {
+    "classification": "hydronic_return",
+    "abbreviation": "HR",
+    "colour": [
+     102,
+     0,
+     204
+    ]
+   }
+  }
+ },
+ "sources": {
+  "pipe_systems": "Common practice: the systems a building's piping is usually drawn in; names and colours are the project's to change"
+ },
+ "kinds": {
+  "pipe_systems": "practice"
+ }
 }

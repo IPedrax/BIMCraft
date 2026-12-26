@@ -2897,6 +2897,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
+- `family/connector_section.rs`: a routed connector's section, the outline of what joins it square to the way it faces ([routing](routing.md#shaped-connectors-and-the-fitting-categories)).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).

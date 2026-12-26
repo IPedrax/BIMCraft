@@ -298,7 +298,7 @@ fn what_is_issued_stays_as_it_was_until_issued_is_cleared() {
 /// A file of each format from before the list, whatever other changes gave them their numbers.
 #[test]
 fn a_file_from_before_the_list_gets_a_revision_for_each_text() {
-    for format in 22..crate::model::FORMAT {
+    for format in 22..=37 {
         from_before_the_list(format);
     }
 }

@@ -82,6 +82,7 @@ mod columnsched;
 mod coordination;
 mod family_browser;
 mod family_files;
+mod generate_layout;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -141,6 +142,8 @@ mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
+mod route_draw;
+mod routing;
 mod scale;
 mod schedgrid;
 mod scope_box;
@@ -481,6 +484,8 @@ pub enum Tool {
     Column,
     /// A run (a beam, a pipe, a conduit…, by category, as `beam` and `pipe` name them): its first point, once clicked.
     Run(&'static str, Option<P2>),
+    /// Connect Into: the component whose connector is joined into the run clicked next.
+    ConnectInto(Id),
     /// A framing member placed by two clicks in a plan (`framing_ui`): its section, where it belongs, and the start once
     /// clicked.
     Member(crate::framing_ui::MemberPlacement),
@@ -595,6 +600,7 @@ enum Tab {
     Architecture,
     Structure,
     Plumbing,
+    Hvac,
     Electrical,
     Lightning,
     Data,
@@ -632,6 +638,7 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Collaborate => 13,
         Tab::PyAddins => 14,
         Tab::Site => 15,
+        Tab::Hvac => 16,
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -1566,6 +1573,8 @@ pub struct BimApp {
     view_range_dialog: Option<viewrange::RangeDialog>,
     /// Manage > Annotation Settings > Halftone/Underlay, while open.
     halftone_dialog: Option<halftone::HalftoneDialog>,
+    /// Routing: the run tools' Options Bar, the preview, Show Disconnects and Routing Preferences (`routing.rs`).
+    pub(crate) routing: routing::RoutingUi,
     project_info_dialog: Option<projectinfo::ProjectInfoDialog>,
     project_units: Option<project_units::ProjectUnitsDialog>,
     /// Structure > Reinforce, while open, and what was typed in it for each kind of host.
@@ -2585,10 +2594,11 @@ const FAMILY_BAR: f32 = 42.0;
 const OPTIONS_CARD: f32 = 32.0;
 
 /// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 15] = [
+const TABS: [(Tab, &str, Icon); 16] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
     (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
+    (Tab::Hvac, msg!("HVAC"), Icon::Duct),
     (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
     (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
     (Tab::Data, msg!("Data"), Icon::DataOutlet),
@@ -2606,10 +2616,11 @@ const TABS: [(Tab, &str, Icon); 15] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 15] = [
+const PANELS: [(Tab, &[&str]); 16] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
+    (Tab::Hvac, &["Select", "Ducts"]),
     (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
@@ -3076,6 +3087,7 @@ impl BimApp {
             background_dialog: None,
             view_range_dialog: None,
             halftone_dialog: None,
+            routing: Default::default(),
             project_info_dialog: None,
             project_units: None,
             reinforce_dialog: None,
@@ -3541,6 +3553,7 @@ impl BimApp {
             Tool::Column => Some(msg!("Place Column")),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(tool),
             Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
+            Tool::ConnectInto(_) => Some(msg!("Connect Into")),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -4233,6 +4246,7 @@ impl BimApp {
             || self.view_range_dialog.is_some()
             || self.sheet_revisions.is_some()
             || self.halftone_dialog.is_some()
+            || self.routing.prefs.is_some()
             || self.project_info_dialog.is_some()
             || self.project_units.is_some()
             || self.reinforce_dialog.is_some()
@@ -6443,6 +6457,8 @@ impl BimApp {
         // Elevation in sections, Demolish in sections and 3D); any other view takes clicks to select.
         let works = match sheet {
             Sheet::Plan(_) | Sheet::Ceiling(_) => true,
+            // Pipes, ducts, cable trays and conduits are drawn in every view.
+            Sheet::Section(_) | Sheet::View3D if route_draw::routes(&self.tool) => true,
             Sheet::Section(_) => {
                 matches!(
                     self.tool,
@@ -7643,6 +7659,7 @@ impl BimApp {
             Tab::Architecture => self.architecture_tab(ui),
             Tab::Structure => self.structure_tab(ui),
             Tab::Plumbing => self.plumbing_tab(ui),
+            Tab::Hvac => self.hvac_tab(ui),
             Tab::Electrical => self.electrical_tab(ui),
             Tab::Lightning => self.lightning_tab(ui),
             Tab::Data => self.data_tab(ui),
@@ -9566,6 +9583,8 @@ impl BimApp {
         self.reveal_panels(ui);
         self.fascia_panels(ui);
         self.gutter_panels(ui);
+        self.generate_layout_panel(ui);
+        self.routing_panel(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
@@ -9866,6 +9885,7 @@ impl BimApp {
         // Edit Group and a railing's Edit Hosts have their Finish there, whatever the tool.
         let mode = self.editing_group().is_some() || self.railing_hosts.is_some();
         if self.context().is_none()
+            && self.pipes_to_slope().is_empty()
             && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
             && self.note_edit.is_none()
             && !mode
@@ -9978,6 +9998,7 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
+                Tool::Modify => self.slope_options(ui),
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
@@ -10714,6 +10735,9 @@ impl BimApp {
             }
             (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag | Tool::Keynote) => {}
+            // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
+            (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
+            (Sheet::View3D, Tool::Run(..)) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.
@@ -10841,6 +10865,7 @@ impl BimApp {
             Tool::Wall(_) => msg!(
                 "Click the next point; Enter or Esc ends the chain, Shift keeps it square. Tab steps length and angle, or the wall's lines; Backspace or Ctrl+Z takes back the last point and wall; Q pins a guide."
             ),
+            Tool::ConnectInto(_) => msg!("Click the pipe, duct, cable tray or conduit to join the component into."),
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::JoinRoofs => msg!("Click the roof this one runs into. Esc cancels."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
@@ -11691,6 +11716,7 @@ impl BimApp {
         self.background_window(ctx);
         self.view_range_window(ctx);
         self.halftone_window(ctx);
+        self.routing_preferences_window(ctx);
         self.family_range_window(ctx);
         self.family_override_window(ctx);
         self.project_info_window(ctx);

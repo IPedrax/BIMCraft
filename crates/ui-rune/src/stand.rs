@@ -87,6 +87,7 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 top_level: None,
                 top_offset: 0.0,
                 face_paint: Vec::new(),
+                fitting: None,
             }))
         }
     }

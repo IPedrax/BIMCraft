@@ -2376,8 +2376,9 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1 + 1 + 2,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' profile and the gutters' two"
+            10 + 6 + crate::fixtures::library(language).len() + 1 + 1 + 2 + crate::routing::starters::library(language).len(),
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+             profile, the gutters' two and the built-in fittings"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -7754,11 +7755,15 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
-    assert_eq!(FORMAT, 29);
+    // 30 to 32 are other changes'.
+    // 33 a run's own size and a run type's routing preference; 34 duct, tray and conduit fittings; 35 a fitting family's contract with
+    // the solver; 36 fittings placed between runs; 37 a fitting rule's `when`; 38 a run's roll, a rule's `fits`, conduits bent in the run
+    // and a fitting contract's host and radius; 39 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
+    assert_eq!(FORMAT, 39);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=32 {
+    for old in FORMAT + 1..=FORMAT + 2 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

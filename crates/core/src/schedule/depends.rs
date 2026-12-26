@@ -140,6 +140,9 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
 /// How far an element of `cat`'s value `key` of its JSON reads.
 fn key(cat: &str, key: &str) -> Reach {
     match key {
+        // A conduit bent in the run is cut back by the one it meets, which nothing of either names.
+        "length" if cat == "conduit" => Reach::Whole,
+        "centre_line_length" | "insulation_thickness" | "insulation_material" => Reach::Near,
         // What a wall's layers weigh is of its solid; a section's weight is its length's.
         "weight_kg" if cat == "wall" => Reach::Wall,
         "id" | "type" | "family" | "mark" | "name" | "offset" | "base_offset" | "top_offset" | "system" | "sill" | "width" | "depth"
@@ -193,6 +196,14 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
     for &id in changed {
         let states = [before.elements.get(id), m.elements.get(id)];
         out.insert(id);
+        // A pipe, a duct, a tray or a conduit is as long as the fittings at its ends leave it.
+        out.extend(
+            states
+                .iter()
+                .flatten()
+                .filter_map(|e| if let Element::Component(c) = e { c.fitting.as_ref() } else { None })
+                .flat_map(|f| f.joins.iter().flatten().filter_map(|g| m.elements.id(*g))),
+        );
         let drawn = states.iter().flatten().all(|e| DRAWN.contains(&e.category()));
         if drawn || matches!(states, [Some(Element::Level(a)), Some(Element::Level(b))] if only_its_plan(a, b)) {
             continue;

@@ -1008,6 +1008,27 @@ const PLAN_AREA: Own = (msg!("Plan Area"), Kind::Area, From::Key("plan_area_m2")
 const WIDTH: Own = ("Width", Kind::Length, From::Key("width"));
 const HEIGHT: Own = ("Height", Kind::Length, From::Key("height"));
 const LENGTH: Own = ("Length", Kind::Length, From::Key("length"));
+/// A pipe's, duct's, tray's or conduit's line from joint to joint, where `Length` is between its fittings' connectors.
+const CENTRE_LINE_LENGTH: Own = (msg!("Centre Line Length"), Kind::Length, From::Key("centre_line_length"));
+/// A pipe's or duct's type's insulation.
+const INSULATION_THICKNESS: Own = (ui_msg!("Insulation Thickness"), Kind::Length, From::Key("insulation_thickness"));
+const INSULATION_MATERIAL: Own = (ui_msg!("Insulation Material"), Kind::Text, From::Key("insulation_material"));
+/// A fitting's (`routing::fitting::described`): its part, its size, its angle and its carrier.
+const FITTING: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    (msg!("Part"), Kind::Text, From::Key("part")),
+    (msg!("Size"), Kind::Text, From::Key("size")),
+    (msg!("Angle"), Kind::Number, From::Key("angle")),
+    SYSTEM,
+    (msg!("Carrier"), Kind::Text, From::Key("carrier")),
+    COUNT,
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+];
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -1500,6 +1521,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
@@ -1516,13 +1540,43 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
         ],
     ),
-    ("cabletray", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
-    ("duct", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "cabletray",
+        7,
+        &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, CENTRE_LINE_LENGTH, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    (
+        "duct",
+        7,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            WIDTH,
+            DEPTH,
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // The fittings of each carrier, as Revit schedules Pipe Fittings apart from Duct Fittings: components of the carrier's
+    // fitting category, by their family's.
+    ("pipefitting", 9, FITTING),
+    ("ductfitting", 9, FITTING),
+    ("cabletrayfitting", 9, FITTING),
+    ("conduitfitting", 9, FITTING),
     (
         "cable",
         6,
