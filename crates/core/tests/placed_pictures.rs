@@ -137,6 +137,24 @@ mod tests {
         assert_eq!(Prim::pixels(w, h, rgba, &Some(full)).len(), 400 * 400 * 4);
     }
 
+    #[test]
+    fn a_plan_takes_in_the_pictures_beside_its_building() {
+        let (mut s, sheet) = with_sheet();
+        run(&mut s, "wall", json!({"start": [0, 0], "end": [6000, 0]}));
+        let other = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
+        let bare = render::plan_fit(&s.model, other, 800, 800, false);
+        // 9 m north of the wall, in Level 1's own plan alone.
+        run(&mut s, "image", json!({"data": data(400, 200, RED, BLUE), "view": PLAN, "at": [3000, 9000], "width": 4000}));
+        assert_eq!(render::plan_fit(&s.model, other, 800, 800, false), bare, "a plan it isn't in");
+        let d = render::plan(&s.model, PLAN, 800, 800);
+        assert_eq!([colour(&d, P2(1100.0, 9900.0)), colour(&d, P2(4900.0, 8100.0))], [RED, BLUE], "corner to corner");
+        // On a sheet, and of the region that names it, whole.
+        assert!(printed(&mut s, sheet, json!({})).is_empty());
+        run(&mut s, "place", json!({"sheet": "A101", "view": PLAN, "at": [200, 150]}));
+        assert_eq!(printed(&mut s, sheet, json!({})), [(400, 200)]);
+        assert_eq!(printed(&mut s, PLAN, json!({"region": [500, 7500, 5500, 10500]})), [(400, 200)]);
+    }
+
     /// The pictures' widths and heights in the PDF of sheet `id` printed as `page` says.
     fn printed(s: &mut Session, id: u64, page: Value) -> Vec<(u32, u32)> {
         let dir = tempfile::tempdir().unwrap();
