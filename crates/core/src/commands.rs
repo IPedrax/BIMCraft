@@ -5772,7 +5772,7 @@ pub static ALL: &[Command] = &[
     other(
         "framing",
         ui_msg!("Framing Members"),
-        "{id} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
+        "{id, include_plies?: bool} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
          layer's GUID), material, origin [x, y] (a wall's start; a floor's outline's first corner; a roof's first slope's), \
          x_axis (along the wall; the way the floor's joists run; up the roof's first slope), depth_axis (to its left), \
          members: [{key, role (bottom_plate, top_plate, stud, king, jack, cripple, header, sill, blocking; joist, rim, trimmer; \
@@ -5787,7 +5787,8 @@ pub static ALL: &[Command] = &[
          excluded); a floor's and a roof's also supports \
          (the ids of the beams and walls bearing its joists or rafters) and span (the longest clear span of one between them, \
          in plan, mm); a floor's angle (the way its joists run, degrees); a roof's faces [{index, origin, x_axis, slope \
-         (degrees)}], its slopes as framed}. Keys stay while what \
+         (degrees)}], its slopes as framed; with `include_plies`, pieces (the members ply by ply, each a member's row with its \
+         `ply`, from 0, and its eight `corners` [x, y, z] in the model, bottom four then top four)}. Keys stay while what \
          they belong to does: a wall's grid studs `stud/<station>` (counted from the layout's origin), end studs `stud/start` \
          and `stud/end`, `corner/start`, `tee/<wall GUID>/0`, an opening's `<GUID>/king/left/0`, `<GUID>/header`, \
          `<GUID>/cripple/top/<station>`, plates `bottom_plate/<ply>/<start or the door GUID it follows>/<piece>` and \

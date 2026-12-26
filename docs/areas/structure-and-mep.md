@@ -458,7 +458,9 @@ A member of several plies is drawn ply by ply (`edit::plies`) in 3D, sections an
 between its two as the members beside it do; its triangles' faces are its own, a prism's top one face, no diagonal across it.
 Nothing round it moves: one deeper than the structure layer, or running into another member, is warned of. An edit whose member
 is gone (a window moved away, the studs laid out from the other end) sleeps, and wakes when the member is back; `reset` may name
-one asleep. `framing` lists a wall's `edits`. Floors' and roofs' members aren't edited this way yet.
+one asleep. `framing` lists a wall's `edits`, and with `include_plies` its members ply by ply too (`pieces`: the member's `key`,
+which `ply`, counted from 0, and the eight corners in the model, bottom four then top four), as the views draw them; a ply has
+no id of its own, and nothing is made or added to the undo history. Floors' and roofs' members aren't edited this way yet.
 
 In the window, Tab on a framed wall under the cursor (selected, or any with Modify in hand) steps through its members there,
 nearest first, then back to the whole wall (`framing_members.rs`): a plan takes those its cut plane crosses within the pick
