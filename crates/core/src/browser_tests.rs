@@ -97,7 +97,8 @@ fn graphical_column_schedules_are_listed_with_the_schedules() {
 #[test]
 fn sheets_group_by_their_title_blocks_paper_and_by_a_field_of_the_sheet_list() {
     let mut s = project();
-    run(&mut s, "modify", json!({"id": s.model.sheets()[0], "approved_by": "Office"}));
+    let sheet = s.model.sheets()[0];
+    run(&mut s, "modify", json!({"id": sheet, "approved_by": "Office"}));
     run(&mut s, "browser_scheme", json!({"name": "Paper", "tree": "sheets", "by": ["size", {"field": "Approved By"}]}));
     run(&mut s, "browser_organization", json!({"sheets": "Paper"}));
     let paper = crate::sheet::paper_size_name(s.model.sheet_paper(s.model.sheets()[0]).unwrap());

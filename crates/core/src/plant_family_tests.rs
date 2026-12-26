@@ -384,7 +384,7 @@ fn editing_a_linked_plant_database_entry_refreshes_the_plan_index() {
     let query = Query { window: None, heights: None, level: Some(before.guid(100000)), cut: None };
     let was = index::candidates(&before, query)[&tree].key.clone();
 
-    let height = plant.mature_height.map(|h| h / 3.0);
+    let height = plant.mature_height.map(|h| h.map(|h| h / 3.0));
     run(
         &mut s,
         "plant_database",
