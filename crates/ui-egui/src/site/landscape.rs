@@ -156,6 +156,11 @@ impl BimApp {
                 self.planting_buttons(ui, ground);
             });
             crate::stacked(ui, |ui| {
+                self.hedge_button(ui);
+                self.season_button(ui);
+                self.plants_in_3d_button(ui);
+            });
+            crate::stacked(ui, |ui| {
                 let tip = msg!(
                     "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
                 );

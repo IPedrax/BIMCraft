@@ -220,7 +220,7 @@ impl BimApp {
     }
 
     /// The view the active tab is of, when it is one whose graphics it keeps.
-    fn active_view_id(&self) -> Option<Id> {
+    pub(crate) fn active_view_id(&self) -> Option<Id> {
         match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
             Sheet::View3D => self.active_3d(),

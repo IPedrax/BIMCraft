@@ -555,6 +555,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a family may be a column family (`category: column`), and a component of one may be held up to a level
 /// (`Component::top_level`, `top_offset`), its `Height` kept in its values as its levels make it. An earlier build of 22 refuses
 /// the family category; a file of 21 holds none and needs no step.
+///
+/// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
+/// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
+/// leaf; a file without them needs no step.
 pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -705,6 +709,11 @@ pub struct PlantShare {
     #[serde(rename = "type")]
     pub type_name: String,
     pub share: f64,
+    /// How old each is drawn, years, and the height each is planted at, mm, which wins over an age; none, full grown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_height: Option<f64>,
 }
 
 /// A planting area: a boundary in a level's plan planted with a mix of plants at a density. Its plants are not kept:
@@ -728,6 +737,58 @@ pub struct PlantingArea {
     pub density: f64,
     #[serde(default)]
     pub seed: u64,
+}
+
+/// How each plant of a hedge is turned: as its family is drawn, each its own way, or the way the line runs under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HedgeTurn {
+    #[default]
+    None,
+    Random,
+    Along,
+}
+
+/// A hedge: a line in a level's plan planted in rows with one plant. Its plants are not kept: where each stands is worked
+/// out ([`crate::site::hedge::bed`]), and they are drawn and counted from that.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hedge {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub level: Guid,
+    /// What it runs along; one that ends where it begins goes round.
+    pub line: Vec<P2>,
+    /// The toposolid its plants stand on; none, they stand `offset` over its level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    /// How far its plants stand over their ground, or over its level, mm.
+    #[serde(default)]
+    pub offset: f64,
+    /// The planting family and the type of it that it is planted with.
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    /// How old each is drawn, years, and the height each is planted at, mm, which wins over an age; none, full grown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_height: Option<f64>,
+    /// How far apart its plants stand along the line, and its rows from each other, mm.
+    pub spacing: f64,
+    #[serde(default = "one_row")]
+    pub rows: u64,
+    /// Every other row half a place on.
+    #[serde(default)]
+    pub stagger: bool,
+    #[serde(default)]
+    pub rotate: HedgeTurn,
+    #[serde(default)]
+    pub seed: u64,
+}
+
+fn one_row() -> u64 {
+    1
 }
 
 /// A solid topographic element, Revit's Toposolid: a boundary on a level, a thickness under its top, and a top shaped by
@@ -4846,6 +4907,12 @@ macro_rules! visit_refs {
                     f(h);
                 }
             }
+            Element::Hedge(h) => {
+                f(& $($m)? h.level);
+                if let Some(g) = & $($m)? h.host {
+                    f(g);
+                }
+            }
             Element::Toposolid(t) => {
                 if let Some(l) = & $($m)? t.pattern_lock { f(& $($m)? l.to.id) }
                 f(& $($m)? t.level);
@@ -5294,6 +5361,8 @@ pub enum Element {
     /// A planting area: a boundary planted with a mix of plants, each worked out and none kept.
     #[serde(rename = "plantingarea")]
     PlantingArea(PlantingArea),
+    /// A hedge: a line planted in rows, its plants worked out and none kept.
+    Hedge(Hedge),
     Dimension(Dimension),
     /// A dimension in a 3D view, between points or edges of the model.
     Dimension3D(Dimension3D),
@@ -5731,7 +5800,7 @@ impl Element {
             Element::Area(_) => "area",
             Element::AreaLine(_) => "arealine",
             Element::PropertyLine(_) => "propertyline",
-            Element::PlantingArea(_) => "planting",
+            Element::PlantingArea(_) | Element::Hedge(_) => "planting",
             Element::Rebar(_) => "rebar",
             Element::Dimension(_) => "dimension",
             Element::Dimension3D(_) => "dimension3d",
@@ -9381,6 +9450,26 @@ impl Model {
         crate::project_geometry::cut_pieces(self, c, &own).ok().flatten().unwrap_or(own)
     }
 
+    /// Component `c`'s solids as a 3D view shows them: [`Model::component_local_pieces`], and for a plant of the plant
+    /// family three shapes, each shown at its own detail level: the whole one at Fine, and lighter ones at Medium and Coarse
+    /// ([`crate::plants::generic::LIGHTER`]). What is exported, measured and cut is always the whole one.
+    pub(crate) fn component_shown_pieces(&self, c: &Component) -> Vec<Piece> {
+        let whole = self.component_local_pieces(c);
+        if !c.void_cuts.is_empty() || !self.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            return whole;
+        }
+        use crate::family::visibility::Visibility;
+        let none = Visibility { coarse: false, medium: false, fine: false, ..Visibility::default() };
+        let at =
+            |pieces: Vec<Piece>, own: Visibility| pieces.into_iter().map(move |p| Piece { vis: Visibility::both(p.vis, Some(own)), ..p });
+        let [coarse, medium] =
+            crate::plants::generic::LIGHTER.map(|chords| crate::family::fineness::sparse(chords, || self.component_family_pieces(c)));
+        at(whole, Visibility { fine: true, ..none })
+            .chain(at(medium, Visibility { medium: true, ..none }))
+            .chain(at(coarse, Visibility { coarse: true, ..none }))
+            .collect()
+    }
+
     /// The shared family shape, before occurrence-specific project cuts.
     pub(crate) fn component_family_pieces(&self, c: &Component) -> Vec<Piece> {
         self.try_component_family_pieces(c).unwrap_or_default()
@@ -11955,6 +12044,7 @@ impl Model {
             Element::AreaLine(l) => Some(l.level),
             Element::PropertyLine(pl) => Some(pl.level),
             Element::PlantingArea(a) => Some(a.level),
+            Element::Hedge(h) => Some(h.level),
             Element::Rebar(rb) => Some(rb.level),
             Element::Dimension(d) => Some(d.level),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
@@ -14158,6 +14248,7 @@ impl Model {
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
+            Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
@@ -17530,6 +17621,11 @@ impl Model {
                 text(&who, "name", &a.name)?;
                 crate::site::check(&who, &a.boundary)?;
                 crate::site::planting::check(self, &who, a)?;
+            }
+            Element::Hedge(h) => {
+                level_ok(h.level)?;
+                text(&who, "name", &h.name)?;
+                crate::site::hedge::check(self, &who, h)?;
             }
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;

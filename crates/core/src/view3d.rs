@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use crate::geom::{self, P2};
-use crate::graphics::{Look, VisualStyle};
+use crate::graphics::{Look, Plants, VisualStyle};
 use crate::model::{Element, Id, Layer, Model, Oblique, TOL};
 use crate::paint;
 use crate::render::{PAPER, Rgb, clip};
@@ -329,7 +329,11 @@ impl Tri {
             let c = Rgb(r, g, b);
             return if o.halftone || look.halftone(self.owner) { look.fade().apply(c) } else { c };
         }
-        look.surface_of(self.curtain_part(), self.owner, self.color)
+        look.surface_of(
+            self.curtain_part(),
+            self.owner,
+            look.bloom_of(self.owner, self.part).map_or(self.color, |f| crate::site::season::tint(self.color, f)),
+        )
     }
 
     /// The colour of its edges in `look`: a demolished layer's in the demolished override's line colour, under whatever
@@ -1235,6 +1239,9 @@ impl Solid {
                     Some(MeshDetails::Paint(paint)) => paint.as_slice(),
                     _ => &[],
                 };
+                // A plant that is never outlined is one face, every solid of it, its facets lit each on its own: its face is numbered
+                // from the top down, past any triangle's place.
+                let soft = crate::family::visibility::softness(*vis).map(|n| u32::MAX - n);
                 for (i, ((p, s), f)) in tris.iter().zip(surfaces).zip(faces).enumerate() {
                     let (color, tex, paint) = paint.get(i).copied().unwrap_or((*color, *tex, 0));
                     out.push(Tri {
@@ -1243,7 +1250,7 @@ impl Solid {
                         color,
                         tex,
                         curve: s.map(|s| first + s).or_else(|| tagged_curve(*curves.get(i)?)).map(|k| (*owner, k)),
-                        face: f.filter(|_| !*shared).map(|f| (first + f) as u32),
+                        face: soft.or(f.filter(|_| !*shared).map(|f| (first + f) as u32)),
                         vis: *vis,
                         part: *part,
                         paint,
@@ -1633,7 +1640,9 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
 pub(crate) fn solids_of_view(m: &Model, made_for: &ViewGeometry) -> Vec<Solid> {
     let ViewGeometry { omitted, shafts_not_cutting, phase } = made_for;
     let mut out = Vec::new();
-    let _ = solids_by_batch(m, None, &|| false, Some(omitted), Some(shafts_not_cutting), phase.as_deref(), |batch| out.extend(batch));
+    let _ = solids_by_batch(m, None, &|| false, (Some(omitted), Plants::Simple), Some(shafts_not_cutting), phase.as_deref(), |batch| {
+        out.extend(batch)
+    });
     out
 }
 
@@ -1644,7 +1653,7 @@ pub(crate) fn solids_cancellable_for_view(m: &Model, view: Option<Id>, cancelled
     let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
     let phase = crate::graphics::phase_of(m, &own);
     let mut out = Vec::new();
-    solids_by_batch(m, None, cancelled, Some(&omitted), Some(&shafts_not_cutting), phase, |batch| out.extend(batch))?;
+    solids_by_batch(m, None, cancelled, (Some(&omitted), Plants::Simple), Some(&shafts_not_cutting), phase, |batch| out.extend(batch))?;
     Some(out)
 }
 
@@ -1656,7 +1665,7 @@ pub(crate) fn solids_among_cancellable(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Vec<Solid>> {
     let mut out = Vec::new();
-    solids_by_batch(m, among, cancelled, None, None, None, |batch| out.extend(batch))?;
+    solids_by_batch(m, among, cancelled, (None, Plants::Simple), None, None, |batch| out.extend(batch))?;
     Some(out)
 }
 
@@ -1665,12 +1674,13 @@ pub(crate) fn solids_among_cancellable(
 const SOLID_BATCH: usize = 128 * 64;
 
 /// The solids of the elements `among` names (none: every one), in the order [`solids`] makes them, handed to `put` a batch of
-/// elements at a time, so what one batch takes is let go before the next is made; none when cancelled.
+/// elements at a time, so what one batch takes is let go before the next is made; none when cancelled. `omitted` are left out,
+/// and plants are drawn as `plants` says.
 fn solids_by_batch(
     m: &Model,
     among: Option<&BTreeSet<Id>>,
     cancelled: &(dyn Fn() -> bool + Sync),
-    omitted: Option<&BTreeSet<Id>>,
+    (omitted, plants): (Option<&BTreeSet<Id>>, Plants),
     shafts_not_cutting: Option<&BTreeSet<Id>>,
     phase: Option<&str>,
     mut put: impl FnMut(Vec<Solid>),
@@ -1686,7 +1696,7 @@ fn solids_by_batch(
         return None;
     }
     let Some(pool) = (elements.len() >= 1000).then(render_pool).flatten() else {
-        put(solids_in_omitting(m, &elements, Some(&index), shafts_not_cutting, phase));
+        put(solids_in_omitting(m, &elements, Some(&index), plants, shafts_not_cutting, phase));
         return Some(());
     };
     use rayon::prelude::*;
@@ -1696,7 +1706,7 @@ fn solids_by_batch(
         let parts = pool.install(|| {
             batch
                 .par_chunks(128)
-                .map(|chunk| (!cancelled()).then(|| solids_in_omitting(m, chunk, Some(&index), shafts_not_cutting, phase)))
+                .map(|chunk| (!cancelled()).then(|| solids_in_omitting(m, chunk, Some(&index), plants, shafts_not_cutting, phase)))
                 .collect::<Vec<_>>()
         });
         put(parts.into_iter().collect::<Option<Vec<_>>>()?.into_iter().flatten().collect());
@@ -2033,6 +2043,8 @@ fn component_solids<'m>(
     // A fitting is of its runs' system and in their insulation.
     let element = m.elements.get(id);
     let system = element.and_then(|e| m.system_colour(e));
+    // A season tints a plant's foliage.
+    let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
     let insulation = m.fitting_insulation(c).map(|(carrier, i)| {
         let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
         (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
@@ -2073,7 +2085,8 @@ fn component_solids<'m>(
             shared: false,
             cut,
             vis: crate::family::visibility::packed(piece.vis, x),
-            part: piece.sub.map_or(0, crate::subcategory::tag),
+            // A form in a subcategory is hidden and shown by it; a plant's foliage elsewhere takes the season's tint.
+            part: piece.sub.map_or_else(|| crate::site::season::part(foliage, &piece.material, 0), crate::subcategory::tag),
             flat_top: false,
             details: skins,
         });
@@ -3420,17 +3433,18 @@ fn curtain_copies(
 /// Element `id`'s solids, as every view has them.
 pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
-    solids_in_omitting(m, &[(id, e)], Some(&*m.wall_index()), None, None)
+    solids_in_omitting(m, &[(id, e)], Some(&*m.wall_index()), Plants::Simple, None, None)
 }
 
 fn solids_in_omitting(
     m: &Model,
     elements: &[(Id, &Element)],
     index: Option<&walls::Index>,
+    plants: Plants,
     omitted: Option<&BTreeSet<Id>>,
     phase: Option<&str>,
 ) -> Vec<Solid> {
-    solids_in_with(m, elements, index, &mut crate::component_geometry::Components::new(m), omitted, phase)
+    solids_in_with(m, elements, index, &mut crate::component_geometry::Components::with_plants(m, plants), omitted, phase)
 }
 
 /// The colour and the skin of element `e` in 3D: its system's colour (a run's or a fitting's, [`Model::system_colour`]), no
@@ -3578,7 +3592,7 @@ fn routed_solids(
 /// box, slab or prism keeps its outline; a form's triangles their box.
 pub(crate) fn plan_shapes(m: &Model, id: Id, e: &Element) -> Vec<(Vec<P2>, f64, f64)> {
     let span = |ps: &[P3]| ps.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[2]), b.max(p[2])));
-    solids_in_omitting(m, &[(id, e)], None, None, None)
+    solids_in_omitting(m, &[(id, e)], None, Plants::Simple, None, None)
         .iter()
         .filter_map(|s| {
             let corners = s.corners();
@@ -3605,6 +3619,53 @@ pub(crate) fn plan_shapes(m: &Model, id: Id, e: &Element) -> Vec<(Vec<P2>, f64, 
                 .then_some((ring, lo, hi))
         })
         .collect()
+}
+
+/// Whether `e` is a plant or what is planted: a component of a planting family, a planting area or a hedge.
+fn is_plant(m: &Model, e: &Element) -> bool {
+    match e {
+        Element::Component(c) => m.families.get(&c.family).is_some_and(|f| f.category == crate::family::Category::Planting),
+        Element::PlantingArea(_) | Element::Hedge(_) => true,
+        _ => false,
+    }
+}
+
+/// Plant `c`, the `n`th of element `id` and the `of`th of its mix, as low-poly solids where the view draws plants so: its
+/// canopy, which a season tints, and the rest of it, both of one face that is never outlined. None where it draws them
+/// simple, or `c` has no such look.
+fn low_poly_solids(
+    m: &Model,
+    components: &mut crate::component_geometry::Components,
+    (id, n, of): (Id, usize, usize),
+    c: &crate::model::Component,
+) -> Option<[Solid; 2]> {
+    if components.plants != Plants::LowPoly {
+        return None;
+    }
+    let low = components.low_poly(c)?;
+    let placed = m.component_placement(c);
+    let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
+    // As see-through as its foliage's material is; no texture, which facets this big would show as patches.
+    let clear = foliage.map_or(0, |name| skin(m, name) & !(TEXTURE | PART));
+    let solid = |range: std::ops::Range<usize>, tex: u32, part: u8| {
+        let colors = low.colors.get(range.clone()).unwrap_or_default();
+        Solid::Mesh {
+            owner: id,
+            color: colors.first().copied().unwrap_or(COMPONENT),
+            tex,
+            tris: low.tris.get(range).unwrap_or_default().iter().map(|t| t.map(|p| placed.place(p))).collect(),
+            caps: 0,
+            round: false,
+            shared: false,
+            cut: false,
+            vis: crate::family::visibility::soft(n),
+            part,
+            flat_top: true,
+            details: Some(Arc::new(MeshDetails::Paint(colors.iter().map(|c| (*c, tex, 0)).collect()))),
+        }
+    };
+    let canopy = foliage.map_or(0, |f| crate::site::season::part(Some(f), f, of));
+    Some([solid(0..low.leaves, clear, canopy), solid(low.leaves..low.tris.len(), 0, 0)])
 }
 
 /// [`solids_in`], its families' geometry from `components`.
@@ -3855,13 +3916,17 @@ fn solids_in_capturing(
                 });
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
-            // A planting area's plants, each as the component it would be; a bed of more than a 3D view shows one by one
+            // A hedge's plants and a planting area's, each as the component it would be; a bed of more than a 3D view shows one by one
             // is one mass, as tall as its plants and in the first one's foliage.
-            Element::PlantingArea(a) => {
-                let plants = crate::site::planting::plants(m, a);
-                if plants.len() > crate::site::planting::MAX_SHAPES {
+            Element::PlantingArea(_) | Element::Hedge(_) => {
+                if components.plants == Plants::None {
+                    continue;
+                }
+                let Some(bed) = crate::site::planting::Bed::of(e) else { continue };
+                let plants = crate::site::planting::plants(m, &bed);
+                if let (true, Element::PlantingArea(a)) = (plants.len() > crate::site::planting::MAX_SHAPES, e) {
                     let first = a.mix.first().and_then(|s| Some((m.families.get(&s.family)?, s)));
-                    let height = first.map_or(300.0, |(f, s)| crate::plants::generic::mature(m, f, &s.type_name).0.0);
+                    let height = first.and_then(|(_, s)| crate::site::planting::size(m, a.level, s)).map_or(300.0, |s| s.0);
                     let foliage = first
                         .and_then(|(f, s)| f.types.get(&s.type_name)?.get(crate::plants::generic::FOLIAGE)?.as_str().map(str::to_string));
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -3869,9 +3934,15 @@ fn solids_in_capturing(
                     let base = m.elevation(a.level);
                     out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
-                    for c in &plants {
+                    for (n, (c, place)) in plants.iter().zip(bed.places.iter()).enumerate() {
+                        if let Some(solids) = low_poly_solids(m, components, (id, n, place.of), c) {
+                            out.extend(solids);
+                            continue;
+                        }
                         let x = m.component_placement(c).axes[0];
+                        let foliage = m.families.get(&c.family).and_then(|f| crate::plants::generic::foliage(f, &c.type_name));
                         for piece in components.solids(c) {
+                            let part = crate::site::season::part(foliage, &piece.material, place.of);
                             let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                             out.push(Solid::Mesh {
                                 owner: id,
@@ -3883,7 +3954,7 @@ fn solids_in_capturing(
                                 shared: false,
                                 cut: false,
                                 vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                                part: 0,
+                                part,
                                 flat_top: false,
                                 details: None,
                             });
@@ -3892,7 +3963,16 @@ fn solids_in_capturing(
                 }
             }
             // Each form in its material's colour; a curved one's facets one surface, as a curved wall's are.
-            Element::Component(c) => out.extend(component_solids(m, id, c, components.solids(c), None)),
+            Element::Component(c) => {
+                if components.plants == Plants::None && is_plant(m, e) {
+                    continue;
+                }
+                if let Some(solids) = low_poly_solids(m, components, (id, 0, 0), c) {
+                    out.extend(solids);
+                    continue;
+                }
+                out.extend(component_solids(m, id, c, components.solids(c), None));
+            }
             // Each tread a block from the floor up to it, each landing a slab up to its top; the last
             // riser of a run climbs onto a landing, or the floor above.
             // A stair of a type, built as the type says.
@@ -4563,6 +4643,29 @@ pub(crate) fn coloured(m: &Model, id: Id) -> Vec<([P3; 3], Rgb)> {
     tris.into_iter().map(|t| (t.p, t.color)).collect()
 }
 
+#[cfg(test)]
+impl Scene {
+    /// How many triangles it has, and how many of them are held once, as copies of a shape.
+    pub(crate) fn sizes(&self) -> (usize, usize) {
+        (self.tris.len(), self.tris.copied())
+    }
+
+    /// The corners of the triangles of element `id`.
+    pub(crate) fn points_of(&self, id: Id) -> Vec<P3> {
+        self.tris.iter().filter(|t| t.owner == id).flat_map(|t| t.p).collect()
+    }
+
+    /// The elements with a surface that is never outlined.
+    pub(crate) fn soft_owners(&self) -> BTreeSet<Id> {
+        self.tris.iter().zip(&self.planes).filter(|(_, p)| is_soft(**p as usize)).map(|(t, _)| t.owner).collect()
+    }
+
+    /// The colour each triangle of element `id` that `look` draws is shaded in.
+    pub(crate) fn shaded_of(&self, id: Id, look: &Look) -> Vec<Rgb> {
+        self.tris.iter().filter(|t| t.owner == id && t.seen_in(look)).map(|t| t.surface(look)).collect()
+    }
+}
+
 /// The model's solids split into their material layers, used by the layer oracle tests.
 #[cfg(test)]
 pub(crate) fn shaded(m: &Model) -> Vec<Solid> {
@@ -5071,6 +5174,21 @@ fn plane_number(k: usize) -> u32 {
     u32::try_from(k).unwrap_or(u32::MAX)
 }
 
+/// The bit of a plane's number that says its surface is soft: never outlined, but in Hidden Line and in a wireframe. A scene
+/// numbers its planes far below it (`update.rs`). `gpu.wgsl`'s `SOFT_PLANE` is the same.
+pub const SOFT_PLANE: u32 = 1 << 31;
+
+/// The number triangle `t` holds of plane `k`: with [`SOFT_PLANE`] where it is a low-poly plant's.
+fn plane_of(t: &Tri, k: usize) -> u32 {
+    let soft = crate::family::visibility::softness(t.vis).is_some();
+    plane_number(k) | if soft { SOFT_PLANE } else { 0 }
+}
+
+/// Whether plane number `k` is a soft surface's.
+fn is_soft(k: usize) -> bool {
+    k as u32 & SOFT_PLANE != 0
+}
+
 /// A scene being made, an element at a time ([`Scene::new_among_cancellable`]).
 struct Making {
     tris: tris::Tris,
@@ -5084,6 +5202,7 @@ struct Making {
     table: PlaneTable,
     keys: HashMap<ShapeKey, usize>,
     shapes: Vec<Vec<[P3; 3]>>,
+    plants: Plants,
 }
 
 impl Making {
@@ -5106,12 +5225,16 @@ impl Making {
         tris::room_for(&mut self.planes, own.len());
         tris::room_for(&mut self.smooth, own.len());
         tris::room_for(&mut self.faces.0, own.len());
-        self.planes.extend(own.iter().zip(&faces).map(|(t, f)| plane_number(self.table.assign_as(t, *f))));
+        self.planes.extend(own.iter().zip(&faces).map(|(t, f)| plane_of(t, self.table.assign_as(t, *f))));
         let shared = &mut self.shared;
         self.smooth.extend(normals.into_iter().map(|n| shared.normal_values(n)));
         self.faces.extend_codes(&faces);
         let start = self.tris.len();
-        let copies = m.elements.get(id).map(|e| update::copies_in(m, id, e, &own, &mut self.keys, &mut self.shapes)).unwrap_or_default();
+        let copies = m
+            .elements
+            .get(id)
+            .map(|e| update::copies_in(m, (id, e), self.plants, &own, &mut self.keys, &mut self.shapes))
+            .unwrap_or_default();
         let len = own.len();
         self.tris.extend_from(&tris::Tris::compact(own, &copies, &self.shapes, &mut self.shared), 0..len);
         self.placements.extend(copies.into_iter().map(|(first, copy)| (start + first, copy)));
@@ -5198,6 +5321,8 @@ pub struct Scene {
     omitted_by_phase: BTreeSet<Id>,
     /// Shafts that do not cut in that view: before creation, after demolition, or in another option.
     shafts_not_cutting: BTreeSet<Id>,
+    /// How that view draws its plants.
+    plants: Plants,
     tris: tris::Tris,
     planes: Vec<u32>,
     smooth: Vec<Option<Arc<[P3; 3]>>>,
@@ -5265,6 +5390,14 @@ pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
         strokes_of_element(m, owner, e, &mut out);
     }
     out
+}
+
+/// Of `strokes`, those of a view that draws plants as `plants` says: with none, no plant's.
+pub(crate) fn strokes_drawn(m: &Model, plants: Plants, mut strokes: Vec<Stroke>) -> Vec<Stroke> {
+    if plants == Plants::None {
+        strokes.retain(|st| !m.elements.get(st.owner).is_some_and(|e| is_plant(m, e)));
+    }
+    strokes
 }
 
 /// Element `owner`'s model lines (`e`, a component, a door or a window), or a toposolid's lines, onto `out`.
@@ -5570,6 +5703,7 @@ pub fn differs_only_in_section_box(before: &Model, after: &Model) -> bool {
     let crate::ids::Changed::Ids(changed) = after.changed_since(before) else { return false };
     let views = [before.default_3d(), after.default_3d()];
     changed.iter().all(|id| views.contains(&Some(*id)))
+        && plants_in(before, None) == plants_in(after, None)
         && Look::of_3d(before).with_section_box(None) == Look::of_3d(after).with_section_box(None)
 }
 
@@ -5587,7 +5721,13 @@ pub fn scene_kept_in(before: &Model, after: &Model, view: Option<Id>) -> bool {
     let crate::ids::Changed::Ids(changed) = after.changed_since(before) else { return false };
     let unseen = |m: &Model, id: Id| m.elements.get(id).is_none_or(|e| matches!(e, Element::View3D(_) | Element::Dimension3D(_)));
     changed.iter().all(|id| unseen(before, *id) && unseen(after, *id))
+        && plants_in(before, view) == plants_in(after, view)
         && Look::of_3d_view(before, view).with_section_box(None) == Look::of_3d_view(after, view).with_section_box(None)
+}
+
+/// How 3D view `view` (the default one when none) draws its plants.
+fn plants_in(m: &Model, view: Option<Id>) -> Plants {
+    view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).map(|g| g.plants).unwrap_or_default()
 }
 
 /// A point's nearness as a number whose order is the nearness's, the nearest the least.
@@ -5933,12 +6073,18 @@ impl Scene {
         Self::new_for_view(m, m.default_3d())
     }
 
+    /// How its plants are drawn.
+    pub fn plants(&self) -> Plants {
+        self.plants
+    }
+
     /// Build geometry using the phase graphics of `view`.
     pub fn new_for_view(m: &Model, view: Option<Id>) -> Scene {
         Self::new_for_view_cancellable(m, view, &|| false).unwrap_or_else(|| Scene {
             geometry_view: view.or(m.default_3d()),
             omitted_by_phase: BTreeSet::new(),
             shafts_not_cutting: BTreeSet::new(),
+            plants: Plants::Simple,
             tris: Vec::new().into(),
             planes: Vec::new(),
             smooth: Vec::new(),
@@ -5973,7 +6119,21 @@ impl Scene {
         let view = view.or(m.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(m, &own);
-        Self::new_among_on(m, None, cancelled, view, Some(&omitted), render_pool())
+        Self::new_among_on(m, None, cancelled, view, (Some(&omitted), own.plants), render_pool())
+    }
+
+    /// The scene a section's or an elevation's whole picture is of: [`Scene::new`]'s, its plants simple whatever the default 3D
+    /// view draws, as a section draws them.
+    pub(crate) fn of_sections(m: &Model) -> Scene {
+        Self::with_plants(m, Plants::Simple)
+    }
+
+    /// [`Scene::new`]'s scene, its plants drawn as `plants` says.
+    pub(crate) fn with_plants(m: &Model, plants: Plants) -> Scene {
+        let own = m.default_3d().and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(m, &own);
+        Self::new_among_on(m, None, &|| false, m.default_3d(), (Some(&omitted), plants), render_pool())
+            .unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     /// The scene of the elements `among` names (none: every one), each as the whole scene has it: what a 3D view of a model too
@@ -5982,7 +6142,7 @@ impl Scene {
         let view = m.default_3d();
         let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(m, &own);
-        Self::new_among_on(m, among, cancelled, view, Some(&omitted), render_pool())
+        Self::new_among_on(m, among, cancelled, view, (Some(&omitted), own.plants), render_pool())
     }
 
     /// [`Scene::new_among_cancellable`], each batch's triangles made on `pool`'s threads, or on this one: the same scene, to
@@ -5992,7 +6152,7 @@ impl Scene {
         among: Option<&BTreeSet<Id>>,
         cancelled: &(dyn Fn() -> bool + Sync),
         geometry_view: Option<Id>,
-        omitted: Option<&BTreeSet<Id>>,
+        (omitted, plants): (Option<&BTreeSet<Id>>, Plants),
         pool: Option<&rayon::ThreadPool>,
     ) -> Option<Scene> {
         if cancelled() {
@@ -6010,6 +6170,7 @@ impl Scene {
             table: PlaneTable::default(),
             keys: HashMap::new(),
             shapes: Vec::new(),
+            plants,
         };
         // A batch at a time, its elements' triangles made, their faces named and painted, on every core; then put in their
         // order on this one, their planes numbered and each copy of a shape among them held once. The whole scene's triangles,
@@ -6036,7 +6197,7 @@ impl Scene {
                 made.one(m, r);
             }
         };
-        solids_by_batch(m, among, cancelled, omitted, Some(&shafts_not_cutting), phase, |batch| {
+        solids_by_batch(m, among, cancelled, (omitted, plants), Some(&shafts_not_cutting), phase, |batch| {
             let mut solids = std::mem::take(&mut carried);
             solids.extend(batch);
             let last = solids.last().map(Solid::owner);
@@ -6068,6 +6229,7 @@ impl Scene {
             geometry_view,
             omitted_by_phase: omitted.cloned().unwrap_or_default(),
             shafts_not_cutting,
+            plants,
             tris: made.tris,
             planes: made.planes,
             smooth: made.smooth,
@@ -6081,7 +6243,7 @@ impl Scene {
             levels,
             boxes: scope_boxes(m),
             scans,
-            strokes: strokes_of(m),
+            strokes: strokes_drawn(m, plants, strokes_of(m)),
             edges: OnceLock::new(),
             near: OnceLock::new(),
             placements: made.placements,
@@ -6355,7 +6517,7 @@ impl Scene {
             return None;
         }
         let mut table = PlaneTable::default();
-        let planes = tris.iter().zip(&faces.0).map(|(t, f)| plane_number(table.assign_as(t, *f))).collect();
+        let planes = tris.iter().zip(&faces.0).map(|(t, f)| plane_of(t, table.assign_as(t, *f))).collect();
         if cancelled() {
             return None;
         }
@@ -6428,6 +6590,7 @@ impl Scene {
             geometry_view: None,
             omitted_by_phase: BTreeSet::new(),
             shafts_not_cutting: BTreeSet::new(),
+            plants: Plants::Simple,
             tris: tris.into(),
             planes: Vec::new(),
             smooth: Vec::new(),
@@ -8010,7 +8173,7 @@ impl Scene {
         let plane = |side: usize| self.planes.get(side / 3).copied();
         let mut edges: Vec<(usize, [P3; 2])> = sides
             .chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
-            .filter(|on| !matches!(on, [x, y] if plane(x.2) == plane(y.2)))
+            .filter(|on| !matches!(on, [x, y] if plane(x.2) == plane(y.2) && !plane(x.2).is_some_and(|k| is_soft(k as usize))))
             .filter_map(|on| {
                 let (i, k) = (on.first()?.2 / 3, on.first()?.2 % 3);
                 let t = self.tris.get(i)?;
@@ -8290,7 +8453,8 @@ impl Scene {
         let shadows = display.ambient_shadows.then(|| ambient(&depth, (w, h), cam, cancelled));
         let outlined = (display.silhouette > 0).then(|| {
             let plane = |k: usize| hit.get(k).and_then(|t| self.planes.get(*t as usize)).map(|p| *p as usize);
-            outlines(&depth, &plane, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE), cancelled)
+            let lined = |k: usize, n: usize| flat || line_between((k, n), (w, h), &depth, &plane, cam);
+            outlines(&depth, &plane, &lined, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE), cancelled)
         });
         if cancelled() {
             return Image::empty();
@@ -8425,7 +8589,9 @@ impl Scene {
         let pixel = |k: usize, tints: &BTreeMap<Id, Rgb>| {
             // A surface's edge is where it meets another surface or nothing; a point is not one.
             let outline = outlined.as_ref().is_some_and(|o| o.get(k) == Some(&true));
-            let edge = dot(k).is_none() && (outline || (edges && edge_at(k, (w, h), &plane, &|n| dot(n).is_some())));
+            // Nor is a low-poly plant's, but in Hidden Line.
+            let lined = |k: usize, n: usize| flat || line_between((k, n), (w, h), &depth, &plane, cam);
+            let edge = dot(k).is_none() && (outline || (edges && edge_at(k, (w, h), &plane, &|n| dot(n).is_some(), &lined)));
             let owner_at = |k: usize| tri(k).and_then(|t| self.tris.get(t)).map(|t| t.owner);
             let tint = owner_at(k).and_then(|o| tints.get(&o));
             // An edge is drawn in the colour the view gives the edges of what it bounds.
@@ -8485,7 +8651,12 @@ impl Scene {
                 let empty = BTreeMap::new();
                 per_pixel((w, h), [0u8; 4], &|k| pixel(k, &empty), cancelled).into_iter().flatten().collect()
             };
-            let edges = per_pixel((w, h), false, &|k| dot(k).is_none() && edge_at(k, (w, h), &plane, &|n| dot(n).is_some()), cancelled);
+            let edges = per_pixel(
+                (w, h),
+                false,
+                &|k| dot(k).is_none() && edge_at(k, (w, h), &plane, &|n| dot(n).is_some(), &|_, _| true),
+                cancelled,
+            );
             SectionPaint { base, edges }
         });
         if cancelled() {
@@ -9246,6 +9417,7 @@ fn ambient(depth: &[f32], (w, h): (usize, usize), cam: &Camera, cancelled: &(dyn
 fn outlines(
     depth: &[f32],
     plane: &(dyn Fn(usize) -> Option<usize> + Sync),
+    lined: &(dyn Fn(usize, usize) -> bool + Sync),
     (w, h): (usize, usize),
     cam: &Camera,
     width: u32,
@@ -9256,6 +9428,7 @@ fn outlines(
         (Some(a), Some(b)) => plane(k) != plane(n) && f64::from((a - b).abs()) > cam.slack(OUTLINE_GAP, f64::from(a.max(b))),
         (a, b) => a.is_some() != b.is_some(),
     };
+    let gap = |k: usize, n: usize| gap(k, n) && lined(k, n);
     let across: Vec<bool> = per_pixel((w, h), false, &|k| k % w + 1 < w && gap(k, k + 1), cancelled);
     let down: Vec<bool> = per_pixel((w, h), false, &|k| k / w + 1 < h && gap(k, k + w), cancelled);
     // Whether `mask` holds anywhere `lo..=hi` from each pixel, along a row or down a column.
@@ -9279,22 +9452,56 @@ fn outlines(
     per_pixel((w, h), false, &|k| across[k] || down[k], cancelled)
 }
 
+/// Whether two neighbouring pixels of a `w` by `h` picture on different planes may have a line between them: always but where one
+/// is on a soft surface ([`SOFT_PLANE`]), a low-poly plant. A plant has no line of its own, against another, the sky or what is
+/// behind it; what stands in front of one keeps its line, told by lying nearer than the plant by [`OUTLINE_GAP`] pixels' worth
+/// and twice as much again as it slopes a pixel, so the ground a trunk stands in, near it in depth, draws none round its foot.
+/// `gpu.wgsl`'s `line_between` is the same rule.
+fn line_between(
+    (k, n): (usize, usize),
+    (w, h): (usize, usize),
+    depth: &[f32],
+    plane: &dyn Fn(usize) -> Option<usize>,
+    cam: &Camera,
+) -> bool {
+    let (a, b) = (plane(k), plane(n));
+    let (hard, soft) = match (a.is_some_and(is_soft), b.is_some_and(is_soft)) {
+        (false, false) => return true,
+        (true, true) => return false,
+        (true, false) => (n, k),
+        (false, true) => (k, n),
+    };
+    let at = |k: usize| depth.get(k).copied().filter(|d| d.is_finite()).map(f64::from);
+    let (Some(front), Some(back)) = (at(hard), at(soft)) else { return false };
+    // The pixel past the hard one, away from the soft one: how its surface slopes there.
+    let past = (2 * hard).checked_sub(soft).filter(|p| *p < w * h && (p / w == hard / w || p % w == hard % w));
+    let slope = past.filter(|p| plane(*p) == plane(hard)).and_then(at).map_or(0.0, |d| (d - front).abs());
+    front - back > cam.slack(OUTLINE_GAP, front) + 2.0 * slope
+}
+
 /// Whether pixel `k` of a `w` by `h` picture is on an edge, as each pixel's `plane` (none: nothing there) and whether a scan's
 /// point is drawn there (`dot`, never an edge's neighbour) say: where its plane changes to the pixel's right or below it. And a
 /// surface two pixels across between others (a face seen nearly edge on, a door leaf's top under its head) is edge throughout:
-/// otherwise its own colour shows between its two lines a pixel here and there, as a broken line. `gpu.wgsl`'s `edge_at` is
-/// the same rule.
-fn edge_at(k: usize, (w, h): (usize, usize), plane: &dyn Fn(usize) -> Option<usize>, dot: &dyn Fn(usize) -> bool) -> bool {
+/// otherwise its own colour shows between its two lines a pixel here and there, as a broken line. Two neighbours `lined` says have
+/// no line between them have none ([`line_between`]). `gpu.wgsl`'s `edge_at` is the same rule.
+fn edge_at(
+    k: usize,
+    (w, h): (usize, usize),
+    plane: &dyn Fn(usize) -> Option<usize>,
+    dot: &dyn Fn(usize) -> bool,
+    lined: &dyn Fn(usize, usize) -> bool,
+) -> bool {
     let (px, py) = (k % w, k / w);
     let here = plane(k);
-    let differs = |n: usize| !dot(n) && plane(n) != here;
-    if (px + 1 < w && differs(k + 1)) || (py + 1 < h && differs(k + w)) {
+    // Pixel `n` against its neighbour `by`, which is on this plane.
+    let differs = |n: usize, by: usize| !dot(n) && plane(n) != here && lined(by, n);
+    if (px + 1 < w && differs(k + 1, k)) || (py + 1 < h && differs(k + w, k)) {
         return true;
     }
     let same = |n: usize| !dot(n) && plane(n) == here;
     here.is_some()
-        && ((px >= 1 && px + 2 < w && differs(k - 1) && same(k + 1) && differs(k + 2))
-            || (py >= 1 && py + 2 < h && differs(k - w) && same(k + w) && differs(k + 2 * w)))
+        && ((px >= 1 && px + 2 < w && differs(k - 1, k) && same(k + 1) && differs(k + 2, k + 1))
+            || (py >= 1 && py + 2 < h && differs(k - w, k) && same(k + w) && differs(k + 2 * w, k + w)))
 }
 
 /// `a`, and `b` over it: `b` as much as `weight` (0 to 1) says.
@@ -10876,7 +11083,7 @@ mod tests {
             }
             tris
         };
-        assert_eq!(triangles(solids(&m)), triangles(solids_in_omitting(&m, &elements, None, None, None)));
+        assert_eq!(triangles(solids(&m)), triangles(solids_in_omitting(&m, &elements, None, Plants::Simple, None, None)));
     }
 
     #[test]
@@ -12959,8 +13166,8 @@ mod tests {
         }
         let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
         for (what, s) in [("tower", &tower), ("painted", &painted)] {
-            let one = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), None, None).unwrap();
-            let many = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), None, Some(&pool)).unwrap();
+            let one = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple), None).unwrap();
+            let many = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple), Some(&pool)).unwrap();
             assert!(one.tris.len() > 1000, "{what}: {} triangles", one.tris.len());
             assert!(one.tris == many.tris, "{what}: triangles");
             assert_eq!(one.planes, many.planes, "{what}: planes");
@@ -12975,7 +13182,10 @@ mod tests {
             let skins = |x: &Scene| x.skins.iter().map(Option::is_some).collect::<Vec<_>>();
             assert_eq!(skins(&one), skins(&many), "{what}: textures");
             assert_eq!(one.table.next, many.table.next, "{what}: planes numbered");
-            assert!(Scene::new_among_on(&s.model, None, &|| true, s.model.default_3d(), None, Some(&pool)).is_none(), "{what}: abandoned");
+            assert!(
+                Scene::new_among_on(&s.model, None, &|| true, s.model.default_3d(), (None, Plants::Simple), Some(&pool)).is_none(),
+                "{what}: abandoned"
+            );
         }
     }
 }

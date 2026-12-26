@@ -111,13 +111,13 @@ pub fn intern(key: &str) -> &'static str {
 pub const FIRST_TAG: u8 = 16;
 
 /// The tag a 3D solid of a form drawn in subcategory `key` carries, so a view that hides that subcategory leaves it out: one
-/// for each key, kept for the program's life as [`intern`] keeps the keys. Past the [`FIRST_TAG`]..=255 a solid can carry,
-/// 0: drawn with its element, whatever the view says of its subcategory.
+/// for each key, kept for the program's life as [`intern`] keeps the keys. Past the tags from [`FIRST_TAG`] to the plants'
+/// [`crate::site::season::CANOPY`] a solid can carry, 0: drawn with its element, whatever the view says of its subcategory.
 pub fn tag(key: &'static str) -> u8 {
     let mut tagged = tags().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let at = match tagged.iter().position(|k| *k == key) {
         Some(at) => at,
-        None if tagged.len() < usize::from(u8::MAX - FIRST_TAG) + 1 => {
+        None if tagged.len() < usize::from(crate::site::season::CANOPY - FIRST_TAG) => {
             tagged.push(key);
             tagged.len() - 1
         }

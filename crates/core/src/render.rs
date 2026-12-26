@@ -1777,6 +1777,7 @@ fn plan_filter<'a>(
             Element::AreaLine(l) => l.level == level && area_set == Some(l.set.as_str()),
             Element::PropertyLine(pl) => pl.level == level,
             Element::PlantingArea(a) => a.level == level,
+            Element::Hedge(h) => h.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
             // A 3D view's own dimension shows in no plan.
@@ -2735,6 +2736,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             }
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
+            Element::Hedge(h) if h.level == level => {
+                extent.extend(crate::site::hedge::bed(h).places.iter().map(|p| p.at).chain(h.line.iter().copied()))
+            }
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_points(t).into_iter().skip(1)),
@@ -4220,7 +4224,7 @@ fn section_picture_capturing(
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
     if twins() {
-        let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::new(m) };
+        let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::of_sections(m) };
         let whole = whole.with_symbols(m, (&cam, &clip), &look, scale_of(m, id));
         if let Err(e) = picture.same_as(&whole.cut_detailed(&cam, &clip, tints, &look, &detail)) {
             panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
@@ -7248,10 +7252,17 @@ fn plan_raw_capturing<'m>(
             // its type's line style where it names one.
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
                 let style = m.families.get(&c.family).and_then(|f| crate::plants::generic::line_style(f, &c.type_name));
-                plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false);
+                let bloom = resolved.season.and_then(|month| {
+                    let f = m.families.get(&c.family)?;
+                    let color = crate::site::season::flower(m, f, &c.type_name, month)?;
+                    let spread = crate::plants::generic::bucket(crate::plants::generic::shown(m, f, c)?.spread);
+                    let at = m.component_placement(c).origin;
+                    Some((color, P2(at[0], at[1]), spread))
+                });
+                plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false, bloom);
             } else if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
                 // An irrigation head's or valve's symbol, at its size on this plan's paper, a head's throw and coverage apart.
-                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false);
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false, None);
             } else if let Some((_, category)) = fitting {
                 // A fitting's symbol in its category's Single-Line Symbols, which a view hides apart from its body.
                 let sub = crate::graphics::SUBCATEGORIES.iter().find(|s| s.parent == category && s.key.ends_with("symbol")).map(|s| s.key);
@@ -7957,7 +7968,11 @@ fn plan_raw_capturing<'m>(
                 }
             }
             Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
-            Element::PlantingArea(a) if a.level == level => planting_area(&mut d, m, id, a, &|sub| resolved.hides(sub)),
+            Element::PlantingArea(crate::model::PlantingArea { level: on, .. }) | Element::Hedge(crate::model::Hedge { level: on, .. })
+                if *on == level =>
+            {
+                bed(&mut d, m, id, e, &|sub| resolved.hides(sub), resolved.season);
+            }
             // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
             // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
             // members.
@@ -8427,8 +8442,21 @@ fn plant_marks(
     style: Option<&str>,
     hides: &dyn Fn(&str) -> bool,
     dense: bool,
+    bloom: Option<(Rgb, P2, f64)>,
 ) {
     use crate::plants::symbol;
+    // In bloom in the view's season: a pale round of its flowers' colour, as wide as its canopy, under its symbol.
+    if let Some((color, at, spread)) = bloom.filter(|_| !dense && !hides(symbol::CANOPY)) {
+        d.sub(Some(symbol::CANOPY));
+        let spread = 0.94 * spread;
+        let ring: Vec<P2> = (0..48)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * std::f64::consts::TAU / 48.0).sin_cos();
+                P2(at.0 + spread / 2.0 * cos, at.1 + spread / 2.0 * sin)
+            })
+            .collect();
+        d.fill(&[ring], crate::site::season::pale(color));
+    }
     let st = style.and_then(|n| m.line_styles.get(n));
     if let Some(n) = style.filter(|_| st.is_none()) {
         note_once(d, format!("a plant type's line style `{n}` is no line style of the project's: its lines are drawn as Planting's"));
@@ -8449,32 +8477,38 @@ fn plant_marks(
     d.sub(None);
 }
 
-/// A planting area in its level's plan: its edge dashed, and each of its plants its type's symbol where it stands, as a
+/// A planting area or a hedge, `e`, in its level's plan: the area's edge dashed or the hedge's line, and each of its plants its type's symbol where it stands, as a
 /// placed plant's is drawn; an area of more than [`crate::site::planting::MAX_OUTLINES`] plants draws them all as
 /// circles, and one of more than [`crate::site::planting::MAX_CIRCLES`] each plant's middle mark alone.
-fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingArea, hides: &dyn Fn(&str) -> bool) {
+fn bed(d: &mut Drawing, m: &Model, id: Id, e: &Element, hides: &dyn Fn(&str) -> bool, season: Option<u8>) {
     use crate::plants::{generic, symbol};
-    d.dashed(&a.boundary, BY_CATEGORY, INK, true);
-    let places = crate::site::planting::places(a);
+    let Some(a) = crate::site::planting::Bed::of(e) else { return };
+    match e {
+        Element::PlantingArea(a) => d.dashed(&a.boundary, BY_CATEGORY, INK, true),
+        Element::Hedge(h) => d.dashed(&h.line, BY_CATEGORY, INK, false),
+        _ => {}
+    }
+    let places = &a.places;
     let own = m.guid(id);
     let dense = places.len() > crate::site::planting::MAX_CIRCLES;
     let many = places.len() > crate::site::planting::MAX_OUTLINES;
-    // Each plant of the mix: its symbol, how wide, how thick its trunk, its line style.
-    type Look<'a> = (&'static str, f64, f64, Option<&'a str>);
+    // Each plant of the mix: its symbol, how wide, how thick its trunk, its line style, its flowers in the view's season.
+    type Look<'a> = (&'static str, f64, f64, Option<&'a str>, Option<Rgb>);
     let kinds: Vec<Option<Look>> = a
         .mix
         .iter()
         .map(|s| {
             let f = m.families.get(&s.family)?;
-            let ((height, spread), _, _) = generic::mature(m, f, &s.type_name);
+            let (height, spread) = crate::site::planting::size(m, a.level, s)?;
             let symbol = if many || !generic::draws(f) { symbol::SYMBOLS[0] } else { generic::plan_symbol(f, &s.type_name) };
             let trunk = generic::model_said(f, &s.type_name).and_then(|(_, g)| g.trunk).map_or(0.0, |(_, r)| 2.0 * r * height);
             let spread = if generic::grows(f) { generic::bucket(spread) } else { 500.0 };
-            Some((symbol, spread, trunk, generic::line_style(f, &s.type_name)))
+            let bloom = season.and_then(|month| crate::site::season::flower(m, f, &s.type_name, month));
+            Some((symbol, spread, trunk, generic::line_style(f, &s.type_name), bloom))
         })
         .collect();
     for (i, place) in places.iter().enumerate() {
-        let Some(Some((symbol, spread, trunk, style))) = kinds.get(place.of) else { continue };
+        let Some(Some((symbol, spread, trunk, style, bloom))) = kinds.get(place.of) else { continue };
         let seed = crate::site::planting::seed_of(own, i).as_u128();
         let (sin, cos) = place.angle.to_radians().sin_cos();
         let put = |q: P2| P2(place.at.0 + q.0 * cos - q.1 * sin, place.at.1 + q.0 * sin + q.1 * cos);
@@ -8482,7 +8516,7 @@ fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingA
             .into_iter()
             .map(|(k, sub, c)| (k.map(put), sub, c))
             .collect();
-        plant_marks(d, m, plant, *style, hides, dense);
+        plant_marks(d, m, plant, *style, hides, dense, bloom.map(|c| (c, place.at, *spread)));
     }
 }
 

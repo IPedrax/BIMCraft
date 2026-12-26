@@ -22,6 +22,8 @@ struct Look {
     part: u8,
     /// The material a component's face is painted ([`Tri::paint`]).
     paint: u32,
+    /// Its visibility bits: none, or a low-poly plant's ([`crate::family::visibility::soft`]).
+    vis: u32,
 }
 
 impl Look {

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Icon, Status, big_button, ribbon};
+use crate::{BimApp, Icon, Status, ribbon};
 
 /// A surface of the file, as the box lists it.
 struct Row {
@@ -44,7 +44,7 @@ impl BimApp {
         let tip = msg!(
             "Import Toposurface: terrain from other software, kept as it came, to show, measure and export; Create Toposolid makes ground to edit from it"
         );
-        let r = big_button(ui, Icon::Toposurface, "Import Toposurface", self.site.landxml.is_some(), tip);
+        let r = crate::stacked_button(ui, Icon::Toposurface, "Import Toposurface", self.site.landxml.is_some(), tip);
         ribbon::choices(ui, &r, false, |ui| {
             if ui.button(t("From LandXML…")).clicked() {
                 self.open_landxml_import();

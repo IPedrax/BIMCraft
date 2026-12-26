@@ -44447,6 +44447,278 @@ msgstr ""
 msgid "a column's top level stays: its shaft goes up to it"
 msgstr ""
 
+#: crates/ui-egui/src/plants.rs:939
+msgid "A plant of your own that begins with this one's values, as a cultivar does"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:712
+msgid "A plant of your own, in a database of the project"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:230
+msgid "Age (years)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:228
+msgid "Along the Line"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:55
+msgid "April"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:59
+msgid "August"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:175
+msgid "Bake: its plants made single plants in one group, each to be moved or changed by itself; the hedge goes"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1141
+msgid "Blooms in:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1126
+msgid "Botanical name:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:167
+msgid "Coldest (°C)"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1133
+msgid "Coldest (°C):"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:203
+msgid "Create Hedge Line"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:63
+msgid "December"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:933
+msgid "Delete Plant"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:989
+msgid "Draw the hedge's line as lines joined end to end"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:817
+msgid "Duplicate Plant"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:204
+msgid "Edit Hedge Line"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:172
+msgid "Edit Line"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:171
+msgid "Edit Line: draw the line the hedge runs along again; its plants follow"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:335
+msgid "Every other row half a place on"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:53
+msgid "February"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1140
+msgid "Flower colour:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1139
+msgid "Foliage colour:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1134
+msgid "Growth rate:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1129
+msgid "Habit:"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:147
+msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says, on the ground under it. It is one element: select it to change its plant, its spacing and its rows in Properties, or to draw its line again"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:326
+msgid "How far apart the plants stand along the line, and the rows from each other"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:52
+msgid "January"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:58
+msgid "July"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:57
+msgid "June"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1130
+msgid "Leaf retention:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1136
+msgid "Light:"
+msgstr ""
+
+#: crates/core/src/graphics.rs:824
+msgid "Low Poly"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:54
+msgid "March"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:56
+msgid "May"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1161
+msgid "Native to:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:817
+msgid "New Plant"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:712
+msgid "New Plant…"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:206
+msgid "None: in leaf"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1075
+#: crates/ui-egui/src/plants.rs:1078
+#: crates/ui-egui/src/plants.rs:1090
+msgid "Not known"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:62
+msgid "November"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:61
+msgid "October"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:234
+msgid "Open the 3D view first"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1119
+msgid "Pick a colour"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1128
+msgid "Plant family:"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:224
+msgid "Plants: how this 3D view draws its plants, planting areas and hedges. None leaves them out; Simple is their plain shapes; Low Poly is shapes of flat facets with no outlines, but in Hidden Line. Nothing in the project changes"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:228
+msgid "Random"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:196
+msgid "Season: the month this view's plants are drawn in. Those that bloom then have their canopy in the colour of their flowers, as the plant database gives them; nothing in the project changes"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:60
+msgid "September"
+msgstr ""
+
+#: crates/core/src/graphics.rs:823
+msgid "Simple"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1138
+msgid "Soil pH from:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1138
+msgid "Soil pH to:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1132
+msgid "Spread from:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1132
+msgid "Spread to:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:223
+#: crates/ui-egui/src/site/planting.rs:334
+msgid "Stagger"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:933
+msgid "Takes it out of its database, where no type is it"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:157
+msgid "The mature spread is two lengths: from, and to."
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:161
+msgid "The soil pH is two numbers: from, and to."
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1162
+msgid "Toxic to pets:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1160
+msgid "Uses:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1135
+msgid "Water need:"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:164
+msgid "Years to maturity"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:1133
+msgid "Years to maturity:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:231
+#: crates/ui-egui/src/site/planting.rs:497
+msgid "by age"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:476
+msgid "{} (copy)"
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:540
+msgid "{} is in {} now."
+msgstr ""
+
+#: crates/ui-egui/src/plants.rs:564
+msgid "{} is out of {}."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"
@@ -59451,4 +59723,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:1900
 #~ msgid "Sketch Path, Pick Path or Pick Edges for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+#~ msgstr ""
+#: crates/ui-egui/src/site/planting.rs:147
+#~ msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
 #~ msgstr ""

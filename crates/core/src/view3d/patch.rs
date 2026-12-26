@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use super::tris;
-use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
+use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_of, rules_of, skins_for};
 use crate::model::{Element, Id, Model};
 
 /// What an edit changed of a scene.
@@ -42,6 +42,7 @@ impl Scene {
         let own_before = self.geometry_view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
         if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
             || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
+            || own.plants != self.plants
             || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
                 && [before, after]
                     .iter()
@@ -78,7 +79,7 @@ impl Scene {
             let codes = Faces::from_iter(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p)))).0;
             faces.extend_codes(&codes);
             smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_over_as(&self.table, t, *f))));
+            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_of(t, table.assign_over_as(&self.table, t, *f))));
             let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
             let start = tris.len();
             tris.extend(own);
@@ -102,10 +103,12 @@ impl Scene {
                 }
             }
         }
+        let strokes = super::strokes_drawn(after, self.plants, strokes);
         let scene = Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
             shafts_not_cutting: self.shafts_not_cutting.clone(),
+            plants: self.plants,
             tris,
             planes,
             smooth,

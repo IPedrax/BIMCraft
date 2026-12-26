@@ -14,7 +14,7 @@ mod irrigation;
 mod irrigation_check;
 mod landscape;
 mod map;
-mod planting;
+pub(crate) mod planting;
 mod shell;
 mod stormwater;
 mod surface;

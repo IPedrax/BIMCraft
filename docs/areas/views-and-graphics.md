@@ -773,7 +773,8 @@ and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62%
 a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
 light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
 mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
-menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+menu, alike in both looks of the window, and runs the command on the 3D view on screen. Low-poly plants are never outlined
+in Shaded ([planting](planting.md#low-poly-plants)).
 
 Cast shadows (`view3d/shadow.rs`, `graphic_display_options`' `cast_shadows`, the dialog's Cast Shadows tick) darken a face
 where something stands between it and the view's light. The scene's opaque triangles are drawn once from the light, depths
