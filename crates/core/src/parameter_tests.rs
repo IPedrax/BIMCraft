@@ -59,16 +59,16 @@ fn csv_instance_values_preview_import_and_undo_together() {
 #[test]
 fn instance_values_read_as_every_other_table_does() {
     let (mut s, a) = walled();
-    for (name, kind) in [("Label", "text"), ("Installed length", "length"), ("Count", "integer")] {
+    for (name, kind) in [("Label", "text"), ("Installed length", "length"), ("Panes", "integer")] {
         run(&mut s, "parameter", json!({"name": name, "kind": kind, "categories": ["wall"]}));
     }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("values.csv");
-    std::fs::write(&path, format!("\u{feff}Value;Element;Parameter\n'=A1;{a};Label\n12,5;{a};Installed length\n3;{a};Count\n")).unwrap();
+    std::fs::write(&path, format!("\u{feff}Value;Element;Parameter\n'=A1;{a};Label\n12,5;{a};Installed length\n3;{a};Panes\n")).unwrap();
     run(&mut s, "parameter_values_import", json!({"path": path}));
     assert_eq!(params_of(&s, a)["Label"], "=A1");
     assert_eq!(params_of(&s, a)["Installed length"], 12.5);
-    assert_eq!(params_of(&s, a)["Count"], 3);
+    assert_eq!(params_of(&s, a)["Panes"], 3);
     let book = dir.path().join("values.xlsx");
     let cell = |t: &str| crate::xlsx::Cell::Text(t.to_string());
     let heads = ["Element", "Parameter", "Value"].map(String::from);
