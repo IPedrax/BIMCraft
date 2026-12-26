@@ -15,6 +15,8 @@ pub(crate) struct DisplayedForms {
 }
 
 struct DisplayedPiece {
+    /// What of the family it is, where it was built from the family rather than drawn: else told by the GUIDs.
+    built: Option<Part>,
     /// The GUID of the form it is of (in the family whose placement drew it) and the nested instances it is part of.
     form: Guid,
     path: Vec<Guid>,
@@ -26,6 +28,8 @@ struct DisplayedPiece {
     /// Its edges as the view shows them, in the view's millimetres: in plan, the strokes it was drawn with; in an elevation,
     /// its seen edges less where another piece lies nearer the eye, worked out when first asked.
     edges: OnceLock<Vec<(P2, P2)>>,
+    /// Its own edges, whatever lies nearer the eye: what it is lit by while the view shows none of them.
+    concealed: OnceLock<Vec<(P2, P2)>>,
     /// Its box in the view's millimetres and depth (larger nearer the eye), and each run of [`PATCH`] of its triangles' box:
     /// what quickly rules out a piece, or part of one, that can't hide an edge.
     bounds: OnceLock<[P3; 2]>,
@@ -52,53 +56,65 @@ impl DisplayedForms {
             owner.grouped = true;
             return;
         }
-        self.pieces.push(DisplayedPiece {
-            form,
-            path,
-            tris,
-            grouped: false,
-            edges: OnceLock::new(),
-            bounds: OnceLock::new(),
-            patch_bounds: OnceLock::new(),
-        });
+        self.pieces.push(DisplayedPiece::new(None, form, path, tris));
     }
 
     /// A piece a plan drew, with the strokes it drew it with.
     pub(crate) fn push_plan(&mut self, piece: crate::family::Piece, edges: Vec<(P2, P2)>) {
-        self.pieces.push(DisplayedPiece {
-            form: piece.form,
-            path: piece.path,
-            tris: piece.tris,
-            grouped: false,
-            edges: OnceLock::from(edges),
-            bounds: OnceLock::new(),
-            patch_bounds: OnceLock::new(),
-        });
+        let mut drawn = DisplayedPiece::new(None, piece.form, piece.path, piece.tris);
+        drawn.edges = OnceLock::from(edges);
+        self.pieces.push(drawn);
+    }
+
+    /// What view `which` would draw of `family` (sized by `values`), for a view that keeps nothing of what it drew (a
+    /// ceiling plan): each form's solid within its heights, and each nested instance as the view draws it.
+    pub(super) fn undrawn(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Self {
+        let solids =
+            family.build_indexed(&super::super::kernel::MeshKernel, values, &mut HashMap::new(), &mut Default::default()).unwrap_or_default();
+        let forms = solids.into_iter().filter(|(_, p)| in_view_range(p, st, which)).map(|(i, p)| (Part::Form(i), p.tris));
+        let nested = (0..family.nested_instances.len()).map(|i| (Part::Nested(i), nested_drawn(family, values, st, which, i)));
+        let pieces = forms
+            .chain(nested)
+            .filter(|(_, tris)| !tris.is_empty())
+            .map(|(part, tris)| DisplayedPiece::new(Some(part), Guid::default(), Vec::new(), tris))
+            .collect();
+        Self { pieces, host: None }
     }
 
     /// What of the family the piece on top at `at` is, among those `keep` keeps: in plan the highest, in an elevation the
     /// nearest the eye.
     pub(super) fn face(&self, st: &Staged, which: Which, at: P2, keep: impl Fn(Part) -> bool) -> Option<Part> {
+        self.faces(st, which, at, keep).first().copied()
+    }
+
+    /// What of the family `keep` keeps covers `at`, the nearest the eye first and each once, those behind another included.
+    pub(super) fn faces(&self, st: &Staged, which: Which, at: P2, keep: impl Fn(Part) -> bool) -> Vec<Part> {
         // Where the picture shows the wall it stands in, nothing of it is seen.
         if self.host.as_ref().is_some_and(|host| host.hides(at)) {
-            return None;
+            return Vec::new();
         }
-        let mut hit = None;
-        for piece in &self.pieces {
-            if let Some(part) = piece.part(st).filter(|part| keep(*part))
-                && let Some(near) = piece.depth(st, which, at)
-                && hit.is_none_or(|(best, _)| near > best)
-            {
-                hit = Some((near, part));
-            }
-        }
-        hit.map(|(_, part)| part)
+        let mut hits: Vec<_> = self
+            .pieces
+            .iter()
+            .filter_map(|piece| {
+                let part = piece.part(st).filter(|part| keep(*part))?;
+                Some((piece.depth(st, which, at)?, part))
+            })
+            .collect();
+        hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+        once(hits)
     }
 
     /// What of the family `keep` keeps has an edge the view shows within `reach` of `at` ([`DisplayedForms::edges`]): the one
     /// whose edge is nearest.
     pub(super) fn edge(&self, st: &Staged, which: Which, at: P2, reach: f64, keep: impl Fn(Part) -> bool) -> Option<Part> {
-        self.pieces
+        self.edges_near(st, which, at, reach, keep).first().copied()
+    }
+
+    /// All of them, the nearest edge first and each once.
+    pub(super) fn edges_near(&self, st: &Staged, which: Which, at: P2, reach: f64, keep: impl Fn(Part) -> bool) -> Vec<Part> {
+        let mut hits: Vec<_> = self
+            .pieces
             .iter()
             .filter_map(|piece| {
                 let part = piece.part(st).filter(|part| keep(*part))?;
@@ -114,10 +130,11 @@ impl DisplayedForms {
                     .map(|(a, b)| geom::dist_to_segment(at, *a, *b))
                     .filter(|d| d.is_finite() && *d <= reach)
                     .min_by(f64::total_cmp)?;
-                Some((part, distance))
+                Some((distance, part))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(part, _)| part)
+            .collect();
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        once(hits)
     }
 
     /// `piece`'s edges as the view shows them: in plan its strokes; in an elevation its seen edges ([`seen_edges`]), each less
@@ -127,8 +144,10 @@ impl DisplayedForms {
         piece.edges.get_or_init(|| {
             // A combined nested mesh keeps its common edges for crease classification. Its faces take part in the same
             // exact depth clipping as other pieces, so a narrow visible stretch cannot fall between two self-occlusion samples.
+            // A ceiling plan draws no form over another: only an elevation's edges are covered.
+            let covers = matches!(which, Which::Elevation(_));
             let occluders: Vec<_> =
-                self.pieces.iter().filter(|p| (piece.grouped || !std::ptr::eq(*p, piece)) && p.part(st).is_some()).collect();
+                self.pieces.iter().filter(|p| covers && (piece.grouped || !std::ptr::eq(*p, piece)) && p.part(st).is_some()).collect();
             let mut out = Vec::new();
             seen_edges_with(&piece.tris, st, which, !piece.grouped, |a, b| {
                 let (a, b) = (projected(st, which, a), projected(st, which, b));
@@ -173,6 +192,15 @@ impl DisplayedForms {
         self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(|p| self.edges(st, which, p).iter().copied()).collect()
     }
 
+    /// `part`'s own edges, as if nothing else lay nearer the eye: what it is lit by while the view shows none of them.
+    pub(super) fn concealed_outline(&self, st: &Staged, which: Which, part: Part) -> Vec<(P2, P2)> {
+        self.pieces
+            .iter()
+            .filter(|p| p.part(st) == Some(part))
+            .flat_map(|p| p.concealed.get_or_init(|| seen_edges(&p.tris, st, which)).iter().copied())
+            .collect()
+    }
+
     /// Whether `boxed` takes `part` by what the view drew of it, as [`face_in_box`] says.
     pub(super) fn in_box(&self, st: &Staged, which: Which, part: Part, boxed: &geom::SelectBox) -> bool {
         let mut tris = self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(|p| &p.tris).peekable();
@@ -190,9 +218,32 @@ impl DisplayedForms {
     }
 }
 
+/// The parts of `hits`, in their order, each the first time it comes.
+fn once(hits: Vec<(f64, Part)>) -> Vec<Part> {
+    let mut seen = std::collections::BTreeSet::new();
+    hits.into_iter().map(|(_, part)| part).filter(|part| seen.insert(*part)).collect()
+}
+
 impl DisplayedPiece {
+    fn new(built: Option<Part>, form: Guid, path: Vec<Guid>, tris: Vec<[P3; 3]>) -> Self {
+        Self {
+            built,
+            form,
+            path,
+            tris,
+            grouped: false,
+            edges: OnceLock::new(),
+            concealed: OnceLock::new(),
+            bounds: OnceLock::new(),
+            patch_bounds: OnceLock::new(),
+        }
+    }
+
     /// The family's form or nested instance it is of: a nested instance's by the first of its path.
     fn part(&self, st: &Staged) -> Option<Part> {
+        if self.built.is_some() {
+            return self.built;
+        }
         match self.path.first() {
             Some(first) => st.instance_ids.get(first).copied().map(Part::Nested),
             None => st.form_ids.get(&self.form).copied().map(Part::Form),

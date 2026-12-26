@@ -8955,6 +8955,7 @@ mod family_styles;
 mod family_subcategories;
 mod family_sweep_modes;
 mod family_sweep_profile;
+mod family_tab_cycle;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;

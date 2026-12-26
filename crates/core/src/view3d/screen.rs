@@ -108,6 +108,18 @@ impl Scene {
         }))
     }
 
+    /// Visit the triangles whose run may meet the ray, including those behind its first hit.
+    pub(super) fn for_each_triangle_near(&self, k: &Projector, at: (f64, f64), mut visit: impl FnMut(usize)) {
+        if let Some(near) = self.near() {
+            near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(k, b, at), &mut |r| {
+                near.run(r).for_each(&mut visit);
+                Some(f64::NEG_INFINITY)
+            });
+        } else {
+            (0..self.tris.len()).for_each(visit);
+        }
+    }
+
     /// The triangle nearest the camera at pixel `at`, and how near, as [`Scene::hit`] finds it among them all: the hierarchy
     /// walked nearest first along the line of sight, so what is behind the nearest is never looked at. The first of those as
     /// near wins, as there. None for a scene looked through whole.

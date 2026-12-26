@@ -5,7 +5,7 @@
 //! outside, Front looking north (+y, the family's back), as Revit's do. The plan cuts the forms at its cut plane
 //! ([`plan_cut`]); a project's plans never cut a component.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Family, Val};
 use crate::geom::{self, P2};
@@ -176,12 +176,22 @@ fn draws_piece(p: &super::Piece, which: Option<Which>, detail: crate::graphics::
     }
 }
 
+/// Whether the floor plan's View Range includes the piece.
+fn in_view_range(p: &super::Piece, st: &Staged, which: Which) -> bool {
+    which != Which::Plan || st.seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi)
+}
+
 /// Nested instance `i`'s solids, in the family's axes, as view `which` of `st` draws them: the pieces its Visibility
 /// Settings leave in the view, at the Detail Level it is drawn at, a plan's cut plane counted. What the view picks and boxes
 /// it by: nothing, where it draws none of it.
 fn nested_drawn(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, i: usize) -> Vec<[P3; 3]> {
     let detail = st.view_id(which).and_then(|id| crate::graphics::graphics_of(&st.model, id)).map(|g| g.detail).unwrap_or_default();
-    family.instance_pieces(i, values).into_iter().filter(|p| draws_piece(p, Some(which), detail, st.cut())).flat_map(|p| p.tris).collect()
+    family
+        .instance_pieces(i, values)
+        .into_iter()
+        .filter(|p| draws_piece(p, Some(which), detail, st.cut()) && in_view_range(p, st, which))
+        .flat_map(|p| p.tris)
+        .collect()
 }
 
 /// What `family` takes up sized by `values`, in its axes, its least and greatest corners: what any of its types draws (a form
@@ -793,6 +803,49 @@ pub fn nested_at(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, w
         }
     }
     best.map(|(_, i)| i)
+}
+
+/// What free selection can cycle through in a family view: the forms and nested instances the view drew
+/// ([`DisplayedForms`], which a single pick reads too), less those left out of it. A ceiling plan keeps nothing of what it
+/// drew, so there they are built from the family.
+#[derive(Default)]
+pub struct PickGeometry {
+    undrawn: Option<DisplayedForms>,
+    hidden: BTreeSet<Part>,
+}
+
+impl PickGeometry {
+    /// Kept for the life of the view drawing: its cuts and visibility determine what can be picked.
+    pub fn new(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, shown: impl Fn(Part) -> bool) -> Self {
+        let parts = (0..family.forms.len()).map(Part::Form).chain((0..family.nested_instances.len()).map(Part::Nested));
+        Self {
+            undrawn: st.displayed(which).is_none().then(|| DisplayedForms::undrawn(family, values, st, which)),
+            hidden: parts.filter(|part| !shown(*part)).collect(),
+        }
+    }
+
+    fn forms<'a>(&'a self, st: &'a Staged, which: Which) -> Option<&'a DisplayedForms> {
+        self.undrawn.as_ref().or_else(|| st.displayed(which))
+    }
+
+    /// Faces covering the point, nearest first, including those behind another part of the family.
+    pub fn faces_at(&self, st: &Staged, which: Which, at: P2) -> Vec<Part> {
+        self.forms(st, which).map(|drawn| drawn.faces(st, which, at, |part| !self.hidden.contains(&part))).unwrap_or_default()
+    }
+
+    /// Parts with an edge the view shows near the point, in order of distance to the closest stroke.
+    pub fn edges_at(&self, st: &Staged, which: Which, at: P2, reach: f64) -> Vec<Part> {
+        self.forms(st, which)
+            .map(|drawn| drawn.edges_near(st, which, at, reach, |part| !self.hidden.contains(&part)))
+            .unwrap_or_default()
+    }
+
+    /// The hovered part's edges as the view shows them; its own, where nearer parts conceal them all.
+    pub fn outline(&self, st: &Staged, which: Which, part: Part) -> Vec<(P2, P2)> {
+        let Some(drawn) = self.forms(st, which) else { return Vec::new() };
+        let visible = drawn.outline(st, which, part);
+        if visible.is_empty() { drawn.concealed_outline(st, which, part) } else { visible }
+    }
 }
 
 /// How near point `at` of view `which` the edges solid `tris` is seen with there pass ([`outline_edges`]), when within

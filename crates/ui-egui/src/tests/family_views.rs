@@ -104,10 +104,12 @@ pub(super) fn click_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
 
 /// Form `n` (from 1) selected from the Project Browser's Forms list.
 pub(super) fn select_form(h: &mut Harness<BimApp>, n: usize) {
+    // The button: a status label can carry the same name.
     let label = format!("{n}. Extrusion");
-    h.get_by_label(&label).scroll_to_me();
+    h.get_by_role_and_label(Role::Button, &label).scroll_to_me();
     h.run();
-    press(h, &label);
+    h.get_by_role_and_label(Role::Button, &label).click();
+    h.run();
 }
 
 fn plane<'a>(h: &'a Harness<'_, BimApp>, name: &str) -> &'a bimcraft_core::family::RefPlane {
