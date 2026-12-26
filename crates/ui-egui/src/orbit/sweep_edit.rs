@@ -26,9 +26,10 @@ pub(crate) struct Hover {
     pub(super) grip: Option<Grip>,
     pub(super) held: Option<f64>,
     pub(super) hot_grip: Option<Grip>,
-    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall.
+    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall. Or a
+    /// roof's fascia, likewise (`fascias.rs`): the wall or the roof, and which of its sweeps or fascias.
     pub(super) hot: Option<(Id, usize)>,
-    /// The sweep under the pointer that Tab went on from, to its wall, until the pointer leaves it.
+    /// The sweep (or fascia) under the pointer that Tab went on from, to its wall (or roof), until the pointer leaves it.
     pub(super) passed: Option<(Id, usize)>,
 }
 
@@ -513,9 +514,9 @@ impl BimApp {
     }
 }
 
-/// A sweep's triangles laid over the picture in `tint`, as one mesh: only those wholly on screen or near it (a corner behind the
+/// A sweep's or a fascia's triangles laid over the picture in `tint`, as one mesh: only those wholly on screen or near it (a corner behind the
 /// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw.
-fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
+pub(super) fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
     let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
     let mut mesh = egui::Mesh::default();
     for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {

@@ -102,6 +102,8 @@ thread_local! {
     static KEEP: Cell<bool> = const { Cell::new(false) };
     /// Whether the panel drawn next makes room before the others ([`yielding`]).
     static YIELD: Cell<bool> = const { Cell::new(false) };
+    /// The choice on in the panel drawn next, which its name says while its list holds some ([`yielding_choice`]).
+    static CHOSEN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// Whether the tab being drawn has been drawn before, so its panels' fit (which tools show) is known: its first frame lays out
     /// every tool, whatever the room.
     static FITTED: Cell<bool> = const { Cell::new(true) };
@@ -488,6 +490,14 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(false));
 }
 
+/// [`yielding`], of one choice out of several, `chosen` being the one on: while some are handed over to the panel's list, its
+/// name says which, as the lit one may be among them.
+pub(crate) fn yielding_choice(ui: &mut Ui, title: &str, chosen: Option<&str>, add: impl FnMut(&mut Ui)) {
+    CHOSEN.with(|c| *c.borrow_mut() = chosen.map(|c| t(c).to_string()));
+    yielding(ui, title, add);
+    CHOSEN.with(|c| *c.borrow_mut() = None);
+}
+
 /// The height of a big button: a panel of small buttons only, one row, reserves it so that its name sits on the ribbon's
 /// baseline with the others' (FE-17's Modify panel). In a panel's list it is nothing.
 pub(crate) fn full_height(ui: &mut Ui) {
@@ -501,6 +511,7 @@ pub(crate) fn full_height(ui: &mut Ui) {
 /// back.
 pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     let (kept, yields) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
+    let chosen = CHOSEN.with(|c| c.borrow_mut().take());
     // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
     if scale_hides(title) {
         return;
@@ -547,7 +558,6 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         }
         return;
     }
-    let name = t(title);
     let id = ui.scope_id().with(("ribbon-panel", title));
     // Edit Tools shows every tool, its box to tick: no panel folds it to its list there.
     let fit = if editing { None } else { FITS.with(|f| f.borrow().iter().find(|(n, _)| n == title).map(|(_, fit)| *fit)) };
@@ -555,6 +565,8 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         Some(Fit::Show(k)) => k,
         _ => usize::MAX,
     };
+    let named = chosen.filter(|_| fit.is_some()).map(|c| format!("{}: {c}", t(title)));
+    let name = named.as_deref().unwrap_or(t(title));
     TOOLS.with(|t| t.set((0, shows)));
     REACH.with(|r| *r.borrow_mut() = fit.is_none().then(Vec::new));
     // Where its tools' row begins, and how wide its name's row is at least.

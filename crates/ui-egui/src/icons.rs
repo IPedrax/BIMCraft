@@ -41,6 +41,9 @@ icon_names! {
     SweepRestart,
     SweepAddRemove,
     SweepReturns,
+    CutVertical,
+    CutHorizontal,
+    CutPerpendicular,
     Door,
     Window,
     Room,
@@ -2505,6 +2508,24 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 14.0), (17.0, 14.0), (17.0, 20.0), (3.0, 20.0)]);
             g.closed(&[(3.0, 9.0), (21.0, 9.0), (21.0, 20.0), (17.0, 20.0), (17.0, 14.0), (3.0, 14.0)]);
             g.line(&[(17.0, 14.0), (21.0, 9.0)]);
+        }
+        Icon::CutVertical => {
+            // A board running up a gable, the same in all three, its foot sawn plumb; the saw's line goes on past it.
+            g.closed(&[(4.0, 13.55), (21.0, 2.5), (21.0, 8.5), (4.0, 19.55)]);
+            g.line(&[(4.0, 11.0), (4.0, 22.1)]);
+        }
+        Icon::CutHorizontal => {
+            // Its foot sawn level, and the level cornice it lands on.
+            g.closed(&[(3.0, 14.2), (21.0, 2.5), (21.0, 8.5), (12.23, 14.2)]);
+            g.line(&[(1.6, 14.2), (15.6, 14.2)]);
+            if !compact {
+                g.line(&[(3.0, 19.0), (21.0, 19.0)]);
+            }
+        }
+        Icon::CutPerpendicular => {
+            // Its foot sawn square to its length.
+            g.closed(&[(2.6, 14.46), (21.0, 2.5), (21.0, 8.5), (5.34, 18.67)]);
+            g.line(&[(1.6, 12.92), (6.9, 21.07)]);
         }
         Icon::CurtainGridHorizontal => {
             // A panel of a curtain wall, a new line across it.

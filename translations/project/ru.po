@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLanguage: ru\nMIME-Version: 1.0\nContent-T
 msgid "AS INDICATED"
 msgstr "ПО УКАЗАНИЮ"
 
+#: crates/core/src/commands.rs:3738
+msgid "Add Starter Fascias"
+msgstr "Добавить начальные лобовые доски"
+
 #: crates/core/src/title_starters.rs:76
 msgid "Address"
 msgstr "Адрес"
@@ -356,6 +360,11 @@ msgstr "Ткань"
 #: crates/core/src/schedule.rs:880
 msgid "Family"
 msgstr "Семейство"
+
+#: crates/core/src/fascia/starters.rs:35
+#: crates/core/src/fascia/starters.rs:49
+msgid "Fascia Board"
+msgstr "Лобовая доска"
 
 #: crates/core/src/schedule.rs:914
 msgid "Fill"
@@ -1474,4 +1483,3 @@ msgstr "Да"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "пространственный"
-

@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLanguage: es\nMIME-Version: 1.0\nContent-T
 msgid "AS INDICATED"
 msgstr ""
 
+#: crates/core/src/commands.rs:3738
+msgid "Add Starter Fascias"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 msgid "Address"
 msgstr ""
@@ -356,6 +360,11 @@ msgstr "Tela"
 #: crates/core/src/schedule.rs:880
 msgid "Family"
 msgstr "Familia"
+
+#: crates/core/src/fascia/starters.rs:35
+#: crates/core/src/fascia/starters.rs:49
+msgid "Fascia Board"
+msgstr ""
 
 #: crates/core/src/schedule.rs:914
 msgid "Fill"

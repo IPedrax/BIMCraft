@@ -251,7 +251,7 @@ pub enum Tool {
     Window,
     /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
     WallSweep,
-    /// Roof: Fascia: a click on a line of a roof's level eave (its underside or its top, as Revit's), lit before,
+    /// Roof: Fascia: a click on a line of a roof's level eave or gable edge (its underside or its top, as Revit's), lit before,
     /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
     Fascia,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
@@ -1565,6 +1565,8 @@ pub struct BimApp {
     sweep_pick: Option<(String, String)>,
     /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
+    /// Which way Roof: Fascia goes along a gable's edge: its Options Bar's.
+    fascia_gable: bimcraft_core::fascia::GableRun,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
@@ -2366,7 +2368,7 @@ const BY_FACE_TOOL: &str = msg!("Roof by Face");
 const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
 const FASCIA_TIP: &str =
-    msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
+    msg!("Roof: Fascia: in a 3D view, click a roof's eaves and gable edges to run a profile along them under the deck; corners mitre");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
@@ -2773,6 +2775,7 @@ impl BimApp {
             window_flip_facing: false,
             sweep_pick: None,
             fascia_current: None,
+            fascia_gable: Default::default(),
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
@@ -4668,6 +4671,10 @@ impl BimApp {
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
+        // With no fascia type there is nothing to place yet: said now, not after a click.
+        if self.fascia_wants_type() {
+            self.say_fascia_wants_type();
+        }
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
         if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_))
@@ -5311,12 +5318,17 @@ impl BimApp {
         }
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
-            self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            // Its wall is selected with it: let go, so that a second Delete doesn't take it.
+            if self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
         if let Some((roof, fascia)) = self.fascia_sel.take() {
-            self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
+            if self.run("fascia_remove", json!({"roof": roof, "fascia": fascia})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -7732,7 +7744,7 @@ impl BimApp {
             if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
                 self.toggle_properties();
             }
-            let typed = self.type_subject().is_some();
+            let typed = self.can_edit_type();
             if ui
                 .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
                 .inner
@@ -8776,6 +8788,7 @@ impl BimApp {
                     }
                 }
                 Tool::WallSweep => self.sweep_options(ui),
+                Tool::Fascia => self.fascia_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
@@ -9134,7 +9147,7 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::Fascia) => {
                 return msg!(
-                    "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+                    "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
@@ -9216,7 +9229,7 @@ impl BimApp {
             Tool::WallSweep => {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
-            Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
+            Tool::Fascia => msg!("In a 3D view, click a roof's eaves and gable edges to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),

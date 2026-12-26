@@ -745,6 +745,9 @@ pub struct Derived {
     /// again as its joins and solid are made, and working the roof out each time made a house of 98 attached walls' 3D view
     /// take half a minute.
     roof_bounds: Mutex<Option<KeptRoofBounds>>,
+    /// Each roof's lines a fascia could hang from ([`crate::fascia::edge_lines`]), with the token and version of the elements and
+    /// the types they were worked out from: the Fascia tool asks every roof's at each move of the pointer.
+    fascia_lines: Mutex<Option<KeptFasciaLines>>,
     /// Each attached wall's lowest base and highest top ([`crate::walls::heights`]), by what they're worked out from, with the
     /// token and version of the elements and the types: asked of every wall a join or a solid meets.
     wall_heights: Mutex<Option<KeptHeights>>,
@@ -848,6 +851,8 @@ pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>
 /// tool hasn't placed yet among them.
 type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
 type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
+type FasciaLines = Arc<Vec<crate::fascia::EdgeLine>>;
+type KeptFasciaLines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, FasciaLines>);
 type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
 
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
@@ -1130,6 +1135,35 @@ impl Derived {
         made
     }
 
+    /// The lines a fascia could hang from on roof `id` of `m`, worked out by `make` and kept until the elements or the types
+    /// change.
+    pub(crate) fn fascia_lines(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        make: impl FnOnce() -> Vec<crate::fascia::EdgeLine>,
+    ) -> FasciaLines {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.fascia_lines.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(lines) = kept.get(&id)
+        {
+            return Arc::clone(lines);
+        }
+        let made: FasciaLines = Arc::new(make());
+        if let Ok(mut now) = self.fascia_lines.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(id, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
     /// Roof `id`'s plan pieces and planes, from above with `top` else from below, worked out by `make` and kept until the
     /// elements or the types change.
     pub(crate) fn roof_bound(
@@ -1213,7 +1247,7 @@ impl Derived {
         Some(made)
     }
 
-    /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
+    /// Let go of the kept plans, tables, anchors, tags, framing and roofs' lines: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
@@ -1235,6 +1269,9 @@ impl Derived {
         }
         if let Ok(mut roofs) = self.roof_bounds.lock() {
             *roofs = None;
+        }
+        if let Ok(mut lines) = self.fascia_lines.lock() {
+            *lines = None;
         }
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
@@ -1439,6 +1476,7 @@ impl Clone for Derived {
             top_plans: Arc::clone(&self.top_plans),
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),
+            fascia_lines: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
         }
