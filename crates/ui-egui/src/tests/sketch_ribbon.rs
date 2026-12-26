@@ -301,7 +301,11 @@ fn the_archicad_workspace_has_the_eave_tools_and_the_sketchs_panels() {
     let mut h = bimcraft(HOUSE);
     h.state_mut().change_profile(crate::style::Profile::Archicad);
     h.run();
-    press(&mut h, "Design");
+    // The menu at the top, not the toolbox's group of the same name under it.
+    let menus: Vec<_> = h.query_all_by_label("Design").collect();
+    let top = menus.iter().min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the Design menu");
+    top.click_accesskit();
+    h.run();
     for name in ["Roof: Soffit", "Roof: Fascia", "Roof: Gutter", "Roof: Downspout"] {
         assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
