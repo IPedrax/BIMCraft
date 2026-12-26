@@ -1,0 +1,273 @@
+{
+ "category": "audiovisual",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    250.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "03b14384-a63d-4808-8abc-eec3d958612c",
+   "id": 998368,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    60.0,
+    0.0,
+    250.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "d1e4723e-ddef-4ac7-8ab0-2519b86f17de",
+   "id": 998367,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Data",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nfor x in [-1, 1] { let a = x * (w / 2 - 150);\n    o.push(bx(a - 130, -d + 40, 25, a + 130, -40, h).material(p.Cabinet_Material)); o.push(bx(a - 145, -d + 25, 0, a + 145, -25, 25).material(\"Black Steel\"));\n    o.push(bx(a - 118, -d + 30, 37, a + 118, -d + 40, h - 12).material(p.Grille_Material));\n    for q in [[h * 0.3, 85], [h * 0.55, 85], [h * 0.8, 35]] { o.push(cyl(0, 0, q[1], 0, 6).rotate_x(90).move(a, -d + 30, q[0]).material(\"Rubber\")); } }\nlet b = w / 2 - 340;\no.push(bx(-b, -d + 20, 0, b, 0, 30).material(p.Cabinet_Material));\nfor x in [-b, b - 20] { o.push(bx(x, -d + 20, 30, x + 20, 0, 480).material(p.Cabinet_Material)); }\nfor z in [240, 480] { o.push(bx(-b, -d + 20, z, b, 0, z + 20).material(p.Cabinet_Material)); }\no.push(bx(-b + 60, -d + 50, 260, b - 60, -60, 390).material(\"Brushed Steel\"));\nfor i in 0..4 { o.push(cyl(0, 0, 18, 0, 22).rotate_x(90).move(-b + 130 + i * 70, -d + 50, 325).material(\"Black Steel\")); }\no.push(bx(-b + 50, -d + 45, 500, b - 50, -50, 570).material(p.Cabinet_Material));\no.push(cyl(-30, -d / 2 - 10, 150, 570, 590).material(\"Rubber\"));\no.push(rod([[b - 100, -100, 610], [b - 100, -d + 160, 610], [60, -d / 2 - 60, 600]], 6).material(\"Brushed Steel\"));\no.push(cyl(b - 100, -100, 22, 570, 615).material(\"Brushed Steel\"));\nfor i in 0..14 { o.push(bx(-b + 40 + i * 14, -330, 30, -b + 50 + i * 14, -20, 225).material([\"Clay Lacquer\", \"Ink Blue Lacquer\", \"White Lacquer\", \"Sage Lacquer\"][i % 4])); }\no\n",
+   "from": 0.0,
+   "guid": "5217d78c-0f95-44e0-8ce6-8f0c83edfcf8",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998366,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAUDIOVISUALAPPLIANCE",
+  "predefined": "PLAYER"
+ },
+ "name": "Hi-Fi Set",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cabinet Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Grille Material",
+   "value": "Charcoal Fabric"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 300
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {
+   "Cabinet Material": "Black Ash"
+  },
+  "Walnut": {}
+ },
+ "materials": {
+  "Black Ash": {
+   "color": [
+    52,
+    48,
+    46
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Charcoal Fabric": {
+   "color": [
+    84,
+    86,
+    90
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Clay Lacquer": {
+   "color": [
+    190,
+    122,
+    92
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::model::{Id, Model};
 use crate::schedule::{self, Kind};
 
-/// What every element has: its category. As a value, the category's key (`wall`, `door`, `detail_line`).
+/// What every element has: its category, a component its family's. As a value, the category's key (`wall`, `door`, `detail_line`).
 pub const CATEGORY: &str = "Category";
 
 /// A value the selection holds, and the elements that hold it, in the order selected. An element with no value for the
@@ -46,7 +46,7 @@ pub fn groups(m: &Model, ids: &[Id], by: &str) -> Vec<Group> {
     for &id in ids {
         let Some(e) = m.elements.get(id) else { continue };
         let value = match by {
-            CATEGORY => e.category().to_string(),
+            CATEGORY => crate::graphics::named_category(m, e).to_string(),
             _ => schedule::field_text_with(m, id, by, &rooms).unwrap_or_default(),
         };
         let held = found.entry(value).or_default();

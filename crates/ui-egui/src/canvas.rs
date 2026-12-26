@@ -8209,7 +8209,7 @@ pub(crate) fn snap_name(m: &Model, f: &Found) -> String {
     let Some((id, e)) = f.source.and_then(|id| Some((id, m.elements.get(id)?))) else {
         return t(f.kind.name()).to_string();
     };
-    let of = crate::lang::category(e.category(), false);
+    let of = crate::lang::category(bimcraft_core::graphics::named_category(m, e), false);
     // A wall says which of its three lines it snapped to, as its dimensions do; anything else says what kind of snap it is.
     // TRANSLATORS: what a point snapped to, then the category and id of its element: "Exterior Face of Wall 100231".
     let what = match (f.face, e.category()) {
@@ -8383,7 +8383,7 @@ mod scan_plan_tests {
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
 fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
-        Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
+        Some(e) => format!("{} {id}", crate::lang::category(bimcraft_core::graphics::named_category(m, e), false)),
         None => id.to_string(),
     }
 }

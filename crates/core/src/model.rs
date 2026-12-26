@@ -346,6 +346,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: families may be of the categories in [`crate::family::Category::SORTED`] (columns, beams, mechanical and specialty
+/// equipment, …). An earlier build of 22 leaves such a family out, and its components with it; a file without one needs no step.
+/// 22 also: a family's connector may be a duct's, a cable tray's or a conduit's (`ConnectorKind`), shaped round, rectangular or
+/// oval (`Connector::shape`, `width`, `depth`), and of more domains (`Domain`: air, hydronic water, refrigerant, fire, …). An
+/// earlier build of 22 leaves such a connector out, or its family with it; a file without one needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

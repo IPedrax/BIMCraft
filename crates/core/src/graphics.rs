@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 54] = [
+pub const MODEL: [&str; 60] = [
     "wall",
     "floor",
     "ceiling",
@@ -77,6 +77,12 @@ pub const MODEL: [&str; 54] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "mechanical",
+    "specialty",
+    "audiovisual",
+    "fireprotection",
+    "firealarm",
+    "entourage",
     "planting",
     "stair",
     "ramp",
@@ -89,8 +95,9 @@ pub const MODEL: [&str; 54] = [
 /// Object Styles any more, but a file or a command may still say it; a category's own override is laid over it.
 pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
-/// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none.
-pub const COMPONENTS: [&str; 20] = [
+/// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none; a
+/// column's or a beam's is of the row the project's own columns and beams have, which `component` doesn't name.
+pub const COMPONENTS: [&str; 26] = [
     "furniture",
     "casework",
     "plumbing",
@@ -109,6 +116,12 @@ pub const COMPONENTS: [&str; 20] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "mechanical",
+    "specialty",
+    "audiovisual",
+    "fireprotection",
+    "firealarm",
+    "entourage",
     "planting",
     // Revit's Site: what stands on a site (a bench, a bollard), and the project's base points drawn there.
     "site",
@@ -324,6 +337,16 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::Planting => "planting",
         // What stands on a site is of Revit's Site category, with the project's base points.
         C::Site => "site",
+        // Columns' and beams' families share the row of the project's own columns and beams, as Revit's do.
+        C::Column => "column",
+        C::StructuralColumn => "structuralcolumn",
+        C::Beam => "beam",
+        C::Mechanical => "mechanical",
+        C::Specialty => "specialty",
+        C::AudioVisual => "audiovisual",
+        C::FireProtection => "fireprotection",
+        C::FireAlarm => "firealarm",
+        C::Entourage => "entourage",
         C::Annotation | C::TitleBlock => "annotation",
         // A profile is never placed or drawn by itself.
         C::Door | C::Window | C::Profile => return None,
@@ -340,6 +363,14 @@ pub fn category_of(m: &Model, e: &Element) -> &'static str {
         // A camera view is drawn as its mark on a plan, one of the Cameras; a 3D view with no camera is drawn nowhere.
         Element::View3D(v) if v.camera.is_some() => "camera",
         other => other.category(),
+    }
+}
+
+/// The category a person knows element `e` by: a component is of its family's, a title block a title block, the rest their own.
+pub fn named_category(m: &Model, e: &Element) -> &'static str {
+    match e {
+        Element::Component(_) => category_of(m, e),
+        _ => m.parameter_category(e),
     }
 }
 

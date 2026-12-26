@@ -138,7 +138,7 @@ handler nests a run loop in it, and on macOS a drag reaching the window meanwhil
 (issue 43). The dialog (`rfd::AsyncFileDialog`) is begun on the window's thread, where AppKit wants it and where a sheet does not
 block, and waited for on a thread of its own; `ask_file` is given what to do with the path, and `BimApp::dialog_answered` does it in a later frame (a cancel does nothing; one dialog is open at a time). A step
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
-`opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
+`opens`, as one the system asked for, but a family dropped on a project, which is loaded into it ([the family library](family-library.md)). A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
 An ask made while the window is drawn is queued and begun at the frame's end (`BimApp::start_dialogs`), where the frame's
 `eframe::Frame` is known: the dialog is parented with `rfd::AsyncFileDialog::set_parent`, so the window manager keeps it above

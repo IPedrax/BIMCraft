@@ -71,6 +71,8 @@ mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
 mod coordination;
+mod family_browser;
+mod family_files;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -1509,6 +1511,12 @@ pub struct BimApp {
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
+    /// Insert > Insert Family's window, kept when closed; and the type the family being loaded is to be placed as, its tool
+    /// started once it is in the project (none, loaded only).
+    pub(crate) family_browser: Option<Box<family_browser::FamilyBrowser>>,
+    pub(crate) place_loaded: Option<String>,
+    /// Family files picked or dropped, being loaded into the project one after another.
+    pub(crate) family_files: Option<Box<family_files::FamilyFiles>>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
@@ -2743,6 +2751,9 @@ impl BimApp {
             manage_links: None,
             coordination: None,
             asset_manager: None,
+            family_browser: None,
+            place_loaded: None,
+            family_files: None,
             select_by_id: None,
             curtain_location: None,
             run_script: None,
@@ -3273,6 +3284,7 @@ impl BimApp {
         self.family_keys(&ctx);
         self.os_requests(&ctx);
         self.dialog_answered(&ctx);
+        self.poll_family_files(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
         let title = match self.family_title() {
@@ -3420,6 +3432,7 @@ impl BimApp {
         self.apply_pending_pick(&ctx);
         self.palette_windows(&ctx);
         self.drag_and_drop(&ctx);
+        self.family_drop_hint(&ctx);
         self.warning(&ctx);
         self.dialogs(&ctx);
         self.find_window(&ctx);
@@ -3687,6 +3700,8 @@ impl BimApp {
             || self.manage_links.is_some()
             || self.coordination.as_ref().is_some_and(|d| d.visible)
             || self.asset_manager.is_some()
+            || self.family_browser_open()
+            || self.family_loading.is_some()
             || self.pdf_page_box.is_some()
             || self.select_by_id.is_some()
             || self.run_script.is_some()
@@ -5957,6 +5972,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // On a project, a family is loaded into it.
+        self.drop_on_project(&mut dropped);
         self.opens.extend(dropped);
         // A Revit file being read holds the files that come meanwhile, which are opened in turn once it is over: the last one wins.
         if !self.importing()
@@ -7381,6 +7398,14 @@ impl BimApp {
     /// Manage: the project's settings, as Revit's tab has them.
     /// Insert: what comes into the project from other files, as Revit's tab. Link: other projects, and laser scans.
     fn insert_tab(&mut self, ui: &mut Ui) {
+        panel(ui, msg!("Family"), |ui| {
+            let tip = msg!(
+                "Insert Family: the library that comes with BIMCraft, doors, windows, furniture, columns, beams and more, looked through as pictures, and the family picked loaded and placed"
+            );
+            if big_button(ui, Icon::InsertFamily, "Insert Family", self.family_browser_open(), tip).clicked() {
+                self.open_family_browser();
+            }
+        });
         panel(ui, msg!("Link"), |ui| {
             let tip = msg!(
                 "Link Model (LK): another project, a BIMCraft file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
@@ -10119,6 +10144,7 @@ impl BimApp {
         self.manage_links_window(ctx);
         self.coordination_window(ctx);
         self.asset_manager_window(ctx);
+        self.family_browser_window(ctx);
         self.pdf_page_window(ctx);
         self.purge_window(ctx);
         self.cowork_window(ctx);

@@ -1,0 +1,259 @@
+{
+ "category": "plumbing",
+ "connectors": [
+  {
+   "at": [
+    "0 - 60",
+    0.0,
+    1100.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "hot",
+   "flow": "in",
+   "guid": "82f8427d-759e-4380-b67b-9afce154c6c5",
+   "id": 997921,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Hot water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "0 + 60",
+    0.0,
+    1100.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "406b0dc3-46d7-4202-b3a6-c5f498bb33ea",
+   "id": 997920,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    "-Depth / 2",
+    -80.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "a810fe75-cc8f-4510-98a5-e5f17f95a6f0",
+   "id": 997919,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Waste",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 50.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\nfn rain(x, y, m, hand) {\n    let q = [bx(x - 80, y - 32, 1080, x + 80, y, 1120), rod([[x, y - 45, 1120], [x, y - 45, 2150], [x, y - 380, 2150], [x, y - 380, 2110]], 11), cyl(x, y - 380, 125, 2096, 2110)];\n    for z in [1500, 2000] { q.push(rod([[x, y, z], [x, y - 45, z]], 8)); }\n    for s in [-1, 1] { q.push(cyl(0, 0, 22, 0, 40).rotate_y(90).move(if s == 1 { x + 80 } else { x - 120 }, y - 16, 1100)); }\n    mt(q, m)\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\n// its corner at the back right; glass to the left and in front, the door in front\no.push(stack([rr(-w / 2, -d, w / 2, 0, 6, 0), rr(-w / 2, -d, w / 2, 0, 6, 45), rr(-w / 2 + 35, -d + 35, w / 2 - 25, -25, 25, 45), rr(-w / 2 + 45, -d + 45, w / 2 - 35, -35, 25, 28)]).material(p.Tray_Material));\no.push(cyl(0, -d / 2, 45, 28, 33).material(p.Metal_Material));\no.push(bx(-w / 2 + 8, -d + 12, 45, -w / 2 + 16, -4, h).material(p.Glass_Material));\no.push(bx(-w / 2 + 14, -d + 8, 55, w / 2 - 30, -d + 16, h - 8).material(p.Glass_Material));\nfor q in [[-w / 2 + 2, -d + 2], [w / 2 - 22, -d + 2], [-w / 2 + 2, -20]] { o.push(bx(q[0], q[1], 45, q[0] + 20, q[1] + 20, h).material(p.Metal_Material)); }\no.push(bx(-w / 2 + 22, -d + 4, h, w / 2 - 22, -d + 20, h + 20).material(p.Metal_Material));\no.push(rod([[-w / 2 + 90, -d - 25, 900], [-w / 2 + 90, -d - 25, 1250]], 9).material(p.Metal_Material));\no.push(rain(0, -4, p.Metal_Material, true));\no\n",
+   "from": 0.0,
+   "guid": "24592136-ff32-46f8-a4ce-0f18a8c0cbbe",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997918,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Hot water\no.push(mt(port([0 - 60, 0, 1100], [0, 1, 0], 10, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Cold water\no.push(mt(port([0 + 60, 0, 1100], [0, 1, 0], 10, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Waste\no.push(mt(port([0, -p.Depth / 2.0, -80], [0, 0, -1], 100, ngon(50 / 2.0, 24), ngon(50 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "cd189edc-d575-4cb4-b48a-fa4e75162dd7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997917,
+   "to": 0.0
+  }
+ ],
+ "kind": "shower",
+ "name": "Corner Shower",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Tray Material",
+   "value": "Glazed Ceramic"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1200 x 800": {
+   "Depth": 800,
+   "Width": 1200
+  },
+  "800 x 800 Black": {
+   "Depth": 800,
+   "Metal Material": "Black Steel",
+   "Width": 800
+  },
+  "900 x 900": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Glazed Ceramic": {
+   "color": [
+    246,
+    246,
+    243
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

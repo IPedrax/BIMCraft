@@ -68,7 +68,7 @@ impl Ask {
                     Box::pin(async move { dialog.pick_file().await.map(|f| vec![f]) })
                 }
             }
-            Ask::Files(dialog) => Box::pin(dialog.pick_files()),
+            Ask::Files(dialog) => Box::pin(async move { dialog.pick_files().await }),
             Ask::Folder(dialog) => Box::pin(async move { dialog.pick_folder().await.map(|f| vec![f]) }),
         }
     }
