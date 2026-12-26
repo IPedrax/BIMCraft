@@ -112,7 +112,7 @@ impl crate::family::Family {
     pub fn family_at(&self, nested: &[Guid]) -> Option<&crate::family::Family> {
         let mut f = self;
         for g in nested {
-            let inst = f.nested_instances.iter().find(|i| i.guid == *g && !g.is_nil())?;
+            let inst = &f.nested_instances[f.instance_named(*g)?];
             f = &f.nested_family(&inst.family)?.family;
         }
         Some(f)
@@ -123,7 +123,7 @@ impl crate::family::Family {
     pub fn shared_steps(&self, nested: &[Guid]) -> usize {
         let mut f = self;
         for (k, g) in nested.iter().enumerate() {
-            let Some(inst) = f.nested_instances.iter().find(|i| i.guid == *g && !g.is_nil()) else { return k };
+            let Some(inst) = f.instance_named(*g).map(|i| &f.nested_instances[i]) else { return k };
             let Some(n) = f.nested_family(&inst.family).filter(|n| n.family.shared) else { return k };
             f = &n.family;
         }

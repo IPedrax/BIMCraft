@@ -531,7 +531,9 @@ impl Family {
         let points = self.adaptive.iter().flat_map(|d| d.drawn_on(guid)).map(|id| format!("adaptive point `{id}`"));
         let symbols = self.symbols.iter().enumerate().filter(|(_, y)| y.hosted() && y.host.guid() == guid);
         let lines = lines.chain(symbols.map(|(i, _)| format!("symbol {}", i + 1)));
-        forms.chain(lines).chain(points).chain(self.nested_on(guid)).collect()
+        let arrays = self.arrays.iter().enumerate().filter(|(_, a)| a.host.is_some_and(|h| h.guid() == guid));
+        let arrays = arrays.map(|(i, _)| format!("array {}", i + 1));
+        forms.chain(lines).chain(points).chain(self.nested_on(guid)).chain(arrays).collect()
     }
 
     /// What is drawn on a plane or a line given another GUID (`planes` and `lines`: from, to) drawn on it still.
@@ -551,6 +553,7 @@ impl Family {
         self.model_lines.iter_mut().for_each(|l| follow(&mut l.host));
         self.symbols.iter_mut().for_each(|y| follow(&mut y.host));
         self.nested_instances.iter_mut().for_each(|n| follow(&mut n.host));
+        self.arrays.iter_mut().filter_map(|a| a.host.as_mut()).for_each(follow);
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| follow(h)));
         let moved: Vec<(Guid, Guid)> = planes.iter().chain(lines).copied().collect();
         self.resolve_dimension_refs(&moved);
@@ -574,6 +577,7 @@ impl Family {
         self.model_lines.iter_mut().for_each(|l| resolve(&mut l.host));
         self.symbols.iter_mut().for_each(|y| resolve(&mut y.host));
         self.nested_instances.iter_mut().for_each(|n| resolve(&mut n.host));
+        self.arrays.iter_mut().filter_map(|a| a.host.as_mut()).for_each(resolve);
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| resolve(h)));
         self.resolve_dimension_refs(&[]);
     }
