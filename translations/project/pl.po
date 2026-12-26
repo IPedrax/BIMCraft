@@ -561,7 +561,7 @@ msgstr "Typ elementu bazowego"
 msgid "Inspection Box"
 msgstr "Studzienka rewizyjna"
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2272
 msgid "Insulation"
 msgstr "Izolacja"
 
@@ -695,7 +695,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Linie średnie"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2275
 msgid "Membrane"
 msgstr "Membrana"
 

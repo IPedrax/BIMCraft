@@ -251,6 +251,8 @@ mod ifc_member_tests;
 #[cfg(test)]
 mod ifc_sweep_tests;
 #[cfg(test)]
+mod ifc_wall_join_tests;
+#[cfg(test)]
 mod image_tests;
 pub mod import;
 pub mod imported;

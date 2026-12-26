@@ -878,6 +878,14 @@ pub(crate) fn centre_line_filtered(m: &Model, id: Id, index: Option<&Index>, kee
     line
 }
 
+/// A wall's outline in plan with no wall joined to it: its faces from one end to the other, its ends square.
+pub(crate) fn square_outline(m: &Model, w: &Wall) -> Vec<P2> {
+    let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
+    let mut ring = axis.points(0.0, axis.length(), ext);
+    ring.extend(axis.points(axis.length(), 0.0, int));
+    ring
+}
+
 /// Wall `id`'s outline in plan: its start cap, its exterior face, its end cap and its interior face.
 pub fn outline(m: &Model, id: Id) -> Vec<P2> {
     outline_in(m, id, None)

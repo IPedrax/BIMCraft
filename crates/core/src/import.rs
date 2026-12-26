@@ -2008,12 +2008,15 @@ fn highest(pts: &[P3]) -> P3 {
     pts.iter().copied().max_by(|a, b| a[2].total_cmp(&b[2])).unwrap_or_default()
 }
 
-/// The three authored wall fields, fixed-size even when a property set has many unknown values or targets.
+/// The authored wall fields, fixed-size even when a property set has many unknown values or targets.
 #[derive(Clone, Copy, Default)]
 struct WallProps<'a> {
     location: Option<Location>,
     attach_top: Option<&'a str>,
     attach_base: Option<&'a str>,
+    /// Its base and its top over its placement, mm, where its joins left it no body that low or that high.
+    base: Option<f64>,
+    top: Option<f64>,
 }
 
 /// A wall as the file has it, before walls that nearly meet are made to meet.
@@ -2756,8 +2759,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // Fixed-size borrowed fields prevent unknown-property count from multiplying the target fan-out.
         let mut said = WallProps::default();
         for p in refs(set.args.get(4)).into_iter().filter_map(e).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") {
+            let name = text(p.args.first());
+            match name {
+                Some("Base") => said.base = r.len(p.args.get(2)),
+                Some("Top") => said.top = r.len(p.args.get(2)),
+                _ => {}
+            }
             let Some(value) = text(p.args.get(2)) else { continue };
-            match text(p.args.first()) {
+            match name {
                 Some("Location") => said.location = Location::from_name(value),
                 Some("AttachTop") => said.attach_top = Some(value),
                 Some("AttachBase") => said.attach_base = Some(value),
@@ -2769,6 +2778,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
     }
     let located = |id: u64| wall_props.get(&id)?.location;
+    // A wall's height: its body's, and as far past it as the file says its joins cut it short, over its placement at `foot`.
+    let whole = |id: u64, foot: f64, (z0, z1): (f64, f64)| {
+        let said = wall_props.get(&id).copied().unwrap_or_default();
+        (said.base.map_or(z0, |z| z0.min(foot + z)), said.top.map_or(z1, |z| z1.max(foot + z)))
+    };
 
     // What BIMCraft's property set on a run says: its justification and its category, by product.
     let mut run_props: HashMap<u64, (Option<Justify>, Option<String>)> = HashMap::new();
@@ -2921,7 +2935,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 end: on(q),
                 arc,
                 t,
-                z: (z0, z1),
+                z: whole(id, f.o[2], (z0, z1)),
                 peak: r.flat(highest(&pts)),
                 level: level_for(id, z0),
                 type_name,
@@ -2980,7 +2994,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             end: micron(b + mid),
             arc: 0.0,
             t,
-            z: (z0, z1),
+            z: whole(id, f.o[2], (z0, z1)),
             peak: r.flat(highest(&pts)),
             level: level_for(id, z0),
             type_name,
