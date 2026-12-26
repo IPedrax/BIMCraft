@@ -1504,7 +1504,7 @@ pub struct BimApp {
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
-    /// Manage > Select by ID and IDs of Selection, while open.
+    /// Manage > Settings > Select by ID, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
     pub(crate) curtain_location: Option<serde_json::Value>,
@@ -7648,6 +7648,25 @@ impl BimApp {
             if big_button(ui, Icon::Classify, "Classification Manager", self.classification.is_some(), tip).clicked() {
                 self.open_classification();
             }
+            // Inquiry's two dialogs stand at the end of Settings, small and stacked, so they are at hand at every
+            // project scale (the Inquiry panel itself is hidden for Studio and Sketch, where its team tools are left out).
+            stacked(ui, |ui| {
+                let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
+                if stacked_button(ui, Icon::SelectById, "Select by ID", self.select_by_id.is_some(), tip).clicked() {
+                    self.open_select_by_id();
+                }
+                let tip = self.selection_ids_tip();
+                let some = !self.selection.is_empty();
+                if ui
+                    .add_enabled_ui(some, |ui| {
+                        stacked_button(ui, Icon::IdsOfSelection, "IDs of Selection", self.ids_of_selection.is_some(), &tip)
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.open_ids_of_selection();
+                }
+            });
         });
         // Revit's Project Location: where the project stands (a model is linked from Insert > Link).
         panel(ui, msg!("Project Location"), |ui| {
@@ -7659,19 +7678,6 @@ impl BimApp {
             }
         });
         panel(ui, msg!("Inquiry"), |ui| {
-            let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
-            if big_button(ui, Icon::SelectById, "Select by ID", self.select_by_id.is_some(), tip).clicked() {
-                self.open_select_by_id();
-            }
-            let tip = self.selection_ids_tip();
-            let some = !self.selection.is_empty();
-            if ui
-                .add_enabled_ui(some, |ui| big_button(ui, Icon::IdsOfSelection, "IDs of Selection", self.ids_of_selection.is_some(), &tip))
-                .inner
-                .clicked()
-            {
-                self.open_ids_of_selection();
-            }
             let tip = msg!("Check for clashes or open viewpoints from a BCF file");
             let open = self.coordination.as_ref().is_some_and(|d| d.visible);
             if big_button(ui, Icon::Check, "Coordination", open, tip).clicked() {
