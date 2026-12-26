@@ -128,6 +128,30 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
     }
     for (name, f) in m.families.iter() {
         f.clone().material_refs_mut(&mut |mat| add(&Kind::Material, mat, User::Family(name.clone())));
+        // The pictures its image parameters' values name, its nested families' too.
+        f.clone().image_refs_mut(&mut |id| add(&Kind::Picture, id, User::Family(name.clone())));
+    }
+    // The pictures a component's own image values name, placed or kept in a group to be placed again.
+    let pictures = |e: &crate::model::Element| -> Vec<String> {
+        let (Some((family, _)), Some(params)) = (e.family(), e.params()) else { return Vec::new() };
+        let Some(f) = m.families.get(family) else { return Vec::new() };
+        f.parameters
+            .iter()
+            .filter(|p| p.kind == crate::family::Kind::Image)
+            .filter_map(|p| params.get(&p.name).and_then(serde_json::Value::as_str).map(String::from))
+            .collect()
+    };
+    for (id, e) in m.elements.iter() {
+        for picture in pictures(e) {
+            add(&Kind::Picture, &picture, User::Element(*id));
+        }
+    }
+    for (name, g) in m.detail_groups.iter().chain(m.model_groups.iter()) {
+        for member in &g.members {
+            for picture in pictures(&member.element) {
+                add(&Kind::Picture, &picture, User::Group(name.clone()));
+            }
+        }
     }
     for (name, x) in m.materials.iter() {
         if let Some(tx) = &x.texture {

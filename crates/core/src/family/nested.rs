@@ -496,17 +496,23 @@ impl Family {
                     },
                     Expr::Number(_) => Val::no_choice(),
                 }
+            } else if p.kind == Kind::Currency
+                && let Expr::Formula(s) = e
+                && let Some(v @ Val::Currency(_)) = values.get(s.as_str())
+            {
+                v.clone()
             } else if p.kind.text() {
                 match e {
                     Expr::Formula(s) => match values.get(s.as_str()) {
-                        Some(Val::Text(t)) if self.parameters.iter().any(|q| q.name == *s) => Val::Text(t.clone()),
+                        Some(v) if self.parameters.iter().any(|q| q.name == *s && q.kind == p.kind) => v.clone(),
+                        _ if p.kind == Kind::MultilineText => Val::Text(super::multiline(s)?),
                         _ => Val::Text(s.clone()),
                     },
                     Expr::Number(x) => Val::Text(x.to_string()),
                 }
             } else {
                 let x = number(e, values, &mut read).map_err(|e| format!("`{name}`: {e}"))?;
-                Val::Number(if p.kind == Kind::Integer { x.round() } else { x })
+                super::computed_value(p.kind, x)?
             };
             out.insert(name.clone(), v);
         }
@@ -1017,7 +1023,9 @@ impl Family {
             let Expr::Formula(s) = e else {
                 return Err(format!("{who}: `{name}` is {}: it takes words or a parameter's name, not a number", p.kind.said()));
             };
-            if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
+            if p.kind == Kind::MultilineText {
+                super::multiline(s)?;
+            } else if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
                 return Err(format!("{who}: `{name}`: words of up to {MAX_TEXT} characters on one line"));
             }
             match self.parameters.iter().find(|q| q.name == *s) {
@@ -1029,6 +1037,9 @@ impl Family {
                     ));
                 }
                 Some(_) => {}
+                None if p.kind == Kind::Image => {
+                    super::parameter_values::image_value(&serde_json::json!(s))?;
+                }
                 None if p.kind == Kind::Material && !has_material(s) => {
                     return Err(format!("{who}: `{name}`: there's no material or material parameter `{s}`"));
                 }

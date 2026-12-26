@@ -249,7 +249,7 @@ impl FamilyDoc {
     /// The family as a file holds it.
     pub fn definition(&self) -> Result<Value, String> {
         let family = self.family().ok_or_else(|| "the document has no family".to_string())?;
-        serde_json::to_value(family).map_err(|e| e.to_string())
+        serde_json::to_value(family.portable(&self.model().images)).map_err(|e| e.to_string())
     }
 
     /// The `family` command's parameters that make the project's family what the draft is, `overwrite` added when the project has one

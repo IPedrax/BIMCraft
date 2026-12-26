@@ -40,8 +40,11 @@ fn kind_name(k: ParameterKind) -> &'static str {
 }
 
 /// What a family's parameter holds, as the window names it.
-const FAMILY_KINDS: [(Holds, &str); 6] = [
+const FAMILY_KINDS: [(Holds, &str); 9] = [
     (Holds::Text, msg!("Text")),
+    (Holds::MultilineText, msg!("Multiline Text")),
+    (Holds::Image, msg!("Image")),
+    (Holds::Currency, msg!("Currency")),
     (Holds::Length, msg!("Length")),
     (Holds::Number, msg!("Number")),
     (Holds::Angle, msg!("Angle")),
@@ -453,6 +456,7 @@ struct FamilyRow {
     group: String,
     instance: bool,
     value: String,
+    picture: Option<bimcraft_core::texture::Picture>,
     formula: String,
 }
 
@@ -467,6 +471,7 @@ impl FamilyRow {
             group: String::new(),
             instance: false,
             value: String::new(),
+            picture: None,
             formula: String::new(),
         }
     }
@@ -484,7 +489,7 @@ impl FamilyRow {
 
     /// What `family_parameter_add` takes for it, or why what's typed isn't what it holds.
     fn param(&self, m: &Model) -> Result<Value, String> {
-        let typed = self.value.trim();
+        let typed = if self.kind == Holds::MultilineText { self.value.as_str() } else { self.value.trim() };
         let value = match self.kind {
             _ if typed.is_empty() => Value::Null,
             Holds::Length => json!(m.units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[&self.name, typed]))?),
@@ -499,7 +504,10 @@ impl FamilyRow {
                 )
             }
             Holds::YesNo => json!(typed == "1"),
+            Holds::Image => self.picture.as_ref().map_or_else(|| json!(typed), |p| json!(p)),
             Holds::Material | Holds::Text | Holds::Url => json!(typed),
+            Holds::MultilineText => json!(bimcraft_core::family::multiline(&self.value)?),
+            Holds::Currency => json!(bimcraft_core::family::Currency::parse(typed)?),
             // A family type parameter holds no value.
             Holds::FamilyType => Value::Null,
         };
@@ -529,6 +537,7 @@ impl FamilyRow {
 
 /// The window's state.
 pub(crate) struct ParameterManager {
+    pictures: crate::editor::parameter_image::Picker,
     tab: Tab,
     rows: Vec<Row>,
     search: String,
@@ -564,6 +573,7 @@ pub(crate) struct ParameterManager {
 impl ParameterManager {
     pub(crate) fn new(m: &Model) -> ParameterManager {
         ParameterManager {
+            pictures: Default::default(),
             tab: Tab::Parameters,
             rows: rows_of(m),
             search: String::new(),
@@ -830,6 +840,7 @@ impl BimApp {
     /// Manage > Project Parameters.
     pub(crate) fn parameters_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.parameter_manager.take() else { return };
+        d.pictures.advance(ctx.cumulative_frame_nr());
         let model = Arc::clone(&self.session.model);
         let mut close = false;
         let (mut cancel_review, mut apply_review) = (false, false);
@@ -912,6 +923,7 @@ impl BimApp {
                             }
                             if ui.button(t("Clear")).clicked() {
                                 d.family_rows.clear();
+                                d.pictures = Default::default();
                                 d.families_checked.clear();
                                 d.message = None;
                             }
@@ -954,6 +966,8 @@ impl BimApp {
                 None => d.review = Some(review),
             }
         }
+        let browse = d.pictures.take_browse();
+        self.browse_picture(ctx, browse);
         if !(close || r.should_close()) {
             self.parameter_manager = Some(d);
         }
@@ -1514,6 +1528,7 @@ impl BimApp {
                 false,
             ));
             d.family_rows.clear();
+            d.pictures = Default::default();
         }
     }
 
@@ -1648,6 +1663,7 @@ impl BimApp {
             });
             ui.separator();
             let needle = d.family_search.trim().to_lowercase();
+            let families = egui::IdSalt::new(&d.families_checked);
             let width = ui.available_width();
             ui.allocate_ui_with_layout(vec2(width, SIDES), Layout::top_down(Align::Min), |ui| {
                 ScrollArea::both().id_salt("family-new").max_height(SIDES).auto_shrink([false, false]).show(ui, |ui| {
@@ -1707,10 +1723,27 @@ impl BimApp {
                                 if tick(ui, &mut on, &tf("Value of {}", &[&label])) {
                                     r.value = (if on { "1" } else { "0" }).to_string();
                                 }
+                            } else if r.kind == Holds::MultilineText {
+                                let edit = ui.add(egui::TextEdit::multiline(&mut r.value).desired_rows(2).desired_width(84.0));
+                                edit.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, tf("Value of {}", &[&label])));
+                            } else if r.kind == Holds::Image {
+                                let draft = r.picture.iter().map(|p| (r.value.clone(), p.clone())).collect();
+                                let size = vec2(160.0, ui.spacing().interact_size.y);
+                                let selection = ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+                                    crate::editor::parameter_image::pick(ui, &mut d.pictures, (families, i, &r.name), &tf("Value of {}", &[&label]), &r.value, &model.images, &draft)
+                                }).inner;
+                                match selection {
+                                    Some(Ok(selection)) => {
+                                        if selection.key != r.value || selection.picture.is_some() { r.picture = selection.picture; }
+                                        r.value = selection.key;
+                                    }
+                                    Some(Err(e)) => d.message = Some((e, true)),
+                                    None => {}
+                                }
                             } else {
                                 field(ui, &mut r.value, 70.0, &tf("Value of {}", &[&label]));
                             }
-                            if matches!(r.kind, Holds::Text | Holds::Material) {
+                            if r.kind.text() {
                                 ui.label("");
                             } else {
                                 field(ui, &mut r.formula, 100.0, &tf("Formula of {}", &[&label]));

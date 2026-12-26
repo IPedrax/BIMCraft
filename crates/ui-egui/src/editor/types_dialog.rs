@@ -29,6 +29,7 @@ const LOCK_NONE: &str = msg!("Only a parameter that labels a dimension, and that
 /// Name and Parameter Properties dialogs it opens over itself.
 #[derive(Default)]
 pub(crate) struct TypesDialog {
+    pictures: super::parameter_image::Picker,
     search: String,
     collapsed: BTreeSet<Under>,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
@@ -50,6 +51,13 @@ struct Typing {
     name: String,
     id: egui::Id,
     text: String,
+}
+
+impl TypesDialog {
+    /// The picture Browse… of its table asked for this frame, for the app's file dialog.
+    pub(super) fn picture_browse(&mut self) -> Option<std::sync::mpsc::SyncSender<Result<bimcraft_core::texture::Picture, String>>> {
+        self.pictures.take_browse()
+    }
 }
 
 /// The Name dialog, for New Type (a copy of the type shown) or Rename Type.
@@ -184,6 +192,7 @@ impl FamilyEditor {
     /// Family Types closed: what it opened over itself goes with it.
     pub(super) fn types_closed(&mut self) {
         let d = &mut self.types_dialog;
+        d.pictures = Default::default();
         (d.naming, d.editing, d.said, d.refused) = (None, None, None, None);
     }
 
@@ -216,6 +225,7 @@ impl FamilyEditor {
 
 /// Family Types' body: the Type name row, the search, the table and the buttons under it, and what was refused.
 pub(super) fn body(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials: &[String], show_units: bool) {
+    ed.types_dialog.pictures.advance(ui.ctx().cumulative_frame_nr());
     ed.picked = ed.picked.min(ed.types.len().saturating_sub(1));
     type_row(ed, ui);
     ui.add_space(4.0);
@@ -230,7 +240,7 @@ pub(super) fn body(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materi
     }
     ui.separator();
     let f = crate::properties::Format::of(base, show_units);
-    table(ed, ui, materials, &f);
+    table(ed, ui, materials, &f, base);
     ui.add_space(6.0);
     buttons(ed, ui, base);
     // Said in the dialog: the view's would be under it. One line, the most pressing.
@@ -275,7 +285,7 @@ fn type_row(ed: &mut FamilyEditor, ui: &mut Ui) {
 }
 
 /// The table: a heading per group with rows, in the palette's order, each heading folding its rows.
-fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format) {
+fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format, base: &Model) {
     let values = ed.values();
     let formulas = Formulas::of(ed, f.units);
     let h = ui.spacing().interact_size.y;
@@ -304,7 +314,7 @@ fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::pr
         }
         Grid::new(("family-types-group", g.label())).num_columns(4).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
             for i in rows {
-                if row(ed, ui, i, &values, materials, f, &formulas) {
+                if row(ed, ui, i, &values, materials, f, &formulas, base) {
                     select = Some(ed.params[i].name.trim().to_string());
                 }
                 ui.end_row();
@@ -328,10 +338,12 @@ fn row(
     materials: &[String],
     f: &crate::properties::Format,
     formulas: &Formulas,
+    base: &Model,
 ) -> bool {
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
-    let FamilyEditor { params, types, picked, types_dialog, dimensions, .. } = ed;
+    let owner = egui::IdSalt::new((&ed.name, ed.types.get(ed.picked).map(|(name, _)| name)));
+    let FamilyEditor { params, types, picked, types_dialog, dimensions, images, .. } = ed;
     let p = &mut params[i];
     let name = p.name.trim().to_string();
     if p.derived {
@@ -363,8 +375,11 @@ fn row(
             // it) or one of a family with no type is the family's.
             let typed = own.as_ref().and_then(|(_, set)| set.get(&name).cloned());
             let raw = typed.unwrap_or_else(|| p.value.clone());
-            // The field reads in the project's units; the family stores mm, mm² or mm³.
-            let stored = |text: &str| crate::properties::family_typed(kind, text, units).unwrap_or_else(|_| text.to_string());
+            // The field reads in the project's units; the family stores mm, mm² or mm³. Multiline text keeps its spaces.
+            let stored = |text: &str| match kind {
+                Holds::MultilineText => text.to_string(),
+                _ => crate::properties::family_typed(kind, text, units).unwrap_or_else(|_| text.to_string()),
+            };
             // What is being typed stands while it is still what the draft holds: Undo or another type puts the value's own back.
             let typing =
                 types_dialog.typing.as_ref().filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && stored(&y.text) == raw);
@@ -385,6 +400,28 @@ fn row(
                     options.extend(materials.iter().cloned());
                     if let Some(m) = cell(ui, VALUE_W, |ui| pick(ui, value_label, &text, &options)) {
                         text = m;
+                    }
+                }
+                Holds::MultilineText => {
+                    let r = ui.add(TextEdit::multiline(&mut text).desired_rows(2).desired_width(VALUE_W));
+                    r.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, value_label.as_str()));
+                    if text != before {
+                        types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text: text.clone() });
+                    }
+                }
+                Holds::Image => {
+                    if let Some(result) = cell(ui, VALUE_W, |ui| {
+                        super::parameter_image::pick(ui, &mut types_dialog.pictures, owner, &value_label, &text, &base.images, images)
+                    }) {
+                        match result {
+                            Ok(selection) => {
+                                text = selection.key;
+                                if let Some(picture) = selection.picture {
+                                    images.insert(text.clone(), picture);
+                                }
+                            }
+                            Err(e) => types_dialog.said = Some(e),
+                        }
                     }
                 }
                 _ => {
