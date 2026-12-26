@@ -354,6 +354,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
 /// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
 /// leaf; a file without them needs no step.
+/// 22 also: a curb may bend, close, stand along a host's edges and be turned over (`Run::curb`). A build that reads up to 21
+/// refuses a file of 22 as newer, and an earlier build of 22 would leave that out and draw a straight curb from its start to its
+/// end; a file without it holds straight curbs, which stay as they are, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2964,6 +2967,37 @@ pub struct Run {
     /// geometry again. Only a beam, a pipe, a duct or a cable tray carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// A curb's line, where it is more than one straight stretch drawn free ([`CurbLine`]). Only a curb has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curb: Option<Box<CurbLine>>,
+}
+
+/// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
+/// stands along. It is one element however often it bends, its section mitred at each point.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CurbLine {
+    /// The points between its start and its end, in order: x, y, and how much higher than its start's height.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<[f64; 3]>,
+    /// Whether its end goes on to its start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+    /// Turned over where it stands: its section mirrored about its line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
+    /// The floor, hardscape or toposolid it stands along, which it follows, and which of its edges, in order along it: its
+    /// outline's, counted from 0 counter-clockwise, then those of each hole in it, clockwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<usize>,
+    /// A point the curb before it on its host runs from, and one the curb after it runs to, where that is one of another type:
+    /// its end is cut on the plane halving the corner between them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<P2>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<P2>,
 }
 
 /// A family's type placed: at `at` on `level`, `offset` mm up from it, turned `angle` degrees
@@ -3984,7 +4018,14 @@ macro_rules! visit_refs {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
             }
-            run_arm!(r) => f(& $($m)? r.level),
+            run_arm!(r) => {
+                f(& $($m)? r.level);
+                if let Some(l) = & $($m)? r.curb
+                    && let Some(g) = & $($m)? l.host
+                {
+                    f(g)
+                }
+            }
             Element::Nested(n) => {
                 f(& $($m)? n.host);
                 f(& $($m)? n.level);
@@ -11551,9 +11592,12 @@ impl Model {
         self.types.runs.get(e.category())?.get(&e.run()?.type_name)
     }
 
-    /// A run worked out: its ends and its section. None for another element, or a type it doesn't have.
+    /// A run worked out: its ends and its section. None for another element, a type it doesn't have, or a curb with a line of
+    /// its own ([`crate::site::curb::Swept`]).
     pub fn run_geom(&self, e: &Element) -> Option<crate::runs::Geom> {
-        Some(crate::runs::Geom::of(self, e.run()?, self.run_type(e)?))
+        let r = e.run()?;
+        r.curb.is_none().then_some(())?;
+        Some(crate::runs::Geom::of(self, r, self.run_type(e)?))
     }
 
     /// A column's outline in plan (a structural column's, a footing's): its rectangle turned to its angle, or a round one's
@@ -11865,6 +11909,7 @@ impl Model {
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
+            e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
@@ -11889,6 +11934,7 @@ impl Model {
             }
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
             Element::Component(c) => Some(c.angle),
+            e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().and_then(|(_, way)| of(way)),
             run_arm!(r) => of(r.end - r.start),
             _ => None,
         }
@@ -16046,7 +16092,14 @@ impl Model {
                     coord(&format!("{who} end_offset"), o)?;
                 }
                 text(&who, "system", &r.system)?;
-                crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                if r.curb.is_some() {
+                    if !matches!(e, Element::Curb(_)) {
+                        return Err(format!("{who}: only a curb has a `curb` line, not a {category}"));
+                    }
+                    crate::site::curb::check(&who, self, r)?;
+                } else {
+                    crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                }
             }
             Element::Stair(st) => {
                 if !st.type_name.is_empty() {

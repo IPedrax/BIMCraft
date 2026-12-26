@@ -345,6 +345,10 @@ msgstr "Dòng điện tính toán (A)"
 msgid "Estimated Demand (VA)"
 msgstr "Công suất tính toán (VA)"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Hiện trạng"

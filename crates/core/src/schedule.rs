@@ -912,6 +912,8 @@ const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
 /// A graded toposolid's earthworks against the ground it was graded from (`site::cutfill`).
 const CUT: Own = (msg!("Cut"), Kind::Volume, From::Key("cut_m3"));
 const FILL: Own = (msg!("Fill"), Kind::Volume, From::Key("fill_m3"));
+/// What a toposolid's cutters (floors, walls, foundations) take out of it, and what is brought in under them (`site::excavate`).
+const EXCAVATION: Own = (msg!("Excavation"), Kind::Volume, From::Key("excavation_m3"));
 const NET_CUT_FILL: Own = (msg!("Net Cut/Fill"), Kind::Volume, From::Key("net_cut_fill_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
@@ -1080,6 +1082,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             CUT,
             FILL,
             NET_CUT_FILL,
+            EXCAVATION,
             (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
             (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
         ],

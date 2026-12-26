@@ -1183,6 +1183,10 @@ msgstr "Dodaj kolumnę"
 msgid "Add Curb to Edges"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9341
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge, or along the whole of a curve. Esc ends."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9335
 msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
 msgstr ""
@@ -26043,6 +26047,10 @@ msgstr "Przestrzeń pomiędzy"
 #: crates/ui-egui/src/lib.rs:9156
 msgid "Space flips the hand or facing; the flip controls on the plan do the same."
 msgstr "Przestrzeń odwraca kierunek otwierania lub zwrot; te same opcje odwracania są dostępne na rzucie."
+
+#: crates/ui-egui/src/lib.rs:9162
+msgid "Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side."
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:380
 #: crates/ui-egui/src/framing_diagram.rs:50

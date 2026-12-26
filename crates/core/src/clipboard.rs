@@ -797,6 +797,14 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     wp.ref_plane = wp.ref_plane.filter(|g| copied(g) || here(g));
                 }
             }
+            // Without its host it is a curb drawn free, standing as it did.
+            Element::Curb(r) => {
+                if let Some(l) = r.curb.as_deref_mut()
+                    && l.host.is_some_and(|h| !copied(&h) && !here(&h))
+                {
+                    (l.host, l.edges) = (None, Vec::new());
+                }
+            }
             Element::Railing(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with its stair or ramp; copy that too")
             }

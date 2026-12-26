@@ -345,6 +345,10 @@ msgstr "Geschatte stroom (A)"
 msgid "Estimated Demand (VA)"
 msgstr "Geschat vermogen (VA)"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Bestaand"

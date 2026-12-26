@@ -3921,6 +3921,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            curb: None,
             imported: None,
             type_name,
             level,
