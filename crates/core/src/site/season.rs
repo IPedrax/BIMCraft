@@ -9,8 +9,9 @@ use crate::model::{Element, Id, Model};
 use crate::render::Rgb;
 
 /// The part of an element a plant's canopy is in the 3D scene: this for a placed plant, and this and its place in the mix for
-/// one of a planting area's. The parts of stairs and railings are below it.
-pub const CANOPY: u8 = 16;
+/// one of a planting area's. The parts of stairs and railings, and the subcategories of families ([`crate::subcategory::tag`]),
+/// are below it.
+pub const CANOPY: u8 = 224;
 
 /// The part a piece made of `material` is of a plant whose foliage is `foliage`, the `of`th of its mix: 0 where it is no canopy.
 pub fn part(foliage: Option<&str>, material: &str, of: usize) -> u8 {

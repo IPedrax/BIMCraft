@@ -266,3 +266,30 @@ fn a_shaft_draws_its_opening_contour_on_the_host_floor_in_3d() {
     assert_eq!(strokes.len(), 4, "the shaft owns the four edges of its opening on the floor surface");
     assert!(strokes.iter().all(|stroke| stroke.ends.iter().all(|p| p[2].is_finite())));
 }
+
+/// A picture of one pixel for each of `owners`, each showing its patterned face.
+fn patterned(faces: &[(Id, f64)]) -> Image {
+    let n = faces.len() as u32;
+    let face = |(owner, x): &(Id, f64)| super::PatternedFace { owner: *owner, material: 1, tris: vec![[[*x, 0.0, 0.0]; 3]] };
+    Image {
+        hit: std::sync::Arc::new((0..n).collect()),
+        owners: std::sync::Arc::new(faces.iter().map(|(id, _)| *id).collect()),
+        surfaces: Some(std::sync::Arc::new(super::Surfaces {
+            list: faces.iter().map(face).collect(),
+            of: (0..n).map(|k| (k, k)).collect(),
+        })),
+        ..Image::blank(n, 1)
+    }
+}
+
+#[test]
+fn a_picture_joined_from_parts_keeps_each_parts_patterned_faces() {
+    let mut whole = Image::blank(4, 1);
+    // The second face of the left part goes on in the right one.
+    whole.put(&patterned(&[(1, 0.0), (2, 5.0)]), (0, 0), (0, 0), (2, 1));
+    whole.put(&patterned(&[(2, 5.0), (3, 9.0)]), (0, 0), (2, 0), (2, 1));
+    let all = whole.surfaces.as_ref().unwrap();
+    assert_eq!(all.list.iter().map(|f| f.owner).collect::<Vec<_>>(), [1, 2, 3], "a face in two parts is held once");
+    let shown: Vec<Id> = whole.hit.iter().map(|t| all.list[all.of[t] as usize].owner).collect();
+    assert_eq!(shown, [1, 2, 2, 3]);
+}

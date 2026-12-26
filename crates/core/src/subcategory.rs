@@ -23,6 +23,7 @@ use crate::graphics::COMPONENTS;
 use crate::lines::LinePattern;
 use crate::model::Model;
 use crate::pen::{MAX_PEN, Pen};
+use crate::site::season::CANOPY;
 use crate::styles::ObjectStyle;
 
 /// The most subcategories a family defines, and a project holds.
@@ -111,13 +112,13 @@ pub fn intern(key: &str) -> &'static str {
 pub const FIRST_TAG: u8 = 16;
 
 /// The tag a 3D solid of a form drawn in subcategory `key` carries, so a view that hides that subcategory leaves it out: one
-/// for each key, kept for the program's life as [`intern`] keeps the keys. Past the [`FIRST_TAG`]..=255 a solid can carry,
-/// 0: drawn with its element, whatever the view says of its subcategory.
+/// for each key, kept for the program's life as [`intern`] keeps the keys. Past those from [`FIRST_TAG`] to a plant's canopy
+/// ([`CANOPY`]), 0: drawn with its element, whatever the view says of its subcategory.
 pub fn tag(key: &'static str) -> u8 {
     let mut tagged = tags().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let at = match tagged.iter().position(|k| *k == key) {
         Some(at) => at,
-        None if tagged.len() < usize::from(u8::MAX - FIRST_TAG) + 1 => {
+        None if tagged.len() < usize::from(CANOPY - FIRST_TAG) => {
             tagged.push(key);
             tagged.len() - 1
         }
@@ -333,5 +334,28 @@ impl Model {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CANOPY, FIRST_TAG, intern, of_tag, tag};
+    use crate::site::season;
+
+    #[test]
+    fn a_subcategorys_solids_and_a_plants_canopy_never_share_a_part() {
+        for (k, name) in ["one", "two", "three"].iter().enumerate() {
+            let key = intern(&format!("casework:never shared {name}"));
+            let of = tag(key);
+            assert!((FIRST_TAG..CANOPY).contains(&of), "{key} is {of}");
+            assert_eq!(of_tag(of), Some(key));
+            // The canopies of a planting area's mix, the first and the last there may be.
+            for at in [k, 200] {
+                let canopy = season::part(Some("Leaf"), "Leaf", at);
+                assert!(canopy >= CANOPY && of_tag(canopy).is_none(), "canopy {at} is {canopy}");
+            }
+        }
+        // A stair's and a railing's parts are below both.
+        assert_eq!(season::part(Some("Leaf"), "Bark", 0), 0);
     }
 }
