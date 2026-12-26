@@ -36352,6 +36352,10 @@ msgstr "Łączna liczba zaznaczonych elementów: {}"
 msgid "Total {}"
 msgstr "Łącznie {}"
 
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:198
 msgid "Totals"
 msgstr ""
@@ -37711,6 +37715,10 @@ msgstr "Zmieniaj według wystąpienia grupy"
 #: crates/ui-egui/src/export/mod.rs:854
 msgid "Vector"
 msgstr "Wektor"
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
+msgstr ""
 
 #: crates/core/src/codes.rs:627
 msgid "Ventilation"

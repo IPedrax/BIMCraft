@@ -31,6 +31,7 @@ use crate::model::{
     LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, TagOrientation,
     View3D, Wall,
 };
+use crate::model::{Guid, Viewport};
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, BY_CATEGORY_OWN_COLOUR, ObjectStyle};
 use crate::tag_types::{Lettering, Outside, Words};
@@ -3973,12 +3974,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), cancelled, None)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), Some(again), cancelled, None)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled, None)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), None, cancelled, None)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled, None)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), None, cancelled, None)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?.with_symbols(m, (&cam, &clip), &look, scale_of(m, id));
     Some(SceneKept { scene, cam, clip, look, again })
@@ -4089,15 +4090,23 @@ const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
 /// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
 const SEAM: u32 = 8;
 
-/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
-/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
-pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+/// A part of a view's picture: what it is drawn through, where its own pixels start in it and in the whole, and how many.
+struct PicturePart {
+    view: View,
+    from: (u32, u32),
+    at: (u32, u32),
+    size: (u32, u32),
+}
+
+/// The parts the picture of `view` is drawn in: one, itself, where the largest picture holds it; none past [`MAX_PARTED`].
+fn picture_parts(view: View) -> Option<Vec<PicturePart>> {
     let size = (view.width, view.height);
-    let one = size.0.max(size.1) <= view3d::MAX_SIDE;
-    if one || u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
-        return section_picture_of_in(m, w, id, view, view, tints);
+    if size.0.max(size.1) <= view3d::MAX_SIDE {
+        return Some(vec![PicturePart { view, from: (0, 0), at: (0, 0), size }]);
     }
-    let mut whole = Image::blank(size.0, size.1);
+    if u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
+        return None;
+    }
     let step = view3d::MAX_SIDE - 2 * SEAM;
     // Each part's own pixels, and those drawn: a seam's worth more on every side that has a neighbour.
     let spans = |side: u32| {
@@ -4106,6 +4115,7 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
             (from, to, from.saturating_sub(SEAM), (to + SEAM).min(side))
         })
     };
+    let mut parts = Vec::new();
     for (top, bottom, y0, y1) in spans(size.1) {
         for (left, right, x0, x1) in spans(size.0) {
             let part = View {
@@ -4115,9 +4125,23 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
                 height: y1 - y0,
                 ..view
             };
-            let picture = section_picture_of_in(m, w, id, view, part, tints)?;
-            whole.put(&picture, (left - x0, top - y0), (left, top), (right - left, bottom - top));
+            parts.push(PicturePart { view: part, from: (left - x0, top - y0), at: (left, top), size: (right - left, bottom - top) });
         }
+    }
+    Some(parts)
+}
+
+/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
+/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
+pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+    let parts = match picture_parts(view) {
+        Some(parts) if parts.len() > 1 => parts,
+        _ => return section_picture_of_in(m, w, id, view, view, tints),
+    };
+    let mut whole = Image::blank(view.width, view.height);
+    for part in parts {
+        let picture = section_picture_of_in(m, w, id, view, part.view, tints)?;
+        whole.put(&picture, part.from, part.at, part.size);
     }
     Some(whole)
 }
@@ -4153,6 +4177,78 @@ fn section_picture_capturing(
     }
     surfaces::attach(m, &scene, &look, &cam, &mut picture);
     Some(picture)
+}
+
+/// The pixels past a part's own a trace takes too, so the edge between two parts is found.
+const TRACE_SEAM: u32 = 1;
+
+/// The scan background, styled projection, and cut overlay of a section, an elevation or a detail of one placed by `vp`: what a
+/// sheet draws of it through `view`, the projected edges and the families' own lines as lines and not a picture. One longer
+/// than the largest picture is traced in the parts its picture is drawn in ([`section_picture_in`]).
+pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: View) -> Result<Option<(Prim, Drawing)>, view3d::TraceError> {
+    let Some(id) = m.elements.id(vp.view).filter(|id| section_camera(m, *id, view).is_some()) else { return Ok(None) };
+    let (look, scale) = (Look::of(m, id), scale_of(m, id));
+    let fine = section_fine_of(m, id, view);
+    let mut projection = Drawing::new(view);
+    projection.weights = m.line_weights().at(vp.scale);
+    let mut whole: Option<Image> = None;
+    let parts = picture_parts(view).ok_or(view3d::TraceError)?;
+    let alone = parts.len() == 1;
+    for part in parts {
+        let Some((cam, clip)) = section_camera(m, id, part.view) else { continue };
+        let mut scene = Scene::traced_section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), (&cam, &clip, fine), (&look, scale));
+        let strokes = scene.take_strokes();
+        let mut image = scene.cut_detailed(&cam, &clip, &[], &look, &scan_detail_for(m, &cam, &look));
+        surfaces::attach(m, &scene, &look, &cam, &mut image);
+        let (from, at, size) = (part.from, part.at, part.size);
+        let window = [from.0, from.0 + size.0 + TRACE_SEAM, from.1, from.1 + size.1 + TRACE_SEAM];
+        let place = |(x, y): (f32, f32)| (x - from.0 as f32 + at.0 as f32, y - from.1 as f32 + at.1 as f32);
+        for path in scene.trace_cut(&mut image, window)? {
+            let Some((owner, sub)) = path.key else { continue };
+            projection.own(Some(owner));
+            projection.sub(sub);
+            let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+            let pen = style_of(m, Some(owner), styled).projection;
+            // The window starts at the part's own pixels.
+            let pts = path.points.into_iter().map(|[x, y]| (x as f32 + at.0 as f32, y as f32 + at.1 as f32)).collect();
+            projection.stroke(pts, pen, view3d::EDGE, None, path.closed);
+        }
+        // The families' model lines and their symbols, where nothing nearer hides them.
+        for stroke in &strokes {
+            if look.line_edge(stroke.owner, stroke.sub, stroke.color).is_none() {
+                continue;
+            }
+            projection.own(Some(stroke.owner));
+            projection.sub(stroke.sub);
+            let pen = style_of(m, Some(stroke.owner), stroke.sub).projection;
+            for run in Scene::stroke_runs(stroke, (&cam, &clip), &look, &image) {
+                projection.stroke(run.into_iter().map(place).collect(), pen, stroke.color, None, false);
+            }
+        }
+        if alone {
+            whole = Some(image);
+        } else {
+            whole.get_or_insert_with(|| Image::blank(view.width, view.height)).put(&image, from, at, size);
+        }
+    }
+    let Some(image) = whole else { return Ok(None) };
+    projection.own(None);
+    projection.sub(None);
+    look.dress(&mut projection);
+    projection.weigh(|_| false);
+    let mut over = section_base(m, w, id, view, 1.0, vp.scale);
+    surfaces::draw(&mut over, m, id, &image);
+    if regions::wanted(m, id) {
+        over.regions.projected(&image, view, &projection.prims);
+    }
+    let mut over = section_finish(m, id, over);
+    let caps = over.take_caps();
+    for (((prim, owner), part), cap) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(caps) {
+        keep(&mut projection, prim, owner, part, None, cap);
+    }
+    projection.notes = over.notes;
+    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0, full: None };
+    Ok(Some((bg, projection)))
 }
 
 /// What section or elevation `id` draws over its picture through `view`: where its line cuts
@@ -5620,6 +5716,11 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     d.owner = None;
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
+    for (i, owner) in d.regions.picture_owners.take().into_iter().flatten() {
+        if let Some(o) = d.owners.get_mut(i) {
+            *o = owner;
+        }
+    }
     d.weigh(|o| annotates(m, o));
     let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
     d.text_turned(&v.name, at, 16.0, 0.0, INK);

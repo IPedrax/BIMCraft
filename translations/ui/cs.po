@@ -36351,6 +36351,10 @@ msgstr "Celkem vybraných položek: {}"
 msgid "Total {}"
 msgstr ""
 
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:198
 msgid "Totals"
 msgstr ""
@@ -37709,6 +37713,10 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:154
 #: crates/ui-egui/src/export/mod.rs:854
 msgid "Vector"
+msgstr ""
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
 msgstr ""
 
 #: crates/core/src/codes.rs:627

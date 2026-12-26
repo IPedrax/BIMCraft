@@ -5374,9 +5374,12 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:579
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
 msgid "Center"
-msgstr ""
+msgstr "Centro"
 
 #: crates/ui-egui/src/adaptive_editor.rs:273
 #: crates/ui-rune/src/messages.rs:58
@@ -36352,6 +36355,10 @@ msgstr "Total de itens selecionados: {}"
 msgid "Total {}"
 msgstr ""
 
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:198
 msgid "Totals"
 msgstr ""
@@ -37710,6 +37717,10 @@ msgstr "Variam por instância de grupo"
 #: crates/ui-egui/src/export/mod.rs:154
 #: crates/ui-egui/src/export/mod.rs:854
 msgid "Vector"
+msgstr ""
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
 msgstr ""
 
 #: crates/core/src/codes.rs:627
