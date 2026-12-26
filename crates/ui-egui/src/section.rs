@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
@@ -386,6 +386,8 @@ impl BimApp {
                 | Tool::TrimTo { .. }
                 | Tool::Text
                 | Tool::Spot
+                | Tool::Tag
+                | Tool::MaterialTag
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -538,6 +540,8 @@ impl BimApp {
         let scope = self.session.group_scope();
         let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
+            // It lights the layer alone.
+            Tool::MaterialTag => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -545,7 +549,7 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
+        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered).filter(|_| self.tool != Tool::MaterialTag);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
@@ -808,6 +812,49 @@ impl BimApp {
             let r = egui::Rect::from_two_pos(screen(lo), screen(hi));
             ui.painter_at(rect).rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::style::pal().accent), egui::StrokeKind::Middle);
         }
+        // The tag a click would place on what is under the cursor, its head at the cursor, as a plan shows it.
+        if self.tool == Tool::Tag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(on) = hovered.filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_))))
+            && let Some(offset) = tag_head(&model, id, on, at(q))
+            && let Some(host) = model.elements.guid(on)
+        {
+            let type_name = self.tag_type_for(on);
+            let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty() && type_name.is_none());
+            let tag = Tag {
+                host,
+                view: model.elements.guid(id),
+                ceiling: false,
+                offset: Some(offset),
+                orientation: model.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
+                type_name,
+                leader: self.tag_leader.then_some(true),
+                leader_bend: None,
+                leader_end: None,
+                leader_side: None,
+                found: false,
+                by_view: false,
+                part: None,
+                label,
+            };
+            if let Some(sketched) = render::section_tag_sketch(&model, id, view, &tag) {
+                let owner = [model.next_id];
+                crate::canvas::ghost(&ui.painter_at(rect), crate::canvas::Place::at(rect.min), &sketched, &owner, &|pt| pt);
+            }
+        }
+        // The material tag a click would place, and the layer it names, lit.
+        if self.tool == Tool::MaterialTag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(on) = hovered
+            && let Ok(tag) = self.material_tag(on, id, view.mm(q))
+            && let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag))
+        {
+            let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
+            crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
+            crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+        }
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
@@ -857,6 +904,22 @@ impl BimApp {
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
+            // The element clicked, tagged in this view (issue 894), as the Tag tool's Options Bar says.
+            (Some(q), Tool::Tag) => {
+                if let Some(host) = pick(&self.cut, &d, q).filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_)))) {
+                    let mut p = self.tag_asked(host);
+                    p["view"] = json!(id);
+                    if let Some(offset) = tag_head(&model, id, host, at(q)) {
+                        p["offset"] = json!(offset);
+                    }
+                    self.run("tag", p);
+                }
+            }
+            (Some(q), Tool::MaterialTag) => {
+                if let Some(host) = hovered {
+                    self.place_material_tag(host, id, view.mm(q));
+                }
+            }
             (Some(_), _) => {
                 self.status = Status {
                     text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
@@ -877,6 +940,12 @@ impl BimApp {
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);
     }
+}
+
+/// How far `head`, a point of view `id`, is from where a tag of `host` points in it, mm: a tag's head goes where the click is.
+fn tag_head(m: &Model, id: Id, host: Id, head: P2) -> Option<P2> {
+    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(m.tag_point(host)?);
+    Some(P2((head.0 - anchor.0).round(), (head.1 - anchor.1).round()))
 }
 
 #[cfg(test)]

@@ -231,7 +231,7 @@ fn meeting(partners: &[Run], at: P2, z: f64, d: P2, ends_here: bool) -> Option<P
 }
 
 /// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
-fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
+pub(crate) fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     let t = m.types.fascia.get(&f.type_name).ok_or("no fascia type")?;
     let fam = m.families.get(&t.profile).ok_or("no profile")?;
     let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;

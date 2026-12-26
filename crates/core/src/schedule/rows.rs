@@ -48,11 +48,18 @@ impl Key {
 #[derive(Debug)]
 pub(super) struct Made {
     pub(super) id: Id,
+    /// The others it is of too: the windows of one unit, where the schedule lists units.
+    pub(super) with: Vec<Id>,
     pub(super) cells: Vec<Value>,
     pub(super) keys: Vec<Key>,
 }
 
 impl Made {
+    /// The elements it is of.
+    pub(super) fn ids(&self) -> Vec<Id> {
+        std::iter::once(self.id).chain(self.with.iter().copied()).collect()
+    }
+
     /// Whether the two come together where rows are grouped.
     pub(super) fn groups_with(&self, other: &Made) -> bool {
         self.keys.iter().zip(&other.keys).all(|(a, b)| a.order(b) == Ordering::Equal)
@@ -119,7 +126,7 @@ impl Maker<'_> {
         }
         let cells = self.fields.iter().map(|f| row.get(&f.name)).collect();
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
-        Some(Made { id, cells, keys })
+        Some(Made { id, with: Vec::new(), cells, keys })
     }
 
     /// The rows of elements `ids`, in their order, on every core where they are many.
@@ -153,7 +160,7 @@ impl Maker<'_> {
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
-    fn order(&self, a: &Made, b: &Made) -> Ordering {
+    pub(super) fn order(&self, a: &Made, b: &Made) -> Ordering {
         for ((_, down), (x, y)) in self.sort.iter().zip(a.keys.iter().zip(&b.keys)) {
             let o = x.order(y);
             if o != Ordering::Equal {

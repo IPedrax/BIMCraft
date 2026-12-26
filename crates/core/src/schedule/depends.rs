@@ -97,6 +97,10 @@ fn near(m: &Model, cat: &str, name: &str) -> bool {
 
 /// How far field `name` of an element of `cat` reads.
 fn field(m: &Model, cat: &str, name: &str) -> Reach {
+    // A unit is its wall's windows that touch.
+    if cat == "window" && crate::window_units::is_named(name) {
+        return Reach::Whole;
+    }
     let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     match from {
         None if near(m, cat, name) => Reach::Near,

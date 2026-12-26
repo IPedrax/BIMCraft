@@ -113,7 +113,7 @@ impl Modal {
     /// The title bar: the title, which drags the dialog, and the corner's close button. Whether the button was clicked, and
     /// the title's response. The × stands on the frame's outer corner, `margin` out of the content's, on the dialog's own
     /// layer so a dialog above this one covers it.
-    fn title_bar(&self, ui: &mut Ui, margin: f32) -> (bool, egui::Response) {
+    pub(crate) fn title_bar(&self, ui: &mut Ui, margin: f32) -> (bool, egui::Response) {
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), TITLE_HEIGHT), Sense::hover());
         ui.painter().rect_filled(bar, 3.0, pal().panel);
         let corner = bar.right_top() + vec2(margin - 2.0, 2.0 - margin);
