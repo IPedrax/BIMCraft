@@ -43823,6 +43823,176 @@ msgstr ""
 msgid "Before"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:300
+msgid "Add Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:253
+msgid "Changed here and in the file: whose stands?"
+msgstr ""
+
+#: crates/core/src/commands.rs:3356
+msgid "Edit Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:313
+msgid "Give to Selection"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:264
+msgid "Keep Mine"
+msgstr ""
+
+#: crates/core/src/commands.rs:3332
+#: crates/ui-egui/src/keynotes.rs:112
+#: crates/ui-egui/src/lib.rs:7676
+msgid "Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:134
+msgid "Keynotes from"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7675
+msgid "Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:192
+msgid "Link a project that holds keynotes, load your office's file in the Classification Manager, or write the first here."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:270
+msgid "Mine: {}"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:174
+msgid "Nothing changed here waits to be synced."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:315
+msgid "Pick a keynote here, and select elements in a view"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:308
+msgid "Revert"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:300
+msgid "Save Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5703
+msgid "Saved, with {} keynotes others synced into the file meanwhile."
+msgstr ""
+
+#: crates/core/src/commands.rs:3367
+msgid "Sync Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:172
+msgid "Sync with File"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:267
+msgid "Take Theirs"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:308
+msgid "Take back what was changed here and isn't in the file yet"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:290
+msgid "The key of the keynote it is listed under"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:167
+msgid "The project no longer links their file."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:314
+msgid "The types of what's selected take this keynote; tags and legends show it"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:168
+msgid "Their file no longer holds them."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:271
+msgid "Theirs: {}"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:52
+msgid "This project"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:51
+msgid "This project: {}"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:288
+msgid "Under"
+msgstr ""
+
+#: crates/core/src/commands.rs:3344
+msgid "Use Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:169
+msgid "Write what was changed here to the link's file, and take in what others changed there"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:208
+msgid "edited"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:230
+msgid "key or text"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:207
+msgid "new"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:289
+msgid "no group"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:218
+msgid "removed"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:258
+msgid "taken out"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:50
+msgid "{} (link)"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:178
+msgid "{} changed here, not in {} yet"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:145
+msgid "{} keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:99
+msgid "{} keynotes written to the file, {} taken from it."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:159
+msgid "{} keys in use aren't among these keynotes."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5705
+msgid "{} they changed too are as you have them."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:101
+msgid "{} to decide below."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

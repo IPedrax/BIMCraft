@@ -52,7 +52,10 @@ fn an_offices_keynote_file_is_read_with_its_groups_and_without_its_remarks() {
 
     // As Revit's users save it: UTF-16 with its mark.
     let wide: Vec<u8> = [0xFF, 0xFE].into_iter().chain(NOTES.encode_utf16().flat_map(u16::to_le_bytes)).collect();
-    assert_eq!(noted(&wide).0.model.classification.tables["Keynote"].items, t.items);
+    let bare = |t: &crate::classification::Table| -> Vec<_> {
+        t.items.iter().map(|i| (i.code.clone(), i.title.clone(), i.parent.clone())).collect()
+    };
+    assert_eq!(bare(&noted(&wide).0.model.classification.tables["Keynote"]), bare(t));
     // With headings, in any order.
     let headed = b"Title,Code,Parent\nMasonry,04,\nUnit masonry,04 20,04\n";
     let h = noted(headed).0;

@@ -8462,6 +8462,7 @@ mod inspector;
 mod irrigation;
 mod join_roofs;
 mod key_tables;
+mod keynotes;
 mod korean;
 mod labels;
 mod landscape;

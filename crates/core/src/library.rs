@@ -2262,6 +2262,7 @@ impl Model {
         );
         self.rekey_picks(&|table, k| name(&Kind::KeyRow, k).and_then(|n| n.strip_prefix(&format!("{table}: ")).map(String::from)));
         self.sync_library();
+        crate::classification::keynote_links::identify(self);
     }
 }
 
