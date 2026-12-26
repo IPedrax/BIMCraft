@@ -50,6 +50,20 @@ fn each_pattern_is_picked_from_a_list_that_shows_it() {
 }
 
 #[test]
+fn a_surfaces_patterns_say_which_show_in_elevations_and_a_cuts_do_not() {
+    let mut h = app(BOX);
+    open_materials(&mut h);
+    press(&mut h, "Brick");
+    pick(&mut h, Role::ComboBox, "Surface Foreground Pattern");
+    let y = |h: &Harness<BimApp>, name: &str| h.get_by_label(name).rect().center().y;
+    assert!(y(&h, "In plans only") < y(&h, "Square Grid"));
+    assert!(h.query_by_label("In plans, elevations and sections").is_some());
+    key(&mut h, Key::Escape);
+    pick(&mut h, Role::ComboBox, "Cut Foreground Pattern");
+    assert!(h.query_by_label("In plans only").is_none());
+}
+
+#[test]
 fn manage_materials_edits_a_project_with_a_placed_png_and_pdf() {
     use bimcraft_core::model::Pattern;
 

@@ -14,6 +14,10 @@ without the new fields draws as it always did. `render::material_surface` and `r
 `Material::fills` and `fills_mut` are every fill pattern a material names: use them wherever a fill pattern's name is checked or renamed.
 The drop-downs show each pattern through `render::pattern_swatch`.
 
+A surface's ready-made pattern (`surface`: brick, crosshatch) shows in plans only; one of the project's fill patterns shows on walls,
+roofs, floors and ceilings in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) too. The window's
+menu says so over each group.
+
 ## Image fills
 
 In place of both patterns, a surface or a cut may show a picture (`Material::surface_image`, `cut_image`; the `material` command's

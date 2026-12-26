@@ -160,6 +160,7 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Some(list) = e.joined_by_mut() {
             list.retain(|g| coming.contains(g));
         }
+        crate::fills::lock::copied(&mut e, |g| coming.contains(g).then_some(*g));
         e.refs_mut(&mut |r| {
             if let Some(n) = instead.get(r) {
                 *r = *n;
@@ -222,11 +223,12 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
 fn needs(e: &Element) -> Vec<Guid> {
     let overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
     let has_cuts = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| !cuts.is_empty());
-    if e.joined_by().is_empty() && !has_cuts {
+    if e.joined_by().is_empty() && !has_cuts && !crate::fills::lock::locked(e) {
         return e.refs().into_iter().filter(|g| !overridden.contains(g)).collect();
     }
     // What it is joined to it still needs where it points at that element otherwise too (a wall attached to a floor).
     let mut bare = e.clone();
+    crate::fills::lock::copied(&mut bare, |_| None);
     if has_cuts && let Some(cuts) = bare.void_cuts_mut() {
         cuts.clear();
     }

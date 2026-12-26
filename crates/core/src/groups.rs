@@ -780,8 +780,9 @@ fn retain_relations(e: &mut Element, keep: impl Fn(&Guid) -> bool) {
         cuts.retain(&keep);
     }
     if let Some(joins) = e.joined_by_mut() {
-        joins.retain(keep);
+        joins.retain(&keep);
     }
+    crate::fills::lock::copied(e, |g| keep(g).then_some(*g));
 }
 
 /// A dimension of a detail group, as its type holds it: in the group's view (`view_token`), at its level.
@@ -871,8 +872,10 @@ pub(crate) fn outside(m: &Model, ids: &[Id], kind: Kind, view: Option<Guid>) -> 
     let view_level = view.map(|v| view_level(m, v));
     for &id in ids {
         let Some(e) = m.elements.get(id) else { continue };
+        // What a member's pattern is locked to needn't be in the group: the pattern lets go of it.
+        let locks: Vec<Guid> = crate::fills::lock::locks(e).map(|l| l.to.id).collect();
         for g in e.refs() {
-            if inside.contains(&g) {
+            if inside.contains(&g) || locks.contains(&g) {
                 continue;
             }
             let ok = match kind {
