@@ -139,8 +139,9 @@ inference. A wall with no axis runs along its own x or its own y, whichever its 
 tie), and is as thick as the body is across that. A missing axis, or a layer usage that reverses it, also keeps the
 generic centre-line reconstruction. Attachment targets must have come in as roofs or floors; missing or other-kind targets
 are ignored. The axis is read through the file's placements and length units, so the metadata does not introduce a second
-coordinate system. Other native wall constraints (such as height and top offsets) continue to be inferred from geometry;
-this set does not preserve all native parameters.
+coordinate system. For an unattached authored wall, the placement and height quantity restore a full vertical span that
+contains the joined body. The body's span is used when that information is absent or inconsistent. Top offsets and
+other native constraints continue to be inferred.
 The native project schema and file format are unchanged.
 
 ## Georeference

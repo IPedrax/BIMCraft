@@ -2745,14 +2745,30 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         .flatten()
         .collect();
 
-    // A wall's authored location line and attachment GlobalIds. Unknown or non-text values do not replace geometry.
+    // The authored axis and attachments, and the height BIMCraft wrote separately from the wall's joined body.
     let mut wall_props: HashMap<u64, WallProps<'_>> = HashMap::new();
+    let mut wall_heights = HashMap::new();
     for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
-        let Some(set) =
-            reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET" && text(x.args.get(2)) == Some(crate::ifc::WALL))
-        else {
+        let Some(set) = reference(rel.args.get(5)).and_then(e) else { continue };
+        let name = text(set.args.get(2));
+        if set.name == "IFCELEMENTQUANTITY" && name == Some("Qto_WallBaseQuantities") {
+            let height = refs(set.args.get(5))
+                .into_iter()
+                .filter_map(e)
+                .find(|q| q.name == "IFCQUANTITYLENGTH" && text(q.args.first()) == Some("Height") && matches!(q.args.get(2), Some(V::Null)))
+                .and_then(|q| real(q.args.get(3)))
+                .map(|height| height * mm)
+                .filter(|height| *height > TOL && *height <= MAX_COORD);
+            if let Some(height) = height {
+                for product in refs(rel.args.get(4)).into_iter().filter(|id| e(*id).is_some_and(|x| WALLS.contains(&x.name.as_str()))) {
+                    wall_heights.entry(product).or_insert(height);
+                }
+            }
             continue;
-        };
+        }
+        if set.name != "IFCPROPERTYSET" || name != Some(crate::ifc::WALL) {
+            continue;
+        }
         // Fixed-size borrowed fields prevent unknown-property count from multiplying the target fan-out.
         let mut said = WallProps::default();
         for p in refs(set.args.get(4)).into_iter().filter_map(e).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") {
@@ -2875,6 +2891,21 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let pts: Vec<P3> = faces.iter().flatten().copied().collect();
         let axis = r.axis(w);
         let f = r.frame(w);
+        // For an authored wall with an unrotated vertical axis, the placement is its base.
+        // A join can remove either end of the vertical span from the body, but must lie inside the full span.
+        let full_span = |location: Option<Location>, z0: f64, z1: f64| {
+            let h = wall_props.get(&id).filter(|p| p.attach_top.is_none() && p.attach_base.is_none()).and_then(|_| wall_heights.get(&id));
+            if let Some(&height) = h
+                && location.is_some()
+                && (f.z[2] - 1.0).abs() < 1e-6
+            {
+                let (base, top) = (f.o[2], f.o[2] + height);
+                if base.abs() <= MAX_COORD && top.abs() <= MAX_COORD && base <= z0 + TOL && z1 <= top + TOL {
+                    return (base, top);
+                }
+            }
+            (z0, z1)
+        };
         // BIMCraft lists a wall's layers from its left, its exterior: the wall runs so the file's
         // first is there, which its usage stacks from across its own y, or up it from the other side.
         let faced = |a: P2, b: P2| {
@@ -2912,6 +2943,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
             );
             let location = located(id).filter(|_| !turned);
+            let (z0, z1) = full_span(location, z0, z1);
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
             let arc = (arc * 1e6).round() / 1e6;
             raw.push(RawWall {
@@ -2959,6 +2991,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let location = located(id).filter(|_| {
             axis.as_deref().is_some_and(|x| matches!(x, [p, .., q] if faced(r.flat(*p), r.flat(*q)) == (r.flat(*p), r.flat(*q))))
         });
+        let (z0, z1) = full_span(location, z0, z1);
         let mid = if location.is_some() { P2(0.0, 0.0) } else { n * ((c0 + c1) / 2.0) };
         let t = (c1 - c0) * 100.0;
         let t = t.round() / 100.0;
@@ -6232,6 +6265,41 @@ fn stair_from(r: &Reader, s: &Entity, faces: &[Vec<P3>]) -> Result<Flight, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_authored_short_walls_height_survives_a_trimmed_ifc_body() {
+        use crate::graphics::testing::run;
+        for (end, corner) in [([0, 100], false), ([40, 20], true)] {
+            let mut s = crate::engine::Session::new();
+            run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0]], "height": 2400}));
+            if corner {
+                run(&mut s, "wall", json!({"points": [[0, 0], [0, 3000]], "height": 2400}));
+            }
+            run(&mut s, "wall", json!({"points": [[0, 0], end], "height": 2700}));
+            let source = crate::ifc::export(&s.model);
+            assert!(source.contains("IFCFACETEDBREP("), "the join was exported as a trimmed body");
+
+            let restored = |step: &str| {
+                let imported = ifc(step.as_bytes(), "Joined walls").unwrap();
+                let short = imported
+                    .model
+                    .elements
+                    .values()
+                    .find_map(|e| match e {
+                        Element::Wall(w) if w.end == P2(f64::from(end[0]), f64::from(end[1])) => Some(w),
+                        _ => None,
+                    })
+                    .expect("the short wall came back with its authored axis");
+                (short.base_offset, imported.model.own_top(short) - imported.model.own_base(short))
+            };
+            assert_eq!(restored(&source), (0.0, 2700.0), "short wall ending at {end:?}");
+
+            if !corner {
+                let no_quantities = source.replace("'Qto_WallBaseQuantities'", "'LegacyWallQuantities'");
+                assert_eq!(restored(&no_quantities), (2400.0, 300.0), "geometry is the fallback without the authored height");
+            }
+        }
+    }
 
     /// Walls at random, from `seed`: `n` of them over a square `side` mm across, as long as `longest` at most, some
     /// curved, some authored, some thick, some at other heights, one whose end isn't finite, one longer and one taller than

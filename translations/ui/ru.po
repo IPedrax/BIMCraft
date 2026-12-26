@@ -4537,7 +4537,7 @@ msgid "Checking for updates…"
 msgstr "Проверка обновлений…"
 
 #: crates/core/src/commands.rs:7392
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5868
 msgid "Checking the model"
 msgstr "Проверка модели"
 
@@ -13842,7 +13842,7 @@ msgstr "Соединить выбранные линии с общими кон�
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:2989
+#: crates/core/src/import.rs:3022
 msgid "Joining walls"
 msgstr "Соединение стен"
 
@@ -20314,7 +20314,7 @@ msgstr "Места"
 msgid "Placing"
 msgstr "Размещение"
 
-#: crates/core/src/import.rs:2994
+#: crates/core/src/import.rs:3027
 msgid "Placing walls"
 msgstr "Размещение стен"
 
@@ -21548,23 +21548,23 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr "Загрузка списка моделей OpenRouter…"
 
-#: crates/core/src/import.rs:3846
+#: crates/core/src/import.rs:3879
 msgid "Reading beams, pipes and ducts"
 msgstr "Чтение балок, труб и воздуховодов"
 
-#: crates/core/src/import.rs:3360
+#: crates/core/src/import.rs:3393
 msgid "Reading ceilings"
 msgstr "Чтение потолков"
 
-#: crates/core/src/import.rs:3729
+#: crates/core/src/import.rs:3762
 msgid "Reading columns"
 msgstr "Чтение колонн"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4378
 msgid "Reading components"
 msgstr "Чтение компонентов"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4959
 msgid "Reading doors and windows"
 msgstr "Чтение дверей и окон"
 
@@ -21572,39 +21572,39 @@ msgstr "Чтение дверей и окон"
 msgid "Reading elements"
 msgstr "Чтение элементов"
 
-#: crates/core/src/import.rs:3200
+#: crates/core/src/import.rs:3233
 msgid "Reading floors"
 msgstr "Чтение перекрытий"
 
-#: crates/core/src/import.rs:3669
+#: crates/core/src/import.rs:3702
 msgid "Reading masses"
 msgstr "Чтение форм"
 
-#: crates/core/src/import.rs:3034
+#: crates/core/src/import.rs:3067
 msgid "Reading openings"
 msgstr "Чтение проёмов"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5496
 msgid "Reading properties"
 msgstr "Чтение свойств"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4776
 msgid "Reading railings"
 msgstr "Чтение ограждений"
 
-#: crates/core/src/import.rs:3409
+#: crates/core/src/import.rs:3442
 msgid "Reading roofs"
 msgstr "Чтение крыш"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5058
 msgid "Reading rooms"
 msgstr "Чтение помещений"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4584
 msgid "Reading stairs"
 msgstr "Чтение лестниц"
 
-#: crates/core/src/import.rs:3106
+#: crates/core/src/import.rs:3139
 msgid "Reading terrain"
 msgstr ""
 
@@ -21626,7 +21626,7 @@ msgstr "Чтение точек"
 msgid "Reading the project"
 msgstr "Чтение проекта"
 
-#: crates/core/src/import.rs:2868
+#: crates/core/src/import.rs:2884
 msgid "Reading walls"
 msgstr "Чтение стен"
 
