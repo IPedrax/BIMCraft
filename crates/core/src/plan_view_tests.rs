@@ -226,6 +226,53 @@ fn detailing_copies_the_annotation_and_the_plain_duplicate_does_not() {
     assert_eq!(notes.iter().filter(|n| has(&own, **n)).count(), 1);
 }
 
+/// What is copied points at what is copied with it: a detail group at its own members, a dimension at the copied lines.
+#[test]
+fn detailing_copies_a_detail_group_and_a_dimension_with_what_they_hold() {
+    let mut s = house();
+    let line = |s: &mut Session, y: f64| id(&run(s, "detail_line", json!({"view": "Level 1", "start": [0, y], "end": [1000, y]})));
+    let (a, b) = (line(&mut s, 0.0), line(&mut s, 500.0));
+    let (c, d) = (line(&mut s, -500.0), line(&mut s, -900.0));
+    let group = id(&run(&mut s, "create_group", json!({"ids": [a, b], "name": "G"})));
+    run(&mut s, "dimension", json!({"refs": [{"id": c}, {"id": d}], "at": [500, -700]}));
+    let copy = id(&run(&mut s, "duplicate_view", json!({"view": "Level 1", "mode": "detailing"})));
+    let there = s.model.guid(copy);
+    let in_copy = |id: Id| s.model.elements.get(id).and_then(|e| s.model.annotation_plan(e)) == Some(there);
+    let twin = crate::groups::instances(&s.model).into_iter().find(|g| *g != group).expect("the group was copied");
+    let members = crate::groups::members(&s.model, twin);
+    assert_eq!(members.len(), 2);
+    assert!(in_copy(twin), "{:?}", s.model.elements.get(twin));
+    for m in &members {
+        assert!(in_copy(*m), "its members are the new view's: {:?}, {there}", s.model.elements.get(*m));
+    }
+    assert_eq!(crate::groups::members(&s.model, group), [a, b], "the group it came from keeps its own");
+    let mut dims = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Dimension(_)));
+    let (_, dim) = dims.find(|(id, _)| in_copy(**id)).expect("the dimension was copied");
+    let mut to = Vec::new();
+    dim.clone().refs_mut(&mut |g| {
+        to.extend(s.model.elements.id(*g).filter(|id| matches!(s.model.elements.get(*id), Some(Element::DetailLine(_)))))
+    });
+    assert!(to.len() == 2 && to.iter().all(|l| in_copy(*l) && ![c, d].contains(l)), "{to:?}");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+/// Symbols and tables are copied into the new view, not put twice in the one they came from.
+#[test]
+fn detailing_copies_symbols_and_tables_into_the_new_view() {
+    let mut s = house();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Mark", "definition": {"category": "annotation", "types": {"Mark": {}},
+            "symbols": [{"line": [[0, 0], [5, 0]]}]}}),
+    );
+    run(&mut s, "annotation", json!({"family": "Mark", "view": "Level 1", "at": [1000, 1000]}));
+    let copy = id(&run(&mut s, "duplicate_view", json!({"view": "Level 1", "mode": "detailing"})));
+    let views: Vec<_> =
+        s.model.elements.values().filter_map(|e| if let Element::Annotation(a) = e { Some(a.view) } else { None }).collect();
+    assert_eq!(views, [s.model.guid(s.model.levels()[0].0), s.model.guid(copy)]);
+}
+
 #[test]
 fn a_dependent_follows_its_parents_range_and_graphics_has_its_own_crop_and_shows_its_parents_annotation() {
     let mut s = house();
