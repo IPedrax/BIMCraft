@@ -462,6 +462,36 @@ adaptation, not a claim of the same dialog in native Revit.
 signed delta in mm; `allow_eave_change: true` explicitly accepts it. The choice flags are command-only. `all` cannot be
 combined with a separate `slopes` array. Inherited-only roofs retain direct overall editing. No stored datum or file-format
 change is introduced; the existing eave/overhang semantics are preserved and made explicit before the edit.
+## Sloped ceilings
+
+`Ceiling::slopes` (file format 29) gives each edge of a ceiling's boundary a slope in degrees, edge i from point i to the
+next: 0, that edge doesn't slope and the wall there runs up to the ceiling, as under a gable; empty, the ceiling is level and
+its file is what it was. `Ceiling::flat_at` is where the slopes stop: its underside is level at that height over the level.
+`offset` is the underside along the sloped edges. A room's own ceiling stays level until `room_finish` lets it go.
+
+`ceilings.rs` works it out (`Model::ceiling_shape`): the undersides are a pitched roof's faces over a roof of the ceiling's
+outline that is never kept (`roof_faces_by_edge`), an edge without a slope its gable, and the tops meet where their planes cross
+(`roof_tops_of`), the thickness square to each slope. One sloped edge asks no skeleton, which refuses some rooms for it: it is
+a plane from that edge up, level at `offset` where the room turns back behind it. `flat_at` then cuts each face where it gets
+there. Where several slopes leave part of a room none of them reaches, the command is refused and nothing changes. The shape is
+kept (`Derived::ceiling`) by what it is made of, its heights over `offset`, and shared by the model's copies: a pan, a turned
+camera or a level moved works nothing out again.
+
+`Model::ceiling_prisms` is what every reader takes: the 3D view, sections, areas (along the slope) and volumes, the headroom
+over a stair, the faces components stand on and cut, and IFC, whose body is then a shell round each piece as a roof's is
+(`Model::ceiling_slabs`). `ceiling_under` is the plane of its underside over a point and `ceiling_heights` its lowest and highest.
+The reflected ceiling plan draws the ridges, hips and valleys and the edges of the flat top (`Shape::creases`) and no tile grid,
+shows a ceiling that starts under its cut plane but rises over it, and a spot slope placed there reads the underside.
+
+Slopes go with their edges: through a move, a turn, a mirror (which turns the boundary round) and a copy; `edit_boundary` keeps
+them on the edges that stay or are cut in two, and a sketch line's `slope` sets those along it (0 stops them sloping); `modify`
+with a new `boundary` and no `slopes` does the same. `modify {slopes: 30}` slopes every edge and `[]` makes it level again.
+
+In the desktop, Edit Slopes (`crates/ui-egui/src/ceilingslopes.rs`; Shape Editing with a ceiling selected, and Properties)
+opens the reflected ceiling plan if another view is up. A click on an edge slopes it as the Options Bar says; one that slopes
+already is picked, its slope there to change, and clicked again it stops. Slope takes degrees, a pitch (`6/12`) or a percent.
+Slope All Edges makes a hip, Make Level takes every slope off, Flat Top At is `flat_at`, and Peak Height reads how high it gets.
+
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.

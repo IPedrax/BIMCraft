@@ -6063,15 +6063,15 @@ pub(crate) fn plan_raw(
     d.stage(stage::OVERHEAD);
     if up {
         // Of every element: one not drawn again may hide one that is.
-        let ceilings: Vec<(f64, &Ceiling)> = elements
+        let ceilings: Vec<&Ceiling> = elements
             .iter()
             .map(|(id, e)| (id, *e))
             .filter(|(id, _)| shown(**id))
             .filter_map(|(_, e)| match e {
-                Element::Ceiling(c) => Some((m.elevation(c.level) + c.offset, c)),
+                Element::Ceiling(c) => Some(c),
                 _ => None,
             })
-            .filter(|(z, _)| range.cut < *z && *z <= range.top)
+            .filter(|c| ceiling_seen(m, c, &range))
             .collect();
         for (&id, e) in all().filter(|(id, _)| shown(**id)) {
             if !matches!(e, Element::Beam(_)) && e.column().is_none() {
@@ -6085,7 +6085,7 @@ pub(crate) fn plan_raw(
             let mid = outline.iter().fold(P2(0.0, 0.0), |s, p| s + *p) * (1.0 / outline.len() as f64);
             let hidden = ceilings
                 .iter()
-                .any(|(z, c)| *z <= bottom + TOL && geom::contains(&c.boundary, mid) && !c.openings.iter().any(|o| geom::contains(o, mid)));
+                .any(|c| geom::contains(&c.boundary, mid) && m.ceiling_under(c, mid).is_some_and(|under| under.at(mid) <= bottom + TOL));
             if !hidden {
                 d.owner = Some(id);
                 d.line(&outline, BY_CATEGORY, INK, true);
@@ -6412,8 +6412,7 @@ pub(crate) fn plan_raw(
             }
             // Over the cut plane, under the view range's top: its outline, and its tiles.
             Element::Ceiling(c) if up => {
-                let z = m.elevation(c.level) + c.offset;
-                if range.cut < z && z <= range.top {
+                if ceiling_seen(m, c, &range) {
                     ceiling(&mut d, m, id, c, look.no_fill(id, false), Some(&omitted));
                 }
             }
@@ -7813,6 +7812,23 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
     }
 }
 
+/// Whether a reflected ceiling plan of `range` shows ceiling `c`: over its cut plane, some of a sloped one, and starting under
+/// its top.
+fn ceiling_seen(m: &Model, c: &Ceiling, range: &PlanRange) -> bool {
+    let (low, high) = m.ceiling_heights(c);
+    range.cut < high && low <= range.top
+}
+
+/// The parts of the segment from `a` to `b` in none of `holes`.
+fn clear_of<'a>(a: P2, b: P2, holes: impl Iterator<Item = &'a Vec<P2>>) -> Vec<(P2, P2)> {
+    let (length, u) = (a.dist(b), (b - a).unit());
+    let mut left: Vec<(f64, f64)> = vec![(0.0, length)];
+    for (h0, h1) in holes.flat_map(|h| view3d::crossings(h, a, u)) {
+        left = left.into_iter().flat_map(|(s0, s1)| [(s0, s1.min(h0)), (s0.max(h1), s1)]).filter(|(s0, s1)| s1 - s0 > TOL).collect();
+    }
+    left.into_iter().map(|(s0, s1)| (a + u * s0, a + u * s1)).collect()
+}
+
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
 /// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
 fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>) {
@@ -7833,6 +7849,17 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
     }
     for ring in std::iter::once(&c.boundary).chain(&c.openings).chain(&cut_by) {
         d.line(ring, BY_CATEGORY, INK, true);
+    }
+    // A sloped one's hips, valleys and ridges, and the edges of what is level in it, where it isn't open.
+    if let Ok(Some(shape)) = m.ceiling_shape(c) {
+        for (a, b) in &shape.creases {
+            for (p, q) in clear_of(*a, *b, c.openings.iter().chain(&cut_by)) {
+                d.line(&[p, q], BY_CATEGORY, INK, false);
+            }
+        }
+        holes(d, m, &slabs);
+        // A grid of tiles hangs level: a sloped ceiling has none.
+        return;
     }
     holes(d, m, &slabs);
     if no_fill || pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {

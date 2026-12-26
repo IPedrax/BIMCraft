@@ -1822,9 +1822,17 @@ pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64
                 }
             }
             Element::Ceiling(c) => {
-                let under = m.elevation(c.level) + c.offset;
-                let top = under + m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
-                if reach(under, top) && over_box(&mut c.boundary.iter().copied(), 1.0) {
+                let under = m.ceiling_base(c);
+                let top = m.ceiling_heights(c).1 + m.ceiling_thickness(c);
+                if !reach(under, top) || !over_box(&mut c.boundary.iter().copied(), 1.0) {
+                    continue;
+                }
+                if c.sloped() {
+                    for (ring, bottom, top) in m.ceiling_prisms(c) {
+                        let high = ring.iter().map(|q| top.at(*q)).fold(f64::NEG_INFINITY, f64::max);
+                        over_head.push((*id, ring, Vec::new(), bottom, high));
+                    }
+                } else {
                     over_head.push((*id, c.boundary.clone(), c.openings.clone(), Plane::flat(under), top));
                 }
             }

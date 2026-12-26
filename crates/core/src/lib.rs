@@ -33,6 +33,9 @@ mod camera_view_tests;
 mod carrier_fill;
 #[cfg(test)]
 mod ceiling_plan_tests;
+#[cfg(test)]
+mod ceiling_slope_tests;
+pub mod ceilings;
 pub mod central;
 #[cfg(test)]
 mod central_tests;

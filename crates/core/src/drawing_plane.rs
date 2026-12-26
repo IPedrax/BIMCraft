@@ -155,6 +155,9 @@ fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
             Some((f.boundary.clone(), (top - m.floor_depth(f), top)))
         }
         Element::Ceiling(c) => {
+            if c.sloped() {
+                return None;
+            }
             let under = m.elevation(c.level) + c.offset;
             let t = m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
             Some((c.boundary.clone(), (under, under + t)))

@@ -119,3 +119,6 @@ type {"category":"roof","name":"2x10 Framed","layers":[{"function":"substrate","
 @rafted = roof {"boundary":[[0,40000],[8000,40000],[8000,46000],[0,46000]],"gables":[1,3],"slope":30,"type":"2x10 Framed","level":100000,"offset":2400,"overhang":0,"openings":[[[1000,41000],[2000,41000],[2000,42200],[1000,42200]]]}
 beam {"points":[[0,41500],[8000,41500]],"type":"3-2x10","level":100000,"offset":3266.03}
 frame {"id":"@rafted"}
+# A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
+ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
+ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}

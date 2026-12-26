@@ -440,8 +440,15 @@ impl Model {
         let q = P2(uv[0], uv[1]);
         let pieces = self.slab_pieces(e);
         let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        // A ceiling's openings are holes in its one piece; a floor's and a roof's pieces leave theirs out already.
-        let holes: &[Vec<P2>] = if let Element::Ceiling(c) = e { &c.openings } else { &[] };
+        // A level ceiling's openings are holes in its one piece; a floor's, a roof's and a sloped ceiling's pieces leave theirs
+        // out already.
+        let holes: &[Vec<P2>] = if let Element::Ceiling(c) = e
+            && !c.sloped()
+        {
+            &c.openings
+        } else {
+            &[]
+        };
         let found = pieces.iter().find(|(r, ..)| near(r)).filter(|_| !holes.iter().any(|h| geom::contains(h, q)));
         let (piece, on) = match found {
             Some(p) => (p, true),
@@ -482,8 +489,12 @@ impl Model {
             Element::Floor(f) => self.floor_prisms(f),
             Element::Roof(r) => self.roof_prisms(r),
             Element::Ceiling(c) => {
-                let under = walls::Plane::flat(self.elevation(c.level) + c.offset);
-                let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
+                // Its slopes, its openings cut out of them.
+                if c.sloped() {
+                    return self.ceiling_prisms(c);
+                }
+                let under = walls::Plane::flat(self.ceiling_base(c));
+                let t = self.ceiling_thickness(c);
                 vec![(c.boundary.clone(), under, walls::Plane::flat(under.z + t))]
             }
             // The ground as it lies: a toposolid's own top and its sub-divisions', each raised by its offset, so what
