@@ -1,9 +1,10 @@
 """Writes `library/families/<folder>/<name>.bimf` from the definitions here, through bimcraft-cli, and says what each type makes.
 
-    python3 ci/family_library/build.py [--cli PATH] [--sheets DIR] [name or folder ...]
+    python3 ci/family_library/build.py [--cli PATH] [--sheets DIR [--first]] [name or folder ...]
 
 `--sheets` also draws every type of every family in plan, from the front and in 3D, a sheet of pictures for each folder:
-look at them before committing a family. Building a family again gives its
+the last two in 3D with its connectors marked by arrows, from the front
+and from behind (from below, where it hangs or is joined there): look at them before committing a family. Building a family again gives its
 parts new ids and GUIDs, so name the ones that changed rather than building them all."""
 import argparse, base64, importlib, io, json, pathlib, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,8 @@ sys.path.insert(0, str(HERE))
 import kit
 
 ROOT = HERE.parent.parent / "library" / "families"
+# As many bimcraft-cli at once, each with its share of the families
+WORKERS = 8
 
 
 class Cli:
@@ -53,10 +56,10 @@ def material(name):
 SIZES = {"boards": [1200, 1000], "fabric": [100, 100], "metal": [400, 400], "concrete": [1000, 1000], "brick": [250, 150]}
 
 
-def build(cli, f, sheets):
+def build(cli, f, sheets, first=False):
     name, said = f["name"], []
     params = dict(name=name, category=f["category"], parameters=f["parameters"], types=f["types"], symbols=f["symbols"])
-    params |= {k: f[k] for k in ("operation", "ifc", "kind") if k in f}
+    params |= {k: f[k] for k in ("operation", "ifc", "kind", "connectors") if k in f}
     cli.run("family", **params)
     for code, options in f["forms"]:
         o = {k: v for k, v in options.items() if k != "visibility" and k != "cuts"}
@@ -75,39 +78,84 @@ def build(cli, f, sheets):
     v["materials"] = {m: material(m) for m in sorted(named)}
     path.write_text(json.dumps(v, indent=1, ensure_ascii=False) + "\n")
     pictures = []
+    if sheets and not said:
+        raise RuntimeError("it draws nothing")
     if sheets:
-        for t in f["types"]:
-            pictures.append((t, [cli.tool("render", file=str(path), type=t, mode=m, bare=True, width=400, height=300)
-                                 for m in ("plan", "elevation", "3d")]))
+        def draw(file, t, mode, **view):
+            return cli.tool("render", file=str(file), type=t, mode=mode, bare=True, width=400, height=300, **view)
+
+        # its connectors marked, on a copy: an arrow the way each faces, seen from the front and from behind
+        marked = None
+        if f.get("connectors"):
+            whole = {}
+            for t, _, b in said:
+                lo, hi = corners(b)
+                old = whole.setdefault(t, (lo, hi))
+                whole[t] = ([*map(min, old[0], lo)], [*map(max, old[1], hi)])
+            span = min(max(b - a for a, b in zip(*c)) for c in whole.values())
+            cli.run("model_by_code", family=name, code=marks(f, min(max(span / 1000, 0.3), 4)))
+            marked = pathlib.Path(sheets) / f"marked-{name}.bimf"
+            cli.run("family", name=name, save=str(marked))
+        for t in [*f["types"]][:1 if first else None]:
+            shown = [draw(path, t, "plan"), draw(path, t, "elevation"), draw(path, t, "3d")]
+            if marked:
+                shown += [draw(marked, t, "3d"), draw(marked, t, "3d", azimuth=130, elevation=-28 if below(f) else 30)]
+            pictures.append((t, shown))
+        if marked:
+            marked.unlink()
     return said, pictures
+
+
+def corners(bounds):
+    return (bounds["min"], bounds["max"]) if isinstance(bounds, dict) else (bounds[:3], bounds[3:]) if len(bounds) == 6 else bounds
+
+
+def below(f):
+    """Whether what matters of it is seen from under it: it's on a ceiling, or something joins it from below."""
+    return any(p["name"] in ("Ceiling Height", "Duct Depth") for p in f["parameters"]) or any(c["direction"][2] < 0 for c in f.get("connectors", ()))
+
+
+def marks(f, size=1):
+    """Code for an arrow at each of `f`'s connectors, coloured by what it joins."""
+    import connections
+    names = {"Width", "Depth", "Height", "Wall Thickness", *(p["name"] for p in f["parameters"])}
+    out = [kit.FUNCTIONS["ngon"], kit.FUNCTIONS["port"], "let o = [];"]
+    for c in f["connectors"]:
+        k = size * (1.8 if c["kind"] == "duct" else 1)
+        way = ", ".join(connections.rhai(n, names) for n in c["direction"])
+        end = lambda far: ", ".join(f"{connections.rhai(v, names)} + ({connections.rhai(n, names)}) * {far * k}" for v, n in zip(c["at"], c["direction"]))
+        look = {"pipe": "Signal Red", "duct": "Pool Water"}.get(c["kind"], "Flame")
+        for far, long, r in ((90, 90, 9), (90, 32, 24)):
+            out.append(f"for q in port([{end(far)}], [{way}], {long * k}, ngon({r * k}, 12), ngon({r * k}, 12)) {{ o.push(q.material(\"{look}\")); }}")
+    return "\n".join(out + ["o"])
 
 
 def sheet(where, folder, rows):
     from PIL import Image, ImageDraw
     w, h, top = 400, 300, 22
-    for page in range(0, len(rows), 12):
-        part = rows[page:page + 12]
-        im = Image.new("RGB", (w * 6 + 10, (h + top) * ((len(part) + 1) // 2)), "white")
+    for page in range(0, len(rows), 6):
+        part = rows[page:page + 6]
+        im = Image.new("RGB", (w * 5, (h + top) * len(part)), "white")
         d = ImageDraw.Draw(im)
         for i, (title, pics) in enumerate(part):
-            x, y = (i % 2) * (w * 3 + 10), (i // 2) * (h + top)
-            d.text((x + 6, y + 2), title, fill="black", font_size=16)
+            d.text((6, i * (h + top) + 2), title, fill="black", font_size=16)
             for k, p in enumerate(pics):
-                im.paste(Image.open(io.BytesIO(p)).convert("RGB"), (x + k * w, y + top))
-        im.save(pathlib.Path(where) / f"{re.sub(r'[^A-Za-z]+', '-', folder)}-{page // 12 + 1}.png")
+                im.paste(Image.open(io.BytesIO(p)).convert("RGB"), (k * w, i * (h + top) + top))
+        im.save(pathlib.Path(where) / f"{re.sub(r'[^A-Za-z]+', '-', folder)}-{page // 6 + 1}.png")
 
 
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--cli", default="bimcraft-cli")
     a.add_argument("--sheets")
+    a.add_argument("--first", action="store_true", help="draw only each family's first type")
     a.add_argument("only", nargs="*")
     a = a.parse_args()
     for m in sorted(HERE.glob("f_*.py")):
         importlib.import_module(m.stem)
     names = [f["name"] for f in kit.FAMILIES]
     assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
-    todo = [f for f in kit.FAMILIES if not a.only or f["name"] in a.only or f["folder"].split("/")[0] in a.only]
+    todo = [f for f in kit.FAMILIES if not a.only or f["name"] in a.only or f["folder"].split("/")[0] in a.only or f["folder"] in a.only]
 
     def work(share):
         cli, out = Cli(a.cli), []
@@ -115,14 +163,14 @@ def main():
             cli.run("material", name=m, **material(m))
         for f in share:
             try:
-                out.append((f, *build(cli, f, a.sheets)))
+                out.append((f, *build(cli, f, a.sheets, a.first)))
             except Exception as e:
                 out.append((f, None, str(e)))
         cli.p.stdin.close()
         return out
 
-    with ThreadPoolExecutor(4) as pool:
-        done = [x for part in pool.map(work, [todo[i::4] for i in range(4)]) for x in part]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        done = [x for part in pool.map(work, [todo[i::WORKERS] for i in range(WORKERS)]) for x in part]
     done.sort(key=lambda x: names.index(x[0]["name"]))
     bad = [(f["name"], e) for f, said, e in done if said is None]
     rows = {}

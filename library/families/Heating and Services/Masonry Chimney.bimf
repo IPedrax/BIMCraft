@@ -1,14 +1,39 @@
 {
  "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "Width * 0.000000",
+    0.0,
+    0.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "in",
+   "guid": "cebc30a3-35c4-41d9-ba90-6df891b0ad69",
+   "id": 998632,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Flue",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Flue Diameter",
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
-   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet n = max(p.Flues, 1);\nlet e = w * 1.0 / n;\nlet r = max(min(p.Flue_Diameter / 2.0, min(e, d * 1.0) / 2 - 60), 20);\nlet shaft = rect(-w / 2, -d / 2, w / 2, d / 2);\nlet k = p.Cap_Overhang;\nlet cap = rect(-w / 2 - k, -d / 2 - k, w / 2 + k, d / 2 + k);\nlet band = rect(-w / 2 - k / 2, -d / 2 - k / 2, w / 2 + k / 2, d / 2 + k / 2);\n// open from top to bottom, a flue at a time\nfor i in 0..n { let f = ngon(r, 24).move(-w / 2 + e * (i + 0.5), 0); shaft = shaft.hole(f); cap = cap.hole(f); band = band.hole(f); }\nlet t = h - p.Cap_Thickness;\no.push(extrude(shaft, 0, t - 150).material(p.Body_Material));\no.push(extrude(band, t - 150, t).material(p.Body_Material));\no.push(extrude(cap, t, h).material(p.Cap_Material));\nif p.Pot_Height > 0 { for i in 0..n {\n    let u = p.Pot_Height;\n    o.push(lathe([[r + 34, 0], [r + 26, u * 0.12], [r + 14, u * 0.82], [r + 26, u * 0.86], [r + 26, u], [r, u], [r, 1]]).move(-w / 2 + e * (i + 0.5), 0, h).material(p.Pots_Material));\n} }\no\n",
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet n = 1;\nlet e = w * 1.0 / n;\nlet r = max(min(p.Flue_Diameter / 2.0, min(e, d * 1.0) / 2 - 60), 20);\nlet shaft = rect(-w / 2, -d / 2, w / 2, d / 2);\nlet k = p.Cap_Overhang;\nlet cap = rect(-w / 2 - k, -d / 2 - k, w / 2 + k, d / 2 + k);\nlet band = rect(-w / 2 - k / 2, -d / 2 - k / 2, w / 2 + k / 2, d / 2 + k / 2);\n// open from top to bottom, a flue at a time\nfor i in 0..n { let f = ngon(r, 24).move(-w / 2 + e * (i + 0.5), 0); shaft = shaft.hole(f); cap = cap.hole(f); band = band.hole(f); }\nlet t = h - p.Cap_Thickness;\no.push(extrude(shaft, 0, t - 150).material(p.Body_Material));\no.push(extrude(band, t - 150, t).material(p.Body_Material));\no.push(extrude(cap, t, h).material(p.Cap_Material));\nif p.Pot_Height > 0 { for i in 0..n {\n    let u = p.Pot_Height;\n    o.push(lathe([[r + 34, 0], [r + 26, u * 0.12], [r + 14, u * 0.82], [r + 26, u * 0.86], [r + 26, u], [r, u], [r, 1]]).move(-w / 2 + e * (i + 0.5), 0, h).material(p.Pots_Material));\n} }\no\n",
    "from": 0.0,
-   "guid": "a8d5ecf7-7b0f-4386-80ac-8175e6f8cb24",
+   "guid": "ff98ca78-9d04-437b-8084-446f6440e80b",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998613,
+   "id": 998631,
    "to": 0.0
   }
  ],
@@ -36,12 +61,6 @@
    "kind": "length",
    "name": "Height",
    "value": 6000
-  },
-  {
-   "group": "dimensions",
-   "kind": "integer",
-   "name": "Flues",
-   "value": 1
   },
   {
    "group": "dimensions",
@@ -153,19 +172,11 @@
   }
  ],
  "types": {
-  "One Flue 600": {},
-  "Rendered 600": {
+  "600": {},
+  "600 Rendered": {
    "Body Material": "White Lacquer",
    "Cap Material": "Dark Stone",
    "Pot Height": 0
-  },
-  "Three Flues 1400": {
-   "Flues": 3,
-   "Width": 1400
-  },
-  "Two Flues 1000": {
-   "Flues": 2,
-   "Width": 1000
   }
  },
  "materials": {

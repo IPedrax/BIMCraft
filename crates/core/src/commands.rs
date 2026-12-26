@@ -3307,8 +3307,8 @@ pub static ALL: &[Command] = &[
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
          ifc?: {class, predefined?, object_type?} | null (the IFC class a generic family's components go out as, which one \
          opened from IFC remembers: `IFCPLATE`, `CURTAIN_PANEL`; one IFC4 lacks goes out as a proxy that names it), \
-         connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
-         domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
+         connectors?: [{kind: power|switch|pipe|duct|tray|conduit|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
+         domain?, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, shape?: round|rect|oval, width?, depth?, poles?: 1-3, \
          voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
          shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
@@ -3433,11 +3433,15 @@ pub static ALL: &[Command] = &[
          refused), `voltage` in volts, `load_va` in VA (a number or a formula over its parameters, so each type has its load; \
          `power-unbalanced` may take a list, one load for each pole), `power_factor` over 0 up to 1, and its `classification` \
          (`lighting`…); a `switch` connector carries no load; both have a `system`. A `pipe` connector is where a pipe \
-         meets the family: its `domain` (cold or hot water, waste, vent, storm, gas), its `flow` (`in` as water into a basin, `out` as \
+         meets the family: its `domain` (cold|hot|waste|vent|storm|gas|irrigation|fire|recirculation|hydronic_supply|hydronic_return|\
+         refrigerant|other: hydronic is the water that heats or cools), its `flow` (`in` as water into a basin, `out` as \
          waste from a WC, `both` the default), `at` (where it is, mm, in the family's axes: x along it, y to its left, z up from its \
-         base), `direction` (the way the pipe leaves it, any length but none) and `size` (its DN, mm); a `data` or `earthing` \
+         base), `direction` (the way the pipe leaves it, any length but none) and `size` (its DN, mm); a `duct` one is the same with \
+         the air's `domain` (supply_air|return_air|exhaust_air|outside_air|other) and a `shape`, `round` (the default, by its `size`), \
+         `rect` or `oval` (by `width` and `depth`, the width level across the way it faces; along x where it faces up or down); a `tray` \
+         one is as a duct's and a `conduit` one as a pipe's, both with a `domain` of power|data|control|other or none; a `data` or `earthing` \
          connector has `at` and may have `direction` and `size`; an electrical one may have `at` and `direction`. Each of `at`, \
-         `direction` and `size` is a number or a formula over the family's parameters. A component reports them as \
+         `direction`, `size`, `width` and `depth` is a number or a formula over the family's parameters. A component reports them as \
          `connectors` in `elements`, with `at` and `direction` in the model, where it stands; a \
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
@@ -26792,11 +26796,17 @@ fn connector_json((c, at, direction): &crate::family::PlacedConnector) -> Value 
     if let Some(d) = c.domain {
         o["domain"] = json!(d);
     }
-    if c.kind == crate::family::ConnectorKind::Pipe || c.flow != crate::family::Flow::Both {
+    if c.kind.routed() || c.flow != crate::family::Flow::Both {
         o["flow"] = json!(c.flow);
     }
     if let Some(x) = c.size {
         o["size"] = json!(x);
+    }
+    // A duct's or a tray's section, where it isn't round.
+    if c.shape != crate::family::ConnectorShape::Round {
+        o["shape"] = json!(c.shape);
+        o["width"] = json!(c.width);
+        o["depth"] = json!(c.depth);
     }
     if let Some(p) = at {
         o["at"] = json!(p);

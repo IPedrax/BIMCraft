@@ -1,14 +1,58 @@
 {
  "category": "furniture",
+ "connectors": [
+  {
+   "at": [
+    -60.0,
+    0.0,
+    200.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "f549c18b-714e-44f3-8a89-4e9791e3e0c8",
+   "id": 998645,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    60.0,
+    0.0,
+    200.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "29516aa9-c702-45fa-9e52-e122e4a39992",
+   "id": 998644,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Data",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d, h - 22, w / 2, 0, h).material(p.Body_Material));\no.push(bx(-w / 2, -d, 110, w / 2, 0, 132).material(p.Body_Material));\nfor x in [-w / 2, -w / 6 - 11, w / 6 - 11, w / 2 - 22] { o.push(bx(x, -d, 132, x + 22, 0, h - 22).material(p.Body_Material)); }\no.push(bx(-w / 2 + 22, -10, 132, w / 2 - 22, 0, h - 22).material(p.Body_Material));\nfor x in [-1, 1] { o.push(front(min(x * (w / 2 - 22), x * (w / 6 + 11)), 132, max(x * (w / 2 - 22), x * (w / 6 + 11)), h - 22, -d + 22).material(p.Fronts_Material)); }\nfor x in [-1, 1] { o.push(bx(x * (w / 2 - 260) - 15, -d + 40, 0, x * (w / 2 - 260) + 15, -40, 110).material(p.Body_Material)); }\nif p.Television {\n    let a = p.Screen_Width / 2;\n    let v = a * 2 * 0.575;\n    o.push(bx(-a, -d / 2 - 16, h + 60, a, -d / 2 + 16, h + 60 + v).material(p.Screen_Material));\n    for x in [-1, 1] { o.push(bx(x * a * 0.6 - 12, -d / 2 - 110, h, x * a * 0.6 + 12, -d / 2 + 110, h + 10).material(p.Screen_Material)); o.push(bx(x * a * 0.6 - 12, -d / 2 - 8, h + 10, x * a * 0.6 + 12, -d / 2 + 8, h + 70).material(p.Screen_Material)); }\n}\no\n",
    "from": 0.0,
-   "guid": "fb9d687a-35f3-4045-9119-ad75aa6dd18c",
+   "guid": "922c3313-e3ef-4a18-8649-fffd9c23956d",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998082,
+   "id": 998643,
    "to": 0.0
   }
  ],
@@ -61,6 +105,18 @@
    "kind": "material",
    "name": "Screen Material",
    "value": "Screen"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 300
   }
  ],
  "planes": [

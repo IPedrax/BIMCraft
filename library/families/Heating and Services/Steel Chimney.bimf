@@ -1,14 +1,49 @@
 {
  "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    450.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "in",
+   "guid": "ef15f487-55bd-46d9-94bc-1d14657847d5",
+   "id": 998617,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Flue",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Diameter",
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
-   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet y = -p.Wall_Distance - r;\nlet s = max(p.Section_Length, 300);\no.push(cyl(0, y, r, 150, h).material(p.Metal_Material));\n// the tee it is swept through at its foot\no.push(cyl(0, y, r + 8, 100, 150).material(p.Metal_Material));\no.push(rod([[0, y, 450], [0, 0, 450]], r * 0.7).material(p.Metal_Material));\nlet n = min(floor((h - 200.0) / s), 60).to_int();\nfor i in 1..=n { let z = 150 + i * s; if z < h - 60 { o.push(cyl(0, y, r + 6, z - 25, z + 25).material(p.Metal_Material)); } }\n// brackets, one to every other section\nfor i in 0..=(n / 2) { let z = 900 + i * 2 * s; if z < h - 300 {\n    o.push(extrude(ngon(r + 14, 24).hole(ngon(r, 24)), z, z + 45).move(0, y, 0).material(\"Black Steel\"));\n    for x in [-1, 1] { o.push(bx(x * r * 0.8 - 5, y, z, x * r * 0.8 + 5, 0, z + 45).material(\"Black Steel\")); }\n    o.push(bx(-r - 40, -8, z - 25, r + 40, 0, z + 70).material(\"Black Steel\"));\n} }\nif p.Rain_Cap {\n    for a in 0..4 { o.push(cyl((r - 12) * cosd(45 + a * 90), y + (r - 12) * sind(45 + a * 90), 6, h, h + r * 0.9).material(p.Metal_Material)); }\n    o.push(lathe([[r * 1.45, 0], [r * 1.45, 10], [20, r * 0.55], [4, r * 0.58]]).move(0, y, h + r * 0.85).material(p.Metal_Material));\n}\no\n",
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet y = -p.Wall_Distance - r;\nlet s = max(p.Section_Length, 300);\no.push(cyl(0, y, r, 150, h).material(p.Metal_Material));\n// the tee it is swept through at its foot\no.push(cyl(0, y, r + 8, 100, 150).material(p.Metal_Material));\no.push(rod([[0, y, 450], [0, 0, 450]], r * 0.98).material(p.Metal_Material));\nlet n = min(floor((h - 200.0) / s), 60).to_int();\nfor i in 1..=n { let z = 150 + i * s; if z < h - 60 { o.push(cyl(0, y, r + 6, z - 25, z + 25).material(p.Metal_Material)); } }\n// brackets, one to every other section\nfor i in 0..=(n / 2) { let z = 900 + i * 2 * s; if z < h - 300 {\n    o.push(extrude(ngon(r + 14, 24).hole(ngon(r, 24)), z, z + 45).move(0, y, 0).material(\"Black Steel\"));\n    for x in [-1, 1] { o.push(bx(x * r * 0.8 - 5, y, z, x * r * 0.8 + 5, 0, z + 45).material(\"Black Steel\")); }\n    o.push(bx(-r - 40, -8, z - 25, r + 40, 0, z + 70).material(\"Black Steel\"));\n} }\nif p.Rain_Cap {\n    for a in 0..4 { o.push(cyl((r - 12) * cosd(45 + a * 90), y + (r - 12) * sind(45 + a * 90), 6, h, h + r * 0.9).material(p.Metal_Material)); }\n    o.push(lathe([[r * 1.45, 0], [r * 1.45, 10], [20, r * 0.55], [4, r * 0.58]]).move(0, y, h + r * 0.85).material(p.Metal_Material));\n}\no\n",
    "from": 0.0,
-   "guid": "b3110122-1148-4ef0-b9c5-997eb3e28362",
+   "guid": "f89dffa1-8fb1-47d7-a8d2-aacbc4507ebb",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998622,
+   "id": 998616,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Flue\no.push(mt(port([0, 0, 450], [0, 1, 0], 60, ngon(p.Diameter / 2.0, 24), ngon(p.Diameter / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "90216e76-1cd6-4154-afe3-c36779af4ade",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998615,
    "to": 0.0
   }
  ],
@@ -146,6 +181,20 @@
     172,
     175,
     179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
    ],
    "texture": {
     "kind": "metal",

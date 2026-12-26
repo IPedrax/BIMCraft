@@ -1,9 +1,10 @@
 """Kitchens, appliances and bathrooms: backs on the x axis, fronts toward -y."""
 import math
 
-from kit import family, high, line
+from kit import arc, family, high, line
 
 K, A, B = "Kitchen", "Appliances", "Bathroom"
+BATHS, SHOWERS = B + "/Baths", B + "/Showers"
 UNIT = "Worktop=40, Plinth=100"
 LOOK = "@Carcass=White Lacquer, @Fronts=Sage Lacquer, @Worktop=Pale Stone, @Handles=Brass"
 BASE = """
@@ -103,7 +104,7 @@ for i in 0..n { let x = (i - (n - 1) / 2.0) * w / max(n, 1); let c = 30;
     for a in [45, 135, 225, 315] { o.push(leg([x + 210 * cosd(a), c + 210 * sind(a), 0], [x + 130 * cosd(a), c + 130 * sind(a), 625], 11, 16).material($Stool)); } }
 """, "2200: ; 1600: Width=1600, Stools=2; 3000 Ink: Width=3000, Stools=4, Fronts=Ink Blue Lacquer, Depth=1100")
 
-family(A, "Hob", "Width=600, Depth=520, Counter Height=900, #Zones=4, ?Gas=no, @Glass=Screen, @Metal=Cast Iron, @Knobs=Brushed Steel", """
+HOB = """
 let z = p.Counter_Height;
 let y = -60;
 o.push(rbox(-w / 2, y - d, z, w / 2, y, z + 8, 12).material($Glass));
@@ -111,14 +112,18 @@ let at = if p.Zones > 4 { [[-0.32, -0.27, 80], [-0.32, -0.72, 95], [0, -0.45, 12
 for q in at {
     let x = q[0] * w;
     let c = y + q[1] * d;
-    if p.Gas {
+    if gas {
         o.push(cyl(x, c, q[2] * 0.45, z + 8, z + 24).material($Metal));
         for a in [0, 90] { o.push(bx(-q[2], -5, z + 26, q[2], 5, z + 38).rotate_z(a + 45).move(x, c, 0).material($Metal)); }
         for a in 0..4 { o.push(bx(q[2] - 12, -5, z + 8, q[2], 5, z + 26).rotate_z(a * 90 + 45).move(x, c, 0).material($Metal)); }
     } else { o.push(extrude(ngon(q[2], 28).hole(ngon(q[2] - 5, 28)), z + 8, z + 9).move(x, c, 0).material($Knobs)); }
 }
-if p.Gas { for i in 0..min(p.Zones, 5) { o.push(cyl((i - (min(p.Zones, 5) - 1) / 2.0) * 60, y - d + 32, 15, z + 8, z + 32).material($Knobs)); } }
-""", "Induction 600: ; Gas 600: Gas=yes, Glass=Brushed Steel; Gas 900: Width=900, Zones=5, Gas=yes, Glass=Brushed Steel; Induction 300: Width=300, Zones=2")
+if gas { for i in 0..min(p.Zones, 5) { o.push(cyl((i - (min(p.Zones, 5) - 1) / 2.0) * 60, y - d + 32, 15, z + 8, z + 32).material($Knobs)); } }
+"""
+family(A, "Induction Hob", "Width=600, Depth=520, Counter Height=900, #Zones=4, @Glass=Screen, @Metal=Cast Iron, @Knobs=Brushed Steel", "let gas = false;" + HOB,
+       "600: ; 300: Width=300, Zones=2, Load=3600; 800: Width=800, Zones=5, Load=9000")
+family(A, "Gas Hob", "Width=600, Depth=520, Counter Height=900, #Zones=4, @Glass=Brushed Steel, @Metal=Cast Iron, @Knobs=Brushed Steel", "let gas = true;" + HOB,
+       "600: ; 900: Width=900, Zones=5; 600 Black: Glass=Screen")
 
 OVEN = """
 fn oven(w, z0, z1, y, glass, metal) {
@@ -284,8 +289,8 @@ o.push(mt(tap(0, -62, h - 2, 95, 95), $Tap));
 family(B, "Pedestal Basin", "Width=560, Depth=460, Height=850, @Ceramic=Glazed Ceramic, @Tap=Brushed Steel", """
 let c = -d / 2;
 o.push(lathe([[115, 0], [120, 20], [82, 120], [74, 400], [95, h - 180]]).move(0, -170, 0).material($Ceramic));
-o.push(tub(-w / 2, -d, h - 190, w / 2, 0, h, 150, 42, 95, 120).material($Ceramic));
-o.push(bx(-w / 2 + 90, -92, h - 60, w / 2 - 90, -6, h - 1).material($Ceramic));
+o.push(sink(-w / 2, -d, h - 190, w / 2, 0, h, 150, 42, 95, 120, $Ceramic));
+o.push(bx(-w / 2 + 90, -92, h - 60, w / 2 - 90, -6, h + 1).material($Ceramic));
 o.push(mt(tap(0, -58, h, 110, 110), $Tap));
 o.push(cyl(0, c - 10, 20, h - 121, h - 116).material($Tap));
 """, "560: ; 460: Width=460, Depth=380")
@@ -294,7 +299,6 @@ VANITY = """
 let k = h - 60;
 let b = p.Bottom_Height;
 o.push(bx(-w / 2, -d + 20, b, w / 2, 0, k).material($Body));
-let n = max(p.Basins, 1);
 let e = w * 1.0 / n;
 for i in 0..n {
     let x = -w / 2 + e * i;
@@ -305,52 +309,60 @@ for i in 0..n {
 }
 o.push(bx(-w / 2 - 5, -d - 5, k, w / 2 + 5, 0, h).material($Top));
 """
-family(B, "Vanity Unit", "Width=900, Depth=480, Height=800, Bottom Height=300, #Basins=1, @Body=Oak, @Fronts=Oak, @Top=Pale Stone, @Basin=Glazed Ceramic, @Metal=Brass", VANITY + """
+BOWLS = """
 for i in 0..n {
     let x = -w / 2 + e * (i + 0.5);
     o.push(lathe([[120, 0], [185, 60], [205, 125], [198, 128], [176, 62], [110, 14]]).move(x, -d / 2 - 20, h).material($Basin));
     o.push(mt(tap(x, -52, h, 230, 130), $Metal));
 }
-""", "900: ; 600: Width=600; Double 1400: Width=1400, Basins=2; Double 1600 Ink: Width=1600, Basins=2, Fronts=Ink Blue Lacquer, Body=Ink Blue Lacquer")
+"""
+FINISH = "@Body=Oak, @Fronts=Oak, @Top=Pale Stone, @Basin=Glazed Ceramic, @Metal=Brass"
+family(B, "Vanity Unit", f"Width=900, Depth=480, Height=800, Bottom Height=300, {FINISH}", "let n = 1;" + VANITY + BOWLS, "900: ; 600: Width=600; 1200 Ink: Width=1200, Fronts=Ink Blue Lacquer, Body=Ink Blue Lacquer")
+family(B, "Double Vanity Unit", f"Width=1400, Depth=480, Height=800, Bottom Height=300, {FINISH}", "let n = 2;" + VANITY + BOWLS, "1400: ; 1600 Ink: Width=1600, Fronts=Ink Blue Lacquer, Body=Ink Blue Lacquer")
 
 family(B, "Cloakroom Basin", "Width=400, Depth=250, Height=850, @Ceramic=Glazed Ceramic, @Metal=Black Steel", """
-o.push(tub(-w / 2, -d, h - 130, w / 2, 0, h, 25, 16, 6, 95).material($Ceramic));
-o.push(bx(w / 2 - 105, -d + 14, h - 40, w / 2 - 14, -14, h - 1).material($Ceramic));
+o.push(sink(-w / 2, -d, h - 130, w / 2, 0, h, 25, 16, 6, 95, $Ceramic));
+o.push(bx(w / 2 - 105, -d + 14, h - 40, w / 2 - 14, -14, h + 1).material($Ceramic));
 o.push(mt(rz(tap(0, 0, 0, 105, 105), -90), $Metal).map(|q| q.move(w / 2 - 55, -d / 2, h)));
 o.push(cyl(-20, -d / 2, 16, h - 330, h - 130).material($Metal));
 o.push(rod([[-20, -d / 2, h - 315], [-20, 0, h - 315]], 14).material($Metal));
 """, "400: ; 500 Terracotta: Width=500, Ceramic=Terracotta, Metal=Brass")
 
 family(B, "Trough Basin", "Width=1500, Depth=450, Height=850, #Taps=3, @Trough=Cast Concrete, @Metal=Black Steel", """
-o.push(tub(-w / 2, -d, h - 170, w / 2, 0, h, 20, 28, 4, 130).material($Trough));
+o.push(sink(-w / 2, -d, h - 170, w / 2, 0, h, 20, 28, 4, 130, $Trough));
 for x in [-1, 1] { o.push(bx(x * (w / 2 - 200) - 15, -d + 40, h - 210, x * (w / 2 - 200) + 15, 0, h - 170).material($Metal)); }
+// the rail on the wall that feeds the taps, and the trap under the trough
+o.push(rod([[-w / 2 + 40, 0, h + 160], [-w / 2 + 40, -30, h + 160], [w / 2 - 40, -30, h + 160], [w / 2 - 40, 0, h + 160]], 13).material($Metal));
+o.push(cyl(0, -d / 2, 32, h - 215, h - 168).material($Metal));
 let n = max(p.Taps, 1);
 for i in 0..n { let x = -w / 2 + (i + 0.5) * w / n; o.push(rod([[x, 0, h + 160], [x, -190, h + 160], [x, -190, h + 130]], 12).material($Metal)); o.push(cyl(0, 0, 30, 0, 10).rotate_x(90).move(x, 0, h + 160).material($Metal)); o.push(cyl(0, 0, 18, 0, 45).rotate_x(90).move(x + 90, 0, h + 160).material($Metal)); }
 """, "Three Taps: ; Two Taps: Width=1100, Taps=2; Four Taps 2200: Width=2200, Taps=4")
 
-family(B, "Freestanding Bath", "Length=1700, Width=780, Height=580, @Outside=White Lacquer, @Inside=Glazed Ceramic, @Metal=Brass", """
+family(BATHS, "Freestanding Bath", "Length=1700, Width=780, Height=580, @Outside=White Lacquer, @Inside=Glazed Ceramic, @Metal=Brass", """
 let l = p.Length;
 let a = l / 2;
 let b = w / 2;
 // a boat with its ends rising
 fn oval(a, b, z, rise) { let q = []; for i in 0..32 { let t = i * 11.25; let c = cosd(t); let s = sind(t); let e = abs(c); q.push([a * (if c < 0 { -1 } else { 1 }) * e ** 0.8, b * (if s < 0 { -1 } else { 1 }) * abs(s) ** 0.8, z + rise * c * c]); } q }
-o.push(stack([oval(a * 0.70, b * 0.62, 0, 0), oval(a * 0.74, b * 0.68, 40, 0), oval(a * 0.93, b * 0.92, h - 130, 40), oval(a, b, h - 60, 60)]).material($Outside));
-o.push(stack([oval(a * 0.985, b * 0.97, h - 59, 60), oval(a, b, h - 45, 60), oval(a * 0.95, b * 0.88, h - 45, 60), oval(a * 0.84, b * 0.76, h - 250, 20), oval(a * 0.70, b * 0.60, 130, 0)]).material($Inside));
+o.push(vessel([oval(a * 0.70, b * 0.62, 0, 0), oval(a * 0.74, b * 0.68, 40, 0), oval(a * 0.93, b * 0.92, h - 130, 40), oval(a * 0.985, b * 0.97, h - 59, 60), oval(a, b, h - 45, 60)],
+    [oval(a * 0.95, b * 0.88, h - 45, 60), oval(a * 0.94, b * 0.86, h - 60, 58), oval(a * 0.84, b * 0.76, h - 250, 20), oval(a * 0.70, b * 0.60, 130, 0)], 3, $Outside, $Inside));
 o.push(cyl(0, 0, 32, 131, 136).material($Metal));
 o.push(mt([cyl(0, b + 90, 45, 0, 15), rod([[0, b + 90, 15], [0, b + 90, h + 330], [0, b - 100, h + 330], [0, b - 100, h + 270]], 13), rod([[-60, b + 90, h + 180], [60, b + 90, h + 180]], 11)], $Metal));
-""", "1700: ; 1500: Length=1500, Width=720; 1700 Ink: Outside=Ink Blue Lacquer")
+""", "1700: ; 1500: Length=1500, Width=720; 1700 Ink: Outside=Ink Blue Lacquer", symbols=[arc(0, 0, 32, 0, 360)])
 
-family(B, "Built-In Bath", "Length=1700, Width=750, Height=560, ?Screen=yes, @Bath=Glazed Ceramic, @Panel=Oak, @Glass=Clear Glass, @Metal=Brushed Steel", """
+family(BATHS, "Built-In Bath", "Length=1700, Width=750, Height=560, ?Screen=yes, @Bath=Glazed Ceramic, @Panel=Oak, @Glass=Clear Glass, @Metal=Brushed Steel", """
 // along the wall, its taps at the left end
 let l = p.Length;
 o.push(bx(-l / 2, -w, 0, l / 2, -w + 18, h - 40).material($Panel));
 for x in [-l / 2, l / 2 - 18] { o.push(bx(x, -w + 18, 0, x + 18, 0, h - 40).material($Panel)); }
-o.push(stack([rr(-l / 2 + 60, -w + 60, l / 2 - 60, -60, 120, 60), rr(-l / 2 + 40, -w + 40, l / 2 - 40, -40, 120, h - 41), rr(-l / 2, -w, l / 2, 0, 8, h - 40), rr(-l / 2, -w, l / 2, 0, 8, h), rr(-l / 2 + 75, -w + 70, l / 2 - 70, -70, 110, h), rr(-l / 2 + 130, -w + 120, l / 2 - 260, -120, 100, 150)]).material($Bath));
+o.push(vessel([rr(-l / 2 + 60, -w + 60, l / 2 - 60, -60, 120, 60), rr(-l / 2 + 40, -w + 40, l / 2 - 40, -40, 120, h - 41), rr(-l / 2, -w, l / 2, 0, 8, h - 40), rr(-l / 2, -w, l / 2, 0, 8, h)],
+    [rr(-l / 2 + 75, -w + 70, l / 2 - 70, -70, 110, h), rr(-l / 2 + 80, -w + 75, l / 2 - 80, -75, 110, h - 20), rr(-l / 2 + 130, -w + 120, l / 2 - 260, -120, 100, 150)], 0, $Bath, $Bath));
 o.push(cyl(-l / 2 + 260, -w / 2, 32, 150, 155).material($Metal));
 let x = -l / 2;
+o.push(rod([[x + 45, -w / 2 - 170, 950], [x + 45, -w / 2 + 10, 950]], 20).material($Metal));
 o.push(mt([rod([[x, -w / 2, h + 170], [x + 170, -w / 2, h + 170], [x + 170, -w / 2, h + 140]], 14), rod([[x + 12, -w / 2 - 80, 950], [x + 45, -w / 2 - 80, 950], [x + 45, -w / 2 - 80, 2050], [x + 330, -w / 2 - 80, 2050], [x + 330, -w / 2 - 80, 2010]], 10), cyl(x + 330, -w / 2 - 80, 110, 1998, 2010)], $Metal));
 if p.Screen { o.push(bx(x + 10, -w + 22, h, x + 820, -w + 30, h + 1450).material($Glass)); o.push(bx(x, -w + 14, h, x + 14, -w + 38, h + 1450).material($Metal)); }
-""", "1700: ; 1600 x 700: Length=1600, Width=700; 1800 without Screen: Length=1800, Width=800, Screen=no")
+""", "1700: ; 1600 x 700: Length=1600, Width=700; 1800 without Screen: Length=1800, Width=800, Screen=no", symbols=[arc("-Length / 2 + 260", "-Width / 2", 32, 0, 360)])
 
 SHOWER = """
 fn rain(x, y, m, hand) {
@@ -360,7 +372,7 @@ fn rain(x, y, m, hand) {
     mt(q, m)
 }
 """
-family(B, "Corner Shower", "Width=900, Depth=900, Height=2000, @Tray=Glazed Ceramic, @Glass=Clear Glass, @Metal=Brushed Steel", SHOWER + """
+family(SHOWERS, "Corner Shower", "Width=900, Depth=900, Height=2000, @Tray=Glazed Ceramic, @Glass=Clear Glass, @Metal=Brushed Steel", SHOWER + """
 // its corner at the back right; glass to the left and in front, the door in front
 o.push(stack([rr(-w / 2, -d, w / 2, 0, 6, 0), rr(-w / 2, -d, w / 2, 0, 6, 45), rr(-w / 2 + 35, -d + 35, w / 2 - 25, -25, 25, 45), rr(-w / 2 + 45, -d + 45, w / 2 - 35, -35, 25, 28)]).material($Tray));
 o.push(cyl(0, -d / 2, 45, 28, 33).material($Metal));
@@ -372,7 +384,7 @@ o.push(rod([[-w / 2 + 90, -d - 25, 900], [-w / 2 + 90, -d - 25, 1250]], 9).mater
 o.push(rain(0, -4, $Metal, true));
 """, "900 x 900: ; 1200 x 800: Width=1200, Depth=800; 800 x 800 Black: Width=800, Depth=800, Metal=Black Steel")
 
-family(B, "Walk-In Shower", "Width=1400, Depth=900, Height=2000, @Tray=Dark Stone, @Glass=Clear Glass, @Metal=Black Steel", SHOWER + """
+family(SHOWERS, "Walk-In Shower", "Width=1400, Depth=900, Height=2000, @Tray=Dark Stone, @Glass=Clear Glass, @Metal=Black Steel", SHOWER + """
 o.push(rbox(-w / 2, -d, 0, w / 2, 0, 28, 6).material($Tray));
 o.push(bx(w / 2 - 95, -d + 80, 28, w / 2 - 40, -80, 31).material($Metal));
 o.push(bx(-w / 2 + 450, -d + 8, 28, w / 2, -d + 18, h).material($Glass));
@@ -413,10 +425,12 @@ for i in 0..n {
     o.push(bx(x + l, y, 160, x + l + a, y + 20, h).material($Panels));
     o.push(cyl(0, 0, 22, 0, 14).rotate_x(90).move(x + l + a - 60, y, 1050).material($Metal));
     if p.Toilets {
+        // the panel behind the pan, with the row's soil pipe and cisterns in it
+        o.push(bx(x + 20, -150, 0, x + e, 0, 1200).material("White Lacquer"));
         let c = x + e / 2 + 10;
-        o.push(stack([el(c, -330, 90, 150, 170), el(c, -330, 175, 235, 395), el(c, -330, 180, 240, 425)]).material($Ceramic));
-        o.push(bx(c - 130, -120, 230, c + 130, 0, 400).material($Ceramic));
-        o.push(bx(c - 110, -10, 960, c + 110, 0, 1110).material($Metal));
+        o.push(stack([el(c, -480, 90, 150, 170), el(c, -480, 175, 235, 395), el(c, -480, 180, 240, 425)]).material($Ceramic));
+        o.push(bx(c - 130, -270, 230, c + 130, -150, 400).material($Ceramic));
+        o.push(bx(c - 110, -160, 960, c + 110, -150, 1110).material($Metal));
     }
 }
 o.push(bx(-w / 2, y - 3, h, w / 2, y + 23, h + 35).material($Metal));

@@ -279,7 +279,7 @@ the selection go. A reference plane selected in a plan or an elevation, and Work
 marks depth tested as the project's work plane is (`view3d::PlaneMark`); a reference line selected, as a strip a few pixels wide.
 The connectors' symbols, the sketch and its padlocks are drawn over it through the `Orbit`'s camera.
 
-A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, power, switch, data
+A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, duct, cable tray, conduit, power, switch, data
 or earthing one at the origin, selected; the browser lists them under Connectors, and a selected one's Properties type its name,
 domain, flow, size, place and direction (numbers or formulas), and a device's poles, voltage, load, power factor and
 classification. Each with a place is drawn over {3D}, the plans and the elevations as a symbol the same size on screen at any

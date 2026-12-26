@@ -3,6 +3,7 @@ functions, of which a family's code holds only those it calls, so every file sta
 import re
 
 import categories
+import connections
 
 FAMILIES = []
 
@@ -22,6 +23,7 @@ MATERIALS = {
     "Cast Concrete": ((178, 176, 170), "concrete", 0), "Screen": ((26, 28, 32), None, 0), "Rubber": ((40, 40, 42), None, 0),
     "Leaves": ((92, 124, 78), None, 0), "Pool Water": ((96, 176, 194), None, 40), "Signal Red": ((186, 44, 40), None, 0),
     "Meadow Green": ((74, 128, 88), None, 0), "Sand": ((222, 200, 156), None, 0), "Firebrick": ((158, 88, 66), "brick", 0),
+    "Copper": ((184, 114, 78), None, 0), "Solar Cell": ((26, 36, 66), None, 0), "Absorber": ((34, 38, 58), None, 0),
     "Flame": ((236, 138, 52), None, 0), "Silhouette Black": ((0, 0, 0), None, 0),
     "Silhouette Grey": ((150, 152, 155), None, 0), "Silhouette White": ((250, 250, 250), None, 0),
 }
@@ -44,6 +46,64 @@ fn rx(s, a) { if type_of(s) == "array" { s.map(|q| rx(q, a)) } else { s.rotate_x
 fn mir(s) { if type_of(s) == "array" { s.map(|q| mir(q)) } else { s.mirror_x() } }
 fn my(s) { if type_of(s) == "array" { s.map(|q| my(q)) } else { s.mirror_y() } }
 fn mt(s, m) { if type_of(s) == "array" { s.map(|q| mt(q, m)) } else { s.material(m) } }
+// A vessel of nested bowls, as a plan draws each solid's outline: `outs`, the rings of its outside from the floor up, and
+// `inns`, those of its hollow from the rim's inner edge down. Its outside, its rim from ring `m` up, and its lining; with m 0
+// the outside goes on over the rim
+fn vessel(outs, inns, m, outside, inside) {
+    // rings moved `e` mm out and `drop` down, no higher than `top`
+    let push = |rings, e, drop, top| {
+        let q = [];
+        for r in rings {
+            let c = [0.0, 0.0]; for a in r { c[0] += a[0] * 1.0 / r.len(); c[1] += a[1] * 1.0 / r.len(); }
+            let g = []; for i in 0..r.len() { let x = r[i][0] - c[0]; let y = r[i][1] - c[1]; let k = 1 + e / max(sqrt(x * x + y * y), 1.0); g.push([c[0] + x * k, c[1] + y * k, min(r[i][2] * 1.0 - drop, top[i][2] * 1.0)]); }
+            q.push(g);
+        }
+        q
+    };
+    let shell = |low, e, drop| { let top = low[low.len() - 1]; let q = low; q.push(push.call([inns[0]], 2.0, -100000, top)[0]); for r in push.call(inns.extract(1), e, drop, top) { q.push(r); } q };
+    let under = |e, drop, top| { let q = push.call(inns.extract(1), e, drop, top); q.reverse(); q };
+    let q = [];
+    if m == 0 { q.push(stack(shell.call(outs, 5.5, 10)).material(outside)); } else {
+        q.push(stack(shell.call(outs.extract(0, m + 1), 11.0, 18)).material(outside));
+        let rim = under.call(8.0, 14, outs[m]); for r in outs.extract(m) { rim.push(r); }
+        q.push(stack(shell.call(rim, 5.5, 10)).material(inside));
+    }
+    let lip = inns[0].map(|a| [a[0], a[1], a[2] + 0.5]);
+    let bowl = under.call(3.0, 6, lip); bowl.push(push.call([inns[0]], 1.5, 0, inns[0])[0]); bowl.push(push.call([lip], 1.5, 0, lip)[0]); bowl.push(lip);
+    for r in inns.extract(1) { bowl.push(r); }
+    q.push(stack(bowl).material(inside));
+    q
+}
+// `tub` as a vessel, so its hollow's edge shows in a plan
+fn sink(x0, y0, z0, x1, y1, z1, r, wall, taper, deep, m) {
+    vessel([rr(x0 + taper, y0 + taper, x1 - taper, y1 - taper, r - taper / 2, z0), rr(x0, y0, x1, y1, r, z1)],
+        [rr(x0 + wall, y0 + wall, x1 - wall, y1 - wall, r - wall, z1), rr(x0 + wall + taper, y0 + wall + taper, x1 - wall - taper, y1 - wall - taper, r - wall, z1 - deep)], 0, m, m)
+}
+// An outline (its points anticlockwise) moved in by i and its corners rounded, as a ring for `stack`: a radius for them all or
+// one each, 0 leaving a corner as it is. The same outline with other radii, none of them 0 where it wasn't, has as many points
+fn edge(pts, rad, i, z) {
+    let n = pts.len();
+    let v = [];
+    let dir = |a, b| { let l = max(sqrt((b[0] - a[0]) * (b[0] - a[0]) * 1.0 + (b[1] - a[1]) * (b[1] - a[1]) * 1.0), 0.001); [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l] };
+    for k in 0..n {
+        let u = dir.call(pts[(k + n - 1) % n], pts[k]);
+        let t = dir.call(pts[k], pts[(k + 1) % n]);
+        let m = max(1.0 + u[0] * t[0] + u[1] * t[1], 0.2);
+        v.push([pts[k][0] - i * (u[1] + t[1]) / m, pts[k][1] + i * (u[0] + t[0]) / m]);
+    }
+    let q = [];
+    for k in 0..n {
+        let r = if type_of(rad) == "array" { rad[k] * 1.0 } else { rad * 1.0 };
+        let b = v[k];
+        if r <= 0.0 { q.push([b[0], b[1], z]); } else {
+            let u = dir.call(v[(k + n - 1) % n], b);
+            let t = dir.call(b, v[(k + 1) % n]);
+            let c = min(r, min(u[2], t[2]) * 0.48);
+            for j in 0..5 { let s = j / 4.0; let e = (1 - s) * (1 - s) * c; let f = s * s * c; q.push([b[0] - u[0] * e + t[0] * f, b[1] - u[1] * e + t[1] * f, z]); }
+        }
+    }
+    q
+}
 // A closed skin over rings of as many points each, listed from the bottom up
 fn stack(rings) {
     let n = rings[0].len();
@@ -125,6 +185,14 @@ fn pull(x, z, len, up, y) {
 fn tap(x, y, z, high, reach) {
     [cyl(x, y, 22, z, z + 12), rod([[x, y, z], [x, y, z + high], [x, y - reach, z + high], [x, y - reach, z + high - 35]], 10),
         bx(x + 10, y - 7, z + high * 0.45, x + 55, y + 7, z + high * 0.45 + 9)]
+}
+// What a pipe or a duct joins: a short end of it that stops at `at`, facing `to`, `len` of it back into the body, with a
+// collar at its mouth
+fn port(at, to, len, outline, collar) {
+    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];
+    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }
+    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }
+    s.map(|q| q.move(at[0], at[1], at[2]))
 }
 // A flat outline drawn upright (x and z), as thick as from y0 to y1
 fn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }
@@ -243,19 +311,21 @@ def script(code):
 
 
 def params(text):
-    """`Width=900, #Shelves=4, ?Arms=yes, @Frame=Oak`: lengths, whole numbers, yes or no, and materials;
+    """`Width=900, #Shelves=4, ?Arms=yes, @Frame=Oak, +Load=60`: lengths, whole numbers, yes or no, materials, and volts or VA;
     `~` before one makes it each placed one's own."""
     out = []
     for item in filter(None, (x.strip() for x in text.split(","))):
         name, value = (x.strip() for x in item.split("="))
         own = name[0] == "~"
         name = name.lstrip("~")
-        kind = {"#": "integer", "?": "yesno", "@": "material"}.get(name[0], "length")
+        kind = {"#": "integer", "?": "yesno", "@": "material", "+": "number"}.get(name[0], "length")
         if kind != "length":
             name = name[1:]
         if kind == "material":
             assert value in MATERIALS, value
             out.append({"name": name + " Material", "kind": kind, "value": value, "group": "materials-and-finishes"})
+        elif kind == "number":
+            out.append({"name": name, "kind": kind, "value": int(value), "group": "electrical"})
         elif kind == "yesno":
             out.append({"name": name, "kind": kind, "value": value == "yes", "group": "visibility"})
         else:
@@ -286,11 +356,20 @@ def family(folder, name, ps, code, ty="", category="furniture", symbols=(), hidd
     """One family. `code` is a form in every view; `hidden` one that a plan leaves out, its symbols drawn for it."""
     category, said = categories.of(folder, name, category)
     more = {**more, **said}
+    joins = connections.of(name, more.pop("joins", ()))
     ps = params(ps)
+    for n, v in connections.electrical(joins).items():
+        if n not in [p["name"] for p in ps]:
+            ps.append({"name": n, "kind": "number", "value": v, "group": "electrical"})
     forms = [(code, {})] if code else []
     if hidden:
         forms.append((hidden, {"visibility": {"plan": False}}))
     forms += more.pop("forms", [])
+    stubs = connections.stubs(joins, [p["name"] for p in ps])
+    if stubs:
+        forms.append((stubs, {} if code else {"visibility": {"plan": False}}))
+    if joins:
+        more["connectors"] = [c for c, _ in joins]
     FAMILIES.append({"folder": folder, "name": name, "category": category, "parameters": ps, "types": types(ty, ps),
                      "symbols": list(symbols), "forms": [(script(c), o) for c, o in forms], **more})
 

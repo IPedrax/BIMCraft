@@ -1,14 +1,95 @@
 {
  "category": "plumbing",
+ "connectors": [
+  {
+   "at": [
+    "0 - 100",
+    0.0,
+    "Height - 250"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "hot",
+   "flow": "in",
+   "guid": "808dcadf-6e50-4909-a7c8-0ac2de369ace",
+   "id": 997913,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Hot water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "0 + 100",
+    0.0,
+    "Height - 250"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "cf1f06c8-c9a7-489a-b520-b2ad38094931",
+   "id": 997912,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Height - 350"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "33b75120-a209-4d73-84de-527216bd1de2",
+   "id": 997911,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Waste",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 40.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
-   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n// A tap: a stem that bends forward, and its lever\nfn tap(x, y, z, high, reach) {\n    [cyl(x, y, 22, z, z + 12), rod([[x, y, z], [x, y, z + high], [x, y - reach, z + high], [x, y - reach, z + high - 35]], 10),\n        bx(x + 10, y - 7, z + high * 0.45, x + 55, y + 7, z + high * 0.45 + 9)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = h - 60;\nlet b = p.Bottom_Height;\no.push(bx(-w / 2, -d + 20, b, w / 2, 0, k).material(p.Body_Material));\nlet n = max(p.Basins, 1);\nlet e = w * 1.0 / n;\nfor i in 0..n {\n    let x = -w / 2 + e * i;\n    let m = (b + k) / 2;\n    o.push(front(x, b, x + e, m, -d + 20).material(p.Fronts_Material));\n    o.push(front(x, m, x + e, k, -d + 20).material(p.Fronts_Material));\n    for z in [m - 55, k - 55] { o.push(mt(pull(x + e / 2, z, 200, false, -d + 1), p.Metal_Material)); }\n}\no.push(bx(-w / 2 - 5, -d - 5, k, w / 2 + 5, 0, h).material(p.Top_Material));\n\nfor i in 0..n {\n    let x = -w / 2 + e * (i + 0.5);\n    o.push(lathe([[120, 0], [185, 60], [205, 125], [198, 128], [176, 62], [110, 14]]).move(x, -d / 2 - 20, h).material(p.Basin_Material));\n    o.push(mt(tap(x, -52, h, 230, 130), p.Metal_Material));\n}\no\n",
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n// A tap: a stem that bends forward, and its lever\nfn tap(x, y, z, high, reach) {\n    [cyl(x, y, 22, z, z + 12), rod([[x, y, z], [x, y, z + high], [x, y - reach, z + high], [x, y - reach, z + high - 35]], 10),\n        bx(x + 10, y - 7, z + high * 0.45, x + 55, y + 7, z + high * 0.45 + 9)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet n = 1;\nlet k = h - 60;\nlet b = p.Bottom_Height;\no.push(bx(-w / 2, -d + 20, b, w / 2, 0, k).material(p.Body_Material));\nlet e = w * 1.0 / n;\nfor i in 0..n {\n    let x = -w / 2 + e * i;\n    let m = (b + k) / 2;\n    o.push(front(x, b, x + e, m, -d + 20).material(p.Fronts_Material));\n    o.push(front(x, m, x + e, k, -d + 20).material(p.Fronts_Material));\n    for z in [m - 55, k - 55] { o.push(mt(pull(x + e / 2, z, 200, false, -d + 1), p.Metal_Material)); }\n}\no.push(bx(-w / 2 - 5, -d - 5, k, w / 2 + 5, 0, h).material(p.Top_Material));\n\nfor i in 0..n {\n    let x = -w / 2 + e * (i + 0.5);\n    o.push(lathe([[120, 0], [185, 60], [205, 125], [198, 128], [176, 62], [110, 14]]).move(x, -d / 2 - 20, h).material(p.Basin_Material));\n    o.push(mt(tap(x, -52, h, 230, 130), p.Metal_Material));\n}\no\n",
    "from": 0.0,
-   "guid": "ae3ab192-b361-46c5-8656-b49162ce2ec6",
+   "guid": "d1331fe8-d175-463f-8de4-76eddfcb8052",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 997798,
+   "id": 997910,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Hot water\no.push(mt(port([0 - 100, 0, p.Height - 250], [0, 1, 0], 40, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Cold water\no.push(mt(port([0 + 100, 0, p.Height - 250], [0, 1, 0], 40, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Waste\no.push(mt(port([0, 0, p.Height - 350], [0, 1, 0], 40, ngon(40 / 2.0, 24), ngon(40 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "535dfeee-4e82-402e-899b-22424c8a8f88",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997909,
    "to": 0.0
   }
  ],
@@ -38,12 +119,6 @@
    "kind": "length",
    "name": "Bottom Height",
    "value": 300
-  },
-  {
-   "group": "dimensions",
-   "kind": "integer",
-   "name": "Basins",
-   "value": 1
   },
   {
    "group": "materials-and-finishes",
@@ -143,20 +218,15 @@
   }
  ],
  "types": {
+  "1200 Ink": {
+   "Body Material": "Ink Blue Lacquer",
+   "Fronts Material": "Ink Blue Lacquer",
+   "Width": 1200
+  },
   "600": {
    "Width": 600
   },
-  "900": {},
-  "Double 1400": {
-   "Basins": 2,
-   "Width": 1400
-  },
-  "Double 1600 Ink": {
-   "Basins": 2,
-   "Body Material": "Ink Blue Lacquer",
-   "Fronts Material": "Ink Blue Lacquer",
-   "Width": 1600
-  }
+  "900": {}
  },
  "materials": {
   "Brass": {
@@ -165,6 +235,20 @@
     154,
     86
    ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
   },
   "Glazed Ceramic": {
    "color": [
@@ -199,6 +283,13 @@
     228,
     225,
     218
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
    ]
   }
  }

@@ -1,7 +1,7 @@
 # The family library
 
 `library/families` holds the families that ship with BIMCraft: doors, windows, furniture, kitchens, bathrooms, lighting,
-columns, beams and the rest, one `.bimf` file each, in folders by what they are. They are files, not part of the program or
+heating, ventilation and air conditioning, drains, solar and wind power, columns, beams and the rest, one `.bimf` file each, in folders by what they are. They are files, not part of the program or
 of a new project: nothing of them is loaded until one is inserted.
 
 - **Where it is found** (`family_library::folder`): `BIMCRAFT_FAMILY_LIBRARY` when set, else `library/families` beside the
@@ -27,12 +27,14 @@ or Component.
 The files are written by `ci/family_library` and are not edited by hand:
 
 ```sh
-python3 ci/family_library/build.py --cli target/release/bimcraft-cli --sheets /tmp/sheets ["Round Column" Seating …]
+python3 ci/family_library/build.py --cli target/release/bimcraft-cli --sheets /tmp/sheets [--first] ["Round Column" Seating Bathroom/Baths …]
 ```
 
 `kit.py` holds the materials, the prelude of Rhai functions and `family(...)`; the `f_*.py` files hold the families, each a
 parametric Model by Code family. The build runs every type through the CLI, saves the file and draws a contact sheet (plan,
-elevation and 3D). **Look at the sheet of every family you change.** The conventions:
+elevation, 3D, and 3D from the front and the back with an arrow at each connector: red a pipe, blue a duct, orange the rest). `--first`
+draws only each family's first type. **Look at the sheet of every family you change.** A build writes new ids and GUIDs: commit only
+the files of families you changed. The conventions:
 
 - Furniture stands with its back on the x axis and its front toward -y; what stands free is centred on the origin.
 - A door or window has z = 0 at the opening's foot and the exterior toward +y; its forms are hidden in plans and symbols
@@ -40,7 +42,19 @@ elevation and 3D). **Look at the sheet of every family you change.** The convent
 - Each is of its own category: `categories.py` gives it by the folder or the family's name, with the fixture's `kind` or the
   IFC class where the category holds products of many. None is generic; the build and a test refuse it.
 - What hangs above a plan's cut would leave the plan blank: draw it as a symbol, `high()` for a dashed outline.
+- A plan paints a coded solid by the height of its top, as the outline of its upward faces, or their hull where they overlap. So a
+  tilted thing is made in lengths, a hollow of nested bowls (`vessel`, `sink` in `kit.py`), and what lies down in a hollow, such as a
+  bath's waste, is a symbol.
 - Edges show where faces turn by more than 20°, so a round thing needs 24 sides or more.
+- **Whatever joins a service has a connector where it joins**, of the service's kind (`connections.py`): `JOINS` by the family's name, or
+  `joins=[…]` beside the family. `cold`, `hot`, `waste`, `pipe`, `heating` (a flow and a return), `refrigerant`, `duct`, `power`,
+  `data`, `conduit` and `earth` each take a place, the way it faces, and a size. A pipe, a duct or a conduit gets a short stub reaching
+  `back` into the object, so its connector is at the end of something seen; `back` 0 where the family's own shape ends there. A family
+  has one power connector, whose voltage and load are its `Voltage` and `Load` parameters. What `every_family_of_the_library_loads_and_builds_each_of_its_types`
+  refuses, for every type: a fixture, a drain, a machine or a light with none; one more than 3 mm off the object; one facing into it.
+- A machine says what flows in it by its connector's domain: `hydronic_supply` and `hydronic_return` for heating, chilled, condenser and
+  solar water, `outside_air`, `supply_air`, `return_air` and `exhaust_air` (a flue's too) for ducts.
+- A floor drain stands 2 mm proud of z = 0, the finished floor, so a plan shows it over a floor; its body is below.
 - The designs are ours: no family copies another program's library.
 - People (`f_people.py`) are flat figures, their outlines in `people.json`, traced from pictures made with OpenAI's image
   generator for BIMCraft, of nobody who exists. A picture of a real person, or one whose licence forbids passing it on, isn't

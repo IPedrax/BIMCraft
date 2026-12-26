@@ -1,14 +1,58 @@
 {
  "category": "furniture",
+ "connectors": [
+  {
+   "at": [
+    "Places Along * Desk Width / 2 - 20",
+    0.0,
+    "Height - 150"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "615a4c82-4dbb-4e30-ae5d-25fc1284a244",
+   "id": 998643,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "Places Along * Desk Width / 2 - 20",
+    0.0,
+    "Height - 60"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "8d015976-29ad-4bd9-a331-4c776eb0250c",
+   "id": 998642,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Data",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
  "forms": [
   {
    "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn rz(s, a) { if type_of(s) == \"array\" { s.map(|q| rz(q, a)) } else { s.rotate_z(a) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\n// two rows, back to back, about a run of screens\nlet e = p.Desk_Width;\nlet k = p.Desk_Depth;\nlet n = max(p.Places_Along, 1);\nlet w = n * e;\nfor i in 0..n { for s in [-1, 1] {\n    let x = -w / 2 + e * i;\n    o.push(bx(x + 3, min(s * 20, s * (20 + k)), h - 25, x + e - 3, max(s * 20, s * (20 + k)), h).material(p.Tops_Material));\n    if p.Computers {\n        let c = x + e / 2;\n        let q = [bx(-270, 190, h + 120, 270, 215, h + 440).material(\"Screen\"), bx(-22, 170, h, 22, 190, h + 300).material(\"Black Steel\"), rbox(-110, 130, h, 110, 280, h + 12, 20).material(\"Black Steel\"), rbox(-210, 440, h, 210, 570, h + 18, 8).material(\"Black Steel\"), rbox(250, 460, h, 310, 565, h + 30, 25).material(\"Black Steel\")];\n        o.push(mv(rz(q, if s == 1 { 0 } else { 180 }), c, 0, 0));\n    }\n} o.push(rbox(-w / 2 + e * i + 20, -15, h - 200, -w / 2 + e * (i + 1) - 20, 15, h + p.Screen_Height, 10).material(p.Screens_Material)); }\nfor i in 0..=n { let x = min(max(-w / 2 + e * i, -w / 2 + 40), w / 2 - 40);\n    for s in [-1, 1] { o.push(bx(x - 25, s * (k - 40) - 25, 0, x + 25, s * (k - 40) + 25, h - 25).material(p.Frame_Material)); }\n    o.push(bx(x - 20, -k + 65, h - 65, x + 20, k - 65, h - 25).material(p.Frame_Material)); }\no\n",
    "from": 0.0,
-   "guid": "102bf6f7-a56f-4e5b-8c6b-e2605b20b1b3",
+   "guid": "d3825112-bb9e-4bbf-b780-9f014992c5fe",
    "host": {
     "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
    },
-   "id": 998052,
+   "id": 998641,
    "to": 0.0
   }
  ],
@@ -67,6 +111,18 @@
    "kind": "material",
    "name": "Screens Material",
    "value": "Moss Fabric"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 1200
   }
  ],
  "planes": [
