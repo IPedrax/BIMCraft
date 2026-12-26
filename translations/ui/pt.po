@@ -546,7 +546,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Um parâmetro de tipo de família precisa da categoria das famílias cujos tipos ele escolhe."
 
-#: crates/ui-egui/src/dialog.rs:153
+#: crates/ui-egui/src/dialog.rs:156
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr ""
 
@@ -4860,7 +4860,7 @@ msgstr ""
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Escolha um tema, incluindo uma interface escura com uma tela clara"
 
-#: crates/ui-egui/src/dialog.rs:112
+#: crates/ui-egui/src/dialog.rs:115
 msgid "Choose folder"
 msgstr ""
 
@@ -19123,8 +19123,8 @@ msgid "Opaque width on paper overriding the line style's pen (or the table rules
 msgstr ""
 
 #: crates/core/src/commands.rs:136
-#: crates/ui-egui/src/dialog.rs:94
-#: crates/ui-egui/src/dialog.rs:128
+#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:131
 #: crates/ui-egui/src/lib.rs:6131
 #: crates/ui-egui/src/lib.rs:6577
 #: crates/ui-egui/src/pyaddins.rs:618
@@ -24368,7 +24368,7 @@ msgstr "Esgoto Sanitário e Ventilação"
 msgid "Save"
 msgstr "Salvar"
 
-#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:97
 #: crates/ui-egui/src/lib.rs:6604
 #: crates/ui-rune/src/ui/family/window.rs:49
 #: crates/ui-rune/src/ui/family/window.rs:105
@@ -28703,8 +28703,8 @@ msgstr "A família {} que você está carregando já está neste projeto, defini
 msgid "The fields the schedule shows, and their order"
 msgstr ""
 
-#: crates/ui-egui/src/dialog.rs:160
-#: crates/ui-egui/src/dialog.rs:194
+#: crates/ui-egui/src/dialog.rs:163
+#: crates/ui-egui/src/dialog.rs:196
 msgid "The file dialog did not answer; try again."
 msgstr ""
 
