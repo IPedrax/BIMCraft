@@ -366,16 +366,21 @@ headings and what it adds shown before it is made. What it makes is a schedule l
 
 Room Finish Quantities lists each room's four finishes, each with how much of it the room takes; Floor, Base, Wall and Ceiling
 Finish Totals list each finish once, added up over the building (a grouped schedule, sorted by the finish), rooms with none
-given in a row of their own. They read the finishes the Room Finish Schedule does, so what is typed in one is in all.
+given in a row of their own. New Schedule offers the four as one entry, Finish Totals (`ready_made::Set`), with a tick for each
+and those the project has greyed; the command has a `template` for each. They read the finishes the Room Finish Schedule does, so what is typed in one is in all.
 
 Floor Finish Area, Base Length, Wall Finish Area and Ceiling Finish Area are fields of every room, worked out when read and
 never stored (`rooms/finishes.rs`); a project parameter of the name is read instead, as with Head Height. The rules:
 
 - Always at the walls' finish faces, wherever the project measures rooms, so the floor's area is not the room's Area in a
   project that measures at centre lines. A room that isn't enclosed, or has no place yet, has none: blank, not zero.
-- A wall goes from the room's bottom to its top (Unbounded Height, listed beside them), and no higher or lower than the wall
+- A wall goes from the room's bottom to its top (Unbounded Height, listed beside them as Height), and no higher or lower than the wall
   itself stands: under a roof it is attached to, or as its profile was edited. A ceiling does not stop it: set the room's
   Upper Limit and Limit Offset to the ceiling's height.
+- A room taller than the walls it was found among (a living room of two storeys, a wall for each) takes the walls over and under
+  them too, whatever their level, with their doors and windows, where they overlap in plan with the one below or stand on a
+  separation line. Where two overlap in height it counts once, the wall the room was found by first. A wall that stands over the
+  room's floor, away from its walls (a balcony's edge), is not counted.
 - Doors and windows in the room's walls are taken off by their width and height, on both sides of a wall two rooms share.
 - The base stops at doors, whatever their sill, and at windows down to the floor.
 - Columns that bound the room take the finish; room separation lines and curtain walls take none, nor a base.

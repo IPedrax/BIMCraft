@@ -44,6 +44,8 @@ pub struct Rooms<'a> {
     placed: RefCell<HashMap<Guid, Placed<'a>>>,
     /// Each room's boundary at its walls' centre lines, found once: what [`Rooms::room_at`] asks of many points.
     regions: RefCell<HashMap<Id, Option<Rc<Region>>>>,
+    /// The walls in the height of rooms that aren't among those the rooms were found among, by the heights (`finishes.rs`).
+    others: RefCell<HashMap<[u64; 3], Rc<Vec<finishes::Other>>>>,
     /// The bars of the model by what they are marked among, found once and only when a bar is asked about.
     takeoff: OnceCell<crate::steel::Bars>,
     /// What a member's quantities look at of the others (the columns a beam meets), found once and only when a member is asked about.
@@ -58,6 +60,7 @@ impl<'a> Rooms<'a> {
             plans: RefCell::new(HashMap::new()),
             placed: RefCell::new(HashMap::new()),
             regions: RefCell::new(HashMap::new()),
+            others: RefCell::new(HashMap::new()),
             takeoff: OnceCell::new(),
             quantities: OnceCell::new(),
         }
@@ -295,7 +298,7 @@ fn dirty_levels(m: &Model, before: &Model) -> Option<BTreeSet<Guid>> {
     touched(m, before, ids)
 }
 
-/// The levels on which some room's boundary, how high a wall at it stands or what openings are in it may differ between `before`
+/// The levels on which some room's boundary, how high a wall in its height stands or what openings are in it may differ between `before`
 /// and `m`, whose settings are the same and whose elements `ids` differ; none, every level: what a kept schedule of rooms
 /// makes again. Stricter than [`dirty_levels`]: an element of a kind not known to be harmless reaches every level.
 pub(crate) fn reached(m: &Model, before: &Model, ids: &BTreeSet<Id>) -> Option<BTreeSet<Guid>> {
@@ -310,8 +313,15 @@ pub(crate) fn reached(m: &Model, before: &Model, ids: &BTreeSet<Id>) -> Option<B
                 Some(Element::Column(c) | Element::StructuralColumn(c)) if c.attach_base.is_none() && c.attach_top.is_none() => {}
                 Some(Element::Floor(_) | Element::Ceiling(_)) => {
                     let g = of.elements.guid(id)?;
-                    if of.lookup().referrers(&g).any(|other| of.elements.get(other).is_some_and(|e| e.column().is_some())) {
-                        return None;
+                    for other in of.lookup().referrers(&g) {
+                        match of.elements.get(other) {
+                            Some(e) if e.column().is_some() => return None,
+                            // One attached to it, as tall as it lets it be.
+                            Some(Element::Wall(_)) => {
+                                on.insert(other);
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 _ => return None,
@@ -319,7 +329,27 @@ pub(crate) fn reached(m: &Model, before: &Model, ids: &BTreeSet<Id>) -> Option<B
         }
     }
     on.extend(ids);
-    touched(m, before, on)
+    let mut dirty = touched(m, before, on.iter().copied())?;
+    // A wall over the ones a tall room was found among is its wall too.
+    for of in [before, m] {
+        let heights: Vec<(f64, f64)> = on.iter().filter_map(|id| of.wall(*id)).map(|w| crate::walls::heights(of, w)).collect();
+        if heights.is_empty() {
+            continue;
+        }
+        for (id, _) in of.levels() {
+            let level = of.guid(id);
+            let tall = |r: &Room| {
+                let (bottom, top) = of.room_span(r);
+                heights.iter().any(|(lo, hi)| *lo < top && bottom < *hi)
+            };
+            let look = of.lookup();
+            let mut rooms = look.referrers(&level).filter_map(|id| of.elements.get(id));
+            if !dirty.contains(&level) && rooms.any(|e| matches!(e, Element::Room(r) if of.same(r.level, level) && tall(r))) {
+                dirty.insert(level);
+            }
+        }
+    }
+    Some(dirty)
 }
 
 /// The levels whose rooms elements `ids`, which differ between `before` and `m`, bound, stand on or are the finishes of; none,

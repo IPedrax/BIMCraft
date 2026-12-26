@@ -180,6 +180,90 @@ mod tests {
         close(&quantities(&mut s)[0], [12.0, 12.0, want, 14000.0]);
     }
 
+    /// A 4 x 3 m room of 200 mm walls, one ring of them for each `(from, height)`.
+    fn stacked(rings: &[(f64, f64)], top: f64) -> (Session, Vec<Vec<Value>>) {
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "wall", "name": "W", "thickness": 200}));
+        let square = json!([[-100, -100], [4100, -100], [4100, 3100], [-100, 3100]]);
+        let mut ids = Vec::new();
+        for (from, height) in rings {
+            let made = run(&mut s, "wall", json!({"type": "W", "height": height, "base_offset": from, "points": square, "closed": true}));
+            ids.push(made["ids"].as_array().unwrap().clone());
+        }
+        run(&mut s, "room", json!({"point": [2000, 1500], "limit_offset": top}));
+        (s, ids)
+    }
+
+    #[test]
+    fn walls_over_one_another_count_through_the_rooms_height() {
+        // Drawn in two rings, whichever of them stands where rooms are found.
+        for low in [900.0, 1500.0] {
+            let (mut s, _) = stacked(&[(0.0, low), (low, 3000.0 - low)], 2700.0);
+            close(&quantities(&mut s)[0], [12.0, 12.0, 14.0 * 2.7, 14000.0]);
+        }
+        // They overlap: what is there twice is painted once.
+        let (mut s, _) = stacked(&[(0.0, 3000.0), (2500.0, 3000.0)], 5000.0);
+        close(&quantities(&mut s)[0], [12.0, 12.0, 14.0 * 5.0, 14000.0]);
+        // Two storeys, a door in each wall: the lower one's stops the base, the upper one's does not.
+        let (mut s, ids) = stacked(&[(0.0, 3000.0), (3000.0, 3000.0)], 5700.0);
+        close(&quantities(&mut s)[0], [12.0, 12.0, 14.0 * 5.7, 14000.0]);
+        run(&mut s, "type", json!({"category": "door", "name": "D", "width": 900, "height": 2100}));
+        for ring in [1, 0] {
+            run(&mut s, "door", json!({"wall": ids[ring][0], "at": [2000, -100], "type": "D"}));
+            let doors = f64::from(2 - ring as u8);
+            close(&quantities(&mut s)[0], [12.0, 12.0, 14.0 * 5.7 - 1.89 * doors, if ring == 0 { 13100.0 } else { 14000.0 }]);
+        }
+    }
+
+    #[test]
+    fn a_thinner_wall_over_one_counts_and_one_set_back_from_it_does_not() {
+        let (mut s, ids) = stacked(&[(0.0, 3000.0), (3000.0, 3000.0)], 5000.0);
+        run(&mut s, "type", json!({"category": "wall", "name": "Thin", "thickness": 100}));
+        run(&mut s, "modify", json!({"id": ids[1][0], "type": "Thin"}));
+        // 50 mm further from the room, the walls beside it are as much longer over it.
+        let q = quantities(&mut s)[0][2].as_f64().unwrap();
+        assert!((q - 70.0).abs() < 0.3, "{q}");
+        // Moved a metre out, it is over another room's ceiling and not on this one's wall.
+        run(&mut s, "move", json!({"ids": [ids[1][0]], "by": [0, -1000]}));
+        let q = quantities(&mut s)[0][2].as_f64().unwrap();
+        assert!((q - 62.0).abs() < 0.3, "{q}");
+    }
+
+    #[test]
+    fn a_wall_over_glass_or_over_an_open_side_counts_with_no_base() {
+        let (mut s, ids) = stacked(&[(0.0, 3000.0), (3000.0, 3000.0)], 5000.0);
+        run(
+            &mut s,
+            "type",
+            json!({"category": "wall", "name": "Glass", "curtain": {"columns": {"segments": [1500]}, "rows": {"segments": [3000]}}}),
+        );
+        run(&mut s, "modify", json!({"id": ids[0][0], "type": "Glass", "location": "exterior-finish"}));
+        let q = quantities(&mut s)[0].clone();
+        let (wall, base) = (q[2].as_f64().unwrap(), q[3].as_f64().unwrap());
+        assert!((wall - (70.0 - 12.0)).abs() < 0.7 && (base - 10000.0).abs() < 250.0, "{q:?}");
+        // The wall taken out, a separation line closing the room in its place: the one over it is still there.
+        let (mut s, ids) = stacked(&[(0.0, 3000.0), (3000.0, 3000.0)], 5000.0);
+        run(&mut s, "delete", json!({"ids": [ids[0][0]]}));
+        run(&mut s, "room_separator", json!({"points": [[0, 0], [4000, 0]]}));
+        close(&quantities(&mut s)[0], [12.0, 12.0, 70.0 - 12.0, 10000.0]);
+    }
+
+    #[test]
+    fn curved_walls_over_one_another_count_once_each() {
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "wall", "name": "W", "thickness": 200}));
+        for from in [0, 3000] {
+            run(&mut s, "wall", json!({"type": "W", "height": 3000, "base_offset": from, "points": [[0, 0], [4000, 0]]}));
+            let arc = run(&mut s, "wall", json!({"type": "W", "height": 3000, "base_offset": from, "points": [[4000, 0], [0, 0]]}))["ids"]
+                [0]
+            .clone();
+            run(&mut s, "modify", json!({"id": arc, "arc": 180}));
+        }
+        run(&mut s, "room", json!({"point": [2000, 800], "limit_offset": 5000}));
+        let q = quantities(&mut s)[0].clone();
+        assert!((q[2].as_f64().unwrap() - q[3].as_f64().unwrap() * 5.0 / 1e3).abs() < 0.01, "{q:?}");
+    }
+
     #[test]
     fn curved_and_leaning_walls_take_their_faces() {
         let mut s = Session::new();
@@ -276,7 +360,7 @@ mod tests {
             "Wall Finish Area (m²)",
             "Ceiling Finish",
             "Ceiling Finish Area (m²)",
-            "Unbounded Height (mm)",
+            "Height (mm)",
         ];
         let plain = |v: &Value| v.as_str().unwrap().split(" (").next().unwrap().to_string();
         assert_eq!(t["columns"].as_array().unwrap().iter().map(plain).collect::<Vec<_>>(), columns.map(|c| plain(&json!(c))));

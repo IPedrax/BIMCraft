@@ -57,7 +57,7 @@ msgstr "Unterschrank"
 msgid "Base Finish"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:181
+#: crates/core/src/ready_made.rs:183
 msgid "Base Finish Totals"
 msgstr ""
 
@@ -118,7 +118,7 @@ msgstr ""
 msgid "Ceiling Finish Area"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:203
+#: crates/core/src/ready_made.rs:205
 msgid "Ceiling Finish Totals"
 msgstr ""
 
@@ -432,7 +432,7 @@ msgstr ""
 msgid "Floor Finish Area"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:170
+#: crates/core/src/ready_made.rs:172
 msgid "Floor Finish Totals"
 msgstr ""
 
@@ -1070,15 +1070,15 @@ msgstr ""
 msgid "Room"
 msgstr "Raum"
 
-#: crates/core/src/ready_made.rs:214
+#: crates/core/src/ready_made.rs:216
 msgid "Room Areas"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:147
+#: crates/core/src/ready_made.rs:149
 msgid "Room Finish Quantities"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:128
+#: crates/core/src/ready_made.rs:130
 msgid "Room Finish Schedule"
 msgstr ""
 
@@ -1460,7 +1460,7 @@ msgstr ""
 msgid "Wall Finish Area"
 msgstr ""
 
-#: crates/core/src/ready_made.rs:192
+#: crates/core/src/ready_made.rs:194
 msgid "Wall Finish Totals"
 msgstr ""
 
