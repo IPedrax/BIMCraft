@@ -9079,3 +9079,64 @@ fn the_window_at_a_retina_scale() {
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
 }
+
+/// Edit Slopes: an edge clicked slopes as the Options Bar says, one that slopes is picked, and clicked again stops.
+#[test]
+fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
+    let ceiling = r#"ceiling {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "offset": 2400}"#;
+    let mut h = app(&format!("{BOX}\n{ceiling}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(0.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    press(&mut h, "Edit Slopes");
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    // The first click works: the slope is there to begin with.
+    click(&mut h, P2(3000.0, 0.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
+    click(&mut h, P2(3000.0, 6000.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 30.0, 0.0]));
+    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[c][..], &Tool::CeilingSlopes(Some(2))), "it stays selected");
+    assert!(painted(&h).iter().filter(|s| *s == "30°").count() >= 2, "each slope is written by its edge");
+    // The picked edge's slope, typed as a pitch.
+    type_into(&mut h, "Slope:", "12/12");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 45.0, 0.0]), "{}", h.state().status.text);
+    type_into(&mut h, "Flat Top At:", "3000");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!((field(&h, c, "flat_at"), field(&h, c, "peak")), (json!(3000.0), json!(3000.0)), "{}", h.state().status.text);
+    // Picked, the other edge shows its slope; clicked again, it stops sloping.
+    click(&mut h, P2(3000.0, 0.0));
+    assert_eq!((&h.state().tool, h.state().ceiling_slopes.slope.as_str()), (&Tool::CeilingSlopes(Some(0)), "30°"));
+    click(&mut h, P2(3000.0, 0.0));
+    assert_eq!(field(&h, c, "slopes"), json!([0.0, 0.0, 45.0, 0.0]));
+    press(&mut h, "Slope All Edges");
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 30.0, 30.0, 30.0]));
+    press(&mut h, "Make Level");
+    assert_eq!((field(&h, c, "slopes"), field(&h, c, "flat_at")), (Value::Null, Value::Null));
+}
+
+/// Edit Slopes on a vault and on a tray in the three looks, and a sloped ceiling's Properties, to look at: run with
+/// `BIMCRAFT_CEILING_SLOPES_UI_DUMP` a folder.
+#[test]
+fn edit_slopes_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_CEILING_SLOPES_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let tray = r#"ceiling {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "offset": 2400, "slopes": 30, "flat_at": 3000}"#;
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(&format!("{BOX}\n{tray}"));
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().open_sheet(Sheet::Ceiling(100000));
+        h.run();
+        click(&mut h, P2(0.0, 3000.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("ceiling-{name}.png"))).unwrap();
+        press(&mut h, "Edit Slopes");
+        click(&mut h, P2(3000.0, 0.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("edit-slopes-{name}.png"))).unwrap();
+    }
+}

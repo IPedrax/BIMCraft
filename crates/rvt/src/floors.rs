@@ -413,6 +413,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         boundary: ring(&p.outer),
                         openings: p.holes.iter().map(|h| ring(h)).collect(),
                         offset: s.offset,
+                        slopes: Vec::new(),
+                        flat_at: None,
                         params: Default::default(),
                         sketch: Vec::new(),
                         joined_by: Vec::new(),

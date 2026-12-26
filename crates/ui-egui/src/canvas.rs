@@ -3634,6 +3634,7 @@ impl BimApp {
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
+        self.ceiling_slope_overlay(ui, &model, &view, rect);
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
@@ -4903,6 +4904,8 @@ impl BimApp {
                     }
                 }
             }
+            // A ceiling's edge slopes, or its slope is picked.
+            &Tool::CeilingSlopes(picked) => self.ceiling_slope_click(picked, v.mm(at), f64::from(PICK) / v.scale),
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
             Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
             Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),

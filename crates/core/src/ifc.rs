@@ -2434,9 +2434,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                // Its outline less its openings swept up through its thickness.
-                let profile = w.profile(&c.boundary, &c.openings);
-                let shape = w.body(profile, c.offset, m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness), &[]);
+                // Its outline less its openings swept up through its thickness; a sloped one a shell round each piece, as a roof.
+                let shape = if c.sloped() {
+                    let elevation = m.elevation(c.level);
+                    let breps: Vec<u64> = m.ceiling_slabs(c).iter().map(|(face, rise)| w.brep(face, elevation, *rise)).collect();
+                    w.solid(&breps, &[])
+                } else {
+                    let profile = w.profile(&c.boundary, &c.openings);
+                    w.body(profile, c.offset, m.ceiling_thickness(c), &[])
+                };
                 let ent = w.add(format!(
                     "IFCCOVERING({},$,{},$,{},#{at},#{shape},'{id}',.CEILING.)",
                     w.guid(ELEMENT, id),
@@ -2447,12 +2453,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 w.typed("IFCCOVERINGTYPE", ".CEILING.", &c.type_name, ent);
                 hosts.insert(id, (ent, at, m.elevation(c.level)));
-                let net: f64 =
-                    m.ceiling_slabs(c).iter().flat_map(|(face, rise)| m.less_shafts(face, *rise).0).map(|r| geom::area(&r).abs()).sum();
+                let areas = m.areas(id).unwrap_or_default();
                 let values = [
-                    ("Width", "LENGTH", m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness)),
-                    ("GrossArea", "AREA", geom::area(&c.boundary).abs() / 1e6),
-                    ("NetArea", "AREA", net / 1e6),
+                    ("Width", "LENGTH", m.ceiling_thickness(c)),
+                    ("GrossArea", "AREA", if c.sloped() { areas.net + areas.openings } else { geom::area(&c.boundary).abs() } / 1e6),
+                    ("NetArea", "AREA", areas.net / 1e6),
                 ];
                 w.quantities(ent, "Qto_CoveringBaseQuantities", &values, id);
             }

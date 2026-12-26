@@ -164,6 +164,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "top_offset") => !e["top_level"].is_null(),
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
         (_, "values.Opening Area") => !e["values"]["Opening Area"].is_null(),
+        // Where a ceiling's slopes stop, how high they get and what they cover in plan: only where it slopes.
+        (_, "flat_at" | "peak") => !e["slopes"].is_null(),
+        (_, "plan_area_m2") if e["category"] == "ceiling" => !e["slopes"].is_null(),
         // An extrusion roof takes its pitch from its profile, not the footprint's slope.
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
@@ -305,7 +308,10 @@ fn rows(category: &str) -> &'static [Row] {
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "flat_at", msg!("Flat Top At"), Limit(msg!("No flat top"))),
+            ("Dimensions", "peak", msg!("Peak Height"), LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),
             ("Dimensions", "openings_area_m2", msg!("Openings Area"), AreaShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
@@ -3092,6 +3098,7 @@ impl BimApp {
             self.layer_picture(ui, &model);
             self.opening_picker(ui, &model);
             self.floor_slope(ui, &model);
+            self.ceiling_slope_button(ui);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
             self.subdivide_offset_field(ui);
