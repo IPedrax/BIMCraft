@@ -285,6 +285,10 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
+        // The click that opens this one finished another as it was pressed: when the view hides that, it is the news, and stays.
+        if self.status.text == t(crate::ANNOTATION_HIDDEN) {
+            return;
+        }
         self.status = Status {
             text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(),
             error: false,
