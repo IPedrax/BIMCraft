@@ -685,11 +685,11 @@ msgstr "Матеріал"
 
 #: crates/core/src/schedule.rs:911
 msgid "Material Density"
-msgstr ""
+msgstr "Щільність матеріалу"
 
 #: crates/core/src/schedule.rs:912
 msgid "Material Grade"
-msgstr ""
+msgstr "Клас міцності матеріалу"
 
 #: crates/core/src/takeoff.rs:89
 msgid "Material Takeoff"
