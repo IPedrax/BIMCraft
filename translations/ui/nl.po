@@ -12372,7 +12372,7 @@ msgstr "Ophalen"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Gebouwen ophalen uit OpenStreetMap…"
 
-#: crates/ui-egui/src/properties.rs:9574
+#: crates/ui-egui/src/titleblocks.rs:212
 msgid "Field"
 msgstr "Veld"
 
@@ -13353,7 +13353,7 @@ msgstr "Gevolgd door"
 msgid "Follows Roof"
 msgstr ""
 
-#: crates/ui-egui/src/texttypes.rs:362
+#: crates/ui-egui/src/titleblocks.rs:370
 msgid "Font"
 msgstr "Lettertype"
 
@@ -31579,10 +31579,7 @@ msgstr "Tekstrotatie"
 msgid "Text Size"
 msgstr "Tekstgrootte"
 
-#: crates/ui-egui/src/properties.rs:8410
-#: crates/ui-egui/src/properties.rs:9433
-#: crates/ui-egui/src/tagtypes.rs:140
-#: crates/ui-egui/src/tagtypes.rs:497
+#: crates/ui-egui/src/editor.rs:1536
 msgid "Text Type"
 msgstr "Teksttype"
 
