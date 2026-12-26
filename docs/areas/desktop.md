@@ -1130,8 +1130,9 @@ wide as the selector, a long name cut short and whole in its tooltip; wall types
 **Edit roof pitches** in the selected footprint roof's Properties enters a pitch-only selection mode in plan/3D.
 `roof_edges.rs` maps numbered eaves to their source planes, draws edge/plane outlines with the canvas palette in
 both 3D painters, and shows an explicit selection count. Ctrl/Command-click toggles edges; Shift-click removes.
-The ordinary whole-element hover/selection is suppressed. Selected pitch stages changes; all pending edge numbers
-are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
+The ordinary whole-element hover/selection is suppressed. A table lists each sloping edge with its pitch and its plate offset;
+clicking its row picks it, as does clicking the edge or its "Edge n" name in the view. Selected pitch and Selected plate offset
+stage changes; all pending edge numbers are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
 another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
 updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
 

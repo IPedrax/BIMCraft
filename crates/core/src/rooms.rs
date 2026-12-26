@@ -464,6 +464,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),

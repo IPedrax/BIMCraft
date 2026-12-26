@@ -567,7 +567,7 @@ impl<'a> Scene<'a> {
                 // The rest is a plan's: a section has none of it.
                 _ if !plan => {}
                 Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
-                    if let Some(host) = m.anchor(t.host) {
+                    if let Some(host) = m.tag_anchor(t) {
                         s.points.push((host + t.offset, Kind::Anchor, of));
                         if t.leader {
                             s.points.push((host, Kind::Anchor, of));

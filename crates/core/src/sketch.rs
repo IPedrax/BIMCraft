@@ -121,6 +121,8 @@ pub struct SketchLine {
     pub slope: Option<f64>,
     /// Command/draft only: false makes the edges along this line upright. Stored on the roof as `gables`.
     pub defines_slope: Option<bool>,
+    /// A floor's line made by Pick Walls: the wall face it lies on, which it follows ([`crate::pick_walls`]).
+    pub picked: Option<crate::pick_walls::Picked>,
 }
 
 crate::curve_struct! {
@@ -138,6 +140,8 @@ crate::curve_struct! {
         slope: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         defines_slope: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        picked: Option<crate::pick_walls::Picked>,
     }
 }
 
@@ -152,6 +156,7 @@ impl TryFrom<RawSketchLine> for SketchLine {
             invisible: r.invisible,
             slope: r.slope,
             defines_slope: r.defines_slope,
+            picked: r.picked,
         })
     }
 }
@@ -165,6 +170,7 @@ impl From<SketchLine> for RawSketchLine {
             invisible: l.invisible,
             slope: l.slope,
             defines_slope: l.defines_slope,
+            picked: l.picked,
             ..RawSketchLine::default()
         };
         r.set(&l.curve);
@@ -180,7 +186,7 @@ impl From<Line> for SketchLine {
 
 impl From<Curve> for SketchLine {
     fn from(curve: Curve) -> SketchLine {
-        SketchLine { id: 0, guid: Guid::default(), curve, style: None, invisible: false, slope: None, defines_slope: None }
+        SketchLine { id: 0, guid: Guid::default(), curve, style: None, invisible: false, slope: None, defines_slope: None, picked: None }
     }
 }
 

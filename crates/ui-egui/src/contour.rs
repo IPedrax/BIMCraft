@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 use crate::lang::tf;
-use crate::properties::number;
 use crate::sketch::{Of, friendly, sent};
 use crate::{BimApp, Status, Tool};
 
@@ -114,7 +113,8 @@ impl BimApp {
                 return;
             }
         };
-        let lines_json = json!(lines.iter().map(sent).collect::<Vec<_>>());
+        let lines_json =
+            self.sketch.as_ref().map_or_else(|| json!(lines.iter().map(sent).collect::<Vec<_>>()), |sk| sk.sent_lines(&self.session.model));
         match (target, checked) {
             (ContourTarget::Floor { level }, Contour::Many(regions)) => {
                 self.finish_nested_floor(level, surface, regions);
@@ -308,7 +308,7 @@ impl BimApp {
 
     /// The level, offset and Options Bar values a roof is made with, or None and the status says which number is wrong.
     fn roof_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64, f64, f64, bool, bool)> {
-        let Some(slope) = number(&self.roof_slope) else {
+        let Some(slope) = crate::properties::roof_pitch(&self.roof_slope) else {
             self.bad_roof_options();
             return None;
         };

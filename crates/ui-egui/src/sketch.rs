@@ -456,37 +456,59 @@ impl Sketch {
     /// line could not be placed (a wall gone) and whose picks are dropped, each once.
     pub(crate) fn refit_picks(&mut self, m: &Model) -> Vec<Id> {
         let mut gone: Vec<Id> = Vec::new();
-        let mut updates: Vec<(usize, _)> = Vec::new();
-        let mut lost: Vec<usize> = Vec::new();
-        for (&i, p) in &self.picks {
-            match walls::face_line(m, p.wall, p.face, p.offset).filter(|_| self.lines.get(i).is_some()) {
-                Some(c) => updates.push((i, c)),
-                None => {
-                    if !gone.contains(&p.wall) {
-                        gone.push(p.wall);
-                    }
-                    lost.push(i);
-                }
+        let lines: Vec<SketchLine> =
+            self.lines.iter().enumerate().map(|(i, l)| SketchLine { picked: self.picked_of(m, i), ..l.clone() }).collect();
+        for (i, l) in bimcraft_core::pick_walls::fit(m, &lines).into_iter().enumerate() {
+            if l.picked.is_none()
+                && let Some(p) = self.picks.remove(&i)
+                && !gone.contains(&p.wall)
+            {
+                gone.push(p.wall);
             }
-        }
-        for (i, curve) in updates {
             if let Some(line) = self.lines.get_mut(i) {
-                line.curve = curve;
+                line.curve = l.curve;
             }
         }
-        for i in lost {
-            self.picks.remove(&i);
-        }
-        self.join_picked_corners(m);
         gone
+    }
+
+    /// Line `i`'s pick as the core holds one: its wall by GUID.
+    fn picked_of(&self, m: &Model, i: usize) -> Option<bimcraft_core::pick_walls::Picked> {
+        let p = self.picks.get(&i)?;
+        Some(bimcraft_core::pick_walls::Picked { wall: m.elements.guid(p.wall)?, face: p.face, offset: p.offset })
+    }
+
+    /// The lines as Finish sends them, a floor's or a roof's lines placed by Pick Walls with the wall face each follows.
+    pub(crate) fn sent_lines(&self, m: &Model) -> serde_json::Value {
+        let follows = match self.of {
+            Of::Contour(draft) => matches!(draft.target, ContourTarget::Floor { .. } | ContourTarget::Roof { .. }),
+            Of::Edit(id) => matches!(m.elements.get(id), Some(Element::Floor(_) | Element::Roof(_))),
+            _ => false,
+        };
+        let lines: Vec<serde_json::Value> = self
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let mut v = sent(l);
+                if follows && let Some(p) = self.picked_of(m, i) {
+                    v["picked"] = json!(p);
+                }
+                v
+            })
+            .collect();
+        json!(lines)
     }
 
     /// Picks dropped from lines whose geometry was changed by something other than their pick (a grip, a trim, a fillet,
     /// an offset, a split, a vertex, a box moving them): a line drawn on by hand is an ordinary line, as in Revit.
     pub(crate) fn forget_moved_picks(&mut self, m: &Model) {
         let lines = &self.lines;
-        self.picks
-            .retain(|&i, p| walls::face_line(m, p.wall, p.face, p.offset).is_some_and(|c| lines.get(i).is_some_and(|l| l.curve == c)));
+        self.picks.retain(|&i, p| {
+            let Some(wall) = m.elements.guid(p.wall) else { return false };
+            let picked = bimcraft_core::pick_walls::Picked { wall, face: p.face, offset: p.offset };
+            lines.get(i).is_some_and(|l| bimcraft_core::pick_walls::lies_on_face(m, &picked, &l.curve))
+        });
         // The frame's step is made; the picks now are what the next change starts from.
         self.seen_picks = self.picks.clone();
     }
@@ -509,53 +531,12 @@ impl Sketch {
     /// Picked lines of the same Offset are run on to their neighbours' lines at the corners they share, as the Draw
     /// Line chain does: a picked contour closes instead of leaving gaps or crossing at its ends.
     pub(crate) fn join_picked_corners(&mut self, m: &Model) {
-        let picks: Vec<(usize, Pick)> = self.picks.iter().map(|(&i, &p)| (i, p)).collect();
-        for a in 0..picks.len() {
-            for b in a + 1..picks.len() {
-                let (ia, pa) = picks[a];
-                let (ib, pb) = picks[b];
-                if (pa.offset - pb.offset).abs() > TOL {
-                    continue;
-                }
-                let Some(la) = self.lines.get(ia).cloned() else { continue };
-                let Some(lb) = self.lines.get(ib).cloned() else { continue };
-                if la.curve.kind() != "line" || lb.curve.kind() != "line" {
-                    continue;
-                }
-                let thick = [pa.wall, pb.wall]
-                    .into_iter()
-                    .filter_map(|id| m.wall(id))
-                    .map(|w| {
-                        let (ext, int) = walls::faces(m, w);
-                        (ext - int).abs()
-                    })
-                    .fold(TOL, f64::max);
-                let reach = thick + 2.0 * pa.offset.abs() + TOL;
-                let (as_, ae, bs, be) = (la.curve.start(), la.curve.end(), lb.curve.start(), lb.curve.end());
-                let mut best: Option<(f64, bool, bool)> = None;
-                for (a_start, b_start) in [(true, true), (true, false), (false, true), (false, false)] {
-                    let ap = if a_start { as_ } else { ae };
-                    let bp = if b_start { bs } else { be };
-                    let d = ap.dist(bp);
-                    if d <= reach && best.is_none_or(|(best, _, _)| d < best) {
-                        best = Some((d, a_start, b_start));
-                    }
-                }
-                let Some((_, a_start, b_start)) = best else { continue };
-                let (ap, bp) = (if a_start { as_ } else { ae }, if b_start { bs } else { be });
-                let Some(x) = geom::line_intersection(as_, ae, bs, be) else { continue };
-                if x.dist(ap) > reach || x.dist(bp) > reach {
-                    continue;
-                }
-                let a_curve = if a_start { bimcraft_core::curves::Curve::line(x, ae) } else { bimcraft_core::curves::Curve::line(as_, x) };
-                let b_curve = if b_start { bimcraft_core::curves::Curve::line(x, be) } else { bimcraft_core::curves::Curve::line(bs, x) };
-                if let Some(line) = self.lines.get_mut(ia) {
-                    line.curve = a_curve;
-                }
-                if let Some(line) = self.lines.get_mut(ib) {
-                    line.curve = b_curve;
-                }
-            }
+        let only: Vec<usize> = self.picks.keys().copied().collect();
+        let mut lines: Vec<SketchLine> =
+            self.lines.iter().enumerate().map(|(i, l)| SketchLine { picked: self.picked_of(m, i), ..l.clone() }).collect();
+        bimcraft_core::pick_walls::join_corners(m, &mut lines, &only);
+        for (line, joined) in self.lines.iter_mut().zip(lines) {
+            line.curve = joined.curve;
         }
     }
 
@@ -747,9 +728,18 @@ pub fn friendly(problems: &[Problem], lines: &[SketchLine], units: Units) -> Str
 
 impl BimApp {
     /// Sketch mode on: the lines given (none for a new outline), drawing them with Line.
-    pub(crate) fn start_sketch(&mut self, of: Of, lines: Vec<SketchLine>) {
+    pub(crate) fn start_sketch(&mut self, of: Of, mut lines: Vec<SketchLine>) {
         // A filled region in Solid Black and Thin Lines; a masking one in Masking, its lines unseen (or the first of each).
         let m = &self.session.model;
+        // The lines a floor's or a roof's Pick Walls placed are picked again, on their walls' faces, as the Options Bar edits them.
+        let mut picks: BTreeMap<usize, Pick> = BTreeMap::new();
+        for (i, l) in lines.iter_mut().enumerate() {
+            if let Some(p) = l.picked.take()
+                && let Some(wall) = m.elements.id(p.wall)
+            {
+                picks.insert(i, Pick { wall, face: p.face, offset: p.offset });
+            }
+        }
         let first = |want: &str, names: Vec<&String>| {
             let w = m.language.word(want);
             names.iter().find(|n| n.as_str() == w).or(names.first()).map(|n| n.to_string()).unwrap_or_default()
@@ -803,7 +793,7 @@ impl BimApp {
             picked: BTreeSet::new(),
             wrong: Vec::new(),
             drag: None,
-            picks: BTreeMap::new(),
+            picks: picks.clone(),
             outlines: Vec::new(),
             region,
             styled,
@@ -812,7 +802,7 @@ impl BimApp {
             surface: None,
             history: Vec::new(),
             seen,
-            seen_picks: BTreeMap::new(),
+            seen_picks: picks,
             seen_outlines: Vec::new(),
             chain_candidates: Vec::new(),
             chain_index: 0,
@@ -1050,8 +1040,8 @@ impl BimApp {
             self.status = Status { text: friendly(&problems, &sk.lines, self.session.model.units), error: true, folders: Vec::new() };
             return;
         }
-        let lines = json!(sk.lines.iter().map(sent).collect::<Vec<_>>());
         let m = &self.session.model;
+        let lines = sk.sent_lines(m);
         let (id, p) = match sk.of {
             Of::PropertyLine(level) => ("property_line", json!({"level": level, "sketch": lines})),
             // The type Properties shows for a new toposolid, its level's plan's.
@@ -1777,7 +1767,12 @@ impl BimApp {
     /// at Finish, so the last values are the roof's.
     fn roof_sketch_options(&mut self, ui: &mut Ui) {
         let l = ui.label(t("Slope:"));
-        ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+        ui.add(
+            TextEdit::singleline(&mut self.roof_slope)
+                .desired_width(48.0)
+                .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+        )
+        .labelled_by(l.id);
         let l = ui.label(t("Overhang:"));
         let hint = self.session.model.units.name();
         ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
