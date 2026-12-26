@@ -1555,6 +1555,7 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Optio
 fn seen_below(
     m: &Model,
     elements: &[(Id, &Element)],
+    level: Guid,
     r: &PlanRange,
     look: &Look,
     index: Option<&walls::Index>,
@@ -1580,9 +1581,12 @@ fn seen_below(
                     }
                     (walls::outline_in(m, id, index), top)
                 }
-                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies. One with a line
-                // of its own: its outer outline, what is inside it drawn from its pieces.
-                Element::Curb(_) => {
+                // A curb is seen with the ground it edges, which its level's plan draws whole however high or low it lies. One with
+                // a line of its own: its outer outline, what is inside it drawn from its pieces.
+                Element::Curb(x) => {
+                    if !curb_shows(m, e, x, level, r) {
+                        return None;
+                    }
                     if let Some(b) = crate::site::curb::Swept::of(m, e) {
                         return Some((id, b.rings().into_iter().next()?, b.z_span().1));
                     }
@@ -1755,6 +1759,16 @@ fn model_line_in_plan([a, b]: [[f64; 3]; 2], r: &PlanRange) -> bool {
     a[2].min(b[2]) <= r.cut + TOL && a[2].max(b[2]) >= r.depth - TOL
 }
 
+/// Whether a plan of `level`, range `r`, shows curb `e`, its run `x`: on its own level's, at any height, as the ground it
+/// edges; on another's, where that one's range reaches it.
+fn curb_shows(m: &Model, e: &Element, x: &crate::model::Run, level: Guid, r: &PlanRange) -> bool {
+    x.level == level
+        || crate::site::curb::Swept::of(m, e)
+            .map(|b| b.z_span())
+            .or_else(|| m.run_geom(e).map(|g| g.z_span()))
+            .is_none_or(|(bottom, top)| r.zone(bottom, top).is_some_and(|z| z != Zone::Above))
+}
+
 /// Of `candidates`, those that may show in plan `key` of `level`, range `r`.
 fn plan_filter<'a>(
     m: &'a Model,
@@ -1800,9 +1814,9 @@ fn plan_filter<'a>(
             Element::ModelGroup(_) => false,
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
-            // A curb shows with the ground, at any height.
-            Element::Curb(_) => true,
-            // So does a pipe that follows it, but under the ground of a storey over this one's range.
+            // A curb shows with the ground: on its own level's plan at any height, on another's where its range reaches it.
+            Element::Curb(x) => curb_shows(m, e, x, level, r),
+            // A pipe that follows the ground shows at any height, but under the ground of a storey over this one's range.
             _ if e.run().is_some_and(|x| x.follow.is_some()) => m.run_geom(e).is_none_or(|g| g.z_span().0 <= r.top),
             _ if e.run().is_some() => m.run_geom(e).is_none_or(|g| {
                 let (bottom, top) = g.z_span();
@@ -2661,7 +2675,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
         m.elements.iter().map(|(id, e)| (*id, e)).collect()
     };
     let mut extent: Vec<P2> = cut_outlines(m, &elements, r.cut, &look, index, None).into_iter().flat_map(|(_, o)| o).collect();
-    extent.extend(seen_below(m, &elements, &r, &look, index, true).into_iter().flat_map(|(_, o, _)| o));
+    extent.extend(seen_below(m, &elements, level, &r, &look, index, true).into_iter().flat_map(|(_, o, _)| o));
     // Industrial doors include equipment above and off the opening: Zoom to Fit must retain those dashed outlines too.
     for (_, e) in elements.iter().filter(|(id, _)| look.shows(*id)) {
         if let Element::Door(o) = e
@@ -7337,7 +7351,7 @@ fn plan_raw_with_shapes(
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
     d.stage(stage::SEEN);
-    for (id, o, top) in seen_below(m, mine, &range, &look, index, false).into_iter().filter(|_| !up) {
+    for (id, o, top) in seen_below(m, mine, level, &range, &look, index, false).into_iter().filter(|_| !up) {
         d.drawing(Some(id));
         d.owner = Some(id);
         // A curb with a line of its own is filled stretch by stretch, and outlined on both sides where it closes.
