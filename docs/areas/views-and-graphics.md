@@ -243,8 +243,9 @@ control points are the original's; a spline through points becomes two through t
 cut, leaving it along the original's tangent, with points of the original added where it strays most until it is within
 `FIT_TOL` (QCAD turns the halves into control-point splines instead; Revit won't split a spline at all). A closed curve opens
 where it's cut. Commands: `split` (detail lines as walls), `join_polyline` (PJ), `explode` (EX), `fillet` (FL), `corner`
-(TR, two detail lines as two walls), `trim_extend` (detail lines to a boundary: Revit's Trim/Extend Single and Multiple
-Elements) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
+(TR, two detail lines as two walls), `trim_extend` (detail lines and straight walls to a boundary, itself either: Trim/Extend Single and Multiple
+Elements; a wall's doors, vertical sweeps, hand-placed curtain grid lines and what hangs on its sides stay where they stand, and one
+with an edited profile is refused, `commands::trimmed_wall`) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
 lines or arcs cross, run on along their lines or circles, and `draw::trim_to` brings one to it, keeping the part picked.
 `draw.rs` is Revit's Draw panel as data: each `Shape` (Line, Rectangle, Inscribed and Circumscribed Polygon, Circle,
 Start-End-Radius, Center-ends and Tangent End Arc, Fillet Arc, Spline, Spline Through Points, Ellipse, Partial Ellipse,
