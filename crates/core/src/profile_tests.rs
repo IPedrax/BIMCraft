@@ -48,6 +48,17 @@ fn entities<'a>(file: &'a str, name: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn a_column_s_or_a_footing_s_type_refuses_a_material() {
+    let mut s = Session::new();
+    for category in ["column", "structuralcolumn", "footing"] {
+        let p = json!({"category": category, "name": "C30", "width": 300, "depth": 300, "material": "Concrete"});
+        let e = fails(&mut s, "type", p);
+        assert!(e.contains("`material`"), "{category}: {e}");
+    }
+    assert!(!s.model.types.structural_column.contains_key("C30"));
+}
+
+#[test]
 fn a_catalogue_section_is_a_type_by_its_name_and_a_beam_may_name_one_the_project_has_not_got() {
     let mut s = Session::new();
     let r = run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Frame column", "profile": "IPE 550"}));
