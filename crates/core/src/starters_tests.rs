@@ -201,7 +201,9 @@ fn a_project_file_is_a_library_and_its_types_bring_their_profile_and_material() 
     let (folder, path) = library_file("whole");
     let mut s = Session::new();
     let r = run(&mut s, "starters", json!({"path": path}));
-    assert_eq!(r["library"]["fascia"], json!([{"name": "House Fascia", "what": "type", "have": "no"}]));
+    // The file's own starter boards are this project's too.
+    let boards = ["1x6", "1x8"].map(|n| json!({"name": n, "what": "type", "have": "same"}));
+    assert_eq!(r["library"]["fascia"], json!([boards[0], boards[1], {"name": "House Fascia", "what": "type", "have": "no"}]));
     let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
     assert_eq!(names(&r["added"]), ["House Fascia"]);
     let mut with = names(&r["with"]);

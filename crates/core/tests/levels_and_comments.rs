@@ -124,6 +124,7 @@ mod tests {
         let made = [
             ("floor", json!({"level": "Level 2", "boundary": square, "offset": -50}), at("Level 2", "-50")),
             ("ceiling", json!({"level": "Level 1", "boundary": square, "offset": 2600}), at("Level 1", "2600")),
+            ("soffit", json!({"level": "Level 2", "boundary": square, "offset": -300}), at("Level 2", "-300")),
             ("column", json!({"level": "Level 1", "at": [2000, 2000], "base_offset": 100}), at("Level 1", "100")),
             ("mass", json!({"level": "Level 2", "boundary": square, "height": 1000}), at("Level 2", "0")),
             // A pipe that falls answers its low end.
@@ -141,12 +142,23 @@ mod tests {
         for cat in schedule::categories().into_iter().filter(|c| {
             !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar" | "keynote" | "area" | "revision" | "revisioncloud")
         }) {
-            // A roof's soffits, gutters and downspouts say their level alone.
-            let both = !matches!(cat, "soffit" | "gutter" | "downspout");
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();
-            for f in ["Level", "Elevation from Level"].into_iter().take(if both { 2 } else { 1 }) {
+            for f in ["Level", "Elevation from Level"] {
                 assert_eq!(names.iter().filter(|n| *n == f).count(), 1, "{cat}: {f}");
             }
+        }
+    }
+
+    #[test]
+    fn a_roofs_gutters_and_downspouts_are_on_a_level_at_a_height() {
+        let mut s = Session::new();
+        let square = json!([[0, 0], [8000, 0], [8000, 6000], [0, 6000]]);
+        let roof = id(&run(&mut s, "roof", json!({"level": "Level 2", "boundary": square, "slope": 30, "offset": 200})));
+        run(&mut s, "gutter", json!({"roof": roof, "type": "K-Style 5 in"}));
+        run(&mut s, "downspout", json!({"roof": roof, "at": [2000, 0], "level": "Level 1", "offset": 150}));
+        for (cat, says) in [("gutter", json!([["Level 2", 200.0]])), ("downspout", json!([["Level 1", 150.0]]))] {
+            let t = run(&mut s, "schedule", json!({"name": cat, "category": cat, "fields": ["Level", "Elevation from Level"]}));
+            assert_eq!(t["rows"], says, "{cat}");
         }
     }
 
