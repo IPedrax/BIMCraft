@@ -139,6 +139,11 @@ const COVERING_COMMON: u64 = 119;
 const COVERING_COMMON_DEFINES: u64 = 114;
 const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
+/// A wall reveal's voiding of its wall.
+const REVEAL_VOIDS: u64 = 120;
+/// A stair's nosing and its cove where they are of a material of their own, each a covering, and that material.
+const STAIR_TRIM: u64 = 130;
+const STAIR_TRIM_MATERIALS: u64 = 131;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -927,6 +932,17 @@ impl Step {
         self.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{product},#{opening})", self.guid(FACE_VOIDS, key)));
     }
 
+    /// A wall's reveal `r` as a recess in it (`host` its product and placement), its body `item`: known by its own GUID, so
+    /// it is the same opening in the next file.
+    fn recess(&mut self, (product, placement): (u64, u64), r: &walls::sweeps::reveals::WallReveal, item: u64) {
+        let shape = self.tessellated(&[item]);
+        let at = self.place(Some(placement), (0.0, 0.0, 0.0), None);
+        let (id, voids) = (s(&compress(r.guid.as_u128())), self.guid(REVEAL_VOIDS, fold(r.guid)));
+        let name = s(&format!("{} : {}", r.profile, r.type_name));
+        let opening = self.add(format!("IFCOPENINGELEMENT({id},$,{name},$,'RECESS',#{at},#{shape},'{}',.RECESS.)", r.id));
+        self.add(format!("IFCRELVOIDSELEMENT({voids},$,$,$,#{product},#{opening})"));
+    }
+
     /// An opening on a component with shared parts belongs to each product whose own closed mesh it cuts.
     fn aggregate_openings<'a>(
         &mut self,
@@ -1615,12 +1631,23 @@ impl Step {
             .collect()
     }
 
+    /// A solid of a stair, its heights from `base`: a face set with `meshed`, else a closed shell.
+    fn stair_body(&mut self, shape: &stairs::Shape, meshed: bool, base: f64) -> u64 {
+        match shape {
+            stairs::Shape::Prism(ring, low, high) if !meshed => self.prism(ring, low, high, base),
+            shape => {
+                let tris: Vec<[P3; 3]> = shape.tris().iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                self.faceset(&tris)
+            }
+        }
+    }
+
     /// A railing, placed in `at`: made of its parts, each a product of its own as IFC has it (a rail an `IfcRailing` of kind
     /// HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL), its
     /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
-        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
+        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
         let pts: Vec<u64> = stairs::railing(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
@@ -1632,18 +1659,25 @@ impl Step {
         let name = s(&rl.type_name);
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
-        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>)> = Vec::new();
+        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
         for part in crate::railings::parts(m, rl) {
-            let breps: Vec<u64> = part.piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
+            // A family's upright in its own shape, as a face set.
+            let (breps, meshed) = match &part.piece {
+                crate::railings::Piece::Upright(u) => {
+                    let tris: Vec<[P3; 3]> = u.mesh().0.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                    (vec![self.faceset(&tris)], true)
+                }
+                piece => (piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect(), false),
+            };
             match parts.iter_mut().find(|(a, ..)| *a == part.at) {
-                Some((_, _, all)) => all.extend(breps),
-                None => parts.push((part.at, part.material, breps)),
+                Some((_, _, all, _)) => all.extend(breps),
+                None => parts.push((part.at, part.material, breps, meshed)),
             }
         }
         let mut made = Vec::new();
         let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
-        for (k, (part, material, breps)) in parts.into_iter().enumerate() {
-            let shape = self.solid(&breps, &[]);
+        for (k, (part, material, breps, meshed)) in parts.into_iter().enumerate() {
+            let shape = if meshed { self.tessellated(&breps) } else { self.solid(&breps, &[]) };
             let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
             let (class, kind, user) = crate::railings::ifc_class(part.kind);
             let label = s(&crate::railings::named(&part));
@@ -2300,12 +2334,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
                 // Level, its outline less its openings swept up to its top; sloped or shaped, a shell round each
                 // piece of it.
-                let depth = m.floor_depth(f);
-                let level = m.floor_top(f).g == P2(0.0, 0.0) && f.shape.is_empty();
+                // No view: the last phase's composition and top.
+                let depth = m.floor_depth_at(f, None);
+                let top = m.floor_top_at(f, None);
+                let offset = m.floor_snapshot_at(f, None).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                let level = top.g == P2(0.0, 0.0) && f.shape.is_empty();
                 let solid = m.shape_solid(f);
                 let shape = if level {
                     let profile = w.profile(&f.boundary, &f.openings);
-                    w.body(profile, f.offset - depth, depth, &[])
+                    w.body(profile, offset - depth, depth, &[])
                 } else if let Some(solid) = &solid {
                     let brep = w.polyhedron(solid, m.elevation(f.level));
                     w.solid(&[brep], &[])
@@ -2898,7 +2935,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
-                match stairs::parts_tagged(m, st) {
+                let made = stairs::solids(m, st);
+                // Its nosings and its coves of a material of their own are parts of their own, below.
+                let trim = |s: &stairs::Solid| match s.role {
+                    stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Body => None,
+                };
+                let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
+                let (finishes, structure): (Vec<_>, Vec<_>) = rest.into_iter().partition(|s| s.kind == stairs::PartKind::Finishes);
+                match made.is_some().then_some(structure) {
                     // Built as its type builds it: each solid in the flight, the landing or the stringers it is part of.
                     Some(solids) => {
                         use stairs::PartKind as K;
@@ -2906,20 +2952,45 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         let mut of_run: Vec<Vec<u64>> = vec![Vec::new(); l.runs.len()];
                         let mut of_pad: Vec<Vec<u64>> = vec![Vec::new(); l.pads.len()];
                         let mut members = Vec::new();
-                        for (k, ring, bottom, top) in &solids {
-                            let c = geom::centroid(ring);
-                            let brep = w.prism(ring, bottom, top, base);
+                        // One shape can't mix solids and face sets: with any mesh among them, all are face sets.
+                        let meshed = solids.iter().any(|s| matches!(s.shape, stairs::Shape::Mesh { .. }));
+                        let bodies: Vec<(K, P2, f64, u64)> = solids
+                            .iter()
+                            .map(|s| {
+                                let (ring, _, high) = s.shape.plain();
+                                let c = geom::centroid(ring);
+                                (s.kind, c, high.at(c), w.stair_body(&s.shape, meshed, base))
+                            })
+                            .collect();
+                        let solid = |w: &mut Step, bodies: &[u64]| if meshed { w.tessellated(bodies) } else { w.solid(bodies, &[]) };
+                        for (k, c, top, brep) in &bodies {
+                            let (c, top, brep) = (*c, *top, *brep);
                             if *k == K::Supports {
                                 members.push(brep);
                                 continue;
                             }
-                            // Its flight: the run it lies over (a nosing reaches a little past it), else the landing or tread under it.
-                            let run = l.runs.iter().position(|r| {
+                            // Its flight: the run it lies over (a nosing reaches a little past it, and its last riser stands
+                            // behind its end), of those over each other the one that climbs there; else the landing or tread under it.
+                            let over = |r: &&stairs::Run| {
                                 let along = (c - r.start).dot(r.u);
                                 let across = (c - r.start).dot(r.u.perp()).abs();
-                                (-r.going() * 0.5..=r.length + 1.0).contains(&along) && across <= r.width / 2.0 + 1.0 && *k != K::Landings
-                            });
-                            let pad = l.pads.iter().position(|p| inside(&p.ring, c));
+                                let past = if *k == K::Risers { r.going() * 0.5 } else { 1.0 };
+                                (-r.going() * 0.5..=r.length + past).contains(&along) && across <= r.width / 2.0 + 1.0 && *k != K::Landings
+                            };
+                            let run = l
+                                .runs
+                                .iter()
+                                .position(|r| over(&r) && top > r.z.0 && top <= r.z.1 + 1.0)
+                                .or_else(|| l.runs.iter().position(|r| over(&r)));
+                            // A landing's nosing is just outside it: the nearest landing's.
+                            let beside = || {
+                                let far = |p: &stairs::Pad| {
+                                    geom::ring_edges(&p.ring).map(|(a, b)| geom::dist_to_segment(c, a, b)).fold(f64::MAX, f64::min)
+                                };
+                                let landings = l.pads.iter().enumerate().filter(|(_, p)| !p.tread && *k == K::Landings);
+                                landings.min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b))).map(|(i, _)| i)
+                            };
+                            let pad = l.pads.iter().position(|p| inside(&p.ring, c)).or_else(beside);
                             match (run, pad) {
                                 (Some(i), _) => of_run.get_mut(i).map(|v| v.push(brep)),
                                 (None, Some(j)) => of_pad.get_mut(j).map(|v| v.push(brep)),
@@ -2932,7 +3003,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             }
                             let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
                             let going = if run.risers > 1 { run.going() } else { st.tread };
-                            let shape = w.solid(&breps, &[]);
+                            let shape = solid(&mut w, &breps);
                             let fat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             let f = w.add(format!(
                                 "IFCSTAIRFLIGHT({},$,{},$,$,#{fat},#{shape},$,{},{},{},{},.STRAIGHT.)",
@@ -2950,7 +3021,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             if breps.is_empty() {
                                 continue;
                             }
-                            let shape = w.solid(&breps, &[]);
+                            let shape = solid(&mut w, &breps);
                             let pat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             parts.push(if pad.tread {
                                 let guid = w.guid(FLIGHT, w.part(id, 10_000 + j));
@@ -2960,7 +3031,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             });
                         }
                         if !members.is_empty() {
-                            let shape = w.solid(&members, &[]);
+                            let shape = solid(&mut w, &members);
                             let mat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             parts.push(
                                 w.add(format!("IFCMEMBER({},$,'Stringer',$,$,#{mat},#{shape},$,.STRINGER.)", w.guid(STAIR_MEMBERS, id))),
@@ -3000,14 +3071,28 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
                 // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
-                let covers = stairs::covers(m, st);
-                if !covers.is_empty() {
-                    let breps: Vec<u64> = covers.iter().map(|(ring, bottom, top)| w.prism(ring, bottom, top, base)).collect();
-                    let shape = w.solid(&breps, &[]);
+                if !finishes.is_empty() {
+                    let meshed = finishes.iter().any(|s| matches!(s.shape, stairs::Shape::Mesh { .. }));
+                    let bodies: Vec<u64> = finishes.iter().map(|s| w.stair_body(&s.shape, meshed, base)).collect();
+                    let shape = if meshed { w.tessellated(&bodies) } else { w.solid(&bodies, &[]) };
                     let cat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     parts.push(
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
                     );
+                }
+                for (k, (role, name)) in
+                    [(stairs::Role::Nosing, "Stair Nosing"), (stairs::Role::Cove, "Stair Cove")].into_iter().enumerate()
+                {
+                    let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
+                    let Some(material) = of.first().and_then(|s| trim(s)) else { continue };
+                    let bodies: Vec<u64> = of.iter().map(|s| w.stair_body(&s.shape, true, base)).collect();
+                    let shape = w.tessellated(&bodies);
+                    let place = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                    let part = w.part(id, k);
+                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.MOLDING.)", w.guid(STAIR_TRIM, part)));
+                    parts.push(covering);
+                    let material = w.material(m, material);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{covering}),#{material})", w.guid(STAIR_TRIM_MATERIALS, part)));
                 }
                 // What every IFC reader looks for on a stair (Pset_StairCommon) and on each flight (Pset_StairFlightCommon),
                 // and its flights' lengths.
@@ -3322,6 +3407,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let explicit = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| cuts.contains(&m.guid(by)));
             w.project_opening((host, ent, at), by, &items, explicit);
         }
+        // A wall's reveals, each a recess in it, by its own GUID.
+        let Element::Wall(wl) = e else { continue };
+        for (i, tris) in walls::sweeps::reveals::cutters(m, host, None) {
+            let Some(r) = wl.reveals.get(i) else { continue };
+            let item = w.faceset(&tris.iter().map(|t| t.map(&frame)).collect::<Vec<_>>());
+            w.recess((ent, at), r, item);
+        }
     }
     for (&id, e) in &m.elements {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
@@ -3487,31 +3579,34 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     for (name, t) in m.types.wall.iter().filter(|(name, t)| !t.layers.is_empty() && used.contains(name.as_str())) {
         sets.insert(name, layer_set(&mut w, name, &t.layers));
     }
-    // A compound floor's set, from its top down, for each type and how high its top is over its
-    // level; a roof's or a ceiling's set as it is.
-    let mut slab_uses: BTreeMap<(&str, &str, String), Vec<u64>> = BTreeMap::new();
+    // A compound floor's set, from its top down, for each composition in force in the last phase (its type's, where it
+    // has none) and how high its top is over its level; a roof's or a ceiling's set as it is.
+    type SlabUses<'a> = BTreeMap<(&'a str, &'a str, String, String), (Vec<Layer>, Vec<u64>)>;
+    let mut slab_uses: SlabUses<'_> = BTreeMap::new();
     for (&id, &(ent, ..)) in &hosts {
-        let (cat, name, offset) = match m.elements.get(id) {
+        let (cat, name, offset, layers) = match m.elements.get(id) {
             Some(Element::Floor(f)) => (
                 "floor",
                 f.type_name.as_str(),
-                real(m.floor_top(f).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
+                real(m.floor_top_at(f, None).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
+                m.floor_layers_at(f, None),
             ),
-            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new()),
-            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new()),
+            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new(), m.type_layers("ceiling", &c.type_name)),
             _ => continue,
         };
-        if !m.type_layers(cat, name).is_empty() {
-            slab_uses.entry((cat, name, offset)).or_default().push(ent);
+        if !layers.is_empty() {
+            let key = serde_json::to_string(layers).unwrap_or_default();
+            slab_uses.entry((cat, name, offset, key)).or_insert_with(|| (layers.to_vec(), Vec::new())).1.push(ent);
         }
     }
-    let mut slab_sets: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-    for (k, ((cat, name, offset), ents)) in slab_uses.into_iter().enumerate() {
-        let set = match slab_sets.get(&(cat, name)) {
+    let mut slab_sets: BTreeMap<(&str, &str, String), u64> = BTreeMap::new();
+    for (k, ((cat, name, offset, key), (layers, ents))) in slab_uses.into_iter().enumerate() {
+        let set = match slab_sets.get(&(cat, name, key.clone())) {
             Some(set) => *set,
             None => {
-                let set = layer_set(&mut w, name, m.type_layers(cat, name));
-                slab_sets.insert((cat, name), set);
+                let set = layer_set(&mut w, name, &layers);
+                slab_sets.insert((cat, name, key), set);
                 set
             }
         };
@@ -4101,7 +4196,6 @@ mod tests {
         let mut s = Session::new();
         let walls = house(&mut s);
         let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         for (id, held) in [
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4149,7 +4243,6 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "door", json!({"at": [2000, 0]}));
         let window = run(&mut s, "window", json!({"at": [0, 3000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         for (id, held) in [
             (walls[0], json!({"Phase Demolished": "Demolition"})),
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4777,13 +4870,18 @@ mod tests {
         let walls = house(&mut s);
         assert_eq!(on_project(&s), Vec::<String>::new());
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Created": "New Construction"}}));
-        assert_eq!(on_project(&s), ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('New Construction')),$)"]);
+        assert_eq!(
+            on_project(&s),
+            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+        );
         // A phase of its own, with nothing in it yet.
         let mut t = Session::new();
-        run(&mut t, "phase", json!({"name": "Demolition", "before": "New Construction"}));
+        run(&mut t, "phase", json!({"name": "Landscape"}));
         assert_eq!(
             on_project(&t),
-            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+            [
+                "IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction'),IFCTEXT('Landscape')),$)"
+            ]
         );
     }
 
@@ -4802,7 +4900,7 @@ mod tests {
         assert_eq!(names, ["Phases", "Phase Filters"]);
         assert_eq!(
             project[0],
-            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
+            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Demoli\X2\00E7\X0\\X2\00E3\X0\o'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
         );
     }
 

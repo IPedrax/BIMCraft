@@ -48,6 +48,8 @@ pub struct Lookup {
     rare: BTreeMap<&'static str, Arc<BTreeSet<Id>>>,
     /// The elements phased, or in a design option: with a value of a name [`crate::phasing::reserved`] keeps.
     phased: Arc<BTreeSet<Id>>,
+    /// The floors with a composition of their own in some phase.
+    composed: Arc<BTreeSet<Id>>,
     /// The levels: walls' heights are of them, so when one changes the lookup is made again.
     levels: Arc<BTreeSet<Id>>,
     /// Components and runs by [`Group`], each group by band of the heights the elements' own values give: a component's
@@ -290,6 +292,11 @@ pub(crate) fn axis_box(w: &crate::model::Wall) -> [f64; 4] {
     }
 }
 
+/// Whether element `e` is a floor with a composition of its own in some phase.
+pub(crate) fn composed(e: &Element) -> bool {
+    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+}
+
 impl Lookup {
     /// Of every element of `elements`.
     pub fn of(elements: &Elements) -> Lookup {
@@ -385,6 +392,9 @@ impl Lookup {
         if e.params().is_some_and(|p| p.keys().any(|k| crate::phasing::reserved(k))) {
             Arc::make_mut(&mut self.phased).insert(id);
         }
+        if composed(e) {
+            Arc::make_mut(&mut self.composed).insert(id);
+        }
         if let Element::Component(c) = e {
             let key = match (c.at.0.is_finite() && c.at.0.abs() < 1e12, c.at.1.is_finite() && c.at.1.abs() < 1e12) {
                 (true, true) => (c.level, tile(c.at.0), tile(c.at.1)),
@@ -447,6 +457,7 @@ impl Lookup {
             &mut self.everywhere,
             &mut self.levels,
             &mut self.phased,
+            &mut self.composed,
             &mut self.other,
         ] {
             if set.contains(&id) {
@@ -589,6 +600,11 @@ impl Lookup {
     /// The elements of category `cat`, one of [`RARE`], by id; none of another.
     pub fn rare(&self, cat: &str) -> impl Iterator<Item = Id> + '_ {
         self.rare.get(cat).into_iter().flat_map(|s| s.iter().copied())
+    }
+
+    /// The floors with a composition of their own in some phase, by id.
+    pub fn composed(&self) -> impl Iterator<Item = Id> + '_ {
+        self.composed.iter().copied()
     }
 
     /// Whether an element is phased or in a design option.
@@ -763,7 +779,46 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// Stairs' meshes ([`crate::stairs::treads::shaped`]) by what they are made of, and how many bytes they are: shared by the
+    /// model's copies, so a section drawn again, a snap over a stair and another stair's edit make none again.
+    treads: Arc<Mutex<KeptTreads>>,
+    /// Walls with their reveals cut out ([`Derived::grooved`]), by what went into the cut: shared by the model's copies, so a
+    /// view drawn again, or an edit elsewhere, cuts no groove again.
+    grooved: Arc<Mutex<KeptGrooved>>,
 }
+
+/// Wall solids with reveals cut out of them, or none where the cut fails.
+type Grooved = Arc<Option<Vec<crate::view3d::Solid>>>;
+
+/// What a wall's reveals were last cut from and what was left: compared whole, so nothing else need say it is out of date.
+struct GroovedWall {
+    straight: bool,
+    body: Vec<crate::view3d::Solid>,
+    grooves: Vec<Vec<[crate::view3d::P3; 3]>>,
+    left: Grooved,
+    triangles: usize,
+}
+
+/// The walls kept grooved, one cut each, within [`GROOVED_TRIANGLES`].
+#[derive(Default)]
+struct KeptGrooved {
+    walls: HashMap<Id, GroovedWall>,
+    triangles: usize,
+}
+
+/// The most triangles kept of grooved walls and their grooves with a model's copies (about 70 MB, a house's being a few); past that
+/// they are let go, all at once.
+const GROOVED_TRIANGLES: usize = 1_000_000;
+
+/// Stairs' meshes kept ([`Derived::treads`]) by what they are made of, and how many bytes they are.
+#[derive(Default)]
+struct KeptTreads {
+    solids: HashMap<u64, Arc<Vec<crate::stairs::Solid>>>,
+    bytes: usize,
+}
+
+/// The most bytes of stairs' meshes kept with a model's copies; past that they are let go, all at once.
+const TREADS_BYTES: usize = 128 << 20;
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
@@ -774,11 +829,15 @@ const TOPS_KEPT: usize = 64;
 /// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
 pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
 
+/// A profile family's name, its type's, and the parameter a host sets with its value's bits.
+type OutlineKey = (String, String, Option<(String, u64)>);
+
 /// Profile outlines kept ([`Derived::profile`]), of one state of the families, at most [`PROFILES`] of them.
 #[derive(Default)]
 struct KeptProfiles {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    outlines: HashMap<(String, String), Outline>,
+    /// By family, type, and the parameter a host sets with its value's bits.
+    outlines: HashMap<OutlineKey, Outline>,
 }
 
 /// The most profile outlines kept with a model's copies; past that they are let go, all at once.
@@ -1237,14 +1296,27 @@ impl Derived {
         family: &str,
         type_name: &str,
     ) -> Option<Outline> {
+        self.profile_seeded(families, family, type_name, None)
+    }
+
+    /// [`Derived::profile`], with the family's parameter `seed` names set to its value (a nosing's `Thickness`).
+    pub(crate) fn profile_seeded(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        family: &str,
+        type_name: &str,
+        seed: Option<(&str, f64)>,
+    ) -> Option<Outline> {
         let f = families.get(family)?;
+        let key = (family.to_string(), type_name.to_string(), seed.map(|(name, v)| (name.to_string(), v.to_bits())));
         if let Ok(kept) = self.profiles.lock()
             && kept.families.as_ref().is_some_and(|k| k.is_of(families))
-            && let Some(outline) = kept.outlines.get(&(family.to_string(), type_name.to_string()))
+            && let Some(outline) = kept.outlines.get(&key)
         {
             return Some(outline.clone());
         }
-        let made: Outline = f.profile_regions(type_name, &BTreeMap::new()).map(Arc::new);
+        let seeds = seed.map(|(name, v)| (name.to_string(), crate::family::Val::Number(v))).into_iter().collect();
+        let made: Outline = f.profile_regions(type_name, &seeds).map(Arc::new);
         if let Ok(mut kept) = self.profiles.lock() {
             if !kept.families.as_ref().is_some_and(|k| k.is_of(families)) {
                 *kept = KeptProfiles { families: Some(families.identity()), ..KeptProfiles::default() };
@@ -1252,9 +1324,66 @@ impl Derived {
             if kept.outlines.len() >= PROFILES {
                 kept.outlines.clear();
             }
-            kept.outlines.insert((family.to_string(), type_name.to_string()), made.clone());
+            kept.outlines.insert(key, made.clone());
         }
         Some(made)
+    }
+
+    /// Wall `id`'s solids `body` with `grooves` cut out, as `cut` answers it for a `straight` wall or a curved one: kept while
+    /// all of these are the same, or cut and kept.
+    pub(crate) fn grooved(
+        &self,
+        id: Id,
+        straight: bool,
+        body: &[crate::view3d::Solid],
+        grooves: Vec<Vec<[crate::view3d::P3; 3]>>,
+        cut: impl FnOnce(&[Vec<[crate::view3d::P3; 3]>]) -> Option<Vec<crate::view3d::Solid>>,
+    ) -> Grooved {
+        if let Ok(kept) = self.grooved.lock()
+            && let Some(k) = kept.walls.get(&id)
+            && k.straight == straight
+            && k.grooves == grooves
+            && k.body == body
+        {
+            return Arc::clone(&k.left);
+        }
+        let left: Grooved = Arc::new(cut(&grooves));
+        let count = |solids: &[crate::view3d::Solid]| solids.iter().map(crate::view3d::Solid::kept_size).sum::<usize>();
+        let triangles = count(body) + grooves.iter().map(Vec::len).sum::<usize>() + left.as_deref().map_or(0, count);
+        if triangles <= GROOVED_TRIANGLES
+            && let Ok(mut kept) = self.grooved.lock()
+        {
+            if let Some(old) = kept.walls.remove(&id) {
+                kept.triangles = kept.triangles.saturating_sub(old.triangles);
+            }
+            if kept.triangles + triangles > GROOVED_TRIANGLES {
+                *kept = KeptGrooved::default();
+            }
+            kept.triangles += triangles;
+            kept.walls.insert(id, GroovedWall { straight, body: body.to_vec(), grooves, left: Arc::clone(&left), triangles });
+        }
+        left
+    }
+
+    /// The meshes of a stair's treads, nosings, coves and cut stringers ([`crate::stairs::treads::shaped`]), kept by `key`
+    /// (all they are made of), or made by `make` and kept: so another stair's edit makes none of them again.
+    pub(crate) fn treads(&self, key: u64, make: impl FnOnce() -> Vec<crate::stairs::Solid>) -> Arc<Vec<crate::stairs::Solid>> {
+        if let Ok(kept) = self.treads.lock()
+            && let Some(solids) = kept.solids.get(&key)
+        {
+            return Arc::clone(solids);
+        }
+        let made = Arc::new(make());
+        let bytes = made.iter().map(crate::stairs::Solid::bytes).sum::<usize>();
+        if let Ok(mut kept) = self.treads.lock() {
+            if kept.bytes + bytes > TREADS_BYTES {
+                *kept = KeptTreads::default();
+            }
+            if bytes <= TREADS_BYTES && kept.solids.insert(key, Arc::clone(&made)).is_none() {
+                kept.bytes += bytes;
+            }
+        }
+        made
     }
 
     /// Let go of the kept plans, tables, anchors, wall volumes, tags and framing: what a model on its way into the undo history need not carry.
@@ -1489,6 +1618,8 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            grooved: Arc::clone(&self.grooved),
+            treads: Arc::clone(&self.treads),
         }
     }
 }

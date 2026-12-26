@@ -76,6 +76,21 @@ fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
 }
 
 #[test]
+fn a_stair_whose_flights_overlap_says_so_in_its_properties() {
+    let mut h = app(BOX);
+    let path = json!([{"to": [2240, 0]}, {"to": [2850, 0], "landing": true}, {"to": [2850, -1300], "landing": true},
+        {"to": [2240, -1300], "landing": true}, {"to": [-300, -1300]}]);
+    let made = h.state_mut().run("stair", json!({"start": [0, 0], "width": 1200, "height": 3000, "path": path})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap").is_none());
+    h.state_mut().run("modify", json!({"id": id, "width": 1400}));
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap by").is_some(), "in place of Inside the rules");
+}
+
+#[test]
 fn a_code_changed_is_custom_and_is_saved_under_a_name_and_deleted() {
     let mut h = app(BOX);
     press(&mut h, "Manage");

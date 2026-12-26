@@ -234,6 +234,14 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Współczynnik zapotrzebowania"
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Wyburzenie"
+
 #: crates/core/src/schedule.rs:1435
 msgid "Density"
 msgstr ""
@@ -953,6 +961,10 @@ msgstr "Oprawa wpuszczana"
 msgid "Remove Fascia"
 msgstr ""
 
+#: crates/core/src/commands.rs:3752
+msgid "Remove Wall Reveal"
+msgstr ""
+
 #: crates/core/src/commands.rs:3681
 msgid "Remove Wall Sweep"
 msgstr ""
@@ -962,6 +974,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Wyd."
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1479
 msgid "Riser Height"
@@ -1360,6 +1376,14 @@ msgstr "WC"
 #: crates/core/src/commands.rs:625
 msgid "Wall"
 msgstr "Ściana"
+
+#: crates/core/src/commands.rs:3724
+msgid "Wall Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3742
+msgid "Wall Reveal Properties"
+msgstr ""
 
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"

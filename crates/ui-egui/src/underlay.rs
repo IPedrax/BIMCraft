@@ -98,10 +98,13 @@ fn worker(ctx: &Context) -> Latest<Job, Made> {
             let cancelled = || cancel.cancelled();
             let m = &job.model;
             let section = core::shown(m, job.target).is_some_and(|u| core::kind(m, u.view) == Some(Kind::Section));
-            if section && !kept.as_ref().is_some_and(|(k, _)| Arc::ptr_eq(k, m)) {
+            let source = core::shown(m, job.target).and_then(|u| m.elements.id(u.view)).filter(|_| section);
+            if let Some(source) = source
+                && !kept.as_ref().is_some_and(|(k, w)| Arc::ptr_eq(k, m) && w.serves(m, source))
+            {
                 // The old model's work goes before the new is made.
                 kept = None;
-                kept = Some((Arc::clone(m), bimcraft_core::render::SectionWork::new_deferred_cancellable(m, &cancelled)?));
+                kept = Some((Arc::clone(m), bimcraft_core::render::SectionWork::new_deferred_for_view_cancellable(m, source, &cancelled)?));
             }
             let work = kept.as_ref().filter(|_| section).map(|(_, w)| w);
             make(m, work, job.target, job.view, &cancelled)

@@ -234,6 +234,14 @@ msgstr "Основний напис за замовчуванням"
 msgid "Demand Factor"
 msgstr "Коефіцієнт попиту"
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Знесення"
+
 #: crates/core/src/schedule.rs:1435
 msgid "Density"
 msgstr "Щільність"
@@ -953,6 +961,10 @@ msgstr "Вбудований світильник"
 msgid "Remove Fascia"
 msgstr "Видалити лобову дошку"
 
+#: crates/core/src/commands.rs:3752
+msgid "Remove Wall Reveal"
+msgstr "Видалити паз стіни"
+
 #: crates/core/src/commands.rs:3681
 msgid "Remove Wall Sweep"
 msgstr "Видалити профіль стіни"
@@ -962,6 +974,10 @@ msgstr "Видалити профіль стіни"
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Ред."
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr "Паз"
 
 #: crates/core/src/schedule.rs:1479
 msgid "Riser Height"
@@ -1361,6 +1377,14 @@ msgstr "Унітаз"
 msgid "Wall"
 msgstr "Стіна"
 
+#: crates/core/src/commands.rs:3724
+msgid "Wall Reveal"
+msgstr "Паз стіни"
+
+#: crates/core/src/commands.rs:3742
+msgid "Wall Reveal Properties"
+msgstr "Властивості паза стіни"
+
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"
 msgstr "Відомість стін"
@@ -1449,4 +1473,3 @@ msgstr "Так"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "просторовий"
-

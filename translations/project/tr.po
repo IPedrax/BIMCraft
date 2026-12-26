@@ -234,6 +234,14 @@ msgstr "Varsayılan Antet Bloğu"
 msgid "Demand Factor"
 msgstr "Talep Faktörü"
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Yıkım"
+
 #: crates/core/src/schedule.rs:1435
 msgid "Density"
 msgstr ""
@@ -953,6 +961,10 @@ msgstr "Gömme Armatür"
 msgid "Remove Fascia"
 msgstr ""
 
+#: crates/core/src/commands.rs:3752
+msgid "Remove Wall Reveal"
+msgstr ""
+
 #: crates/core/src/commands.rs:3681
 msgid "Remove Wall Sweep"
 msgstr ""
@@ -962,6 +974,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Rev."
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1479
 msgid "Riser Height"
@@ -1361,6 +1377,14 @@ msgstr "WC"
 msgid "Wall"
 msgstr "Duvar"
 
+#: crates/core/src/commands.rs:3724
+msgid "Wall Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3742
+msgid "Wall Reveal Properties"
+msgstr ""
+
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"
 msgstr "Duvar Çizelgesi"
@@ -1449,4 +1473,3 @@ msgstr "Evet"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
-

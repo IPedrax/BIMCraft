@@ -323,6 +323,8 @@ pub mod pat;
 pub mod pdf;
 pub mod pdf_in;
 pub mod pen;
+#[cfg(test)]
+mod phase_opening_tests;
 pub mod phasing;
 pub mod places;
 #[cfg(test)]
@@ -346,6 +348,10 @@ mod publish_tests;
 pub mod quantities;
 #[cfg(test)]
 mod quantities_tests;
+#[cfg(test)]
+mod railing_family_tests;
+#[cfg(test)]
+mod railing_profile_tests;
 pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
@@ -427,6 +433,10 @@ pub mod snap;
 #[cfg(test)]
 mod spot_coordinate_tests;
 pub mod spots;
+#[cfg(test)]
+mod stair_side_tests;
+#[cfg(test)]
+mod stair_trim_tests;
 pub mod stairs;
 pub mod standards;
 pub mod starting_view;
@@ -471,6 +481,8 @@ pub mod view_range;
 mod view_range_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
+#[cfg(test)]
+mod wall_reveal_tests;
 #[cfg(test)]
 mod wall_sweep_tests;
 #[cfg(test)]

@@ -24,7 +24,7 @@ impl Default for Meter {
     }
 }
 
-const TOO_MUCH: &str = "it has too many faces to cut: give it fewer sides, or fewer triangles";
+pub(crate) const TOO_MUCH: &str = "it has too many faces to cut: give it fewer sides, or fewer triangles";
 
 impl Meter {
     #[cfg(test)]

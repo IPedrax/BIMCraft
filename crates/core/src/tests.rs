@@ -3270,6 +3270,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::wall_reveal_tests::sweep_payloads(&mut base));
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
@@ -7524,17 +7525,12 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 25 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
-    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
-    // Russian as a project language (`ru`) is 22's too.
-    // Ukrainian as a project language (`uk`) is 22's too.
-    // Curtain walls' panel openings and a type's typical panel are 22's too.
-    // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
-    // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
-    assert_eq!(FORMAT, 22);
+    // 22 is title block families, text type letter spacing, viewport titles, oblique 3D views, languages,
+    // curtain panel openings and the Site tab. 25 adds historic shaft exclusions on floor patches.
+    assert_eq!(FORMAT, 25);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7724,7 +7720,6 @@ fn a_file_with_a_great_many_unknown_fields_lists_the_first_hundred_and_counts_th
 fn a_project_as_written_reads_back_with_nothing_left_out() {
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();
-    run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
     run(&mut s, "option", json!({"set": "Entrance", "options": ["Canopy", "Porch"]}));
     run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));
     let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();

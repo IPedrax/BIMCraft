@@ -234,6 +234,14 @@ msgstr "Основная надпись по умолчанию"
 msgid "Demand Factor"
 msgstr "Коэффициент спроса"
 
+#: crates/core/src/phasing.rs:118
+#: crates/core/src/phasing.rs:248
+#: crates/core/src/phasing.rs:255
+#: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
+msgid "Demolition"
+msgstr "Снос"
+
 #: crates/core/src/schedule.rs:1435
 msgid "Density"
 msgstr ""
@@ -953,6 +961,10 @@ msgstr "Встраиваемый светильник"
 msgid "Remove Fascia"
 msgstr "Удалить лобовую доску"
 
+#: crates/core/src/commands.rs:3752
+msgid "Remove Wall Reveal"
+msgstr "Удалить паз стены"
+
 #: crates/core/src/commands.rs:3681
 msgid "Remove Wall Sweep"
 msgstr ""
@@ -962,6 +974,10 @@ msgstr ""
 #: crates/core/src/title_starters.rs:83
 msgid "Rev."
 msgstr "Изм."
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr "Паз"
 
 #: crates/core/src/schedule.rs:1479
 msgid "Riser Height"
@@ -1361,6 +1377,14 @@ msgstr "Унитаз"
 msgid "Wall"
 msgstr "Стена"
 
+#: crates/core/src/commands.rs:3724
+msgid "Wall Reveal"
+msgstr "Паз стены"
+
+#: crates/core/src/commands.rs:3742
+msgid "Wall Reveal Properties"
+msgstr "Свойства паза стены"
+
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"
 msgstr "Спецификация стен"
@@ -1449,4 +1473,3 @@ msgstr "Да"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "пространственный"
-

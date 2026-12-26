@@ -1030,6 +1030,25 @@ impl Session {
                         self.model_mut().sync_library();
                     }
                 }
+                // A stair type's nosing and cove drawn by profiles stand out as far as those do now.
+                if cmd.undoable
+                    && !(self.model.families.same_allocation(&before.families) && self.model.types.same_allocation(&before.types))
+                {
+                    let changed: Vec<_> = self
+                        .model
+                        .types
+                        .stair
+                        .iter()
+                        .filter(|(_, t)| t.nosing_profile.is_some() || t.cove_profile.is_some())
+                        .filter_map(|(n, t)| {
+                            let mut t = t.clone();
+                            crate::stairs::trim::sized(&self.model, &mut t).then(|| (n.clone(), t))
+                        })
+                        .collect();
+                    if !changed.is_empty() {
+                        self.model_mut().types.stair.extend(changed);
+                    }
+                }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
                 // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).

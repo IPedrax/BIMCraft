@@ -4045,6 +4045,7 @@ impl BimApp {
     pub(crate) fn pick_up(&mut self, found: Vec<Id>, mods: Modifiers) {
         // A wall sweep is picked only in the 3D view, after this (`orbit/sweep_edit.rs`).
         self.sweep_sel = None;
+        self.reveal.sel = None;
         self.fascia_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
@@ -4168,6 +4169,9 @@ impl BimApp {
                     error: true,
                     folders: Vec::new(),
                 };
+            }
+            Tool::WallReveal => {
+                self.status = Status { text: t(crate::orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
             }
             Tool::Fascia => {
                 self.status = Status {
@@ -5083,6 +5087,7 @@ impl BimApp {
                 base_offset: 0.0,
                 top_offset: 0.0,
                 lock_going: self.stair_lock_going,
+                swap_stringers: false,
                 unsketched: None,
                 start,
                 angle,
@@ -7177,12 +7182,15 @@ impl BimApp {
                     if let Element::Stair(st) = &e {
                         let outside = bimcraft_core::codes::stair_findings(m, st);
                         let named: Vec<&str> = outside.iter().take(3).map(|f| crate::codes::rule_label(f.rule)).collect();
+                        let overlap = bimcraft_core::stairs::crowded(m, st).map(|by| crate::codes::overlap_label(m, by));
                         let (said, color) = match outside.len() {
+                            0 if overlap.is_some() => (String::new(), crate::codes::OUTSIDE),
                             0 => (t("Inside the rules").to_string(), pal().muted),
                             1 => (format!("{}: {}", t("Outside 1 rule"), named.join(", ")), crate::codes::OUTSIDE),
                             n => (format!("{}: {}", tf("Outside {} rules", &[&n.to_string()]), named.join(", ")), crate::codes::OUTSIDE),
                         };
-                        p.text(cursor + vec2(18.0, 22.0), Align2::LEFT_TOP, said, FontId::proportional(11.5), color);
+                        let said = [Some(said).filter(|s| !s.is_empty()), overlap].into_iter().flatten().collect::<Vec<_>>().join("; ");
+                        crate::codes::say_at(p, cursor + vec2(18.0, 22.0), Align2::LEFT_TOP, said, color);
                         // The nearest stair that fits, offered: Tab takes its riser, tread and width.
                         if !outside.is_empty() && st.sketch.is_empty() {
                             let locks = bimcraft_core::codes::Locks { landings: true, ..Default::default() };

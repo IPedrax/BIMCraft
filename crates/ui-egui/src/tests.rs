@@ -4074,6 +4074,7 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     let extra = r#"parameter {"name": "Finish Height", "kind": "length", "categories": ["wall"]}
 schedule {"name": "Areas", "category": "walls", "fields": ["Type", {"name": "Length", "total": true}, {"name": "Twice", "formula": "Length * 2"}], "filters": [{"field": "Length", "op": "greater", "value": 1}], "sort": ["Length"]}
 phase {"name": "Existing", "rename": "Survey"}
+phase {"name": "Demolition", "rename": "Strip-out"}
 phase {"name": "New Construction", "rename": "Works"}
 phase_filter {"name": "Show All", "delete": true}
 phase_filter {"name": "Show Complete", "delete": true}
@@ -7028,25 +7029,25 @@ fn the_phasing_dialog_adds_renames_and_combines_phases() {
     shortcut(&mut h, "PH");
     // After the one picked.
     pick(&mut h, Role::Button, "Existing");
-    type_into(&mut h, "Name:", "Demolition");
+    type_into(&mut h, "Name:", "Enabling");
     press(&mut h, "Insert After");
-    assert_eq!(phases(&h), ["Existing", "Demolition", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Enabling", "Demolition", "New Construction"]);
     // The new one is picked: renamed, it keeps the elements made in it.
-    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Demolition"}})).unwrap();
+    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Enabling"}})).unwrap();
     type_into(&mut h, "Name:", "Interim");
     press(&mut h, "Rename");
-    assert_eq!(phases(&h), ["Existing", "Interim", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Interim", "Demolition", "New Construction"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Interim")));
     // Before it, and at the end.
     type_into(&mut h, "Name:", "Survey");
     press(&mut h, "Insert Before");
     type_into(&mut h, "Name:", "Handover");
     press(&mut h, "Add at End");
-    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "Demolition", "New Construction", "Handover"]);
     // Combined into its neighbour, a phase leaves what was made in it there.
     pick(&mut h, Role::Button, "Interim");
     press(&mut h, "Combine with Previous");
-    assert_eq!(phases(&h), ["Existing", "Survey", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Demolition", "New Construction", "Handover"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Survey")));
     // The first has no one before it; the last none after.
     pick(&mut h, Role::Button, "Existing");
@@ -7343,7 +7344,7 @@ fn demolished(h: &Harness<BimApp>, id: Id) -> Option<Value> {
 #[test]
 fn demolish_takes_what_is_clicked_down_in_the_views_phase_and_a_second_click_takes_it_back() {
     use bimcraft_core::phasing::{self, Status};
-    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nphase {{\"name\": \"Demolition\", \"before\": \"New Construction\"}}"));
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
     let east = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(8000.0, 0.0)));
     let door = find(&h, |e| matches!(e, Element::Door(_)));
@@ -7964,6 +7965,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod reveals;
 mod roof_menu;
 mod structure;
 mod sweep_edit;
@@ -9145,4 +9147,32 @@ fn the_window_at_a_retina_scale() {
     crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
+}
+
+#[test]
+fn a_door_taken_down_with_demolish_is_replaced_by_one_placed_where_it_was() {
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
+    let old = find(&h, |e| matches!(e, Element::Door(_)));
+    open_combo(&mut h, "Phase");
+    press(&mut h, "New Construction");
+    shortcut(&mut h, "DW");
+    let steps = h.state().session.history().len();
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!((demolished(&h, old), h.state().session.history().len()), (Some(json!("New Construction")), steps + 1));
+    key(&mut h, Key::Escape);
+    shortcut(&mut h, "DR");
+    click(&mut h, P2(2000.0, 0.0));
+    let doors = ids(&h, "door");
+    assert_eq!(doors.len(), 2, "{:?}", h.state().status);
+    let new = doors[1];
+    assert_eq!(param(&h, new, "Phase Created"), Some(json!("New Construction")));
+    // Where the old one stands, a door can't go in its place.
+    key(&mut h, Key::Escape);
+    open_combo(&mut h, "Phase");
+    press(&mut h, "Existing");
+    shortcut(&mut h, "DR");
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!(ids(&h, "door").len(), 2);
+    let status = h.state().status.clone();
+    assert!(status.error && status.text.contains("overlap"), "{status:?}");
 }

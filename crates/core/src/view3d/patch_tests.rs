@@ -252,3 +252,17 @@ fn each_span_boxes_its_elements_triangles_in_every_scene() {
         }
     }
 }
+
+#[test]
+fn a_shaft_draws_its_opening_contour_on_the_host_floor_in_3d() {
+    let mut s = Session::new();
+    s.script(
+        r#"floor {"boundary": [[0,0],[6000,0],[6000,6000],[0,6000]]}
+           shaft {"boundary": [[2000,2000],[3000,2000],[3000,3000],[2000,3000]], "base_offset": -1000, "height": 3000}"#,
+    )
+    .unwrap();
+    let shaft = of(&s, "shaft")[0];
+    let strokes: Vec<_> = strokes_of(&s.model).into_iter().filter(|stroke| stroke.owner == shaft).collect();
+    assert_eq!(strokes.len(), 4, "the shaft owns the four edges of its opening on the floor surface");
+    assert!(strokes.iter().all(|stroke| stroke.ends.iter().all(|p| p[2].is_finite())));
+}

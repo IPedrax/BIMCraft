@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub,
-    unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with_omitting, mix, mul, outline,
+    solids_cancellable_for_view, sub, unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -148,6 +148,8 @@ impl CapSource {
     /// [`CapSource::new_for_view`], given up when `cancelled` says so.
     pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
+        let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
         for solid in solids_cancellable_for_view(m, view, cancelled)? {
             if cancelled() {
                 return None;
@@ -160,7 +162,7 @@ impl CapSource {
             if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) && matches!(solid, Solid::Mesh { .. }) {
                 continue;
             }
-            for (solid, layer) in layered_with(m, solid) {
+            for (solid, layer) in layered_with_omitting(m, solid, Some(&shafts_not_cutting), crate::graphics::phase_of(m, &own)) {
                 let corners = solid.corners();
                 let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
                     let (lo, hi) = b.unwrap_or((*p, *p));
@@ -256,14 +258,23 @@ impl CapSource {
                         continue;
                     }
                     let ring: Vec<P2> = if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner).get(k));
+                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner, look.phase()).get(k));
                     // A framing member's in the framing type's material, where it has one of its own.
                     let framing = member.filter(|m| *m).and(layer).zip(crate::framing::material_of(m, owner));
                     let own = framing.map(|(l, material)| Layer { material: material.to_string(), ..l.clone() });
                     let layer = own.as_ref().or(layer);
                     let u = if axis == 2 { p.along } else { P2(1.0, 0.0) };
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
-                    let color = base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) });
+                    // A layer marked demolished in the view's phase is capped in the demolished
+                    // override's cut colour, as a section bands it; the rest of the floor as it stands.
+                    let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
+                    let color = if demolished && !plain {
+                        look.demolished()
+                            .and_then(|o| o.cut.fill.or(o.cut.color))
+                            .map_or_else(|| look.cut_fill(owner, p.solid_color()), |[r, g, b]| Rgb(r, g, b))
+                    } else {
+                        base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) })
+                    };
                     let cap = out.tris.len() as u32;
                     let at3 = |q: P2| lift(axis, at, q);
                     for [x, y, z] in geom::triangulate(&ring) {
@@ -273,7 +284,13 @@ impl CapSource {
                         let p = if dot(cross(sub(y, x), sub(z, x)), normal) < 0.0 { [x, z, y] } else { [x, y, z] };
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
-                    let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
+                    let edge = if demolished && !plain {
+                        look.demolished().and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
+                    } else if plain {
+                        EDGE
+                    } else {
+                        look.edge(owner, EDGE)
+                    };
                     if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) {
                         seams.extend(geom::ring_edges(&ring).map(|(x, y)| (owner, p.layer, [at3(x), at3(y)])));
                     }
@@ -347,11 +364,11 @@ impl Piece {
     }
 }
 
-/// The layers of `owner`'s type, which a piece's layer is the place of.
-fn layers_of(m: &Model, owner: Id) -> &[Layer] {
+/// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
+fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
     match m.elements.get(owner) {
         Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
-        Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
+        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
         Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),

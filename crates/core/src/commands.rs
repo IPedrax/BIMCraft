@@ -24,13 +24,13 @@ use crate::massing;
 use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
-    DimKind, Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule,
-    FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS,
-    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
-    ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
-    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid, Unbound, View3D,
-    Viewport, Wall, WallArea, WallType, heading,
+    DimKind, Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorComposition, FloorType, FramingMember,
+    FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD,
+    MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
+    PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
+    PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule,
+    Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid,
+    Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -39,6 +39,7 @@ use crate::sketch::{self, SketchLine};
 use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
 use crate::units::Units;
+use crate::walls::sweeps::reveals::WallReveal;
 use crate::walls::{self, Axis, Face as WallFace, stacked};
 use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
@@ -688,6 +689,14 @@ pub static ALL: &[Command] = &[
     )
     .menu("Architecture > Floor"),
     edit(
+        "floor_composition",
+        ui_msg!("Floor Composition"),
+        &[],
+        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
+        floor_composition,
+    )
+    .menu("Architecture > Floor"),
+    edit(
         "ceiling",
         ui_msg!("Ceiling"),
         &[],
@@ -718,18 +727,32 @@ pub static ALL: &[Command] = &[
         "shaft",
         ui_msg!("Shaft Opening"),
         &[],
-        "{boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
+        "{boundary: [[x,y],…], floor?: id, openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
          floors, ceilings and roofs it passes through, from `base_offset` above the level up to the next level, or `height` \
-         mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
+         mm, or up to `top_level`. With `floor`, its level and thickness set a cut just through that floor. `openings` are \
+         holes inside the shaft, left uncut. A shaft is phased like other model elements: `Phase Created` starts its cut; \
+         `Phase Demolished` records its removal without rewriting the original floor.",
         shaft,
     )
     .menu("Architecture > Shaft"),
+    edit(
+        "close_shaft",
+        ui_msg!("Close Shaft"),
+        &[],
+        "{id} closes shaft `id` as renovation work: marks the shaft demolished in the selected phase. Its opening remains \
+         present and is shown with the demolition override in that phase; from the following phase onward, the shaft stops \
+         cutting the original floors, which are restored without duplicate floor geometry or edits to their boundaries. \
+         Requires a later phase selected (`phase` or the demolition phase from `renovation`). After closing, the session moves \
+         to that phase's new-work mode.",
+        close_shaft,
+    )
+    .menu("Architecture > Floor"),
     edit(
         "edit_boundary",
         ui_msg!("Edit Boundary"),
         &[],
         "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
-         holes (a floor's or a ceiling's openings, a roof's courtyards; a shaft has none) as a sketch, all at once (see \
+         holes (a floor's or a ceiling's openings, a roof's courtyards or a shaft's openings) as a sketch, all at once (see \
          `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Roof lines may carry \
          `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
          old gable choice. Without `sketch`, gives these choices with the \
@@ -1554,7 +1577,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{id, phase?} Revit's Graded Region: toposolid `id`, the ground as it stands, is kept and demolished in a phase, and \
          a copy of it, made in that phase, is the proposed ground to edit, its sub-divisions copied with it. The phase is \
-         `phase`, else the session's (`phase {now}`), else the one after the ground's own; it must come after the ground's, \
+         `phase`, else the session's (`phase {now}`), else the one after the ground's own, past a Demolition phase \
+         (the proposed ground is new work); it must come after the ground's, \
          so a project of one phase needs another first (`phase {name}`). The copy remembers what it was graded from \
          (`graded_from`), and `cut_fill` and a schedule's Cut, Fill and Net Cut/Fill are worked out between the two. \
          Refused for a sub-division, a ground already graded (edit its graded region), a graded region itself and a ground \
@@ -2165,7 +2189,13 @@ pub static ALL: &[Command] = &[
          spiral's post at its centre; `material` for its structure; `tread_cover`, `riser_cover`, `cover_nosing` and `cover_side` for finishes laid \
          over it, of `cover_material`, a riser measured finish to finish; `numbers` true to number its treads in plan; `line_visible` and `line_hidden` the line styles its plan draws what shows and what is hidden in, Medium Lines and Hidden Lines when not given; `fill` a fill pattern for what shows; `construction` \"monolithic\", \"stringers\", \"carriage\" or \"treads\", what carries the treads \
          (none: read from the sizes it has); `landing_stringers` true to run a stringed stair's stringers round its landings too; \
-         `finish_profile` \"square\", \"rounded\", \"chamfered\" or \"bullnose\", the front edge of the tread finish; `arrow` \
+         `finish_profile` \"square\", \"rounded\", \"chamfered\" or \"bullnose\", the front edge of the tread finish; `left_stringer` and \
+         `right_stringer`, looking up the stair, \"closed\" (as they are), \"open\", cut under the treads, or \"none\" (a stair with `swap_stringers` true has them the other way round); on a side not closed \
+         the treads stand out `nosing_return`, their nosing returned round the end, and `nosing_cove` is a cove that size under the \
+         nosing, returned with it; `nosing_profile` and `cove_profile`, each {family, type} of a profile family (null: the shape the sizes give), \
+         draw them instead: the nosing's origin at the tread's top on the riser's finished face, its family's `Thickness` parameter set to the tread's, \
+         the cove's origin under the tread on that face, both drawn to the right; how far they reach sets `nosing` (`cover_nosing` over a cover), `nosing_return` where it is over 0 and \
+         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `arrow` \
          \"open\", \"filled\", \"hollow\", \"tick\" or \"none\", the head of the walk line in plan; `walk_start` \"none\", \"dot\" or \
          \"circle\", the mark at its foot; `cut_mark` \"zigzag\", \"double\", \"straight\" or \"wave\", the break mark; `walk_rounded` true to round the \
          walk line's corners at a landing); with none it is solid down to its level. \
@@ -2890,7 +2920,12 @@ pub static ALL: &[Command] = &[
          substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
          its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
-         rail over what it runs along) and `spacing` (its balusters' centres, 0 for none). Floor, roof, ceiling and toposolid \
+         rail over what it runs along) and `spacing` (its balusters' centres, 0 for none), or `rails`, `posts` and `panel`; a \
+         rail may be shaped by a profile family (`profile`: {family, type}, Revit's rail Profile): its x across, to the left of \
+         the railing's line, its y up, its origin at the rail's `height` on the rail's line (as Revit's, drawn hanging from the \
+         origin so its top is the height); a post or a baluster may be shaped by a family of category `baluster` (`family`: \
+         {family, type}), standing on its origin with its x along the railing, its `Height` parameter set to the height each \
+         one has there. Floor, roof, ceiling and toposolid \
          types may have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). A \
          toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness), and its `contours` its \
          Contour Display: rows {start, stop, interval?, single?, sub?: \"primary\"|\"secondary\", on?} (mm in the project's \
@@ -3684,6 +3719,42 @@ pub static ALL: &[Command] = &[
          its own id or GUID. \
          Returns {wall, removed}",
         wall_sweep_remove,
+    ),
+    edit(
+        "wall_reveal",
+        msg!("Wall Reveal"),
+        &[],
+        "{walls: [id, …], profile?, type?, face?: exterior|interior, height, start_offset?, end_offset?} cuts a groove along each \
+         upright straight or curved wall with a profile family's type (`family {category: profile}`): the same profiles \
+         `wall_sweep` runs, pressed into the wall, so what the profile has at +x of its origin is what is cut. \
+         Without `profile` it is the project's starter groove, `Reveal`, 20 mm square (3/4\" in feet and inches), added when it \
+         isn't there. Its origin is on \
+         the face, `height` mm over the wall's base. `vertical: true` with `along` (mm from each wall's start) in place of \
+         `height` cuts it from the wall's base to its top. The same reveal (profile, type, face) at the same height in the model \
+         on two walls that meet mitres at the corner; at an end that joins nothing it runs out through the end; doors and \
+         windows interrupt it. `start_offset` and `end_offset`: mm short of the wall's start and end it stops. It must be \
+         shallower than the wall and is not for a curtain or a slanted wall. It cuts the wall only, never a sweep on it. Each \
+         gets its own id and GUID, as a part (`elements` shows them in `reveals`). Returns {walls, reveals: the index of the \
+         reveal added on each wall, in the order of `walls`}",
+        wall_reveal,
+    ),
+    edit(
+        "wall_reveal_set",
+        msg!("Wall Reveal Properties"),
+        &[],
+        "{wall: id, reveal, profile?, type?, face?: exterior|interior, height?, along?, start_offset?, end_offset?, comments?, \
+         mark?} changes a placed reveal (`reveal` its index in the wall's `reveals`, 0 first, or its own id or GUID), as \
+         `wall_reveal` takes them; `along` for a vertical one, `height` for the others. A key left out is kept; the reveal keeps \
+         its id and GUID. Returns {wall, reveal, profile, type, face, height, along, start_offset, end_offset, comments, mark}",
+        wall_reveal_set,
+    ),
+    edit(
+        "wall_reveal_remove",
+        msg!("Remove Wall Reveal"),
+        &[],
+        "{wall: id, reveal} takes the wall's reveal `reveal` off (its index in `reveals`, 0 first, or its own id or GUID) and \
+         makes the wall whole there. Returns {wall, removed}",
+        wall_reveal_remove,
     ),
     edit(
         "fascia",
@@ -5036,7 +5107,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Phasing"),
         &[],
         "{name?, before?, after?, rename?, delete?, into?, now?, overrides?} the project's phases, in order, as Revit's \
-         Phasing does: a project starts with Existing and New Construction. `name` alone adds a phase at the end (or `before` \
+         Phasing does: a project starts with Existing, Demolition and New Construction. `name` alone adds a phase at the end (or `before` \
          or `after` another); with `rename`, renames it (its elements, views and templates follow); with `delete`, takes it \
          out, its elements made and taken down in `into` instead (needed while anything holds it). An element is made in a \
          phase (its `Phase Created` parameter, the first unless it says) and may be taken down in a later one (`Phase \
@@ -6716,6 +6787,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("multistorey".into(), json!(st.multistorey));
             // Its location line and how far it stands from it, said when they are the usual ones too.
             extra.insert("line".into(), json!(st.line));
+            extra.insert("swap_stringers".into(), json!(st.swap_stringers));
             extra.insert("offset".into(), json!(st.offset));
             extra.insert("base_offset".into(), json!(st.base_offset));
             extra.insert("top_offset".into(), json!(st.top_offset));
@@ -6740,6 +6812,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if !outside.is_empty() {
                 extra.insert("code_findings".into(), json!(outside));
             }
+            if let Some(by) = stairs::crowded(m, st) {
+                extra.insert("flights_overlap".into(), json!(hundredth(by)));
+            }
+            let warnings = stair_warnings(m, st);
+            if !warnings.is_empty() {
+                extra.insert("warnings".into(), json!(warnings));
+            }
             runs(&mut extra, &stairs::stair(m, st));
         }
         Element::Ramp(r) => {
@@ -6763,7 +6842,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let path: Vec<P2> = stairs::railing_plan(m, rl).into_iter().map(micron).collect();
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(crate::railings::height)));
+            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| crate::railings::built_height(m, t))));
+            let warnings = railing_warnings(m, &[id]);
+            if !warnings.is_empty() {
+                extra.insert("warnings".into(), json!(warnings));
+            }
             extra.insert(
                 "followed".into(),
                 json!(crate::railings::hosts(rl).into_iter().filter_map(|g| m.elements.id(g)).collect::<Vec<_>>()),
@@ -10628,7 +10711,7 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         (made, down) => {
             let made = made.as_deref().map_or(Some(0), |n| phasing::index(m, n));
             let down = down.as_deref().and_then(|n| phasing::index(m, n));
-            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), at))
+            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), down.unwrap_or(at)))
         }
     };
     let mut reply = json!({
@@ -10636,7 +10719,9 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         "existing_phase": existing_name, "new_phase": new_name,
     });
     if let Some(ids) = ids {
-        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, at)).map(phasing::Status::name);
+        // What was given demolished is read where it comes down, between what stands and the work.
+        let read_at = if status == Some(Some(phasing::Status::Demolished)) && existing + 2 == at { at - 1 } else { at };
+        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, read_at)).map(phasing::Status::name);
         let statuses: Vec<Option<&str>> = ids.iter().map(of).collect();
         let selection = match statuses.split_first() {
             Some((first, rest)) if rest.iter().all(|x| x == first) => json!(first),
@@ -16265,6 +16350,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 framing_edits: Vec::new(),
                 imported: None,
                 sweeps: Vec::new(),
+                reveals: Vec::new(),
             }))),
             _ => None,
         })
@@ -16455,6 +16541,7 @@ fn flip(s: &mut Session, p: &Value) -> R {
             // Its sweeps stay where they were: on the same face, as far from the same end.
             let length = Axis::of(w).length();
             w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
+            w.reveals = w.reveals.iter().map(|r| r.reversed(length, true)).collect();
         }
     }
     for (id, offset, h, f) in turned {
@@ -16734,6 +16821,8 @@ fn floor(s: &mut Session, p: &Value) -> R {
         pattern_angle: 0.0,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
+        shaft_exclusions: Vec::new(),
+        compositions: Vec::new(),
     }));
     let mut reply = json!({"id": id, "area_m2": area});
     if let Some(face) = outline {
@@ -16741,6 +16830,134 @@ fn floor(s: &mut Session, p: &Value) -> R {
         reply["outline_offset"] = json!(outline_offset);
     }
     Ok(reply)
+}
+
+fn floor_composition(s: &mut Session, p: &Value) -> R {
+    let c = "floor_composition";
+    only(c, p, &["id", "phase", "layers", "top_offset"])?;
+    let id_value = p.get("id").ok_or_else(|| bad(c, "`id` is required"))?;
+    let id = element_id(c, &s.model, id_value)?;
+    let floor = match s.model.elements.get(id) {
+        Some(Element::Floor(f)) => f,
+        Some(e) => return Err(bad(c, format!("element {id} is a {}, not a floor", e.category()))),
+        None => return Err(bad(c, format!("no floor {id}"))),
+    };
+    let phase = name_opt(c, p, "phase")?
+        .or_else(|| s.phase.clone())
+        .unwrap_or_else(|| s.model.phases.last().cloned().unwrap_or_else(|| "New Construction".into()));
+    let phase_index = s
+        .model
+        .phases
+        .iter()
+        .position(|n| n == &phase)
+        .ok_or_else(|| bad(c, format!("unknown phase `{phase}`; project phases: {}", s.model.phases.join(", "))))?;
+    let type_name = floor.type_name.clone();
+    if !s.model.types.floor.contains_key(&type_name) {
+        return Err(bad(c, format!("floor type `{type_name}` does not exist")));
+    }
+
+    // `top_offset`: the top's height over the floor's level in this phase, mm, as the project defines it (ceramic laid
+    // over an existing floor raises it; demolishing back to concrete lowers it). A number sets it, null clears it back
+    // to the floor's own offset, and leaving it out keeps the snapshot's.
+    let top_offset_given = p.get("top_offset");
+    let top_offset =
+        match top_offset_given {
+            None => None,
+            Some(Value::Null) => Some(None),
+            Some(v) => Some(Some(v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                bad(c, "`top_offset` must be a finite number of mm over the level, or null to inherit the floor's offset")
+            })?)),
+        };
+    if p.get("layers").is_some() || top_offset.is_some() {
+        let layers: Vec<Layer> = match p.get("layers") {
+            Some(value) => {
+                serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
+            }
+            None => {
+                let floor_type =
+                    s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+                floor.composition_at(&s.model.phases, &phase, floor_type).0.to_vec()
+            }
+        };
+        if layers.len() > crate::model::MAX_LAYERS {
+            return Err(bad(c, format!("a floor composition holds at most {} layers", crate::model::MAX_LAYERS)));
+        }
+        for (i, layer) in layers.iter().enumerate() {
+            if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                return Err(bad(c, format!("layer {} has an invalid thickness; use a finite non-negative value in mm", i + 1)));
+            }
+            // No material is a layer of none, as a type's implicit structure layer is.
+        }
+        let current = match s.model.elements.get(id) {
+            Some(Element::Floor(f)) => f,
+            _ => return Err(bad(c, format!("no floor {id}"))),
+        };
+        let inherited = current
+            .compositions
+            .iter()
+            .filter_map(|snapshot| s.model.phases.iter().position(|n| n == &snapshot.phase).map(|i| (i, snapshot)))
+            .filter(|(i, _)| *i < phase_index)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, snapshot)| snapshot);
+        let framing = current
+            .compositions
+            .iter()
+            .find(|snapshot| snapshot.phase == phase)
+            .and_then(|snapshot| snapshot.framing.clone())
+            .or_else(|| inherited.and_then(|snapshot| snapshot.framing.clone()))
+            .or_else(|| current.framing.clone());
+        let top_offset = match top_offset {
+            Some(set) => set,
+            None => current.compositions.iter().find(|snapshot| snapshot.phase == phase).and_then(|snapshot| snapshot.top_offset),
+        };
+        // Applying what already stands there writes no snapshot: a floor that inherits its
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        let same_layer = |a: &Layer, b: &Layer| {
+            a.function == b.function
+                && a.material == b.material
+                && a.thickness == b.thickness
+                && a.variable == b.variable
+                && a.framed == b.framed
+                && a.demolished == b.demolished
+        };
+        let seeded = {
+            let floor_type =
+                s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+            current.seeded_layers(&s.model.phases, &phase, floor_type)
+        };
+        let standing_top = current.snapshot_at(&s.model.phases, &phase).and_then(|snapshot| snapshot.top_offset);
+        let unchanged =
+            layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b)) && top_offset == standing_top;
+        if unchanged {
+            return floor_composition_reply(s, id, &phase);
+        }
+        let composition = FloorComposition { phase: phase.clone(), layers, top_offset, framing };
+        let phases = s.model.phases.clone();
+        let m = s.model_mut();
+        let Some(Element::Floor(floor)) = m.elements.get_mut(id) else {
+            return Err(bad(c, format!("no floor {id}")));
+        };
+        floor.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
+    }
+
+    floor_composition_reply(s, id, &phase)
+}
+
+/// What `floor_composition` answers: the build-up effective in `phase` and its history.
+fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
+    let c = "floor_composition";
+    let m = &s.model;
+    let Some(Element::Floor(floor)) = m.elements.get(id) else {
+        return Err(bad(c, format!("no floor {id}")));
+    };
+    let floor_type =
+        m.types.floor.get(&floor.type_name).ok_or_else(|| bad(c, format!("floor type `{}` does not exist", floor.type_name)))?;
+    let (layers, framing) = floor.composition_at(&m.phases, phase, floor_type);
+    let snapshot = floor.snapshot_at(&m.phases, phase);
+    let top_offset = snapshot.and_then(|snapshot| snapshot.top_offset);
+    Ok(json!({"id": id, "phase": phase, "type": floor.type_name, "framing": framing, "layers": layers,
+        "top_offset": top_offset.unwrap_or(floor.offset), "top_offset_inherited": top_offset.is_none(),
+        "history": floor.compositions}))
 }
 
 fn ceiling(s: &mut Session, p: &Value) -> R {
@@ -16787,8 +17004,8 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
 
 fn shaft(s: &mut Session, p: &Value) -> R {
     let c = "shaft";
+    only(c, p, &["floor", "boundary", "openings", "sketch", "level", "top_level", "height", "base_offset"])?;
     let m = &s.model;
-    let level = level_param(c, m, p, "level")?;
     let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
         Some((r, lines)) => (r.outer, r.holes, lines),
         None => (ring(points(c, p, "boundary")?), rings(c, p, "openings")?.unwrap_or_default(), Vec::new()),
@@ -16796,10 +17013,89 @@ fn shaft(s: &mut Session, p: &Value) -> R {
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
-    let (top_level, height) = top_param(c, m, p, level)?;
-    let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
-    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, openings, top_level, height, base_offset, sketch }));
+    let floor_host = match p.get("floor") {
+        Some(v) if !absent(Some(v)) => Some(element_id(c, m, v)?),
+        _ => None,
+    };
+    let (level, top_level, height, base_offset) = if let Some(floor_id) = floor_host {
+        if ["level", "top_level", "height", "base_offset"].iter().any(|k| !absent(p.get(k))) {
+            return Err(bad(
+                c,
+                "with `floor`, its level and thickness set the shaft span; don't also give `level`, `top_level`, `height` or `base_offset",
+            ));
+        }
+        let Some(Element::Floor(floor)) = m.elements.get(floor_id) else {
+            return Err(bad(c, format!("{floor_id} isn't a floor")));
+        };
+        if !floor.shape.is_empty() || floor.hardscape.is_some() || floor.imported.is_some() || m.floor_under(floor).is_some() {
+            return Err(bad(
+                c,
+                format!("floor {floor_id} is shaped, variable-layer, hardscape or imported; give an explicit shaft span instead"),
+            ));
+        }
+        let outside = crate::walls::minus(&[boundary.clone()], &floor.boundary);
+        if outside.iter().map(|r| geom::area(r).abs()).sum::<f64>() > 1.0 {
+            return Err(bad(c, format!("shaft boundary lies outside floor {floor_id}")));
+        }
+        let depth = m.floor_depth(floor);
+        if depth <= 0.0 {
+            return Err(bad(c, format!("floor {floor_id} has no positive thickness to cut")));
+        }
+        let top = m.floor_top(floor);
+        let bottom = m.floor_under(floor).map_or(crate::walls::Plane { z: top.z - depth, g: top.g }, |(p, _)| p);
+        let top = boundary.iter().map(|q| top.at(*q)).fold(f64::NEG_INFINITY, f64::max);
+        let bottom = boundary.iter().map(|q| bottom.at(*q)).fold(f64::INFINITY, f64::min);
+        let level_z = m.elevation(floor.level);
+        (floor.level, None, top - bottom + 2.0, bottom - level_z - 1.0)
+    } else {
+        let level = level_param(c, m, p, "level")?;
+        let (top_level, height) = top_param(c, m, p, level)?;
+        (level, top_level, height, num(c, p, "base_offset")?.unwrap_or(0.0))
+    };
+    let id = s.model_mut().insert(Element::Shaft(Shaft {
+        level,
+        boundary,
+        openings,
+        top_level,
+        height,
+        base_offset,
+        sketch,
+        params: Default::default(),
+    }));
     Ok(json!({"id": id}))
+}
+
+/// Close a shaft by demolishing the void in the chosen phase. The original floor is never edited:
+/// the shaft cuts it through its demolition phase, and stops cutting in every later phase.
+fn close_shaft(s: &mut Session, p: &Value) -> R {
+    let c = "close_shaft";
+    only(c, p, &["id"])?;
+    let id = ids_param(c, &s.model, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
+    let Some(Element::Shaft(shaft)) = s.model.elements.get(id) else {
+        return Err(bad(c, format!("{id} isn't a shaft")));
+    };
+    let phase_name =
+        s.demolish.clone().or_else(|| s.phase.clone()).ok_or_else(|| {
+            bad(c, "select the phase in which the shaft is closed (`phase {now}` or the demolition phase from `renovation`)")
+        })?;
+    let at = phasing::index(&s.model, &phase_name).ok_or_else(|| bad(c, format!("there's no phase `{phase_name}`")))?;
+    if at == 0 {
+        return Err(bad(c, "a shaft cannot be closed in the first phase: there is no earlier phase to demolish it in"));
+    }
+    if !matches!(phasing::status(&s.model, &Element::Shaft(shaft.clone()), at - 1), Some(phasing::Status::New | phasing::Status::Existing))
+    {
+        return Err(bad(c, format!("shaft {id} is not present immediately before `{phase_name}`; it cannot be closed there")));
+    }
+    if matches!(
+        phasing::status(&s.model, &Element::Shaft(shaft.clone()), at),
+        Some(phasing::Status::Demolished | phasing::Status::Temporary)
+    ) {
+        return Err(bad(c, format!("shaft {id} is already demolished in `{phase_name}`")));
+    }
+    phasing::give_status_down(s.model_mut(), id, phasing::Status::Demolished, at, Some(at)).map_err(|e| bad(c, e))?;
+    s.phase = Some(phase_name.clone());
+    s.demolish = None;
+    Ok(json!({"shaft": id, "phase": phase_name, "closed": true}))
 }
 
 /// A mass's footprint area (m²), height (mm) and volume (m³).
@@ -21589,6 +21885,7 @@ fn stair(s: &mut Session, p: &Value) -> R {
             None => Default::default(),
         },
         offset: dim("offset", 0.0)?,
+        swap_stringers: flag(c, p, "swap_stringers")?,
         multistorey: flag(c, p, "multistorey")?,
         edges: match p.get("edges") {
             v if absent(v) => Vec::new(),
@@ -21610,9 +21907,26 @@ fn stair(s: &mut Session, p: &Value) -> R {
     }
     let (n, _, length) = m.flight(&st);
     let level = st.level;
+    let warnings = stair_warnings(&s.model, &st);
     let id = s.model_mut().insert(Element::Stair(st));
     let railings = sides(c, s, p, id, level)?;
-    Ok(json!({"id": id, "risers": n, "length": length, "railings": railings}))
+    let mut reply = json!({"id": id, "risers": n, "length": length, "railings": railings});
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
+}
+
+/// What to know of stair `st` as it is built, a line each: what of its type its treads don't have, and flights in each
+/// other's way.
+fn stair_warnings(m: &Model, st: &Stair) -> Vec<String> {
+    let crowded = stairs::crowded(m, st).map(|by| {
+        format!(
+            "two of its flights overlap by {}: move them apart, or make the stair narrower (`width`), so that neither is in the way of the other",
+            stairs::overlap_said(m, by)
+        )
+    });
+    stairs::treads::left_out(m, st).into_iter().chain(crowded).collect()
 }
 
 /// With `railings`, a railing of the default type down each side of stair or ramp `id`: their ids.
@@ -21753,7 +22067,23 @@ fn railing(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|r| m.insert(Element::Railing(r))).collect();
-    Ok(json!({"ids": ids}))
+    let mut reply = json!({"ids": ids});
+    let warnings = railing_warnings(m, &ids);
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
+}
+
+/// How the families shaping the posts and balusters of railings `ids` don't fit them, a line for each.
+fn railing_warnings(m: &Model, ids: &[Id]) -> Vec<String> {
+    ids.iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Railing(rl)) => Some((id, crate::railings::fit(m, rl))),
+            _ => None,
+        })
+        .flat_map(|(id, fit)| fit.notes().into_iter().map(move |n| format!("railing {id}: {n}")))
+        .collect()
 }
 
 fn railing_hosts(s: &mut Session, p: &Value) -> R {
@@ -21881,7 +22211,12 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     rl.parts.retain(|e| !e.is_empty());
     let listed = railing_parts_listed(&made, &rl);
     s.model_mut().elements.insert(id, Element::Railing(rl));
-    Ok(json!({"parts": listed}))
+    let mut reply = json!({"parts": listed});
+    let warnings = railing_warnings(&s.model, &[id]);
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
 }
 
 /// Every part a railing's type makes (`made`), as `railing_part` lists it: which it is, its category and IFC class, its
@@ -22137,6 +22472,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             framing_edits: Vec::new(),
             imported: None,
             sweeps: Vec::new(),
+            reveals: Vec::new(),
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -23037,7 +23373,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         let pts = render::plan_extent(m, parent);
         pts.first().map(|&first| points_bounds(pts.iter().copied(), first))
     } else {
-        let work = render::SectionWork::new(m);
+        let work = render::SectionWork::new_for_view(m, parent);
         render::section_extent(m, &work, parent, 1.0, 1.0)
     };
     if let Some([lo, hi]) = parent_box {
@@ -24278,6 +24614,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.library.renamed(&LibKind::Material, &name, &to);
             m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
             m.rename_material_in_families(&name, &to);
+            m.types.stair.values_mut().flat_map(|t| t.materials_mut()).filter(|n| **n == name).for_each(|n| n.clone_from(&to));
             to
         }
         None => name,
@@ -26040,6 +26377,9 @@ fn family(s: &mut Session, p: &Value) -> R {
                 for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
                     sw.profile.clone_from(&to);
                 }
+                for r in w.reveals.iter_mut().filter(|r| r.profile == name) {
+                    r.profile.clone_from(&to);
+                }
             }
         }
         // So does a mullion type shaped by it.
@@ -26054,6 +26394,19 @@ fn family(s: &mut Session, p: &Value) -> R {
         // A fascia type names its profile family.
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
+        }
+        // So do a stair type's nosing and cove.
+        for t in m.types.stair.values_mut() {
+            for p in [&mut t.nosing_profile, &mut t.cove_profile].into_iter().flatten().filter(|p| p.family == name) {
+                p.family.clone_from(&to);
+            }
+        }
+        // And a railing type's rails, posts and balusters shaped by it.
+        for t in m.types.railing.values_mut() {
+            let posts = t.posts.iter_mut().flat_map(|p| p.families_mut());
+            for p in t.rails.iter_mut().filter_map(|r| r.profile.as_mut()).chain(posts).filter(|p| p.family == name) {
+                p.family.clone_from(&to);
+            }
         }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
@@ -27216,7 +27569,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "stair" => {
             let old = m.types.stair.get(&name).cloned().unwrap_or_default();
             let part = |key: &str, was: f64| num(c, p, key).map(|v| v.unwrap_or(was));
-            let t = crate::model::StairType {
+            let drawn = |key: &str, was: Option<crate::model::RailProfile>| match p.get(key) {
+                None => Ok(was),
+                Some(Value::Null) => Ok(None),
+                Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|_| {
+                    bad(c, format!("`{key}` is a profile family and its type, {{family, type}}, or null for the shape its sizes give"))
+                }),
+            };
+            let mut t = crate::model::StairType {
                 waist: part("waist", old.waist)?,
                 tread_thickness: part("tread_thickness", old.tread_thickness)?,
                 riser_thickness: part("riser_thickness", old.riser_thickness)?,
@@ -27289,6 +27649,22 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         .map_err(|_| bad(c, "`finish_profile` is \"square\", \"rounded\", \"chamfered\" or \"bullnose\""))?,
                     None => old.finish_profile,
                 },
+                left_stringer: match p.get("left_stringer") {
+                    None | Some(Value::Null) => old.left_stringer,
+                    Some(v) => serde_json::from_value(v.clone())
+                        .map_err(|_| bad(c, "`left_stringer` is \"closed\", \"open\" (cut under the treads) or \"none\""))?,
+                },
+                right_stringer: match p.get("right_stringer") {
+                    None | Some(Value::Null) => old.right_stringer,
+                    Some(v) => serde_json::from_value(v.clone())
+                        .map_err(|_| bad(c, "`right_stringer` is \"closed\", \"open\" (cut under the treads) or \"none\""))?,
+                },
+                nosing_return: part("nosing_return", old.nosing_return)?,
+                nosing_cove: part("nosing_cove", old.nosing_cove)?,
+                nosing_profile: drawn("nosing_profile", old.nosing_profile)?,
+                nosing_material: string(c, p, "nosing_material")?.unwrap_or(old.nosing_material),
+                cove_profile: drawn("cove_profile", old.cove_profile)?,
+                cove_material: string(c, p, "cove_material")?.unwrap_or(old.cove_material),
                 arrow: match p.get("arrow") {
                     v if absent(v) => old.arrow,
                     Some(v) => serde_json::from_value(v.clone())
@@ -27313,6 +27689,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => old.cut_mark,
                 },
             };
+            crate::stairs::trim::sized(m, &mut t);
             m.types.stair.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -27332,14 +27709,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
+                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
             )?;
             let posts = part(
                 c,
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
             )?;
             let panel =
                 part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;
@@ -27358,7 +27735,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 line_hidden: string(c, p, "line_hidden")?.unwrap_or(old.line_hidden),
             };
             if !t.rails.is_empty() {
-                t.height = crate::railings::height(&t);
+                // The top of its highest rail, a profiled one's outline where its profile stands above or below its origin.
+                t.height = crate::railings::built_height(m, &t);
             } else if height.is_none() {
                 return Err(need("height"));
             }
@@ -28489,6 +28867,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // And stands to the other side of its line.
             if mo.mirror {
                 st.landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
+                st.swap_stringers = !st.swap_stringers;
                 st.offset = -st.offset + 0.0;
                 st.line = match st.line {
                     crate::model::StairLine::Left => crate::model::StairLine::Right,
@@ -28539,6 +28918,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             if mo.mirror {
                 let length = Axis::of(w).length();
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
+                w.reveals = w.reveals.iter().map(|r| r.reversed(length, false)).collect();
             }
         }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
@@ -30001,6 +30381,36 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// The walls `p` lists in `walls`, none twice.
+fn named_walls(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String> {
+    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
+    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
+        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
+    }
+    let mut ids = Vec::with_capacity(list.len());
+    for v in list {
+        let id = element_id(c, m, v)?;
+        if m.wall(id).is_none() {
+            return Err(bad(c, format!("{} {id} isn't a wall", m.elements.get(id).map_or("nothing", Element::category))));
+        }
+        if ids.contains(&id) {
+            return Err(bad(c, format!("wall {id} is named twice")));
+        }
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
+/// The face of a wall `p`'s `face` names, if it names one.
+fn sweep_face(c: &str, p: &Value) -> Result<Option<crate::walls::sweeps::SweepFace>, String> {
+    match string(c, p, "face")?.as_deref() {
+        None => Ok(None),
+        Some("exterior") => Ok(Some(crate::walls::sweeps::SweepFace::Exterior)),
+        Some("interior") => Ok(Some(crate::walls::sweeps::SweepFace::Interior)),
+        Some(other) => Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    }
+}
+
 /// Wall Sweep: a profile family's type run along walls' faces, one sweep on each wall, so their corners mitre.
 fn wall_sweep(s: &mut Session, p: &Value) -> R {
     let c = "wall_sweep";
@@ -30023,26 +30433,8 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
             "end_offset",
         ],
     )?;
-    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
-    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
-        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
-    }
-    let mut ids = Vec::with_capacity(list.len());
-    for v in list {
-        let id = element_id(c, &s.model, v)?;
-        if s.model.wall(id).is_none() {
-            return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
-        }
-        if ids.contains(&id) {
-            return Err(bad(c, format!("wall {id} is named twice")));
-        }
-        ids.push(id);
-    }
-    let face = match string(c, p, "face")?.as_deref() {
-        None | Some("exterior") => crate::walls::sweeps::SweepFace::Exterior,
-        Some("interior") => crate::walls::sweeps::SweepFace::Interior,
-        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
-    };
+    let ids = named_walls(c, &s.model, p)?;
+    let face = sweep_face(c, p)?.unwrap_or_default();
     let vertical = flag(c, p, "vertical")?;
     if vertical && p.get("height").is_some_and(|v| !v.is_null()) {
         return Err(bad(c, "a vertical sweep runs base to top: give `along`, not `height`"));
@@ -30185,21 +30577,26 @@ fn sweep_returns(
 /// The wall's `sweep`th sweep named by `p`'s `wall` and `sweep`, for changing.
 /// Which of wall `id`'s sweeps `v` names: its index in the wall's `sweeps` (0 first), or its own id or GUID.
 fn sweep_named(c: &str, id: Id, w: &Wall, v: Option<&Value>) -> Result<usize, String> {
-    let count = w.sweeps.len();
-    let missing = || bad(c, "`sweep`, its index in the wall's `sweeps` or its own id or GUID, is required");
+    one_named(c, id, "sweep", &w.sweeps.iter().map(|x| (x.id, x.guid)).collect::<Vec<_>>(), v)
+}
+
+/// Which of `list`, the ids and GUIDs of wall `id`'s sweeps or its reveals (`kind`), `v` names, as [`sweep_named`] reads it.
+fn one_named(c: &str, id: Id, kind: &str, list: &[(Id, Guid)], v: Option<&Value>) -> Result<usize, String> {
+    let count = list.len();
+    let missing = || bad(c, format!("`{kind}`, its index in the wall's `{kind}s` or its own id or GUID, is required"));
     let found = match v.filter(|v| !v.is_null()).ok_or_else(missing)? {
         Value::String(t) => {
-            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`sweep` {t:?} isn't a GUID")))?;
-            w.sweeps.iter().position(|x| x.guid == g)
+            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`{kind}` {t:?} isn't a GUID")))?;
+            list.iter().position(|x| x.1 == g)
         }
         Value::Number(n) => match n.as_u64() {
             Some(k) if (k as usize) < count && k < crate::ids::FIRST_ID => Some(k as usize),
-            Some(k) if k >= crate::ids::FIRST_ID => w.sweeps.iter().position(|x| x.id == k),
+            Some(k) if k >= crate::ids::FIRST_ID => list.iter().position(|x| x.0 == k),
             _ => None,
         },
-        other => return Err(bad(c, format!("`sweep` is an index, an id or a GUID, not {other}"))),
+        other => return Err(bad(c, format!("`{kind}` is an index, an id or a GUID, not {other}"))),
     };
-    found.ok_or_else(|| bad(c, format!("wall {id} has {count} sweeps; none is {}", v.map_or(String::new(), Value::to_string))))
+    found.ok_or_else(|| bad(c, format!("wall {id} has {count} {kind}s; none is {}", v.map_or(String::new(), Value::to_string))))
 }
 
 fn sweep_of<'a>(c: &str, s: &'a mut Session, p: &Value) -> Result<(Id, usize, &'a mut crate::walls::sweeps::WallSweep), String> {
@@ -30273,12 +30670,7 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
     }
     let profile = string(c, p, "profile")?;
     let type_name = string(c, p, "type")?;
-    let face = match string(c, p, "face")?.as_deref() {
-        None => None,
-        Some("exterior") => Some(crate::walls::sweeps::SweepFace::Exterior),
-        Some("interior") => Some(crate::walls::sweeps::SweepFace::Interior),
-        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
-    };
+    let face = sweep_face(c, p)?;
     let height = num(c, p, "height")?;
     let offset = num(c, p, "offset")?;
     let along = num(c, p, "along")?;
@@ -30356,6 +30748,202 @@ fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
     let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
     let n = sweep_named(c, id, w, p.get("sweep"))?;
     w.sweeps.remove(n);
+    Ok(json!({"wall": id, "removed": n}))
+}
+
+/// The starter groove's family and type, added to the project where it hasn't them.
+fn starter_reveal(s: &mut Session) -> Result<(String, String), String> {
+    let (name, type_name, size) = crate::walls::sweeps::reveals::starter(&s.model);
+    if s.model.families.get(&name).is_some_and(|f| f.is_profile() && f.types.contains_key(type_name)) {
+        return Ok((name, type_name.into()));
+    }
+    if s.model.families.contains_key(&name) {
+        return Err(format!("the project's family `{name}` isn't the starter groove; name a `profile` and `type` for the reveal"));
+    }
+    family(
+        s,
+        &json!({"name": name, "category": "profile",
+                "parameters": [{"name": "Depth", "kind": "length", "value": size}, {"name": "Height", "kind": "length", "value": size}],
+                "types": {type_name: {}},
+                "profile": [{"start": [0, "-Height / 2"], "end": ["Depth", "-Height / 2"]},
+                            {"start": ["Depth", "-Height / 2"], "end": ["Depth", "Height / 2"]},
+                            {"start": ["Depth", "Height / 2"], "end": [0, "Height / 2"]},
+                            {"start": [0, "Height / 2"], "end": [0, "-Height / 2"]}]}),
+    )?;
+    Ok((name, type_name.into()))
+}
+
+/// Wall Reveal: a profile family's type cut into walls' faces, one groove on each wall, so their corners mitre.
+fn wall_reveal(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal";
+    only(c, p, &["walls", "profile", "type", "face", "height", "vertical", "along", "start_offset", "end_offset"])?;
+    let ids = named_walls(c, &s.model, p)?;
+    let vertical = flag(c, p, "vertical")?;
+    let (height, along) = (num(c, p, "height")?, num(c, p, "along")?);
+    let (height, along) = match (vertical, height, along) {
+        (true, None, Some(along)) => (0.0, along),
+        (true, Some(_), _) => return Err(bad(c, "a vertical reveal runs base to top: give `along`, not `height`")),
+        (true, None, None) => return Err(bad(c, "`along`, mm from the wall's start, is required for a vertical reveal")),
+        (false, Some(height), None) => (height, 0.0),
+        (false, _, Some(_)) => return Err(bad(c, "`along` places a vertical reveal: add `vertical: true`, or give `height` alone")),
+        (false, None, None) => return Err(bad(c, "`height`, mm over the wall's base, is required")),
+    };
+    let (profile, type_name) = match (string(c, p, "profile")?, string(c, p, "type")?) {
+        (Some(f), Some(t)) => (f, t),
+        // A family of one type needs no naming of it.
+        (Some(f), None) => match s.model.families.get(&f).map(|x| x.types.keys().collect::<Vec<_>>()).as_deref() {
+            Some([only]) => {
+                let only = only.to_string();
+                (f, only)
+            }
+            _ => return Err(bad(c, "`type`, the profile family's type, is required")),
+        },
+        (None, Some(_)) => return Err(bad(c, "`type` is a type of `profile`: give both, or neither for the starter groove")),
+        (None, None) => starter_reveal(s)?,
+    };
+    let reveal = WallReveal {
+        id: 0,
+        guid: Guid::default(),
+        profile,
+        type_name,
+        face: sweep_face(c, p)?.unwrap_or_default(),
+        height,
+        vertical,
+        along,
+        start_offset: num(c, p, "start_offset")?.unwrap_or(0.0),
+        end_offset: num(c, p, "end_offset")?.unwrap_or(0.0),
+        comments: String::new(),
+        mark: String::new(),
+    };
+    let mut at = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.reveals.push(reveal.clone());
+        at.push(w.reveals.len() - 1);
+    }
+    for (id, n) in ids.iter().zip(&at) {
+        reveal_cuts(c, s, *id, *n)?;
+    }
+    Ok(json!({"walls": ids, "reveals": at}))
+}
+
+/// Refuses reveal `n` of wall `id` where, as it's given, it can't be cut or takes nothing more from the wall (it lies in an
+/// opening or in another groove); a wall changed under it after is no error ([`crate::walls::sweeps::reveals::why_not`]).
+fn reveal_cuts(c: &str, s: &mut Session, id: Id, n: usize) -> Result<(), String> {
+    use crate::walls::sweeps::reveals;
+    let Some(w) = s.model.wall(id) else { return Ok(()) };
+    crate::walls::sweeps::check(&s.model, w, &format!("wall {id}"))?;
+    let Some(r) = w.reveals.get(n) else { return Ok(()) };
+    let tris = reveals::cutter(&s.model, id, w, r, None).map_err(|why| bad(c, format!("the reveal can't be cut in wall {id}: {why}")))?;
+    let total: usize = reveals::cutters(&s.model, id, None).iter().map(|(_, t)| t.len()).sum();
+    if !reveals::cutters(&s.model, id, None).iter().any(|(k, _)| *k == n) {
+        return Err(bad(
+            c,
+            format!(
+                "wall {id}'s reveals would make more than {} triangles ({total} before this one); use a simpler profile or fewer reveals",
+                crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+            ),
+        ));
+    }
+    // What it takes beside the wall's other voids: the wall without it, cut by it.
+    let mut without = Model::clone(&s.model);
+    if let Some(Element::Wall(w)) = without.elements.get_mut(id) {
+        w.reveals.remove(n);
+    }
+    // Nor may it leave nothing of the wall between it and a groove on the other face, whichever came first.
+    if let Some(k) = w.reveals.iter().position(|o| reveals::through(&s.model, w, r, o)) {
+        return Err(bad(
+            c,
+            format!("with reveal {k} on its other face the reveal would cut wall {id} in two there; use shallower profiles or move one"),
+        ));
+    }
+    let takes = crate::view3d::takes_from_target(&without, id, &[tris]).map_err(|why| {
+        if !why.contains(crate::csg::TOO_MUCH) {
+            return bad(c, format!("the reveal can't be cut in wall {id}: {why}"));
+        }
+        let (curved, cut) = (if w.arc == 0.0 { "" } else { "curved " }, w.reveals.len() - 1);
+        bad(
+            c,
+            format!(
+                "{curved}wall {id} can take no more grooves of this profile: {cut} are cut in it; use a simpler profile, or fewer of them"
+            ),
+        )
+    })?;
+    if takes {
+        return Ok(());
+    }
+    Err(bad(
+        c,
+        format!("the reveal takes nothing from wall {id}: it lies in an opening or in another groove; put it elsewhere on the face"),
+    ))
+}
+
+/// A placed reveal's properties changed: a key left out kept.
+fn wall_reveal_set(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal_set";
+    let keys = ["profile", "type", "face", "height", "along", "start_offset", "end_offset", "comments", "mark"];
+    only(c, p, &[&["wall", "reveal"], &keys[..]].concat())?;
+    if keys.iter().all(|k| p.get(*k).is_none_or(Value::is_null)) {
+        return Err(bad(
+            c,
+            "give what to change: `profile`, `type`, `face`, `height`, `along`, `start_offset`, `end_offset`, `comments` or `mark`",
+        ));
+    }
+    let (profile, type_name) = (string(c, p, "profile")?, string(c, p, "type")?);
+    let (comments, mark) = (string(c, p, "comments")?, string(c, p, "mark")?);
+    let face = sweep_face(c, p)?;
+    let (height, along) = (num(c, p, "height")?, num(c, p, "along")?);
+    let (start, end) = (num(c, p, "start_offset")?, num(c, p, "end_offset")?);
+    let (id, n) = reveal_of(c, s, p)?;
+    let Some(r) = s.model_mut().elements.get_mut(id).and_then(|e| if let Element::Wall(w) = e { w.reveals.get_mut(n) } else { None })
+    else {
+        return Err(bad(c, format!("wall {id} has no reveal {n}")));
+    };
+    if r.vertical && height.is_some() {
+        return Err(bad(c, "a vertical reveal runs base to top: move it with `along`, not `height`"));
+    }
+    if !r.vertical && along.is_some() {
+        return Err(bad(c, "`along` is where a vertical reveal stands; this one runs along the wall: give `height`"));
+    }
+    let before = r.clone();
+    r.profile = profile.unwrap_or_else(|| before.profile.clone());
+    r.type_name = type_name.unwrap_or_else(|| before.type_name.clone());
+    r.face = face.unwrap_or(before.face);
+    r.height = height.unwrap_or(before.height);
+    r.along = along.unwrap_or(before.along);
+    r.start_offset = start.unwrap_or(before.start_offset);
+    r.end_offset = end.unwrap_or(before.end_offset);
+    r.comments = comments.unwrap_or_else(|| before.comments.clone());
+    r.mark = mark.unwrap_or_else(|| before.mark.clone());
+    let now = r.clone();
+    // Its words alone changed: nothing to cut again, even while its wall can't take it.
+    if (WallReveal { comments: String::new(), mark: String::new(), ..now.clone() })
+        != (WallReveal { comments: String::new(), mark: String::new(), ..before })
+    {
+        reveal_cuts(c, s, id, n)?;
+    }
+    Ok(json!({"wall": id, "reveal": n, "profile": now.profile, "type": now.type_name, "face": now.face, "height": now.height,
+              "along": now.along, "start_offset": now.start_offset, "end_offset": now.end_offset, "comments": now.comments,
+              "mark": now.mark}))
+}
+
+/// The wall and which of its reveals `p` names in `wall` and `reveal`.
+fn reveal_of(c: &str, s: &Session, p: &Value) -> Result<(Id, usize), String> {
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let w = s.model.wall(id).ok_or_else(|| bad(c, format!("{what} {id} isn't a wall")))?;
+    let parts: Vec<_> = w.reveals.iter().map(|x| (x.id, x.guid)).collect();
+    Ok((id, one_named(c, id, "reveal", &parts, p.get("reveal"))?))
+}
+
+/// Remove Wall Reveal: take one of a wall's reveals off.
+fn wall_reveal_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal_remove";
+    only(c, p, &["wall", "reveal"])?;
+    let (id, n) = reveal_of(c, s, p)?;
+    if let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) {
+        w.reveals.remove(n);
+    }
     Ok(json!({"wall": id, "removed": n}))
 }
 
@@ -31174,6 +31762,9 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
                 for (sw, was) in w.sweeps.iter_mut().zip(&old.sweeps) {
                     (sw.along, sw.start_offset, sw.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
                 }
+                for (r, was) in w.reveals.iter_mut().zip(&old.reveals) {
+                    (r.along, r.start_offset, r.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
+                }
             }
             (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
                 x.profile = old.profile.iter().map(|q| along(*q)).collect();
@@ -31290,16 +31881,24 @@ fn split(s: &mut Session, p: &Value) -> R {
     (first.end, second.start) = (cut, cut);
     // Each part keeps the sweeps on it, measured from its own start.
     // Its offsets are along the face it runs on, which a corner's join takes past the location line or cuts back.
-    let shared: Vec<_> = first
-        .sweeps
-        .iter()
-        .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
-            Some((at, length)) => sw.split(at, length),
-            None => sw.split(along, len),
-        })
-        .collect();
-    first.sweeps = shared.iter().filter_map(|(a, _)| a.clone()).collect();
-    second.sweeps = shared.into_iter().filter_map(|(_, b)| b).collect();
+    let share = |list: &[crate::walls::sweeps::WallSweep]| -> (Vec<_>, Vec<_>) {
+        let parts: Vec<_> = list
+            .iter()
+            .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
+                Some((at, length)) => sw.split(at, length),
+                None => sw.split(along, len),
+            })
+            .collect();
+        (parts.iter().filter_map(|(a, _)| a.clone()).collect(), parts.into_iter().filter_map(|(_, b)| b).collect())
+    };
+    (first.sweeps, second.sweeps) = share(&first.sweeps);
+    let grooves: Vec<_> = first.reveals.iter().map(WallReveal::as_sweep).collect();
+    let (mut before, mut after) = share(&grooves);
+    // An upright groove just where the wall is split, a control joint, starts the second part.
+    let joint = |r: &crate::walls::sweeps::WallSweep| r.vertical && (r.along - along).abs() <= TOL;
+    after.extend(before.iter().filter(|r| joint(r)).map(|r| crate::walls::sweeps::WallSweep { along: 0.0, ..r.clone() }));
+    before.retain(|r| !joint(r));
+    (first.reveals, second.reveals) = (before.iter().map(WallReveal::of).collect(), after.iter().map(WallReveal::of).collect());
     // Neither piece is the mass's face now.
     massing::detach(&mut first.params);
     massing::detach(&mut second.params);
@@ -33390,6 +33989,7 @@ fn stair_opening(s: &mut Session, p: &Value) -> R {
                 height: thickness + 2.0,
                 base_offset: f.offset - thickness - 1.0,
                 sketch: Vec::new(),
+                params: Default::default(),
             }
         }));
     }
