@@ -282,6 +282,7 @@ impl BimApp {
                 Some(Element::Section(_) | Element::Elevation(_)) => model.elements.id(v.view).map(Sheet::Section),
                 Some(Element::DetailView(_)) if model.plan_level(v.view).is_some() => model.elements.id(v.view).map(Sheet::Plan),
                 Some(Element::DetailView(_)) => model.elements.id(v.view).map(Sheet::Section),
+                Some(Element::DraftingView(_)) => model.elements.id(v.view).map(Sheet::Drafting),
                 Some(Element::View3D(_)) => Some(Sheet::View3D),
                 Some(Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_)) => {
                     model.elements.id(v.view).map(Sheet::Table)

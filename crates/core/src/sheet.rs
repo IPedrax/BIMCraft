@@ -91,6 +91,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
             let from = if m.section_geometry(view).is_some() { P2(v.region[0].0, 0.0) } else { P2(0.0, 0.0) };
             render::detail_extent(m, view)?.into_iter().map(|p| turn(p - from, angle)).collect()
         }
+        Element::DraftingView(_) => render::drafting_extent(m, view)?.into_iter().collect(),
         Element::Schedule(sc) => {
             let (width, height) = table_size(&table_of(m, m.elements.id(view), sc, on));
             return Some(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width, height });
@@ -2434,9 +2435,9 @@ fn view_into(
             drawing
         }
         // A detail of a plan is drawn as the plan is, cropped to its region.
-        Some(Element::DetailView(_)) if m.plan_level(id).is_some() => render::detail_at(m, id, view, 1.0),
+        Some(Element::DetailView(v)) if v.target.is_none() && m.plan_level(id).is_some() => render::detail_at(m, id, view, 1.0),
         // A detail of a section or an elevation goes over the picture of what lies beyond its fragment.
-        Some(Element::DetailView(_)) => {
+        Some(Element::DetailView(v)) if v.target.is_none() => {
             let w = &work.of(m, id);
             let img = render::section_picture_in(m, w, id, view, &[]);
             let drawing = match &img {
@@ -2456,6 +2457,8 @@ fn view_into(
             }
             drawing
         }
+        // A drafting view is its annotation alone, drawn as it is.
+        Some(Element::DraftingView(_)) => render::drafting_at(m, id, view, 1.0),
         // Its title is its first row; it has no view title under it.
         Some(Element::Schedule(sc)) => {
             table(d, m, m.elements.id(id), sc, on, (ox, oy));

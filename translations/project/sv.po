@@ -472,6 +472,10 @@ msgstr "Dubbelskjut"
 msgid "Double Swing"
 msgstr "Dubbelslag"
 
+#: crates/core/src/commands.rs:21435
+msgid "Drafting"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:932
 msgid "Down Conductor"
 msgstr ""

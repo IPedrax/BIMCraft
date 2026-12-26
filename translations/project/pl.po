@@ -472,6 +472,10 @@ msgstr "Przesuwne dwuskrzydłowe"
 msgid "Double Swing"
 msgstr "Rozwierane dwuskrzydłowe"
 
+#: crates/core/src/commands.rs:21435
+msgid "Drafting"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:932
 msgid "Down Conductor"
 msgstr "Przewód odprowadzający"

@@ -472,6 +472,10 @@ msgstr "Dvoukřídlé posuvné"
 msgid "Double Swing"
 msgstr "Dvoukřídlé otočné"
 
+#: crates/core/src/commands.rs:21435
+msgid "Drafting"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:932
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"

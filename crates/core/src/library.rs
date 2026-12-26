@@ -2132,6 +2132,7 @@ impl crate::model::Element {
             | Element::NorthArrow(_)
             | Element::ColumnSchedule(_)
             | Element::DetailView(_)
+            | Element::DraftingView(_)
             | Element::Link(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)

@@ -478,6 +478,8 @@ pub enum RowKind {
     Section,
     /// A callout, of the view `parent` is.
     Callout,
+    /// A drafting view: a drawing of the project's own.
+    Drafting,
     Schedule,
     PanelSchedule,
     RebarDetail,
@@ -494,6 +496,8 @@ pub enum Opens {
     Ceiling(Id),
     /// A section, an elevation, or a callout of one.
     Section(Id),
+    /// A drafting view, or the one a reference callout refers to.
+    Drafting(Id),
     /// A 3D view; none, the default `{3D}` before it is an element.
     View3D(Option<Id>),
     /// One of the schedules every project has, before it is the project's own, by category.
@@ -629,14 +633,36 @@ fn view_rows(m: &Model) -> Vec<Row> {
         .filter_map(|id| {
             let Some(Element::DetailView(v)) = m.elements.get(id) else { return None };
             let parent = m.elements.id(v.parent)?;
-            Some((m.view_name(parent).unwrap_or_default().to_string(), v.name.clone(), id, parent))
+            // A reference callout is named by the drafting view it opens.
+            let name = m.view_name(id).unwrap_or(&v.name).to_string();
+            Some((m.view_name(parent).unwrap_or_default().to_string(), name, id, parent))
         })
         .collect();
     details.sort();
     for (_, name, id, parent) in details {
-        let opens = if m.plan_level(id).is_some() { Opens::Plan(id) } else { Opens::Section(id) };
+        let target = match m.elements.get(id) {
+            Some(Element::DetailView(v)) => v.target.and_then(|t| m.elements.id(t)),
+            _ => None,
+        };
+        let opens = match target {
+            Some(t) => Opens::Drafting(t),
+            None if m.plan_level(id).is_some() => Opens::Plan(id),
+            None => Opens::Section(id),
+        };
         out.push(Row { parent: Some(parent), ..row(Item::View(m.guid(id)), Vec::new(), opens, RowKind::Callout, &name, id) });
     }
+    let mut drawings: Vec<(String, Id)> = m
+        .rare("drafting")
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::DraftingView(v)) => Some((v.name.clone(), id)),
+            _ => None,
+        })
+        .collect();
+    drawings.sort();
+    out.extend(
+        drawings.into_iter().map(|(name, id)| row(Item::View(m.guid(id)), Vec::new(), Opens::Drafting(id), RowKind::Drafting, &name, id)),
+    );
     out
 }
 
@@ -708,7 +734,8 @@ pub fn tree_of(m: &Model, id: Id) -> Option<Tree> {
         | Element::Section(_)
         | Element::Elevation(_)
         | Element::View3D(_)
-        | Element::DetailView(_) => Some(Tree::Views),
+        | Element::DetailView(_)
+        | Element::DraftingView(_) => Some(Tree::Views),
         _ => None,
     }
 }
@@ -787,6 +814,7 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
                 let parent = row.parent.and_then(|p| m.view_name(p)).unwrap_or_default().to_string();
                 vec![word(ui_msg!("Callouts"), 5.0), value(parent, 0.0)]
             }
+            RowKind::Drafting => vec![word(ui_msg!("Drafting Views"), 6.0)],
             RowKind::PanelSchedule => vec![word(ui_msg!("Panel Schedules"), 1.0)],
             RowKind::RebarDetail => vec![word(ui_msg!("Reinforcement Details"), 2.0)],
             RowKind::ColumnSchedule => vec![word(ui_msg!("Graphical Column Schedules"), 3.0)],

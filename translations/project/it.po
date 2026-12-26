@@ -472,6 +472,10 @@ msgstr "Scorrevole doppia"
 msgid "Double Swing"
 msgstr "Doppio battente"
 
+#: crates/core/src/commands.rs:21435
+msgid "Drafting"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:932
 msgid "Down Conductor"
 msgstr "Calata"

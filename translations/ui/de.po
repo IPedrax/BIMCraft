@@ -2684,6 +2684,10 @@ msgstr ""
 msgid "Annotation Symbol"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6330
+msgid "Annotation Symbol: click in a plan, a section or a drafting view to place the family and type in the Options Bar"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:5145
 msgid "Annotation crop: notes, tags and dimensions out to here show. Drag to change."
 msgstr ""
@@ -4801,6 +4805,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8473
 msgid "Callout `{}` made: open it from the Project Browser, or double-click its mark"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6380
+msgid "Callout made: its mark opens `{}`; open it by double-clicking the mark"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8630
@@ -7009,6 +7017,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10684
 msgid "Click where the annotation symbol goes."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8401
+msgid "Click where the annotation symbol goes; the Options Bar names its family and type."
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:803
@@ -10678,6 +10690,34 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "Zeichnen"
+
+#: crates/core/src/commands.rs:2042
+#: crates/ui-egui/src/lib.rs:2790
+#: crates/ui-egui/src/lib.rs:6530
+#: crates/ui-egui/src/properties.rs:3400
+#: crates/ui-egui/src/properties.rs:3406
+msgid "Drafting View"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6358
+msgid "Drafting View `{}` made: draw in it, and place it on a sheet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3420
+msgid "Drafting View:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6528
+msgid "Drafting View: a drawing of the project's own, in its own 2D coordinates, showing no model; draw in it, place it on a sheet, and replace it with a callout once the model has the detail"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5036
+msgid "Drafting View: {}"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1606
+msgid "Drafting Views"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2768
 msgid "Drag Elements on Selection"
@@ -21217,6 +21257,10 @@ msgstr ""
 msgid "No Clip"
 msgstr "Kein Zuschnitt"
 
+#: crates/ui-egui/src/lib.rs:7831
+msgid "No annotation families: make one in the Family Editor, of category Annotation."
+msgstr ""
+
 #: crates/core/src/model.rs:4469
 msgid "No Title Block"
 msgstr ""
@@ -21264,6 +21308,14 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1914
 msgid "No dictionary is loaded yet."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3424
+msgid "No drafting views yet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7892
+msgid "No drafting views yet: make one with View > Create > Drafting View."
 msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1448
@@ -24414,6 +24466,10 @@ msgstr "Skizzenlinien wählen (ein Rahmen wählt mehrere); das Ende einer gewäh
 msgid "Pick text files or pictures, or drop them here"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6369
+msgid "Pick the drafting view the callout refers to"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1009
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
 msgstr ""
@@ -24682,6 +24738,10 @@ msgstr ""
 #: crates/ui-egui/src/mep.rs:88
 msgid "Place Air Terminal"
 msgstr "Luftauslass platzieren"
+
+#: crates/ui-egui/src/lib.rs:2699
+msgid "Place Annotation Symbol"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3501
 msgid "Place Area"
@@ -26835,6 +26895,10 @@ msgstr ""
 msgid "Reference Tower"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:7879
+msgid "Reference a drafting view"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:165
 msgid "References"
 msgstr ""
@@ -27382,6 +27446,10 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:783
 msgid "Replace Surface Image"
+msgstr ""
+
+#: crates/core/src/commands.rs:2054
+msgid "Replace View"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:506
@@ -30478,6 +30546,10 @@ msgstr "Anzeigen: die Arbeitsebene eingefärbt in der Ansicht, ein oder aus"
 #: crates/core/src/fixtures.rs:166
 msgid "Shower"
 msgstr "Dusche"
+
+#: crates/ui-egui/src/properties.rs:3399
+msgid "Shows:"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1587
 msgid "Shown Height"
@@ -35054,6 +35126,10 @@ msgstr ""
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:3439
+msgid "There are no drafting views: make one with View > Create > Drafting View first."
+msgstr ""
+
 #: crates/ui-egui/src/family_browser.rs:381
 msgid "There are no families in {}."
 msgstr ""
@@ -35561,6 +35637,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5840
 msgid "This stair meets every rule of the project's building code."
+msgstr ""
+
+#: crates/ui-egui/src/drafting.rs:104
+msgid "This tool needs a plan, a section or the 3D view: open one to use it."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10796
@@ -42744,6 +42824,11 @@ msgctxt "category"
 msgid "Down Conductor"
 msgstr "Ableitung"
 
+#: crates/ui-egui/src/lang.rs:327
+msgctxt "category"
+msgid "Drafting View"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:354
 msgctxt "category"
 msgid "Downspout"
@@ -43382,6 +43467,11 @@ msgstr "Türen"
 msgctxt "category-plural"
 msgid "Down Conductors"
 msgstr "Ableitungen"
+
+#: crates/ui-egui/src/lang.rs:327
+msgctxt "category-plural"
+msgid "Drafting Views"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:354
 msgctxt "category-plural"

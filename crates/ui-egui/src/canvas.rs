@@ -4291,9 +4291,16 @@ impl BimApp {
             self.open_sheet(Sheet::Section(id));
             return;
         }
-        // A double click on a detail's callout opens the detail.
+        // A double click on a detail's callout opens the detail; a reference callout opens the drafting view it refers to.
         if double_clicked && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_)))) {
-            self.open_sheet(if model.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) });
+            let sheet = match model.elements.get(id) {
+                Some(Element::DetailView(v)) if v.target.is_some() => {
+                    v.target.and_then(|t| model.elements.id(t)).map_or_else(|| Sheet::Section(id), Sheet::Drafting)
+                }
+                _ if model.plan_level(id).is_some() => Sheet::Plan(id),
+                _ => Sheet::Section(id),
+            };
+            self.open_sheet(sheet);
             return;
         }
         // A double click on a camera's mark opens its 3D view.
@@ -5592,7 +5599,7 @@ impl BimApp {
         Some(m.tag_head(t)?.1 + home)
     }
 
-    fn click(&mut self, m: &Model, (level, key): (Id, Id), v: &View, at: (f32, f32), hovered: Option<Id>, mods: Modifiers) {
+    pub(crate) fn click(&mut self, m: &Model, (level, key): (Id, Id), v: &View, at: (f32, f32), hovered: Option<Id>, mods: Modifiers) {
         // Edit Dimension References: picks take references out or put them in, a click away fixes the line.
         if self.dimension_refs_edit.is_some() {
             self.dimension_refs_click(m, key, v, at, hovered);
@@ -5626,6 +5633,8 @@ impl BimApp {
             return;
         }
         // Walls' Outline's panel is open: its clicks pick walls before this (`canvas.rs`), so nothing reaches the tool.
+        // A drafting view is its own 2D sheet: what is dimensioned there names the view, not a level.
+        let drafting = matches!(m.elements.get(key), Some(Element::DraftingView(_)));
         match &self.tool {
             Tool::Table | Tool::Legend | Tool::NoteBlock => {}
             Tool::WallSweep => {
@@ -6058,6 +6067,9 @@ impl BimApp {
                         let at = round(v.mm(at));
                         let (kind, orient) = mode.kind(m, &refs, at);
                         let mut p = json!({"kind": kind, "refs": refs, "at": point(at), "level": key});
+                        if drafting {
+                            p["view"] = json!(key);
+                        }
                         if let Some(o) = orient {
                             p["orient"] = json!(o);
                         }
@@ -6081,7 +6093,10 @@ impl BimApp {
                         self.tool = Tool::Angular(refs);
                     }
                     _ if refs.len() == 2 => {
-                        let p = json!({"kind": "angular", "refs": refs, "at": point(round(v.mm(at))), "level": key});
+                        let mut p = json!({"kind": "angular", "refs": refs, "at": point(round(v.mm(at))), "level": key});
+                        if drafting {
+                            p["view"] = json!(key);
+                        }
                         if self.run("dimension", p).is_some() {
                             self.tool = Tool::Angular(Vec::new());
                         }
@@ -6110,6 +6125,9 @@ impl BimApp {
                     (2, _) => {}
                     _ => {
                         let mut p = json!({"kind": kind, "refs": picked, "at": point(round(v.mm(at))), "level": key});
+                        if drafting {
+                            p["view"] = json!(key);
+                        }
                         if let Some(t) = self.dimension_type_for(kind) {
                             p["type"] = json!(t);
                         }
@@ -6181,14 +6199,6 @@ impl BimApp {
                         self.run("tag", json!({"ids": [host], "level": key, "span": span}));
                         self.tool = Tool::FramingCallout(None);
                     }
-                }
-            }
-            Tool::FramingTag => {
-                if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
-                    self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
-                } else {
-                    let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
-                    self.status = Status { text, error: false, folders: Vec::new() };
                 }
             }
             Tool::Tag => {
@@ -8897,6 +8907,97 @@ impl BimApp {
 
     /// What the tool would do at pixel `q`: a chain's next segment, the room a click would bound,
     /// where a move, turn or mirror puts the selection, the line Align or Offset would use.
+    /// The preview of what a click would make, in a view that isn't a plan (a drafting view): its own key, in its own
+    /// coordinates. `preview` itself, with a scene of that view.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn preview_in(
+        &self,
+        p: &Painter,
+        m: &Model,
+        d: &Drawing,
+        v: &View,
+        level: Id,
+        key: Id,
+        q: (f32, f32),
+        hovered: Option<Id>,
+        shift: bool,
+    ) {
+        let sc = Scene { p, m, d, place: Place::at(p.clip_rect().min), level, key, v };
+        self.preview(&sc, q, hovered, shift);
+    }
+
+    /// A drag in a view that isn't a plan (a drafting view): from an element it moves the selection, from empty paper it boxes
+    /// what it covers, as a plan's drag does; the ghost and the box are drawn as the plan draws them. True when the drag was
+    /// taken this frame (so a click need not be read as well).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn flat_drag(
+        &mut self,
+        p: &Painter,
+        m: &Model,
+        d: &Drawing,
+        v: &View,
+        level: Id,
+        rect: Rect,
+        response: &Response,
+        ui: &Ui,
+        local: Option<(f32, f32)>,
+        place: Place,
+    ) -> bool {
+        let mut taken = false;
+        // A release the view never saw (outside it, or the window) leaves no drag behind to swallow the next clicks.
+        if !ui.input(|i| i.pointer.primary_down()) && !response.drag_stopped() {
+            self.canvas.drag = None;
+        }
+        if response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            let o = (o.x - rect.min.x, o.y - rect.min.y);
+            self.canvas.prior = None;
+            self.canvas.drag = Some(match d.pick(o, PICK) {
+                Some(id) => {
+                    self.grab(id);
+                    Drag::Move { base: self.snap_point(m, level, v, o, &[], false) }
+                }
+                None => Drag::Box(o),
+            });
+            taken = true;
+        }
+        // What the drag would do, drawn as the plan draws it.
+        if let (Some(Drag::Move { base }), Some(q)) = (self.canvas.drag, local) {
+            let square = ui.input(|i| i.modifiers.shift) || self.constrain;
+            let by = self.dragged(m, level, v, base, q, &self.selection, square);
+            let (a, b) = (v.px(base), v.px(base + by));
+            ghost(p, place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            taken = true;
+        } else if let (Some(Drag::Box(from)), Some(q)) = (self.canvas.drag, local) {
+            p.extend(box_shapes(rect, from, q));
+            taken = true;
+        }
+        // The pointer as the plan reads it when a drag ends: where it was let go, in or out of the view.
+        let at = ui.input(|i| i.pointer.latest_pos()).map(|p| (p.x - rect.min.x, p.y - rect.min.y));
+        if response.drag_stopped()
+            && let (Some(drag), Some(q)) = (self.canvas.drag.take(), at)
+            && self.finish_drag()
+        {
+            match drag {
+                Drag::Move { base } => {
+                    let square = ui.input(|i| i.modifiers.shift) || self.constrain;
+                    let by = self.dragged(m, level, v, base, q, &self.selection, square);
+                    if by.length() > 0.0 && !self.move_point(by) {
+                        self.run("move", json!({"ids": self.selection, "by": point(by)}));
+                    }
+                }
+                Drag::Box(from) => {
+                    let found = crate::groups::picks(m, &d.in_box(from, q, q.0 < from.0), None, None, true);
+                    self.pick_up(found, click_modifiers(ui));
+                }
+            }
+            taken = true;
+        }
+        taken
+    }
+
     fn preview(&self, sc: &Scene, q: (f32, f32), hovered: Option<Id>, shift: bool) {
         let (p, m, v, level, key) = (sc.p, sc.m, sc.v, sc.level, sc.key);
         let origin = p.clip_rect().min;

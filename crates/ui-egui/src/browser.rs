@@ -179,6 +179,7 @@ impl Pick {
             Element::Level(_) => Pick::View(Sheet::Plan(view)),
             Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
             Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
+            Element::DraftingView(_) => Pick::View(Sheet::Drafting(view)),
             Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => {
                 Pick::View(Sheet::Table(view))
             }
@@ -221,6 +222,7 @@ impl BrowserSel {
             BrowserSel::View(Pick::View(Sheet::Plan(id)))
             | BrowserSel::View(Pick::View(Sheet::Ceiling(id)))
             | BrowserSel::View(Pick::View(Sheet::Section(id)))
+            | BrowserSel::View(Pick::View(Sheet::Drafting(id)))
             | BrowserSel::View(Pick::View(Sheet::Paper(id)))
             | BrowserSel::View(Pick::View(Sheet::Table(id))) => Some(BrowserDelete::Element(*id)),
             BrowserSel::View(Pick::View3D(Some(id))) => Some(BrowserDelete::Element(*id)),
@@ -1475,7 +1477,7 @@ impl BimApp {
         let m = &self.session.model;
         let gone = match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) => m.level(id).is_none() && m.elements.get(id).is_none(),
-            Sheet::Section(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
+            Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
             Sheet::Paper(id) => m.sheet(id).is_none(),
             Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..) => false,
         };
@@ -1550,6 +1552,7 @@ impl BimApp {
                         | Element::Section(_)
                         | Element::Elevation(_)
                         | Element::DetailView(_)
+                        | Element::DraftingView(_)
                         | Element::View3D(_)
                         | Element::Schedule(_)
                         | Element::PanelSchedule(_)
@@ -1876,7 +1879,7 @@ impl BimApp {
         let drag = match sheet {
             Sheet::Schedule(cat) => Some(DragPlace::Builtin(cat)),
             Sheet::Table(id) if matches!(m.elements.get(id), Some(Element::Schedule(_))) => Some(DragPlace::Schedule(id)),
-            Sheet::Plan(id) | Sheet::Section(id) => Some(DragPlace::View(id)),
+            Sheet::Plan(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(DragPlace::View(id)),
             // A ceiling plan is placed once it is a view of its own; a level's is its floor plan's.
             Sheet::Ceiling(id) if m.plan_view(id).is_some_and(|v| v.ceiling) => Some(DragPlace::View(id)),
             _ => None,
@@ -2002,6 +2005,15 @@ impl BimApp {
                 }
                 self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)).with_menu(menu)
             }
+            // A drafting view, or a reference callout, which opens the drafting view it refers to.
+            (kind, Opens::Drafting(id)) => {
+                let own = r.element.unwrap_or(id);
+                let leaf = self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(own));
+                match kind {
+                    RowKind::Drafting => leaf.with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))]),
+                    _ => leaf,
+                }
+            }
             (_, Opens::Plan(id)) => self.view_leaf(&r.name, Sheet::Plan(id)).renamed(Ren::View(id)),
             (_, Opens::Section(id)) => self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)),
             (_, Opens::Builtin(cat)) => {
@@ -2027,6 +2039,7 @@ impl BimApp {
             RowKind::Elevation => Some(Icon::Elevation),
             RowKind::Section => Some(Icon::Section),
             RowKind::Callout => Some(Icon::DetailView),
+            RowKind::Drafting => Some(Icon::DraftingView),
             RowKind::Schedule | RowKind::PanelSchedule => Some(Icon::Schedule),
             RowKind::RebarDetail => Some(Icon::Rebar),
             RowKind::ColumnSchedule => Some(Icon::Schedule),
@@ -2054,6 +2067,7 @@ impl BimApp {
             Element::Elevation(_) => (Act::Open(Sheet::Section(id)), Icon::Elevation),
             Element::DetailView(_) if m.plan_level(id).is_some() => (Act::Open(Sheet::Plan(id)), Icon::DetailView),
             Element::DetailView(_) => (Act::Open(Sheet::Section(id)), Icon::DetailView),
+            Element::DraftingView(_) => (Act::Open(Sheet::Drafting(id)), Icon::DraftingView),
             Element::View3D(_) => (Act::Open3D(Some(id)), Icon::View3D),
             Element::Schedule(sc) => {
                 let builtin = SCHEDULES.iter().map(|(c, _)| *c).find(|c| schedule::standard_id(m, c) == Some(id) && *c == sc.of);
