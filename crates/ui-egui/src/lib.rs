@@ -7632,6 +7632,14 @@ impl BimApp {
                         self.run("language", json!({"code": l.code()}));
                     }
                 }
+                let ui_only: Vec<Lang> = Lang::ALL.into_iter().filter(|l| l.project_catalog().is_none()).collect();
+                if !ui_only.is_empty() {
+                    ui.separator();
+                    let note = t("Interface only — no project catalog yet; drawings stay in English");
+                    for l in ui_only {
+                        ui.add_enabled(false, egui::Button::selectable(false, l.label())).on_disabled_hover_text(note);
+                    }
+                }
             });
             // New and seldom wanted: the first of Settings' tools handed over when the window is narrow.
             let tip = msg!(

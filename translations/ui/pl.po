@@ -13542,6 +13542,10 @@ msgstr "Liczba całkowita"
 msgid "Intensity"
 msgstr "Intensywność"
 
+#: crates/ui-egui/src/lib.rs:7616
+msgid "Interface only — no project catalog yet; drawings stay in English"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:879
 msgid "Interface scale"
 msgstr "Skala interfejsu"
