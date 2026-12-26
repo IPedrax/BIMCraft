@@ -1275,6 +1275,8 @@ fn wall_piece(m: &Model, e: &OpeningTypeEntry, around: f64, faces: Vec<Vec<P2>>)
     bounds[2] += around;
     bounds[3] += around;
     bounds[1] = if floor { 0.0 } else { bounds[1] - around };
+    // A void that starts under the floor cuts no wall there, and leaves no outline below it.
+    let holes = if floor { holes.iter().map(|h| crate::geom::clip(h, |p| p.1)).filter(|h| h.len() >= 3).collect() } else { holes };
     let [xmin, zmin, xmax, zmax] = clear.bounds;
     let inside = |p: &P2| p.0 >= xmin && p.0 <= xmax && p.1 >= zmin && p.1 <= zmax;
     let covers = faces.into_iter().filter(|f| crate::geom::area(f).abs() > 1e-3 && !(whole && f.iter().all(inside))).map(ccw).collect();

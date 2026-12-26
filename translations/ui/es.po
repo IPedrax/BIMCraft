@@ -93,7 +93,7 @@ msgstr "0 para cualquier puerto libre; un puerto abierto pasa a uno nuevo"
 msgid "0.0.0.0 listens on every address of this machine's. From outside this network, guests need the port forwarded to it, which is for you to set up."
 msgstr "0.0.0.0 escucha en todas las direcciones de esta máquina. Desde fuera de esta red, los invitados necesitan que el puerto se redirija a ella, algo que te corresponde configurar a ti."
 
-#: crates/ui-egui/src/table_edit.rs:434
+#: crates/ui-egui/src/table_edit.rs:452
 msgid "0: 32 mm"
 msgstr ""
 
@@ -102,11 +102,11 @@ msgstr ""
 msgid "0: any free port"
 msgstr "0: cualquier puerto libre"
 
-#: crates/ui-egui/src/table_edit.rs:506
+#: crates/ui-egui/src/table_edit.rs:538
 msgid "0: as wide as its cells need"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:401
+#: crates/ui-egui/src/table_edit.rs:419
 msgid "0: as wide as the cells need"
 msgstr ""
 
@@ -1036,7 +1036,7 @@ msgstr ""
 msgid "Add Distribution System"
 msgstr "Añadir sistema de distribución"
 
-#: crates/core/src/commands.rs:2467
+#: crates/core/src/commands.rs:2468
 msgid "Add Family Parameters"
 msgstr ""
 
@@ -1215,11 +1215,11 @@ msgstr "Añadir al final"
 msgid "Add balusters"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:527
+#: crates/ui-egui/src/table_edit.rs:559
 msgid "Add column:"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:528
+#: crates/ui-egui/src/table_edit.rs:560
 msgid "Add column…"
 msgstr ""
 
@@ -1252,7 +1252,7 @@ msgstr "Añadir a Favoritos"
 msgid "Add to Favorites: the family to your Favorites"
 msgstr ""
 
-#: crates/core/src/commands.rs:3322
+#: crates/core/src/commands.rs:3323
 msgid "Add to Group"
 msgstr ""
 
@@ -1279,7 +1279,7 @@ msgstr "Añadir a la selección"
 msgid "Add {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3055
+#: crates/core/src/commands.rs:3056
 msgid "Add/Delete Vertex"
 msgstr ""
 
@@ -1432,7 +1432,7 @@ msgstr "Terminal aéreo (AT): un captor, donde hagas clic en la cubierta; Espaci
 msgid "Air Terminals"
 msgstr "Terminales aéreos"
 
-#: crates/core/src/commands.rs:2852
+#: crates/core/src/commands.rs:2853
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1069
 #: crates/ui-egui/src/editor/sketch.rs:2150
@@ -1584,7 +1584,7 @@ msgstr "Todo"
 msgid "All categories"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:525
+#: crates/ui-egui/src/table_edit.rs:557
 msgid "All columns are shown."
 msgstr ""
 
@@ -1606,7 +1606,7 @@ msgstr ""
 msgid "All sheets ({}), in one file"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:443
+#: crates/ui-egui/src/table_edit.rs:475
 msgid "All types"
 msgstr ""
 
@@ -2040,7 +2040,7 @@ msgstr "Se aplica a todas las vistas; se ajusta a la cuadrícula principal o a l
 #: crates/ui-egui/src/properties.rs:1343
 #: crates/ui-egui/src/stairdisplay.rs:136
 #: crates/ui-egui/src/standards.rs:934
-#: crates/ui-egui/src/table_edit.rs:559
+#: crates/ui-egui/src/table_edit.rs:591
 #: crates/ui-egui/src/typeprops.rs:403
 #: crates/ui-egui/src/viewrange.rs:261
 #: crates/ui-rune/src/discipline/codecheck.rs:889
@@ -2196,7 +2196,7 @@ msgstr "Área"
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands.rs:3492
+#: crates/core/src/commands.rs:3493
 msgid "Area and Volume Computations"
 msgstr ""
 
@@ -2677,7 +2677,7 @@ msgstr "Volver al tipo"
 msgid "Back to {}"
 msgstr "Volver a {}"
 
-#: crates/core/src/commands.rs:4025
+#: crates/core/src/commands.rs:4026
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:227
 #: crates/ui-egui/src/materials.rs:333
@@ -3179,11 +3179,11 @@ msgstr ""
 msgid "Building Code Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:3651
+#: crates/core/src/commands.rs:3652
 msgid "Building Code Rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:3594
+#: crates/core/src/commands.rs:3595
 #: crates/core/src/shortcuts.rs:82
 #: crates/ui-egui/src/codes.rs:1719
 #: crates/ui-egui/src/lib.rs:6876
@@ -3200,7 +3200,7 @@ msgid "Building Codes…"
 msgstr ""
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:4428
+#: crates/core/src/commands.rs:4429
 msgid "Building Demand"
 msgstr "Demanda del Edificio"
 
@@ -3388,7 +3388,7 @@ msgstr "Valor calculado"
 msgid "Calculated Value…"
 msgstr "Valor calculado…"
 
-#: crates/core/src/commands.rs:2052
+#: crates/core/src/commands.rs:2053
 #: crates/ui-egui/src/lib.rs:2709
 #: crates/ui-egui/src/lib.rs:2791
 #: crates/ui-egui/src/lib.rs:2796
@@ -3424,7 +3424,7 @@ msgstr ""
 msgid "Came in: {}"
 msgstr "Importados: {}"
 
-#: crates/core/src/commands.rs:4044
+#: crates/core/src/commands.rs:4045
 #: crates/ui-egui/src/camera.rs:38
 #: crates/ui-egui/src/lib.rs:6579
 #: crates/ui-egui/src/properties.rs:398
@@ -3594,7 +3594,7 @@ msgstr ""
 msgid "Cancel Export"
 msgstr ""
 
-#: crates/core/src/commands.rs:3343
+#: crates/core/src/commands.rs:3344
 msgid "Cancel Group"
 msgstr ""
 
@@ -3735,8 +3735,8 @@ msgstr "Buscar categoría:"
 #: crates/ui-egui/src/editor.rs:1993
 #: crates/ui-egui/src/lib.rs:8037
 #: crates/ui-egui/src/properties.rs:6321
-#: crates/ui-egui/src/table_edit.rs:414
-#: crates/ui-egui/src/table_edit.rs:422
+#: crates/ui-egui/src/table_edit.rs:432
+#: crates/ui-egui/src/table_edit.rs:440
 #: crates/ui-rune/src/family/dialogs/param.rs:207
 msgid "Category:"
 msgstr "Categoría:"
@@ -3884,7 +3884,7 @@ msgstr ""
 msgid "Chair"
 msgstr "Silla"
 
-#: crates/core/src/commands.rs:2962
+#: crates/core/src/commands.rs:2963
 #: crates/ui-egui/src/context.rs:136
 msgid "Change Base Level"
 msgstr ""
@@ -3955,19 +3955,19 @@ msgstr ""
 msgid "Check All Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:4339
+#: crates/core/src/commands.rs:4340
 msgid "Check Bathroom Volumes"
 msgstr ""
 
-#: crates/core/src/commands.rs:3673
+#: crates/core/src/commands.rs:3674
 msgid "Check Building Codes"
 msgstr ""
 
-#: crates/core/src/commands.rs:2544
+#: crates/core/src/commands.rs:2545
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:4567
+#: crates/core/src/commands.rs:4568
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -3983,15 +3983,15 @@ msgstr "No seleccionar ninguno"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Marque Modificar formato en la barra de opciones para poner una parte en negrita, cursiva o subrayado."
 
-#: crates/core/src/commands.rs:4319
+#: crates/core/src/commands.rs:4320
 msgid "Check Residual-Current Protection"
 msgstr ""
 
-#: crates/core/src/commands.rs:3717
+#: crates/core/src/commands.rs:3718
 msgid "Check Stairs"
 msgstr ""
 
-#: crates/core/src/commands.rs:4363
+#: crates/core/src/commands.rs:4364
 msgid "Check Surge Protection"
 msgstr ""
 
@@ -4088,7 +4088,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
-#: crates/core/src/commands.rs:6384
+#: crates/core/src/commands.rs:6388
 #: crates/core/src/import.rs:5496
 msgid "Checking the model"
 msgstr ""
@@ -4164,7 +4164,7 @@ msgstr ""
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "Círculo: haga clic en el centro y luego en un punto de él (o solo en el centro, con Radio)"
 
-#: crates/core/src/commands.rs:4188
+#: crates/core/src/commands.rs:4189
 msgid "Circuit"
 msgstr ""
 
@@ -4193,7 +4193,7 @@ msgstr "Polígono circunscrito"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Polígono circunscrito: haga clic en el centro y luego en el medio de un lado; Lados en la barra de opciones"
 
-#: crates/core/src/commands.rs:4624
+#: crates/core/src/commands.rs:4625
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr ""
@@ -4214,7 +4214,7 @@ msgstr ""
 msgid "Classification"
 msgstr "Clasificación"
 
-#: crates/core/src/commands.rs:2528
+#: crates/core/src/commands.rs:2529
 msgid "Classification Brief"
 msgstr ""
 
@@ -4228,7 +4228,7 @@ msgstr "Administrador de clasificación"
 msgid "Classification Manager (CI): a classification system's tables and parameters, codes picked by hand for the selection, or proposed by the AI assistant"
 msgstr ""
 
-#: crates/core/src/commands.rs:2486
+#: crates/core/src/commands.rs:2487
 msgid "Classification Systems"
 msgstr ""
 
@@ -4236,7 +4236,7 @@ msgstr ""
 msgid "Classification system"
 msgstr ""
 
-#: crates/core/src/commands.rs:2518
+#: crates/core/src/commands.rs:2519
 #: crates/ui-egui/src/classification.rs:664
 msgid "Classify"
 msgstr ""
@@ -5247,7 +5247,7 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:3593
 #: crates/ui-egui/src/site/mod.rs:524
 #: crates/ui-egui/src/steel.rs:483
-#: crates/ui-egui/src/table_edit.rs:560
+#: crates/ui-egui/src/table_edit.rs:592
 #: crates/ui-egui/src/underlay.rs:467
 #: crates/ui-egui/src/view_house.rs:1095
 #: crates/ui-rune/src/discipline/codecheck.rs:905
@@ -5489,11 +5489,11 @@ msgstr ""
 msgid "Column Justification"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:552
+#: crates/ui-egui/src/table_edit.rs:584
 msgid "Column headings, separated by |:"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:475
+#: crates/ui-egui/src/table_edit.rs:507
 msgid "Columns after the elevation:"
 msgstr ""
 
@@ -5545,7 +5545,7 @@ msgstr "Compacta"
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/commands.rs:3186
+#: crates/core/src/commands.rs:3187
 msgid "Compare Cross-Check"
 msgstr ""
 
@@ -5557,7 +5557,7 @@ msgstr ""
 msgid "Comparison"
 msgstr "Comparación"
 
-#: crates/core/src/commands.rs:2765
+#: crates/core/src/commands.rs:2766
 #: crates/ui-egui/src/editor/document.rs:815
 msgid "Component"
 msgstr "Componente"
@@ -5615,7 +5615,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "Tubo conduit (CN): haz clic en el inicio y el final; una cadena de clics hace un tubo por tramo"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:4223
+#: crates/core/src/commands.rs:4224
 msgid "Conduit Fill"
 msgstr "Ocupación de Tubos"
 
@@ -5823,7 +5823,7 @@ msgstr "Convertir líneas"
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
 msgstr "Convertir líneas: convierte las líneas de pliegue seleccionadas en líneas de división, para que la cara superior siga plegándose a lo largo de ellas"
 
-#: crates/core/src/commands.rs:3065
+#: crates/core/src/commands.rs:3066
 #: crates/ui-egui/src/draw.rs:1199
 msgid "Convert Spline"
 msgstr "Convertir spline"
@@ -5832,7 +5832,7 @@ msgstr "Convertir spline"
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Convertir spline: una spline por puntos pasa a ser la misma curva por puntos de control, o una por puntos de control pasa a ser spline por puntos"
 
-#: crates/core/src/commands.rs:3684
+#: crates/core/src/commands.rs:3685
 msgid "Convert Stair to Sketch"
 msgstr ""
 
@@ -5932,7 +5932,7 @@ msgstr ""
 msgid "Copper"
 msgstr "Cobre"
 
-#: crates/core/src/commands.rs:2907
+#: crates/core/src/commands.rs:2908
 #: crates/ui-egui/src/clouds.rs:403
 #: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:460
@@ -5993,7 +5993,7 @@ msgstr "Copiar ID"
 msgid "Copy IFC GlobalIds"
 msgstr "Copiar GlobalId IFC"
 
-#: crates/core/src/commands.rs:4595
+#: crates/core/src/commands.rs:4596
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -6009,7 +6009,7 @@ msgstr "Copiar su ID, GUID y GlobalId IFC"
 msgid "Copy the table to paste it into a spreadsheet"
 msgstr "Copiar la tabla para pegarla en una hoja de cálculo"
 
-#: crates/core/src/commands.rs:2916
+#: crates/core/src/commands.rs:2917
 #: crates/ui-egui/src/clipboard.rs:136
 #: crates/ui-egui/src/context.rs:134
 msgid "Copy to Clipboard"
@@ -6293,7 +6293,7 @@ msgstr ""
 msgid "Create Form: a solid or a void of the lines selected: one closed profile extruded, two or more lofted"
 msgstr ""
 
-#: crates/core/src/commands.rs:3228
+#: crates/core/src/commands.rs:3229
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:118
 #: crates/ui-egui/src/groups.rs:132
@@ -6435,7 +6435,7 @@ msgstr ""
 msgid "Crop Region Visible"
 msgstr ""
 
-#: crates/core/src/commands.rs:2092
+#: crates/core/src/commands.rs:2093
 #: crates/ui-egui/src/lib.rs:6525
 msgid "Crop View"
 msgstr "Recortar vista"
@@ -6559,7 +6559,7 @@ msgstr ""
 msgid "Custom ({} × {} mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:3536
+#: crates/core/src/commands.rs:3537
 msgid "Custom Technical Standard"
 msgstr ""
 
@@ -6684,7 +6684,7 @@ msgstr ""
 msgid "Cut an opening in the floor above the stair where the headroom is too low"
 msgstr "Abrir el forjado sobre la escalera donde la altura libre es demasiado baja"
 
-#: crates/core/src/commands.rs:2926
+#: crates/core/src/commands.rs:2927
 #: crates/ui-egui/src/clipboard.rs:130
 #: crates/ui-egui/src/context.rs:133
 msgid "Cut to Clipboard"
@@ -6909,7 +6909,7 @@ msgstr ""
 msgid "Degrees, 6:12 or 50%. Press Enter, then Apply. Blank/0 uses the default."
 msgstr ""
 
-#: crates/core/src/commands.rs:3081
+#: crates/core/src/commands.rs:3082
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
 #: crates/ui-egui/src/browser.rs:218
@@ -6980,7 +6980,7 @@ msgstr ""
 msgid "Delete Checked"
 msgstr ""
 
-#: crates/core/src/commands.rs:1779
+#: crates/core/src/commands.rs:1780
 msgid "Delete Dimension Segment"
 msgstr ""
 
@@ -7039,7 +7039,7 @@ msgstr "Eliminar conjunto: el conjunto sale, con todos los elementos de sus opci
 msgid "Delete Them Too"
 msgstr ""
 
-#: crates/core/src/commands.rs:3393
+#: crates/core/src/commands.rs:3394
 #: crates/ui-egui/src/browser.rs:217
 #: crates/ui-egui/src/editor/types_dialog.rs:254
 #: crates/ui-rune/src/family/dialogs/types.rs:245
@@ -7137,7 +7137,7 @@ msgstr ""
 msgid "Demand Factors"
 msgstr ""
 
-#: crates/core/src/commands.rs:4385
+#: crates/core/src/commands.rs:4386
 msgid "Demand and Service Category"
 msgstr ""
 
@@ -7176,7 +7176,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:22060
+#: crates/core/src/commands.rs:22070
 msgid "Dependent"
 msgstr "Dependiente"
 
@@ -7252,7 +7252,7 @@ msgstr "Condiciones de Proyecto"
 msgid "Design Option"
 msgstr "Opción de diseño"
 
-#: crates/core/src/commands.rs:4161
+#: crates/core/src/commands.rs:4162
 #: crates/core/src/shortcuts.rs:66
 #: crates/ui-egui/src/lib.rs:6977
 #: crates/ui-egui/src/phasing.rs:459
@@ -7282,7 +7282,7 @@ msgstr "Separar parte superior/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21754
+#: crates/core/src/commands.rs:21764
 #: crates/ui-egui/src/draw.rs:740
 #: crates/ui-egui/src/editor/document.rs:862
 #: crates/ui-egui/src/editor/document.rs:907
@@ -7303,7 +7303,7 @@ msgstr "Grupo de detalle"
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Grupo de detalle: haga clic para colocar el grupo de la Barra de opciones"
 
-#: crates/core/src/commands.rs:2149
+#: crates/core/src/commands.rs:2150
 #: crates/ui-egui/src/graphics.rs:657
 #: crates/ui-egui/src/graphics.rs:702
 #: crates/ui-egui/src/graphics.rs:964
@@ -7329,7 +7329,7 @@ msgstr "Nivel de detalle: las formas y los símbolos que dibuja cada vista de la
 msgid "Detail Levels"
 msgstr "Niveles de detalle"
 
-#: crates/core/src/commands.rs:3358
+#: crates/core/src/commands.rs:3359
 #: crates/core/src/shortcuts.rs:110
 #: crates/ui-egui/src/draw.rs:745
 msgid "Detail Line"
@@ -7463,7 +7463,7 @@ msgstr "¿Los números del topógrafo cambiaron en una cantidad fija? Escriba el
 msgid "Dimension"
 msgstr "Cota"
 
-#: crates/core/src/commands.rs:1768
+#: crates/core/src/commands.rs:1769
 msgid "Dimension Constraints"
 msgstr ""
 
@@ -7475,16 +7475,16 @@ msgstr "Extensión de línea de cota"
 msgid "Dimension String Type"
 msgstr "Tipo de cadena de cotas"
 
-#: crates/core/src/commands.rs:1790
+#: crates/core/src/commands.rs:1791
 #: crates/ui-egui/src/dimtypes.rs:312
 msgid "Dimension Text"
 msgstr "Texto de cota"
 
-#: crates/core/src/commands.rs:1800
+#: crates/core/src/commands.rs:1801
 msgid "Dimension Types"
 msgstr ""
 
-#: crates/core/src/commands.rs:2864
+#: crates/core/src/commands.rs:2865
 msgid "Dimension Value"
 msgstr "Valor de cota"
 
@@ -7727,8 +7727,8 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:589
-#: crates/core/src/commands.rs:17760
-#: crates/core/src/table.rs:1046
+#: crates/core/src/commands.rs:17770
+#: crates/core/src/table.rs:1083
 #: crates/ui-egui/src/properties.rs:3293
 #: crates/ui-egui/src/view_house.rs:1085
 msgid "Door"
@@ -7847,12 +7847,12 @@ msgstr "Descargando BIMCraft {}…"
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "Descarga y comprueba la actualización; después BIMCraft se cierra, se actualiza y se abre de nuevo."
 
-#: crates/core/src/commands.rs:21821
+#: crates/core/src/commands.rs:21831
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
 msgstr "Diseño"
 
-#: crates/core/src/commands.rs:2069
+#: crates/core/src/commands.rs:2070
 #: crates/ui-egui/src/lib.rs:2798
 #: crates/ui-egui/src/lib.rs:6567
 #: crates/ui-egui/src/properties.rs:3544
@@ -8084,7 +8084,7 @@ msgstr ""
 msgid "Duplicate Standard…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2102
+#: crates/core/src/commands.rs:2103
 #: crates/core/src/shortcuts.rs:123
 #: crates/ui-egui/src/lib.rs:6538
 msgid "Duplicate View"
@@ -8367,7 +8367,7 @@ msgstr "Editar tipo de entramado"
 msgid "Edit Graphic Schedule…"
 msgstr ""
 
-#: crates/core/src/commands.rs:3308
+#: crates/core/src/commands.rs:3309
 #: crates/ui-egui/src/context.rs:120
 #: crates/ui-egui/src/groups.rs:329
 #: crates/ui-egui/src/groups.rs:402
@@ -8518,7 +8518,7 @@ msgstr "Editar parte superior"
 msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Editar parte superior: dibuja la parte superior del fundido, en su segundo extremo"
 
-#: crates/core/src/commands.rs:2191
+#: crates/core/src/commands.rs:2192
 #: crates/ui-egui/src/browser.rs:1676
 #: crates/ui-egui/src/browser.rs:1851
 #: crates/ui-egui/src/editor/text_types.rs:157
@@ -8687,7 +8687,7 @@ msgstr "Configuración eléctrica: las tensiones, los sistemas de distribución 
 msgid "Element {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4549
+#: crates/core/src/commands.rs:4550
 msgid "Elements"
 msgstr "Elementos"
 
@@ -8695,7 +8695,7 @@ msgstr "Elementos"
 msgid "Elev"
 msgstr "Elev"
 
-#: crates/core/src/commands.rs:1979
+#: crates/core/src/commands.rs:1980
 #: crates/ui-egui/src/canvas.rs:7039
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
@@ -8725,7 +8725,7 @@ msgstr ""
 msgid "Elevation Indicator"
 msgstr "Indicador de elevación"
 
-#: crates/core/src/commands.rs:1933
+#: crates/core/src/commands.rs:1934
 msgid "Elevation Types"
 msgstr ""
 
@@ -9021,7 +9021,7 @@ msgstr ""
 msgid "Excel workbook"
 msgstr ""
 
-#: crates/core/src/commands.rs:3292
+#: crates/core/src/commands.rs:3293
 #: crates/ui-egui/src/context.rs:121
 #: crates/ui-egui/src/framing_members.rs:140
 #: crates/ui-egui/src/groups.rs:418
@@ -9081,7 +9081,7 @@ msgstr "Expandir la cinta de opciones"
 msgid "Experimental: its files have not yet been proven in the programs that read them."
 msgstr ""
 
-#: crates/core/src/commands.rs:3073
+#: crates/core/src/commands.rs:3074
 #: crates/core/src/shortcuts.rs:117
 #: crates/ui-egui/src/lib.rs:7205
 msgid "Explode Polyline"
@@ -9111,19 +9111,19 @@ msgstr ""
 msgid "Export BCF"
 msgstr ""
 
-#: crates/core/src/commands.rs:3627
+#: crates/core/src/commands.rs:3628
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:4617
+#: crates/core/src/commands.rs:4618
 msgid "Export Clash Report"
 msgstr ""
 
-#: crates/core/src/commands.rs:3177
+#: crates/core/src/commands.rs:3178
 msgid "Export Cross-Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:3196
+#: crates/core/src/commands.rs:3197
 msgid "Export Fill Patterns"
 msgstr ""
 
@@ -9131,15 +9131,15 @@ msgstr ""
 msgid "Export Formats"
 msgstr ""
 
-#: crates/core/src/commands.rs:4573
+#: crates/core/src/commands.rs:4574
 msgid "Export ODS Catalogue"
 msgstr ""
 
-#: crates/core/src/commands.rs:2411
+#: crates/core/src/commands.rs:2412
 msgid "Export Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3558
+#: crates/core/src/commands.rs:3559
 msgid "Export Standard"
 msgstr ""
 
@@ -9316,7 +9316,7 @@ msgid "Families of parallel lines: drafting ones mm on paper, the same at any sc
 msgstr "Familias de líneas paralelas: las de diseño en mm sobre el papel, iguales a cualquier escala; las de modelo en mm en el edificio."
 
 #: crates/core/src/schedule.rs:223
-#: crates/core/src/table.rs:1128
+#: crates/core/src/table.rs:1165
 #: crates/ui-egui/src/editor/document.rs:946
 #: crates/ui-egui/src/parameters.rs:1687
 #: crates/ui-egui/src/parameters.rs:1748
@@ -9454,7 +9454,7 @@ msgstr "Más rápido para modelos grandes. Si la tarjeta falla, la vista 3D se d
 msgid "Favorite {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:2299
+#: crates/core/src/commands.rs:2300
 #: crates/ui-egui/src/favorites.rs:112
 #: crates/ui-egui/src/lib.rs:6797
 msgid "Favorites"
@@ -9543,7 +9543,7 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:4588
+#: crates/core/src/commands.rs:4589
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -9551,7 +9551,7 @@ msgstr ""
 msgid "Fill Pattern Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:3115
+#: crates/core/src/commands.rs:3116
 #: crates/ui-egui/src/asset_manager.rs:20
 #: crates/ui-egui/src/fillpatterns.rs:706
 msgid "Fill Patterns"
@@ -9596,7 +9596,7 @@ msgstr ""
 msgid "Fill what the section box cuts"
 msgstr ""
 
-#: crates/core/src/commands.rs:3216
+#: crates/core/src/commands.rs:3217
 #: crates/core/src/shortcuts.rs:111
 #: crates/ui-egui/src/editor/document.rs:890
 #: crates/ui-egui/src/editor/document.rs:937
@@ -9610,7 +9610,7 @@ msgstr "Región rellena"
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
 msgstr "Región rellena (FR): dibuje un área rellena con un patrón, en esta vista"
 
-#: crates/core/src/commands.rs:3204
+#: crates/core/src/commands.rs:3205
 msgid "Filled Region Types"
 msgstr ""
 
@@ -9626,7 +9626,7 @@ msgstr ""
 msgid "Filled region"
 msgstr "Región rellenada"
 
-#: crates/core/src/commands.rs:3047
+#: crates/core/src/commands.rs:3048
 msgid "Fillet Arc"
 msgstr "Arco de empalme"
 
@@ -9638,7 +9638,7 @@ msgstr "Arco de empalme: elija dos líneas y haga clic para dar tamaño al arco 
 msgid "Fills"
 msgstr ""
 
-#: crates/core/src/commands.rs:4539
+#: crates/core/src/commands.rs:4540
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2728
 #: crates/ui-egui/src/editor/selection.rs:197
@@ -9852,7 +9852,7 @@ msgstr "Cara de acabado: exterior"
 msgid "Finish Face: Interior"
 msgstr "Cara de acabado: interior"
 
-#: crates/core/src/commands.rs:3335
+#: crates/core/src/commands.rs:3336
 msgid "Finish Group"
 msgstr ""
 
@@ -10010,7 +10010,7 @@ msgstr ""
 msgid "Flights and Landings"
 msgstr ""
 
-#: crates/core/src/commands.rs:2789
+#: crates/core/src/commands.rs:2790
 #: crates/ui-egui/src/lib.rs:7329
 #: crates/ui-egui/src/lib.rs:7350
 #: crates/ui-egui/src/lib.rs:7424
@@ -10405,7 +10405,7 @@ msgstr ""
 msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
 msgstr ""
 
-#: crates/core/src/commands.rs:3726
+#: crates/core/src/commands.rs:3727
 #: crates/core/src/graphics.rs:161
 #: crates/core/src/graphics.rs:165
 #: crates/core/src/graphics.rs:170
@@ -10423,7 +10423,7 @@ msgstr "Entramado"
 msgid "Framing Lines"
 msgstr "Líneas de entramado"
 
-#: crates/core/src/commands.rs:3834
+#: crates/core/src/commands.rs:3835
 msgid "Framing Member"
 msgstr ""
 
@@ -10435,8 +10435,8 @@ msgstr ""
 msgid "Framing Member: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3779
-#: crates/core/src/commands.rs:3800
+#: crates/core/src/commands.rs:3780
+#: crates/core/src/commands.rs:3801
 #: crates/ui-egui/src/framing_ui.rs:555
 #: crates/ui-rune/src/discipline/framing_members.rs:217
 msgid "Framing Members"
@@ -10458,7 +10458,7 @@ msgstr ""
 msgid "Framing Rule"
 msgstr ""
 
-#: crates/core/src/commands.rs:3760
+#: crates/core/src/commands.rs:3761
 #: crates/ui-egui/src/browser.rs:1694
 #: crates/ui-egui/src/framing_ui.rs:554
 #: crates/ui-egui/src/structure.rs:164
@@ -10765,14 +10765,14 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:17630
-#: crates/core/src/commands.rs:17655
-#: crates/core/src/commands.rs:17658
-#: crates/core/src/table.rs:500
+#: crates/core/src/commands.rs:17634
+#: crates/core/src/commands.rs:17659
+#: crates/core/src/commands.rs:17662
+#: crates/core/src/table.rs:537
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:4011
+#: crates/core/src/commands.rs:4012
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 #: crates/ui-egui/src/display.rs:67
@@ -10784,7 +10784,7 @@ msgstr "Opciones de visualización gráfica"
 msgid "Graphic Display Options..."
 msgstr "Opciones de visualización gráfica..."
 
-#: crates/core/src/commands.rs:1720
+#: crates/core/src/commands.rs:1721
 msgid "Graphic Legend"
 msgstr ""
 
@@ -10803,9 +10803,9 @@ msgid "Graphic Overrides"
 msgstr "Reemplazos gráficos"
 
 #: crates/core/src/commands.rs:1707
-#: crates/core/src/commands.rs:17761
+#: crates/core/src/commands.rs:17771
 #: crates/ui-egui/src/browser.rs:1462
-#: crates/ui-egui/src/table_edit.rs:383
+#: crates/ui-egui/src/table_edit.rs:400
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -10825,11 +10825,11 @@ msgstr ""
 msgid "Graphic Schedule…"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:432
+#: crates/ui-egui/src/table_edit.rs:450
 msgid "Graphic column width:"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:437
+#: crates/ui-egui/src/table_edit.rs:455
 msgid "Graphic heading:"
 msgstr ""
 
@@ -10940,7 +10940,7 @@ msgstr ""
 msgid "Grid Kind: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:1819
+#: crates/core/src/commands.rs:1820
 msgid "Grid Types"
 msgstr ""
 
@@ -11024,7 +11024,7 @@ msgstr ""
 msgid "Group:"
 msgstr "Grupo:"
 
-#: crates/core/src/commands.rs:3283
+#: crates/core/src/commands.rs:3284
 msgid "Groups"
 msgstr ""
 
@@ -11083,7 +11083,7 @@ msgstr "Mitad"
 msgid "Halftone"
 msgstr "Medio tono"
 
-#: crates/core/src/commands.rs:3440
+#: crates/core/src/commands.rs:3441
 #: crates/ui-egui/src/halftone.rs:27
 msgid "Halftone/Underlay"
 msgstr ""
@@ -11135,7 +11135,7 @@ msgstr ""
 msgid "Header Height"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:407
+#: crates/ui-egui/src/table_edit.rs:425
 msgid "Header:"
 msgstr ""
 
@@ -11162,7 +11162,7 @@ msgstr ""
 msgid "Heading Family (Start Marker)"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:500
+#: crates/ui-egui/src/table_edit.rs:532
 msgid "Heading:"
 msgstr ""
 
@@ -11175,7 +11175,7 @@ msgid "Heating design temperature"
 msgstr "Temperatura de proyecto para calefacción"
 
 #: crates/core/src/family.rs:302
-#: crates/core/src/table.rs:1130
+#: crates/core/src/table.rs:1167
 #: crates/ui-egui/src/editor.rs:1640
 #: crates/ui-egui/src/properties.rs:760
 #: crates/ui-egui/src/properties.rs:761
@@ -11601,7 +11601,7 @@ msgstr "ID"
 msgid "ID {}"
 msgstr "ID {}"
 
-#: crates/core/src/commands.rs:4522
+#: crates/core/src/commands.rs:4523
 #: crates/ui-egui/src/editor/selection.rs:270
 #: crates/ui-egui/src/editor/selection.rs:360
 #: crates/ui-egui/src/inquiry.rs:160
@@ -11728,7 +11728,7 @@ msgstr "Importar Todo…"
 msgid "Import Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:3638
+#: crates/core/src/commands.rs:3639
 msgid "Import Building Code"
 msgstr ""
 
@@ -11746,7 +11746,7 @@ msgstr "Importar CAD: un dibujo DWG o DXF traído al proyecto, dibujado bajo el 
 msgid "Import CSV…"
 msgstr ""
 
-#: crates/core/src/commands.rs:3164
+#: crates/core/src/commands.rs:3165
 msgid "Import Fill Patterns"
 msgstr ""
 
@@ -11766,7 +11766,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:4580
+#: crates/core/src/commands.rs:4581
 msgid "Import ODS Catalogue"
 msgstr ""
 
@@ -11782,12 +11782,12 @@ msgstr ""
 msgid "Import PDF…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2394
+#: crates/core/src/commands.rs:2395
 #: crates/ui-egui/src/parameters.rs:842
 msgid "Import Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3566
+#: crates/core/src/commands.rs:3567
 msgid "Import Standard"
 msgstr ""
 
@@ -12031,7 +12031,7 @@ msgstr ""
 msgid "Inside the rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:3857
+#: crates/core/src/commands.rs:3858
 msgid "Inspect"
 msgstr ""
 
@@ -12289,7 +12289,7 @@ msgstr "Cursiva (Ctrl+I)"
 msgid "Itemize every instance"
 msgstr "Detallar cada ejemplar"
 
-#: crates/ui-egui/src/table_edit.rs:536
+#: crates/ui-egui/src/table_edit.rs:568
 msgid "Items, one in a line:"
 msgstr ""
 
@@ -12374,7 +12374,7 @@ msgstr "Unirse"
 msgid "Join a session"
 msgstr "Unirse a una sesión"
 
-#: crates/core/src/commands.rs:3037
+#: crates/core/src/commands.rs:3038
 #: crates/core/src/shortcuts.rs:116
 #: crates/ui-egui/src/lib.rs:7201
 msgid "Join into Polyline"
@@ -12830,7 +12830,7 @@ msgstr "Ancho de la pata"
 
 #: crates/core/src/commands.rs:1698
 #: crates/ui-egui/src/browser.rs:1460
-#: crates/ui-egui/src/table_edit.rs:381
+#: crates/ui-egui/src/table_edit.rs:398
 msgid "Legend"
 msgstr ""
 
@@ -12954,7 +12954,7 @@ msgstr "Elevación del nivel"
 msgid "Level Schedule"
 msgstr "Tabla de niveles"
 
-#: crates/core/src/commands.rs:1903
+#: crates/core/src/commands.rs:1904
 msgid "Level Types"
 msgstr ""
 
@@ -12982,7 +12982,7 @@ msgstr "Nivel:"
 msgid "Levels"
 msgstr ""
 
-#: crates/core/src/commands.rs:4500
+#: crates/core/src/commands.rs:4501
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
 msgstr ""
@@ -13048,7 +13048,7 @@ msgstr ""
 msgid "Line Pattern Creator"
 msgstr "Creador de patrones de línea"
 
-#: crates/core/src/commands.rs:3090
+#: crates/core/src/commands.rs:3091
 #: crates/ui-egui/src/asset_manager.rs:21
 msgid "Line Patterns"
 msgstr ""
@@ -13072,7 +13072,7 @@ msgstr "Estilo de línea"
 msgid "Line Style:"
 msgstr "Estilo de línea:"
 
-#: crates/core/src/commands.rs:3103
+#: crates/core/src/commands.rs:3104
 #: crates/ui-egui/src/asset_manager.rs:22
 #: crates/ui-egui/src/linestyles.rs:331
 msgid "Line Styles"
@@ -13093,7 +13093,7 @@ msgstr "Línea por"
 msgid "Line Weight"
 msgstr "Grosor de línea"
 
-#: crates/core/src/commands.rs:3424
+#: crates/core/src/commands.rs:3425
 #: crates/ui-egui/src/lineweights.rs:130
 msgid "Line Weights"
 msgstr "Grosores de línea"
@@ -13183,7 +13183,7 @@ msgstr "Líneas de {}"
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "Las líneas se solapan ({}): una va sobre otra, o una línea está dibujada dos veces."
 
-#: crates/core/src/commands.rs:3152
+#: crates/core/src/commands.rs:3153
 #: crates/core/src/shortcuts.rs:114
 #: crates/ui-egui/src/lib.rs:7140
 msgid "Linework"
@@ -13275,11 +13275,11 @@ msgstr "Escuchando en 127.0.0.1, puerto {}: los agentes se conectan con bimcraft
 msgid "Load"
 msgstr "Carga"
 
-#: crates/core/src/commands.rs:2507
+#: crates/core/src/commands.rs:2508
 msgid "Load Classification Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:2495
+#: crates/core/src/commands.rs:2496
 msgid "Load Classification Table"
 msgstr ""
 
@@ -13287,7 +13287,7 @@ msgstr ""
 msgid "Load Dictionary..."
 msgstr ""
 
-#: crates/core/src/commands.rs:2564
+#: crates/core/src/commands.rs:2565
 #: crates/ui-egui/src/editor/document.rs:948
 #: crates/ui-egui/src/sketch.rs:1503
 #: crates/ui-rune/src/ui/family/tools.rs:24
@@ -13319,7 +13319,7 @@ msgstr ""
 msgid "Load Image…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2431
+#: crates/core/src/commands.rs:2432
 msgid "Load Parameter Dictionary"
 msgstr ""
 
@@ -13335,7 +13335,7 @@ msgstr ""
 msgid "Load Summary by Phase"
 msgstr ""
 
-#: crates/core/src/commands.rs:2745
+#: crates/core/src/commands.rs:2746
 msgid "Load Symbol Set"
 msgstr ""
 
@@ -13703,7 +13703,7 @@ msgstr "Hacer adaptativa la familia"
 msgid "Make Family Adaptive: its points are placed where each instance is clicked, as Revit's Generic Model Adaptive"
 msgstr "Hacer adaptativa la familia: sus puntos se colocan donde se hace clic para cada instancia, como el Modelo genérico adaptativo de Revit"
 
-#: crates/core/src/commands.rs:3132
+#: crates/core/src/commands.rs:3133
 msgid "Make Fill Pattern"
 msgstr ""
 
@@ -13712,7 +13712,7 @@ msgstr ""
 msgid "Make Host"
 msgstr "Hacer anfitrión"
 
-#: crates/core/src/commands.rs:3145
+#: crates/core/src/commands.rs:3146
 msgid "Make Line Pattern"
 msgstr ""
 
@@ -13873,7 +13873,7 @@ msgstr ""
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:540
+#: crates/ui-egui/src/table_edit.rs:572
 msgid "Markdown table: the first line is each column's width in mm (0: auto), then the headings, then a line for each row."
 msgstr ""
 
@@ -13929,7 +13929,7 @@ msgstr "Pisos de masa (MF): un piso en cada nivel que cruzan las masas seleccion
 msgid "Massing"
 msgstr "Volumetría"
 
-#: crates/core/src/commands.rs:2828
+#: crates/core/src/commands.rs:2829
 #: crates/core/src/shortcuts.rs:126
 msgid "Match Properties"
 msgstr "Igualar propiedades"
@@ -14006,7 +14006,7 @@ msgstr ""
 msgid "Material:"
 msgstr "Material:"
 
-#: crates/core/src/commands.rs:2251
+#: crates/core/src/commands.rs:2252
 #: crates/ui-egui/src/asset_manager.rs:18
 #: crates/ui-egui/src/editor/document.rs:1007
 #: crates/ui-egui/src/lib.rs:6793
@@ -14070,7 +14070,7 @@ msgstr "Ángulo máximo"
 msgid "Maximum Riser Height"
 msgstr "Altura máxima de contrahuella"
 
-#: crates/core/src/commands.rs:4177
+#: crates/core/src/commands.rs:4178
 #: crates/ui-egui/src/editor/document.rs:1151
 #: crates/ui-egui/src/editor/document.rs:1155
 #: crates/ui-egui/src/editor/document.rs:1159
@@ -14167,7 +14167,7 @@ msgstr ""
 msgid "Merge File..."
 msgstr ""
 
-#: crates/core/src/commands.rs:2442
+#: crates/core/src/commands.rs:2443
 msgid "Merge Parameters"
 msgstr ""
 
@@ -14297,7 +14297,7 @@ msgstr "Retal mínimo"
 msgid "Minutes"
 msgstr ""
 
-#: crates/core/src/commands.rs:2974
+#: crates/core/src/commands.rs:2975
 #: crates/ui-egui/src/editor/modify.rs:1534
 #: crates/ui-rune/src/family/tools/edit.rs:513
 msgid "Mirror"
@@ -14447,7 +14447,7 @@ msgstr ""
 msgid "Models"
 msgstr "Modelos"
 
-#: crates/core/src/commands.rs:2802
+#: crates/core/src/commands.rs:2803
 #: crates/core/src/shortcuts.rs:20
 #: crates/ui-egui/src/editor/document.rs:1063
 #: crates/ui-egui/src/editor/document.rs:1268
@@ -14743,7 +14743,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altura de montaje"
 
-#: crates/core/src/commands.rs:2879
+#: crates/core/src/commands.rs:2880
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1105
@@ -15291,7 +15291,7 @@ msgid "Next Unclassified"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1646
-#: crates/core/src/table.rs:1017
+#: crates/core/src/table.rs:1054
 #: crates/ui-egui/src/properties.rs:1421
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -15334,7 +15334,7 @@ msgid "No dictionary is loaded yet."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8055
-#: crates/ui-egui/src/table_edit.rs:470
+#: crates/ui-egui/src/table_edit.rs:502
 msgid "No door or window types in the project."
 msgstr ""
 
@@ -15678,7 +15678,7 @@ msgstr "Norte / Sur"
 msgid "North / South Indicator"
 msgstr "Indicador Norte / Sur"
 
-#: crates/core/src/commands.rs:1859
+#: crates/core/src/commands.rs:1860
 #: crates/ui-egui/src/lib.rs:2704
 #: crates/ui-egui/src/lib.rs:6380
 msgid "North Arrow"
@@ -15798,9 +15798,9 @@ msgstr "No visible en esta red: otra sesión de esta máquina tiene el puerto"
 msgid "Note"
 msgstr "Nota"
 
-#: crates/core/src/commands.rs:1734
+#: crates/core/src/commands.rs:1735
 #: crates/ui-egui/src/browser.rs:1461
-#: crates/ui-egui/src/table_edit.rs:382
+#: crates/ui-egui/src/table_edit.rs:399
 msgid "Note Block"
 msgstr ""
 
@@ -16096,7 +16096,7 @@ msgstr ""
 msgid "Object Snaps"
 msgstr "Referencias a objetos"
 
-#: crates/core/src/commands.rs:3451
+#: crates/core/src/commands.rs:3452
 #: crates/ui-egui/src/editor/document.rs:1001
 #: crates/ui-egui/src/objectstyles.rs:65
 msgid "Object Styles"
@@ -16163,7 +16163,7 @@ msgstr ""
 msgid "Off: no agent can reach this window"
 msgstr "Desactivado: ningún agente puede acceder a esta ventana"
 
-#: crates/core/src/commands.rs:3009
+#: crates/core/src/commands.rs:3010
 #: crates/core/src/schedule.rs:235
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:389
@@ -16380,7 +16380,7 @@ msgstr "Abrir"
 msgid "Open Arrow"
 msgstr "Flecha abierta"
 
-#: crates/core/src/commands.rs:4609
+#: crates/core/src/commands.rs:4610
 msgid "Open BCF Viewpoint"
 msgstr ""
 
@@ -16537,7 +16537,7 @@ msgid "Open…"
 msgstr "Abrir…"
 
 #: crates/core/src/schedule.rs:237
-#: crates/core/src/table.rs:1132
+#: crates/core/src/table.rs:1169
 #: crates/ui-egui/src/editor/document.rs:2751
 #: crates/ui-rune/src/family/dialogs/category.rs:301
 #: crates/ui-rune/src/family/dialogs/category.rs:329
@@ -16591,7 +16591,7 @@ msgstr "Descripción de la organización"
 msgid "Organization Name"
 msgstr "Nombre de la organización"
 
-#: crates/core/src/commands.rs:3985
+#: crates/core/src/commands.rs:3986
 #: crates/ui-egui/src/view_house.rs:1016
 msgid "Orient to View"
 msgstr ""
@@ -16850,7 +16850,7 @@ msgstr ""
 msgid "Pages to print"
 msgstr ""
 
-#: crates/core/src/commands.rs:2343
+#: crates/core/src/commands.rs:2344
 #: crates/core/src/shortcuts.rs:115
 #: crates/ui-egui/src/lib.rs:7537
 msgid "Paint"
@@ -16949,11 +16949,11 @@ msgstr "Líneas paralelas con un ángulo y un espaciado, cruzadas o no"
 msgid "Parameter"
 msgstr "Parámetro"
 
-#: crates/core/src/commands.rs:2384
+#: crates/core/src/commands.rs:2385
 msgid "Parameter Batch"
 msgstr ""
 
-#: crates/core/src/commands.rs:2419
+#: crates/core/src/commands.rs:2420
 msgid "Parameter Dictionary"
 msgstr ""
 
@@ -16975,7 +16975,7 @@ msgstr ""
 msgid "Parameter Links (Start Marker)"
 msgstr ""
 
-#: crates/core/src/commands.rs:2377
+#: crates/core/src/commands.rs:2378
 msgid "Parameter List"
 msgstr ""
 
@@ -17081,7 +17081,7 @@ msgstr "Coeficientes parciales, sobrecargas de uso y pesos específicos."
 msgid "Passphrase:"
 msgstr "Frase de contraseña:"
 
-#: crates/core/src/commands.rs:2934
+#: crates/core/src/commands.rs:2935
 #: crates/ui-egui/src/clipboard.rs:56
 #: crates/ui-egui/src/clipboard.rs:115
 #: crates/ui-egui/src/context.rs:135
@@ -17267,7 +17267,7 @@ msgstr "Perpendicular"
 msgid "Persistent ID: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4000
+#: crates/core/src/commands.rs:4001
 #: crates/ui-egui/src/camera.rs:21
 #: crates/ui-egui/src/view_house.rs:1007
 #: crates/ui-rune/src/ui/topbar.rs:107
@@ -17298,7 +17298,7 @@ msgstr "Fase de creación"
 msgid "Phase Demolished"
 msgstr "Fase de demolición"
 
-#: crates/core/src/commands.rs:4149
+#: crates/core/src/commands.rs:4150
 #: crates/ui-egui/src/phasing.rs:579
 #: crates/ui-egui/src/templates.rs:716
 msgid "Phase Filter"
@@ -17329,7 +17329,7 @@ msgstr "Fases"
 msgid "Phases, in order:"
 msgstr "Fases, en orden:"
 
-#: crates/core/src/commands.rs:4113
+#: crates/core/src/commands.rs:4114
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:6971
 #: crates/ui-egui/src/phasing.rs:399
@@ -17810,7 +17810,7 @@ msgstr "Imágenes"
 msgid "Pieces"
 msgstr "Piezas"
 
-#: crates/core/src/commands.rs:2836
+#: crates/core/src/commands.rs:2837
 #: crates/ui-egui/src/context.rs:129
 msgid "Pin"
 msgstr ""
@@ -17858,7 +17858,7 @@ msgstr "Conexión de tubería"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "Conexión de tubería (PF): codo o te, donde hagas clic, a la altura de la tubería; Espacio la gira"
 
-#: crates/core/src/commands.rs:4277
+#: crates/core/src/commands.rs:4278
 msgid "Pipe Network"
 msgstr ""
 
@@ -17946,7 +17946,7 @@ msgstr ""
 msgid "Place Data Outlet"
 msgstr "Colocar punto de datos"
 
-#: crates/core/src/commands.rs:3244
+#: crates/core/src/commands.rs:3245
 #: crates/ui-egui/src/lib.rs:2695
 msgid "Place Detail Group"
 msgstr "Colocar grupo de detalle"
@@ -18048,7 +18048,7 @@ msgstr ""
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
-#: crates/core/src/commands.rs:3254
+#: crates/core/src/commands.rs:3255
 #: crates/ui-egui/src/lib.rs:2696
 msgid "Place Model Group"
 msgstr "Colocar grupo de modelos"
@@ -18118,7 +18118,7 @@ msgstr "Colocar texto"
 msgid "Place TextTable"
 msgstr ""
 
-#: crates/core/src/commands.rs:2033
+#: crates/core/src/commands.rs:2034
 #: crates/ui-egui/src/lib.rs:6639
 msgid "Place View"
 msgstr "Colocar vista"
@@ -18765,7 +18765,7 @@ msgstr "Punto Base del Proyecto {}"
 msgid "Project Browser"
 msgstr "Navegador de proyectos"
 
-#: crates/core/src/commands.rs:2551
+#: crates/core/src/commands.rs:2552
 #: crates/ui-egui/src/projectinfo.rs:111
 #: crates/ui-rune/src/ui/settings.rs:145
 msgid "Project Information"
@@ -18779,7 +18779,7 @@ msgstr "Información del proyecto: su nombre, número, cliente, dirección, esta
 msgid "Project Issue Date"
 msgstr "Fecha de emisión del proyecto"
 
-#: crates/core/src/commands.rs:3526
+#: crates/core/src/commands.rs:3527
 #: crates/ui-egui/src/lib.rs:6924
 msgid "Project Language"
 msgstr "Idioma del proyecto"
@@ -18788,7 +18788,7 @@ msgstr "Idioma del proyecto"
 msgid "Project Language: what the drawings say and how new things are named; now {}"
 msgstr "Idioma del proyecto: lo que dicen los dibujos y cómo se nombran los elementos nuevos; ahora {}"
 
-#: crates/core/src/commands.rs:3504
+#: crates/core/src/commands.rs:3505
 #: crates/ui-egui/src/lib.rs:6941
 msgid "Project Location"
 msgstr "Ubicación del Proyecto"
@@ -18808,7 +18808,7 @@ msgstr "Norte del Proyecto"
 msgid "Project Number"
 msgstr "Número de proyecto"
 
-#: crates/core/src/commands.rs:2353
+#: crates/core/src/commands.rs:2354
 #: crates/ui-egui/src/editor/edit_label.rs:369
 #: crates/ui-egui/src/editor/edit_label.rs:375
 #: crates/ui-egui/src/materials.rs:814
@@ -18834,7 +18834,7 @@ msgstr "Estado del proyecto"
 msgid "Project Templates"
 msgstr "Plantillas de proyecto"
 
-#: crates/core/src/commands.rs:3467
+#: crates/core/src/commands.rs:3468
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1011
 #: crates/ui-egui/src/lib.rs:6902
@@ -18923,7 +18923,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:940
-#: crates/core/src/commands.rs:13176
+#: crates/core/src/commands.rs:13180
 #: crates/ui-egui/src/lib.rs:6073
 msgid "Property Line"
 msgstr ""
@@ -18990,11 +18990,11 @@ msgstr ""
 msgid "Publishing sets saved to {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:2451
+#: crates/core/src/commands.rs:2452
 msgid "Purge Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3413
+#: crates/core/src/commands.rs:3414
 #: crates/core/src/shortcuts.rs:121
 #: crates/ui-egui/src/editor/document.rs:1019
 #: crates/ui-egui/src/editor/purge.rs:46
@@ -19233,11 +19233,11 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:4602
+#: crates/core/src/commands.rs:4603
 msgid "Read BCF Issues"
 msgstr ""
 
-#: crates/core/src/commands.rs:2537
+#: crates/core/src/commands.rs:2538
 msgid "Read Classification Answer"
 msgstr ""
 
@@ -19309,8 +19309,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:6316
-#: crates/core/src/commands.rs:6341
+#: crates/core/src/commands.rs:6320
+#: crates/core/src/commands.rs:6345
 msgid "Reading the file"
 msgstr ""
 
@@ -19600,7 +19600,7 @@ msgstr ""
 msgid "Refresh"
 msgstr ""
 
-#: crates/core/src/commands.rs:1742
+#: crates/core/src/commands.rs:1743
 msgid "Refresh Table"
 msgstr ""
 
@@ -19773,7 +19773,7 @@ msgstr "Recordar la clave"
 #: crates/ui-egui/src/publisher.rs:814
 #: crates/ui-egui/src/railingtype.rs:274
 #: crates/ui-egui/src/railingtype.rs:726
-#: crates/ui-egui/src/table_edit.rs:507
+#: crates/ui-egui/src/table_edit.rs:539
 #: crates/ui-rune/src/discipline/codecheck.rs:490
 #: crates/ui-rune/src/ui/start.rs:34
 msgid "Remove"
@@ -19803,7 +19803,7 @@ msgstr ""
 msgid "Remove Constraints"
 msgstr "Eliminar restricciones"
 
-#: crates/core/src/commands.rs:3792
+#: crates/core/src/commands.rs:3793
 #: crates/ui-egui/src/structure.rs:158
 msgid "Remove Framing"
 msgstr "Quitar entramado"
@@ -19851,7 +19851,7 @@ msgstr ""
 msgid "Remove categories the file doesn't list"
 msgstr ""
 
-#: crates/core/src/commands.rs:3328
+#: crates/core/src/commands.rs:3329
 msgid "Remove from Group"
 msgstr ""
 
@@ -19914,7 +19914,7 @@ msgstr "{} barras quitadas."
 msgid "Removing: click members to take them out"
 msgstr ""
 
-#: crates/core/src/commands.rs:3379
+#: crates/core/src/commands.rs:3380
 #: crates/ui-egui/src/browser.rs:757
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
@@ -19942,7 +19942,7 @@ msgstr ""
 msgid "Rename Set"
 msgstr "Renombrar conjunto"
 
-#: crates/core/src/commands.rs:3403
+#: crates/core/src/commands.rs:3404
 #: crates/ui-egui/src/editor/types_dialog.rs:251
 #: crates/ui-rune/src/family/dialogs/types.rs:244
 msgid "Rename Type"
@@ -19958,11 +19958,11 @@ msgstr ""
 msgid "Rename…"
 msgstr "Renombrar…"
 
-#: crates/core/src/commands.rs:3865
+#: crates/core/src/commands.rs:3866
 msgid "Render"
 msgstr ""
 
-#: crates/core/src/commands.rs:4132
+#: crates/core/src/commands.rs:4133
 #: crates/ui-egui/src/dock.rs:184
 #: crates/ui-egui/src/phasing.rs:222
 msgid "Renovation"
@@ -19992,7 +19992,7 @@ msgstr ""
 msgid "Repeat the stair on every level on the way up, each storey with as many risers as its height needs"
 msgstr ""
 
-#: crates/core/src/commands.rs:3265
+#: crates/core/src/commands.rs:3266
 #: crates/ui-egui/src/draw.rs:773
 msgid "Repeating Detail"
 msgstr "Detalle repetido"
@@ -20028,7 +20028,7 @@ msgstr ""
 msgid "Replace Surface Image"
 msgstr ""
 
-#: crates/core/src/commands.rs:2081
+#: crates/core/src/commands.rs:2082
 msgid "Replace View"
 msgstr ""
 
@@ -20216,7 +20216,7 @@ msgstr "¿Restablecer las coordenadas del proyecto?"
 msgid "Reset to Standard View"
 msgstr ""
 
-#: crates/core/src/commands.rs:4295
+#: crates/core/src/commands.rs:4296
 msgid "Residential Load Points"
 msgstr ""
 
@@ -20228,7 +20228,7 @@ msgstr "Interruptores Diferenciales"
 msgid "Resolution"
 msgstr ""
 
-#: crates/core/src/commands.rs:3349
+#: crates/core/src/commands.rs:3350
 msgid "Resolve Group Conflict"
 msgstr ""
 
@@ -20258,7 +20258,7 @@ msgstr ""
 msgid "Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"
 msgstr ""
 
-#: crates/core/src/commands.rs:3301
+#: crates/core/src/commands.rs:3302
 #: crates/ui-egui/src/context.rs:122
 #: crates/ui-egui/src/groups.rs:411
 msgid "Restore All Excluded"
@@ -20629,7 +20629,7 @@ msgstr ""
 msgid "RotZ (degrees)"
 msgstr ""
 
-#: crates/core/src/commands.rs:2952
+#: crates/core/src/commands.rs:2953
 #: crates/ui-egui/src/editor/document.rs:1127
 #: crates/ui-egui/src/underlay.rs:444
 #: crates/ui-rune/src/family/tools/edit.rs:512
@@ -20795,11 +20795,11 @@ msgstr ""
 msgid "Row Justification"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:404
+#: crates/ui-egui/src/table_edit.rs:422
 msgid "Row heights (0: automatic):"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:409
+#: crates/ui-egui/src/table_edit.rs:427
 msgid "Rows:"
 msgstr ""
 
@@ -21068,7 +21068,7 @@ msgstr "Guardada, cifrada con la frase de contraseña."
 msgid "Saving"
 msgstr ""
 
-#: crates/core/src/commands.rs:2982
+#: crates/core/src/commands.rs:2983
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
 #: crates/core/src/title_starters.rs:81
@@ -21181,7 +21181,7 @@ msgstr ""
 msgid "Scan"
 msgstr "Escaneo"
 
-#: crates/core/src/commands.rs:3883
+#: crates/core/src/commands.rs:3884
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
@@ -21347,7 +21347,7 @@ msgstr "Segundo extremo"
 msgid "Seconds"
 msgstr ""
 
-#: crates/core/src/commands.rs:1969
+#: crates/core/src/commands.rs:1970
 #: crates/core/src/schedule.rs:722
 #: crates/core/src/schedule.rs:741
 #: crates/core/src/shortcuts.rs:124
@@ -21370,7 +21370,7 @@ msgstr "Sección (CR): haz clic en su inicio y luego en su final; mira hacia la 
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/commands.rs:3973
+#: crates/core/src/commands.rs:3974
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-egui/src/section_box.rs:73
 #: crates/ui-rune/src/ui/topbar.rs:120
@@ -21385,7 +21385,7 @@ msgstr "Caja de sección: recorta la vista 3D a una caja, cada cara movida por s
 msgid "Section Head"
 msgstr ""
 
-#: crates/core/src/commands.rs:1917
+#: crates/core/src/commands.rs:1918
 msgid "Section Types"
 msgstr ""
 
@@ -21494,7 +21494,7 @@ msgstr "Seleccionar"
 msgid "Select All"
 msgstr ""
 
-#: crates/core/src/commands.rs:4530
+#: crates/core/src/commands.rs:4531
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1815
 #: crates/ui-egui/src/context.rs:26
@@ -21577,7 +21577,7 @@ msgstr "Seleccione un elemento primero para igualar sus propiedades"
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
-#: crates/core/src/commands.rs:4512
+#: crates/core/src/commands.rs:4513
 #: crates/ui-egui/src/editor/document.rs:2193
 #: crates/ui-egui/src/editor/selection.rs:226
 #: crates/ui-egui/src/editor/selection.rs:354
@@ -21781,7 +21781,7 @@ msgstr ""
 msgid "Separate (each rail ends)"
 msgstr ""
 
-#: crates/core/src/commands.rs:2161
+#: crates/core/src/commands.rs:2162
 #: crates/core/src/shortcuts.rs:85
 #: crates/ui-egui/src/lib.rs:7400
 msgid "Separate Storeys"
@@ -21950,7 +21950,7 @@ msgstr "Familia compartida ya cargada"
 msgid "Shared North"
 msgstr "Norte (compartido)"
 
-#: crates/core/src/commands.rs:2313
+#: crates/core/src/commands.rs:2314
 msgid "Shared Parameters"
 msgstr ""
 
@@ -21980,7 +21980,7 @@ msgstr ""
 msgid "Shed"
 msgstr "A un agua"
 
-#: crates/core/src/commands.rs:1995
+#: crates/core/src/commands.rs:1996
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
 #: crates/ui-egui/src/lib.rs:6626
@@ -22168,6 +22168,10 @@ msgstr ""
 msgid "Show Underlay"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:459
+msgid "Show a piece of wall"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:303
 msgid "Show another view under this one"
 msgstr ""
@@ -22298,7 +22302,7 @@ msgid "Silhouettes"
 msgstr "Siluetas"
 
 #: crates/core/src/schedule.rs:332
-#: crates/core/src/table.rs:1131
+#: crates/core/src/table.rs:1168
 #: crates/ui-egui/src/editor.rs:2251
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
@@ -22336,7 +22340,7 @@ msgstr ""
 msgid "Single Door"
 msgstr "Puerta simple"
 
-#: crates/core/src/commands.rs:3661
+#: crates/core/src/commands.rs:3662
 #: crates/ui-egui/src/codes.rs:1436
 #: crates/ui-rune/src/discipline/codecheck.rs:559
 msgid "Site and Climate"
@@ -22351,27 +22355,27 @@ msgstr "Emplazamiento y Clima"
 msgid "Size"
 msgstr "Tamaño"
 
-#: crates/core/src/commands.rs:4454
+#: crates/core/src/commands.rs:4455
 msgid "Size Cold Water Pipes"
 msgstr ""
 
-#: crates/core/src/commands.rs:4261
+#: crates/core/src/commands.rs:4262
 msgid "Size Hydrants"
 msgstr ""
 
-#: crates/core/src/commands.rs:4469
+#: crates/core/src/commands.rs:4470
 msgid "Size Water Reservation"
 msgstr ""
 
-#: crates/core/src/commands.rs:4237
+#: crates/core/src/commands.rs:4238
 msgid "Size a Sanitary Drain"
 msgstr ""
 
-#: crates/core/src/commands.rs:4252
+#: crates/core/src/commands.rs:4253
 msgid "Size a Sanitary Vent"
 msgstr ""
 
-#: crates/core/src/commands.rs:4486
+#: crates/core/src/commands.rs:4487
 msgid "Size a Storm Drain"
 msgstr ""
 
@@ -22727,7 +22731,7 @@ msgstr ""
 msgid "Solid/Void"
 msgstr ""
 
-#: crates/core/src/commands.rs:3706
+#: crates/core/src/commands.rs:3707
 msgid "Solve Stair"
 msgstr ""
 
@@ -22884,7 +22888,7 @@ msgstr "Spline por puntos: haga clic en los puntos por los que pasa; Intro termi
 msgid "Spline: click its control points; Enter finishes it"
 msgstr "Spline: haga clic en los puntos de control; Intro termina"
 
-#: crates/core/src/commands.rs:3027
+#: crates/core/src/commands.rs:3028
 msgid "Split"
 msgstr "Dividir"
 
@@ -22920,7 +22924,7 @@ msgstr "Divida entre los extremos de la línea."
 msgid "Split by:"
 msgstr "Dividir por:"
 
-#: crates/core/src/commands.rs:1845
+#: crates/core/src/commands.rs:1846
 msgid "Spot Coordinate"
 msgstr "Coordenada de punto"
 
@@ -22928,7 +22932,7 @@ msgstr "Coordenada de punto"
 msgid "Spot Coordinate (PC): click a point in a plan, then where its leader ends; it reads north, east and the elevation as its type says"
 msgstr ""
 
-#: crates/core/src/commands.rs:1867
+#: crates/core/src/commands.rs:1868
 msgid "Spot Coordinate Types"
 msgstr ""
 
@@ -22937,7 +22941,7 @@ msgstr ""
 msgid "Spot Coordinates"
 msgstr "Coordenadas de punto"
 
-#: crates/core/src/commands.rs:1833
+#: crates/core/src/commands.rs:1834
 msgid "Spot Elevation"
 msgstr "Cota de nivel"
 
@@ -22945,7 +22949,7 @@ msgstr "Cota de nivel"
 msgid "Spot Elevation (EL): click a floor, a roof or a stair; in a section, a point"
 msgstr "Cota de nivel (EL): haz clic en un piso, una cubierta o una escalera; en una sección, en un punto"
 
-#: crates/core/src/commands.rs:1887
+#: crates/core/src/commands.rs:1888
 msgid "Spot Elevation Types"
 msgstr ""
 
@@ -22953,7 +22957,7 @@ msgstr ""
 msgid "Spot Elevations"
 msgstr ""
 
-#: crates/core/src/commands.rs:1947
+#: crates/core/src/commands.rs:1948
 #: crates/ui-egui/src/lib.rs:2702
 #: crates/ui-egui/src/lib.rs:6270
 msgid "Spot Slope"
@@ -23003,7 +23007,7 @@ msgstr ""
 msgid "Stair"
 msgstr "Escalera"
 
-#: crates/core/src/commands.rs:2170
+#: crates/core/src/commands.rs:2171
 #: crates/ui-egui/src/graphics.rs:129
 #: crates/ui-egui/src/graphics.rs:728
 #: crates/ui-egui/src/graphics.rs:733
@@ -23012,7 +23016,7 @@ msgstr "Escalera"
 msgid "Stair Display"
 msgstr ""
 
-#: crates/core/src/commands.rs:3695
+#: crates/core/src/commands.rs:3696
 msgid "Stair Opening"
 msgstr ""
 
@@ -23055,7 +23059,7 @@ msgstr ""
 msgid "Standard"
 msgstr "Norma"
 
-#: crates/core/src/commands.rs:2283
+#: crates/core/src/commands.rs:2284
 #: crates/ui-egui/src/materials.rs:889
 msgid "Standard Colors"
 msgstr ""
@@ -23469,7 +23473,7 @@ msgstr "Sufijo:"
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:4630
+#: crates/core/src/commands.rs:4631
 msgid "Sun Position"
 msgstr ""
 
@@ -23855,7 +23859,7 @@ msgstr "Etiquetar"
 msgid "Tag All"
 msgstr "Etiquetar todo"
 
-#: crates/core/src/commands.rs:1957
+#: crates/core/src/commands.rs:1958
 #: crates/core/src/shortcuts.rs:125
 #: crates/ui-egui/src/lib.rs:6349
 msgid "Tag by Category"
@@ -23924,7 +23928,7 @@ msgstr "Altura del destino:"
 msgid "Team"
 msgstr "Equipo"
 
-#: crates/core/src/commands.rs:3576
+#: crates/core/src/commands.rs:3577
 #: crates/ui-egui/src/lib.rs:6869
 #: crates/ui-egui/src/standards.rs:779
 #: crates/ui-rune/src/discipline/standards.rs:40
@@ -24095,7 +24099,7 @@ msgstr ""
 msgid "Text Size"
 msgstr "Tamaño de texto"
 
-#: crates/core/src/commands.rs:1750
+#: crates/core/src/commands.rs:1751
 #: crates/ui-egui/src/standards.rs:731
 msgid "Text Types"
 msgstr ""
@@ -24130,7 +24134,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1687
 #: crates/ui-egui/src/browser.rs:1459
-#: crates/ui-egui/src/table_edit.rs:380
+#: crates/ui-egui/src/table_edit.rs:397
 msgid "TextTable"
 msgstr ""
 
@@ -25928,7 +25932,7 @@ msgstr ""
 msgid "Timber"
 msgstr "Madera"
 
-#: crates/core/src/commands.rs:3849
+#: crates/core/src/commands.rs:3850
 msgid "Timber Wall Framing"
 msgstr ""
 
@@ -25941,7 +25945,7 @@ msgstr ""
 msgid "Title"
 msgstr "Título"
 
-#: crates/core/src/commands.rs:2012
+#: crates/core/src/commands.rs:2013
 #: crates/ui-egui/src/editor.rs:1370
 #: crates/ui-egui/src/lib.rs:6634
 #: crates/ui-egui/src/properties.rs:5149
@@ -25963,8 +25967,8 @@ msgstr "Cajetines"
 msgid "Title bar"
 msgstr "Barra de título"
 
-#: crates/ui-egui/src/table_edit.rs:395
-#: crates/ui-egui/src/table_edit.rs:405
+#: crates/ui-egui/src/table_edit.rs:413
+#: crates/ui-egui/src/table_edit.rs:423
 msgid "Title:"
 msgstr ""
 
@@ -26130,7 +26134,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:990
-#: crates/core/src/commands.rs:13218
+#: crates/core/src/commands.rs:13222
 msgid "Toposolid"
 msgstr ""
 
@@ -26164,7 +26168,7 @@ msgstr ""
 msgid "Transfer Checked"
 msgstr ""
 
-#: crates/core/src/commands.rs:2459
+#: crates/core/src/commands.rs:2460
 msgid "Transfer Family Parameters"
 msgstr ""
 
@@ -26251,7 +26255,7 @@ msgstr ""
 msgid "Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"
 msgstr "Recortar/Alargar varios elementos: elija la línea límite y luego cada línea que cambiar, en la parte que conservar"
 
-#: crates/core/src/commands.rs:3018
+#: crates/core/src/commands.rs:3019
 #: crates/ui-egui/src/editor/modify.rs:73
 #: crates/ui-egui/src/editor/modify.rs:105
 #: crates/ui-egui/src/lib.rs:7147
@@ -26268,7 +26272,7 @@ msgstr ""
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "Recortar/Alargar elemento único: elija la línea límite y luego la línea que cambiar, en la parte que conservar"
 
-#: crates/core/src/commands.rs:3001
+#: crates/core/src/commands.rs:3002
 #: crates/ui-egui/src/editor/document.rs:1086
 #: crates/ui-egui/src/editor/sketch.rs:2144
 #: crates/ui-egui/src/sketch.rs:1414
@@ -26407,7 +26411,7 @@ msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A comb
 msgstr ""
 
 #: crates/core/src/model.rs:2384
-#: crates/core/src/table.rs:1127
+#: crates/core/src/table.rs:1164
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
 #: crates/ui-egui/src/editor/dimensions.rs:1112
@@ -26435,7 +26439,7 @@ msgstr ""
 msgid "Type Name"
 msgstr "Nombre del tipo"
 
-#: crates/core/src/commands.rs:2477
+#: crates/core/src/commands.rs:2478
 msgid "Type Parameter Values"
 msgstr ""
 
@@ -26579,7 +26583,7 @@ msgstr "Escriba dónde está el proyecto, o el nombre o código del sistema."
 msgid "Type:"
 msgstr "Tipo:"
 
-#: crates/ui-egui/src/table_edit.rs:416
+#: crates/ui-egui/src/table_edit.rs:434
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
@@ -26632,7 +26636,7 @@ msgstr "No conectada"
 msgid "Unconnected Height"
 msgstr "Altura no conectada"
 
-#: crates/core/src/commands.rs:2117
+#: crates/core/src/commands.rs:2118
 #: crates/ui-egui/src/underlay.rs:290
 msgid "Underlay"
 msgstr ""
@@ -26708,7 +26712,7 @@ msgstr "Deshacer {} pasos"
 msgid "Unfold"
 msgstr "Expandir"
 
-#: crates/core/src/commands.rs:3276
+#: crates/core/src/commands.rs:3277
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:119
 #: crates/ui-egui/src/groups.rs:406
@@ -26834,15 +26838,15 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alineación"
 
-#: crates/core/src/commands.rs:22482
+#: crates/core/src/commands.rs:22492
 msgid "Unnamed"
 msgstr "Sin nombre"
 
-#: crates/core/src/commands.rs:6358
+#: crates/core/src/commands.rs:6362
 msgid "Unpacking the project"
 msgstr ""
 
-#: crates/core/src/commands.rs:2845
+#: crates/core/src/commands.rs:2846
 #: crates/ui-egui/src/context.rs:130
 msgid "Unpin"
 msgstr ""
@@ -27142,7 +27146,7 @@ msgstr "Vista"
 msgid "View Depth"
 msgstr "Profundidad de vista"
 
-#: crates/core/src/commands.rs:4077
+#: crates/core/src/commands.rs:4078
 msgid "View Filter"
 msgstr ""
 
@@ -27186,7 +27190,7 @@ msgstr ""
 msgid "View Range: {} plans"
 msgstr ""
 
-#: crates/core/src/commands.rs:2137
+#: crates/core/src/commands.rs:2138
 #: crates/ui-egui/src/graphics.rs:636
 #: crates/ui-egui/src/templates.rs:685
 msgid "View Scale"
@@ -27202,7 +27206,7 @@ msgstr "Escala de la vista (1 : n)"
 msgid "View Specific Display"
 msgstr "Visualización específica de vista"
 
-#: crates/core/src/commands.rs:4090
+#: crates/core/src/commands.rs:4091
 #: crates/ui-egui/src/graphics.rs:743
 #: crates/ui-egui/src/graphics.rs:747
 msgid "View Template"
@@ -27282,7 +27286,7 @@ msgstr "Parámetros de visibilidad"
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Parámetros de visibilidad: las vistas en que se dibuja (planta/plano de techo, frontal/posterior, izquierda/derecha, solo al cortarse) y con qué niveles de detalle"
 
-#: crates/core/src/commands.rs:3921
+#: crates/core/src/commands.rs:3922
 #: crates/core/src/shortcuts.rs:49
 #: crates/core/src/shortcuts.rs:50
 #: crates/ui-egui/src/editor/document.rs:968
@@ -27343,7 +27347,7 @@ msgstr ""
 msgid "Visible on this network"
 msgstr "Visible en esta red"
 
-#: crates/core/src/commands.rs:2181
+#: crates/core/src/commands.rs:2182
 #: crates/ui-egui/src/graphics.rs:692
 #: crates/ui-egui/src/templates.rs:701
 msgid "Visual Style"
@@ -27561,7 +27565,7 @@ msgstr "Zapata corrida (FW): haz clic en el inicio y el final, o en cadena, bajo
 msgid "Wall Joins"
 msgstr "Uniones de muros"
 
-#: crates/core/src/commands.rs:2898
+#: crates/core/src/commands.rs:2899
 msgid "Wall Length"
 msgstr ""
 
@@ -27589,6 +27593,10 @@ msgstr "Capas del muro"
 #: crates/ui-egui/src/sketch.rs:1630
 #: crates/ui-egui/src/sketch.rs:1641
 msgid "Wall of a boundary line is gone: the line stays as drawn."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:461
+msgid "Wall on each side:"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:694
@@ -27920,7 +27928,7 @@ msgid "Wide Lines"
 msgstr "Líneas gruesas"
 
 #: crates/core/src/family.rs:301
-#: crates/core/src/table.rs:1129
+#: crates/core/src/table.rs:1166
 #: crates/ui-egui/src/framing_ui.rs:998
 #: crates/ui-egui/src/lineweights.rs:114
 #: crates/ui-egui/src/properties.rs:758
@@ -27962,8 +27970,8 @@ msgstr "Factor de anchura"
 #: crates/ui-egui/src/lib.rs:7748
 #: crates/ui-egui/src/lib.rs:7784
 #: crates/ui-egui/src/lib.rs:7837
-#: crates/ui-egui/src/table_edit.rs:399
-#: crates/ui-egui/src/table_edit.rs:503
+#: crates/ui-egui/src/table_edit.rs:417
+#: crates/ui-egui/src/table_edit.rs:535
 msgid "Width:"
 msgstr "Ancho:"
 
@@ -27988,8 +27996,8 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:602
-#: crates/core/src/commands.rs:17760
-#: crates/core/src/table.rs:1046
+#: crates/core/src/commands.rs:17770
+#: crates/core/src/table.rs:1083
 #: crates/ui-egui/src/lib.rs:7843
 #: crates/ui-egui/src/orbit/placement.rs:34
 #: crates/ui-egui/src/properties.rs:3293
@@ -28108,7 +28116,7 @@ msgstr "Longitud de línea de referencia"
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/commands.rs:4058
+#: crates/core/src/commands.rs:4059
 #: crates/ui-egui/src/adaptive_editor.rs:594
 #: crates/ui-egui/src/editor/document.rs:2901
 #: crates/ui-egui/src/editor/document.rs:2919
@@ -28242,7 +28250,7 @@ msgid "Y axis"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1646
-#: crates/core/src/table.rs:1017
+#: crates/core/src/table.rs:1054
 #: crates/ui-egui/src/properties.rs:1420
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -30287,7 +30295,7 @@ msgstr ""
 msgid "{} of {} risers"
 msgstr "{} de {} contrahuellas"
 
-#: crates/ui-egui/src/table_edit.rs:452
+#: crates/ui-egui/src/table_edit.rs:484
 msgid "{} of {} types selected"
 msgstr ""
 

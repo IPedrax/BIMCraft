@@ -724,3 +724,23 @@ fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
     assert_eq!(lines.len(), 8, "one line a side: {lines:?}");
     assert!(lines.iter().all(|l| (l[0].0 - l[1].0).abs() < 1e-6 || (l[0].1 - l[1].1).abs() < 1e-6), "{lines:?}");
 }
+
+#[test]
+fn a_doors_opening_is_cut_at_the_floor_its_wall_stands_on() {
+    let mut s = Session::new();
+    // Its void starts 50 mm under the floor, as one does so that no sliver of wall is left.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Deep", "category": "door",
+               "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+               "types": {"One": {}},
+               "forms": [{"plane": "xz", "from": -500, "to": 500, "void": true, "cuts": "host",
+                          "profile": [[-450, -50], [450, -50], [450, 2100], [-450, 2100]]}]}),
+    );
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["One"], "wall_around": 300}));
+    let w = wall_of(&s.model, id, 0);
+    assert_eq!(w.bounds, [-750.0, 0.0, 750.0, 2400.0]);
+    assert!(w.holes.iter().flatten().all(|p| p.1 >= 0.0), "nothing hangs under the floor: {:?}", w.holes);
+    assert!((w.holes.iter().map(|h| crate::geom::area(h)).sum::<f64>() - 900.0 * 2100.0).abs() < 1.0);
+}
