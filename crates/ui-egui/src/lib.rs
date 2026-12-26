@@ -7272,6 +7272,7 @@ impl BimApp {
                     self.status = Status {
                         text: tf("Callout made: its mark opens `{}`; open it by double-clicking the mark", &[&name]),
                         error: false,
+                        folders: Vec::new(),
                     };
                     true
                 }

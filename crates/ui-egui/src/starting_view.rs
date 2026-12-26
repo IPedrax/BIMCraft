@@ -40,7 +40,7 @@ impl BimApp {
         let params = match pick {
             Pick::View(Sheet::Plan(id)) => drawn_params(&self.canvas, "plan", id),
             Pick::View(Sheet::Ceiling(id)) => drawn_params(&self.canvas, "ceiling", id),
-            Pick::View(Sheet::Section(id)) => drawn_params(&self.canvas, "section", id),
+            Pick::View(Sheet::Section(id) | Sheet::Drafting(id)) => drawn_params(&self.canvas, "section", id),
             Pick::View(Sheet::Paper(id)) => drawn_params(&self.canvas, "sheet", id),
             Pick::View(Sheet::Table(id)) => drawn_params(&self.canvas, "table", id),
             Pick::View(Sheet::Schedule(cat)) => json!({"kind": "schedule", "category": cat}),
@@ -86,6 +86,9 @@ impl BimApp {
         let (sheet, view_id) = match open {
             Open::Plan(id) => (Sheet::Plan(id), Some(id)),
             Open::Ceiling(id) => (Sheet::Ceiling(id), Some(id)),
+            Open::Section(id) if matches!(self.session.model.elements.get(id), Some(bimcraft_core::model::Element::DraftingView(_))) => {
+                (Sheet::Drafting(id), Some(id))
+            }
             Open::Section(id) => (Sheet::Section(id), Some(id)),
             Open::Sheet(id) => (Sheet::Paper(id), Some(id)),
             Open::Table(id) => (Sheet::Table(id), Some(id)),

@@ -136,3 +136,12 @@ fn its_duplicate_brings_its_annotation() {
         .count();
     assert_eq!(notes, 2);
 }
+
+#[test]
+fn a_project_opens_on_a_drafting_view() {
+    let mut s = Session::new();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+    run(&mut s, "starting_view", json!({"kind": "section", "view": view}));
+    let start = s.model.starting_view.as_ref().and_then(|v| v.resolve(&s.model));
+    assert_eq!(start, Some(crate::starting_view::Open::Section(view)));
+}

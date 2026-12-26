@@ -319,6 +319,7 @@ impl BimApp {
                     }
                     Sheet::View3D => p.active_3d.and_then(|id| m.view_name(id).map(String::from)).unwrap_or_else(|| "{3D}".into()),
                     Sheet::Section(id) => m.view_name(id).map_or_else(|| "Section".into(), String::from),
+                    Sheet::Drafting(id) => m.view_name(id).map_or_else(|| "Drafting View".into(), String::from),
                     Sheet::Paper(id) => m.sheet(id).map_or_else(|| "Sheet".into(), |s| format!("{} - {}", s.number, s.name)),
                     Sheet::Schedule(cat) => match schedule::standard(m, cat) {
                         (Some(_), sc) => sc.name,
