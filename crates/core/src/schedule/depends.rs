@@ -170,6 +170,7 @@ fn only_its_plan(a: &Level, b: &Level) -> bool {
     let plan = Level {
         crop: b.crop,
         crop_visible: b.crop_visible,
+        annotation_crop: b.annotation_crop,
         graphics: b.graphics.clone(),
         section_box: b.section_box,
         underlay: b.underlay.clone(),
