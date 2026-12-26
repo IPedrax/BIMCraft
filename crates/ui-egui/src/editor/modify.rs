@@ -689,6 +689,12 @@ impl FamilyEditor {
                 &[t(tool.label())],
             ));
         }
+        if turns && items.iter().any(|p| matches!(p, Picked::ModelLine(_))) {
+            return Some(tf(
+                "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                &[t(tool.label())],
+            ));
+        }
         if turns && !items.iter().any(|p| matches!(p, Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::Symbol(_))) {
             return Some(tf(
                 "{} takes forms, reference planes and reference lines: a dimension goes with what it measures.",
@@ -728,6 +734,7 @@ impl FamilyEditor {
         self.placing = None;
         let selection = self.selection.items().to_vec();
         self.views.corner = None;
+        self.views.symbol = None;
         self.views.modify = Some(Modifying { tool, which: self.views.shown, typed: None, selection });
         // The tool Repeat Last Command picks up again, by its name in Find.
         self.last_tool = FIND.iter().find(|(_, t)| t.same_kind(&tool)).map(|(n, _)| *n);
@@ -1213,6 +1220,7 @@ impl FamilyEditor {
                 }
                 Picked::Plane(g) => flexed.planes.iter().find(|x| x.guid == *g).map(|x| (x.start, x.end)),
                 Picked::Line(g) => flexed.lines.iter().find(|x| x.guid == *g).map(|x| (x.start, x.end)),
+                Picked::ModelLine(g) => flexed.model_lines.iter().find(|x| x.guid == *g).map(|x| (x.start, x.end)),
                 _ => None,
             };
             if let Some((a, b)) = ends {
@@ -1314,6 +1322,12 @@ impl FamilyEditor {
                 Picked::Form(i) => taking.forms.push(i),
                 Picked::Symbol(i) => symbols.push(i),
                 Picked::Dimension(_) => {}
+                Picked::ModelLine(_) => {
+                    return Err(Refused::Said(tf(
+                        "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                        &[t_label(&t)],
+                    )));
+                }
                 Picked::Connector(_) | Picked::Nested(_) => {
                     return Err(Refused::Said(tf(
                         "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them.",

@@ -4323,7 +4323,7 @@ pub static ALL: &[Command] = &[
          text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, \
          parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | \
          dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], \
-         subcategory?, visible?, visibility?: {coarse?, medium?, fine?}}], \
+         subcategory?, visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, seen_from?: both|front|back}], \
          subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: name}] (its own \
          subcategories, named by the `subcategory` of symbols and solid forms. On load the project keeps its style for a name it already has. \
          `pattern` names one of the family's `line_patterns`, with solid as the default), \
@@ -4514,7 +4514,10 @@ pub static ALL: &[Command] = &[
          (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
          project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
          names the line style of a `line` or an `arc`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
-         it has, and on no other level's. IFC leaves symbols out",
+         it has, and on no other level's. A `line` or an `arc` with an upright `host` (a plane of the family, or a face of one of its \
+         reference lines, by GUID or id; Center (Front/Back) is `9e3c0a10-1f0b-4d8c-8a5e-0000000000a2`) is drawn on that plane instead, its points in the plane's own axes (along it, then up), \
+         in the elevations and sections that see the plane other than edge on and never in plan or 3D: a window's opening lines, a \
+         door's panels; `seen_from` one side of the plane alone (`front`, the way it faces), or `both`, the default. Its own element never hides it; what stands in front does. IFC leaves symbols out",
         family,
         Files::Conditional,
     )

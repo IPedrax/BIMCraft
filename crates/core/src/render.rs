@@ -3858,7 +3858,7 @@ pub fn section_picture_kept_of_cancellable(
     #[cfg(test)]
     {
         let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-        let whole = Scene::section(m, solids, (&cam, &clip, fine), &look);
+        let whole = Scene::section(m, solids, (&cam, &clip, fine), (&look, scale_of(m, id)));
         let twin = whole.cut_detailed(&cam, &clip, tints, &look, &detail);
         if let Err(e) = image.same_as(&twin) {
             panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
@@ -3911,7 +3911,7 @@ fn section_scene_kept(
         }
         _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, None), None, false, cancelled)?, false),
     };
-    let scene = Scene::section_of(m, tris, cancelled)?;
+    let scene = Scene::section_of(m, tris, cancelled)?.with_symbols(m, (&cam, &clip), &look, scale_of(m, id));
     Some(SceneKept { scene, cam, clip, look, again })
 }
 
@@ -4003,7 +4003,7 @@ pub fn section_picture_of_cancellable(
         m,
         (&work.solids, &work.ranges, &work.placed, &work.boxes),
         (&cam, &clip, fine),
-        &look,
+        (&look, scale_of(m, id)),
         cancelled,
         None,
     )?;
@@ -4075,12 +4075,13 @@ fn section_picture_capturing(
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
     let work: view3d::Work<'_> = (&w.solids, &w.ranges, &w.placed, &w.boxes);
-    let scene = Scene::section_capturing(m, work, (&cam, &clip, fine), &look, capture);
+    let scene = Scene::section_capturing(m, work, (&cam, &clip, fine), (&look, scale_of(m, id)), capture);
     let mut picture = scene.cut_detailed(&cam, &clip, tints, &look, &detail);
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
     if twins() {
         let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::new(m) };
+        let whole = whole.with_symbols(m, (&cam, &clip), &look, scale_of(m, id));
         if let Err(e) = picture.same_as(&whole.cut_detailed(&cam, &clip, tints, &look, &detail)) {
             panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
         }

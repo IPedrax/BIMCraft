@@ -43992,3 +43992,75 @@ msgstr ""
 #: crates/ui-egui/src/keynotes.rs:101
 msgid "{} to decide below."
 msgstr ""
+
+#: crates/ui-egui/src/editor/clipboard.rs:237
+msgid "A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here."
+msgstr ""
+
+#: crates/ui-egui/src/editor/visibility.rs:79
+msgid "A symbol is drawn by the elevations that look at its work plane: only its detail levels change"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1779
+msgid "Back view"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1784
+msgid "Both sides"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1778
+msgid "Front view"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1780
+msgid "Left view"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:896
+#: crates/ui-egui/src/editor/selection.rs:170
+#: crates/ui-rune/src/family/dialogs/selection.rs:231
+msgid "Model Line"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1665
+msgid "Model Line {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:894
+msgid "Model Line: straight lines on the view's work plane that every view draws, 3D views too, drawn with the Draw panel's shapes"
+msgstr ""
+
+#: crates/core/src/family/select.rs:99
+msgid "Model Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:603
+msgid "Modify | Model Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:554
+msgid "Modify | Place Model Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1781
+msgid "Right view"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1775
+msgid "Seen From"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:951
+msgid "Symbolic Line: lines and arcs on the work plane that the family's elevations draw, not part of its forms (a window's opening lines, a door's panels), drawn with the Draw panel's shapes"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1793
+msgid "Which side's elevations draw it: a cabinet's door panels from the front alone"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:694
+#: crates/ui-egui/src/editor/modify.rs:1327
+#: crates/ui-rune/src/family/tools/edit.rs:539
+msgid "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them."
+msgstr ""
