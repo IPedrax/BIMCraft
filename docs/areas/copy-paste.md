@@ -72,9 +72,9 @@ system tells a window nothing of the pointer while files are dragged, so they wa
 go in the middle. A file that can't be read is said, and the others are placed. A file of another kind dropped opens as a project.
 
 One picture selected alone goes on the system clipboard as a picture, all its pixels, mirrored as it stands, so it pastes into any
-program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, at its size, in a view like the
-one it was copied from; on a sheet from a plan, or the other way, it is a picture as from any program. With anything else selected,
-the elements are copied as above.
+program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, as large on paper, in a plan or
+on a sheet, and the project keeps the one picture. Another BIMCraft window takes it as from any program, at a screen's size. A PDF's
+page, a linked file's picture and anything else selected are copied as elements, as above.
 
 ## Commands
 

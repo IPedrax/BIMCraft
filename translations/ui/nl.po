@@ -402,7 +402,7 @@ msgstr "Een knop op het tabblad PyAddins die dit script uitvoert met de waarden 
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Een rekenhulp voor coördinaten: typ een punt zoals één stelsel het geeft en lees het af in een ander. Gebruik het om een meetpunt te toetsen aan het model, om een aannemer of adviseur de terreincoördinaten te geven van een punt dat je in het model kent, of om te vinden waar een GPS-meting in het gebouw valt. Het rekent alleen: er verandert niets in het project. Lengtes zijn in mm; breedte- en lengtegraad in graden."
 
-#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:248
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "Een plafondplan toont geen afbeeldingen: plak deze in een plattegrond of op een blad."
 
@@ -786,7 +786,7 @@ msgstr "Een patroon gemaakt van de geselecteerde detaillijnen, om bij te stellen
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Een fasefilter geeft de status op deze manier weer bij Overschreven."
 
-#: crates/ui-egui/src/pictures.rs:248
+#: crates/ui-egui/src/pictures.rs:249
 #: crates/ui-egui/src/schedgrid/photos.rs:80
 msgid "A photo goes in a column of photos: pick one of its cells, then paste."
 msgstr ""
@@ -11428,7 +11428,7 @@ msgstr "Zijoverstek van de afwerking"
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Voltooi of annuleer de schets voor je het plan verlaat."
 
-#: crates/ui-egui/src/pictures.rs:303
+#: crates/ui-egui/src/pictures.rs:304
 msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr "Voltooi of annuleer eerst de schets en sleep daarna de afbeeldingen."
 
@@ -20786,7 +20786,7 @@ msgstr "Kiezen…"
 msgid "Picture"
 msgstr "Afbeelding"
 
-#: crates/ui-egui/src/pictures.rs:268
+#: crates/ui-egui/src/pictures.rs:269
 msgid "Picture pasted. Drag it to move it."
 msgstr "Afbeelding geplakt. Sleep om te verplaatsen."
 
@@ -20797,16 +20797,20 @@ msgstr "Afbeelding geplakt. Sleep om te verplaatsen."
 msgid "Pictures"
 msgstr "Afbeeldingen"
 
-#: crates/ui-egui/src/pictures.rs:307
+#: crates/ui-egui/src/pictures.rs:308
 msgid "Pictures go in floor plans and on sheets: open one, then drop them there."
 msgstr "Afbeeldingen horen in plattegronden en op bladen: open er een en sleep ze daarheen."
 
-#: crates/ui-egui/src/pictures.rs:246
-#: crates/ui-egui/src/pictures.rs:249
+#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:250
 msgid "Pictures go in plans and sheets: open one, then paste."
 msgstr "Afbeeldingen horen in plattegronden en op bladen: open er een en plak dan."
 
-#: crates/ui-egui/src/pictures.rs:336
+#: crates/ui-egui/src/pictures.rs:314
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Weggelaten afbeeldingen, boven het maximum van een project: {}"
+
+#: crates/ui-egui/src/pictures.rs:341
 msgid "Pictures placed. Drag them to move them."
 msgstr "Afbeeldingen geplaatst. Sleep ze om ze te verplaatsen."
 

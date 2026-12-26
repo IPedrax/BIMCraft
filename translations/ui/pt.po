@@ -402,7 +402,7 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Uma calculadora de coordenadas: digite um ponto como um sistema o dá e leia-o em outro. Use-a para conferir um ponto do levantamento com o modelo, para passar a uma construtora ou a um consultor as coordenadas do terreno de um ponto que você conhece no modelo, ou para saber onde uma leitura de GPS cai no edifício. Ela só calcula: nada no projeto muda. Comprimentos em mm; latitude e longitude em graus."
 
-#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:248
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "Uma planta de forro não mostra imagens: cole-a em uma planta baixa ou em uma folha."
 
@@ -786,7 +786,7 @@ msgstr "Um padrão feito das linhas de detalhe selecionadas, para ajustar antes 
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Um filtro de fase desenha um estado deste modo onde diz Com substituição."
 
-#: crates/ui-egui/src/pictures.rs:248
+#: crates/ui-egui/src/pictures.rs:249
 #: crates/ui-egui/src/schedgrid/photos.rs:80
 msgid "A photo goes in a column of photos: pick one of its cells, then paste."
 msgstr ""
@@ -11428,7 +11428,7 @@ msgstr ""
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Conclua ou cancele o esboço antes de sair da sua planta."
 
-#: crates/ui-egui/src/pictures.rs:303
+#: crates/ui-egui/src/pictures.rs:304
 msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr "Conclua ou cancele primeiro o esboço e depois solte as imagens."
 
@@ -20786,7 +20786,7 @@ msgstr ""
 msgid "Picture"
 msgstr "Imagem"
 
-#: crates/ui-egui/src/pictures.rs:268
+#: crates/ui-egui/src/pictures.rs:269
 msgid "Picture pasted. Drag it to move it."
 msgstr "Imagem colada. Arraste-a para mover."
 
@@ -20797,16 +20797,20 @@ msgstr "Imagem colada. Arraste-a para mover."
 msgid "Pictures"
 msgstr "Imagens"
 
-#: crates/ui-egui/src/pictures.rs:307
+#: crates/ui-egui/src/pictures.rs:308
 msgid "Pictures go in floor plans and on sheets: open one, then drop them there."
 msgstr "Imagens vão em plantas e em folhas: abra uma e solte-as lá."
 
-#: crates/ui-egui/src/pictures.rs:246
-#: crates/ui-egui/src/pictures.rs:249
+#: crates/ui-egui/src/pictures.rs:247
+#: crates/ui-egui/src/pictures.rs:250
 msgid "Pictures go in plans and sheets: open one, then paste."
 msgstr "Imagens vão em plantas e folhas: abra uma e depois cole."
 
-#: crates/ui-egui/src/pictures.rs:336
+#: crates/ui-egui/src/pictures.rs:314
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Imagens deixadas de fora, acima do máximo de um projeto: {}"
+
+#: crates/ui-egui/src/pictures.rs:341
 msgid "Pictures placed. Drag them to move them."
 msgstr "Imagens colocadas. Arraste-as para movê-las."
 

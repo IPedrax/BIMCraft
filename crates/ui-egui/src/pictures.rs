@@ -15,7 +15,7 @@ use bimcraft_i18n::msg;
 use egui::{Color32, ColorImage, Context, TextureFilter, TextureHandle, TextureOptions};
 use serde_json::{Value, json};
 
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Status};
 
 /// The most pixels a side a schedule's photo is drawn from, in its grid or on a sheet: one 30 mm wide, sharp zoomed in to four
@@ -170,11 +170,12 @@ pub(crate) struct Drop {
     seen: bool,
 }
 
-/// A picture of the project's put on the system clipboard: what tells it when it comes back, and whether it stood on a sheet.
+/// A picture of the project's put on the system clipboard: what tells it when it comes back, and whether every plan of its level
+/// shows it, so that it goes on no sheet as itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Copied {
     pixels: u64,
-    on_paper: bool,
+    in_every_plan: bool,
 }
 
 /// What tells `image` from any other.
@@ -308,6 +309,10 @@ impl BimApp {
             return;
         };
         let mut wrong: Vec<String> = Vec::new();
+        let left = paths.len().saturating_sub(MAX_IMAGES);
+        if left > 0 {
+            wrong.push(tf("Pictures left out, past the most a project holds: {}", &[&left.to_string()]));
+        }
         let mut read = |path: &PathBuf| photos::placed_file(path).map_err(|e| wrong.push(e)).ok();
         let files: Vec<_> = paths.iter().take(MAX_IMAGES).filter_map(&mut read).collect();
         let px = photos::SCREEN_PX * place.scale;
@@ -344,11 +349,15 @@ impl BimApp {
         }
     }
 
-    /// The picture selected alone, as it stands in its view: what Copy to Clipboard gives other programs.
+    /// The picture selected alone, as it stands in its view: what Copy to Clipboard gives other programs. None for a PDF's page
+    /// and a linked file's, which another BIMCraft window takes as what they are, with their lines and their file.
     pub(crate) fn selected_picture(&self) -> Option<(ColorImage, Copied)> {
         let m = &self.session.model;
         let [id] = self.selection.as_slice() else { return None };
         let Some(Element::Image(im)) = m.elements.get(*id) else { return None };
+        if im.path.is_some() || m.pdfs.contains_key(&im.picture) {
+            return None;
+        }
         let picture = m.images.get(&im.picture)?;
         let (w, h) = picture.size();
         let mut image = ColorImage::from_rgba_unmultiplied([w, h], &picture.rgba(u32::try_from(w).ok()?, u32::try_from(h).ok()?));
@@ -359,16 +368,16 @@ impl BimApp {
         if im.flip_x != im.flip_y {
             image.pixels_mut().chunks_mut(w.max(1)).for_each(<[Color32]>::reverse);
         }
-        let copied = Copied { pixels: mark(&image), on_paper: im.level.is_none() };
+        let copied = Copied { pixels: mark(&image), in_every_plan: im.view.is_none() };
         Some((image, copied))
     }
 
-    /// Whether `image`, on the system clipboard, is the picture this window copied last, for a view like the one it was copied
-    /// from: it pastes as the element it was, at its size.
+    /// Whether `image`, on the system clipboard, is the picture this window copied last, for a view that takes it: it pastes as
+    /// the element it was, as large on paper, and the project keeps the one picture.
     pub(crate) fn own_picture(&self, image: &ColorImage) -> bool {
         self.copied_picture.is_some_and(|c| {
-            let like = if c.on_paper { matches!(self.sheet, Sheet::Paper(_)) } else { matches!(self.sheet, Sheet::Plan(_)) };
-            like && self.active_family().is_none() && c.pixels == mark(image)
+            let there = self.picture_place(None).is_some() && !(c.in_every_plan && matches!(self.sheet, Sheet::Paper(_)));
+            there && c.pixels == mark(image)
         })
     }
 
