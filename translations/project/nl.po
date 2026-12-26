@@ -2531,6 +2531,10 @@ msgstr "Bovenniveau"
 msgid "Top Offset"
 msgstr "Verschuiving bovenkant"
 
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "bath"

@@ -44722,6 +44722,577 @@ msgstr ""
 msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
 msgstr ""
 
+#: crates/ui-egui/src/site/limits.rs:208
+msgid "A dashed line in a plan; in 3D a see-through volume up to the height limit"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:474
+msgid "A height every: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:124
+#: crates/ui-egui/src/site/flat.rs:433
+msgid "A main one every"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:611
+msgid "A toposurface of {} points"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:154
+msgid "A toposurface of {} points from the {} read; Create Toposolid makes ground to edit from it"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:230
+msgid "Apply and Check"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:412
+msgid "Average Ground"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:446
+msgid "Blank: by what the edge faces"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:395
+msgid "Blank: the building code's zoning section, or no limit"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:51
+msgid "Bridge Deck"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:179
+msgid "Bring the contour drawing in first: Insert > Import CAD."
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:294
+msgid "Buildable"
+msgstr ""
+
+#: crates/core/src/graphics.rs:199
+#: crates/ui-egui/src/site/limits.rs:494
+msgid "Buildable Area"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:502
+msgid "Buildable Volume"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:207
+msgid "Buildable area in this view"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:42
+msgid "Building"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:484
+msgid "Building Footprint"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:618
+msgid "Create Toposolid, on the Modify tab, makes ground to edit from it."
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:297
+msgid "Drag a line across the contours first"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:280
+msgid "Drag a line across the contours. The wheel zooms, the middle button pans."
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:121
+msgid "Draw a property line first: Site > Property Line."
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:429
+msgid "Faces"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:676
+msgid "Fetching the ground's heights…"
+msgstr ""
+
+#: crates/core/src/site/heights.rs:272
+msgid "Fetching the heights"
+msgstr ""
+
+#: crates/core/src/commands.rs:1114
+#: crates/ui-egui/src/site/flat.rs:273
+msgid "Flat Contours"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:449
+msgid "Flat Contours: a line across the contours gives each its height"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:168
+msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:498
+msgid "Floor Area Ratio"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:613
+msgid "From {} to {} over the project's zero"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:69
+#: crates/ui-egui/src/site/limits.rs:270
+#: crates/ui-egui/src/site/limits.rs:397
+msgid "Front Setback"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:245
+msgid "Ground made of {} contours"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:246
+msgid "Ground made of {} contours; {} with no height left out"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:86
+#: crates/ui-egui/src/site/limits.rs:273
+#: crates/ui-egui/src/site/limits.rs:398
+msgid "Height Limit"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:129
+#: crates/ui-egui/src/site/flat.rs:439
+msgid "Height at Project Zero"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:52
+msgid "High Noise"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:41
+msgid "High Vegetation"
+msgstr ""
+
+#: crates/core/src/codes.rs:460
+msgid "How much of a plot may be covered, its floor area ratio, the least setbacks and the highest building; none for no limit."
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:54
+msgid "Ignored Ground"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:102
+msgid "In each square"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:520
+msgid "Issues ({}):"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:448
+msgid "Its contours are flat? Give them heights…"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:88
+#: crates/ui-egui/src/site/limits.rs:421
+msgid "Largest Coverage"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:89
+#: crates/ui-egui/src/site/limits.rs:422
+msgid "Largest Floor Area Ratio"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:473
+msgid "Lines across"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:43
+msgid "Low Point (Noise)"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:39
+msgid "Low Vegetation"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:43
+msgid "Main contours"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:296
+msgid "Make Toposolid"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:413
+msgid "Measure from the ground's mean height along the property line"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:40
+msgid "Medium Vegetation"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:379
+msgid "Most of the world's data has a height about every 30 m; some countries' every 10 m or finer"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:526
+msgid "Move Every Start by {}"
+msgstr ""
+
+#: crates/core/src/graphics.rs:198
+msgid "Name and Area"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:206
+msgid "Name and area in plans"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:36
+msgid "Never Classified"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:45
+msgid "No contours"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:414
+msgid "No ground lies under the property line"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:37
+msgid "No point cloud is placed: bring one in with Insert > Point Cloud first."
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:477
+msgid "None yet: drag one in the picture, from a contour whose height you know."
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:105
+msgid "Not pulled down by a stray low point: for points classified as ground"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:516
+msgid "Nothing stands outside the property's limits."
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:75
+msgid "One point every"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:134
+msgid "One point every: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:534
+msgid "Outside the property"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:540
+msgid "Outside the property, underground"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:533
+msgid "Over a setback"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:539
+msgid "Over a setback, underground"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:53
+msgid "Overhead Structure"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:75
+#: crates/ui-egui/src/site/limits.rs:429
+msgid "Own Setback"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:66
+msgid "Point cloud"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:82
+msgid "Points to read"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:192
+msgid "Property line:"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:69
+#: crates/ui-egui/src/site/limits.rs:272
+#: crates/ui-egui/src/site/limits.rs:410
+msgid "Rear Setback"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:46
+msgid "Road Surface"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:116
+msgid "Say which layers hold the contours."
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:538
+msgid "Setback under the code's"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:386
+msgid "Show Name and Area"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:528
+msgid "Show issue {} in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:69
+#: crates/ui-egui/src/site/limits.rs:271
+#: crates/ui-egui/src/site/limits.rs:400
+msgid "Side Setback"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:482
+msgid "Site Area"
+msgstr ""
+
+#: crates/core/src/commands.rs:1132
+#: crates/ui-egui/src/site/limits.rs:188
+msgid "Site Check"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:115
+msgid "Site Check: a property's setbacks, height limit, coverage and floor area ratio, and what is built outside them"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:280
+msgid "Site Check…"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:259
+msgid "Site Limits"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:55
+msgid "Snow"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:527
+msgid "So the main contours stand at whole multiples of their interval"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:121
+#: crates/ui-egui/src/site/flat.rs:487
+msgid "Starts at"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:44
+msgid "Sub contours"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:56
+msgid "Temporal Exclusion"
+msgstr ""
+
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr ""
+
+#: crates/core/src/commands.rs:1665
+#: crates/ui-egui/src/site/mod.rs:317
+#: crates/ui-egui/src/site/mod.rs:621
+msgid "Terrain from Elevation Data"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:407
+msgid "The elevation the height is measured from; blank, the property line's level"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:388
+msgid "The ground at the project's origin"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:55
+msgid "The ground of a scan placed in the project: its points classified as ground, thinned and triangulated"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:60
+msgid "The ground round the site from open elevation data, for context: a height about every 30 m in most countries"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:389
+msgid "The height above the sea the site has in Location"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:431
+msgid "The height between a contour and the next"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:490
+msgid "The height of the first contour it crosses"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:431
+msgid "The heights come from Terrain Tiles, open data on AWS, and make a toposurface. They are for context, not for a survey: trees and roofs may be in them."
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:103
+msgid "The lowest point"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:436
+msgid "The main contours are checked to stand at whole multiples"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:104
+msgid "The middle point by height"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:387
+msgid "The project's zero"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:616
+msgid "The project's zero is {} m above the sea"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:280
+msgid "The property's limits, and what is built outside them"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:78
+msgid "The side of the square one point is kept in: smaller follows the ground closer and makes a heavier surface"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:419
+msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the terrain."
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:51
+msgid "The surfaces of a LandXML file, as they are"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:442
+msgid "The survey's height that the project's zero stands at: the ground is made that much lower"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:85
+msgid "This scan has no classification, so every point is read: the lowest in each square is near the ground where the square is wider than what stands on it."
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:139
+msgid "Tick the points to read."
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:535
+msgid "Too high"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:536
+msgid "Too much covered"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:537
+msgid "Too much floor area"
+msgstr ""
+
+#: crates/core/src/commands.rs:1651
+msgid "Toposurface from Heights"
+msgstr ""
+
+#: crates/core/src/commands.rs:1635
+#: crates/ui-egui/src/site/scanned.rs:62
+msgid "Toposurface from Point Cloud"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:49
+msgid "Transmission Tower"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:37
+msgid "Unassigned"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:103
+msgid "Under what a scan sees over the ground"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:48
+msgid "Wire Conductor"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:50
+msgid "Wire Connector"
+msgstr ""
+
+#: crates/core/src/site/scanned.rs:47
+msgid "Wire Guard"
+msgstr ""
+
+#: crates/core/src/codes.rs:459
+msgid "Zoning"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:445
+msgid "by side"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:435
+msgid "contours"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:491
+msgid "falls"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:503
+msgid "no height limit"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:491
+msgid "rises"
+msgstr ""
+
+#: crates/ui-egui/src/site/limits.rs:475
+msgid "{} of {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:517
+msgid "{} of {} contours have a height"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:692
+msgid "{} of {} tiles"
+msgstr ""
+
+#: crates/ui-egui/src/site/scanned.rs:95
+msgid "{} points"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:519
+msgid "{}, from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:522
+msgid "{}. The grey ones will be left out"
+msgstr ""
+
+#: crates/core/src/site/limits.rs:57
+msgctxt "edge"
+msgid "Front"
+msgstr ""
+
+#: crates/core/src/site/limits.rs:59
+msgctxt "edge"
+msgid "Rear"
+msgstr ""
+
+#: crates/core/src/site/limits.rs:58
+msgctxt "edge"
+msgid "Side"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"

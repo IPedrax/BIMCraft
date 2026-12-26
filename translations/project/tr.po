@@ -2516,6 +2516,10 @@ msgstr "Üst Kat"
 msgid "Top Offset"
 msgstr "Üst Öteleme"
 
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"

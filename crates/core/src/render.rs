@@ -7967,7 +7967,21 @@ fn plan_raw_capturing<'m>(
                     }
                 }
             }
-            Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
+            Element::PropertyLine(pl) if pl.level == level => {
+                property_outline(&mut d, pl);
+                if !resolved.hides(crate::site::limits::BUILDABLE) {
+                    d.sub(Some(crate::site::limits::BUILDABLE));
+                    let l = crate::site::limits::of(m, pl);
+                    for r in crate::site::limits::buildable(&pl.points, &l.setbacks) {
+                        for ring in std::iter::once(&r.outer).chain(&r.holes) {
+                            let px = ring.iter().map(|p| d.view.px(*p)).collect();
+                            let dash = d.dash(&DASHED);
+                            d.stroke(px, BY_CATEGORY, INK, dash, true);
+                        }
+                    }
+                    d.sub(None);
+                }
+            }
             Element::PlantingArea(crate::model::PlantingArea { level: on, .. }) | Element::Hedge(crate::model::Hedge { level: on, .. })
                 if *on == level =>
             {
@@ -8120,7 +8134,11 @@ fn plan_raw_capturing<'m>(
             whole = true;
             d.drawing(Some(id));
             d.owner = Some(id);
-            property_label(&mut d, m, pl, &room_labels);
+            if pl.label && !resolved.hides(crate::site::limits::LABEL) {
+                d.sub(Some(crate::site::limits::LABEL));
+                property_label(&mut d, m, pl, &room_labels);
+                d.sub(None);
+            }
         }
     }
     // The images drawn in front of the model.

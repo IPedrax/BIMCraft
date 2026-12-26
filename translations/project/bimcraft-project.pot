@@ -2530,3 +2530,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:886
 msgid "Top Offset"
 msgstr ""
+
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr ""

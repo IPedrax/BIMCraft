@@ -339,9 +339,13 @@ icon_names! {
     Hedge,
     Season,
     PlantsIn3d,
+    GroundFromCloud,
+    SiteCheck,
+    TerrainData,
     NumberElements,
     StepWalls,
     LabelContours,
+    FlatContours,
     Excavate,
     Hardscape,
     Curb,
@@ -1759,6 +1763,30 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 }
             }
         }
+        Icon::SiteCheck => {
+            // A house within its plot's line, and the tick that says so.
+            g.closed(&[(2.5, 4.0), (21.0, 4.0), (21.0, 20.5), (2.5, 20.5)]);
+            g.closed(&[(6.0, 16.5), (6.0, 11.0), (9.5, 8.0), (13.0, 11.0), (13.0, 16.5)]);
+            g.line(&[(14.5, 15.0), (16.4, 17.2), (19.6, 11.8)]);
+        }
+        Icon::GroundFromCloud => {
+            // Scanned points falling on the ground they make: triangles under them.
+            for (x, y) in [(3.5, 5.5), (9.0, 3.5), (14.4, 6.0), (20.0, 3.8)] {
+                g.circle((x, y), 0.8);
+            }
+            g.closed(&[(2.0, 15.0), (8.0, 11.5), (14.0, 14.0), (22.0, 10.5), (22.0, 20.5), (2.0, 20.5)]);
+            if !compact {
+                g.line(&[(8.0, 11.5), (9.6, 20.5), (14.0, 14.0), (17.6, 20.5), (22.0, 10.5)]);
+            }
+        }
+        Icon::TerrainData => {
+            // The Earth with hills on it.
+            g.circle((12.0, 12.0), 10.0);
+            g.line(&[(3.4, 16.8), (9.0, 8.8), (12.6, 14.0), (15.0, 10.8), (20.6, 16.8)]);
+            if !compact {
+                g.line(&[(7.6, 10.8), (9.0, 12.0), (10.5, 10.7)]);
+            }
+        }
         Icon::Season => {
             // A flower in bloom over the ground: five petals round its middle, a stem and a leaf.
             g.circle((12.0, 8.0), 1.7);
@@ -1886,6 +1914,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(6.2, 9.6), (7.8, 8.4), (7.8, 15.6)]);
             g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
             g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
+        }
+        Icon::FlatContours => {
+            // Contours seen from above, and a line across them with a height given at its start.
+            g.line(&[(3.0, 19.5), (6.5, 14.0), (13.5, 12.5), (21.0, 14.5)]);
+            g.line(&[(3.0, 13.5), (7.0, 8.5), (14.0, 7.0), (21.0, 9.0)]);
+            g.line(&[(13.0, 20.5), (13.0, 4.0)]);
+            g.line(&[(10.6, 6.6), (13.0, 3.6), (15.4, 6.6)]);
         }
         Icon::ToposolidPoints => {
             // A block of ground seen from above, marked with survey points: small crosses, two ringed.

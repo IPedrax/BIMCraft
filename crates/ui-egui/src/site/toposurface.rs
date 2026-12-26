@@ -44,10 +44,23 @@ impl BimApp {
         let tip = msg!(
             "Import Toposurface: terrain from other software, kept as it came, to show, measure and export; Create Toposolid makes ground to edit from it"
         );
-        let r = crate::stacked_button(ui, Icon::Toposurface, "Import Toposurface", self.site.landxml.is_some(), tip);
+        let active = self.site.landxml.is_some() || self.site.cloud_ground.is_some();
+        let r = crate::stacked_button(ui, Icon::Toposurface, "Import Toposurface", active, tip);
         ribbon::choices(ui, &r, false, |ui| {
-            if ui.button(t("From LandXML…")).clicked() {
+            ui.set_max_width(240.0);
+            if crate::menu_row(ui, Icon::Toposurface, "From LandXML…", msg!("The surfaces of a LandXML file, as they are")).clicked() {
                 self.open_landxml_import();
+                ui.close();
+            }
+            let tip = msg!("The ground of a scan placed in the project: its points classified as ground, thinned and triangulated");
+            if crate::menu_row(ui, Icon::GroundFromCloud, "From Point Cloud…", tip).clicked() {
+                self.open_cloud_ground();
+                ui.close();
+            }
+            let tip = msg!("The ground round the site from open elevation data, for context: a height about every 30 m in most countries");
+            if crate::menu_row(ui, Icon::TerrainData, "From Elevation Data…", tip).clicked() {
+                self.open_terrain();
+                ui.close();
             }
         });
     }
@@ -339,5 +352,6 @@ impl BimApp {
 
     pub(crate) fn toposurface_windows(&mut self, ctx: &Context) {
         self.landxml_window(ctx);
+        self.cloud_ground_window(ctx);
     }
 }

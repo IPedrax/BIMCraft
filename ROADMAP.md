@@ -377,11 +377,14 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); ~~the
   bands coloured in plans with a legend, aspect, and a cut and fill heat map between the existing and the proposed
   ground~~ (S-7: a view's `surface_analysis`); left: the colours in 3D, and a schedule of the bands.
-- **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
-  elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
+- **Ground from elsewhere**: ~~a LAS point cloud's ground points (class 2, `cloud.rs` reads them); open elevation data
+  through geofetch~~ (S-12: `toposurface_from_cloud`, `fetch_elevation`; Create Toposolid makes ground of either); left:
+  aerial imagery as its texture.
 - ~~**Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.~~ (S-10:
   `flow`, `catchments`, `drainage_check`, a view's `flow`; left: the arrows in 3D, and walls and kerbs turning the water.)
-- **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
+- ~~**Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.~~ (S-13:
+  `site_check`, a property line's limits, its buildable area in plans and volume in 3D; left: height planes that slope from
+  a boundary, and towns' zoning as amendments.)
 - ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
   `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)
 - **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,
@@ -393,8 +396,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   line and values change afterwards; left: a
   component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval
-  along a line across them, then Create from Import; and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
+  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
+  written in the drawing read from its text, and a ground from the edges of the elements round it.
 
 ---
 

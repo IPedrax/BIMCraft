@@ -47,8 +47,14 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     Net::new(outline, holes, points, lines).map(|n| n.triangulation())
 }
 
+/// [`constrained`] of `points` within `outline`, up to `most` corners in place of [`MAX_CORNERS`]: a scan's or a height
+/// model's ground, which is kept as it came and never edited point by point.
+pub fn scattered(outline: &[P2], points: &[P2], most: usize) -> Result<Triangulation, String> {
+    net(outline, &[], points, &[], most).map(|n| n.triangulation())
+}
+
 /// [`constrained`]'s work, with what a change to it needs.
-fn net(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Net, String> {
+fn net(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)], most: usize) -> Result<Net, String> {
     let given: Vec<P2> = std::iter::once(outline)
         .chain(holes.iter().map(Vec::as_slice))
         .flatten()
@@ -58,8 +64,8 @@ fn net(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> 
         .collect();
     // Lines that meet give their shared corner once for each: what is given may be several times the corners it makes,
     // within a bound, so sorting it stays quick.
-    if given.len() > 4 * MAX_CORNERS {
-        return Err(format!("it gives {} corners and line ends, more than the {} a triangulation reads", given.len(), 4 * MAX_CORNERS));
+    if given.len() > 4 * most {
+        return Err(format!("it gives {} corners and line ends, more than the {} a triangulation reads", given.len(), 4 * most));
     }
     if let Some(p) = given.iter().find(|p| !(p.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD)) {
         return Err(format!("{} is not a finite point within {MAX_COORD} mm of the origin", at(*p)));
@@ -74,8 +80,8 @@ fn net(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> 
     }
     // Whether every place given is a corner of its own, none made one with another a hair away.
     let apart = distinct.len() == corners.points.len();
-    if corners.points.len() > MAX_CORNERS {
-        return Err(format!("it has {} corners, more than the {MAX_CORNERS} a triangulation takes", corners.points.len()));
+    if corners.points.len() > most {
+        return Err(format!("it has {} corners, more than the {most} a triangulation takes", corners.points.len()));
     }
     let pts = corners.points.clone();
     let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
@@ -232,7 +238,7 @@ pub struct Net {
 impl Net {
     /// The triangulation of a region ([`constrained`]), kept.
     pub fn new(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Net, String> {
-        net(outline, holes, points, lines)
+        net(outline, holes, points, lines, MAX_CORNERS)
     }
 
     /// Its triangles inside the region, as [`constrained`] gives them.

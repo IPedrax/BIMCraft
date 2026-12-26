@@ -1275,10 +1275,17 @@ pub static ALL: &[Command] = &[
         "property_line",
         ui_msg!("Property Line"),
         &[],
-        "{points: [[x,y],…] | sketch: lines as a floor's, name?, level?} a named closed property boundary (mm), on the lowest \
+        "{points: [[x,y],…] | sketch: lines as a floor's, name?, level?, label?, setbacks?, edge_roles?, max_height?, height_base?, \
+         max_coverage_pct?, max_far?} a named closed property boundary (mm), on the lowest \
          level unless given; a sketch is solved into one ring, as Massing > Property Line draws it. \
          A repeated closing point is accepted. The outline must be simple, without crossings, spikes or repeated corners. \
-         Plans draw a dash-dot boundary with its name and area. `elements` gives area_m2, perimeter_m and segments \
+         Plans draw a dash-dot boundary with its name and area (`label: false` leaves the text out of every plan; `graphics \
+         {hide: [propertylabel]}` out of one). What may be built on it: `setbacks` {front?, side?, rear?, per_edge?: [mm | null, …]} \
+         mm from its edges, `edge_roles` [front|side|rear, …] what each edge faces (edge 1 runs from the first corner to the \
+         second; a side unless given), `max_height` mm over `height_base` (an elevation; its level's unless given), \
+         `max_coverage_pct` and `max_far`; what is left out is the architectural code's `zoning`, if it has any. All of these \
+         change with `modify` too, null for none; a boundary given other corners there loses its `edge_roles` and `per_edge` \
+         unless they come with it. `graphics {buildable: true}` shows what they leave to build on, `site_check` checks it. `elements` gives area_m2, perimeter_m and segments \
          (length in mm, bearing in survey quadrants, azimuth clockwise from north: the map's, turned by the georeference's \
          `rotation`; without one, the project's +y). Schedules list name, area and perimeter. \
          IFC writes closed curves in the site's FootPrint. Returns id, name, area_m2",
@@ -1390,6 +1397,42 @@ pub static ALL: &[Command] = &[
          slope {mean, max (percent), mean_degrees}, the means by plan area, and slope_bands and elevation_bands, each \
          {from, to (null where open), area_m2, share (percent of the plan area)}",
         crate::site::analysis::terrain_analysis,
+    ),
+    other(
+        "flat_contours",
+        ui_msg!("Flat Contours"),
+        "{import: id, interval, lines?: [{line: [[x, y],…], start, falls?},…], layers?: [name,…], major_layers?: [name,…], \
+         major_every?, gap?, zero?} the heights of the contours of placed drawing `import` (a cadimport) that is flat: every \
+         line drawn at 0, as many surveys come. Each of `lines` is drawn across contours, in the project's coordinates: the \
+         first it crosses is at `start` (mm, the survey's height), and each after it `interval` mm higher, or lower with \
+         `falls: true`. Where it crosses one contour twice running, or comes to one it or another line knows, it went over a \
+         top or through a bottom, and goes on the other way; where a slope turns between two different contours of one height \
+         (a pass, a valley), end the line there and draw another. `layers` hold the contours (every layer unless given) and \
+         `major_layers` the main ones, every `major_every`th (5): they are checked to stand at whole multiples. Pieces of a \
+         layer that touch, or face each other across up to `gap` mm (5000: a height written in the line), are one contour. \
+         Changes nothing. Returns contours, major, set, unset, unset_at: [[x, y],…], heights: [{z, contours, major}], shift \
+         (what every start seems to be off by, by the main contours, or null), issue_count and issues: [{at, message}]. Then \
+         `toposolid_import {import, layers, flat: {interval, lines, …}}` makes the ground, the survey's height `zero` (mm, 0) \
+         at the project's zero",
+        crate::site::flat::flat_contours,
+    ),
+    other(
+        "site_check",
+        ui_msg!("Site Check"),
+        "{property_line?: id, ignore?: [id | category, …]} what is built on each property line (or on one) against what may be: \
+         its setbacks, height, coverage and floor area ratio, its own or the architectural code's `zoning`. Every wall, floor, \
+         roof, column, stair, component and mass is read as the 3D view has it, but for the ground, plants, reinforcement, \
+         linked models, what is demolished, masses read from OpenStreetMap, and what `ignore` names (fences, say). Each is \
+         checked against the property most of it stands on, or the nearest. Returns ok and `properties`, each {id, name, \
+         site_area_m2, buildable: [{outer, holes, area_m2}], buildable_m2, buildable_m3 (up to the height limit, null without \
+         one), footprint_m2 (walls, floors and columns that rise over the base, as one shape; eaves don't count), \
+         coverage_pct, gross_floor_area_m2 (each storey's floors and walls to their outer faces, a level with no walls left \
+         out, basements not counted), storeys: [{level, name, area_m2, counted}], far, height (mm over the base), elements, \
+         ground (its mean elevation along the boundary, null with none), limits (those in force), issue_count, issues: [{kind, \
+         ids, message, by?, at?, edge?}]}; `kind` is over_setback, outside_property, over_height, over_coverage, over_far or \
+         setback_under_code, and underground_over_setback or underground_outside_property for what lies under the base. \
+         A rule of thumb for design, not a permit: codes differ on what counts",
+        crate::site::limits::site_check,
     ),
     other(
         "ground_at",
@@ -1808,14 +1851,16 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create from Import"),
         &[],
         "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
-         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, \
-         name?} Revit's Toposolid > \
+         import?, layers?: [name,…], flat?: {interval, lines, major_layers?, major_every?, gap?, zero?}, boundary?: [[x,y],…], \
+         simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, name?} Revit's Toposolid > \
          Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
          spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
          in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
          `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
-         breaklines, of `layers` only when given: where the drawing is placed. A points file's `position`: center (the default: \
+         breaklines, of `layers` only when given: where the drawing is placed. A drawing whose contours are all flat at 0 takes \
+         `flat`, their heights as `flat_contours` works them out (try it there first); a contour no line reaches is left out, \
+         and the reply's `flat` says what `flat_contours` would. A points file's `position`: center (the default: \
          its middle on `at`, the origin unless given, and its lowest point on `level`, its shape kept), origin (its coordinates \
          the project's, moved by `at`) or shared (its coordinates the site's, a survey's: it goes where the active location puts \
          them, turned to match, whichever `level` hosts it; `acquire: true` first sets the location from it, so its middle lands \
@@ -1887,6 +1932,49 @@ pub static ALL: &[Command] = &[
          points. It is not edited: `toposolid_from_toposurface` makes ground to work with. The importers make one this \
          way (`landxml_import`). Returns id, name, points, triangles, breaklines, area_m2, top [lowest, highest] and source",
         crate::site::toposurface::toposurface,
+    ),
+    edit(
+        "toposurface_from_cloud",
+        ui_msg!("Toposurface from Point Cloud"),
+        &[],
+        "{cloud, classes?: [2], spacing?: 1000, boundary?: [[x,y],…], method?: lowest | median, name?} a toposurface of a \
+         placed point cloud's ground, where the cloud stands: `cloud` is its id, or its scan's name. `classes` are the \
+         LAS classes to read, 2 (Ground) unless given: 0 never classified, 1 unassigned, 2 ground, 3 to 5 low, medium and \
+         high vegetation, 6 building, 7 noise, 9 water, 11 road surface; null reads every point. Refused where the \
+         scan has no classification and `classes` isn't null. One point is kept in each square of `spacing` mm: the \
+         `lowest` in it (the default), or its `median` in height, which a stray low point doesn't pull down. `boundary` reads \
+         only the points inside it. Up to 160,000 points are kept: past that a wider `spacing` that would do is told. A big \
+         scan's index is read whole when it is at hand. The surface is kept as it is; `toposolid_from_toposurface` makes ground to edit from \
+         it. Returns id, name, points, triangles, area_m2, top, read (the points read), used (of the classes and inside \
+         the boundary), classes [{class, name, points}] in what was read, and `of`, the scan's points, where only part was at hand",
+        crate::site::scanned::toposurface_from_cloud,
+    ),
+    edit(
+        "toposurface_from_heights",
+        ui_msg!("Toposurface from Heights"),
+        &[],
+        "{grid: {origin_lonlat: [lon, lat], step: [degrees east, degrees north], rows, cols, heights: [m | null, …]}, zero?: site \
+         | ground, name?, source?, attribution?} a toposurface of heights on a grid of longitude and latitude, where the \
+         site's place on Earth puts them (`location` with `crs`, `latitude` and `longitude`): `heights` in metres above \
+         the sea, row after row from the south, each from the west, `origin_lonlat` the south-west one; null leaves a hole. \
+         Up to 160,000. `zero` says which height is the project's zero: site, the site's own height (the default where it \
+         has one), or ground, the ground's at the project's origin (the default where the site's height is 0). \
+         `attribution` is a credit the data is owed, kept in the project's information (Data Attribution). Returns id, \
+         name, points, triangles, area_m2, top, zero and zero_height_m, the height above the sea that is the project's zero",
+        crate::site::heights::toposurface_from_heights,
+    ),
+    edit(
+        "fetch_elevation",
+        ui_msg!("Terrain from Elevation Data"),
+        &[],
+        "{bbox? | radius?, spacing?: 20000, zero?: site | ground, name?} fetches the ground's heights of an area from open elevation \
+         data (Terrain Tiles on AWS) and makes a toposurface of them, as `toposurface_from_heights` does: `bbox` [south, west, north, east] \
+         degrees, or `radius` metres each way round the project's origin (1000 by default); at most 25 km², a height every \
+         `spacing` mm. It is for context, not for a survey: most of the world's data has a height about every 30 m, some \
+         countries' every 10 m or finer, and trees and roofs may be in it. The project's site must have a map system and a place. \
+         Needs a build with network access (the desktop app has it). The reply is `toposurface_from_heights`', with \
+         `fetched` {bbox, area_km2, zoom, tiles, cached} and the credits the data asks for",
+        crate::site::heights::fetch_elevation,
     ),
     edit_files(
         "landxml_import",
@@ -6221,7 +6309,8 @@ pub static ALL: &[Command] = &[
          the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
          in a plan), plants?: none | simple | low_poly | null (how a 3D view draws its plants, planting areas and hedges: not at all, as the plant \
          family's simple shapes, or as low-poly ones of flat facets, which only Hidden Line outlines; a plan, a section and IFC keep the simple \
-         ones), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         ones), buildable?: true|false (what may be built on each property line: a dashed line in a plan, and in 3D a \
+         see-through volume up to its height limit; the subcategory `propertybuildable`), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -11397,7 +11486,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     };
     let controlled = template_then.as_ref().and_then(|n| m.view_templates.get(n));
     let follows = |group: Group| controlled.filter(|t| t.controls.contains(&group)).map(|_| template_then.clone().unwrap_or_default());
-    let touches_categories = ["hide", "show", "categories"].iter().any(|k| given(k));
+    let touches_categories = ["hide", "show", "categories", "buildable"].iter().any(|k| given(k));
     let touches_filters = given("filters");
     let touches_phase = p.get("phase").is_some() || p.get("phase_filter").is_some();
     let touches_options = given("options");
@@ -11510,6 +11599,13 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(Value::String(o)) if o == "true_north" || o == "true" => g.orientation = graphics::Orientation::TrueNorth,
         Some(v) => return Err(bad(c, format!("`orientation` is project_north or true_north, not {v}"))),
         None => {}
+    }
+    // What may be built on a property: shown or hidden, a subcategory by its short name.
+    if given("buildable") {
+        let shown = flag(c, p, "buildable")?;
+        let o = g.categories.entry(crate::site::limits::BUILDABLE.into()).or_default();
+        (o.hidden, o.shown) = (false, shown);
+        g.categories.retain(|_, o| !o.is_empty());
     }
     if let Some(patch) = p.get("background_grid") {
         if patch.is_null() {
@@ -11806,6 +11902,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     }
     reply["season"] = json!(g.season);
     reply["plants"] = json!(g.plants);
+    reply["buildable"] = json!(!in_force.hides(crate::site::limits::BUILDABLE));
     // A legend of its bands in the view lists them as they are now.
     if (&g.surface_analysis, g.irrigation_colors) != (&was.surface_analysis, was.irrigation_colors)
         && let Some(v) = view
@@ -17275,7 +17372,8 @@ fn grid(s: &mut Session, p: &Value) -> R {
 
 fn property_line(s: &mut Session, p: &Value) -> R {
     let c = "property_line";
-    only(c, p, &["points", "sketch", "name", "level"])?;
+    let limits = ["label", "setbacks", "edge_roles", "max_height", "height_base", "max_coverage_pct", "max_far"];
+    only(c, p, &[&["points", "sketch", "name", "level"][..], &limits].concat())?;
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
     // Sketched (the desktop's Property Line tool), the boundary is its lines solved; a property is one ring.
@@ -17304,7 +17402,13 @@ fn property_line(s: &mut Session, p: &Value) -> R {
         }
     };
     let area = m2(geom::area(&pts).abs());
-    let id = s.model_mut().insert(Element::PropertyLine(PropertyLine { name: name.clone(), level, points: pts }));
+    // What may be built on it, read as the element's own fields are.
+    let mut made = serde_json::to_value(PropertyLine::new(name.clone(), level, pts)).map_err(|e| bad(c, e))?;
+    if let Some(o) = made.as_object_mut() {
+        o.extend(limits.iter().filter_map(|k| Some((k.to_string(), p.get(*k).filter(|v| !v.is_null())?.clone()))));
+    }
+    let made: PropertyLine = serde_json::from_value(made).map_err(|e| bad(c, e))?;
+    let id = s.model_mut().insert(Element::PropertyLine(made));
     Ok(json!({"id": id, "name": name, "area_m2": area}))
 }
 
@@ -20936,7 +21040,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
 
 /// The box a fetch is for: `bbox`, or `radius` metres each way round the project's origin (`DEFAULT_FETCH_RADIUS_M` when neither is
 /// given), and small enough. The project must be placed, as what is fetched is placed in it.
-fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
+pub(crate) fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
     use crate::geo::{Bbox, DEFAULT_FETCH_RADIUS_M};
     let origin = crate::geo::Projector::of(m).and_then(|p| p.origin()).map_err(|why| bad(c, why))?;
     let bbox = match (p.get("bbox").filter(|v| !v.is_null()), p.get("radius").filter(|v| !v.is_null())) {
@@ -21019,7 +21123,7 @@ const DATA_ATTRIBUTION: &str = "Data Attribution";
 
 /// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
 /// it names `who` already; what else it says stays.
-fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+pub(crate) fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
     declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
     let id = match m.project_info() {
         Some((id, _)) => id,
@@ -34737,6 +34841,15 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             && let Some(a) = annotation_crop::of(m, id)
         {
             obj.insert("annotation_crop".into(), json!(a));
+        }
+        // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
+        if let Element::PropertyLine(pl) = e
+            && fields.get("points").and_then(Value::as_array).is_some_and(|a| a.len() != pl.points.len())
+        {
+            obj.remove("edge_roles");
+            if let Some(s) = obj.get_mut("setbacks").and_then(Value::as_object_mut) {
+                s.remove("per_edge");
+            }
         }
         for (k, val) in fields {
             let val = match k.as_str() {

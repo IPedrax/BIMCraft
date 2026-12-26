@@ -2080,6 +2080,10 @@ msgstr "Верхній рівень"
 msgid "Top Offset"
 msgstr "Верхній зсув"
 
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr "Рельєф"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

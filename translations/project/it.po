@@ -2531,6 +2531,10 @@ msgstr "Piano superiore"
 msgid "Top Offset"
 msgstr "Offset superiore"
 
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr ""
