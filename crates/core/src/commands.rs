@@ -254,7 +254,7 @@ pub static ALL: &[Command] = &[
          library `id` and `guid`, `uses` and `used_by` (`brief: true` omits `used_by`): `{kind: element, id, category}` (detail \
          line, painted face, filled region), `{kind: type, category, name, what}` (wall layer, pipe material), or `{kind, name}` \
          (family, material, fill_type, line_style, grid_type, view_template, group, phase_override). A material includes its \
-         `density`, `mass_per_m2`, and `parameters` when set; a picture has its `size`, px, and `label`, the name it came in \
+         `density`, `mass_per_m2`, `grade` and `parameters` when set; a picture has its `size`, px, and `label`, the name it came in \
          with. It changes nothing",
         assets,
     )
@@ -6690,10 +6690,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("length".into(), json!(hundredth(g.length())));
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 if let Some(pr) = &t.profile {
-                    let mat_density = m.materials.get(&t.material).map(|mat| mat.density).filter(|&d| d > 0.0);
-                    let density = mat_density.or_else(|| {
-                        (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY)
-                    });
+                    // A material of the project weighs what it says, unknown where it says nothing; a section of none is steel.
+                    let density = match m.materials.get(&t.material) {
+                        Some(mat) => Some(mat.density).filter(|&d| d > 0.0),
+                        None => (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY),
+                    };
                     profile_take_off(&mut extra, pr, (t.width, t.depth), g.length(), density);
                 } else if let Some(mat) = m.materials.get(&t.material).filter(|mat| mat.density > 0.0) {
                     let area = if t.round { std::f64::consts::PI * (t.width / 2.0).powi(2) } else { t.width * t.depth };

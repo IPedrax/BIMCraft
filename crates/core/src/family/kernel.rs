@@ -28,11 +28,12 @@ pub(super) trait FormKernel {
     /// Capture a solid's original geometry and face keys while retaining the solid for its own cuts.
     fn solid_cutter(&self, form: &Form, solid: &Self::Solid) -> Self::Cutter;
 
-    /// Apply all the relevant implicit voids as profile holes, or leave the solid for mesh subtraction.
+    /// Apply all the relevant implicit voids as profile holes, or leave the solid for mesh subtraction. `form` is the solid's
+    /// form and which of that form's solids it is.
     fn drill<'c>(
         &self,
         solid: &mut Self::Solid,
-        form: usize,
+        form: (usize, usize),
         cutters: impl Iterator<Item = (usize, &'c Self::Cutter)>,
         profiles: &mut drill::Profiles<'_, '_>,
     ) -> bool
@@ -95,7 +96,7 @@ impl FormKernel for MeshKernel {
     fn drill<'c>(
         &self,
         solid: &mut Piece,
-        form: usize,
+        form: (usize, usize),
         cutters: impl Iterator<Item = (usize, &'c MeshCutter)>,
         profiles: &mut drill::Profiles<'_, '_>,
     ) -> bool

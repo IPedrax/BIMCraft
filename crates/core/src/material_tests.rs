@@ -712,3 +712,22 @@ fn material_physical_properties_grade_density_schedules_and_ifc_round_trip() {
     assert_eq!(mat.density, 2400.0);
     assert_eq!(mat.grade.as_deref(), Some("C30/37"));
 }
+
+#[test]
+fn a_cleared_weight_stays_unknown_wherever_a_material_is_weighed() {
+    let mut s = Session::new();
+    // A steel section, of the starter's Metal.
+    let ids = run(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "IPE 300"}))["ids"].clone();
+    let beam = serde_json::from_value::<Vec<crate::ids::Id>>(ids).unwrap()[0];
+    let weight = |s: &Session| crate::commands::element_json(&s.model, beam)["weight_kg"].clone();
+    assert!(weight(&s).as_f64().is_some_and(|kg| kg > 0.0), "steel by its density");
+    run(&mut s, "material", json!({"name": "Metal", "density": null, "grade": "S355"}));
+    assert!(weight(&s).is_null(), "a cleared density isn't guessed from the material's name: {}", weight(&s));
+    // Saved and opened, it is still unknown, and the asset list says no weight and the grade it has.
+    s.model = std::sync::Arc::new(crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap());
+    assert!(weight(&s).is_null());
+    let list = run(&mut s, "assets", json!({"kind": "materials", "brief": true}));
+    let metal = list["materials"].as_array().unwrap().iter().find(|r| r["name"] == "Metal").unwrap();
+    assert!(metal.get("density").is_none() && metal.get("mass_per_m2").is_none(), "{metal}");
+    assert_eq!(metal["grade"], "S355");
+}

@@ -62,9 +62,15 @@ impl<'a, 'r> Profiles<'a, 'r> {
         (self.checks > 0).then_some(())
     }
 
-    /// Every void that can reach the body must pass through it and leave an independent hole.
+    /// Every void that can reach the body must pass through it and leave an independent hole. The body is one of its form's
+    /// solids, `nth`, which is swept from that region of the form's sketch alone ([`Family::extruded`]).
     /// Returning None keeps the original meshes for the ordered subtraction pass.
-    pub(super) fn mesh<'c>(&mut self, i: usize, body: &[[P3; 3]], cutters: impl Iterator<Item = (usize, &'c MeshCutter)>) -> Option<Mesh> {
+    pub(super) fn mesh<'c>(
+        &mut self,
+        (i, nth): (usize, usize),
+        body: &[[P3; 3]],
+        cutters: impl Iterator<Item = (usize, &'c MeshCutter)>,
+    ) -> Option<Mesh> {
         if self.checks == 0 || !plain(self.family.forms.get(i)?) || body.len() > csg::MAX_TRIANGLES {
             return None;
         }
@@ -74,11 +80,12 @@ impl<'a, 'r> Profiles<'a, 'r> {
             cutters.filter(|(_, cutter)| cutter.tris.len() > csg::MAX_TRIANGLES || !csg::bounds_miss(bounds, cutter.bounds)).peekable();
         cutters.peek()?;
         let body = self.profile(i)?;
-        let mut regions = body.regions.clone();
-        let mut edges = body.edges.iter();
-        let mut region_edges: Vec<Vec<_>> = regions.iter().map(|r| edges.by_ref().take(1 + r.holes.len()).cloned().collect()).collect();
+        let mut region = body.regions.get(nth)?.clone();
+        let first = rings(&body.regions[..nth]).count();
+        let mut edges: Vec<_> = body.edges.iter().skip(first).take(1 + region.holes.len()).cloned().collect();
         let (frame, from, to) = (body.frame, body.from, body.to);
-        let mut points: usize = rings(&regions).map(Vec::len).sum();
+        let mut points: usize = rings(std::slice::from_ref(&region)).map(Vec::len).sum();
+        let mut drilled = false;
         for (i, cutter) in cutters {
             if cutter.tris.len() > csg::MAX_TRIANGLES {
                 return None;
@@ -87,24 +94,34 @@ impl<'a, 'r> Profiles<'a, 'r> {
             let by = self.family.forms[i].guid;
             let void = self.profile(i)?;
             let holes = void.through(&frame, from, to)?;
-            for Hole { ring, edges } in holes {
+            for Hole { ring, edges: sides } in holes {
                 // Both containment and boundary comparisons scale with the product of the ring sizes.
                 self.spend(points.saturating_mul(ring.len()))?;
                 points += ring.len();
-                let (host, host_edges) = regions
-                    .iter_mut()
-                    .zip(&mut region_edges)
-                    .find(|(r, _)| geom::contains(&r.outer, ring[0]) && !rings_meet(&r.outer, &ring))?;
-                if host.holes.iter().any(|h| geom::contains(h, ring[0]) || geom::contains(&ring, h[0]) || rings_meet(h, &ring)) {
+                let outer = &region.outer;
+                if rings_meet(outer, &ring) {
                     return None;
                 }
-                host.holes.push(ring);
-                host_edges.push(edges.iter().map(|face| cut_key(by, face)).collect());
+                if !geom::contains(outer, ring[0]) {
+                    // Round the whole body, it is cut; clear of it, it is another solid's hole.
+                    if geom::contains(&ring, outer[0]) {
+                        return None;
+                    }
+                    continue;
+                }
+                if region.holes.iter().any(|h| geom::contains(h, ring[0]) || geom::contains(&ring, h[0]) || rings_meet(h, &ring)) {
+                    return None;
+                }
+                region.holes.push(ring);
+                edges.push(sides.iter().map(|face| cut_key(by, face)).collect());
+                drilled = true;
             }
         }
+        if !drilled {
+            return None;
+        }
         self.spend(points.saturating_mul(points))?;
-        let edges: Vec<_> = region_edges.into_iter().flatten().collect();
-        let mesh = sweep(&regions, &edges, from, to, &frame).ok()?;
+        let mesh = sweep(std::slice::from_ref(&region), &edges, from, to, &frame).ok()?;
         // Caps can merge or split edges when corners project close together. Use mesh subtraction
         // if the resulting cap edges cannot join the swept walls.
         (mesh.tris.len() <= csg::MAX_TRIANGLES && watertight(&mesh.tris)).then_some(mesh)

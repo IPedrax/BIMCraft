@@ -234,3 +234,40 @@ fn a_void_close_enough_to_merge_with_the_outline_falls_back() {
     let legacy = drill::with_budget(0, || f.pieces(&values)).unwrap();
     assert_eq!(f.pieces(&values).unwrap(), legacy);
 }
+
+/// A rectangle's four sketch lines.
+fn sides(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Value> {
+    let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    (0..4).map(|i| json!({"line": [c[i], c[(i + 1) % 4]]})).collect()
+}
+
+#[test]
+fn each_solid_of_a_sketch_of_several_outlines_is_drilled_alone() {
+    // An extrusion of two outlines is two solids: a void through one leaves the other as it was, and one of two circles
+    // drills both, each solid with its own hole and none of the other's.
+    let two = json!({"sketch": [sides(0.0, 0.0, 400.0, 400.0), sides(1000.0, 0.0, 1400.0, 400.0)].concat(), "from": 0, "to": 100});
+    let slab = 400.0 * 400.0 * 100.0;
+    let hole = 200.0 * 200.0 * 100.0;
+    let (f, values, _) = solids(vec![two.clone(), square(1100.0, 100.0, 1300.0, 300.0, -10.0, 110.0)]);
+    let pieces = f.pieces(&values).unwrap();
+    let volumes: Vec<f64> = pieces.iter().map(|p| volume(&p.tris)).collect();
+    assert_eq!(pieces.len(), 2);
+    assert!((volumes[0] - slab).abs() < 1e-3 && (volumes[1] - (slab - hole)).abs() < 1e-3, "{volumes:?}");
+    assert_eq!(pieces[1].tris.len(), 32, "swept with its hole, not cut");
+
+    let both = json!({"sketch": [sides(100.0, 100.0, 300.0, 300.0), sides(1100.0, 100.0, 1300.0, 300.0)].concat(),
+                      "from": -10, "to": 110, "void": true});
+    let (f, values, _) = solids(vec![two, both]);
+    let pieces = f.pieces(&values).unwrap();
+    assert_eq!(pieces.len(), 2);
+    for p in &pieces {
+        assert!((volume(&p.tris) - (slab - hole)).abs() < 1e-3, "{}", volume(&p.tris));
+        assert_eq!(p.tris.len(), 32, "swept with its hole, not cut");
+        assert!(drill::watertight(&p.tris));
+    }
+    let legacy = drill::with_budget(0, || f.pieces(&values)).unwrap();
+    for (p, cut) in pieces.iter().zip(&legacy) {
+        assert!((volume(&p.tris) - volume(&cut.tris)).abs() < 1e-3);
+        assert_eq!((&p.outline, &p.holes), (&cut.outline, &cut.holes));
+    }
+}

@@ -3655,17 +3655,21 @@ impl Family {
         }
         if let Some(&(_, last)) = voids.last() {
             let mut profiles = drill::Profiles::new(self, values, read);
+            // Which of its form's solids each is: a form's stand together, in the order it makes them.
+            let mut last_target = None;
+            let mut nth = 0;
             let drilled: Vec<_> = solids[..last]
                 .iter_mut()
                 .enumerate()
                 .map(|(index, (target, solid))| {
+                    nth = if last_target.replace(*target) == Some(*target) { nth + 1 } else { 0 };
                     let first = voids.partition_point(|(_, before)| *before <= index);
                     let exemptions = &self.forms[*target].uncut_by;
                     let by = voids[first..]
                         .iter()
                         .filter(|(i, _)| !exemptions.contains(&self.forms[*i].guid))
                         .flat_map(|(i, _)| cutters.get(i).into_iter().flatten().map(move |cutter| (*i, cutter)));
-                    kernel.drill(solid, *target, by, &mut profiles)
+                    kernel.drill(solid, (*target, nth), by, &mut profiles)
                 })
                 .collect();
             // Apply the remaining implicit cuts in the original order, sharing the CSG budget.
