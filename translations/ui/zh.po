@@ -33782,7 +33782,7 @@ msgid "circle"
 msgstr "圆"
 
 #: crates/ui-egui/src/clipboard.rs:612
-#: crates/ui-egui/src/section.rs:923
+#: crates/ui-egui/src/section.rs:926
 msgid "click a level line"
 msgstr ""
 
@@ -34583,7 +34583,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:356
-#: crates/ui-egui/src/section.rs:930
+#: crates/ui-egui/src/section.rs:933
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "此工具适用于平面视图：请从项目浏览器中打开一个"
 

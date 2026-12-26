@@ -33782,7 +33782,7 @@ msgid "circle"
 msgstr "коло"
 
 #: crates/ui-egui/src/clipboard.rs:612
-#: crates/ui-egui/src/section.rs:923
+#: crates/ui-egui/src/section.rs:926
 msgid "click a level line"
 msgstr "натисніть рядок рівня"
 
@@ -34583,7 +34583,7 @@ msgstr "Цей проєкт не має рівня або довідкова п�
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:356
-#: crates/ui-egui/src/section.rs:930
+#: crates/ui-egui/src/section.rs:933
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "Цей інструмент працює в планах перегляди: відкрити один з Project Browser"
 
