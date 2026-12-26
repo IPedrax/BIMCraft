@@ -7,6 +7,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
+use crate::gutter::GutterOn;
 use crate::ids::Id;
 use crate::model::{Element, Model, Roof};
 use crate::view3d::P3;

@@ -134,7 +134,7 @@ fn two_fascias_on_one_roof_are_two_coverings_of_it_and_one_goes_up_an_edge_made_
 fn as_drawn(s: &Session, id: Id, n: usize, items: usize) -> std::collections::BTreeMap<String, String> {
     let mut own = Default::default();
     let scene = crate::view3d::Scene::new(&s.model);
-    let drawn: Vec<[[f64; 3]; 3]> = (0..).map_while(|i| scene.corners_of(i)).collect();
+    let drawn: Vec<[[f64; 3]; 3]> = (0..).map_while(|i| scene.face_of(i).map(|f| f.corners)).collect();
     for schema in [Schema::Ifc2x3, Schema::Ifc4, Schema::Ifc4x3] {
         let f = File::read(&ifc::export_as(&s.model, Origin::default(), schema));
         let c = f.of("IFCCOVERING").into_iter().find(|c| f.args(*c)[0] == fascia_guid(s, id, n)).expect("a covering of the fascia");
