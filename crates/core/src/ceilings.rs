@@ -11,6 +11,9 @@ use crate::walls::{self, Plane};
 /// The least mm² a piece of a ceiling has: less is a sliver of rounding where two pieces meet.
 const SLIVER: f64 = 1.0;
 
+/// A convex piece of a ceiling's top: the box round it in plan, the piece, and the plane it lies in.
+type Top = ([f64; 4], Vec<P2>, Plane);
+
 /// A sloped ceiling worked out, its heights over its `offset`: what it is made of but for where its level stands, so a
 /// ceiling raised with its level is never worked out again.
 #[derive(Debug, Default)]
@@ -195,7 +198,7 @@ impl Model {
             }
         }
         let rise = under.iter().map(|(ring, p)| heights(ring, p).1).fold(0.0, f64::max);
-        let tops: Option<Vec<([f64; 4], Vec<P2>, Plane)>> = tops.map(|tops| {
+        let tops: Option<Vec<Top>> = tops.map(|tops| {
             tops.into_iter()
                 .flat_map(|(ring, p)| walls::convex_pieces(&ring).into_iter().map(move |r| (geom::ring_box(&r, 1e-6), r, p)))
                 .collect()
@@ -265,7 +268,7 @@ impl Model {
         self.elements
             .iter()
             .filter_map(|(id, e)| match e {
-                crate::model::Element::Ceiling(c) if self.same(c.level, &level) => Some((*id, self.ceiling_under(c, q)?.at(q))),
+                crate::model::Element::Ceiling(c) if self.same(c.level, level) => Some((*id, self.ceiling_under(c, q)?.at(q))),
                 _ => None,
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -335,7 +338,7 @@ fn under_level((a, b): (P2, P2), plane: &Plane, height: f64) -> Option<(P2, P2)>
 }
 
 /// `piece` of an underside in `bottom` under the convex `tops` over it, each part with the top it has; `own` where none is.
-fn topped(piece: Vec<P2>, bottom: Plane, own: Plane, tops: &[([f64; 4], Vec<P2>, Plane)], out: &mut Vec<(Vec<P2>, Plane, Plane)>) {
+fn topped(piece: Vec<P2>, bottom: Plane, own: Plane, tops: &[Top], out: &mut Vec<(Vec<P2>, Plane, Plane)>) {
     let mut rest = walls::convex_pieces(&piece);
     for ([x0, y0, x1, y1], over, top) in tops {
         if rest.is_empty() {
