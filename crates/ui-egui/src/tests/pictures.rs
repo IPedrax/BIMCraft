@@ -654,3 +654,41 @@ fn pictures_in_an_elevation_in_every_look() {
         }
     }
 }
+
+/// A drafting view traced over a scan, to look at, and on its sheet: `BIMCRAFT_PICTURES_DUMP` as above, and `BIMCRAFT_SCAN_FILE`,
+/// a detail 1400 by 1000 px at 1.5 mm a pixel.
+#[test]
+fn a_detail_traced_over_a_scan_in_every_look() {
+    let (Ok(folder), Ok(file)) = (std::env::var("BIMCRAFT_PICTURES_DUMP"), std::env::var("BIMCRAFT_SCAN_FILE")) else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (layout, profile) in [("bimcraft", crate::style::Profile::BimCraft), ("ribbon", crate::style::Profile::Rev)] {
+        let mut h = harness("sheet {\"name\": \"Details\"}", 0.25, profile);
+        h.set_size(vec2(1500.0, 950.0));
+        h.run();
+        let sheet = ids(&h, "sheet")[0];
+        let app = h.state_mut();
+        let view = app.run("drafting_view", json!({"name": "Footing", "scale": 10})).unwrap()["id"].as_u64().unwrap();
+        let made = app.run("image", json!({"path": file, "view": view, "at": [0, 0], "width": 2100})).unwrap();
+        for points in [
+            json!([[-450, -600], [450, -600], [450, -300], [-450, -300], [-450, -600]]),
+            json!([[-150, -300], [-150, 570]]),
+            json!([[150, 570], [150, 210], [945, 210]]),
+            json!([[945, 90], [150, 90], [150, -300]]),
+        ] {
+            app.run("detail_line", json!({"view": view, "points": points})).unwrap();
+        }
+        app.run("text", json!({"view": view, "text": "Strip footing 900 x 300", "at": [500, -650]})).unwrap();
+        app.run("place", json!({"sheet": "A101", "view": view, "at": [250, 180]})).unwrap();
+        for (open, name) in [(Sheet::Drafting(view), "drafting"), (Sheet::Paper(sheet), "drafting-on-sheet")] {
+            h.state_mut().open_sheet(open);
+            h.run();
+            h.state_mut().selection = made["id"].as_u64().into_iter().collect();
+            h.run();
+            for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+                h.ctx.set_theme(theme);
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}.png"))).unwrap();
+            }
+        }
+    }
+}
