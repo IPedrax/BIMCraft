@@ -19307,8 +19307,16 @@ msgstr "На линии"
 msgid "On a grid"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7198
+msgid "On a sheet, only the notes tagged in the views on it. Opened by itself, every note in use."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7128
 msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:617
+msgid "On a sheet, this lists only the notes tagged in that sheet's views."
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid.rs:645
@@ -29398,6 +29406,14 @@ msgstr "Новая версия вступит в силу после перез
 
 #: crates/ui-egui/src/tagtypes.rs:192
 msgid "The next parameter starts a new line."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7199
+msgid "The notes in these views:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7197
+msgid "The notes on its sheet"
 msgstr ""
 
 #: crates/ui-rune/src/discipline/standards.rs:44

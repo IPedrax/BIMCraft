@@ -406,6 +406,106 @@ mod tests {
         v["id"].as_u64().or(v["ids"][0].as_u64()).unwrap()
     }
 
+    /// Legend `Notes` as sheet `sheet` has it: its numbers.
+    fn legend(s: &mut Session, sheet: &Value) -> Vec<String> {
+        let t = run(s, "schedule", json!({"name": "Notes", "sheet": sheet}));
+        t["rows"].as_array().unwrap().iter().map(|r| r[0].as_str().unwrap().to_string()).collect()
+    }
+
+    /// A wall whose type has P-01, its brick W-01; its plan on sheet A1 and a section of it on A2; and a legend on both that lists the
+    /// notes on its sheet.
+    fn on_two_sheets() -> (Session, u64, Vec<u64>, [u64; 2]) {
+        let (mut s, wall, layers) = tagged();
+        type_number(&mut s, "Brick Wall", "P-01");
+        let plan = s.model.levels()[0].0;
+        let section = section(&mut s);
+        run(&mut s, "schedule", json!({"name": "Notes", "category": "keynote", "visible_in": "sheet"}));
+        for (number, view) in [("A1", json!(plan)), ("A2", json!(section))] {
+            run(&mut s, "sheet", json!({"number": number}));
+            run(&mut s, "place", json!({"sheet": number, "view": view, "at": [200, 200]}));
+            run(&mut s, "place", json!({"sheet": number, "view": "Notes", "at": [500, 200]}));
+        }
+        (s, wall, layers, [plan, section])
+    }
+
+    #[test]
+    fn a_legend_on_each_sheet_lists_the_notes_tagged_in_that_sheets_views() {
+        let (mut s, wall, layers, [plan, section]) = on_two_sheets();
+        let (a, b) = (json!("A1"), json!("A2"));
+        assert!(legend(&mut s, &a).is_empty() && legend(&mut s, &b).is_empty(), "the wall shows in both, and nothing says its note");
+        let empty = run(&mut s, "schedule", json!({"name": "Notes", "sheet": "A1"}));
+        assert!(empty["warnings"].to_string().contains("no keynote is tagged in the views on this sheet"), "{empty}");
+        run(&mut s, "tag", json!({"id": wall, "keynote": true, "level": plan}));
+        run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "view": section}));
+        assert_eq!((legend(&mut s, &a), legend(&mut s, &b)), (vec!["P-01".to_string()], vec!["W-01".to_string()]));
+        assert_eq!(legend(&mut s, &Value::Null).len(), 2, "by itself it lists every note in use");
+        // A note on a place, in the section alone.
+        let place = run(&mut s, "tag", json!({"note": "W-02", "at": [1000, 1200], "view": section}))["ids"][0].clone();
+        assert_eq!((legend(&mut s, &a).len(), legend(&mut s, &b)), (1, vec!["W-01".to_string(), "W-02".to_string()]));
+        run(&mut s, "delete", json!({"ids": [place]}));
+        assert_eq!(legend(&mut s, &b).len(), 1);
+    }
+
+    #[test]
+    fn a_note_the_view_does_not_letter_is_not_on_its_sheet() {
+        let (mut s, wall, _, [plan, _]) = on_two_sheets();
+        let a = json!("A1");
+        let tag = run(&mut s, "tag", json!({"id": wall, "keynote": true, "level": plan}))["ids"][0].clone();
+        run(&mut s, "tag", json!({"note": "W-02", "at": [9000, 9000], "level": plan}));
+        assert_eq!(legend(&mut s, &a), ["P-01", "W-02"]);
+        // Out of the crop, then the tag hidden, then what it names.
+        run(&mut s, "crop", json!({"view": plan, "region": [[-1000, -3000], [6000, 3000]]}));
+        assert_eq!(legend(&mut s, &a), ["P-01"]);
+        for hidden in [tag, json!(wall)] {
+            run(&mut s, "graphics", json!({"view": plan, "hide_elements": [hidden]}));
+            assert!(legend(&mut s, &a).is_empty(), "{hidden} hidden");
+            run(&mut s, "graphics", json!({"view": plan, "show_elements": [hidden]}));
+            assert_eq!(legend(&mut s, &a), ["P-01"]);
+        }
+    }
+
+    #[test]
+    fn a_plain_label_and_a_tag_with_the_number_among_its_words_count_and_say_tagged() {
+        let (mut s, wall, _, [plan, _]) = on_two_sheets();
+        let a = json!("A1");
+        run(&mut s, "tag", json!({"id": wall, "label": "Type", "level": plan}));
+        assert!(legend(&mut s, &a).is_empty());
+        let label = run(&mut s, "tag", json!({"id": wall, "label": "Keynote Title", "level": plan}))["ids"][0].clone();
+        assert_eq!(legend(&mut s, &a), ["P-01"]);
+        run(&mut s, "delete", json!({"ids": [label]}));
+        assert!(legend(&mut s, &a).is_empty());
+        run(
+            &mut s,
+            "tag_type",
+            json!({"name": "Wall and Note", "of": "wall", "parts": [{"parameter": "Type"}, {"parameter": "Keynote Number"}]}),
+        );
+        run(&mut s, "tag", json!({"id": wall, "type": "Wall and Note", "level": plan}));
+        assert_eq!(legend(&mut s, &a), ["P-01"]);
+        let filters = json!([{"field": "Tagged", "op": "equals", "value": true}]);
+        let all = run(&mut s, "schedule", json!({"name": "Shown", "category": "keynote", "filters": filters}));
+        assert_eq!(all["rows"].as_array().map(Vec::len), Some(1), "what a sheet lists is tagged: {all}");
+    }
+
+    #[test]
+    fn a_legend_names_sections_and_a_schedule_of_doors_does_not() {
+        let (mut s, wall, layers, [plan, section]) = on_two_sheets();
+        run(&mut s, "tag", json!({"id": wall, "keynote": true, "level": plan}));
+        run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "view": section}));
+        run(&mut s, "schedule", json!({"name": "Notes", "visible_in": [section]}));
+        assert_eq!(legend(&mut s, &Value::Null), ["W-01"]);
+        assert_eq!(legend(&mut s, &json!("A1")), ["W-01"], "wherever it stands");
+        run(&mut s, "schedule", json!({"name": "Notes", "visible_in": [section, plan]}));
+        assert_eq!(legend(&mut s, &Value::Null).len(), 2);
+        let e = fails(&mut s, "schedule", json!({"name": "Doors", "category": "door", "visible_in": [section]}));
+        assert!(e.contains("sees through the building"), "{e}");
+        let e = fails(&mut s, "schedule", json!({"name": "Notes", "visible_in": [wall]}));
+        assert!(e.contains("isn't a view with tags"), "{e}");
+        // The views deleted, it lists nothing and says so, never everything.
+        run(&mut s, "delete", json!({"ids": [section]}));
+        run(&mut s, "schedule", json!({"name": "Notes", "visible_in": "sheet"}));
+        s.model.check().unwrap();
+    }
+
     #[test]
     fn a_note_on_a_place_says_a_number_of_the_list_and_draws_in_its_view_alone() {
         let (mut s, _, _) = tagged();
