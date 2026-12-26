@@ -3527,8 +3527,7 @@ pub static ALL: &[Command] = &[
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
-         portrait swaps its paper's width and height, and the views on it keep their paper coordinates. On a sheet with a title \
-         block, a new `size` or `orientation` puts on the title block family's type of that paper, made when it has none. A floor's, a \
+         portrait swaps its paper's width and height, and the views on it keep their paper coordinates. A floor's, a \
          ceiling's, a roof's or a shaft's outline it sets is held to what `floor` says of it. For a footprint roof with \
          individual pitches, changing `slope` requires \
          `roof_slope_mode`: `inherited` keeps explicit edge pitches, `all` changes every defining edge to the new pitch (upright edges \
@@ -8578,7 +8577,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         view.and_then(Value::as_str).is_some_and(|n| n == sh.number || n == sh.name) || view.and_then(Value::as_u64) == Some(*id)
     };
     let paper_of = m.elements.iter().find_map(|(id, e)| match e {
-        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), m.sheet_paper(*id)?)),
+        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), sh.paper()?)),
         _ => None,
     });
     if let Some((id, number, size)) = paper_of {
@@ -28104,23 +28103,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     });
-    let resized: Vec<Id> = edited
-        .iter()
-        .filter(|(_, e)| matches!(e, Element::Sheet(_)) && (fields.contains_key("size") || fields.contains_key("orientation")))
-        .map(|(id, _)| *id)
-        .collect();
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
-    }
-    // A sheet with a title block is on its type's paper: a new size or orientation picks that paper's type, as `sheet` does.
-    for id in resized {
-        let family = m.title_block_on(id).map(|(_, a)| a.family.clone());
-        if let (Some(family), Some(paper)) = (family, m.sheet(id).and_then(Sheet::paper))
-            && m.sheet_paper(id) != Some(paper)
-        {
-            put_title_block(m, id, TitleChoice::Named(family, None), Some(paper)).map_err(|e| bad(c, e))?;
-        }
     }
     for id in regenerate {
         // A system that already had generated members follows its new type; one that had none waits for `generate`.
