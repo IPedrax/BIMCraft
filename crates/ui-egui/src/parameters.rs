@@ -24,7 +24,7 @@ use crate::popup::{self, Modal};
 use crate::style::pal;
 
 /// What a project parameter holds, as the window names it.
-const KINDS: [(ParameterKind, &str); 8] = [
+const KINDS: [(ParameterKind, &str); 9] = [
     (ParameterKind::Text, msg!("Text")),
     (ParameterKind::Number, msg!("Number")),
     (ParameterKind::Integer, msg!("Integer")),
@@ -33,6 +33,7 @@ const KINDS: [(ParameterKind, &str); 8] = [
     (ParameterKind::Volume, msg!("Volume")),
     (ParameterKind::Angle, msg!("Angle")),
     (ParameterKind::YesNo, msg!("Yes/No")),
+    (ParameterKind::Image, msg!("Image")),
 ];
 
 fn kind_name(k: ParameterKind) -> &'static str {
@@ -1080,14 +1081,23 @@ impl BimApp {
                     field(ui, &mut r.name, 180.0, &tf("Name of {}", &[&label]));
                     let source = r.dictionary.as_ref().map_or_else(|| t("Project").to_string(), |n| tf("Shared: {}", &[n]));
                     ui.label(source);
-                    let kinds =
-                        ComboBox::from_id_salt(("parameter-kind", i)).selected_text(t(kind_name(r.kind))).width(90.0).show_ui(ui, |ui| {
-                            for (k, name) in KINDS {
-                                ui.selectable_value(&mut r.kind, k, t(name));
-                            }
-                        });
-                    let kind_label = tf("Type of {}", &[&label]);
-                    kinds.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, kind_label.clone()));
+                    if r.kind == ParameterKind::Key {
+                        // What it picks from is Key Tables' to change.
+                        let from =
+                            r.original.as_ref().and_then(|n| model.parameters.get(n)).and_then(|p| p.table.clone()).unwrap_or_default();
+                        ui.label(tf("Key: {}", &[&from]));
+                    } else {
+                        let kinds = ComboBox::from_id_salt(("parameter-kind", i)).selected_text(t(kind_name(r.kind))).width(90.0).show_ui(
+                            ui,
+                            |ui| {
+                                for (k, name) in KINDS {
+                                    ui.selectable_value(&mut r.kind, k, t(name));
+                                }
+                            },
+                        );
+                        let kind_label = tf("Type of {}", &[&label]);
+                        kinds.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, kind_label.clone()));
+                    }
                     scope_combo(ui, ("parameter-scope", i), &mut r.scope, &tf("Instance or Type of {}", &[&label]));
                     // A type's value is its type's, grouped or not.
                     ui.add_enabled_ui(r.scope == Scope::Instance, |ui| {

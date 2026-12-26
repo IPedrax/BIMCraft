@@ -1292,6 +1292,10 @@ pub fn scale_of(m: &Model, id: impl Key) -> f64 {
     if let Some(Element::RebarDetail(rd)) = m.elements.get(id) {
         return rd.scale;
     }
+    // So has a graphical column schedule.
+    if let Some(Element::ColumnSchedule(cs)) = m.elements.get(id) {
+        return cs.scale;
+    }
     // A detail view stands at the scale it was made at, whatever a template of its parent's says.
     if let Some(Element::DetailView(v)) = m.elements.get(id) {
         return v.scale;
