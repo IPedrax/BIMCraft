@@ -179,7 +179,9 @@ impl Pick {
             Element::Level(_) => Pick::View(Sheet::Plan(view)),
             Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
             Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
-            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Pick::View(Sheet::Table(view)),
+            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => {
+                Pick::View(Sheet::Table(view))
+            }
             _ => return None,
         })
     }
@@ -1464,6 +1466,7 @@ impl BimApp {
                         | Element::Schedule(_)
                         | Element::PanelSchedule(_)
                         | Element::RebarDetail(_)
+                        | Element::ColumnSchedule(_)
                 )
             ),
             Ren::Default3D => true,
@@ -1956,6 +1959,7 @@ impl BimApp {
             RowKind::Drafting => Some(Icon::DraftingView),
             RowKind::Schedule | RowKind::GraphicSchedule | RowKind::PanelSchedule => Some(Icon::Schedule),
             RowKind::RebarDetail => Some(Icon::Rebar),
+            RowKind::ColumnSchedule => Some(Icon::Schedule),
             RowKind::Sheet => None,
         };
         node.icon = icon.map(|i| (i, org::on_sheet(m, r)));
@@ -1985,7 +1989,7 @@ impl BimApp {
                 let builtin = SCHEDULES.iter().map(|(c, _)| *c).find(|c| schedule::standard_id(m, c) == Some(id) && *c == sc.of);
                 (Act::Open(builtin.map_or(Sheet::Table(id), Sheet::Schedule)), Icon::Schedule)
             }
-            Element::PanelSchedule(_) => (Act::Open(Sheet::Table(id)), Icon::Schedule),
+            Element::PanelSchedule(_) | Element::ColumnSchedule(_) => (Act::Open(Sheet::Table(id)), Icon::Schedule),
             Element::RebarDetail(_) => (Act::Open(Sheet::Table(id)), Icon::Rebar),
             _ => return None,
         };
@@ -2009,7 +2013,9 @@ impl BimApp {
             let Some(e) = m.elements.get(id) else { continue };
             let row = |label: &str| Node::leaf(label, Act::Select(id), self.selection.contains(&id));
             match e {
-                Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => scheduled.extend(self.placed_leaf(id)),
+                Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => {
+                    scheduled.extend(self.placed_leaf(id))
+                }
                 Element::Table(tb) => scheduled.push(row(&sheet_table_label(tb))),
                 _ => drawn.extend(sheet_element_label(e).map(|label| row(&label))),
             }

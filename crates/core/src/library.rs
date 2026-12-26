@@ -104,6 +104,10 @@ pub enum Kind {
     Classification,
     /// A browser organization scheme: how the Project Browser groups views, sheets or schedules.
     BrowserScheme,
+    /// A key table, and a column and a row of one, each named `table: name`.
+    KeyTable,
+    KeyColumn,
+    KeyRow,
 }
 
 impl Kind {
@@ -158,6 +162,9 @@ impl Kind {
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
             Kind::BrowserScheme => ui_msg!("browser organization").into(),
+            Kind::KeyTable => "key table".into(),
+            Kind::KeyColumn => "key table column".into(),
+            Kind::KeyRow => "key".into(),
         }
     }
 
@@ -210,6 +217,9 @@ impl Kind {
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
             "browser-scheme" => Kind::BrowserScheme,
+            "key-table" => Kind::KeyTable,
+            "key-column" => Kind::KeyColumn,
+            "key-row" => Kind::KeyRow,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -266,6 +276,9 @@ impl fmt::Display for Kind {
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
             Kind::BrowserScheme => f.write_str("browser-scheme"),
+            Kind::KeyTable => f.write_str("key-table"),
+            Kind::KeyColumn => f.write_str("key-column"),
+            Kind::KeyRow => f.write_str("key-row"),
         }
     }
 }
@@ -828,6 +841,13 @@ impl Library {
         self.renamed(&Kind::Family, old, new);
     }
 
+    /// The columns and the rows of key table `old` are of table `new` now.
+    pub fn key_table_renamed(&mut self, old: &str, new: &str) {
+        self.owner_renamed(&Kind::KeyColumn, old, new);
+        self.owner_renamed(&Kind::KeyRow, old, new);
+        self.renamed(&Kind::KeyTable, old, new);
+    }
+
     /// The entries of `kind` named `old: …` are named `new: …` now.
     fn owner_renamed(&mut self, kind: &Kind, old: &str, new: &str) {
         let prefix = format!("{old}: ");
@@ -1100,6 +1120,11 @@ impl Model {
         add(Kind::Parameter, &mut self.parameters.keys());
         add(Kind::Dictionary, &mut self.dictionaries.keys());
         add(Kind::Classification, &mut self.classification.tables.keys());
+        add(Kind::KeyTable, &mut self.key_tables.keys());
+        for (n, t) in &self.key_tables {
+            add(Kind::KeyColumn, &mut t.columns.iter().map(|c| format!("{n}: {}", c.name)).collect::<Vec<_>>().iter());
+            add(Kind::KeyRow, &mut t.rows.keys().map(|k| format!("{n}: {k}")).collect::<Vec<_>>().iter());
+        }
         add(Kind::ViewFilter, &mut self.view_filters.keys());
         add(Kind::ViewTemplate, &mut self.view_templates.keys());
         add(Kind::Phase, &mut self.phases.iter());
@@ -1854,7 +1879,13 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
             f(&Kind::LineStyle, s);
         }
     }
-    let mut fields: Vec<&mut String> = sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
+    let mut fields: Vec<&mut String> = sc
+        .fields
+        .iter_mut()
+        .map(|x| &mut x.name)
+        .chain(sc.sort.iter_mut().map(|x| &mut x.field))
+        .chain(sc.checks.iter_mut().map(|x| &mut x.field))
+        .collect();
     rules_refs(&mut fields, &mut sc.filters, f);
     // A schedule of areas keeps to its set, and to the types it lists, by name.
     if sc.category() == "area" {
@@ -1959,6 +1990,7 @@ impl crate::model::Element {
                     f(&Kind::AreaSet, set);
                 }
             }
+            Element::UnplacedRoom(x) => f(&Kind::Type(category), &mut x.type_name),
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
@@ -2102,6 +2134,9 @@ impl crate::model::Element {
                     }
                 }
             }
+            for id in params.values_mut().filter_map(crate::photos::id_mut) {
+                f(&Kind::Picture, id);
+            }
         }
     }
 }
@@ -2193,6 +2228,8 @@ impl Model {
             &|family, n| lib.guid(&Kind::FamilyParameter, &format!("{family}: {n}")).map(|g| g.to_string()),
             &|kind, name| lib.guid(kind, name).map(|g| g.to_string()),
         );
+        // While the tables have theirs: what each pick says, by its row's.
+        m.rekey_picks(&|table, key| lib.guid(&Kind::KeyRow, &format!("{table}: {key}")).map(|g| g.to_string()));
         m.names_mut(&mut |_, slot, kind, name| {
             if slot.written == crate::names::Written::Guid
                 && let Some(g) = lib.guid(kind, name)
@@ -2223,6 +2260,7 @@ impl Model {
             &|family, k| name(&Kind::FamilyParameter, k).and_then(|n| n.strip_prefix(&format!("{family}: ")).map(String::from)),
             &name,
         );
+        self.rekey_picks(&|table, k| name(&Kind::KeyRow, k).and_then(|n| n.strip_prefix(&format!("{table}: ")).map(String::from)));
         self.sync_library();
     }
 }

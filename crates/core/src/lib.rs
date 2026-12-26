@@ -66,6 +66,9 @@ pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
 pub mod codes;
+pub mod column_schedule;
+#[cfg(test)]
+mod column_schedule_tests;
 // Its tests of file sizes stand beside what they test.
 #[allow(clippy::items_after_test_module)]
 mod commands;
@@ -313,6 +316,9 @@ pub mod irrigation;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+pub mod key_tables;
+#[cfg(test)]
+mod keynote_tests;
 #[cfg(test)]
 mod landscape_tests;
 #[cfg(test)]
@@ -375,6 +381,7 @@ pub mod pen;
 #[cfg(test)]
 mod phase_opening_tests;
 pub mod phasing;
+pub mod photos;
 pub mod pick_walls;
 #[cfg(test)]
 mod pick_walls_tests;
@@ -417,6 +424,7 @@ pub mod ral;
 pub mod ramps;
 #[cfg(test)]
 mod read_only_tests;
+pub mod ready_made;
 pub mod rebar;
 pub mod rebar_detail;
 #[cfg(test)]
@@ -548,6 +556,8 @@ mod underlay_tests;
 pub mod units;
 #[cfg(test)]
 mod units_tests;
+#[cfg(test)]
+mod unplaced_room_tests;
 mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
@@ -588,8 +598,8 @@ pub mod world;
 pub mod xlsx;
 
 pub use commands::{
-    command_of, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only,
-    opening_of, roof_footprint, run_category_of, runs_of, stood_of,
+    command_of, element_exact, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of,
+    floor_outline_only, opening_of, roof_footprint, run_category_of, runs_of, stood_of,
 };
 
 #[cfg(test)]

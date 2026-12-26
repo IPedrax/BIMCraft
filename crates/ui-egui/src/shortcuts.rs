@@ -480,6 +480,7 @@ const DIALOG_COMMANDS: &[&str] = &[
     "filters_placeholder",
     "reinforce",
     "rebar_detail",
+    "column_schedule",
     "material",
     "favorite",
     "parameter",
@@ -853,9 +854,15 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "area" | "area_line" | "area_type" | "area_set" | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face"
         | "roof_by_face" | "update_by_face" | "component" | "dormer" | "sketch" => Category::Architecture,
-        "column" | "structural_column" | "beam" | "footing" | "rebar" | "reinforce" | "reinforcement_preset" | "strip_footing" => {
-            Category::Structure
-        }
+        "column"
+        | "structural_column"
+        | "beam"
+        | "footing"
+        | "rebar"
+        | "reinforce"
+        | "reinforcement_preset"
+        | "strip_footing"
+        | "column_schedule" => Category::Structure,
         "section"
         | "elevation"
         | "sheet"
@@ -882,6 +889,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "material"
         | "favorite"
         | "parameter"
+        | "key_table"
         | "family"
         | "line_pattern"
         | "line_style"
@@ -3013,6 +3021,10 @@ impl BimApp {
             }
             "rebar_detail" => {
                 self.open_rebar_detail();
+                true
+            }
+            "column_schedule" => {
+                self.make_column_schedule();
                 true
             }
             "title_block" => {

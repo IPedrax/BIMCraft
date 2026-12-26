@@ -147,13 +147,28 @@ fn users_of(m: &Model, wanted: &dyn Fn(&Kind, &str) -> bool) -> BTreeMap<(Kind, 
     // One holder's names come one after another, but an element's may name one entry twice (two faces of a paint).
     let mut seen: BTreeSet<(Kind, String, User)> = BTreeSet::new();
     m.clone().names_mut(&mut |holder, slot, kind, name| {
-        if !name.is_empty() && wanted(kind, name) {
+        // A type's picture is told by the type that holds it, below.
+        let by_type = *kind == Kind::Picture && matches!(holder, Holder::Entry(Kind::Parameter, _));
+        if !name.is_empty() && !by_type && wanted(kind, name) {
             let who = User::of(holder, slot);
             if seen.insert((kind.clone(), name.clone(), who.clone())) {
                 out.entry((kind.clone(), name.clone())).or_default().push(who);
             }
         }
     });
+    for (parameter, p) in m.parameters.iter() {
+        for (g, v) in &p.type_values {
+            let (Some(id), Some((_, entry))) = (crate::photos::id_of(v), m.library.by_guid(*g)) else { continue };
+            if !wanted(&Kind::Picture, id) {
+                continue;
+            }
+            let category = crate::parameters::category_of_type(m, &entry.kind, &entry.name).unwrap_or_default();
+            let who = User::Type { category, name: entry.name.clone(), what: parameter.clone() };
+            if seen.insert((Kind::Picture, id.to_string(), who.clone())) {
+                out.entry((Kind::Picture, id.to_string())).or_default().push(who);
+            }
+        }
+    }
     out
 }
 

@@ -3308,6 +3308,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::key_tables::tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
     targeted.extend(crate::wall_reveal_tests::sweep_payloads(&mut base));
@@ -3665,6 +3666,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::quantities_tests::sweep_payloads(&mut base));
     // A beam armed by `reinforce`, and `rebar_detail`'s payloads.
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
+    // A graphical column schedule, and its command's payloads.
+    targeted.extend(crate::column_schedule_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
     // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
@@ -5066,8 +5069,10 @@ fn a_project_in_portuguese_names_what_it_makes_in_portuguese() {
     // A schedule placed by its name in either language is named in the project's.
     let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "Room Schedule"}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, vp)["title"], "Tabela de ambientes");
+    // On another sheet too, but once on each.
     run(&mut s, "sheet", json!({}));
-    assert!(s.execute("place", &json!({"sheet": "A102", "view": "Tabela de ambientes"})).unwrap_err().contains("A101"));
+    run(&mut s, "place", json!({"sheet": "A102", "view": "Tabela de ambientes"}));
+    assert!(s.execute("place", &json!({"sheet": "A102", "view": "Tabela de ambientes"})).unwrap_err().contains("A102"));
     // What's named stays named; what comes next follows the language.
     run(&mut s, "language", json!({"code": "en"}));
     assert_eq!(run(&mut s, "level", json!({"elevation": 6000}))["name"], "Level 3");
@@ -6608,19 +6613,19 @@ fn a_texture_that_isnt_sound_is_refused_and_says_why_and_the_project_is_as_it_wa
         (json!({"kind": "image"}), "needs its file"),
         (json!({"kind": "image", "image": "img-nothere"}), "doesn't hold"),
         (json!({"kind": "image", "path": "/nonexistent/wood.jpg"}), "wood.jpg"),
-        (json!({"kind": "image", "path": notes}), "neither a PNG nor a JPEG"),
+        (json!({"kind": "image", "path": notes}), "neither a PNG, a JPEG nor a WebP"),
     ] {
         let e = s.execute("material", &json!({"name": "Bad", "texture": texture})).unwrap_err();
         assert!(e.contains(says), "{texture}: {e}");
         assert_eq!(*s.model, *before);
     }
-    // At most 32 pictures, the starter library's among them; the next isn't taken in.
+    // At most 256 pictures, the starter library's among them; the next isn't taken in.
     for k in 0..(crate::texture::MAX_IMAGES - s.model.images.len()) as u8 {
         let file = picture_file(&format!("many{k}"), 2, 2, [k, 7, 9, 255]);
         run(&mut s, "material", json!({"name": format!("M{k}"), "texture": {"kind": "image", "path": file.clone()}}));
         std::fs::remove_file(file).unwrap();
     }
-    let extra = picture_file("extra", 2, 2, [250, 7, 9, 255]);
+    let extra = picture_file("extra", 2, 2, [250, 8, 9, 255]);
     let e = s.execute("material", &json!({"name": "M25", "texture": {"kind": "image", "path": extra}})).unwrap_err();
     assert!(e.contains("pictures already"), "{e}");
     for f in [wide, notes, extra] {
@@ -7752,7 +7757,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // So are areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // So are irrigation pipes, a run following the ground, drip lines and the irrigation categories.
     // And historic shaft exclusions on floor patches.
-    assert_eq!(FORMAT, 23);
+    assert_eq!(FORMAT, 25);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

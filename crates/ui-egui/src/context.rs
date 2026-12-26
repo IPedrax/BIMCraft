@@ -7,7 +7,7 @@
 use bimcraft_i18n::msg;
 use serde_json::json;
 
-use egui::{Button, Response};
+use egui::{Button, Response, Ui};
 
 use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Tool};
@@ -236,79 +236,82 @@ pub(crate) struct Lists {
 }
 
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
-/// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
+/// app, so a view drawing in a closure that holds it can still offer the menu. `lists` says what its lists hold.
 pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    response.context_menu(|ui| menu_body(ui, groups, lists, chosen));
+}
+
+/// What the menu holds: for one that offers more besides.
+pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
     let levels = &lists.levels;
-    response.context_menu(|ui| {
-        for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
-            if i > 0 {
-                ui.separator();
+    for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
+        if i > 0 {
+            ui.separator();
+        }
+        for item in group {
+            if item.action == Action::SelectAllInstances {
+                if let Some(scope) = instances_menu(ui, item.enabled, true) {
+                    *chosen = Some(Action::SelectInstances(scope));
+                }
+                continue;
             }
-            for item in group {
-                if item.action == Action::SelectAllInstances {
-                    if let Some(scope) = instances_menu(ui, item.enabled, true) {
-                        *chosen = Some(Action::SelectInstances(scope));
-                    }
-                    continue;
-                }
-                if item.action == Action::Repeat {
-                    let Some(name) = lists.recent.first() else { continue };
-                    if ui.button(tf("Repeat [{}]", &[name])).clicked() {
-                        *chosen = Some(Action::Repeat);
-                        ui.close();
-                    }
-                    continue;
-                }
-                if item.action == Action::Recent(None) {
-                    ui.menu_button(t(item.action.label()), |ui| {
-                        for (i, name) in lists.recent.iter().enumerate() {
-                            if ui.button(name.as_str()).clicked() {
-                                *chosen = Some(Action::Recent(u8::try_from(i).ok()));
-                                ui.close();
-                            }
-                        }
-                    });
-                    continue;
-                }
-                if item.action == Action::ChangeLevel(None) {
-                    ui.add_enabled_ui(item.enabled, |ui| {
-                        ui.menu_button(t(item.action.label()), |ui| {
-                            for (id, name, on) in levels {
-                                // The level it is on already is said, and changes nothing.
-                                if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
-                                    *chosen = Some(Action::ChangeLevel(Some(*id)));
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    continue;
-                }
-                if item.action == Action::LevelHeads(None) {
-                    ui.menu_button(t(item.action.label()), |ui| {
-                        for heads in crate::levelheads::Heads::ALL {
-                            if ui.button(heads.label()).clicked() {
-                                *chosen = Some(Action::LevelHeads(Some(heads)));
-                                ui.close();
-                            }
-                        }
-                    });
-                    continue;
-                }
-                let mut button = Button::new(t(item.action.label())).selected(item.on);
-                let live = crate::shortcuts::hint_for_label(item.action.label());
-                if !live.is_empty() {
-                    button = button.shortcut_text(live.join(", "));
-                } else if let Some(keys) = item.action.shortcut() {
-                    button = button.shortcut_text(keys);
-                }
-                if ui.add_enabled(item.enabled, button).clicked() {
-                    *chosen = Some(item.action);
+            if item.action == Action::Repeat {
+                let Some(name) = lists.recent.first() else { continue };
+                if ui.button(tf("Repeat [{}]", &[name])).clicked() {
+                    *chosen = Some(Action::Repeat);
                     ui.close();
                 }
+                continue;
+            }
+            if item.action == Action::Recent(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for (i, name) in lists.recent.iter().enumerate() {
+                        if ui.button(name.as_str()).clicked() {
+                            *chosen = Some(Action::Recent(u8::try_from(i).ok()));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            if item.action == Action::ChangeLevel(None) {
+                ui.add_enabled_ui(item.enabled, |ui| {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for (id, name, on) in levels {
+                            // The level it is on already is said, and changes nothing.
+                            if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
+                                *chosen = Some(Action::ChangeLevel(Some(*id)));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                continue;
+            }
+            if item.action == Action::LevelHeads(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for heads in crate::levelheads::Heads::ALL {
+                        if ui.button(heads.label()).clicked() {
+                            *chosen = Some(Action::LevelHeads(Some(heads)));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            let mut button = Button::new(t(item.action.label())).selected(item.on);
+            let live = crate::shortcuts::hint_for_label(item.action.label());
+            if !live.is_empty() {
+                button = button.shortcut_text(live.join(", "));
+            } else if let Some(keys) = item.action.shortcut() {
+                button = button.shortcut_text(keys);
+            }
+            if ui.add_enabled(item.enabled, button).clicked() {
+                *chosen = Some(item.action);
+                ui.close();
             }
         }
-    });
+    }
 }
 
 impl BimApp {

@@ -25,6 +25,7 @@ mod browser_org;
 mod cad;
 mod camera;
 mod canvas;
+mod cells;
 mod central;
 mod chain;
 mod classification;
@@ -77,6 +78,7 @@ mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod array;
 mod asset_manager;
+mod columnsched;
 mod coordination;
 mod drafting;
 mod family_browser;
@@ -89,6 +91,7 @@ mod headingui;
 pub mod icons;
 mod image_grips;
 mod inquiry;
+mod key_tables;
 pub mod lang;
 mod levelheads;
 mod leveltypes;
@@ -137,6 +140,7 @@ mod roof_edges;
 mod route_draw;
 mod routing;
 mod scale;
+mod schedgrid;
 mod scope_box;
 mod script;
 mod section;
@@ -201,9 +205,9 @@ use bimcraft_core::units::Units;
 use bimcraft_core::{element_json, render, schedule, stairs};
 use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{
-    Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key,
-    KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
+    Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Id as UiId, Key, KeyboardShortcut,
+    Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit,
+    Ui, UiBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -956,6 +960,10 @@ pub struct BimApp {
     passive: bool,
     /// A pick made on a schedule row, applied after every view has drawn, so one frame shows one selection.
     pending_pick: Option<(Vec<Id>, Modifiers)>,
+    /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
+    schedule_views: HashMap<Sheet, schedgrid::View>,
+    /// The photos schedules' cells show, on the graphics card.
+    schedule_photos: schedgrid::photos::Shown,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -1489,6 +1497,8 @@ pub struct BimApp {
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
     materials_dialog: Option<materials::MaterialsDialog>,
+    /// Manage > Key Tables, open.
+    key_tables_dialog: Option<key_tables::KeyTablesDialog>,
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
@@ -1568,6 +1578,11 @@ pub struct BimApp {
     /// Structure > Framing's framing_system, framing_members, framing and timber_framing dialogs, while open.
     framing_dialog: Option<framing_ui::FramingDialog>,
     steel_dialog: Option<steel::SteelDialog>,
+    schedule_text: Option<schedgrid::exchange::TextFile>,
+    schedule_review: Option<schedgrid::exchange::Review>,
+    schedule_dialogs: schedgrid::checks::Dialogs,
+    /// The unplaced room the Room tool's next click places; none, a new one.
+    room_to_place: Option<Id>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
     reinforce_kept: BTreeMap<reinforce::Form, BTreeMap<&'static str, String>>,
     /// The slot picked in the panel schedule on screen.
@@ -1679,6 +1694,10 @@ pub struct BimApp {
     /// The door or window category and type the Graphic Legend tool places, by `opening_types` label.
     graphic_legend_category: String,
     graphic_legend_type: Option<String>,
+    /// New Schedule, to open again as it was once the Project Parameters it opened close.
+    new_schedule_after: Option<properties::NewSchedule>,
+    /// What the ready-made schedules made had to leave out, each over its table until it is dismissed.
+    schedule_notes: Vec<properties::ScheduleNote>,
     /// The Material Takeoff dialog, while it's open.
     new_takeoff: Option<takeoff::NewTakeoff>,
     /// The material the Paint tool lays; the first of the library's while it isn't one it has.
@@ -2724,6 +2743,8 @@ impl BimApp {
             tab_pane: Rect::NOTHING,
             passive: false,
             pending_pick: None,
+            schedule_views: HashMap::new(),
+            schedule_photos: Default::default(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             ac: archicad::Workspace::default(),
@@ -3025,6 +3046,7 @@ impl BimApp {
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
+            key_tables_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
             families: Vec::new(),
@@ -3071,6 +3093,10 @@ impl BimApp {
             reinforce_dialog: None,
             framing_dialog: None,
             steel_dialog: None,
+            schedule_text: None,
+            schedule_review: None,
+            schedule_dialogs: Default::default(),
+            room_to_place: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
             panel_slot: None,
@@ -3130,6 +3156,8 @@ impl BimApp {
             new_schedule: None,
             graphic_legend_category: "door".into(),
             graphic_legend_type: None,
+            new_schedule_after: None,
+            schedule_notes: Vec::new(),
             new_takeoff: None,
             component: None,
             component_angle: 0.0,
@@ -3328,6 +3356,7 @@ impl BimApp {
             (self.text_types_dialog.is_some(), "Text Types"),
             (self.materials_dialog.is_some(), "Materials"),
             (self.parameter_manager.is_some(), "Project Parameters"),
+            (self.key_tables_dialog.is_some(), "Key Tables"),
             (self.phasing_dialog.is_some(), "Phasing"),
             (self.options_dialog.is_some(), "Design Options"),
             (self.project_info_dialog.is_some(), "Project Information"),
@@ -3616,6 +3645,7 @@ impl BimApp {
                 Some(Element::Schedule(sc)) => sc.name.clone(),
                 Some(Element::PanelSchedule(ps)) => ps.name.clone(),
                 Some(Element::RebarDetail(rd)) => rd.name.clone(),
+                Some(Element::ColumnSchedule(cs)) => cs.name.clone(),
                 _ => "Schedule".into(),
             },
             Sheet::Family(..) => self.family_tab_name(sheet),
@@ -3637,6 +3667,9 @@ impl BimApp {
             Sheet::Paper(_) => "Sheet",
             Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::PanelSchedule(_))) => "Panel Schedule",
             Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::RebarDetail(_))) => "Reinforcement Detail",
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::ColumnSchedule(_))) => {
+                "Graphical Column Schedule"
+            }
             Sheet::Schedule(_) | Sheet::Table(_) => "Schedule",
             Sheet::Family(id, view) => {
                 return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), editor::views::view_title(view))).unwrap_or_default();
@@ -4151,7 +4184,10 @@ impl BimApp {
             Sheet::Paper(id) => m.sheet(*id).is_some(),
             Sheet::View3D | Sheet::Schedule(_) => true,
             Sheet::Table(id) => {
-                matches!(m.elements.get(id), Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)))
+                matches!(
+                    m.elements.get(id),
+                    Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_))
+                )
             }
         };
         self.views.retain(exists);
@@ -4203,6 +4239,7 @@ impl BimApp {
             || self.grid_type_dialog.is_some()
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
+            || self.key_tables_dialog.is_some()
             || self.family_dialog.is_some()
             || self.new_family_dialog.is_some()
             || self.favorites_dialog.is_some()
@@ -4222,6 +4259,9 @@ impl BimApp {
             || self.project_units.is_some()
             || self.reinforce_dialog.is_some()
             || self.steel_dialog.is_some()
+            || self.schedule_text.is_some()
+            || self.schedule_review.is_some()
+            || self.schedule_dialogs.open()
             || self.detail_dialog.is_some()
             || self.line_weights_dialog.is_some()
             || self.coordinates_dialog.as_ref().is_some_and(|d| !d.picking())
@@ -4329,6 +4369,11 @@ impl BimApp {
         if self.browser_edit.is_some() && pressed(Modifiers::NONE, Key::Escape) {
             self.browser_edit = None;
             self.status = Status::default();
+            return;
+        }
+        // So it does the heading or the cell being written in a schedule.
+        if self.schedule_writes() && pressed(Modifiers::NONE, Key::Escape) {
+            self.schedule_escape();
             return;
         }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
@@ -4444,6 +4489,7 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
+            self.schedule_escape();
             // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or
             // Rotate is stopped. A pattern picked is let go of first, its element staying selected.
             let tag_grip = self.cancel_tag_grip();
@@ -4919,7 +4965,8 @@ impl BimApp {
         };
     }
 
-    /// The shortcuts a text field leaves alone: Save, Save As, Open, New, Find, Settings, Export PDF and Properties.
+    /// The shortcuts a text field leaves alone: Save, Save As, Open, New, Find, Settings, Export PDF and Properties; and Undo
+    /// and Redo where a schedule's grid has the keyboard, which keeps Ctrl+F for its own Find.
     fn global_shortcuts(&mut self, ctx: &Context, events: &[Event]) {
         const ALLOWED: &[&str] = &[
             "cmd.save",
@@ -4932,13 +4979,19 @@ impl BimApp {
             "ui.file.export_pdf",
             "ui.palette.properties",
         ];
+        let grid = self.schedule_has_keys(ctx);
         let mut handled: Vec<(Key, Option<Key>, Modifiers)> = Vec::new();
         for event in events {
             let Event::Key { key, physical_key, pressed: true, repeat: false, modifiers, .. } = event else { continue };
             let physical = physical_key.unwrap_or(*key);
             let chord = shortcuts::KeyChord::from_event(physical, *modifiers);
             let Some(action) = self.shortcuts.action_for_chord(&chord).cloned() else { continue };
-            if !ALLOWED.contains(&action.as_ref()) {
+            let allowed = match action.as_ref() {
+                "cmd.undo" | "cmd.redo" => grid && self.sketch.is_none() && !self.chain_active(),
+                "ui.find" if grid && physical == Key::F => false,
+                id => ALLOWED.contains(&id),
+            };
+            if !allowed {
                 continue;
             }
             handled.push((*key, *physical_key, *modifiers));
@@ -6259,7 +6312,7 @@ impl BimApp {
                     ed.zoom_to_fit();
                 }
             }
-            Sheet::Schedule(_) | Sheet::Table(_) => {}
+            Sheet::Schedule(_) | Sheet::Table(_) => self.schedule_view().zoom = 1.0,
         }
     }
 
@@ -6464,16 +6517,18 @@ impl BimApp {
         }
     }
 
-    /// The views on no sheet yet, as Place View lists them: plans, sections and elevations, the
-    /// 3D view and the schedules; each as `place` takes it, by id, or by name while it isn't an
-    /// element yet.
-    fn unplaced_views(&self) -> Vec<(Value, String)> {
+    /// The views sheet `sheet` may still take, as Place View lists them: the plans, sections, elevations and 3D views on no
+    /// sheet yet, and the schedules not on this one; each as `place` takes it, by id, or by name while it isn't an element yet.
+    fn unplaced_views(&self, sheet: Id) -> Vec<(Value, String)> {
         let m = &self.session.model;
         let placed: BTreeSet<&str> = m
             .elements
             .values()
             .filter_map(|e| match e {
-                Element::Viewport(v) => m.view_name(v.view),
+                Element::Viewport(v) => {
+                    let many = matches!(m.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                    if many && !m.same(v.sheet, sheet) { None } else { m.view_name(v.view) }
+                }
                 _ => None,
             })
             .collect();
@@ -8751,7 +8806,7 @@ impl BimApp {
             let r = big_button(ui, Icon::Schedule, "Schedules", false, "Make a schedule, or open one");
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
-                    self.new_schedule = Some(properties::NewSchedule::default());
+                    self.new_schedule = Some(properties::NewSchedule::new(&self.session.model));
                 }
                 if ui.button(t("Graphic Schedule…")).clicked() {
                     self.new_graphic_schedule();
@@ -8765,6 +8820,9 @@ impl BimApp {
                 {
                     self.make_area_summary(&set);
                 }
+                if ui.button(t("Graphical Column Schedule")).clicked() {
+                    self.make_column_schedule();
+                }
                 ui.separator();
                 for (cat, name) in SCHEDULES {
                     if ui.button(t(name)).clicked() {
@@ -8776,6 +8834,7 @@ impl BimApp {
                     .into_iter()
                     .chain(self.graphic_schedules())
                     .chain(self.panel_schedules())
+                    .chain(self.column_schedules())
                     .map(|(id, n)| (id, n.to_string()))
                     .collect();
                 for (id, name) in made {
@@ -8799,10 +8858,10 @@ impl BimApp {
             if r.clicked() {
                 self.title_block_tool();
             }
-            let tip = msg!("Put a view on this sheet: one not on a sheet yet");
+            let tip = msg!("Put a view on this sheet: one not on a sheet yet, or any schedule");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
-                let views = self.unplaced_views();
+                let views = self.unplaced_views(sheet);
                 ribbon::choices(ui, &r, false, |ui| {
                     if views.is_empty() {
                         ui.label(t("Every view is on a sheet."));
@@ -8929,7 +8988,7 @@ impl BimApp {
                 self.import_ifc_dialog(ui.ctx());
             }
             let tip = msg!(
-                "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
+                "Image: a PNG, JPEG or WebP picture placed under the model in the plans of this plan's level, moved and sized as an element"
             );
             let r = big_button(ui, Icon::Image, "Image", false, tip);
             ribbon::choices(ui, &r, false, |ui| {
@@ -8993,6 +9052,10 @@ impl BimApp {
                 );
                 if stacked_button(ui, Icon::Parameters, "Project Parameters", self.parameter_manager.is_some(), tip).clicked() {
                     self.parameter_manager = Some(parameters::ParameterManager::new(&self.session.model));
+                }
+                let tip = msg!("Key Tables: your own tables, each a list you fill in once and pick a row of from Properties");
+                if stacked_button(ui, Icon::KeyTables, "Key Tables", self.key_tables_dialog.is_some(), tip).clicked() {
+                    self.open_key_tables(None, None);
                 }
                 let tip = msg!(
                     "Purge Unused (PU): take out the types, families and the rest nothing in the project uses; each category keeps a type"
@@ -9249,6 +9312,7 @@ impl BimApp {
                 self.edit_type();
             }
         });
+        self.schedule_panel(ui);
         self.clipboard_panel(ui);
         // Create Group, and with a group or a member selected, Revit's Group panel.
         self.group_panels(ui);
@@ -9954,6 +10018,11 @@ impl BimApp {
             self.options_rect = Rect::NOTHING;
             return;
         }
+        // Over a schedule it would hide the controls of the grid, whose rows pick what a contextual tab is of; the ribbon names it.
+        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
+            self.options_rect = Rect::NOTHING;
+            return;
+        }
         let g = f32::from(style::gap());
         let view = self.view_rect;
         let frame = style::card([false; 4]).inner_margin(Margin::symmetric(10, 3));
@@ -10415,6 +10484,7 @@ impl BimApp {
                         ui.add(egui::TextEdit::singleline(&mut self.drawing.detail_number).desired_width(70.0)).labelled_by(l.id);
                     }
                 }
+                Tool::Room => self.room_options(ui),
                 Tool::DetailLine(_) => self.line_style_options(ui),
                 Tool::Area => self.area_options(ui),
                 Tool::AreaWalls => self.area_walls_options(ui),
@@ -11836,191 +11906,9 @@ impl BimApp {
         }
     }
 
-    /// The schedule on screen as a plain, readable table: headings, rows and totals as data. The sheet, PDF and exports
-    /// carry the appearance, field formatting, conditional looks and rules; a click on a row picks the elements it lists.
-    fn schedule(&mut self, ui: &mut Ui) {
-        if let Some(id) = self.showing_panel_schedule() {
-            return self.panel_schedule_view(ui, id);
-        }
-        if let Some(id) = self.showing_rebar_detail() {
-            return self.rebar_detail_view(ui, id);
-        }
-        let Some((id, sc)) = self.shown_schedule() else { return };
-        if sc.graphic.is_some() {
-            if let Some(id) = id {
-                self.graphic_schedule_view(ui, id, &sc);
-            }
-            return;
-        }
-        let groups = self.context_items();
-        let levels = self.menu_lists();
-        let mut chosen = None;
-        Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), egui::Sense::click());
-            context::menu(&ground, &groups, &levels, &mut chosen);
-            let name = self.view_name(self.sheet);
-            ui.label(RichText::new(&name).heading());
-            ui.add_space(8.0);
-            // A schedule of areas whose walls moved since says so before its numbers are read.
-            if sc.of == "area" {
-                let m = Arc::clone(&self.session.model);
-                let only = sc.filters.iter().find(|f| f.field == "Area Set").and_then(|f| f.value.as_str());
-                let (mut lines, mut behind) = (Vec::new(), Vec::new());
-                for set in m.area_sets.keys().filter(|s| only.is_none_or(|o| o == s.as_str())) {
-                    let (l, b) = self.areas_behind(set, None);
-                    lines.extend(l);
-                    behind.extend(b);
-                }
-                if !lines.is_empty() {
-                    self.areas_behind_note(ui, &lines, &behind);
-                    ui.add_space(8.0);
-                }
-            }
-            match schedule::table_kept(&self.session.model, id, &sc) {
-                Err(e) => {
-                    ui.label(e);
-                }
-                Ok(t) if t.rows.is_empty() => {
-                    ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
-                }
-                Ok(table) => {
-                    let model = Arc::clone(&self.session.model);
-                    let (units, decimals, signs) = (model.units, model.decimals, model.signs.clone());
-                    let show_units = self.show_units;
-                    let suppress = sc.suppress_zero;
-                    let said_with = |c: &schedule::Column, format: Option<&schedule::FieldFormat>, v: &Value| -> String {
-                        // As on the sheet: a cell whose value is zero is left empty when the schedule says so.
-                        if suppress && v.as_f64() == Some(0.0) {
-                            return String::new();
-                        }
-                        let text = schedule::shown_formatted(
-                            schedule::Show {
-                                units,
-                                display: &model.display,
-                                decimals,
-                                show_units,
-                                signs: signs.clone(),
-                                rounding: model.rounding,
-                            },
-                            c.kind,
-                            format,
-                            v,
-                        );
-                        if v.is_boolean() { t(&text).to_string() } else { text }
-                    };
-                    let said = |c: &schedule::Column, v: &Value| {
-                        schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), said_with(c, c.format.as_ref(), v))
-                    };
-                    let said_total = |c: &schedule::Column, v: &Value| {
-                        schedule::affixed(
-                            c.total_prefix.as_deref(),
-                            c.total_suffix.as_deref(),
-                            said_with(c, c.total_format.as_ref().or(c.format.as_ref()), v),
-                        )
-                    };
-                    let selected: Vec<bool> = table.ids.iter().map(|ids| ids.iter().any(|id| self.selection.contains(id))).collect();
-                    let mut rows: Vec<(Rect, Vec<Id>)> = Vec::new();
-                    let mut table_rect = Rect::NOTHING;
-                    ScrollArea::both().show(ui, |ui| {
-                        let shaded = selected.clone();
-                        let row_color = move |row: usize, style: &egui::Style| match row.checked_sub(1).and_then(|r| shaded.get(r)) {
-                            Some(true) => Some(style.visuals.selection.bg_fill.gamma_multiply(0.35)),
-                            _ => None,
-                        };
-                        let grid = Grid::new(("schedule", &sc.name))
-                            .striped(false)
-                            .with_row_color(row_color)
-                            .spacing(vec2(18.0, 6.0))
-                            .show(ui, |ui| {
-                                for c in &table.columns {
-                                    let heading_col = schedule::Column { heading: t(&c.heading).to_string(), ..c.clone() };
-                                    let show = schedule::unit_show(&model.display, show_units, c.kind, c.format.as_ref());
-                                    let text =
-                                        schedule::heading_shown(units, &model.display, show, schedule::TextCase::AsTyped, &heading_col);
-                                    ui.label(RichText::new(text).strong());
-                                }
-                                ui.end_row();
-                                for (k, ((row, ids), &selected)) in table.rows.iter().zip(&table.ids).zip(&selected).enumerate() {
-                                    // A group's totals: read as the table's own are, and nothing to pick.
-                                    if table.footers.contains(&k) {
-                                        for (v, c) in row.iter().zip(&table.columns) {
-                                            ui.label(RichText::new(said_total(c, v)).strong());
-                                        }
-                                        ui.end_row();
-                                        continue;
-                                    }
-                                    let mut bounds = Rect::NOTHING;
-                                    for (v, c) in row.iter().zip(&table.columns) {
-                                        let text = said(c, v);
-                                        let mut rich = RichText::new(&text);
-                                        if selected {
-                                            rich = rich.strong();
-                                        }
-                                        let r = ui.add(egui::Label::new(rich));
-                                        r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &text));
-                                        bounds = if bounds.is_finite() { bounds.union(r.rect) } else { r.rect };
-                                    }
-                                    ui.end_row();
-                                    if bounds.is_finite() {
-                                        rows.push((bounds, ids.clone()));
-                                    }
-                                }
-                                if let Some(totals) = &table.totals {
-                                    for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
-                                        let text = match v {
-                                            Value::Null if i == 0 => {
-                                                sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(&sc)).to_string())
-                                            }
-                                            v => said_total(c, v),
-                                        };
-                                        ui.label(RichText::new(text).strong());
-                                    }
-                                    ui.end_row();
-                                }
-                            });
-                        table_rect = grid.response.rect;
-                        let table_right = table_rect.right();
-                        for (index, (cells, ids)) in rows.into_iter().enumerate() {
-                            if ids.is_empty() || !cells.is_finite() {
-                                continue;
-                            }
-                            let rect = Rect::from_min_max(
-                                pos2(cells.left(), cells.top() - 3.0),
-                                pos2(table_right.max(cells.right() + 14.0), cells.bottom() + 3.0),
-                            );
-                            let row = ui.interact(rect, ui.scope_id().with(("schedule row", index)), Sense::click());
-                            if row.hovered() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                ui.painter().rect_filled(rect, 2.0, pal().accent.gamma_multiply(0.12));
-                            }
-                            if row.clicked() {
-                                self.pending_pick = Some((ids.clone(), canvas::click_modifiers(ui)));
-                            }
-                            context::menu(&row, &groups, &levels, &mut chosen);
-                            self.schedule_rows.push((self.sheet, rect, ids));
-                        }
-                    });
-                    // A click on the schedule's empty ground drops the pick, as Escape does: Properties shows the schedule
-                    // again. The heading and the totals are the table's, not empty ground.
-                    if ground.clicked()
-                        && self.pending_pick.is_none()
-                        && let Some(at) = ground.interact_pointer_pos()
-                        && !table_rect.contains(at)
-                    {
-                        self.pending_pick = Some((Vec::new(), Modifiers::NONE));
-                    }
-                }
-            }
-        });
-        if let Some(action) = chosen {
-            self.act(action);
-        }
-    }
-
     /// A Graphic Schedule's view tab: its name, its Edit button and its rows of door or window types; it is created in
     /// the Project Browser and dragged onto a sheet like a schedule.
-    fn graphic_schedule_view(&mut self, ui: &mut Ui, id: Id, sc: &bimcraft_core::model::Schedule) {
+    pub(crate) fn graphic_schedule_view(&mut self, ui: &mut Ui, id: Id, sc: &bimcraft_core::model::Schedule) {
         let Some(g) = sc.graphic.as_ref() else { return };
         let table = g.table();
         let shown = bimcraft_core::table::shown(&self.session.model, &table);
@@ -12055,7 +11943,6 @@ impl BimApp {
             self.browser_anchor = None;
         }
     }
-
     /// Apply a pick made on a schedule row: after every view has drawn, so the frame shows one selection everywhere.
     fn apply_pending_pick(&mut self, ctx: &Context) {
         if let Some((ids, mods)) = self.pending_pick.take() {
@@ -12077,6 +11964,7 @@ impl BimApp {
         self.keep_to_group();
         self.family_type_properties(ctx);
         self.materials_window(ctx);
+        self.key_tables_window(ctx);
         if self.house_colours_open {
             self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
         }
@@ -12112,6 +12000,8 @@ impl BimApp {
         self.reinforce_window(ctx);
         self.framing_window(ctx);
         self.steel_window(ctx);
+        self.schedule_exchange_windows(ctx);
+        self.schedule_check_windows(ctx);
         self.rebar_detail_window(ctx);
         self.line_weights_window(ctx);
         self.object_styles_window(ctx);

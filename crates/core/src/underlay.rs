@@ -229,7 +229,7 @@ impl Underlaid {
         let Some((at, image)) = picture else { return drawing };
         let caps = drawing.take_caps();
         let mut d = Drawing::new(drawing.view);
-        d.prims.push(Prim::Image { at, width: image.width, height: image.height, rgba: image.rgba, ink: true, angle: 0.0 });
+        d.prims.push(Prim::Image { at, width: image.width, height: image.height, rgba: image.rgba, ink: true, angle: 0.0, full: None });
         d.owners.push(None);
         d.parts.push(Part::Projection);
         d.pens.push(None);

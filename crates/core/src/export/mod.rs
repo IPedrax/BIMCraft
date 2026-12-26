@@ -85,6 +85,8 @@ pub enum Kind {
     RebarDetail,
     /// A drafting view: drawing of the project's own, showing no model.
     Drafting,
+    /// The columns drawn against the levels.
+    ColumnSchedule,
     /// The whole project.
     Project,
 }
@@ -101,6 +103,7 @@ impl Kind {
             Kind::Schedule => "Schedule",
             Kind::RebarDetail => "Reinforcement Detail",
             Kind::Drafting => "Drafting View",
+            Kind::ColumnSchedule => "Graphical Column Schedule",
             Kind::Project => "Project",
         }
     }
@@ -108,7 +111,9 @@ impl Kind {
     /// What content it can be made into.
     pub fn gives(self) -> &'static [Takes] {
         match self {
-            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail | Kind::Drafting => &[Takes::Drawing],
+            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail | Kind::Drafting | Kind::ColumnSchedule => {
+                &[Takes::Drawing]
+            }
             Kind::View3D => &[Takes::Drawing, Takes::Model],
             Kind::Schedule => &[Takes::Table, Takes::Drawing],
             Kind::Project => &[Takes::Model],
@@ -128,6 +133,7 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
         Element::Schedule(_) => Kind::Schedule,
         Element::RebarDetail(_) => Kind::RebarDetail,
         Element::DraftingView(_) => Kind::Drafting,
+        Element::ColumnSchedule(_) => Kind::ColumnSchedule,
         _ => return None,
     })
 }
@@ -335,16 +341,17 @@ impl Paged {
     }
 }
 
+/// The photos in a table's cells, each with its row and column.
+pub type InTable = Vec<((usize, usize), crate::texture::Picture)>;
+
 /// What a writer is given, made of a source.
 pub enum Content {
     /// Boxed: a drawing's display list is far bigger than the others.
     Drawing(Box<Paged>),
-    Table(crate::schedule::Table),
+    /// A schedule's table, the units its file is written in (the project's), and the photos it shows.
+    Table(crate::schedule::Table, crate::schedule::FileUnits, InTable),
     /// The model as its links make it, and the 3D view it is seen through, if it is one's.
-    Model {
-        model: Arc<Model>,
-        view: Option<Id>,
-    },
+    Model { model: Arc<Model>, view: Option<Id> },
 }
 
 /// One source made ready for a writer: its content, its name, and the kind it is.
@@ -488,7 +495,11 @@ pub fn prepare_with_projection(
     let content = match (takes, id) {
         (Takes::Model, _) => Content::Model { model: project.clone(), view: id.filter(|_| kind == Kind::View3D) },
         (Takes::Table, Some(id)) => match m.elements.get(id) {
-            Some(Element::Schedule(sc)) => Content::Table(crate::schedule::table(m, sc)?),
+            Some(Element::Schedule(sc)) => {
+                let t = crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?);
+                let photos = crate::photos::in_table(m, &t);
+                Content::Table(t, crate::schedule::FileUnits::of(m), photos)
+            }
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {

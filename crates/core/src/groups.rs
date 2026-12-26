@@ -123,6 +123,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::Tag(_) | E::Spot(_) => Err("a tag or a spot reads a model element, which no detail group may hold".into()),
         E::Area(_) | E::AreaLine(_) => Err("areas and the lines that bound them are measured on their own level, outside groups".into()),
         E::NorthArrow(_) => Err("a north arrow is placed in its plan, outside detail groups".into()),
+        E::UnplacedRoom(_) => Err("a room not placed yet stands nowhere: place it first".into()),
         E::Toposurface(_) => Err("a toposurface stays where it was brought in: no group holds one".into()),
         E::RepeatingDetail(_) => Err("a repeating detail is placed by its own line; ungroup its group or leave it out".into()),
         E::Dimension3D(_) => Err("a 3D view's dimension is that view's".into()),
@@ -136,6 +137,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::DetailView(_)
         | E::DraftingView(_)
         | E::PanelSchedule(_)
+        | E::ColumnSchedule(_)
         | E::RebarDetail(_) => Err("a view, a sheet or what places a view is no group's".into()),
         E::Link(_) | E::PointCloud(_) | E::CadImport(_) | E::Image(_) => {
             Err("a link, a scan, a CAD drawing or an image is placed on its own, not in a group".into())

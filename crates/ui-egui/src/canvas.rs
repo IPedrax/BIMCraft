@@ -5882,8 +5882,7 @@ impl BimApp {
                 }
             }
             Tool::Room => {
-                let p = self.typed("room", json!({"point": point(round(v.mm(at))), "level": level}));
-                self.run("room", p);
+                self.place_room(json!(point(round(v.mm(at)))), level);
             }
             Tool::Area => self.place_area(round(v.mm(at))),
             Tool::AreaWalls => {

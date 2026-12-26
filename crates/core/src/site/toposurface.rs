@@ -158,6 +158,11 @@ impl TryFrom<File> for Toposurface {
 }
 
 impl Toposurface {
+    /// The height of its lowest corner, mm; none without corners.
+    pub fn lowest(&self) -> Option<f64> {
+        self.points.iter().map(|p| p[2]).min_by(f64::total_cmp)
+    }
+
     /// All of it but its points, triangles and breaklines: what a reply tells of it.
     pub(crate) fn clone_light(&self) -> Toposurface {
         Toposurface {

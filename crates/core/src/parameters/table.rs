@@ -232,9 +232,20 @@ pub(crate) fn read_values_csv(path: &str) -> Result<Vec<Vec<String>>, String> {
 }
 
 fn csv_rows(text: &str, strict: bool) -> Result<Vec<Vec<String>>, String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let first = text.lines().next().unwrap_or("");
-    let sep = if first.matches(';').count() > first.matches(',').count() { ';' } else { ',' };
+    read_by(text, if first.matches(';').count() > first.matches(',').count() { ';' } else { ',' }, strict)
+}
+
+/// [`read_csv`], of a text whose cells a comma, a semicolon, a tab or a bar parts: the one its first lines have most of.
+pub fn read_separated(text: &str) -> Vec<Vec<String>> {
+    let most = |sep: char| text.lines().take(3).map(|l| l.matches(sep).count()).max().unwrap_or(0);
+    // Of those as many, the first.
+    let sep = [',', ';', '\t', '|'].into_iter().rev().max_by_key(|s| most(*s)).unwrap_or(',');
+    read_by(text, sep, false).unwrap_or_default()
+}
+
+fn read_by(text: &str, sep: char, strict: bool) -> Result<Vec<Vec<String>>, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let (mut rows, mut row, mut cell) = (Vec::new(), Vec::new(), String::new());
     let mut quoted = false;
     let mut closed_quote = false;

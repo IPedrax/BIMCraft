@@ -483,6 +483,8 @@ pub enum RowKind {
     GraphicSchedule,
     PanelSchedule,
     RebarDetail,
+    /// The columns drawn against the levels.
+    ColumnSchedule,
     Sheet,
 }
 
@@ -694,11 +696,17 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
             own.push((rd.name.clone(), id, RowKind::RebarDetail));
         }
     }
+    for id in lookup.rare("columnschedule") {
+        if let Some(Element::ColumnSchedule(cs)) = m.elements.get(id) {
+            own.push((cs.name.clone(), id, RowKind::ColumnSchedule));
+        }
+    }
     let rank = |k: RowKind| match k {
         RowKind::Schedule => 0,
         RowKind::GraphicSchedule => 1,
         RowKind::PanelSchedule => 2,
-        _ => 3,
+        RowKind::RebarDetail => 3,
+        _ => 4,
     };
     own.sort_by(|a, b| rank(a.2).cmp(&rank(b.2)).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
     out.extend(own.into_iter().map(|(name, id, kind)| Row {
@@ -717,7 +725,7 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
 pub fn tree_of(m: &Model, id: Id) -> Option<Tree> {
     match m.elements.get(id)? {
         Element::Sheet(_) => Some(Tree::Sheets),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Some(Tree::Schedules),
+        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => Some(Tree::Schedules),
         Element::Level(_)
         | Element::PlanView(_)
         | Element::Section(_)
@@ -794,6 +802,7 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
             RowKind::GraphicSchedule => vec![word(ui_msg!("Graphic Schedules"), 0.5)],
             RowKind::PanelSchedule => vec![word(ui_msg!("Panel Schedules"), 1.0)],
             RowKind::RebarDetail => vec![word(ui_msg!("Reinforcement Details"), 2.0)],
+            RowKind::ColumnSchedule => vec![word(ui_msg!("Graphical Column Schedules"), 2.5)],
             RowKind::Schedule | RowKind::Sheet => Vec::new(),
         },
         Field::Level => {

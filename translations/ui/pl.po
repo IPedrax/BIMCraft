@@ -42179,6 +42179,1425 @@ msgstr ""
 msgid "Import Parameter Values"
 msgstr ""
 
+#: crates/ui-egui/src/key_tables.rs:794
+msgid "(1 row not in the file will go)"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:795
+msgid "({} rows not in the file will go)"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1011
+msgid ", {} deleted"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:219
+msgid "1 row"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:999
+msgid "; {} can't be read"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1249
+#: crates/ui-egui/src/properties.rs:5308
+#: crates/ui-egui/src/properties.rs:5327
+msgid "<varies>"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:905
+msgid "A column needs a name."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:199
+msgid "A column of GUIDs, so the file can be imported again"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:198
+msgid "A comma before the decimals"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:332
+msgid "A key table is a list you fill in once and pick from: occupancy uses with their square feet per person, room finishes, hardware sets."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:53
+msgid "A length goes here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:777
+msgid "A new table, {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:58
+msgid "A number goes here."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/photos.rs:98
+msgid "A photo goes in a column of photos: pick one of its cells, then paste."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/photos.rs:100
+msgid "A photo needs a column of its own: Insert Photo Column in a heading's menu adds one."
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:48
+msgid "A read-only parameter: only its source sets it"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:29
+msgid "A room in the schedule, to place on a plan later"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:455
+msgid "A row keeps its key. To take the row away, pick the whole row and press Delete."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:537
+msgid "A row needs a key."
+msgstr ""
+
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:878
+msgid "A table needs a name."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:55
+msgid "A volume goes here."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:121
+msgid "A workbook to type in and import again"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:435
+msgid "Add Check"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:29
+msgid "Add Room"
+msgstr ""
+
+#: crates/core/src/commands.rs:1026
+msgid "Add Unplaced Rooms"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:668
+#: crates/ui-egui/src/cells.rs:669
+msgid "Add a column"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7032
+msgid "Adds to the project: {}"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:28
+msgid "All Columns"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:491
+msgid "All the project's schedules"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:56
+msgid "An angle goes here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:54
+msgid "An area goes here."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6885
+msgid "An older formula, worked out in mm, m² and m³"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:120
+msgid "Another has the same value"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:27
+msgid "Architectural Columns"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:753
+msgid "As on Sheet"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1310
+msgid "Average: {}"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:34
+msgid "Base Finish"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:142
+msgid "Bring back what was typed in an exported file; you see every change before it is made"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1633
+#: crates/ui-egui/src/properties.rs:343
+msgid "Building Story"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7433
+msgid "By category"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:137
+msgid "CSV or TXT, with a separator of your choice"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:499
+msgid "Calculate Total"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7845
+msgid "Calculate with the numbers shown"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:99
+msgid "Can't be changed: {}"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:44
+msgid "Ceiling Finish"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:243
+msgid "Cell"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:120
+msgid "Cell: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:283
+msgid "Cells changed from the file: {}."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:285
+msgid "Cells left as they were: {}."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:430
+msgid "Cells left as they were: {}. The first: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:311
+msgid "Cells that can't be typed in, left as they were: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:419
+msgid "Cells that fail a check are marked in the schedule."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:464
+msgid "Cells that fail a check: {}."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:267
+msgid "Cells to write: {}"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:651
+msgid "Change Kind…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:97
+msgid "Changed in the file and in the project: {}. Tick the ones to take from the file."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:95
+msgid "Changed in the file: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:245
+msgid "Changed rows: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:301
+msgid "Changed since {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:425
+msgid "Changed the type {}: {} elements are of it."
+msgstr ""
+
+#: crates/core/src/commands.rs:1863
+msgid "Check Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:271
+msgid "Checks…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1144
+msgid "Choose what picks from this table: rooms, doors and so on"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:560
+msgid "Clear Photo"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:490
+msgid "Clear This Field's Filters"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:36
+msgid "Click inside walls to place the room picked here, then the next one not placed yet"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1197
+msgid "Click to add a row"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:517
+msgid "Close this window and select them"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:195
+msgid "Column headings"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1142
+msgid "Column: {}"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:121
+msgid "Columns off the Grids"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:108
+msgid "Columns per Row"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:252
+msgid "Columns that are gone: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:46
+msgid "Comma"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:282
+msgid "Compare"
+msgstr ""
+
+#: crates/core/src/commands.rs:1887
+msgid "Compare Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:375
+msgid "Compare with a Project File…"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:166
+msgid "Concrete, formwork and reinforcement, by level and category"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1303
+msgid "Count: {}"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:654
+msgid "Delete Column"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+#: crates/ui-egui/src/key_tables.rs:687
+msgid "Delete Row"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:687
+msgid "Delete Rows"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:355
+msgid "Delete Snapshot"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1126
+msgid "Delete Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:738
+msgid "Delete {} rows?"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:720
+msgid "Delete {} rows? In use: {}."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:737
+msgid "Delete {}?"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:683
+msgid "Duplicate Table"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:809
+msgid "Each column's heading, alignment, units and conditional formats"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:748
+msgid "Each element picks"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:148
+msgid "Each room's area inside its walls, added up. The building's square footage is more"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:749
+msgid "Each type picks"
+msgstr ""
+
+#: crates/core/src/commands.rs:1820
+msgid "Edit Schedule Cells"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1334
+msgid "Edit Table…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:743
+msgid "Elements of these categories get a list to pick a row of the table from, in Properties."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1189
+msgid "Every Cell"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:52
+msgid "Every cell"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7124
+msgid "Everything"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:127
+msgid "Export All Schedules to Excel…"
+msgstr ""
+
+#: crates/core/src/commands.rs:1958
+msgid "Export Key Table"
+msgstr ""
+
+#: crates/core/src/commands.rs:1835
+msgid "Export Schedules to a Spreadsheet"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:177
+msgid "Export as Text"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:137
+msgid "Export as Text…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:121
+msgid "Export to Excel…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:745
+msgid "Fields…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:330
+msgid "Fill Down"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7029
+msgid "Fills the project's {}."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:566
+msgid "Filter by This Value"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:768
+#: crates/ui-egui/src/schedgrid.rs:770
+msgid "Find in schedule"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:25
+msgid "Fire Rating"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:539
+msgid "Fit Column to Its Cells"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:29
+msgid "Floor Finish"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:505
+msgid "Format…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:134
+msgid "Formula holds"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:644
+msgid "Formula, check {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:543
+msgid "Freeze up to This Column"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5319
+msgid "From table {}. Change it in Manage > Key Tables."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:633
+msgid "From, check {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:286
+msgid "Go to the next one"
+msgstr ""
+
+#: crates/core/src/commands/column_schedule.rs:57
+#: crates/core/src/commands.rs:1995
+#: crates/ui-egui/src/lib.rs:7325
+msgid "Graphical Column Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1675
+msgid "Graphical Column Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:117
+msgid "Group Like Columns"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:27
+msgid "Hardware Set"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:130
+msgid "Has a value"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:755
+msgid "Hidden Columns"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:807
+msgid "Hide"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:536
+msgid "Hide Column"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1213
+msgid "Hide refused"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:85
+msgid "Highest column"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:761
+msgid "Highlight in Model"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:808
+msgid "How its rows are sorted and grouped, and its totals"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7484
+msgid "Image: a PNG, JPEG or WebP picture placed under the model in the plans of this plan's level, moved and sized as an element"
+msgstr ""
+
+#: crates/ui-egui/src/mesh.rs:51
+#: crates/ui-egui/src/schedgrid/photos.rs:150
+msgid "Images (PNG, JPEG, WebP)"
+msgstr "Obrazy (PNG, JPEG, WebP)"
+
+#: crates/core/src/commands.rs:1947
+#: crates/ui-egui/src/key_tables.rs:689
+msgid "Import Key Table"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:227
+msgid "Import Schedules"
+msgstr ""
+
+#: crates/core/src/commands.rs:1848
+msgid "Import Schedules from a Spreadsheet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7425
+msgid "In project"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:243
+msgid "In the file"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:719
+msgid "In use: {} with {}."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:510
+msgid "Insert Field"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:528
+msgid "Insert Photo Column"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+msgid "Insert Row Above"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+msgid "Insert Row Below"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:776
+#: crates/ui-egui/src/key_tables.rs:787
+msgid "Into"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:132
+msgid "Is in a range"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:133
+msgid "Is one of"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:131
+msgid "Is unique"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:119
+msgid "It has no value"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:122
+msgid "It is not one of the values allowed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:121
+msgid "It is outside the range allowed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:106
+msgid "It was empty"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:106
+msgid "It was: {}"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:51
+msgid "Its height is up to a level: change its top constraint"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:810
+msgid "Its text, lines, fills and stripes on a sheet"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:309
+msgid "Keep what the schedules say now, under an issue's name, to compare with later"
+msgstr ""
+
+#: crates/core/src/commands.rs:1931
+#: crates/ui-egui/src/key_tables.rs:297
+msgid "Key Tables"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7549
+msgid "Key Tables: your own tables, each a list you fill in once and pick a row of from Properties"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:132
+msgid "Key Value"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1088
+msgid "Key: {}"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:134
+msgid "Keynote Group"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6979
+msgid "Keynote Legend"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:133
+msgid "Keynote Text"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:703
+#: crates/ui-egui/src/key_tables.rs:711
+msgid "Kind:"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:566
+msgid "Leave Out This Value"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:599
+msgid "Line {}: it has no key."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:334
+msgid "List What Changed Since…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:302
+msgid "List what changed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:556
+msgid "Load Photo…"
+msgstr ""
+
+#: crates/core/src/commands.rs:585
+msgid "Load Picture"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:85
+msgid "Lowest column"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:364
+msgid "Mark Changes on Sheets"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:276
+#: crates/ui-egui/src/schedgrid/checks.rs:442
+msgid "Mark Problems on Sheets"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:338
+msgid "Mark What Changed Since"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:650
+msgid "Message (optional)"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:651
+msgid "Message, check {}"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:652
+msgid "Move Left"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:653
+msgid "Move Right"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:685
+msgid "New Column"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:682
+msgid "New Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:335
+msgid "New Table…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:252
+msgid "New columns: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:245
+msgid "New rows: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:97
+msgid "New since the snapshot"
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:160
+msgid "No columns to draw: place columns, or change what the schedule lists."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:83
+msgid "Not placed: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:538
+msgid "Nothing changed."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:375
+msgid "Nothing more to redo here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:375
+msgid "Nothing more to undo here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1149
+msgid "Nothing picks from it yet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6884
+msgid "Numbers without a unit are in {}, {} and {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7128
+msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:645
+msgid "On a sheet, this lists only what that sheet's plans show."
+msgstr ""
+
+#: crates/core/src/ready_made.rs:89
+msgid "One row for each door, by its mark"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:129
+msgid "One row for each room, by its number, with its finishes"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:109
+msgid "One row for each window size, with how many there are"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:127
+msgid "One workbook, a sheet for each"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:107
+msgid "Passed over: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/photos.rs:28
+msgid "Paste a photo"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/photos.rs:29
+msgid "Paste a photo here, or double-click to load it from a file"
+msgstr ""
+
+#: crates/core/src/photos.rs:147
+#: crates/ui-egui/src/schedgrid/photos.rs:88
+msgid "Photo"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/photos.rs:165
+msgid "Photos left out, with no row to go in: {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:688
+msgid "Pick from This Table"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1073
+msgid "Placed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:285
+msgid "Problems: {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7362
+msgid "Put a view on this sheet: one not on a sheet yet, or any schedule"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:192
+msgid "Quotes"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:50
+msgid "Read from a key table: change it there, or pick another row"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7418
+msgid "Ready-made"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:495
+msgid "Rename Heading"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:478
+msgid "Rename Snapshot"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:344
+msgid "Rename Snapshot…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:684
+msgid "Rename Table"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:791
+msgid "Replace it in every cell that can be typed in, as one undo step"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:791
+msgid "Replace the whole table"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Areas"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:128
+msgid "Room Finish Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:72
+msgid "Room:"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:28
+msgid "Rooms"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:602
+msgid "Row {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:985
+msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:981
+msgid "Row {}, {}: {} needs a length, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:979
+msgid "Row {}, {}: {} needs a number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:983
+msgid "Row {}, {}: {} needs a volume, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:980
+msgid "Row {}, {}: {} needs a whole number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:984
+msgid "Row {}, {}: {} needs an angle, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:982
+msgid "Row {}, {}: {} needs an area, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:973
+msgid "Row {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:105
+msgid "Rows added in the file, which make no elements: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:110
+msgid "Rows taken out of the file: {}. Their elements stay."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:245
+msgid "Rows that are gone: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:103
+msgid "Rows whose elements are no longer in the project: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1301
+msgid "Rows: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:810
+msgid "Schedule Appearance"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:417
+msgid "Schedule Checks"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:806
+msgid "Schedule Fields"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:807
+msgid "Schedule Filter"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:809
+msgid "Schedule Formatting"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:745
+msgid "Schedule Properties: the fields it shows"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:808
+msgid "Schedule Sorting"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:758
+msgid "Selected Only"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:47
+msgid "Semicolon"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:47
+msgid "Set by the layers or the section of its type: edit the type"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:757
+msgid "Show only the rows of what is selected in the model"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1213
+msgid "Show refused"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:755
+msgid "Show the columns it hides, dimmed; a sheet never has them"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:753
+msgid "Show the fills, colours and letter case the sheet has"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:760
+msgid "Show the selected elements in a view of the model"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:807
+msgid "Show…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:487
+msgid "Snapshot Name"
+msgstr ""
+
+#: crates/core/src/commands.rs:1877
+msgid "Snapshot of Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:404
+msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:483
+msgid "Sort Ascending"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:486
+msgid "Sort Descending"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:118
+msgid "Spreadsheet"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:145
+msgid "Spreadsheets"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:369
+msgid "Stop Marking Changes"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1309
+msgid "Sum: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:48
+msgid "Tab"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1103
+msgid "Table {}"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:135
+msgid "Tagged"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:478
+msgid "Take Snapshot"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:310
+msgid "Take Snapshot…"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/rooms.rs:41
+msgid "Take the rooms picked off their plans, and their tags with them; they stay in the schedule"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:325
+msgid "Take {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:59
+msgid "That is too long."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:123
+msgid "The check's formula does not hold"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:806
+msgid "The fields the schedule shows, and their order"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:232
+msgid "The file says nothing that the project doesn't."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:239
+msgid "The list {} in Properties is now {}."
+msgstr ""
+
+#: crates/core/src/ready_made.rs:159
+msgid "The plants by botanical name, with how many there are of each"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:173
+msgid "The reinforcing bars by host and mark, with their lengths and weights"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:180
+msgid "The reinforcing bars by level, grade and diameter"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:194
+msgid "The schedule's title"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:909
+msgid "There is a column {} already."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:538
+msgid "There is a key {} already."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:235
+msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:884
+msgid "There is a table {} already."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7493
+msgid "There's a view named {} already"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:49
+msgid "This element has no such field"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/edit.rs:46
+msgid "This row lists no element"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:492
+msgid "This schedule"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:235
+msgid "Tick All"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:238
+msgid "Tick None"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:196
+msgid "Totals"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7846
+msgid "Totals and formulas take each number as its column shows it, so they can be checked by hand."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1067
+msgid "Types"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:546
+msgid "Unfreeze Columns"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:533
+msgid "Unhide Column"
+msgstr ""
+
+#: crates/core/src/commands.rs:1035
+#: crates/ui-egui/src/schedgrid/rooms.rs:42
+msgid "Unplace Room"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3917
+msgid "Unticked: a height that is no floor, such as the top of a footing"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:634
+msgid "Up to"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:635
+msgid "Up to, check {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1142
+msgid "Use On…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7727
+msgid "Use Project Units"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7035
+msgid "Uses what the project has: {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:197
+msgid "Values as the schedule shows them"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:640
+msgid "Values, check {}"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:638
+msgid "Values; with; semicolons"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:50
+msgid "Vertical bar"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:39
+msgid "Wall Finish"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:532
+msgid "What Changed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:374
+msgid "What changed from the same schedule in another file of the project"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:271
+msgid "What its cells are held to"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7129
+msgid "What the plans on its sheet show"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7134
+msgid "What these plans show:"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:243
+msgid "When exported"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/exchange.rs:52
+msgid "Where needed"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:807
+msgid "Which elements the schedule lists"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:37
+msgid "Whole Number"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:52
+msgid "Whole numbers only here."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:1165
+msgid "Width of {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:997
+msgid "Will add {}, change {}, leave {} as they are"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:46
+msgid "Worked out by a formula"
+msgstr ""
+
+#: crates/core/src/schedule/cells.rs:45
+msgid "Worked out from the model: it changes with what it is worked out from"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:57
+msgid "Yes or No goes here."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:590
+msgid "empty"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:534
+msgid "from"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1694
+msgid "key"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:534
+msgid "schedule"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1009
+msgid "{} added, {} changed, {} unchanged, {} refused"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7538
+msgid "{} can be a column now."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7539
+msgid "{} can be columns now."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:638
+msgid "{} cells pasted, {} left out."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:636
+msgid "{} cells pasted."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:627
+msgid "{} columns more than the table has were left out."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid/checks.rs:534
+msgid "{} compared with {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:937
+msgid "{} is in Properties now."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1330
+msgid "{} more: type to find one"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:225
+msgid "{} on {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1127
+msgid "{} picks from it."
+msgstr ""
+
+#: crates/ui-egui/src/columnsched.rs:213
+msgid "{} places left out"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:631
+msgid "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:658
+msgid "{} rows written to {}."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:228
+msgid "{}, not used yet"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:228
+msgid "{}, used by {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:604
+msgid "{}: it is there twice; the first one is taken."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:329
+msgctxt "category"
+msgid "Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category"
+msgid "Railing Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:387
+msgctxt "category"
+msgid "Railing Panel"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category"
+msgid "Railing Post"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:384
+msgctxt "category"
+msgid "Railing Rail"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:329
+msgctxt "category-plural"
+msgid "Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category-plural"
+msgid "Railing Balusters"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:387
+msgctxt "category-plural"
+msgid "Railing Panels"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category-plural"
+msgid "Railing Posts"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:384
+msgctxt "category-plural"
+msgid "Railing Rails"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

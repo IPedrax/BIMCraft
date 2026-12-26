@@ -37,7 +37,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
     }
     kinds! {
         "level" => Level, "grid" => Grid, "refplane" => ReferencePlane, "wall" => Wall, "floor" => Floor, "ceiling" => Ceiling, "shaft" => Shaft,
-        "mass" => Mass, "toposolid" => Toposolid, "soffit" => Soffit, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "area" => crate::areas::Area, "arealine" => crate::areas::AreaLine, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag, "downspout" => crate::downspout::Downspout,
+        "mass" => Mass, "toposolid" => Toposolid, "soffit" => Soffit, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "unplacedroom" => crate::rooms::unplaced::UnplacedRoom, "roomseparator" => RoomSeparator, "area" => crate::areas::Area, "arealine" => crate::areas::AreaLine, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag, "downspout" => crate::downspout::Downspout,
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,
@@ -48,6 +48,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
         "circuit" => crate::electrical::Circuit,
         "panelschedule" => crate::panel_schedule::PanelSchedule,
         "rebardetail" => crate::rebar_detail::RebarDetail,
+        "columnschedule" => crate::column_schedule::ColumnSchedule,
         "project" => crate::project_info::ProjectInfo,
         "structuralframing" => FramingMember,
         "framingsystem" => FramingSystem,

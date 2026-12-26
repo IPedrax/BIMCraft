@@ -1984,6 +1984,82 @@ msgstr "Назва аркуша"
 msgid "Title"
 msgstr "Заголовок"
 
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
+
+#: crates/core/src/ready_made.rs:34
+msgid "Base Finish"
+msgstr "Плінтус"
+
+#: crates/core/src/schedule.rs:1633
+msgid "Building Story"
+msgstr "Поверх будівлі"
+
+#: crates/core/src/ready_made.rs:44
+msgid "Ceiling Finish"
+msgstr "Оздоблення стелі"
+
+#: crates/core/src/schedule.rs:1721
+msgid "Elevation from Level"
+msgstr "Висота від рівня"
+
+#: crates/core/src/ready_made.rs:25
+msgid "Fire Rating"
+msgstr "Вогнестійкість"
+
+#: crates/core/src/ready_made.rs:29
+msgid "Floor Finish"
+msgstr "Оздоблення підлоги"
+
+#: crates/core/src/commands/column_schedule.rs:57
+msgid "Graphical Column Schedule"
+msgstr "Графічна відомість колон"
+
+#: crates/core/src/ready_made.rs:27
+msgid "Hardware Set"
+msgstr "Комплект фурнітури"
+
+#: crates/core/src/classification/keynotes.rs:132
+msgid "Key Value"
+msgstr "Значення ключа"
+
+#: crates/core/src/classification/keynotes.rs:134
+msgid "Keynote Group"
+msgstr "Група ключових приміток"
+
+#: crates/core/src/classification/keynotes.rs:133
+msgid "Keynote Text"
+msgstr "Текст ключової примітки"
+
+#: crates/core/src/photos.rs:147
+msgid "Photo"
+msgstr "Фото"
+
+#: crates/core/src/schedule.rs:1073
+msgid "Placed"
+msgstr "Розміщено"
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Areas"
+msgstr "Площі приміщень"
+
+#: crates/core/src/ready_made.rs:128
+msgid "Room Finish Schedule"
+msgstr "Відомість оздоблення приміщень"
+
+#: crates/core/src/classification/keynotes.rs:135
+msgid "Tagged"
+msgstr "З маркою"
+
+#: crates/core/src/ready_made.rs:39
+msgid "Wall Finish"
+msgstr "Оздоблення стін"
+
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr "Що варто сказати про цей елемент"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"
