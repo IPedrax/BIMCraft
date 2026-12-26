@@ -5108,6 +5108,10 @@ msgstr ""
 msgid "Canvas colour"
 msgstr "Kolor płótna"
 
+#: crates/core/src/commands.rs:2944
+msgid "Capabilities"
+msgstr ""
+
 #: crates/ui-egui/src/mep.rs:276
 msgid "Capture & Descent"
 msgstr "Przechwytywanie i zejście"
@@ -14598,6 +14602,10 @@ msgstr "Przypisuje każdemu wymiarowi typ wymiaru normy, dodaje do projektu znac
 #: crates/core/src/family.rs:5456
 msgid "Glass"
 msgstr "Szkło"
+
+#: crates/core/src/commands.rs:644
+msgid "Glazing"
+msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:265
 msgid "Global (xyz)"
@@ -29147,6 +29155,10 @@ msgstr "Zestawienia"
 #: crates/ui-rune/src/views.rs:594
 msgid "Schedules/Quantities (all)"
 msgstr "Zestawienia/ilości (wszystkie)"
+
+#: crates/core/src/commands.rs:2932
+msgid "Schema"
+msgstr ""
 
 #: crates/ui-egui/src/browser_org.rs:187
 msgid "Scheme"
