@@ -310,7 +310,7 @@ mod tests {
         assert_eq!((in_section(&s, id, wall), in_section(&s, id, sky)), (wall_was, RED), "behind the wall, and seen beside it");
         // On a sheet too, in the drawing and the PDF.
         let sheet_id = run(&mut s, "sheet", json!({"name": "Front"}))["id"].as_u64().unwrap();
-        run(&mut s, "place_view", json!({"sheet": sheet_id, "view": id, "at": [300, 200], "scale": 100}));
+        run(&mut s, "place", json!({"sheet": sheet_id, "view": id, "at": [300, 200], "scale": 100}));
         let d = sheet::draw(&s.model, sheet_id).unwrap();
         let red = |d: &Drawing| {
             let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();
@@ -348,18 +348,20 @@ mod tests {
     #[test]
     fn a_detail_shows_its_own_picture_where_its_parent_would() {
         let (mut s, id) = with_elevation();
-        let detail = run(&mut s, "detail_view", json!({"parent": id, "region": [[5000, 0], [9000, 4000]]}))["id"].as_u64().unwrap();
+        let detail = run(&mut s, "detail_view", json!({"parent": id, "region": [[6500, 500], [8200, 2200]]}))["id"].as_u64().unwrap();
         let v =
             run(&mut s, "image", json!({"data": data(96, 96, RED, RED), "view": detail, "at": [7000, 1333], "width": 1000, "front": true}));
         assert_eq!(placed(&s, &v).level, None);
         // The detail's own view starts where its region does.
-        assert_eq!(in_section(&s, detail, P2(2000.0, 1333.0)), RED);
+        assert_eq!(in_section(&s, detail, P2(500.0, 1333.0)), RED);
         assert_ne!(in_section(&s, id, P2(7000.0, 1333.0)), RED, "not in the section it is a detail of");
-        let plan = run(&mut s, "detail_view", json!({"parent": PLAN, "region": [[-3000, -3000], [3000, 3000]]}))["id"].as_u64().unwrap();
-        let v = run(&mut s, "image", json!({"data": data(96, 96, BLUE, BLUE), "view": plan, "at": [0, -1000], "width": 1000}));
+        // Room enough round it for a detail to be a small part of.
+        run(&mut s, "wall", json!({"points": [[0, 6000], [4000, 6000]]}));
+        let plan = run(&mut s, "detail_view", json!({"parent": PLAN, "region": [[-900, -900], [900, 300]]}))["id"].as_u64().unwrap();
+        let v = run(&mut s, "image", json!({"data": data(96, 96, BLUE, BLUE), "view": plan, "at": [0, -400], "width": 800}));
         assert_eq!(placed(&s, &v).level, Some(s.model.guid(PLAN)));
-        assert_eq!(in_plan(&s, plan, P2(100.0, -1000.0)), BLUE);
-        assert_eq!(in_plan(&s, PLAN, P2(100.0, -1000.0)), WHITE);
+        assert_eq!(in_plan(&s, plan, P2(100.0, -400.0)), BLUE);
+        assert_eq!(in_plan(&s, PLAN, P2(100.0, -400.0)), WHITE);
     }
 
     #[test]
@@ -367,7 +369,7 @@ mod tests {
         let (mut s, _) = with_sheet();
         let v = run(&mut s, "image", json!({"data": data(80, 40, RED, BLUE), "view": PLAN, "width": 4000}));
         let id = v["id"].clone();
-        run(&mut s, "rotate", json!({"ids": [id], "center": [0, 0], "angle": 90}));
+        run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 90}));
         assert_eq!(placed(&s, &v).angle, 90.0);
         // Its left is now at the bottom.
         assert_eq!((in_plan(&s, PLAN, P2(0.0, -1500.0)), in_plan(&s, PLAN, P2(0.0, 1500.0))), (RED, BLUE));
@@ -398,7 +400,7 @@ mod tests {
         assert_eq!((in_plan(&s, PLAN, P2(-700.0, 500.0)), in_plan(&s, PLAN, P2(700.0, 500.0))), (RED, BLUE), "the rest where it was");
         assert_eq!((in_plan(&s, PLAN, P2(-1500.0, 500.0)), in_plan(&s, PLAN, P2(700.0, -500.0))), (WHITE, WHITE));
         // Turned and mirrored the same, and whole again where it was.
-        run(&mut s, "rotate", json!({"ids": [id], "center": [0, 0], "angle": 180}));
+        run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 180}));
         assert_eq!((in_plan(&s, PLAN, P2(700.0, -500.0)), in_plan(&s, PLAN, P2(1500.0, -500.0))), (RED, WHITE));
         run(&mut s, "mirror", json!({"ids": [id], "axis": [[0, 0], [0, 1000]], "copy": false}));
         assert_eq!((in_plan(&s, PLAN, P2(-700.0, -500.0)), in_plan(&s, PLAN, P2(-1500.0, -500.0))), (RED, WHITE));

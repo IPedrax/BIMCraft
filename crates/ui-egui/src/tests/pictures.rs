@@ -475,18 +475,18 @@ fn a_picture_pasted_in_a_section_comes_in_front_and_drags_there() {
 #[test]
 fn a_picture_in_a_detail_of_a_section_goes_where_the_pointer_is() {
     let (mut h, id) = section();
-    let v = h.state_mut().run("detail_view", json!({"parent": id, "region": [[10000, 0], [16000, 4000]]})).unwrap();
+    let v = h.state_mut().run("detail_view", json!({"parent": id, "region": [[11000, 1000], [13000, 3000]]})).unwrap();
     let detail = v["id"].as_u64().unwrap();
     h.state_mut().open_sheet(Sheet::Section(detail));
     h.run();
     // The detail starts at 0 where its region does.
-    hover(&mut h, P2(2000.0, 2000.0));
+    hover(&mut h, P2(1000.0, 2000.0));
     paste(&mut h, 192, 96);
     let im = placed(&h).pop().expect("a picture in the detail").1;
     assert!(near(im.at, P2(12000.0, 2000.0), 60.0), "{im:?}");
-    drag(&mut h, P2(2000.0, 2000.0), P2(3000.0, 2000.0));
+    drag(&mut h, P2(1000.0, 2000.0), P2(1300.0, 2000.0));
     let now = placed(&h)[0].1.clone();
-    assert!(near(now.at, P2(13000.0, 2000.0), 60.0), "{now:?}");
+    assert!(near(now.at, P2(12300.0, 2000.0), 60.0), "{now:?}");
 }
 
 #[test]

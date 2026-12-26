@@ -29063,7 +29063,10 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Image(im) => {
             // Turned, it turns with the rest. Mirrored about an upright line it flips left to right, about a level one top to
             // bottom, about any other one or the other, turned as little as shows the same.
-            (im.at, im.angle) = turned(f, im.at, im.angle);
+            (im.at, im.angle) = match mo.slide {
+                Some(_) => (f(im.at), im.angle),
+                None => turned(f, im.at, im.angle),
+            };
             if mo.mirror {
                 if im.angle.abs() > 90.0 + 1e-9 {
                     im.flip_x = !im.flip_x;
