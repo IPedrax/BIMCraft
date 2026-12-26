@@ -182,6 +182,42 @@ fn a_name_refused_is_said_until_the_window_closes() {
     assert!(h.state().new_schedule.is_none() && !h.state().status.error && h.state().status.text.is_empty());
 }
 
+#[test]
+fn finish_totals_makes_the_ticked_ones_in_one_step() {
+    let named = |h: &Harness<BimApp>| -> Vec<String> {
+        let m = &h.state().session.model;
+        let all = m
+            .elements
+            .values()
+            .filter_map(|e| if let bimcraft_core::model::Element::Schedule(sc) = e { Some(sc.name.clone()) } else { None });
+        all.filter(|n| n.contains("Finish Totals")).collect()
+    };
+    let mut h = open(|run| run("schedule", json!({"template": "base_finish_totals"})));
+    assert!(h.query_by_label("Floor Finish Totals").is_none(), "the four are one entry");
+    choose(&mut h, "Finish Totals");
+    h.get_by_label("Makes these schedules:");
+    h.get_by_label("Adds to the project: Floor Finish, Wall Finish, Ceiling Finish");
+    assert!(h.query_by_label("Name:").is_none(), "each has its own name");
+    press(&mut h, "Ceiling Finish Totals");
+    h.get_by_label("Adds to the project: Floor Finish, Wall Finish");
+    press(&mut h, "OK");
+    assert!(h.state().new_schedule.is_none());
+    assert_eq!(h.state().shown_schedule().unwrap().1.name, "Floor Finish Totals", "the first is opened");
+    assert_eq!(named(&h), ["Base Finish Totals", "Floor Finish Totals", "Wall Finish Totals"]);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(named(&h), ["Base Finish Totals"], "one step");
+    // With all of them there, there is nothing for OK to do.
+    menu(&mut h);
+    choose(&mut h, "Finish Totals");
+    press(&mut h, "OK");
+    assert_eq!(named(&h).len(), 4);
+    menu(&mut h);
+    choose(&mut h, "Finish Totals");
+    press(&mut h, "OK");
+    assert!(h.state().new_schedule.is_some() && named(&h).len() == 4);
+}
+
 /// The window in the looks, to look at: run with `BIMCRAFT_READY_MADE_DUMP` a folder.
 #[test]
 fn the_ready_made_schedules_in_their_looks() {
@@ -206,7 +242,7 @@ fn the_ready_made_schedules_in_their_looks() {
         for (label, file) in [
             ("Room Finish Schedule", "finishes"),
             ("Room Finish Quantities", "finish-quantities"),
-            ("Wall Finish Totals", "wall-finish-totals"),
+            ("Finish Totals", "finish-totals"),
             ("Window Schedule", "windows"),
             ("Door Schedule", "doors"),
         ] {

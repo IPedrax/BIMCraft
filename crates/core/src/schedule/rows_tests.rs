@@ -321,3 +321,25 @@ fn a_rooms_finishes_are_kept_until_something_built_changes() {
     assert!((1..t.rows.len()).contains(&n), "{n} of {}", t.rows.len());
     assert_ne!(after.rows, t.rows, "the wall it was in has more to paint");
 }
+
+#[test]
+fn a_tall_rooms_finishes_follow_the_walls_over_its_own() {
+    let mut s = Session::new();
+    let square = json!([[0, 0], [5000, 0], [5000, 4000], [0, 4000]]);
+    run(&mut s, "wall", json!({"height": 3000, "points": square, "closed": true}));
+    let up = s.execute("wall", &json!({"height": 3000, "base_offset": 3000, "points": square, "closed": true})).unwrap()["ids"][0].clone();
+    run(&mut s, "room", json!({"point": [2000, 2000], "limit_offset": 5500}));
+    let sc = of("room", &["Number", "Wall Finish Area"]);
+    let area = |s: &Session| table_kept(&s.model, None, &sc).unwrap().rows[0][1].as_f64().unwrap();
+    // The kept table is held to the whole one each time it is asked for.
+    let whole = area(&s);
+    run(&mut s, "window", json!({"wall": up, "at": [2500, 0]}));
+    let glazed = area(&s);
+    assert!(glazed < whole, "{glazed} {whole}");
+    run(&mut s, "modify", json!({"id": up, "height": 1000}));
+    assert!(area(&s) < glazed);
+    run(&mut s, "delete", json!({"ids": [up]}));
+    let without = area(&s);
+    run(&mut s, "undo", json!({}));
+    assert!(area(&s) > without);
+}

@@ -58,7 +58,7 @@ msgstr "Armário inferior"
 msgid "Base Finish"
 msgstr "Acabamento do rodapé"
 
-#: crates/core/src/ready_made.rs:181
+#: crates/core/src/ready_made.rs:183
 msgid "Base Finish Totals"
 msgstr "Totais de acabamento do rodapé"
 
@@ -119,7 +119,7 @@ msgstr "Acabamento do teto"
 msgid "Ceiling Finish Area"
 msgstr "Área de acabamento do teto"
 
-#: crates/core/src/ready_made.rs:203
+#: crates/core/src/ready_made.rs:205
 msgid "Ceiling Finish Totals"
 msgstr "Totais de acabamento do teto"
 
@@ -433,7 +433,7 @@ msgstr "Acabamento do piso"
 msgid "Floor Finish Area"
 msgstr "Área de acabamento do piso"
 
-#: crates/core/src/ready_made.rs:170
+#: crates/core/src/ready_made.rs:172
 msgid "Floor Finish Totals"
 msgstr "Totais de acabamento do piso"
 
@@ -1071,15 +1071,15 @@ msgstr ""
 msgid "Room"
 msgstr "Ambiente"
 
-#: crates/core/src/ready_made.rs:214
+#: crates/core/src/ready_made.rs:216
 msgid "Room Areas"
 msgstr "Áreas dos ambientes"
 
-#: crates/core/src/ready_made.rs:147
+#: crates/core/src/ready_made.rs:149
 msgid "Room Finish Quantities"
 msgstr "Quantitativo de acabamentos"
 
-#: crates/core/src/ready_made.rs:128
+#: crates/core/src/ready_made.rs:130
 msgid "Room Finish Schedule"
 msgstr "Tabela de acabamentos"
 
@@ -1461,7 +1461,7 @@ msgstr "Acabamento da parede"
 msgid "Wall Finish Area"
 msgstr "Área de acabamento da parede"
 
-#: crates/core/src/ready_made.rs:192
+#: crates/core/src/ready_made.rs:194
 msgid "Wall Finish Totals"
 msgstr "Totais de acabamento da parede"
 

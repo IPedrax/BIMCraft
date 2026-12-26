@@ -58,7 +58,7 @@ msgstr "Нижня шафа"
 msgid "Base Finish"
 msgstr "Плінтус"
 
-#: crates/core/src/ready_made.rs:181
+#: crates/core/src/ready_made.rs:183
 msgid "Base Finish Totals"
 msgstr "Підсумки плінтусів"
 
@@ -119,7 +119,7 @@ msgstr "Оздоблення стелі"
 msgid "Ceiling Finish Area"
 msgstr "Площа оздоблення стелі"
 
-#: crates/core/src/ready_made.rs:203
+#: crates/core/src/ready_made.rs:205
 msgid "Ceiling Finish Totals"
 msgstr "Підсумки оздоблення стелі"
 
@@ -433,7 +433,7 @@ msgstr "Оздоблення підлоги"
 msgid "Floor Finish Area"
 msgstr "Площа оздоблення підлоги"
 
-#: crates/core/src/ready_made.rs:170
+#: crates/core/src/ready_made.rs:172
 msgid "Floor Finish Totals"
 msgstr "Підсумки оздоблення підлоги"
 
@@ -1071,15 +1071,15 @@ msgstr "Дах: лобова дошка"
 msgid "Room"
 msgstr "Приміщення"
 
-#: crates/core/src/ready_made.rs:214
+#: crates/core/src/ready_made.rs:216
 msgid "Room Areas"
 msgstr "Площі приміщень"
 
-#: crates/core/src/ready_made.rs:147
+#: crates/core/src/ready_made.rs:149
 msgid "Room Finish Quantities"
 msgstr "Обсяги оздоблення приміщень"
 
-#: crates/core/src/ready_made.rs:128
+#: crates/core/src/ready_made.rs:130
 msgid "Room Finish Schedule"
 msgstr "Відомість оздоблення приміщень"
 
@@ -1461,7 +1461,7 @@ msgstr "Оздоблення стін"
 msgid "Wall Finish Area"
 msgstr "Площа оздоблення стін"
 
-#: crates/core/src/ready_made.rs:192
+#: crates/core/src/ready_made.rs:194
 msgid "Wall Finish Totals"
 msgstr "Підсумки оздоблення стін"
 

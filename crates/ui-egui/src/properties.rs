@@ -6979,11 +6979,27 @@ pub(crate) struct NewSchedule {
     category: Option<&'static str>,
     /// A ready-made one, and what making it would do, worked out when it was picked: nothing changes behind the window.
     ready: Option<(&'static ready_made::Ready, ready_made::Plan)>,
+    /// Or an entry that makes several.
+    set: Option<PickedSet>,
     name: String,
     /// The ready-made ones the project has a schedule named as, worked out when the window opened.
     there: Vec<&'static str>,
     /// Why OK didn't make it, as the status says it until the window closes.
     refused: Option<String>,
+}
+
+/// An entry of New Schedule that makes several schedules, picked, and which of them to make.
+struct PickedSet {
+    set: &'static ready_made::Set,
+    rows: Vec<SetRow>,
+}
+
+struct SetRow {
+    ready: &'static ready_made::Ready,
+    plan: ready_made::Plan,
+    /// The project has one of its name: not made again.
+    there: bool,
+    on: bool,
 }
 
 /// What a ready-made schedule had to leave out, over its table until it is dismissed, and the columns there can be now.
@@ -7040,13 +7056,38 @@ impl NewSchedule {
 
     fn pick_ready(&mut self, model: &Model, ready: &'static ready_made::Ready) {
         let plan = ready_made::plan(model, ready);
-        (self.category, self.name) = (None, plan.name.clone());
+        (self.category, self.set, self.name) = (None, None, plan.name.clone());
         self.ready = Some((ready, plan));
+    }
+
+    /// Pick `set`, those of it the project has none of ticked.
+    fn pick_set(&mut self, model: &Model, set: &'static ready_made::Set) {
+        let rows = set.each().map(|ready| {
+            let there = self.there.contains(&ready.key);
+            SetRow { ready, plan: ready_made::plan(model, ready), there, on: !there }
+        });
+        (self.set, self.name) = (Some(PickedSet { set, rows: rows.collect() }), String::new());
+        (self.category, self.ready) = (None, None);
+    }
+
+    /// Whether there is something for OK to make.
+    fn makes(&self) -> bool {
+        match &self.set {
+            Some(set) => set.rows.iter().any(|r| r.on),
+            None => (self.category.is_some() || self.ready.is_some()) && !self.name.trim().is_empty(),
+        }
     }
 
     /// As it was left for another window, by what the project is now: a name typed stays.
     fn again(self, model: &Model) -> NewSchedule {
         let mut d = NewSchedule { refused: self.refused, ..NewSchedule::new(model) };
+        if let Some(was) = self.set {
+            d.pick_set(model, was.set);
+            for (row, was) in d.set.iter_mut().flat_map(|s| &mut s.rows).zip(was.rows) {
+                row.on = was.on && !row.there;
+            }
+            return d;
+        }
         match (self.ready, self.category) {
             (Some((ready, plan)), _) => {
                 d.pick_ready(model, ready);
@@ -7060,7 +7101,7 @@ impl NewSchedule {
     }
 
     fn pick_category(&mut self, model: &Model, cat: &'static str) {
-        (self.category, self.ready) = (Some(cat), None);
+        (self.category, self.ready, self.set) = (Some(cat), None, None);
         // Named after it, as one of its kind there isn't yet.
         let base = match cat {
             "keynote" => t("Keynote Legend").to_string(),
@@ -7086,12 +7127,18 @@ fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::
         let headings: Vec<_> = plan
             .fields
             .iter()
-            .map(|f| ui.painter().layout_no_wrap(t(&f.name).to_string(), font.clone(), ui.visuals().strong_text_color()))
+            .map(|f| {
+                ui.painter().layout_no_wrap(
+                    t(f.heading.as_ref().unwrap_or(&f.name)).to_string(),
+                    font.clone(),
+                    ui.visuals().strong_text_color(),
+                )
+            })
             .collect();
         let (pad, high) = (7.0, 20.0);
         let wide: f32 = headings.iter().map(|g| g.size().x + 2.0 * pad).sum();
         let (r, sample) = ui.allocate_exact_size(vec2(wide + 1.0, high * 4.0 + 1.0), Sense::hover());
-        let columns: Vec<&str> = plan.fields.iter().map(|f| t(&f.name)).collect();
+        let columns: Vec<&str> = plan.fields.iter().map(|f| t(f.heading.as_ref().unwrap_or(&f.name))).collect();
         sample.widget_info(|| WidgetInfo::labeled(Role::Label, true, columns.join(", ")));
         let table = Rect::from_min_size(r.min, vec2(wide, high * 4.0));
         ui.painter().rect_filled(Rect::from_min_size(table.min, vec2(wide, high)), 0.0, ui.visuals().faint_bg_color);
@@ -7128,6 +7175,48 @@ fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::
         line(ui, hint.clone(), pal().muted);
     }
     !(plan.left.is_empty() && plan.first.is_empty()) && ui.link(t("Project Parameters")).clicked()
+}
+
+/// What an entry that makes several schedules is, beside the list: what they are for, a tick for each under its name, and what
+/// the ticked ones add. Whether Project Parameters was asked for.
+fn schedule_set(ui: &mut Ui, picked: &mut PickedSet) -> bool {
+    ui.add(egui::Label::new(RichText::new(t(picked.set.says)).weak()).wrap());
+    ui.add_space(8.0);
+    ui.label(t("Makes these schedules:"));
+    ui.add_space(2.0);
+    for row in &mut picked.rows {
+        ui.horizontal(|ui| {
+            // As it will be called, and one there is as it is.
+            let name = if row.there { t(row.ready.name) } else { &row.plan.name };
+            ui.add_enabled(!row.there, Checkbox::new(&mut row.on, name));
+            if row.there {
+                ui.label(RichText::new(t("In project")).color(pal().muted));
+            }
+        });
+    }
+    let on = || picked.rows.iter().filter(|r| r.on).map(|r| &r.plan);
+    let line = |ui: &mut Ui, text: String, ink: egui::Color32| {
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(RichText::new(text).color(ink)).wrap());
+    };
+    ui.add_space(4.0);
+    let (adds, widens): (Vec<&str>, Vec<&str>) =
+        (on().flat_map(|p| &p.adds).map(String::as_str).collect(), on().flat_map(|p| &p.widens).map(String::as_str).collect());
+    if !adds.is_empty() {
+        line(ui, tf("Adds to the project: {}", &[&adds.join(", ")]), pal().muted);
+    }
+    if !widens.is_empty() {
+        line(ui, tf("Uses what the project has: {}", &[&widens.join(", ")]), pal().muted);
+    }
+    let left: Vec<&String> = on().flat_map(|p| &p.left).map(|(_, why)| why).collect();
+    for why in &left {
+        line(ui, (*why).clone(), pal().error);
+    }
+    let first: Vec<&String> = on().flat_map(|p| &p.first).collect();
+    for hint in &first {
+        line(ui, (*hint).clone(), pal().muted);
+    }
+    !(left.is_empty() && first.is_empty()) && ui.link(t("Project Parameters")).clicked()
 }
 
 /// Schedule Properties' tabs.
@@ -7504,15 +7593,36 @@ impl BimApp {
                         ScrollArea::vertical().id_salt("new-schedule-list").max_height(330.0).auto_shrink([false, false]).show(ui, |ui| {
                             ui.label(RichText::new(t("Ready-made")).color(pal().muted));
                             for ready in ready_made::ALL.iter().filter(|r| r.offered()) {
-                                let picked = d.ready.as_ref().is_some_and(|(r, _)| r.key == ready.key);
-                                let r = wide(ui, picked, t(ready.name));
-                                if d.there.contains(&ready.key) {
+                                let set = ready_made::set_of(ready);
+                                // Those made together are one entry, where the first of them is.
+                                if set.is_some_and(|set| !set.starts_at(ready)) {
+                                    continue;
+                                }
+                                let (picked, name, there) = match set {
+                                    Some(set) => (
+                                        d.set.as_ref().is_some_and(|s| std::ptr::eq(s.set, set)),
+                                        set.name,
+                                        set.each().all(|r| d.there.contains(&r.key)),
+                                    ),
+                                    None => (
+                                        d.ready.as_ref().is_some_and(|(r, _)| r.key == ready.key),
+                                        ready.name,
+                                        d.there.contains(&ready.key),
+                                    ),
+                                };
+                                let r = wide(ui, picked, t(name));
+                                if there {
                                     let at = r.rect.right_center() - vec2(8.0, 0.0);
                                     let font = egui::TextStyle::Body.resolve(ui.style());
                                     ui.painter().text(at, Align2::RIGHT_CENTER, t("In project"), font, pal().muted);
                                 }
                                 if r.clicked() {
-                                    d.pick_ready(&model, ready);
+                                    match set {
+                                        // Clicked again, by a double click too, its ticks stay.
+                                        Some(_) if picked => {}
+                                        Some(set) => d.pick_set(&model, set),
+                                        None => d.pick_ready(&model, ready),
+                                    }
                                 }
                                 ok |= r.double_clicked();
                             }
@@ -7530,6 +7640,11 @@ impl BimApp {
                     });
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
+                        // Each of several has its own name.
+                        if let Some(set) = &mut d.set {
+                            parameters = schedule_set(ui, set);
+                            return;
+                        }
                         let l = ui.label(t("Name:"));
                         ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
                         ui.add_space(8.0);
@@ -7541,17 +7656,19 @@ impl BimApp {
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    let picked = d.category.is_some() || d.ready.is_some();
                     cancel = ui.button(t("Cancel")).clicked();
                     let line = Stroke::new(1.0, pal().accent);
                     let button = Button::new(RichText::new(t("OK")).color(pal().accent_ink)).fill(pal().select_fill).stroke(line);
-                    ok |= ui.add_enabled(picked && !d.name.trim().is_empty(), button).clicked();
-                    ok |= picked && ui.input(|i| i.key_pressed(Key::Enter));
+                    ok |= ui.add_enabled(d.makes(), button).clicked();
+                    ok |= ui.input(|i| i.key_pressed(Key::Enter));
                 });
             });
         });
-        if ok && !cancel && !d.name.trim().is_empty() {
-            if self.make_new_schedule(&d) {
+        if ok && !cancel && d.makes() {
+            if match &d.set {
+                Some(set) => self.make_schedule_set(set),
+                None => self.make_new_schedule(&d),
+            } {
                 return;
             }
             d.refused = Some(self.status.text.clone());
@@ -7567,6 +7684,21 @@ impl BimApp {
         } else if d.refused.is_some_and(|why| why == self.status.text) {
             self.status = Status::default();
         }
+    }
+
+    /// Make the ticked schedules of `picked`, all in one step to undo, and open the first. Whether it could.
+    fn make_schedule_set(&mut self, picked: &PickedSet) -> bool {
+        let on: Vec<&SetRow> = picked.rows.iter().filter(|r| r.on).collect();
+        let made = self.run_all(picked.set.name, "schedule", on.iter().map(|r| json!({"template": r.ready.key})).collect());
+        let sheets: Vec<Sheet> = made.iter().filter_map(|v| v["id"].as_u64()).map(Sheet::Table).collect();
+        for (sheet, row) in sheets.iter().zip(&on) {
+            self.schedule_notes.retain(|n| n.sheet != *sheet);
+            self.schedule_notes.extend(ScheduleNote::new(*sheet, row.ready, &row.plan));
+        }
+        if let Some(first) = sheets.first() {
+            self.open_sheet(*first);
+        }
+        !sheets.is_empty()
     }
 
     /// Make the schedule New Schedule's `d` says and open it. Whether it could.
