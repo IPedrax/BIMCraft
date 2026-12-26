@@ -7,7 +7,7 @@
 //! ends on the neighbour's face, as it does on site.
 use super::{Arm, WallEnd};
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Layer, Location, Model, Wall};
+use crate::model::{Element, Function, Layer, Model, Wall};
 
 pub(super) struct Butt {
     // Exterior to interior, one turn per layer boundary. The long lines between layers
@@ -21,7 +21,12 @@ pub(super) struct Butt {
 }
 
 /// A wall's build-up in `phase` where a compound corner can share it: one structure
-/// layer with finishes either side of it, every finish real and named, on its centreline.
+/// layer with finishes either side of it, every finish real and named. The location
+/// line it was drawn on and what its top or base is attached to do not bar the corner:
+/// the arm's faces already stand where the composition puts them, and a wall attached
+/// to a roof meets its neighbour in plan exactly as a free one does — Fabio's brick
+/// walls under the roof were refused here on both counts and their finish bands
+/// stopped short of every corner.
 /// A type that holds only its thickness stands as one structure layer of no material —
 /// the build-up its editor seeds — and a snapshot over it keeps that unnamed structure;
 /// neither is a bar to the corner closing where a phase's composition is in play, as
@@ -54,9 +59,6 @@ fn corner_layers<'a>(
             .iter()
             .any(|l| ((l.function != Function::Structure || !composed) && l.material.is_empty()) || l.thickness <= 0.0 || l.variable)
         || w.arc != 0.0
-        || w.location != Location::Centre
-        || w.attach_base.is_some()
-        || w.attach_top.is_some()
         || w.start.dist(w.end) <= 2.0 * reach
     {
         return None;
@@ -92,10 +94,11 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
     }
     let (wall, neighbour) = (m.wall(me.id)?, m.wall(other.id)?);
     let node = |a: &Arm, w: &Wall| if a.at_end { w.end } else { w.start };
-    if node(me, wall).dist(node(other, neighbour)) > 1e-6
-        || (m.own_base(wall) - m.own_base(neighbour)).abs() > 1e-6
-        || (m.own_top(wall) - m.own_top(neighbour)).abs() > 1e-6
-    {
+    // The walls need only stand together for some of their height: a corner where
+    // one wall's top is offset from the other's, or their bases step, is the same
+    // corner in plan, and the caps by height sort out where each stops. Requiring
+    // equal bases and tops refused most of Fabio's real corners.
+    if node(me, wall).dist(node(other, neighbour)) > 1e-6 || m.base_z(wall) >= m.top_z(neighbour) || m.base_z(neighbour) >= m.top_z(wall) {
         return None;
     }
     let reach = me.thick.max(other.thick);
@@ -107,7 +110,11 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
     // Which of a wall's sides is clockwise depends on which end leaves the node.
     let cw_is_exterior = |a: &Arm| a.at_end;
     let agree = |my_exterior: bool| sides_agree(&side_layers(&mine, my_core, my_exterior), &side_layers(&theirs, their_core, !my_exterior));
-    if !agree(cw_is_exterior(me)) || !agree(!cw_is_exterior(me)) {
+    // Where a phase composition is in play, finishes of unlike material still meet
+    // on the corner's diagonal, as walls meet at 45 degrees: ceramic against brick
+    // is cut on the bisector, neither entering the other nor leaving a void. The
+    // material agreement is only asked of a corner no snapshot touches.
+    if !composed && (!agree(cw_is_exterior(me)) || !agree(!cw_is_exterior(me))) {
         return None;
     }
     let cross = |p, q| geom::line_intersection(p, p + me.way, q, q + other.way);

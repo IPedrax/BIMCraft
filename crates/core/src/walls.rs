@@ -806,37 +806,38 @@ fn end_geometry(
         let d = against.iter().map(reach).fold(f64::MAX, f64::min);
         return WallEnd::plain(if d < f64::MAX { vec![me.cw + me.way * d, me.ccw + me.way * d] } else { vec![me.cw, me.ccw] });
     }
-    // A square compound corner is of upright walls: a slanted one mitres.
+    // A square compound corner is of upright walls: a slanted one mitres. It is not
+    // only a two-wall corner: at a node of three or more arms — a wall running on
+    // past the corner, walls stacked over one another at the same node — a wall
+    // carrying finishes still meets the perpendicular neighbour on the corner's
+    // diagonal, its finish bands cut at 45 degrees and stopping at the obstacle,
+    // never entering the neighbour and never leaving the corner empty. Most of
+    // Fabio's real corners are such nodes, and asking for exactly two arms refused
+    // them all. A wall of structure alone at such a node keeps the ordinary cap.
     let upright = |id: Id| m.wall(id).is_none_or(|x| x.slant == 0.0);
-    if n == 2
-        && !through
-        && upright(me.id)
-        && upright(next.id)
-        && let Some(end) = compound::corner(m, me, next, phase)
-    {
-        return end;
+    let clad = m.wall_layers_at(w, phase).iter().any(|l| l.function != Function::Structure);
+    if !through && upright(me.id) && (n == 2 || clad) {
+        for other in [prev, next] {
+            if other.id != me.id
+                && upright(other.id)
+                && me.way.dot(other.way).abs() < 1e-9
+                && let Some(end) = compound::corner(m, me, other, phase)
+            {
+                return end;
+            }
+        }
     }
-    // Walls of unlike thickness meeting square — one running on from another, or three
-    // arms at a node, as Fabio's thick yard wall meeting a thinner one showed — end
-    // square, with a clean step where the thickness changes, instead of mitring on the
-    // diagonal through the hub and leaving a sliver. Each arm runs to the far face of
-    // the perpendicular wall it meets (its own end, where it only runs on), so the
-    // outlines overlap orthogonally and no band stops short. Mitres at an angle, and
-    // joins of like thickness, are as they were.
+    // Walls of unlike thickness running on from one another end square at the node,
+    // with a clean step where the thickness changes, instead of mitring on the
+    // diagonal through the hub. Only collinear: running an arm on to the far face of
+    // a perpendicular wall, as an earlier version of this rule did, sent its finish
+    // band inside the neighbour — a finish stops at the obstacle it meets, as it
+    // stops at a door or a window — and broke joins that had been sound. A
+    // perpendicular meeting is the compound corner above, or the ordinary mitre.
     let unlike = arms.iter().any(|a| (a.thick - me.thick).abs() > TOL);
-    let square = arms.iter().all(|a| {
-        let dot = me.way.dot(a.way).abs();
-        dot < 1e-9 || dot > 1.0 - 1e-9
-    });
-    if unlike && square && !through && arms.iter().all(|a| !a.leans) {
-        let d = arms
-            .iter()
-            .filter(|a| me.way.dot(a.way).abs() < 1e-9)
-            .flat_map(|a| [a.cw, a.ccw])
-            .filter_map(|face| geom::line_intersection(me.centre, me.centre + me.way, face, face + me.way.perp()))
-            .map(|c| (me.centre - c).dot(me.way))
-            .fold(0.0, f64::max);
-        return WallEnd::plain(vec![me.cw - me.way * d, me.ccw - me.way * d]);
+    let collinear = arms.iter().all(|a| me.way.dot(a.way).abs() > 1.0 - 1e-9);
+    if unlike && collinear && !through && arms.iter().all(|a| !a.leans) {
+        return WallEnd::plain(vec![me.cw, me.ccw]);
     }
     let node = if at_end { w.end } else { w.start };
     let limit = arms.iter().map(|a| a.thick).fold(0.0, f64::max);
