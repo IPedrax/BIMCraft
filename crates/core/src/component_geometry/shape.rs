@@ -171,6 +171,8 @@ impl Shapes {
         {
             return shape;
         }
+        #[cfg(test)]
+        BUILDS.with(|n| n.set(n.get() + 1));
         let built = Arc::new(Built::new(m, c));
         self.0.lock().map_or_else(|_| Arc::clone(&built), |mut kept| kept.keep(&m.families, Arc::clone(key), Arc::clone(&built), budget()))
     }

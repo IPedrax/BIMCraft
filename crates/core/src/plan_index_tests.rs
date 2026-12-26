@@ -245,8 +245,11 @@ fn redraw_pan_and_edit_build_only_missing_default_shapes() {
 
     let one = panned.owners.iter().flatten().copied().find(|&id| matches!(s.model.elements.get(id), Some(Element::Component(_)))).unwrap();
     let (_, kept) = render::draw_near_kept(&s.model, LEVEL, view, false, None);
-    run(&mut s, "modify", json!({"id": one, "params": {"Height": 1550}}));
-    let (edited, n) = builds(|| render::draw_near_kept(&s.model, LEVEL, view, false, Some(kept)).0);
+    // The edit's answer says how high it is, of the shape the plan then draws: one build for both.
+    let (edited, n) = builds(|| {
+        run(&mut s, "modify", json!({"id": one, "params": {"Height": 1550}}));
+        render::draw_near_kept(&s.model, LEVEL, view, false, Some(kept)).0
+    });
     assert_eq!(n, 1);
     assert!(same(&edited, &check(&s.model, LEVEL, view, "retained edit")));
 }
@@ -336,8 +339,11 @@ fn dragged_instance_parameters_release_keys_when_the_last_copy_changes() {
     check(&s.model, LEVEL, view, "same key");
     assert_eq!(index::stats(&s.model).1, 1);
     for height in 601..641 {
-        run(&mut s, "modify", json!({"id": a, "params": {"Height": height}}));
-        let (_, n) = builds(|| render::draw_near(&s.model, LEVEL, view));
+        // One build for the edit's answer and the plan.
+        let (_, n) = builds(|| {
+            run(&mut s, "modify", json!({"id": a, "params": {"Height": height}}));
+            render::draw_near(&s.model, LEVEL, view)
+        });
         assert_eq!(n, 1);
         assert_eq!(index::stats(&s.model).1, 2);
     }

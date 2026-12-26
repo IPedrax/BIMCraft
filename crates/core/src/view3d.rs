@@ -5052,12 +5052,30 @@ pub(crate) struct Stroke {
     pub color: Rgb,
 }
 
+/// Whether an element of `m` may have strokes ([`strokes_of_element`]): what a scene made whole, one brought up to date and an
+/// edit's patch all ask before they look at each.
+pub(crate) fn has_strokes(m: &Model) -> bool {
+    m.families.values().any(|f| !f.model_lines.is_empty())
+        || m.elements.values().any(|e| matches!(e, Element::Toposolid(_) | Element::Toposurface(_) | Element::Shaft(_)))
+}
+
+/// The shafts of `after` whose outlines an edit of `before` that made `made` again moves: every one, where a slab they may open is
+/// among it, one the edit removed too.
+pub(crate) fn shafts_redrawn<'a>(before: &Model, after: &Model, made: impl IntoIterator<Item = &'a Id>) -> BTreeSet<Id> {
+    let slab = |id: &Id| {
+        let is = |m: &Model| matches!(m.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_)));
+        is(before) || is(after)
+    };
+    if !made.into_iter().any(slab) {
+        return BTreeSet::new();
+    }
+    after.elements.iter().filter(|(_, e)| matches!(e, Element::Shaft(_))).map(|(id, _)| *id).collect()
+}
+
 /// Every component's model lines and every toposolid's lines, in the elements' order.
 pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     let mut out = Vec::new();
-    if m.families.values().all(|f| f.model_lines.is_empty())
-        && !m.elements.values().any(|e| matches!(e, Element::Toposolid(_) | Element::Toposurface(_) | Element::Shaft(_)))
-    {
+    if !has_strokes(m) {
         return out;
     }
     for (&owner, e) in m.elements.iter() {

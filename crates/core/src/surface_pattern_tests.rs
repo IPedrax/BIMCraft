@@ -80,6 +80,30 @@ fn a_wall_shows_its_outer_layers_pattern_in_an_elevation_and_none_from_its_plain
 }
 
 #[test]
+fn an_elevation_drawn_in_parts_shows_its_patterns_across_every_seam() {
+    let mut s = clad();
+    let id = wall(&mut s, [61_000.0, 0.0], [1000.0, 0.0]);
+    let south = run(&mut s, "section", json!({"start": [0, -3000], "end": [62_000, -3000]}))["id"].as_u64().unwrap();
+    // 6,200 pixels: past the largest picture, so in two parts.
+    let view = View { cx: 31_000.0, width: 6200, ..VIEW };
+    assert!(view.width > crate::view3d::MAX_SIDE);
+    let img = render::section_picture(&s.model, south, view, &[]).expect("its picture");
+    let d = render::section_over(&s.model, south, view, &img);
+    let faces = img.surfaces().expect("patterned faces");
+    assert_eq!(faces.list.iter().map(|f| f.owner).collect::<Vec<_>>(), [id], "one face, held once");
+    // Halfway up the wall, all along it: the first part, the seam and the second.
+    let y = 0.5 + (view.cy - 1500.0) * view.scale / f64::from(view.height);
+    let bare: Vec<u32> = (110..6090).filter(|x| img.surface_at((f64::from(*x) + 0.5) / 6200.0, y) != Some(0)).collect();
+    assert!(bare.is_empty(), "{} columns show no pattern: {:?} to {:?}", bare.len(), bare.first(), bare.last());
+    let courses: Vec<_> = lines(&d, id).into_iter().filter(|l| level(&l)).collect();
+    assert!((29..=31).contains(&courses.len()), "{}", courses.len());
+    for l in &courses {
+        let (a, b) = ends(l);
+        assert!((a - 1000.0).abs() < 1.0 && (b - 61_000.0).abs() < 1.0, "one line from end to end of the wall: {l:?}");
+    }
+}
+
+#[test]
 fn what_is_nearer_hides_a_walls_pattern_and_an_opening_leaves_it_out() {
     let mut s = clad();
     let id = wall(&mut s, [7000.0, 0.0], [1000.0, 0.0]);

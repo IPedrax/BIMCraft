@@ -1060,8 +1060,11 @@ type KeptFar = (
     u64,
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    Lettering,
     HashMap<(Id, bool), Arc<crate::snap::Far>>,
 );
+/// What a typed tag stands by beside its element: the tag types and the text types.
+type Lettering = (BTreeMap<String, crate::tag_types::TagType>, BTreeMap<String, crate::text::TextType>);
 /// A wall's framing as [`crate::framing::wall`] answers it.
 type Framed = Result<Option<Arc<crate::framing::Framing>>, String>;
 type KeptFraming = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, Framed>);
@@ -1487,41 +1490,48 @@ impl Derived {
         made
     }
 
-    /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types or the
-    /// families change.
+    /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types, the
+    /// families, or the tag types and text types a typed tag stands by change.
     pub(crate) fn snap_far(
         &self,
-        elements: &Elements,
-        types: &crate::shared::Shared<crate::model::Types>,
-        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        m: &crate::model::Model,
         key: (Id, bool),
         make: impl FnOnce() -> crate::snap::Far,
         update: impl FnOnce(&crate::snap::Far, &BTreeSet<Id>) -> Option<crate::snap::Far>,
     ) -> Arc<crate::snap::Far> {
-        let (token, version) = elements.state();
-        let of = |k: &KeptFar, state: (u64, u64)| (k.0, k.1) == state && k.2.is_of(types) && k.3.is_of(families);
+        let (token, version) = m.elements.state();
+        let of = |k: &KeptFar, state: (u64, u64)| {
+            (k.0, k.1) == state && k.2.is_of(&m.types) && k.3.is_of(&m.families) && k.4.0 == m.tag_types && k.4.1 == m.text_types
+        };
         let (kept, parent) = match self.snap_far.lock() {
             Ok(all) => (
-                all.iter().find(|k| of(k, (token, version))).and_then(|k| k.4.get(&key)).cloned(),
-                all.iter().find(|k| of(k, elements.base())).and_then(|k| k.4.get(&key)).cloned(),
+                all.iter().find(|k| of(k, (token, version))).and_then(|k| k.5.get(&key)).cloned(),
+                all.iter().find(|k| of(k, m.elements.base())).and_then(|k| k.5.get(&key)).cloned(),
             ),
             Err(_) => (None, None),
         };
         if let Some(far) = kept {
             return far;
         }
-        let updated = parent.zip(elements.touched()).and_then(|(parent, ids)| update(&parent, &ids));
+        let updated = parent.zip(m.elements.touched()).and_then(|(parent, ids)| update(&parent, &ids));
         let made = Arc::new(updated.unwrap_or_else(make));
         if let Ok(mut all) = self.snap_far.lock() {
             match all.iter_mut().find(|k| of(k, (token, version))) {
                 Some(k) => {
-                    k.4.insert(key, Arc::clone(&made));
+                    k.5.insert(key, Arc::clone(&made));
                 }
                 None => {
                     if all.len() >= FARS {
                         all.remove(0);
                     }
-                    all.push((token, version, types.identity(), families.identity(), HashMap::from([(key, Arc::clone(&made))])));
+                    all.push((
+                        token,
+                        version,
+                        m.types.identity(),
+                        m.families.identity(),
+                        (m.tag_types.clone(), m.text_types.clone()),
+                        HashMap::from([(key, Arc::clone(&made))]),
+                    ));
                 }
             }
         }

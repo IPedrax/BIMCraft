@@ -72,7 +72,7 @@ impl Scene {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }
         match self.made_again(before, after, cancelled) {
-            Made::Some(made) => self.spliced(after, made, cancelled),
+            Made::Some(made) => self.spliced(before, after, made, cancelled),
             Made::Whole => Scene::new_for_view_cancellable(after, view, cancelled),
             Made::Cancelled => None,
         }
@@ -89,8 +89,14 @@ impl Scene {
 
     /// This scene with `made`'s elements' triangles in place of theirs, and every element of `after` that isn't any more taken
     /// out.
-    fn spliced(&self, after: &Model, mut made: HashMap<Id, Vec<Tri>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
-        let strokes = self.strokes_spliced(after, &made);
+    fn spliced(
+        &self,
+        before: &Model,
+        after: &Model,
+        mut made: HashMap<Id, Vec<Tri>>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Scene> {
+        let strokes = self.strokes_spliced(before, after, &made);
         let mut skins = self.skins.clone();
         for own in made.values() {
             skins_for(after, &mut skins, own);
@@ -178,22 +184,18 @@ impl Scene {
 
     /// The model lines of `after`: those of the elements made again (`made`) made again too, every other's kept, in the
     /// elements' order as [`super::strokes_of`] has them.
-    fn strokes_spliced(&self, after: &Model, made: &HashMap<Id, Vec<Tri>>) -> Vec<super::Stroke> {
+    fn strokes_spliced(&self, before: &Model, after: &Model, made: &HashMap<Id, Vec<Tri>>) -> Vec<super::Stroke> {
         let mut kept: HashMap<Id, Vec<super::Stroke>> = HashMap::new();
         for st in &self.strokes {
             kept.entry(st.owner).or_default().push(st.clone());
         }
-        if kept.is_empty()
-            && after.families.values().all(|f| f.model_lines.is_empty())
-            && !after.elements.values().any(|e| matches!(e, Element::Shaft(_)))
-        {
+        if kept.is_empty() && !super::has_strokes(after) {
             return Vec::new();
         }
-        let refresh_shafts =
-            made.keys().any(|id| matches!(after.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))));
+        let shafts = super::shafts_redrawn(before, after, made.keys());
         let mut out = Vec::new();
         for (id, e) in after.elements.iter() {
-            if made.contains_key(id) || (refresh_shafts && matches!(e, Element::Shaft(_))) {
+            if made.contains_key(id) || shafts.contains(id) {
                 super::strokes_of_element(after, *id, e, &mut out);
             } else if let Some(own) = kept.remove(id) {
                 out.extend(own);

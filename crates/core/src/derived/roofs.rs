@@ -87,13 +87,27 @@ impl Model {
     /// [`Model::roof_prisms`] of roof `id`, kept until it changes; none of what is no roof.
     pub fn roof_prisms_kept(&self, id: Id) -> Arc<Vec<RoofPrism>> {
         let Some((r, kept)) = self.kept_roof(id) else { return Arc::default() };
-        Arc::clone(kept.prisms.get_or_init(|| Arc::new(self.roof_prisms(r))))
+        let prisms = kept.prisms.get_or_init(|| Arc::new(self.roof_prisms(r)));
+        #[cfg(test)]
+        assert_eq!(
+            format!("{prisms:?}"),
+            crate::model::roofs_uncounted(|| format!("{:?}", self.roof_prisms(r))),
+            "roof {id}'s kept slab isn't the one worked out again: `Of` misses something"
+        );
+        Arc::clone(prisms)
     }
 
     /// [`crate::fills::slope::slopes`] of roof `id`, kept until it changes; none of what is no roof.
     pub fn roof_slopes_kept(&self, id: Id) -> Arc<Vec<crate::fills::slope::Slope>> {
         let Some((r, kept)) = self.kept_roof(id) else { return Arc::default() };
-        Arc::clone(kept.slopes.get_or_init(|| Arc::new(crate::fills::slope::slopes(self, r))))
+        let slopes = kept.slopes.get_or_init(|| Arc::new(crate::fills::slope::slopes(self, r)));
+        #[cfg(test)]
+        assert_eq!(
+            format!("{slopes:?}"),
+            crate::model::roofs_uncounted(|| format!("{:?}", crate::fills::slope::slopes(self, r))),
+            "roof {id}'s kept slopes aren't those found again: `Of` misses something"
+        );
+        Arc::clone(slopes)
     }
 }
 
