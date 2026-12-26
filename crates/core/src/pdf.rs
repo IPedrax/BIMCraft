@@ -237,9 +237,11 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
 const PHOTO_DPI: f64 = 300.0;
 
 /// Photo `p`, drawn `size` pixels of `mm` each, as a JPEG as fine as it prints; none where the drawing's own pixels are as fine.
-fn finer(p: &crate::texture::Picture, size: (u32, u32), mm: f64) -> Option<Image> {
-    let (w, h) = p.size();
-    let most = (w as f64 / f64::from(size.0)).min(h as f64 / f64::from(size.1));
+fn finer(p: &crate::render::Full, size: (u32, u32), mm: f64) -> Option<Image> {
+    let (w, h) = p.picture.size();
+    let [l, t, r, b] = p.part;
+    let (w, h) = (w as f64 * (r - l).abs(), h as f64 * (b - t).abs());
+    let most = (w / f64::from(size.0)).min(h / f64::from(size.1));
     let by = (mm / 25.4 * PHOTO_DPI).min(most);
     if by.is_nan() || by <= 1.0 {
         return None;
@@ -250,6 +252,29 @@ fn finer(p: &crate::texture::Picture, size: (u32, u32), mm: f64) -> Option<Image
     let mut file = Vec::new();
     jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
     Image::from_jpeg(file.into(), false).ok()
+}
+
+/// A placed picture, drawn `size` pixels of `mm` each: its own pixels, as many as print, a PNG's as they are; and where on the
+/// image it lies, 0 to 1 across and down (the image may reach a part of a pixel past it).
+fn placed(p: &crate::render::Full, size: (u32, u32), mm: f64, opaque: bool) -> Option<(Image, [f64; 4])> {
+    let there = p.there()?;
+    let [l, t, r, b] = there;
+    let p = p.clone().within((l, t), (r, b));
+    let (pw, ph) = p.picture.size();
+    let px = |of: usize, share: f64, drawn: u32, shown: f64| {
+        let print = f64::from(drawn) * shown * mm / 25.4 * PHOTO_DPI;
+        (of as f64 * share.abs()).min(print).round().clamp(1.0, 65_535.0) as u16
+    };
+    let (w, h) = (px(pw, p.part[2] - p.part[0], size.0, r - l), px(ph, p.part[3] - p.part[1], size.1, b - t));
+    let rgba = p.rgba(w.into(), h.into());
+    let image = if p.picture.is_jpeg() {
+        let mut file = Vec::new();
+        jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+        Image::from_jpeg(file.into(), false).ok()?
+    } else {
+        image(w.into(), h.into(), &rgba, opaque)?
+    };
+    Some((image, there))
 }
 
 fn colour(c: Rgb) -> krilla::color::rgb::Color {
@@ -322,17 +347,27 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 surface.draw_path(&path);
             }
             Prim::Image { at, width, height, rgba, angle, full, .. } => {
-                let fine = full.as_ref().and_then(|p| finer(p, (*width, *height), k));
-                let (Some(img), Some(size)) =
-                    (fine.or_else(|| image(*width, *height, rgba, opaque)), Size::from_wh(*width as f32, *height as f32))
-                else {
+                let (img, [x0, y0, x1, y1]) = match full {
+                    Some(p) if rgba.is_empty() => match placed(p, (*width, *height), k, opaque) {
+                        Some((img, there)) => (Some(img), there),
+                        None => continue,
+                    },
+                    _ => {
+                        let fine = full.as_ref().and_then(|p| finer(p, (*width, *height), k));
+                        (fine.or_else(|| image(*width, *height, rgba, opaque)), [0.0, 0.0, 1.0, 1.0])
+                    }
+                };
+                let (w, h) = (f64::from(*width), f64::from(*height));
+                let (Some(img), Some(size)) = (img, Size::from_wh(((x1 - x0) * w) as f32, ((y1 - y0) * h) as f32)) else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
                 if angle.is_finite() && *angle != 0.0 {
                     surface.push_transform(&Transform::from_rotate_at(angle.to_degrees(), *width as f32 / 2.0, *height as f32 / 2.0));
                 }
+                surface.push_transform(&Transform::from_translate((x0 * w) as f32, (y0 * h) as f32));
                 surface.draw_image(img, size);
+                surface.pop();
                 if angle.is_finite() && *angle != 0.0 {
                     surface.pop();
                 }

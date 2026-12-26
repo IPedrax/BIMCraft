@@ -316,9 +316,7 @@ impl Picture {
         } else if lossy {
             jpeg(&base)?
         } else {
-            let rgba: Vec<u8> = base.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-            let size = tiny_skia::IntSize::from_wh(base.w as u32, base.h as u32).ok_or("it has no size")?;
-            tiny_skia::Pixmap::from_vec(rgba, size).ok_or("it has no size")?.encode_png().map_err(|e| e.to_string())?
+            png(&base)?
         };
         Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), size: (base.w, base.h), levels: held(base) })
     }
@@ -667,6 +665,18 @@ fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
 
 /// The JPEG of `w` by `h` px of straight RGBA over white, halved until it is at most `side` px a side.
 pub(crate) fn jpeg_of(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Vec<u8>, String> {
+    jpeg(&over_white(w, h, rgba, side)?)
+}
+
+/// [`jpeg_of`] as a PNG where that is at most `most` bytes: over white too, as a project's pictures have nothing see-through.
+pub(crate) fn file_of(w: usize, h: usize, rgba: &[u8], side: usize, most: usize) -> Result<Vec<u8>, String> {
+    let base = over_white(w, h, rgba, side)?;
+    let png = png(&base)?;
+    if png.len() <= most { Ok(png) } else { jpeg(&base) }
+}
+
+/// `w` by `h` px of straight RGBA over white, halved until it is at most `side` px a side.
+fn over_white(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Level, String> {
     if w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(rgba.len()) {
         return Err(format!("{} bytes aren't a picture of {w} x {h}", rgba.len()));
     }
@@ -674,8 +684,14 @@ pub(crate) fn jpeg_of(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Ve
         let a = u32::from(p[3]);
         [p[0], p[1], p[2]].map(|c| ((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8)
     };
-    let base = shrunk_to(Level { w, h, rgb: rgba.as_chunks::<4>().0.iter().flat_map(over).collect() }, side);
-    jpeg(&base)
+    Ok(shrunk_to(Level { w, h, rgb: rgba.as_chunks::<4>().0.iter().flat_map(over).collect() }, side))
+}
+
+/// `of` as a PNG file.
+fn png(of: &Level) -> Result<Vec<u8>, String> {
+    let rgba: Vec<u8> = of.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let size = tiny_skia::IntSize::from_wh(of.w as u32, of.h as u32).ok_or("it has no size")?;
+    tiny_skia::Pixmap::from_vec(rgba, size).ok_or("it has no size")?.encode_png().map_err(|e| e.to_string())
 }
 
 /// `of` as a JPEG file at quality 90.

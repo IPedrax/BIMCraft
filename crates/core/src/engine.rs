@@ -306,6 +306,8 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
     let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
     match cmd.files {
         Files::None => None,
+        // An image of a picture's bytes, or of one the project holds, reads none.
+        Files::Read if cmd.id == "image" && !given("path") => None,
         Files::Read => Some(Files::Read),
         Files::Write => Some(Files::Write),
         Files::Conditional => {
@@ -926,7 +928,7 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
-                // A photo a value let go of leaves the project where nothing else uses it.
+                // A photo a value let go of, or an image taken out of its views, leaves the project where nothing else uses it.
                 if crate::photos::WRITES.contains(&cmd.id) {
                     crate::photos::tidy(self.model_mut(), &before);
                 }

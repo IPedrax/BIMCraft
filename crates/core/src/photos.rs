@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::commands::{bad, only, string};
 use crate::engine::Session;
 use crate::library::Kind;
-use crate::model::{Id, MAX_TEXT, Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Schedule, Scope};
+use crate::model::{Element, Id, MAX_TEXT, Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Schedule, Scope};
 use crate::schedule::{Field, Kind as Shown, Table};
 use crate::texture::{self, Picture};
 
@@ -80,11 +80,17 @@ fn called(name: &str) -> String {
 
 /// The picture file `bytes` taken into the project as `name`: its id. One the project has already is that one, by its name.
 fn put(m: &mut Model, name: &str, bytes: &[u8]) -> Result<String, String> {
+    put_within(m, name, bytes, texture::MAX_SIDE)
+}
+
+/// The picture file `bytes` taken into the project as `name`, at most `side` px a side: its id. One the project has already is
+/// that one, by its name.
+pub(crate) fn put_within(m: &mut Model, name: &str, bytes: &[u8], side: usize) -> Result<String, String> {
     // Named as no other is, since a name is how one is typed, copied and read back from a spreadsheet.
     let name = called(name);
     let taken = |n: &str| m.images.values().any(|p| p.name() == n);
     let free = if taken(&name) { (2..).map(|n| format!("{name} {n}")).find(|n| !taken(n)).unwrap_or_default() } else { name };
-    let picture = Picture::import_at(&free, bytes, texture::MAX_SIDE)?;
+    let picture = Picture::import_at(&free, bytes, side)?;
     let id = picture.id();
     if !m.images.contains_key(&id) {
         if m.images.len() >= texture::MAX_IMAGES {
@@ -115,6 +121,18 @@ pub fn given_file(path: &std::path::Path) -> Result<Value, String> {
 pub fn given_pixels(name: &str, w: usize, h: usize, rgba: &[u8]) -> Result<Value, String> {
     texture::jpeg_of(w, h, rgba, texture::MAX_SIDE).map(|file| given(name, &file))
 }
+
+/// A picture copied from another program, `w` by `h` px of straight RGBA, as `image` takes it in `data`: its file as base64. A
+/// PNG, so a drawing or a table stays sharp, or a JPEG where that would be larger than [`LARGE`].
+pub fn placed_pixels(w: usize, h: usize, rgba: &[u8]) -> Result<String, String> {
+    texture::file_of(w, h, rgba, texture::MAX_PLACED_SIDE, LARGE).map(|file| crate::commands::base64(&file))
+}
+
+/// A pixel of a screen on paper, mm: 96 to the inch. How large a picture pasted from a screen stands.
+pub const SCREEN_PX: f64 = 25.4 / 96.0;
+
+/// The largest PNG a pasted picture is kept as, bytes.
+const LARGE: usize = 2 << 20;
 
 /// The names of the pictures parameter `p`, called `name`, holds: what one of its cells may be given again.
 pub(crate) fn names(m: &Model, name: &str, p: &ProjectParameter) -> Vec<String> {
@@ -217,18 +235,29 @@ pub(crate) fn held(m: &Model) -> BTreeSet<String> {
     of_elements.chain(of_types).filter_map(id_of).map(String::from).collect()
 }
 
-/// The commands that write parameters' values, after which [`tidy`] looks.
-pub(crate) const WRITES: [&str; 4] = ["modify", "type_parameter", "schedule_edit", "schedule_import"];
+/// The pictures placed in views.
+fn placed(m: &Model) -> BTreeSet<String> {
+    let images = m.rare("image").into_iter().filter_map(|id| m.elements.get(id));
+    images.filter_map(|e| if let Element::Image(im) = e { Some(im.picture.clone()) } else { None }).collect()
+}
 
-/// Takes the pictures parameters held `before` one of [`WRITES`], and those it brought in, out of the project where nothing uses
-/// them now. One that was there and no parameter held is not the command's to take.
+/// The commands that write parameters' values, and those that take placed images away, after which [`tidy`] looks.
+pub(crate) const WRITES: [&str; 6] = ["modify", "type_parameter", "schedule_edit", "schedule_import", "delete", "cut_to_clipboard"];
+
+/// Takes the pictures parameters held and images placed `before` one of [`WRITES`], and those it brought in, out of the project
+/// where nothing uses them now. One that was there, held by none and placed nowhere, is not the command's to take.
 pub(crate) fn tidy(m: &mut Model, before: &Model) {
-    if !m.parameters.values().any(|p| p.kind == ParameterKind::Image) {
+    let photos = m.parameters.values().any(|p| p.kind == ParameterKind::Image);
+    let mut were = placed(before);
+    if !photos && were.is_empty() {
         return;
     }
-    let mut were = held(before);
+    let mut now = placed(m);
+    if photos {
+        were.extend(held(before));
+        now.extend(held(m));
+    }
     were.extend(m.images.keys().filter(|id| !before.images.contains_key(*id)).cloned());
-    let now = held(m);
     if were.iter().all(|id| now.contains(id) || !m.images.contains_key(id)) {
         return;
     }

@@ -564,15 +564,16 @@ pub static ALL: &[Command] = &[
         "image",
         ui_msg!("Image"),
         &[],
-        "{path | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
-         first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
+        "{path | data | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
+         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG, JPEG or WebP file (`path`, taken into \
-         the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file) or a picture the project holds (`picture`, its \
+         the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file), such a file's bytes as base64 (`data`, up \
+         to 32 MB of it; `name` is Pasted picture unless given, numbered when taken) or a picture the project holds (`picture`, its \
          id from `assets`). Its middle stands on `at` (the origin unless given), `width` mm across (10 mm a pixel unless \
-         given), as tall as its pixels say; it is drawn under the model, as a CAD import is, and moves and copies as any \
+         given), as tall as its pixels say; on a sheet `at` and `width` are the paper's, 96 px to the inch unless given. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and notes; it moves and copies as any \
          element. `link: true` keeps its file, which `reload_image` and Manage Links read again. `front: true` draws it over \
-         the model. `snaps: true` (a PDF's, `modify` sets it after) snaps to its lines and its shapes' edges, their ends and \
+         the model, or a sheet's lines and notes. `snaps: true` (a PDF's, `modify` sets it after) snaps to its lines and its shapes' edges, their ends and \
          middles, as a CAD import's; its letters aren't snapped to. A PDF's text is drawn in the \
          fonts it embeds; one it only names, if of a standard family (Arial or Helvetica, Times New Roman, Courier New), in \
          this computer's font of it or one of the same widths (Liberation), else in a stand-in. Returns `id`, `picture`, `size` (px), `width` and `height` \
@@ -14482,28 +14483,78 @@ fn page_param(c: &str, p: &Value) -> Result<Option<u32>, String> {
     }
 }
 
+/// The most `data` an `image` may be given: a picture's file in base64.
+const MAX_IMAGE_DATA: usize = 32 << 20;
+
+/// The sheet `view` names, by its id or its number, unless a plan has that name.
+fn sheet_view(m: &Model, p: &Value) -> Option<Guid> {
+    let id = match p.get("view")? {
+        Value::String(n) if Guid::parse(n).is_none() && m.view_named(n).is_none() => {
+            m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|sh| sh.number == *n))?
+        }
+        v => m.elements.id(serde_json::from_value::<Guid>(v.clone()).ok()?)?,
+    };
+    m.sheet(id).map(|_| m.guid(id))
+}
+
 fn image(s: &mut Session, p: &Value) -> R {
     let c = "image";
     let m = &s.model;
     let (level, view) = if absent(p.get("view")) {
-        (level_param(c, m, p, "level")?, None)
+        (Some(level_param(c, m, p, "level")?), None)
+    } else if let Some(sheet) = sheet_view(m, p) {
+        if !absent(p.get("level")) {
+            return Err(bad(c, "a sheet has no level: leave `level` out"));
+        }
+        if flag(c, p, "snaps")? {
+            return Err(bad(c, "`snaps` is a plan's: leave it out on a sheet"));
+        }
+        (None, Some(sheet))
     } else {
         let (level, plan) = plan_param(c, m, p, "view")?;
         if !absent(p.get("level")) && level_param(c, m, p, "level")? != level {
             return Err(bad(c, "`view` is a plan of another level than `level`; give the one, or a plan of the other"));
         }
-        (level, Some(plan.unwrap_or(level)))
+        (Some(level), Some(plan.unwrap_or(level)))
     };
     let link = flag(c, p, "link")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let page = page_param(c, p)?;
-    let (picture, path, paper) = match (string(c, p, "path")?, string(c, p, "picture")?) {
-        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
-        (None, None) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, the id of one the project holds")),
-        (None, Some(id)) => {
-            if link {
-                return Err(bad(c, "`link` keeps the file a picture comes from: give `path`"));
+    let data = !absent(p.get("data"));
+    let (path, held) = (string(c, p, "path")?, string(c, p, "picture")?);
+    if link && path.is_none() {
+        return Err(bad(c, "`link` keeps the file a picture comes from: give `path`"));
+    }
+    let (picture, path, paper) = match (path, held) {
+        (None, None) if data => {
+            if page.is_some() {
+                return Err(bad(c, "`page` is a PDF's: give its `path`"));
             }
+            let bytes = match p.get("data").and_then(Value::as_str) {
+                Some(text) if text.len() > MAX_IMAGE_DATA => {
+                    return Err(bad(
+                        c,
+                        format!("`data` is {} characters of base64, up to {MAX_IMAGE_DATA}: make the picture smaller first", text.len()),
+                    ));
+                }
+                text => text.and_then(texture::unbase64).ok_or_else(|| bad(c, "`data` is a picture file's bytes in base64"))?,
+            };
+            let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty());
+            let name = name.unwrap_or_else(|| m.language.word(msg!("Pasted picture")).to_string());
+            let m = s.model_mut();
+            let id = crate::photos::put_within(m, &name, &bytes, texture::MAX_PLACED_SIDE).map_err(|e| bad(c, format!("`data`: {e}")))?;
+            let picture = m.images.get(&id).cloned().ok_or_else(|| bad(c, "the picture wasn't taken in"))?;
+            (picture, None, None)
+        }
+        _ if data => return Err(bad(c, "give one of `path`, `data` and `picture`, not more")),
+        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
+        (None, None) => {
+            return Err(bad(
+                c,
+                "give `path`, a PNG, JPEG or WebP file, `data`, such a file's bytes in base64, or `picture`, the id of one the project holds",
+            ));
+        }
+        (None, Some(id)) => {
             let held = m.images.get(&id).cloned().ok_or_else(|| bad(c, format!("the project holds no picture `{id}`")))?;
             (held, None, None)
         }
@@ -14518,10 +14569,11 @@ fn image(s: &mut Session, p: &Value) -> R {
     };
     let (w, h) = picture.size();
     // A PDF's page at its paper's size at the plan's scale, so a drawing made at that scale lies true; a picture, 10 mm a pixel.
+    // On a sheet, its paper's size, and a picture as big as a screen shows it.
     let width = match (num(c, p, "width")?, paper) {
         (Some(w), _) => w,
-        (None, Some([mm, _])) => mm * crate::graphics::scale_of(&s.model, view.unwrap_or(level)),
-        (None, None) => w as f64 * 10.0,
+        (None, Some([mm, _])) => mm * level.map_or(1.0, |l| crate::graphics::scale_of(&s.model, view.unwrap_or(l))),
+        (None, None) => w as f64 * if level.is_some() { 10.0 } else { crate::photos::SCREEN_PX },
     };
     let page = paper.map(|_| page.unwrap_or(1));
     let id = picture.id();
@@ -23707,9 +23759,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             _ => None,
         },
     };
-    // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
-    let notes: Vec<Element> =
-        m.elements.values().filter(|e| mode == "detailing" && m.annotation_plan(e) == Some(source)).cloned().collect();
+    // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view, its own pictures too.
+    let own = |e: &Element| m.annotation_plan(e) == Some(source) || matches!(e, Element::Image(im) if im.view == Some(source));
+    let notes: Vec<Element> = m.elements.values().filter(|e| mode == "detailing" && own(e)).cloned().collect();
     let m = s.model_mut();
     let id = m.insert(Element::PlanView(new));
     let guid = m.guid(id);
@@ -23725,6 +23777,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::FilledRegion(r) => r.view = guid,
             Element::DetailGroup(g) => g.view = guid,
             Element::RepeatingDetail(r) => r.view = guid,
+            Element::Image(im) => im.view = Some(guid),
             _ => {}
         }
         m.insert(e);
@@ -32793,6 +32846,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::RepeatingDetail(r)) => gone.contains(&r.view),
                 Some(Element::Spot(sp)) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::CadImport(ci)) => ci.view.is_some_and(|v| gone.contains(&v)),
+                Some(Element::Image(im)) => im.view.is_some_and(|v| gone.contains(&v)),
                 // A board takes its circuits.
                 Some(Element::Circuit(x)) => gone.contains(&x.panel),
                 // And its panel schedules.
@@ -33061,6 +33115,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Spot(sp) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                         // An import in one view only goes with it.
                         Element::CadImport(ci) => ci.view.is_some_and(|v| gone.contains(&v)),
+                        Element::Image(im) => im.view.is_some_and(|v| gone.contains(&v)),
                         _ => false,
                     }
             })

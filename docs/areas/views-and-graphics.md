@@ -1127,8 +1127,21 @@ slanted axis is refused: it stands square to the plan). `modify` takes its `widt
 fields: `height`, and a PDF's `scale` (1 : n, its paper's size n times), each setting the width at its aspect; `elements` shows
 a PDF's `paper` and `scale`. In the desktop its corners are grips (`image_grips.rs`): a drag resizes it about the corner
 across, keeping its aspect, and the Modify tab offers only Move, Copy, the Mirrors and Delete while images alone are
-selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: on sheets and in sections, turned, and a PDF's clip
+selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: in sections, turned, and a PDF's clip
 paths (everything on a page is drawn, clipped or not).
+
+A picture goes on a sheet too: `image {view: "A101"}`, with the paper's millimetres for `at` and `width` (96 px to the inch
+unless given). `PlacedImage::level` is then none and `view` the sheet, which `Model::check` holds it to. `sheet::draw` draws it over
+the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all. `image` takes
+a file's bytes as `data` (base64) besides a `path`: what a paste gives, so it reads no file, and a plugin or a Co-Work guest may
+([copy and paste](copy-paste.md#pictures-from-other-programs)).
+
+A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empty `rgba`, and in `full` the project's `Picture` and
+the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
+300 dpi (`pdf.rs`, `placed`); the window draws a quad of the picture's texture. `pictures.rs` in the window holds the textures: one
+for each of the project's pictures, sent once however many plans, sheets and schedule cells show it, through pans, zooms and edits
+(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them). A plan's pictures under all the rest leave its
+lines on the card as they were kept (`retained::under`). Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 

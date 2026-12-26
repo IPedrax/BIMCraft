@@ -133,7 +133,7 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
                 height: *height,
                 rgba: match colour {
                     Colour::Colour => rgba.clone(),
-                    Colour::Grey | Colour::Black => rgba
+                    Colour::Grey | Colour::Black => Prim::pixels(*width, *height, rgba, full)
                         .as_chunks::<4>()
                         .0
                         .iter()

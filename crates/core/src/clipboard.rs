@@ -169,6 +169,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         | Element::Tag(_)
         | Element::Dimension3D(_) => Sort::Annotation,
         Element::CadImport(ci) if ci.view.is_some() => Sort::Annotation,
+        Element::Image(im) if im.view.is_some() => Sort::Annotation,
         _ => Sort::Model,
     })
 }
@@ -178,6 +179,7 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
     match e {
         Element::Dimension3D(d) => Some(d.view),
         Element::CadImport(ci) => ci.view,
+        Element::Image(im) => im.view,
         Element::Tag(t) => t.view.or_else(|| m.level_of(e)),
         _ => m.annotation_plan(e),
     }
@@ -188,6 +190,7 @@ fn fits(e: &Element, to: &Frame) -> bool {
     match e {
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
+        Element::Image(_) => matches!(to, Frame::Plan { .. } | Frame::Sheet),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
         Element::Spot(_) => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
         _ => !matches!(to, Frame::ThreeD),
@@ -215,6 +218,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
                 ci.level = l;
             }
         }
+        Element::Image(im) => (im.view, im.level) = (Some(view), plan(frame)),
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
@@ -738,6 +742,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 let shift = clip.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(frame)) + t.view_by;
                 let map = model_mo(shift);
                 let mo = crate::commands::Motion { map: &map, slide: Some(shift), mirror: false };
+                let from_e = e;
                 let mut e = match crate::commands::transformed("paste", from, id, &mo, &asked) {
                     Ok(e) => e,
                     Err(why) => {
@@ -746,6 +751,16 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     }
                 };
                 into_view(&mut e, *view, frame);
+                // A picture from a plan onto a sheet, or back, stays as big on paper as the plan's scale makes it.
+                if let Element::Image(im) = &mut e {
+                    im.width *= match (clip.frame_of(from_e), frame) {
+                        (Some(Frame::Plan { .. }), Frame::Sheet) => {
+                            1.0 / view_of(from, from_e).map_or(1.0, |v| crate::graphics::scale_of(from, v))
+                        }
+                        (Some(Frame::Sheet), Frame::Plan { .. }) => crate::graphics::scale_of(to, *view),
+                        _ => 1.0,
+                    };
+                }
                 staged.push((id, e));
             }
             Ok(Sort::Model) => leave(id, e, "it is a model element: paste it onto levels, not into views".into()),

@@ -366,7 +366,10 @@ impl BimApp {
             Action::Cancel => self.escape(),
             Action::Cut => self.clip_request = Some(crate::clipboard::Request::Cut),
             Action::CopyToClipboard => self.clip_request = Some(crate::clipboard::Request::Copy),
-            Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
+            Action::Paste => {
+                self.paste_point = self.menu_at;
+                self.clip_request = Some(crate::clipboard::Request::Paste);
+            }
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
             Action::ZoomToFit => self.fit(),
@@ -479,6 +482,9 @@ impl BimApp {
 
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
+        if response.secondary_clicked() {
+            self.menu_at = response.interact_pointer_pos().or_else(|| response.ctx.pointer_latest_pos());
+        }
         let groups = self.context_items();
         let levels = self.level_choices();
         let mut chosen = None;

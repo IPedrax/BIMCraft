@@ -610,7 +610,7 @@ impl BimApp {
         let pipeline = self.card.canvas();
         let kept = pipeline
             .as_ref()
-            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
+            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &[]));
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
         }

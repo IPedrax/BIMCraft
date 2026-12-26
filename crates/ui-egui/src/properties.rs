@@ -169,6 +169,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "top_offset") => !e["top_level"].is_null(),
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
         (_, "values.Opening Area") => !e["values"]["Opening Area"].is_null(),
+        // A picture has no paper to be a scale of, as a PDF's page has.
+        (_, "scale") if e["category"] == "image" => !e["paper"].is_null(),
         // An extrusion roof takes its pitch from its profile, not the footprint's slope.
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
@@ -3842,8 +3844,10 @@ impl BimApp {
             _ => false,
         });
         let mut groups: Vec<&'static str> = Vec::new();
+        // An image on a sheet has no level, the one constraint an image has.
+        let on_sheet = first["category"] == "image" && first["level"].is_null();
         for (g, ..) in rows {
-            if !groups.contains(g) {
+            if !groups.contains(g) && !(on_sheet && *g == "Constraints") {
                 groups.push(g);
             }
         }

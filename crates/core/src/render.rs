@@ -140,12 +140,99 @@ pub enum Prim {
         rgba: Vec<u8>,
         ink: bool,
         angle: f32,
-        /// The whole picture `rgba` was made smaller from, for what draws finer than this drawing's pixels: a PDF.
-        full: Option<crate::texture::Picture>,
+        /// The project's picture it shows, for what draws finer than this drawing's pixels (a PDF, a window that zooms). A placed
+        /// picture's `rgba` is empty, its pixels worked out only where they are asked for ([`Prim::pixels`]).
+        full: Option<Full>,
     },
 }
 
+/// The picture an image shows, and the part of it: its left, top, right and bottom, 0 to 1 across and down the picture. The
+/// left past the right is mirrored, and so the top past the bottom. What reaches past the picture shows nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Full {
+    pub picture: crate::texture::Picture,
+    pub part: [f64; 4],
+}
+
+impl Full {
+    /// All of `picture`.
+    pub fn whole(picture: crate::texture::Picture) -> Full {
+        Full { picture, part: [0.0, 0.0, 1.0, 1.0] }
+    }
+
+    /// The part from `(x0, y0)` to `(x1, y1)`, 0 to 1 across and down what it shows now.
+    pub(crate) fn within(self, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> Full {
+        let [l, t, r, b] = self.part;
+        let (across, down) = (|x: f64| l + (r - l) * x, |y: f64| t + (b - t) * y);
+        Full { part: [across(x0), down(y0), across(x1), down(y1)], ..self }
+    }
+
+    /// Of what it shows, how far across and down the picture itself starts and ends, 0 to 1; none where it shows none of it.
+    pub fn there(&self) -> Option<[f64; 4]> {
+        let [l, t, r, b] = self.part;
+        let side = |from: f64, to: f64| {
+            let (p, q) = ((0.0 - from) / (to - from), (1.0 - from) / (to - from));
+            (p.min(q).max(0.0), p.max(q).min(1.0))
+        };
+        let ((x0, x1), (y0, y1)) = (side(l, r), side(t, b));
+        (x0 < x1 && y0 < y1).then_some([x0, y0, x1, y1])
+    }
+
+    /// It in `w` by `h` px of straight RGBA: each the mean of the picture's pixels it covers, or the nearest where they are
+    /// larger than it; clear past the picture.
+    pub fn rgba(&self, w: u32, h: u32) -> Vec<u8> {
+        let (pw, ph, rgb) = self.picture.pixels();
+        let (w, h) = (w as usize, h as usize);
+        let [l, t, r, b] = self.part;
+        // For each pixel along a side, the picture's pixels it takes: none past its edge.
+        let spans = |from: f64, to: f64, n: usize, of: usize| -> Vec<Option<(usize, usize)>> {
+            let step = (to - from) / n.max(1) as f64;
+            let one = |i: usize| {
+                let mid = (from + (i as f64 + 0.5) * step) * of as f64;
+                if !(mid >= 0.0 && mid < of as f64) {
+                    return None;
+                }
+                let half = step.abs() * of as f64 / 2.0;
+                if half <= 0.5 {
+                    return Some((mid as usize, mid as usize + 1));
+                }
+                let first = ((mid - half).round().max(0.0) as usize).min(of - 1);
+                Some((first, ((mid + half).round() as usize).clamp(first + 1, of)))
+            };
+            (0..n).map(one).collect()
+        };
+        let (across, down) = (spans(l, r, w, pw), spans(t, b, h, ph));
+        let mut out = Vec::with_capacity(w * h * 4);
+        for rows in &down {
+            for columns in &across {
+                let (Some((y0, y1)), Some((x0, x1))) = (*rows, *columns) else {
+                    out.extend([0; 4]);
+                    continue;
+                };
+                let (mut sum, mut n) = ([0_u64; 3], 0);
+                for y in y0..y1 {
+                    for p in rgb.get((y * pw + x0) * 3..(y * pw + x1) * 3).unwrap_or_default().as_chunks::<3>().0 {
+                        sum.iter_mut().zip(p).for_each(|(s, c)| *s += u64::from(*c));
+                        n += 1;
+                    }
+                }
+                out.extend(sum.map(|s| ((s + n / 2) / n.max(1)) as u8));
+                out.push(255);
+            }
+        }
+        out
+    }
+}
+
 impl Prim {
+    /// An image's own pixels, `width` by `height` of straight RGBA: `rgba`, or worked out from its picture where that is empty.
+    pub fn pixels<'a>(width: u32, height: u32, rgba: &'a [u8], full: &Option<Full>) -> std::borrow::Cow<'a, [u8]> {
+        match full {
+            Some(full) if rgba.is_empty() => full.rgba(width, height).into(),
+            _ => rgba.into(),
+        }
+    }
+
     /// Existing painters use these primitives, in order; lettering keeps its exact fallback paint.
     pub fn paint(&self) -> &[Prim] {
         match self {
@@ -285,6 +372,24 @@ impl Prim {
         }
     }
 
+    /// The pixels from `(x0, y0)` to `(x1, y1)` of an image `width` by `height` px, and the part of its picture they show.
+    pub(crate) fn image_part(
+        (width, height): (u32, u32),
+        rgba: &[u8],
+        full: Option<Full>,
+        (x0, y0): (u32, u32),
+        (x1, y1): (u32, u32),
+    ) -> (Vec<u8>, Option<Full>) {
+        let row = (x1 - x0) as usize * 4;
+        let mut kept = Vec::with_capacity(if rgba.is_empty() { 0 } else { row * (y1 - y0) as usize });
+        for y in y0..y1 {
+            let from = (y as usize * width as usize + x0 as usize) * 4;
+            kept.extend_from_slice(rgba.get(from..from + row).unwrap_or_default());
+        }
+        let share = |x: u32, y: u32| (f64::from(x) / f64::from(width), f64::from(y) / f64::from(height));
+        (kept, full.map(|f| f.within(share(x0, y0), share(x1, y1))))
+    }
+
     /// An image's corners, clockwise from its top left, turned about its middle by `angle`.
     fn image_corners(at: (f32, f32), width: u32, height: u32, angle: f32) -> Vec<(f32, f32)> {
         let plain = Prim::corners(at, width, height);
@@ -348,14 +453,8 @@ impl Prim {
                 if x1 == x0 || y1 == y0 {
                     return Vec::new();
                 }
-                let row = (x1 - x0) as usize * 4;
-                let mut kept = Vec::with_capacity(row * (y1 - y0) as usize);
-                for y in y0..y1 {
-                    let from = (y as usize * width as usize + x0 as usize) * 4;
-                    kept.extend_from_slice(rgba.get(from..from + row).unwrap_or_default());
-                }
+                let (kept, full) = Prim::image_part((width, height), &rgba, full, (x0, y0), (x1, y1));
                 let at = (at.0 + x0 as f32, at.1 + y0 as f32);
-                let full = full.filter(|_| (x1 - x0, y1 - y0) == (width, height));
                 vec![Prim::Image { at, width: x1 - x0, height: y1 - y0, rgba: kept, ink, angle, full }]
             }
         }
@@ -1034,7 +1133,7 @@ impl Drawing {
                     }
                 }
                 Prim::Line { pts, width, closed, .. } => (edges(&ring(pts), *closed) - f64::from(*width) / 2.0).max(0.0),
-                Prim::Image { at, width, height, rgba, angle, .. } => {
+                Prim::Image { at, width, height, rgba, angle, full, .. } => {
                     let q = if angle.is_finite() && *angle != 0.0 {
                         let (sin, cos) = snap_sin_cos(angle.sin_cos());
                         let (mx, my) = (f64::from(at.0) + f64::from(*width) / 2.0, f64::from(at.1) + f64::from(*height) / 2.0);
@@ -1043,7 +1142,11 @@ impl Drawing {
                     } else {
                         p
                     };
-                    drawn_near(q, (*at, *width, *height), rgba, tol)
+                    match full {
+                        // A placed picture is solid: near its box is near it.
+                        Some(full) if rgba.is_empty() => near_picture(q, (*at, *width, *height), full),
+                        _ => drawn_near(q, (*at, *width, *height), rgba, tol),
+                    }
                 }
                 Prim::Text { .. } => continue,
             };
@@ -1112,6 +1215,17 @@ impl Drawing {
 
 /// How far pixel point `p` is from the nearest pixel a picture (its corner, width and height) draws, of those within `tol`: -1
 /// on one, and none where all within it are clear. A picture picks where it isn't clear: a scan's where its points are.
+/// How far `p` is from where an image shows its picture, which is solid; under nothing on it.
+fn near_picture(p: P2, (at, width, height): ((f32, f32), u32, u32), full: &Full) -> f64 {
+    let Some([x0, y0, x1, y1]) = full.there() else { return f64::INFINITY };
+    let off = |v: f64, from: f32, n: u32, a: f64, b: f64| {
+        let v = v - f64::from(from);
+        (a * f64::from(n) - v).max(v - b * f64::from(n))
+    };
+    let (dx, dy) = (off(p.0, at.0, width, x0, x1), off(p.1, at.1, height, y0, y1));
+    if dx <= 0.0 && dy <= 0.0 { -1.0 } else { dx.max(0.0).hypot(dy.max(0.0)) }
+}
+
 fn drawn_near(p: P2, (at, width, height): ((f32, f32), u32, u32), rgba: &[u8], tol: f32) -> f64 {
     let (x, y) = (p.0 - f64::from(at.0), p.1 - f64::from(at.1));
     let r = f64::from(tol).ceil() + 1.0;
@@ -2364,6 +2478,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Annotation(a) => annotation_symbol(&mut d, m, a, false),
         Element::Table(t) => table::draw(&mut d, m, t),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
+        Element::Image(im) => image(&mut d, m, im),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
@@ -5279,19 +5394,24 @@ fn scans(d: &mut Drawing, m: &Model, range: &PlanRange, look: &Look) {
 fn images(d: &mut Drawing, m: &Model, key: crate::ids::Guid, level: crate::ids::Guid, look: &Look, front: bool) {
     for (id, e) in m.rare("image").into_iter().filter_map(|id| Some((id, m.elements.get(id)?))) {
         let Element::Image(im) = e else { continue };
-        if im.front != front || im.level != level || im.view.is_some_and(|v| v != key) || !look.shows(id) {
+        if im.front != front || im.level != Some(level) || im.view.is_some_and(|v| v != key) || !look.shows(id) {
             continue;
         }
-        let Some(h) = im.height(m) else { continue };
         d.own(Some(id));
-        let part = std::mem::replace(&mut d.part, Part::Picture);
-        match m.pdfs.get(&im.picture) {
-            Some(doc) if !doc.drawing().items.is_empty() => pdf_page(d, im, h, doc.drawing()),
-            _ => picture_image(d, m, im, h),
-        }
-        d.part = part;
+        image(d, m, im);
     }
     d.own(None);
+}
+
+/// Image `im`, where it stands in the view `d` draws: a plan, or a sheet's paper.
+pub(crate) fn image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage) {
+    let Some(h) = im.height(m) else { return };
+    let part = std::mem::replace(&mut d.part, Part::Picture);
+    match m.pdfs.get(&im.picture) {
+        Some(doc) if !doc.drawing().items.is_empty() => pdf_page(d, im, h, doc.drawing()),
+        _ => picture_image(d, m, im, h),
+    }
+    d.part = part;
 }
 
 /// Where a point of a placed image is in the view, px, from where it is across and down its picture, 0 to 1.
@@ -5304,43 +5424,31 @@ fn image_px(view: View, im: &crate::model::PlacedImage, h: f64) -> impl Fn(f64, 
     }
 }
 
-/// A placed image's picture, its pixels nearest to each of the view's.
+/// A placed image's picture: the part of it in the view, in whole pixels, which the drawing doesn't work out: a window draws the
+/// picture itself, however the view zooms.
 fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: f64) {
     let Some(picture) = m.images.get(&im.picture) else { return };
-    let (pw, ph, rgb) = picture.pixels();
     let (vw, vh) = (f64::from(d.view.width), f64::from(d.view.height));
     let (cx, cy) = d.view.px(im.at);
     let (w_px, h_px) = (im.width * d.view.scale, h * d.view.scale);
     let (x0, y0) = (f64::from(cx) - w_px / 2.0, f64::from(cy) - h_px / 2.0);
-    // The part of it in the view, whole pixels.
     let (a, b) = (x0.max(0.0).floor(), y0.max(0.0).floor());
     let (c, dd) = ((x0 + w_px).min(vw).ceil(), (y0 + h_px).min(vh).ceil());
-    if !(c > a && dd > b) || pw == 0 || ph == 0 {
+    if !(c > a && dd > b) {
         return;
     }
-    let (cols, rows) = ((c - a) as usize, (dd - b) as usize);
-    let mut rgba = Vec::with_capacity(cols * rows * 4);
-    for y in 0..rows {
-        let mut v = (b + y as f64 + 0.5 - y0) / h_px;
-        if im.flip_y {
-            v = 1.0 - v;
-        }
-        let v = (v * ph as f64).floor();
-        for x in 0..cols {
-            let mut u = (a + x as f64 + 0.5 - x0) / w_px;
-            if im.flip_x {
-                u = 1.0 - u;
-            }
-            let u = (u * pw as f64).floor();
-            if u < 0.0 || v < 0.0 || u >= pw as f64 || v >= ph as f64 {
-                rgba.extend([0, 0, 0, 0]);
-                continue;
-            }
-            let i = (v as usize * pw + u as usize) * 3;
-            rgba.extend([rgb[i], rgb[i + 1], rgb[i + 2], 255]);
-        }
-    }
-    d.push(Prim::Image { at: (a as f32, b as f32), width: cols as u32, height: rows as u32, rgba, ink: false, angle: 0.0, full: None });
+    let share = |v: f64, from: f64, of: f64, flip: bool| if flip { 1.0 - (v - from) / of } else { (v - from) / of };
+    let (across, down) = (|x: f64| share(x, x0, w_px, im.flip_x), |y: f64| share(y, y0, h_px, im.flip_y));
+    let full = Full { picture: picture.clone(), part: [across(a), down(b), across(c), down(dd)] };
+    d.push(Prim::Image {
+        at: (a as f32, b as f32),
+        width: (c - a) as u32,
+        height: (dd - b) as u32,
+        rgba: Vec::new(),
+        ink: false,
+        angle: 0.0,
+        full: Some(full),
+    });
 }
 
 /// A PDF's page placed: its fills, its lines (as wide as they print, scaled with the page, a pixel at least) and the pictures
@@ -11191,8 +11299,8 @@ pub fn svg(d: &Drawing) -> String {
                     if d.mitred(i) { "miter" } else { "round" }
                 )
             }
-            Prim::Image { at, width, height, rgba, angle, .. } => {
-                match picture(*width, *height, rgba).and_then(|pm| pm.encode_png().ok()) {
+            Prim::Image { at, width, height, rgba, angle, full, .. } => {
+                match picture(*width, *height, &Prim::pixels(*width, *height, rgba, full)).and_then(|pm| pm.encode_png().ok()) {
                     Some(png) => {
                         let turn = if angle.is_finite() && *angle != 0.0 {
                             format!(
@@ -11398,8 +11506,8 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
                     pm.stroke_path(&path, &paint, &stroke, t, clip);
                 }
             }
-            Prim::Image { at, width, height, rgba, angle, .. } => {
-                if let Some(img) = picture(*width, *height, rgba) {
+            Prim::Image { at, width, height, rgba, angle, full, .. } => {
+                if let Some(img) = picture(*width, *height, &Prim::pixels(*width, *height, rgba, full)) {
                     let turned = angle.is_finite() && *angle != 0.0;
                     // At its own size it lands on whole pixels, as it always has; scaled or turned, it is smoothed.
                     let (x, y, quality) = if t.is_identity() && !turned {

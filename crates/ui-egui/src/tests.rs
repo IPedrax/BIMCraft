@@ -7853,6 +7853,7 @@ mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
+mod pictures;
 mod plan_fineness;
 mod planting;
 mod plants;

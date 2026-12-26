@@ -1420,7 +1420,7 @@ fn photo(
         rgba: p.rgba(w as u32, h as u32),
         ink: false,
         angle: 0.0,
-        full: Some(p.clone()),
+        full: Some(render::Full::whole(p.clone())),
     });
 }
 
@@ -2090,6 +2090,18 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             }
         }
     }
+    // Pictures lie over the views and under what is drawn and written on the sheet, or over that too.
+    let images = |d: &mut Drawing, front: bool| {
+        for &(nid, e) in &on {
+            if let Element::Image(im) = e
+                && im.front == front
+            {
+                d.own(Some(nid));
+                render::image(d, m, im);
+            }
+        }
+    };
+    images(&mut d, false);
     for &(nid, e) in &on {
         if let Element::FilledRegion(r) = e
             && r.view == guid
@@ -2130,6 +2142,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             render::detail_line(&mut d, m, l);
         }
     }
+    images(&mut d, true);
     d.own(None);
     d.weigh(|_| true);
     Some((d, drawn))

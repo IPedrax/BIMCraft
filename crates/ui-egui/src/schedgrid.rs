@@ -977,8 +977,8 @@ impl BimApp {
                 let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
                 let photo = if column.kind == Kind::Image { bimcraft_core::photos::of_row(shown.m, ids, &column.field) } else { None };
                 let whole = match photo {
-                    Some((id, photo)) => {
-                        self.schedule_photos.draw(ui, id, photo, cell, area, column.alignment, k);
+                    Some((_, photo)) => {
+                        photos::draw(&mut self.pictures, ui, photo, cell, area, column.alignment, k);
                         false
                     }
                     None => write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked),

@@ -208,7 +208,8 @@ impl Layer {
                 p.image(texture.id(), rect, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
             }
         }
-        let kept = pipeline.is_some_and(|pipeline| self.retained.paint(ctx, pipeline, p, place, origin, &made.drawing, &[], None, thin));
+        let kept =
+            pipeline.is_some_and(|pipeline| self.retained.paint(ctx, pipeline, p, place, origin, &made.drawing, &[], None, thin, &[]));
         if !kept {
             paint(p, place, &made.drawing, &[], None, thin, &[]);
         }

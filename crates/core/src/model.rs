@@ -2222,16 +2222,19 @@ pub struct CadImport {
     pub colors: Colors,
 }
 
-/// A picture placed in a plan, as Revit's Insert > Image (and Link Image, with `path`), or a PDF's page as one, as Revit's
-/// Insert > PDF: the project's `picture` (one of
+/// A picture placed in a plan or on a sheet, as Revit's Insert > Image (and Link Image, with `path`), or a PDF's page as one, as
+/// Revit's Insert > PDF: the project's `picture` (one of
 /// `Model::images`) with its middle on `at` on `level`, `width` mm across and as tall as its pixels say. With a `view`, only
-/// that plan shows it; without, every plan of its level does. It is drawn under the model, as a CAD import is. Linked, it
+/// that plan shows it; without, every plan of its level does. On a sheet, its `view`, it has no level, and `at` and `width` are
+/// the paper's mm. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and
+/// notes. Linked, it
 /// keeps the file it came from, which `reload_image` reads again; the project holds the picture, so it opens without it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlacedImage {
     pub picture: String,
-    pub level: Guid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Guid>,
     pub at: P2,
     pub width: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4008,7 +4011,7 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? ci.view { f(g) }
             }
             Element::Image(im) => {
-                f(& $($m)? im.level);
+                if let Some(g) = & $($m)? im.level { f(g) }
                 if let Some(g) = & $($m)? im.view { f(g) }
             }
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
@@ -9648,6 +9651,8 @@ impl Model {
         match e {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
             Element::Tag(t) => t.view.or_else(|| self.level_of(e)),
+            // On a sheet; one in a plan lies in the plan's own place, as a CAD import does.
+            Element::Image(im) if im.level.is_none() => im.view,
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
@@ -10314,7 +10319,7 @@ impl Model {
         match e {
             Element::PointCloud(pc) => Some(pc.level),
             Element::CadImport(ci) => Some(ci.level),
-            Element::Image(im) => Some(im.level),
+            Element::Image(im) => im.level,
             Element::ModelGroup(g) => Some(g.level),
             Element::Wall(w) => Some(w.level),
             Element::Floor(f) => Some(f.level),
@@ -15537,7 +15542,9 @@ impl Model {
                 if !self.images.contains_key(&im.picture) {
                     return Err(format!("{who}: the project holds no picture `{}`", im.picture));
                 }
-                level_ok(im.level)?;
+                if let Some(level) = im.level {
+                    level_ok(level)?;
+                }
                 point(&format!("{who} at"), im.at)?;
                 if !(im.width.is_finite() && im.width > 0.0 && im.width <= MAX_IMAGE_WIDTH) {
                     return Err(format!("{who}: its width is above 0 and up to {MAX_IMAGE_WIDTH} mm, not {}", im.width));
@@ -15545,14 +15552,21 @@ impl Model {
                 if im.path.as_ref().is_some_and(|p| p.len() > MAX_TEXT) {
                     return Err(format!("{who}: its path is longer than {MAX_TEXT} bytes"));
                 }
-                if let Some(v) = im.view
-                    && !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_)))
-                        && self.plan_level(v).map(|l| self.guid(l)) == Some(im.level))
-                {
-                    return Err(format!(
-                        "{who}: view {} isn't a plan of its level; an image shows in one of its level's plans",
-                        self.shown(v)
-                    ));
+                match (im.level, im.view) {
+                    (None, None) => return Err(format!("{who} is in no view: give it a level, or a sheet as its `view`")),
+                    (None, Some(v)) if !matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
+                        return Err(format!("{who}: view {} isn't a sheet; an image in a plan has its level", self.shown(v)));
+                    }
+                    (Some(level), Some(v))
+                        if !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_)))
+                            && self.plan_level(v).map(|l| self.guid(l)) == Some(level)) =>
+                    {
+                        return Err(format!(
+                            "{who}: view {} isn't a plan of its level; an image shows in one of its level's plans",
+                            self.shown(v)
+                        ));
+                    }
+                    _ => {}
                 }
             }
             Element::CadImport(ci) => {

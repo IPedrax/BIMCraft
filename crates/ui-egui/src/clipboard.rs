@@ -281,7 +281,7 @@ impl BimApp {
         let events: Vec<Event> = ctx.input_mut(|i| {
             let (ours, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events).into_iter().partition(|e| match e {
                 Event::Copy | Event::Cut => !text_selected,
-                Event::Paste(_) => true,
+                Event::Paste(_) | Event::PasteImage(_) => true,
                 _ => false,
             });
             i.events = rest;
@@ -293,7 +293,7 @@ impl BimApp {
         let events = match self.paste_asked {
             Some((_, _, doc)) if doc != self.active_doc() => {
                 self.paste_asked = None;
-                events.into_iter().filter(|e| !matches!(e, Event::Paste(_))).collect()
+                events.into_iter().filter(|e| !matches!(e, Event::Paste(_) | Event::PasteImage(_))).collect()
             }
             _ => events,
         };
@@ -313,7 +313,20 @@ impl BimApp {
                 Event::Cut => self.copy_to_clipboard(ctx, true),
                 Event::Paste(text) => {
                     let mode = self.paste_asked.take().map_or_else(|| self.ctrl_v_mode(), |(m, ..)| m);
-                    self.pasted_text(Some(text), mode);
+                    let point = self.paste_point.take();
+                    // Text that isn't BIMCraft's own copy may come with a picture (cells copied from a spreadsheet do): the
+                    // picture is what a view takes.
+                    let ours = clip::is_clipboard(&text) || bimcraft_core::family::clipboard::is_family_clipboard(&text);
+                    let picture = if ours || self.active_family().is_some() { None } else { (self.clipboard_picture)() };
+                    match picture {
+                        Some(image) => self.paste_picture(&image, point),
+                        None => self.pasted_text(Some(text), mode),
+                    }
+                }
+                Event::PasteImage(image) => {
+                    self.paste_asked = None;
+                    let point = self.paste_point.take();
+                    self.paste_picture(&image, point);
                 }
                 _ => {}
             }
@@ -323,6 +336,7 @@ impl BimApp {
             && now - at >= PASTE_WAIT
         {
             self.paste_asked = None;
+            self.paste_point = None;
             self.pasted_text(None, mode);
         } else if self.paste_asked.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(PASTE_WAIT));
