@@ -60,10 +60,14 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
         ("stair type", true, |s| a_type(s, "stair", json!({"waist": 150, "material": "Oak"}))),
         ("stair type's covers", true, |s| a_type(s, "stair", json!({"waist": 150, "tread_cover": 20, "cover_material": "Oak"}))),
         ("stair type's nosing", false, |s| {
-            a_type(s, "stair", json!({"tread_cover": 20, "nosing": 30, "nosing_material": "Oak"}));
+            a_type(s, "stair", json!({"tread_thickness": 50, "tread_cover": 20, "nosing": 30, "nosing_material": "Oak"}));
         }),
         ("stair type's cove", false, |s| {
-            a_type(s, "stair", json!({"tread_cover": 20, "nosing": 40, "riser_thickness": 20, "nosing_cove": 20, "cove_material": "Oak"}));
+            a_type(
+                s,
+                "stair",
+                json!({"tread_thickness": 50, "tread_cover": 20, "nosing": 40, "riser_thickness": 20, "nosing_cove": 20, "cove_material": "Oak"}),
+            );
         }),
         ("floor's composition in a phase", true, |s| {
             let id = run(s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]}))["id"].clone();
