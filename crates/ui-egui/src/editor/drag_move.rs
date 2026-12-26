@@ -25,6 +25,7 @@ use bimcraft_core::family::constraints::{CopyRefused, Copying, Edit, MoveRefused
 use bimcraft_core::family::sketch::FormCurve;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{DimRef, Family, FamilyDimension, NestedInstance, Unsat, Val};
+use bimcraft_core::flips::FlipArrow;
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 
@@ -207,7 +208,51 @@ fn shifted(e: &mut Expr, by: f64) -> bool {
     }
 }
 
+/// How near the line it turns its family about a flip arrow is let go to go back on it, mm: it stays under the pointer there.
+const ON_LINE: f64 = 40.0;
+
+/// Flip arrow `a` moved by `by` in a family whose origin is `origin`. Its place may be a formula, as a new door's is by its
+/// wall: what it moves by is added to it, so it still goes with its wall.
+fn shift_arrow(a: &mut FlipArrow, origin: [f64; 3], by: [f64; 2]) {
+    for (k, e) in a.at.iter_mut().enumerate() {
+        let across = a.way.along().0.abs() > 0.5;
+        *e = match &*e {
+            _ if by[k].abs() <= 1e-9 => continue,
+            Expr::Number(v) => {
+                let v = ((v + by[k]) * 100.0).round() / 100.0;
+                let on_line = (k == 0) == across && (v - origin[k]).abs() <= ON_LINE;
+                Expr::Number(if on_line { origin[k] } else { v })
+            }
+            Expr::Formula(f) => Expr::Formula(added(f, by[k])),
+        };
+    }
+}
+
+/// Formula `f` and `by` more, whole hundredths: into the number it ends by adding or taking away, else after it.
+fn added(f: &str, by: f64) -> String {
+    let f = f.trim();
+    let tail = [" + ", " - "].into_iter().filter_map(|op| f.rfind(op).map(|i| (i, op))).max();
+    let (head, was) = tail
+        .filter(|(i, _)| f[..*i].matches('(').count() == f[..*i].matches(')').count())
+        .and_then(|(i, op)| {
+            let n = f[i + op.len()..].trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)?;
+            Some((&f[..i], if op == " - " { -n } else { n }))
+        })
+        .unwrap_or((f, 0.0));
+    let sum = ((was + by) * 100.0).round() / 100.0;
+    match sum {
+        0.0 => head.to_string(),
+        s if s < 0.0 => format!("{head} - {}", -s),
+        s => format!("{head} + {s}"),
+    }
+}
+
 impl FamilyEditor {
+    /// Whether symbol `i` is a flip arrow.
+    pub(super) fn is_flip_arrow(&self, i: usize) -> bool {
+        self.symbols.get(i).is_some_and(|y| matches!(y.part, super::Part::Flip(_)))
+    }
+
     /// Whether the selection holds a connector with no place of its own (an electrical device's may have none): a move leaves
     /// it where it is, which the status bar says as the move begins.
     pub(super) fn unplaced_connector_selected(&self) -> bool {
@@ -338,6 +383,8 @@ impl FamilyEditor {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
                 Picked::Form(i) => c.forms.push(i),
+                // A family takes one flip arrow a way, so there are no two of one.
+                Picked::Symbol(i) if self.is_flip_arrow(i) => {}
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
                 Picked::Nested(i) => c.nested.push(i),
@@ -571,6 +618,9 @@ impl FamilyEditor {
                     }
                     if let Some(c) = y.dot.as_mut() {
                         ok &= by(&mut c.centre);
+                    }
+                    if let Some(a) = y.flip.as_mut() {
+                        shift_arrow(a, f.origin(), [d[0], d[1]]);
                     }
                     // A filled area goes with it: every point of every ring.
                     if let Some(f) = y.fill.as_mut() {

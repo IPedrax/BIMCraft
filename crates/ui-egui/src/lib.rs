@@ -47,6 +47,7 @@ mod fillpatterns;
 mod filter;
 mod find;
 mod finishes;
+mod flips;
 mod fly;
 mod footer;
 mod framing_diagram;
@@ -1560,8 +1561,8 @@ pub struct BimApp {
     /// The family and type the Component tool places, as picked, and how far it's turned, degrees.
     component: Option<(String, String)>,
     component_angle: f64,
-    /// Hinge hand for this run of the Door tool. Facing follows the pointer.
-    door_flip_hand: bool,
+    /// Hand for this run of the Door or the Window tool, as Space turns it. Facing follows the pointer.
+    opening_flip_hand: bool,
     rehost: Option<rehost::Pending>,
     /// Face for this run of the Window tool, over the one the pointer's side picks.
     window_flip_facing: bool,
@@ -2776,7 +2777,7 @@ impl BimApp {
             new_takeoff: None,
             component: None,
             component_angle: 0.0,
-            door_flip_hand: false,
+            opening_flip_hand: false,
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
@@ -4678,8 +4679,7 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
-        self.door_flip_hand = false;
-        self.window_flip_facing = false;
+        self.forget_flips();
         self.tool = tool;
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
@@ -4845,18 +4845,11 @@ impl BimApp {
         }
     }
 
-    /// While placing a swinging door Space changes only its pending hand; while placing a window it changes the
-    /// pending face. With one door selected, step through the four Opens tiles in order with the same instance edit
-    /// as a tile click.
+    /// While placing a door Space changes only its pending hand; while placing a window it changes the pending face, then the
+    /// hand with it. With doors and windows selected, it steps each through all its family can turn.
     fn opening_space(&mut self) -> bool {
         match self.tool {
-            Tool::Door if self.plan_level().is_some() => {
-                if !self.picked_door_swings() {
-                    return false;
-                }
-                self.door_flip_hand = !self.door_flip_hand;
-            }
-            Tool::Window if self.plan_level().is_some() => self.window_flip_facing = !self.window_flip_facing,
+            Tool::Door | Tool::Window if self.plan_level().is_some() => return self.place_space(self.tool == Tool::Door),
             Tool::Modify if self.sketch.is_none() => {
                 let ids = self.flippable();
                 if ids.is_empty() {
@@ -4898,12 +4891,6 @@ impl BimApp {
         true
     }
 
-    /// Whether the Door tool's picked type is a swing door, whose hinge Space can turn.
-    fn picked_door_swings(&self) -> bool {
-        let (family, ty) = self.opening_pick("door");
-        ty.as_deref().is_some_and(|t| self.session.model.door_flips(family.as_deref(), t).hand)
-    }
-
     /// Whether every selected element is an opening that Space can turn, so the status can say what Space does.
     fn selection_flips(&self) -> bool {
         let m = &self.session.model;
@@ -4911,14 +4898,18 @@ impl BimApp {
             && self.selection.iter().all(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| flips.any()))
     }
 
-    /// Whether the selection is only doors with no Opens positions, so Space has no swing to turn.
-    fn selection_has_no_swing(&self) -> bool {
+    /// Whether the selection is one component with flip arrows.
+    fn component_arrows(&self) -> bool {
+        let m = &self.session.model;
+        let [id] = self.selection.as_slice() else { return false };
+        matches!(m.elements.get(*id), Some(Element::Component(c)) if m.component_flips(c).any())
+    }
+
+    /// Whether the selection is only doors and windows whose families turn nothing over, so Space has nothing to do.
+    fn selection_flips_nothing(&self) -> bool {
         let m = &self.session.model;
         !self.selection.is_empty()
-            && self
-                .selection
-                .iter()
-                .all(|id| matches!(m.elements.get(*id), Some(Element::Door(o)) if !m.door_flips(o.family.as_deref(), &o.type_name).any()))
+            && self.selection.iter().all(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|flips| !flips.any()))
     }
 
     /// The selected elements Space and Flip turn over: walls, stairs, and doors and windows whose type flips.
@@ -9179,9 +9170,12 @@ impl BimApp {
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
-                msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
+                msg!("Click a flip arrow, or press Space, to turn it left/right or inside/outside.")
             }
-            Tool::Modify if self.selection_has_no_swing() => msg!("This door has no swing to flip."),
+            Tool::Modify if self.component_arrows() => {
+                msg!("Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round.")
+            }
+            Tool::Modify if self.selection_flips_nothing() => msg!("Its family has no flip arrows, so it turns over neither way."),
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),
             Tool::Wall(chain) if chain.is_empty() => msg!("Click to enter the wall's start point; Q pins a guide there."),
             Tool::Wall(_) => msg!(
@@ -9190,9 +9184,18 @@ impl BimApp {
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
             Tool::PickNewHost => msg!("Pick another straight wall on the same level and base. Click to place; Esc cancels."),
-            Tool::Door if !self.picked_door_swings() => msg!("This door has no swing to flip. Click a wall to place it."),
+            Tool::Door if !self.picked_flips(true).hand => {
+                msg!("Click a wall to place the door; the pointer's side of the wall sets which side it opens to.")
+            }
             Tool::Door => {
-                msg!("Click a wall to place the door. Space flips the hinge; the pointer's side of the wall sets the swing.")
+                msg!(
+                    "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
+                )
+            }
+            Tool::Window if self.picked_flips(false).hand => {
+                msg!(
+                    "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
+                )
             }
             Tool::Window => {
                 msg!("Click a wall to place the window. Space flips its face; the pointer's side sets which face is out.")

@@ -1084,6 +1084,10 @@ pub struct Symbol {
     /// A filled area; none for a line, an arc, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
+    /// A flip arrow, which turns its instances over: no plan draws it, and a front end shows it on the one selected
+    /// ([`crate::flips`]). It reads `visible` alone of the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip: Option<crate::flips::FlipArrow>,
     /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
@@ -1675,6 +1679,10 @@ pub struct Family {
     /// What its plan draws besides its forms: lines, arcs, labels and dots of its own, in any category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<Symbol>,
+    /// Whether a door's or a window's family with no flip arrow of its own turns over both ways (on, the default) or, off,
+    /// neither: its author took its arrows out ([`Family::flips`]).
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
+    pub flip_arrows: bool,
     /// How a door's or a window's leaves open, which IFC and schedules say; none, a door swings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::model::Operation>,
@@ -1770,6 +1778,7 @@ impl Default for Family {
             profile: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
+            flip_arrows: true,
             operation: None,
             connectors: Vec::new(),
             work_plane_based: false,
@@ -2762,6 +2771,7 @@ impl Family {
             if let Some(f) = &mut sym.fill {
                 f.exprs_mut().for_each(&mut expr);
             }
+            sym.flip.iter_mut().flat_map(|a| a.at.iter_mut()).for_each(&mut expr);
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
@@ -3253,6 +3263,7 @@ impl Family {
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
+                .chain(y.flip.iter().flat_map(|a| &a.at))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -3271,6 +3282,7 @@ impl Family {
                 ));
             }
         }
+        self.check_flip_arrows()?;
         annotation::check_text_types(self)?;
         self.check_styles()?;
         if self.is_paper() {
@@ -3698,11 +3710,22 @@ impl Family {
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
             + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
+            + usize::from(sym.fill.is_some())
+            + usize::from(sym.flip.is_some());
         if ways != 1 || sym.line.len() > MAX_PROFILE {
             return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
+                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot`, a `fill` or a `flip`, one of them"
             )));
+        }
+        // A flip arrow is drawn where it is placed, the Family Editor, at every detail level, and in no project's plan.
+        if let Some(a) = &sym.flip {
+            let shown = match &sym.visible {
+                Some(v) => number(v, values, read).map_err(said)? != 0.0,
+                None => true,
+            };
+            let at = P2(number(&a.at[0], values, read).map_err(said)?, number(&a.at[1], values, read).map_err(said)?);
+            let mark = crate::flips::FlipArrow::glyph(a.way, at);
+            return Ok((shown && self.samples).then_some((mark, None, Some(crate::flips::INK))));
         }
         // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
         if sym.fill.is_some() && self.is_paper() {
@@ -4337,7 +4360,11 @@ pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, Str
     number(e, values, &mut HashMap::new())
 }
 
-fn number<'a>(e: &'a Expr, values: &BTreeMap<String, Val>, read: &mut HashMap<&'a str, Result<Node, String>>) -> Result<f64, String> {
+pub(crate) fn number<'a>(
+    e: &'a Expr,
+    values: &BTreeMap<String, Val>,
+    read: &mut HashMap<&'a str, Result<Node, String>>,
+) -> Result<f64, String> {
     let x = match e {
         Expr::Number(x) => *x,
         Expr::Formula(f) => match read.entry(f.as_str()).or_insert_with(|| parse(f)) {
@@ -4854,6 +4881,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
     let sizes = |names: &[(&str, f64, f64)]| -> Value {
         names.iter().map(|(n, wd, h)| (n.to_string(), json!({width: wd, height: h}))).collect::<serde_json::Map<String, Value>>().into()
     };
+    // Flip arrows, a door's and a window's usual ones.
+    let arrow = |way, door| json!({"flip": crate::flips::FlipArrow::usual(way, door, [0.0; 3])});
+    let facing_arrow = arrow(crate::flips::FlipWay::Facing, true);
     let mut out = Vec::new();
 
     // A single door, hinged on the jamb toward the wall's start and swinging to its exterior.
@@ -4871,7 +4901,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {run}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING}
+                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, true),
+                facing_arrow
             ]
         }),
     ));
@@ -4895,7 +4927,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
                 {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
                 {"arc": {"centre": [&left, &half_t], "radius": &each, "from": 0, "to": 90}, "subcategory": OPENING},
                 {"line": [[&right, &half_t], [&right, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}, "subcategory": OPENING}
+                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}, "subcategory": OPENING},
+                // The same left and right, so it turns over front to back alone, as the windows that are do.
+                facing_arrow
             ]
         }),
     ));
@@ -4920,7 +4954,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&left, &inner_y], [past_l, &inner_y]], "subcategory": OPENING},
-                {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING}
+                {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, true),
+                facing_arrow
             ]
         }),
     ));
@@ -4958,7 +4994,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "operation": "fixed",
             "parameters": [size(width, 1200.0), size(height, 1500.0), size(sill, 900.0), size(&frame, 50.0), size(&depth, 90.0), material(&frame_mat, &timber)],
             "types": types.clone(),
-            "forms": forms
+            "forms": forms,
+            "symbols": [facing_arrow]
         }),
     ));
 
@@ -4983,7 +5020,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "operation": "double-swing",
             "parameters": [size(width, 1200.0), size(height, 1500.0), size(sill, 900.0), size(&frame, 50.0), size(&depth, 90.0), material(&frame_mat, &timber)],
             "types": types.clone(),
-            "forms": forms
+            "forms": forms,
+            "symbols": [facing_arrow]
         }),
     ));
 
@@ -5017,7 +5055,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&inner_l, &in_y], ["20", &in_y]], "subcategory": OPENING},
-                {"line": [["-20", &out_y], [&inner_r, &out_y]], "subcategory": OPENING}
+                {"line": [["-20", &out_y], [&inner_r, &out_y]], "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, false),
+                facing_arrow
             ]
         }),
     ));
