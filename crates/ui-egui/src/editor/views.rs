@@ -15,7 +15,7 @@ use bimcraft_core::family::views::{self as fv, Side, Staged, Which};
 use bimcraft_core::family::{DimRef, FamilyDimension};
 use bimcraft_core::geom::P2;
 use bimcraft_core::graphics::Override;
-use bimcraft_core::ids::Guid;
+use bimcraft_core::ids::{Guid, Id};
 use bimcraft_core::model::Element;
 use bimcraft_core::render::{Drawing, Rgb, View};
 
@@ -809,7 +809,8 @@ impl FamilyEditor {
         let mut model = self.scratch(base, &shown)?;
         // Each placed beside the family, with its override; a door's or a window's where its family's axes are in the wall: its
         // opening's frame.
-        let mut overrides: Vec<(bimcraft_core::ids::Guid, Override)> = Vec::new();
+        let mut overrides: Vec<(Guid, Override)> = Vec::new();
+        let mut copies: Vec<Id> = Vec::new();
         if !extra.is_empty() {
             let mut s = Session::new();
             s.model = Arc::new(model);
@@ -826,8 +827,11 @@ impl FamilyEditor {
                 super::at_origin(&f, &mut place);
                 s.model_mut().families.insert(name.clone(), g);
                 let made = s.execute("component", &place)?;
-                if let Some(guid) = made["id"].as_u64().and_then(|id| s.model.elements.guid(id)) {
-                    overrides.push((guid, o));
+                if let Some(id) = made["id"].as_u64() {
+                    copies.push(id);
+                    if let Some(guid) = s.model.elements.guid(id) {
+                        overrides.push((guid, o));
+                    }
                 }
             }
             model = Arc::unwrap_or_clone(s.model);
@@ -836,6 +840,9 @@ impl FamilyEditor {
         // Its planes where the type's dimensions put them.
         let flexed = f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone());
         let mut st = fv::stage(model, &flexed, &values, &|g| !self.plane_hidden(g));
+        for id in copies {
+            st.identify_copy(id);
+        }
         // What the floor plan sees, once its View Range is set.
         if which == Which::Plan {
             st.seen = self.views.kept.seen(which);
@@ -2160,7 +2167,9 @@ impl FamilyEditor {
                 Picked::Plane(g) => !self.plane_hidden(g),
                 _ => true,
             }),
-            Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => snap_targets(f, &values, &c.staged, which, &[]),
+            Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => {
+                snap_targets(f, &values, &c.staged, which, &[], false)
+            }
             _ => (Vec::new(), Vec::new()),
         };
         let snaps = self.active_snaps();
@@ -2270,9 +2279,26 @@ impl FamilyEditor {
                             by_face: false,
                             drag_faces: false,
                         };
-                        ghost = items.iter().flat_map(|p| s.pieces(*p)).collect();
-                        // Held by the middle of what has a size of its own: a plane's trace runs across the view.
-                        held = items.iter().filter(|p| !matches!(p, Picked::Plane(_))).flat_map(|p| s.pieces(*p)).collect();
+                        // Use the trial family's edges for forms and nested instances awaiting placement.
+                        for &item in items {
+                            let part = match item {
+                                Picked::Form(i) => Some(fv::Part::Form(i)),
+                                Picked::Nested(i) => Some(fv::Part::Nested(i)),
+                                _ => None,
+                            };
+                            let edges = match part {
+                                Some(part) => fv::draft_outline_edges(&flexed, &values, &c.staged, which, part)
+                                    .into_iter()
+                                    .map(|(a, b)| [screen(a), screen(b)])
+                                    .collect(),
+                                None => s.pieces(item),
+                            };
+                            // Held by the middle of what has a size of its own: a plane's trace runs across the view.
+                            if !matches!(item, Picked::Plane(_)) {
+                                held.extend_from_slice(&edges);
+                            }
+                            ghost.extend(edges);
+                        }
                     }
                     #[cfg(test)]
                     {
@@ -3248,6 +3274,7 @@ fn snap_targets(
     st: &Staged,
     which: Which,
     avoid: &[Picked],
+    copying: bool,
 ) -> SnapTargets {
     let (traces, mut segments) = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
     if let Ok(marks) = f.marks(values) {
@@ -3263,7 +3290,13 @@ fn snap_targets(
         if avoid.contains(&Picked::Form(i)) {
             continue;
         }
-        segments.extend(fv::outline_edges(f, values, st, which, i));
+        // The copy preview inserts new forms between the originals. Its displayed indices
+        // no longer refer to the family as it was when the drag began.
+        if copying {
+            segments.extend(fv::draft_outline_edges(f, values, st, which, fv::Part::Form(i)));
+        } else {
+            segments.extend(fv::outline_edges(f, values, st, which, i));
+        }
     }
     // A title block's paper and drawing area: their edges and corners.
     segments.extend(f.outlines(values).into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
@@ -3276,13 +3309,14 @@ impl FamilyEditor {
     /// from the last of them. A copy in hand snaps by the family as it began: the draft holds the copy, which would catch it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn snap_in_view(&self, st: &Staged, which: Which, view: &View, q: P2, from: &[P2], square: bool, avoid: &[Picked]) -> P2 {
-        let Ok(f) = self.views.moving.as_ref().filter(|d| d.copy).map_or_else(|| self.family(), |d| d.began.clone()) else { return q };
+        let copy = self.views.moving.as_ref().filter(|d| d.copy);
+        let Ok(f) = copy.map_or_else(|| self.family(), |d| d.began.clone()) else { return q };
         let values = self.values();
         // Shift keeps the drag square from where it began; a snap off the axis would break that, so it is not asked for.
         if square && let Some(base) = from.last().copied() {
             return bimcraft_core::geom::micron(bimcraft_core::snap::orthogonal_step(base, q).0);
         }
-        let (traces, segments) = snap_targets(&f, &values, st, which, avoid);
+        let (traces, segments) = snap_targets(&f, &values, st, which, avoid, copy.is_some());
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
         // A perpendicular override uses the press as its origin. Other drags avoid passive angle steps from the press.
