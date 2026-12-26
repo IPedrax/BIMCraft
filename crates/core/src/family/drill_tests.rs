@@ -238,7 +238,7 @@ fn a_void_close_enough_to_merge_with_the_outline_falls_back() {
 /// A rectangle's four sketch lines.
 fn sides(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Value> {
     let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    (0..4).map(|i| json!({"line": [c[i], c[(i + 1) % 4]]})).collect()
+    (0..4).map(|i| json!({"start": c[i], "end": c[(i + 1) % 4]})).collect()
 }
 
 #[test]
