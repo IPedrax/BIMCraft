@@ -408,8 +408,9 @@ impl BimApp {
         });
         if let Some(uid) = chosen {
             let family_sheet = self.sheet;
-            if uid != self.project {
-                self.switch_project_uid(uid);
+            // The picker gives a tab ID. Two working copies can have the same model UID.
+            if !self.switch_project_uid(uid) {
+                return;
             }
             if active_family_sheet(&family_sheet) && self.doc(pick.doc).is_some() {
                 if !self.views.contains(&family_sheet) {
