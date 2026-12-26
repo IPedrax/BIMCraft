@@ -128,9 +128,9 @@ impl BimApp {
     pub(crate) fn fascia_profiles(&self) -> Vec<String> {
         let m = &self.session.model;
         let carried = |f: &str, ty: &str| m.types.fascia.values().any(|t| t.profile == f && t.profile_type == ty);
-        bimcraft_core::walls::sweeps::profiles(m)
+        bimcraft_core::family::profile::choices(m)
             .into_iter()
-            .flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty)))
+            .map(|c| (c.family, c.type_name))
             // One with no outline drawn yet has nothing to carry.
             .filter(|(f, ty)| !carried(f, ty) && m.families.get(f).is_some_and(|x| !x.profile.is_empty()))
             .map(|(f, ty)| format!("{f} : {ty}"))

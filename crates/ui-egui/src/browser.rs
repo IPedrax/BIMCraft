@@ -2330,15 +2330,26 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Rack => "rack",
         Category::Planting => "planting",
         Category::Site => "site",
+        Category::Column => "column",
+        Category::StructuralColumn => "structuralcolumn",
+        Category::Beam => "beam",
+        Category::Mechanical => "mechanical",
+        Category::Specialty => "specialty",
+        Category::AudioVisual => "audiovisual",
+        Category::FireProtection => "fireprotection",
+        Category::FireAlarm => "firealarm",
+        Category::Entourage => "entourage",
         Category::Door => "door",
         Category::Window => "window",
         Category::Annotation => "annotation",
         Category::TitleBlock => "titleblock",
         Category::Profile => "profile",
+        Category::Baluster => "baluster",
     };
     let label = match c {
         Category::Annotation => t("Generic Annotation").to_string(),
         Category::Profile => t("Profiles").to_string(),
+        Category::Baluster => t("Balusters and Newels").to_string(),
         _ => crate::lang::category(key, true),
     };
     (key, label)

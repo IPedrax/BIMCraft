@@ -3677,7 +3677,7 @@ fn control_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
                 let has = ed.flip_arrow(way).is_some();
                 let button = ui.add_enabled(!has, egui::Button::new(t(super::flip_label(way))));
                 if button.on_disabled_hover_text(t("The family has this arrow already.")).clicked() {
-                    ed.start_symbol_draw(SymbolKind::Flip(way), "");
+                    ed.start_symbol_draw(SymbolKind::Flip(way));
                     ui.close();
                 }
             }

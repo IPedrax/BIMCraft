@@ -335,7 +335,7 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
             continue;
         }
         // Only a jog reaches past the view's heights, and only then is it worth the model's solids to find them.
-        let mut bare = |i: usize, m: &Model| {
+        let bare = |i: usize, m: &Model| {
             let (lo, hi) =
                 if rooms[i].jogs() { render::section_span_heights(m, &works[i].of(m, view), view).unwrap_or_default() } else { (0.0, 0.0) };
             [P2(0.0, lo), P2(0.0, hi)]

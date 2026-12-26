@@ -283,11 +283,10 @@ impl BimApp {
     fn reveal_choices(model: &Model) -> Vec<(String, String)> {
         let (f, ty, _) = reveals::starter(model);
         let mut all = vec![(f, ty.to_string())];
-        for (f, types) in sweeps::profiles(model) {
-            for ty in types {
-                if !all.contains(&(f.clone(), ty.clone())) {
-                    all.push((f.clone(), ty));
-                }
+        for c in bimcraft_core::family::profile::choices(model) {
+            let c = (c.family, c.type_name);
+            if !all.contains(&c) {
+                all.push(c);
             }
         }
         all
@@ -415,7 +414,7 @@ impl BimApp {
         let mut change: Option<Value> = None;
         let label = |f: &str, ty: &str| format!("{f} : {ty}");
         let profiles: Vec<(String, String)> =
-            sweeps::profiles(&model).into_iter().flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty))).collect();
+            bimcraft_core::family::profile::choices(&model).into_iter().map(|c| (c.family, c.type_name)).collect();
         let options: Vec<String> = profiles.iter().map(|(f, ty)| label(f, ty)).collect();
         let now = label(&r.profile, &r.type_name);
         if let Some(picked) = crate::properties::selector_card(ui, Icon::WallReveal, t("Wall Reveal"), &now, &options)

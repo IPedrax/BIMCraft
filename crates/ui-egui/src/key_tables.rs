@@ -11,8 +11,8 @@ use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, Scope};
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, Color32, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText,
-    Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, vec2,
+    Align, Button, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText, Role,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
