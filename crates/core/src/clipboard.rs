@@ -148,11 +148,12 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
     Ok(match e {
         Element::Level(_) => return Err("a level is added in a section or an elevation, not pasted"),
         Element::Sheet(_) | Element::Viewport(_) => return Err("a sheet and its views are duplicated in the Project Browser"),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::PlanView(_) => {
+        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) | Element::PlanView(_) => {
             return Err("a view is duplicated in the Project Browser");
         }
         Element::View3D(v) if v.camera.is_none() => return Err("a 3D view is duplicated in the Project Browser"),
         Element::ProjectInfo(_) => return Err("a project has one Project Information"),
+        Element::UnplacedRoom(_) => return Err("a room not placed yet has no place to copy it from: `room_add` adds another"),
         Element::Circuit(_) => return Err("a circuit is made anew of the pasted devices with `circuit`"),
         Element::Nested(_) => return Err("a shared nested instance is part of its host: copy the host, which brings it"),
         Element::Text(_)
@@ -894,6 +895,8 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
     let lost = |g: &Option<Guid>| g.is_some_and(|g| levels.get(&g).is_some_and(Option::is_none));
     // A top this project hasn't, as a height.
     match e {
+        // A level of its own this project hasn't: on its wall's.
+        Element::Door(o) | Element::Window(o) if lost(&o.level) => o.level = None,
         Element::Wall(w) if lost(&w.top_level) => {
             let top = w.top_level.map_or(0.0, |t| from.elevation(t)) + w.top_offset;
             w.height = (top - from.elevation(w.level) - w.base_offset).max(1.0);
@@ -946,6 +949,7 @@ fn renumber(m: &mut Model, ids: &[Id]) {
             Some(Element::Door(o)) => ("door", o.mark.clone()),
             Some(Element::Window(o)) => ("window", o.mark.clone()),
             Some(Element::Room(r)) => ("room", r.number.clone()),
+            Some(Element::UnplacedRoom(r)) => ("room", r.number.clone()),
             _ => continue,
         };
         let marks = |m: &Model| -> Vec<String> {
@@ -954,7 +958,7 @@ fn renumber(m: &mut Model, ids: &[Id]) {
                 .filter(|(i, _)| **i != id)
                 .filter_map(|(_, e)| match (kind, e) {
                     ("door", Element::Door(o)) | ("window", Element::Window(o)) => Some(o.mark.clone()),
-                    ("room", Element::Room(r)) => Some(r.number.clone()),
+                    ("room", e) => crate::rooms::unplaced::number(e).map(String::from),
                     _ => None,
                 })
                 .collect()
@@ -967,6 +971,7 @@ fn renumber(m: &mut Model, ids: &[Id]) {
         match m.elements.get_mut(id) {
             Some(Element::Door(o) | Element::Window(o)) => o.mark = next,
             Some(Element::Room(r)) => r.number = next,
+            Some(Element::UnplacedRoom(r)) => r.number = next,
             _ => {}
         }
     }

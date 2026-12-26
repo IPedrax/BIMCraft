@@ -348,6 +348,45 @@ pub(crate) fn edit_more(s: &mut Session, dice: &mut Dice) -> (String, Value) {
     }
 }
 
+/// A room listed, one of those listed put on the plan, or one taken off it, moved, deleted, undone or redone; or an edit of
+/// the building about them.
+pub(crate) fn edit_rooms(s: &mut Session, dice: &mut Dice) -> (String, Value) {
+    let at = |dice: &mut Dice| [dice.mm(18_000) + 18_000, dice.mm(18_000) + 18_000];
+    let listed: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::UnplacedRoom(_))).map(|(id, _)| *id).collect();
+    let one = listed.get(dice.below(listed.len().max(1))).copied();
+    match dice.below(8) {
+        0 | 1 => ("room_add".into(), json!({"rooms": [{"name": format!("Listed {}", dice.below(100))}]})),
+        2 | 3 => ("room".into(), json!({"point": at(dice), "place": one})),
+        4 => ("room_unplace".into(), json!({"ids": [pick(s, dice, &["room"])]})),
+        5 => ("delete".into(), json!({"ids": [one]})),
+        6 => (if dice.below(2) == 0 { "undo" } else { "redo" }.into(), json!({})),
+        _ => edit(s, dice),
+    }
+}
+
+/// Rooms listed, placed and taken off their plans at random, each command checked by what changed and whole.
+#[test]
+fn random_rooms_listed_placed_and_unplaced_check_the_same_by_what_changed_as_whole() {
+    let model = tower_on(Plate::SMALL, 1).unwrap();
+    let mut taken = std::collections::BTreeSet::new();
+    for seed in [1u64, 2, 3] {
+        let mut s = Session::new();
+        s.reset(model.clone(), None);
+        let mut dice = Dice(0x5100_c0de_7a11_0113 ^ seed);
+        for _ in 0..60 {
+            let (cmd, p) = edit_rooms(&mut s, &mut dice);
+            if s.execute(&cmd, &p).is_ok() {
+                taken.insert(if p.get("place").is_some_and(|v| !v.is_null()) { "place".into() } else { cmd });
+            }
+        }
+        assert_eq!(s.model.check(), Ok(()));
+        assert!(s.model.library_in_step());
+    }
+    for cmd in ["room_add", "place", "room_unplace", "delete", "undo"] {
+        assert!(taken.contains(cmd), "no `{cmd}` was taken: {taken:?}");
+    }
+}
+
 /// The kinds `edit` and `edit_2d` leave out edited at random on a small tower, each command checked by what changed and whole, its library
 /// synced both ways, and the plan drawn now and then from the lookup's elements and from every element (the engine and the
 /// plan hold both to the same answer in tests).
@@ -405,6 +444,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "cadimport",
     "circuit",
     "column",
+    "columnschedule",
     "curb",
     "detail",
     "detailgroup",
@@ -475,6 +515,7 @@ fn every_kind_of_element_is_edited_at_random_or_named_as_not() {
         "spot",
         "component",
         "schedule",
+        "unplacedroom",
     ];
     let mut edited: std::collections::BTreeSet<String> = made.iter().map(|k| k.to_string()).collect();
     for m in [&framed.model, &annotated, &two] {

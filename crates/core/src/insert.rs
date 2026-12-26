@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
-use crate::model::{Element, Guid, Id, Level, Material, Model};
+use crate::model::{Element, Guid, Id, Level, Material, Model, ProjectParameter};
 use crate::phasing;
 
 /// What an insert made.
@@ -165,6 +165,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
                 *r = *n;
             }
         });
+        if let Element::Schedule(sc) = &mut e {
+            second_standard(to, sc, &mut names);
+        }
         names.free(&mut e, whole);
         e.lib_refs_mut(&mut |kind, name| {
             if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
@@ -429,6 +432,11 @@ fn bring_parameters(
 ) -> Result<BTreeMap<String, String>, String> {
     // Links run this for every model they draw: one with no parameters has nothing to bring.
     if from.parameters.is_empty() {
+        if whole {
+            for t in from.key_tables.keys() {
+                crate::key_tables::bring(to, from, t, None, None, &[], &mut out.library)?;
+            }
+        }
         return Ok(BTreeMap::new());
     }
     // What's used, and the categories of what holds a value of each.
@@ -470,7 +478,9 @@ fn bring_parameters(
             }
         }
     }
-    let mut renames = BTreeMap::new();
+    // What each is here: itself by GUID, or one that is the same; else the free name it will come in under.
+    let mut plan: BTreeMap<&String, (Option<String>, String)> = BTreeMap::new();
+    let mut free_names: BTreeSet<String> = BTreeSet::new();
     for name in &used {
         let Some(p) = from.parameters.get(name) else { continue };
         let guid = from.library.guid(&Kind::Parameter, name);
@@ -478,28 +488,88 @@ fn bring_parameters(
             Some((_, e)) if e.kind == Kind::Parameter => Some(e.name.clone()),
             _ => to.parameters.iter().find(|(_, q)| q.same_as.contains(&g)).map(|(n, _)| n.clone()),
         });
-        let here = match known {
-            Some(n) => Some(n),
-            None if to.parameters.contains_key(name) && same.contains(name) => {
-                if let (Some(q), Some(g)) = (to.parameters.get_mut(name), guid)
-                    && !q.same_as.contains(&g)
-                {
-                    q.same_as.push(g);
-                }
-                Some(name.clone())
+        // A pick of the name here, from the table that is the same one here, picks what it does.
+        let same_pick = to.parameters.get(name).is_some_and(|q| {
+            q.scope == p.scope && p.table.as_ref().is_some_and(|t| q.table == Some(crate::key_tables::goes_by(to, from, t)))
+        });
+        let here = known.or_else(|| {
+            let q = to.parameters.get_mut(name).filter(|_| same_pick || same.contains(name))?;
+            if let Some(g) = guid.filter(|g| !q.same_as.contains(g)) {
+                q.same_as.push(g);
             }
-            None => None,
+            Some(name.clone())
+        });
+        // New here, under its name if that's free.
+        let free = std::iter::once(name.clone())
+            .chain((2..).map(|i| format!("{name} {i}")))
+            .find(|n| !to.parameters.contains_key(n) && !free_names.contains(n))
+            .unwrap_or_else(|| name.clone());
+        if here.is_none() {
+            free_names.insert(free.clone());
+        }
+        plan.insert(name, (here, free));
+    }
+    // The picks as they will be, for a table's columns to be tried beside them.
+    let mut coming: BTreeMap<String, Vec<(String, ProjectParameter)>> = BTreeMap::new();
+    for (name, (here, free)) in &plan {
+        let Some(p) = from.parameters.get(*name) else { continue };
+        let Some(t) = &p.table else { continue };
+        let n = here.as_ref().unwrap_or(free);
+        let mut q = match here.as_ref().and_then(|n| to.parameters.get(n)) {
+            Some(q) => q.clone(),
+            None => ProjectParameter {
+                table: Some(crate::key_tables::goes_by(to, from, t)),
+                type_values: Default::default(),
+                same_as: Vec::new(),
+                ..p.clone()
+            },
+        };
+        q.categories.extend(holders.get(*name).into_iter().flatten().filter(|c| !q.categories.contains(c)).cloned().collect::<Vec<_>>());
+        if let Some(table) = q.table.clone() {
+            coming.entry(table).or_default().push((n.clone(), q));
+        }
+    }
+    let picks = |table: &str| coming.get(table).map_or(&[][..], Vec::as_slice);
+    if whole {
+        for t in from.key_tables.keys() {
+            let there = crate::key_tables::goes_by(to, from, t);
+            crate::key_tables::bring(to, from, t, None, None, picks(&there), &mut out.library)?;
+        }
+    }
+    let mut renames = BTreeMap::new();
+    for name in &used {
+        let Some(p) = from.parameters.get(name) else { continue };
+        let Some((here, free)) = plan.get(name).cloned() else { continue };
+        let guid = from.library.guid(&Kind::Parameter, name);
+        // The rows of its table that what comes in picks.
+        let keys: BTreeSet<String> = match &p.table {
+            Some(_) => take
+                .iter()
+                .filter_map(|id| from.elements.get(*id))
+                .filter_map(|e| crate::parameters::value_of(from, e, name, p)?.as_str().map(String::from))
+                .collect(),
+            None => BTreeSet::new(),
         };
         let here = match here {
-            Some(n) => n,
+            Some(n) => {
+                // It picks from its table here, which gains the rows it needs.
+                if let (Some(t), Some(ours)) = (&p.table, to.parameters.get(&n).and_then(|q| q.table.clone()))
+                    && !(whole && ours == crate::key_tables::goes_by(to, from, t))
+                {
+                    crate::key_tables::bring(to, from, t, Some(&keys), Some(&ours), picks(&ours), &mut out.library)?;
+                }
+                n
+            }
             None => {
-                // New here, under its name if that's free.
-                let free = std::iter::once(name.clone())
-                    .chain((2..).map(|i| format!("{name} {i}")))
-                    .find(|n| !to.parameters.contains_key(n))
-                    .unwrap_or_else(|| name.clone());
                 let mut copy = p.clone();
                 copy.same_as.clear();
+                if let Some(t) = &p.table {
+                    let there = crate::key_tables::goes_by(to, from, t);
+                    if !whole {
+                        crate::key_tables::bring(to, from, t, Some(&keys), None, picks(&there), &mut out.library)?;
+                    }
+                    copy.table = Some(there);
+                }
                 // Its values are its types', which come in with what's inserted ([`bring_type_values`]).
                 copy.type_values.clear();
                 if let Some(d) = copy.dictionary.clone() {
@@ -555,8 +625,14 @@ fn bring_type_values(to: &mut Model, from: &Model, renames: &Renames, why: &mut 
             let Some(q) = to.parameters.get_mut(&here) else { continue };
             if q.scope != crate::model::Scope::Type {
                 why.push(format!("`{here}` is an instance parameter here, so type `{there}`'s value {v} was left off"));
-            } else if q.holds(v) {
-                q.type_values.entry(type_here).or_insert_with(|| v.clone());
+            } else if q.holds(v) && crate::key_tables::picks_row(&to.key_tables, q, v) {
+                let mut v = v.clone();
+                if let Some(id) = crate::photos::id_mut(&mut v)
+                    && let Some(n) = renames.get(&(Kind::Picture, id.clone()))
+                {
+                    id.clone_from(n);
+                }
+                q.type_values.entry(type_here).or_insert(v);
             }
         }
     }
@@ -579,7 +655,7 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
             }
             continue;
         }
-        if params.get(&name).is_some_and(|v| !q.holds(v))
+        if params.get(&name).is_some_and(|v| !q.holds(v) || !crate::key_tables::picks(to, q, v))
             && let Some(v) = params.remove(&name)
         {
             why.push(format!("`{name}` holds {} here, so its value {v} was left off", crate::parameters::kind_word(q.kind)));
@@ -715,6 +791,7 @@ impl Names {
             Element::Schedule(sc) => (&mut sc.name, &mut self.views),
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
             Element::RebarDetail(v) => (&mut v.name, &mut self.views),
+            Element::ColumnSchedule(v) => (&mut v.name, &mut self.views),
             Element::Grid(g) => (&mut g.name, &mut self.grids),
             Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),
@@ -725,6 +802,19 @@ impl Names {
             *name = (2..).map(|n| format!("{base} {n}")).find(|n| !taken.contains(n)).unwrap_or_default();
         }
         taken.insert(name.clone());
+    }
+}
+
+/// `sc`, a schedule coming in, no longer its category's standard where the project has that one: an ordinary schedule beside
+/// it, and numbered, since every language's name of the standard one means that.
+fn second_standard(to: &Model, sc: &mut crate::model::Schedule, names: &mut Names) {
+    let named = crate::schedule::builtin(Some(&sc.name), None);
+    let of = if sc.standard { Some(sc.category()) } else { named.map(|(of, _)| of.to_string()) };
+    if of.is_some_and(|of| crate::schedule::standard_id(to, &of).is_some()) {
+        sc.standard = false;
+        if named.is_some() {
+            names.views.insert(sc.name.clone());
+        }
     }
 }
 

@@ -301,8 +301,8 @@ fn axonometric_and_camera_commands() {
     assert_eq!(*s.model, *before);
     assert_eq!(view_of(&s, id).oblique, Some(Oblique::Cavalier));
 
-    // FORMAT 22; a file of 21 opens and is brought up to 22; a newer file is refused saying it reads up to 22.
-    assert_eq!(FORMAT, 22);
+    // FORMAT 27; a file of 21 opens and is brought up to 27; a newer file is refused saying it reads up to 27.
+    assert_eq!(FORMAT, 27);
     let mut old = serde_json::to_value(&*s.model).unwrap();
     old["format"] = json!(21);
     let (opened, _) = Model::read(&old.to_string()).unwrap();
@@ -310,7 +310,7 @@ fn axonometric_and_camera_commands() {
     let mut newer = serde_json::to_value(&*s.model).unwrap();
     newer["format"] = json!(FORMAT + 1);
     let e = Model::read(&newer.to_string()).unwrap_err();
-    assert!(e.contains("saved by a newer BIMCraft") && e.contains("reads up to 22"), "{e}");
+    assert!(e.contains("saved by a newer BIMCraft") && e.contains(&format!("reads up to {FORMAT}")), "{e}");
 }
 
 #[test]
