@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::graphics::{Dash, Graphics, Override, Style};
+use crate::ids::Guid;
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_TEXT, Model};
 
@@ -436,6 +437,21 @@ pub(crate) fn holders(m: &Model, key: &str, value: &str) -> Vec<Id> {
         .collect()
 }
 
+/// What holds built-in parameter `key` with value `old` holds `new`: the elements, and group types' members, so a group stays as
+/// its type has it.
+fn set_held(m: &mut Model, key: &str, old: &str, new: &str) {
+    for id in holders(m, key, old) {
+        if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
+            params.insert(key.into(), Value::String(new.into()));
+        }
+    }
+    for params in crate::groups::member_elements_mut(m).filter_map(Element::params_mut) {
+        if params.get(key).and_then(Value::as_str) == Some(old) {
+            params.insert(key.into(), Value::String(new.into()));
+        }
+    }
+}
+
 /// Name the first phase in what was made in it, which holds no value: before another comes first, or it goes.
 pub(crate) fn pin_first(m: &mut Model) {
     let Some(first) = m.phases.first().cloned() else { return };
@@ -449,6 +465,12 @@ pub(crate) fn pin_first(m: &mut Model) {
     for id in loose {
         if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
             params.insert(CREATED.into(), Value::String(first.clone()));
+        }
+    }
+    // Group types' members as their elements.
+    for e in crate::groups::member_elements_mut(m).filter(|e| !matches!(e, Element::Door(_) | Element::Window(_))) {
+        if let Some(params) = e.params_mut() {
+            params.entry(CREATED.into()).or_insert_with(|| Value::String(first.clone()));
         }
     }
 }
@@ -471,11 +493,7 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
 pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
     let Some(to) = to else { return };
     for key in [CREATED, DEMOLISHED] {
-        for id in holders(m, key, from) {
-            if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
-                params.insert(key.into(), Value::String(to.into()));
-            }
-        }
+        set_held(m, key, from, to);
     }
     for g in m.elements.values_mut().filter_map(crate::graphics::graphics_mut) {
         if g.phase.as_deref() == Some(from) {
@@ -518,6 +536,25 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             params.insert(DEMOLISHED.into(), Value::String(name));
         }
     }
+    // In group types likewise, a door's or a window's wall a member of its type.
+    let phases = m.phases.clone();
+    let at = |v: Option<&Value>| v.and_then(Value::as_str).and_then(|n| phases.iter().position(|p| p == n));
+    for t in m.model_groups.values_mut().chain(m.detail_groups.values_mut()) {
+        let made: BTreeMap<Guid, usize> = t.members.iter().filter_map(|x| Some((x.guid, at(x.element.params()?.get(CREATED))?))).collect();
+        for x in &mut t.members {
+            let own = made.get(&x.guid);
+            let made = own.or_else(|| match &x.element {
+                Element::Door(o) | Element::Window(o) => made.get(&o.host),
+                _ => None,
+            });
+            let made = made.copied().unwrap_or(0);
+            if let Some(params) = x.element.params_mut()
+                && at(params.get(DEMOLISHED)).is_some_and(|down| down < made)
+            {
+                params.insert(DEMOLISHED.into(), Value::String(phases.get(made).cloned().unwrap_or_default()));
+            }
+        }
+    }
 }
 
 /// The rules of view filters and schedules that say field `field` is `old` say it is `new`.
@@ -557,11 +594,7 @@ pub(crate) fn rename_option(m: &mut Model, set: &str, old: &str, new: &str) {
             s.primary = new.into();
         }
     }
-    for id in holders(m, OPTION, &format!("{set}: {old}")) {
-        if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
-            params.insert(OPTION.into(), Value::String(format!("{set}: {new}")));
-        }
-    }
+    set_held(m, OPTION, &format!("{set}: {old}"), &format!("{set}: {new}"));
     rename_in_rules(m, OPTION, &format!("{set}: {old}"), &format!("{set}: {new}"));
     let choose = |g: &mut Graphics| {
         if let Some(o) = g.options.get_mut(set).filter(|o| *o == old) {
@@ -577,11 +610,7 @@ pub(crate) fn rename_set(m: &mut Model, old: &str, new: &str) {
     m.library.set_renamed(old, new);
     let Some(s) = m.option_sets.remove(old) else { return };
     for o in &s.options {
-        for id in holders(m, OPTION, &format!("{old}: {o}")) {
-            if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
-                params.insert(OPTION.into(), Value::String(format!("{new}: {o}")));
-            }
-        }
+        set_held(m, OPTION, &format!("{old}: {o}"), &format!("{new}: {o}"));
     }
     for o in &s.options {
         rename_in_rules(m, OPTION, &format!("{old}: {o}"), &format!("{new}: {o}"));

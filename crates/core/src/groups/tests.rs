@@ -1123,3 +1123,133 @@ fn hide_groups_skips_excluded_members_and_handles_empty_group() {
     let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [empty]}));
     assert!(!ids_of(&r, "hidden_groups").contains(&empty));
 }
+
+/// A box of a wall and a door in it, made in phase New Construction and design option `Kitchen: B`, grouped and placed twice.
+fn phased_group() -> (Session, Vec<Id>) {
+    let mut s = Session::new();
+    run(&mut s, "option", json!({"set": "Kitchen", "options": ["A", "B"]}));
+    let w = ids_of(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})), "ids")[0];
+    let free = ids_of(&run(&mut s, "wall", json!({"points": [[0, 3000], [6000, 3000]]})), "ids")[0];
+    let d = id_of(&run(&mut s, "door", json!({"at": [2000, 0]})));
+    run(&mut s, "modify", json!({"id": w, "params": {"Phase Created": "New Construction", "Design Option": "Kitchen: B"}}));
+    run(&mut s, "create_group", json!({"ids": [w, d, free], "name": "G"}));
+    run(&mut s, "model_group", json!({"type": "G", "at": [20000, 0]}));
+    let groups = crate::groups::instances(&s.model);
+    assert_eq!(groups.len(), 2);
+    held(&s);
+    (s, groups)
+}
+
+/// Every group is as its type has it, and the project passes its check.
+fn held(s: &Session) {
+    for id in crate::groups::instances(&s.model) {
+        assert_eq!(crate::groups::conflicts(&s.model, id), Vec::<String>::new());
+    }
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+/// The values of parameter `key` the walls of the project hold.
+fn wall_values(s: &Session, key: &str) -> Vec<String> {
+    let of = |e: &Element| if let Element::Wall(w) = e { w.params.get(key).and_then(Value::as_str).map(str::to_string) } else { None };
+    s.model.elements.values().filter_map(of).collect()
+}
+
+#[test]
+fn a_phase_groups_members_are_in_is_renamed_and_combined_with_them() {
+    let (mut s, _) = phased_group();
+    run(&mut s, "phase", json!({"name": "New Construction", "rename": "Phase 1"}));
+    assert_eq!(wall_values(&s, "Phase Created"), ["Phase 1", "Phase 1"]);
+    held(&s);
+    run(&mut s, "phase", json!({"name": "Phase 1", "delete": true, "into": "Existing"}));
+    assert_eq!(wall_values(&s, "Phase Created"), ["Existing", "Existing"]);
+    held(&s);
+    // What holds no value was made in the first phase, and stays in it when another comes before it.
+    run(&mut s, "phase", json!({"name": "Survey", "before": "Existing"}));
+    assert_eq!(wall_values(&s, "Phase Created"), ["Existing"; 4]);
+    held(&s);
+    // A new one of the type is in the same phase.
+    run(&mut s, "model_group", json!({"type": "G", "at": [40000, 0]}));
+    assert_eq!(wall_values(&s, "Phase Created"), ["Existing"; 6]);
+}
+
+#[test]
+fn phases_combined_never_take_a_groups_member_down_before_it_was_made() {
+    let mut s = Session::new();
+    run(&mut s, "phase", json!({"name": "Later"}));
+    let w = ids_of(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})), "ids")[0];
+    run(&mut s, "modify", json!({"id": w, "params": {"Phase Created": "New Construction", "Phase Demolished": "Later"}}));
+    run(&mut s, "create_group", json!({"ids": [w], "name": "G"}));
+    run(&mut s, "phase", json!({"name": "Later", "delete": true, "into": "Existing"}));
+    assert_eq!(wall_values(&s, "Phase Demolished"), ["New Construction"]);
+    held(&s);
+}
+
+#[test]
+fn a_design_option_groups_members_are_in_is_renamed_with_them() {
+    let (mut s, _) = phased_group();
+    run(&mut s, "option", json!({"set": "Kitchen", "option": "B", "rename": "Island"}));
+    assert_eq!(wall_values(&s, "Design Option"), ["Kitchen: Island"; 2]);
+    held(&s);
+    run(&mut s, "option", json!({"set": "Kitchen", "rename": "Galley"}));
+    assert_eq!(wall_values(&s, "Design Option"), ["Galley: Island"; 2]);
+    held(&s);
+}
+
+#[test]
+fn accepting_an_option_keeps_its_members_in_their_groups_and_takes_the_others_out_of_them() {
+    let (mut s, groups) = phased_group();
+    run(&mut s, "option", json!({"set": "Kitchen", "primary": "B"}));
+    run(&mut s, "option", json!({"set": "Kitchen", "accept": true}));
+    assert_eq!(wall_values(&s, "Design Option"), Vec::<String>::new());
+    assert_eq!(groups.iter().map(|g| crate::groups::members(&s.model, *g).len()).collect::<Vec<_>>(), [3, 3]);
+    held(&s);
+    // Accepted the other way round, the wall in the other option goes with its door, from the type and each group of it.
+    let (mut s, groups) = phased_group();
+    run(&mut s, "option", json!({"set": "Kitchen", "accept": true}));
+    assert_eq!(groups.iter().map(|g| crate::groups::members(&s.model, *g).len()).collect::<Vec<_>>(), [1, 1]);
+    assert_eq!(s.model.model_groups["G"].members.len(), 1);
+    held(&s);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.model_groups["G"].members.len(), 3, "one undo step");
+    held(&s);
+}
+
+#[test]
+fn a_group_all_in_an_option_goes_with_it_and_so_does_its_type() {
+    let mut s = Session::new();
+    run(&mut s, "option", json!({"set": "Kitchen", "options": ["A", "B"]}));
+    let w = ids_of(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})), "ids")[0];
+    run(&mut s, "modify", json!({"id": w, "params": {"Design Option": "Kitchen: B"}}));
+    run(&mut s, "create_group", json!({"ids": [w], "name": "G"}));
+    run(&mut s, "option", json!({"set": "Kitchen", "delete": true}));
+    assert!(crate::groups::instances(&s.model).is_empty() && s.model.model_groups.is_empty());
+    assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::Wall(_))).count(), 0);
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn a_family_and_a_parameter_groups_members_use_are_renamed_and_merged_with_them() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Box", "definition": {"category": "generic", "types": {"Small": {}},
+            "forms": [{"profile": [[0, 0], [500, 0], [500, 500], [0, 500]], "to": 500}]}}),
+    );
+    for name in ["Finish", "Coating"] {
+        run(&mut s, "parameter", json!({"name": name, "kind": "text", "categories": ["wall"]}));
+    }
+    let c = id_of(&run(&mut s, "component", json!({"family": "Box", "at": [0, 5000]})));
+    let w = ids_of(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})), "ids")[0];
+    run(&mut s, "modify", json!({"id": w, "params": {"Finish": "Paint"}}));
+    run(&mut s, "create_group", json!({"ids": [c, w], "name": "G"}));
+    run(&mut s, "family", json!({"name": "Box", "rename": "Crate"}));
+    held(&s);
+    run(&mut s, "parameter_merge", json!({"from": "Finish", "into": "Coating"}));
+    assert_eq!(wall_values(&s, "Coating"), ["Paint"]);
+    held(&s);
+    // One more of the type is of the family by its new name, and holds the parameter by its.
+    run(&mut s, "model_group", json!({"type": "G", "at": [20000, 0]}));
+    assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::Component(c) if c.family == "Crate")).count(), 2);
+    assert_eq!(wall_values(&s, "Coating"), ["Paint"; 2]);
+}

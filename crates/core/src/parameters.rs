@@ -1392,6 +1392,17 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
             moved += 1;
         }
     }
+    // Group types' members too, so a group stays as its type has it.
+    for e in crate::groups::member_elements_mut(m) {
+        let theirs = e.family().and_then(|(f, _)| families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == from));
+        if !theirs
+            && let Some(ps) = e.params_mut()
+            && let Some(v) = ps.remove(&from)
+            && (overwrite || !ps.contains_key(&into))
+        {
+            ps.insert(into.clone(), v);
+        }
+    }
     for x in m.materials.values_mut() {
         if let Some(v) = x.parameters.remove(&from) {
             if overwrite || !x.parameters.contains_key(&into) {
