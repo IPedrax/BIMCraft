@@ -24047,6 +24047,14 @@ msgstr "Scriptmap"
 msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."
 msgstr "Scripts draaien in je eigen Python, 3.9 of nieuwer: BIMCraft heeft er zelf geen. Laat het pad leeg om de gevonden versie te gebruiken."
 
+#: crates/ui-egui/src/lib.rs:2278
+msgid "Scroll tabs left"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2279
+msgid "Scroll tabs right"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
