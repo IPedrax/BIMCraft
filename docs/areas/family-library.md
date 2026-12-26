@@ -19,8 +19,8 @@ of a new project: nothing of them is loaded until one is inserted.
 Insert > Insert Family (`crates/ui-egui/src/family_browser.rs`): the folders on the left, the families of the one picked on
 the right as pictures (3D, Plan or Elevation), a search over the whole library, and the type to place. The pictures are drawn
 on two threads of their own, the ones on show first, and kept while the program runs. Insert, or a double click, loads the
-family as Load Family does (asking when the project has another of the name) and starts the tool that places it: Door, Window
-or Component.
+family as Load Family does (asking when the project has another of the name) and starts the tool that places it: Door, Window,
+Column (a family of the Columns category, held between two levels) or Component.
 
 **Load from File…** in the same window picks families of the user's own in the system's window, and **a `.bimf` file dropped on a
 project** goes in the same way (`crates/ui-egui/src/family_files.rs`). One is loaded and placed next; several are only loaded, one after
@@ -68,4 +68,8 @@ the files of families you changed. The conventions:
   a source. A plan draws them from above: `drawn()` takes shapes, the topmost first, and hides what is under them.
 
 Columns and beams of the library are of the Columns, Structural Columns and Beams categories, sharing those rows of
-Visibility/Graphics with the project's own, and go to IFC as columns and beams; they are placed as components, not the Structure tab's members.
+Visibility/Graphics with the project's own, and go to IFC as columns and beams. A decorative column (`column`) is placed by the Column tool and the `column` command, from its
+level up to another, its `Height` worked out ([column families](families.md#column-families)). A structural column
+(`structuralcolumn`) and a beam are placed as components, each as tall or as long as its own parameters say, not the Structure
+tab's members. Loading a decorative column gives it the top level its file hasn't; loading it again finds it unchanged all the same
+(`Family::before_levels_settled`).
