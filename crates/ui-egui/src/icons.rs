@@ -185,6 +185,7 @@ icon_names! {
     Image,
     LinkCad,
     Parameters,
+    KeyTables,
     ProjectInfo,
     Classify,
     Measure,
@@ -1815,6 +1816,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.circle((11.0, 6.0), 2.0);
             g.circle((16.0, 12.0), 2.0);
             g.circle((8.0, 18.0), 2.0);
+        }
+        Icon::KeyTables => {
+            // A table under its headings, its first column the keys.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(9.0, 4.0), (9.0, 20.0)]);
+            g.circle((6.0, 12.5), 1.0);
+            g.circle((6.0, 16.5), 1.0);
+            g.line(&[(12.0, 12.5), (18.0, 12.5)]);
+            g.line(&[(12.0, 16.5), (18.0, 16.5)]);
         }
         Icon::ProjectInfo => {
             // A house's outline with an "i" inside: what the project is.

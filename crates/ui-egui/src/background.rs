@@ -335,7 +335,7 @@ impl BimApp {
             });
         });
         if browse {
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Images"), &["png", "jpg", "jpeg"]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Images"), &["png", "jpg", "jpeg", "webp"]);
             self.ask_file(ctx, dialog, false, |app, path| {
                 if let Some(d) = app.background_dialog.as_mut() {
                     d.path = Some(path);

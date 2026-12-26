@@ -94,6 +94,7 @@ For example, a space-only coordination file may yield levels but no usable build
   elements' state: a repaint of one model asks the answer it already made, and a command's model makes
   it again. The full computation stays the oracle the kept answer is tested against, and a command's
   copy starts with none: the model it replaces lets them go when it goes into the undo history.
+  A schedule's rows outlive both ([below](#a-schedule-after-an-edit-2026-12-23)).
 
 Regression tests compare parallel geometry and raster depth, picking and smooth-light buffers
 with the serial implementation. Existing rendering tests cover transparent materials, textures,
@@ -521,6 +522,24 @@ scene beside the view, and draws a pan, a zoom or a resize on the card. 100-stor
 
 Left: a section's picture after an edit on the card (its mesh made again whole, 1.4 s, against the processor's 0.7 s, until
 a mesh is brought up to date where an edit reached); the drawing over the picture is the card's already (commit 32).
+
+### A schedule after an edit (2026-12-23)
+
+An open schedule keeps its rows from one state of the model to the next, and an edit makes again only the rows it reaches
+([how](areas/schedules.md#how-a-table-is-kept)). The table asked for again after a command, in ms: 100-storey tower, 1,001,701
+elements, the standard schedules, release, Apple M4 Pro (12 cores), median of five, before and after run one after the other
+with other builds on the machine:
+
+| Schedule | Rows | First, before | First, after | After an edit of one, before | After an edit of one, after | After its undo, after | After a pipe is moved, before | After a pipe is moved, after |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Doors | 18,600 | 102.5 | 60.4 | 91.8 | 1.8 | 1.5 | 92.7 | 1.8 |
+| Windows | 19,200 | 101.0 | 60.1 | 99.5 | 2.0 | 1.6 | 98.4 | 1.9 |
+| Walls | 26,200 | 726.4 | 60.9 | 713.5 | 2.2 | 1.7 | 711.5 | 2.0 |
+| Structural columns | 16,500 | 153.7 | 56.6 | 148.3 | 1.2 | 1.0 | 147.8 | 1.2 |
+
+The first table is made on every core. A schedule with a field worked out from the whole model (a room's area, a member's
+bars), and any schedule after a type, a level or a setting changed, is still made whole after an edit.
+`cargo run --release -p bimcraft-core --example schedules -- 100` measures it.
 
 ## 3D on the graphics card
 
