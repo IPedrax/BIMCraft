@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Проверка обновлений…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr "Проверка модели"
 
@@ -21584,11 +21584,11 @@ msgstr "Чтение потолков"
 msgid "Reading columns"
 msgstr "Чтение колонн"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr "Чтение компонентов"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr "Чтение дверей и окон"
 
@@ -21608,11 +21608,11 @@ msgstr "Чтение форм"
 msgid "Reading openings"
 msgstr "Чтение проёмов"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr "Чтение свойств"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr "Чтение ограждений"
 
@@ -21620,11 +21620,11 @@ msgstr "Чтение ограждений"
 msgid "Reading roofs"
 msgstr "Чтение крыш"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr "Чтение помещений"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr "Чтение лестниц"
 

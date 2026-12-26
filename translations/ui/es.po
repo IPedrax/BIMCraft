@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr ""
 
@@ -21584,11 +21584,11 @@ msgstr ""
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr ""
 
@@ -21608,11 +21608,11 @@ msgstr ""
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr ""
 
@@ -21620,11 +21620,11 @@ msgstr ""
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr ""
 

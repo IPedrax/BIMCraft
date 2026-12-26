@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Controleren op updates…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr "Model wordt gecontroleerd"
 
@@ -21584,11 +21584,11 @@ msgstr "Plafonds lezen"
 msgid "Reading columns"
 msgstr "Kolommen lezen"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr "Onderdelen lezen"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr "Deuren en ramen lezen"
 
@@ -21608,11 +21608,11 @@ msgstr "Massa's lezen"
 msgid "Reading openings"
 msgstr "Openingen lezen"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr "Eigenschappen lezen"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr "Leuningen lezen"
 
@@ -21620,11 +21620,11 @@ msgstr "Leuningen lezen"
 msgid "Reading roofs"
 msgstr "Daken lezen"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr "Ruimten lezen"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr "Trappen lezen"
 

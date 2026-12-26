@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Перевірка оновлень…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr "Перевірка моделі"
 
@@ -21584,11 +21584,11 @@ msgstr "Читальні стелі"
 msgid "Reading columns"
 msgstr "Читання колонок"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr "Компоненти читання"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr "Читання дверей і вікон"
 
@@ -21608,11 +21608,11 @@ msgstr "Читання мас"
 msgid "Reading openings"
 msgstr "Отвори для читання"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr "Властивості читання"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr "Читання перил"
 
@@ -21620,11 +21620,11 @@ msgstr "Читання перил"
 msgid "Reading roofs"
 msgstr "Читання дахів"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr "Читальні зали"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr "Сходи для читання"
 

@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Güncellemeler denetleniyor…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr "Model denetleniyor"
 
@@ -21584,11 +21584,11 @@ msgstr "Tavanlar okunuyor"
 msgid "Reading columns"
 msgstr "Kolonlar okunuyor"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr "Bileşenler okunuyor"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr "Kapılar ve pencereler okunuyor"
 
@@ -21608,11 +21608,11 @@ msgstr "Kütleler okunuyor"
 msgid "Reading openings"
 msgstr "Boşluklar okunuyor"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr "Özellikler okunuyor"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr "Korkuluklar okunuyor"
 
@@ -21620,11 +21620,11 @@ msgstr "Korkuluklar okunuyor"
 msgid "Reading roofs"
 msgstr "Çatılar okunuyor"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr "Mahaller okunuyor"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr "Merdivenler okunuyor"
 
