@@ -3089,7 +3089,7 @@ impl BimApp {
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
-        self.image_grip_drag(ui, &response, rect, &view);
+        self.image_grip_drag(ui, &response, rect, &view, key);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
@@ -3649,8 +3649,8 @@ impl BimApp {
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
             .map(|q| self.snap(&model, level, &view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
-        self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
-        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.image_frames(&ui.painter_at(rect), rect, &view, key, hovered);
+        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view, key);
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
