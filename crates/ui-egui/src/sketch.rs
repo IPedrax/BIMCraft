@@ -2050,7 +2050,12 @@ impl BimApp {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let tip = msg!("Cancel Edit Mode: drop the lines, keep it as it was");
-                    if mode_button(ui, Icon::Close, "Cancel Edit Mode", tip, pal().error).clicked() {
+                    let cancel = mode_button(ui, Icon::Close, "Cancel Edit Mode", tip, pal().error);
+                    // Drawn here, not folded away: the Options Bar needs no pair of its own.
+                    if cancel.rect.is_positive() {
+                        self.mode_shown = ui.ctx().cumulative_pass_nr();
+                    }
+                    if cancel.clicked() {
                         self.cancel_sketch();
                     }
                     if self.sketch.is_some() && mode_button(ui, Icon::Check, "Finish Edit Mode", finish, pal().context).clicked() {
@@ -2368,7 +2373,7 @@ impl BimApp {
         if self.sketch.is_none() && !points && !group && !hosts {
             return;
         }
-        // The ribbon's own pair, at its right end, is enough while it shows: a second pair under it would be noise.
+        // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
         if self.profile == crate::style::Profile::Rev && self.mode_shown == ui.ctx().cumulative_pass_nr() {
             return;
         }
