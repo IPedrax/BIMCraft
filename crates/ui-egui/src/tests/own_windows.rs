@@ -5,7 +5,7 @@
 
 use super::*;
 use egui::{Context, Event, ImmediateViewport, RawInput, Rect, Vec2, ViewportId, ViewportInfo};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 thread_local! {
@@ -13,6 +13,12 @@ thread_local! {
     static SHOWN: RefCell<HashMap<ViewportId, (String, Rect)>> = RefCell::new(HashMap::new());
     /// How many passes each window's last frame ran: the last is the one shown.
     static PASSES: RefCell<HashMap<ViewportId, usize>> = RefCell::new(HashMap::new());
+    /// Whether a window takes a new size a frame after it is asked to, as the system's do; at once otherwise.
+    static LATE: Cell<bool> = const { Cell::new(false) };
+    /// The size each window was last asked to take.
+    static ASKED: RefCell<HashMap<ViewportId, Vec2>> = RefCell::new(HashMap::new());
+    /// Whether a list is open in each window after its last frame.
+    static LISTS: RefCell<HashMap<ViewportId, bool>> = RefCell::new(HashMap::new());
     /// The events waiting for a window's next frame.
     static QUEUE: RefCell<HashMap<ViewportId, Vec<Event>>> = RefCell::new(HashMap::new());
 }
@@ -29,7 +35,9 @@ fn own_windows(h: &mut Harness<BimApp>) {
 fn renderer() {
     Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let ImmediateViewport { ids, builder, mut viewport_ui_cb } = viewport;
-        let size = builder.inner_size.unwrap_or(vec2(400.0, 300.0));
+        let asked = builder.inner_size.unwrap_or(vec2(400.0, 300.0));
+        let had = ASKED.with(|a| a.borrow_mut().insert(ids.this, asked)).unwrap_or(asked);
+        let size = if LATE.get() { had } else { asked };
         let rect = Rect::from_min_size(builder.position.unwrap_or(Pos2::ZERO), size);
         SHOWN.with(|s| s.borrow_mut().insert(ids.this, (builder.title.clone().unwrap_or_default(), rect)));
         let events = QUEUE.with(|q| q.borrow_mut().remove(&ids.this)).unwrap_or_default();
@@ -45,7 +53,12 @@ fn renderer() {
         let info = ViewportInfo { inner_rect: Some(rect), outer_rect: Some(rect), focused: Some(true), ..ViewportInfo::default() };
         input.viewports.insert(ids.this, info);
         // eframe hands the window's textures to the card; here nothing draws them.
-        let mut out = ctx.run_ui(input, |ui| viewport_ui_cb(ui));
+        let mut list = false;
+        let mut out = ctx.run_ui(input, |ui| {
+            viewport_ui_cb(ui);
+            list = egui::Popup::is_any_open(ui.ctx());
+        });
+        LISTS.with(|l| l.borrow_mut().insert(ids.this, list));
         PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
     });
@@ -355,4 +368,40 @@ fn standard_colors_in_a_window_of_its_own_keeps_its_list() {
     let seen = sizes(&mut h, "Standard Colors", 16);
     let Some(first) = seen.first() else { panic!("no window of its own is called Standard Colors") };
     assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "it keeps its size: {seen:?}");
+}
+
+/// Settings' Assistant page with OpenRouter's long model list open: the window grows once at most to hold it, and rests. On a
+/// desktop, where a window takes its new size a frame after it is asked to, it was asked to grow and to shrink back in turn
+/// for as long as the list was open, a flicker (issue 869).
+#[test]
+fn settings_rests_while_openrouters_model_list_is_open() {
+    for long in [4, 20, 44] {
+        LATE.set(true);
+        let mut h = app(BOX);
+        h.set_size(vec2(1600.0, 1000.0));
+        own_windows(&mut h);
+        let a = &mut h.state_mut().assistant;
+        a.env = |_| None;
+        a.provider = bimcraft_assistant::Provider::OpenRouter;
+        a.catalog = Some((0..350).map(|i| format!("{i}{}", "m".repeat(long))).collect());
+        h.state_mut().settings_page = Some(crate::settings::Page::Assistant);
+        // Frames are stepped, not run to rest: a window that flickers never rests.
+        h.run_steps(8);
+        let w = window("Settings");
+        // The list's button, at the end of the Model row.
+        let at = pos2(656.0, 106.0);
+        let button = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for e in [Event::PointerMoved(at), button(true), button(false)] {
+            QUEUE.with(|q| q.borrow_mut().entry(w).or_default().push(e));
+            h.step();
+        }
+        let mut sizes = vec![window_rect(w).size()];
+        for _ in 0..20 {
+            h.step();
+            sizes.push(window_rect(w).size());
+        }
+        assert!(LISTS.with(|l| l.borrow().get(&w).copied()).unwrap_or(false), "the model list is open");
+        sizes.dedup();
+        assert!(sizes.len() <= 2, "names of {long}: the window went through {sizes:?}");
+    }
 }
