@@ -245,7 +245,8 @@ fn sides(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Value> {
 fn each_solid_of_a_sketch_of_several_outlines_is_drilled_alone() {
     // An extrusion of two outlines is two solids: a void through one leaves the other as it was, and one of two circles
     // drills both, each solid with its own hole and none of the other's.
-    let two = json!({"sketch": [sides(0.0, 0.0, 400.0, 400.0), sides(1000.0, 0.0, 1400.0, 400.0)].concat(), "from": 0, "to": 100});
+    let sketch = [sides(0.0, 0.0, 400.0, 400.0), sides(1000.0, 0.0, 1400.0, 400.0)].concat();
+    let two = json!({"sketch": sketch, "from": 0, "to": 100});
     let slab = 400.0 * 400.0 * 100.0;
     let hole = 200.0 * 200.0 * 100.0;
     let (f, values, _) = solids(vec![two.clone(), square(1100.0, 100.0, 1300.0, 300.0, -10.0, 110.0)]);
@@ -255,8 +256,8 @@ fn each_solid_of_a_sketch_of_several_outlines_is_drilled_alone() {
     assert!((volumes[0] - slab).abs() < 1e-3 && (volumes[1] - (slab - hole)).abs() < 1e-3, "{volumes:?}");
     assert_eq!(pieces[1].tris.len(), 32, "swept with its hole, not cut");
 
-    let both = json!({"sketch": [sides(100.0, 100.0, 300.0, 300.0), sides(1100.0, 100.0, 1300.0, 300.0)].concat(),
-                      "from": -10, "to": 110, "void": true});
+    let sketch = [sides(100.0, 100.0, 300.0, 300.0), sides(1100.0, 100.0, 1300.0, 300.0)].concat();
+    let both = json!({"sketch": sketch, "from": -10, "to": 110, "void": true});
     let (f, values, _) = solids(vec![two, both]);
     let pieces = f.pieces(&values).unwrap();
     assert_eq!(pieces.len(), 2);
