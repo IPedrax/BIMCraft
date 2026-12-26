@@ -1050,3 +1050,39 @@ fn curved_sweep_rejects_a_profile_crossing_the_axis_centre() {
     let e = err(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","height":150,"offset":4000}));
     assert!(e.contains("radius"), "{e}");
 }
+
+/// A mirror image of a wall with an edited profile has its shape the mirrored way round, and mirrored back is the wall again:
+/// the image runs back the other way, so its profile is measured from the other end.
+#[test]
+fn a_mirrored_walls_profile_is_the_mirror_image_of_it() {
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
+    run(
+        &mut s,
+        "modify",
+        json!({"id": wall, "profile": [[[0, 0], [6000, 0], [6000, 2000], [0, 4000]],
+            [[1000, 500], [2000, 500], [2000, 1500], [1000, 1500]]]}),
+    );
+    // Its corners along x and up, as the 3D view has them.
+    let corners = |s: &Session, id: u64| {
+        let mut out = std::collections::BTreeSet::new();
+        for solid in crate::view3d::solids(&s.model).iter().filter(|x| x.owner() == id) {
+            let mut tris = Vec::new();
+            solid.tris(&mut tris);
+            out.extend(tris.iter().flat_map(|t| t.p).map(|p| (p[0].round() as i64, p[2].round() as i64)));
+        }
+        out
+    };
+    let was = corners(&s, wall);
+    assert!([(0, 4000), (6000, 2000), (1000, 1500)].iter().all(|c| was.contains(c)), "{was:?}");
+    let held = s.model.wall(wall).unwrap().clone();
+    let r = run(&mut s, "mirror", json!({"ids": [wall], "axis": [[-1000, 0], [-1000, 1000]], "copy": true}));
+    let copy = s.model.elements.iter().find(|(id, e)| **id != wall && matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id);
+    let copy = copy.unwrap_or_else(|| panic!("a copy: {r}"));
+    assert_eq!(corners(&s, copy), was.iter().map(|(x, z)| (-2000 - x, *z)).collect());
+    // Twice over, it is what it was, loops and all.
+    for _ in 0..2 {
+        run(&mut s, "mirror", json!({"ids": [wall], "axis": [[2500, 0], [2500, 1000]]}));
+    }
+    assert_eq!(s.model.wall(wall).unwrap(), &held);
+}
