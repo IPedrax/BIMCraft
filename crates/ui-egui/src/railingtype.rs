@@ -717,23 +717,28 @@ impl BimApp {
             self.railing_hosts = None;
         }
         match self.railing_hosts {
-            Some(mut edit) => crate::ribbon::panel(ui, msg!("Railing Hosts"), |ui| {
-                let tip = msg!("Add: click the stairs, floors and other hosts the railing should stand on");
-                if crate::big_button(ui, Icon::AddToGroup, msg!("Add"), edit.pick == Some(HostPick::Add), tip).clicked() {
-                    edit.pick = (edit.pick != Some(HostPick::Add)).then_some(HostPick::Add);
+            Some(mut edit) => {
+                if !crate::ribbon::listing() {
+                    self.mode_shown = ui.ctx().cumulative_pass_nr();
                 }
-                let tip = msg!("Remove: click a highlighted host to take it away from the railing");
-                if crate::big_button(ui, Icon::RemoveFromGroup, msg!("Remove"), edit.pick == Some(HostPick::Remove), tip).clicked() {
-                    edit.pick = (edit.pick != Some(HostPick::Remove)).then_some(HostPick::Remove);
-                }
-                let tip = msg!("Finish: stop editing the hosts");
-                let finished =
-                    crate::inked_button(ui, Icon::Check, msg!("Finish"), false, tip, Some(crate::style::pal().context)).clicked();
-                self.railing_hosts = (!finished).then_some(edit);
-                if finished {
-                    self.selection = vec![edit.railing];
-                }
-            }),
+                crate::ribbon::panel(ui, msg!("Railing Hosts"), |ui| {
+                    let tip = msg!("Add: click the stairs, floors and other hosts the railing should stand on");
+                    if crate::big_button(ui, Icon::AddToGroup, msg!("Add"), edit.pick == Some(HostPick::Add), tip).clicked() {
+                        edit.pick = (edit.pick != Some(HostPick::Add)).then_some(HostPick::Add);
+                    }
+                    let tip = msg!("Remove: click a highlighted host to take it away from the railing");
+                    if crate::big_button(ui, Icon::RemoveFromGroup, msg!("Remove"), edit.pick == Some(HostPick::Remove), tip).clicked() {
+                        edit.pick = (edit.pick != Some(HostPick::Remove)).then_some(HostPick::Remove);
+                    }
+                    let tip = msg!("Finish: stop editing the hosts");
+                    let finished =
+                        crate::inked_button(ui, Icon::Check, msg!("Finish"), false, tip, Some(crate::style::pal().context)).clicked();
+                    self.railing_hosts = (!finished).then_some(edit);
+                    if finished {
+                        self.selection = vec![edit.railing];
+                    }
+                })
+            }
             None => {
                 let Some(id) = self.railing_selected() else { return };
                 crate::ribbon::panel(ui, msg!("Railing"), |ui| {

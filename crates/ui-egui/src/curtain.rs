@@ -1313,14 +1313,19 @@ impl BimApp {
 /// Walls given a curtain wall type stand on a face: their location line is the exterior or the interior one. One on another
 /// line would be refused, so the change waits on the question which face, or Cancel.
 impl BimApp {
-    /// `modify` with `p`, a change of type: asked first, where it makes walls on a line inside them curtain walls.
-    pub(crate) fn modify_type(&mut self, p: serde_json::Value) {
+    /// Whether `modify` with `p`, a change of type, makes walls on a line inside them curtain walls, and doesn't say which face.
+    pub(crate) fn asks_curtain_location(&self, p: &serde_json::Value) -> bool {
         let m = &self.session.model;
         let curtain = p["type"].as_str().and_then(|n| m.types.wall.get(n)).is_some_and(|t| t.curtain.is_some());
         let ids: Vec<Id> = p["ids"].as_array().map(|a| a.iter().filter_map(serde_json::Value::as_u64).collect()).unwrap_or_default();
         let inside =
             ids.iter().filter_map(|id| m.wall(*id)).any(|w| !matches!(w.location, Location::ExteriorFinish | Location::InteriorFinish));
-        if curtain && inside && p.get("location").is_none() {
+        curtain && inside && p.get("location").is_none()
+    }
+
+    /// `modify` with `p`, a change of type: asked first, where it makes walls on a line inside them curtain walls.
+    pub(crate) fn modify_type(&mut self, p: serde_json::Value) {
+        if self.asks_curtain_location(&p) {
             self.curtain_location = Some(p);
         } else {
             self.run("modify", p);

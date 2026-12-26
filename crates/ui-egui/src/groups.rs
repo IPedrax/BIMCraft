@@ -327,6 +327,9 @@ impl BimApp {
         if self.editing_group().is_none() {
             return;
         }
+        if !crate::ribbon::listing() {
+            self.mode_shown = ui.ctx().cumulative_pass_nr();
+        }
         panel(ui, msg!("Edit Group"), |ui| {
             let mode = self.group_pick();
             let tip = msg!("Add: click elements (greyed now) to add them to the group; click Add again to stop. They join at Finish");

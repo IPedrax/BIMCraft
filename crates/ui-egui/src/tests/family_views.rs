@@ -33,6 +33,15 @@ pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictu
     (h, pictures)
 }
 
+/// The family's view as wide as beside BIMCraft's Tools palette, which a family's tab doesn't draw: for a test whose places or
+/// frame depend on it.
+pub(super) fn narrow(h: &mut Harness<BimApp>) {
+    h.set_size(vec2(1360.0, 1200.0));
+    for _ in 0..4 {
+        h.run();
+    }
+}
+
 fn boxed() -> (Harness<'static, BimApp>, Pictures) {
     open(BOX_FAMILY, "Box")
 }

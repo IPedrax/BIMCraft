@@ -1531,7 +1531,7 @@ impl FamilyEditor {
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
             self.views.cache = Some(cache);
-            self.zoom_and_pan(ui, &response, which, view.scale);
+            self.zoom_and_pan(ui, &response, which, view);
             return None;
         }
         // A symbolic line, a fill or a label takes the plan's clicks until it is done; the family is drawn under it.
@@ -1545,7 +1545,7 @@ impl FamilyEditor {
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
             self.views.cache = Some(cache);
-            self.zoom_and_pan(ui, &response, which, view.scale);
+            self.zoom_and_pan(ui, &response, which, view);
             return problem;
         }
         let c = self.views.cache.as_ref().filter(|c| c.which == which)?;
@@ -1718,7 +1718,7 @@ impl FamilyEditor {
                     problem = self.picked(&Arc::new(base.clone()), plane, line);
                 }
                 self.views.cache = Some(cache);
-                self.zoom_and_pan(ui, &response, which, view.scale);
+                self.zoom_and_pan(ui, &response, which, view);
                 return problem;
             }
             // Pick Lines: a reference plane's or a reference line's trace, else the nearest edge of another form's outline. With
@@ -1867,7 +1867,7 @@ impl FamilyEditor {
             if let Some(Some(e)) = aligned {
                 return Some(e);
             }
-            self.zoom_and_pan(ui, &response, which, view.scale);
+            self.zoom_and_pan(ui, &response, which, view);
             return problem;
         }
         let values = self.values();
@@ -2952,7 +2952,7 @@ impl FamilyEditor {
             self.views.symbol_drag = None;
         }
         let param_let_go = response.drag_stopped() || !ui.input(|i| i.pointer.primary_down());
-        self.zoom_and_pan(ui, &response, which, view.scale);
+        self.zoom_and_pan(ui, &response, which, view);
         // A handle's drag through a parameter begun; none can move it: the drag given up, saying why.
         if let Some((i, target, names)) = begin_param
             && let Err(e) = self.start_param_drag(i, target, &names, true)
@@ -3294,19 +3294,27 @@ impl FamilyEditor {
         if found.kind == bimcraft_core::snap::Kind::Free { q } else { bimcraft_core::geom::micron(found.at) }
     }
 
-    /// How close view `which` is, by the wheel over it, and where, moved by the middle button (its `scale`, pixels a mm).
-    pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, scale: f64) {
+    /// How close view `which` is, by the wheel over it, about the point under the pointer as in the project's views, and where,
+    /// moved by the middle button. `view` is how it is drawn now.
+    pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, view: View) {
         let mut frame = self.views.frames.get(&which).copied().unwrap_or((1.0, (0.0, 0.0)));
         let before = frame;
         if response.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
                 frame.0 = (frame.0 * f64::from(scroll * 0.003).exp()).clamp(0.05, 50.0);
+                // The view's middle moves by what keeps the point under the pointer where it is. The drawing is the pane's size only
+                // up to a cap, so its middle is asked of the view, not of the pane.
+                if let (Some(p), Some(pane)) = (response.hover_pos(), self.views.pane) {
+                    let q = view.mm((p.x - pane.min.x, p.y - pane.min.y));
+                    let k = 1.0 - before.0 / frame.0;
+                    frame.1 = (frame.1.0 + (q.0 - view.cx) * k, frame.1.1 + (q.1 - view.cy) * k);
+                }
             }
         }
         if response.dragged_by(PointerButton::Middle) {
             let d = response.drag_delta();
-            frame.1 = (frame.1.0 - f64::from(d.x) / scale, frame.1.1 + f64::from(d.y) / scale);
+            frame.1 = (frame.1.0 - f64::from(d.x) / view.scale, frame.1.1 + f64::from(d.y) / view.scale);
         }
         if frame != before {
             self.views.frames.insert(which, frame);

@@ -106,13 +106,7 @@ impl BimApp {
     /// The sweep a click would add, halftone, over the picture.
     pub(crate) fn paint_sweep(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let Some(aim) = self.orbit.sweep.as_ref() else { return };
-        let fill = Color32::from_rgba_unmultiplied(128, 128, 128, 110);
-        for t in &aim.tris {
-            let q = t.map(screen);
-            if q.iter().all(|v| v.is_finite()) {
-                p.add(egui::Shape::convex_polygon(q.to_vec(), fill, Stroke::NONE));
-            }
-        }
+        p.add(ghost(aim.tris.iter().map(|t| t.map(screen))));
     }
 
     /// A click of Wall: Sweep in the 3D view: the sweep aimed at under the cursor, added. Says why where it can't be.
@@ -170,5 +164,48 @@ impl BimApp {
         if ui.selectable_label(self.sweep_vertical, t("Vertical")).clicked() {
             self.sweep_vertical = true;
         }
+    }
+}
+
+/// The sweep to come, halftone, as one mesh. A polygon for each triangle would have its edges smoothed, which pushes the corners
+/// of a thin one (a curved profile is full of them) far out of it, as stray lines over the picture.
+fn ghost(tris: impl Iterator<Item = [Pos2; 3]>) -> egui::Shape {
+    let fill = Color32::from_rgba_unmultiplied(128, 128, 128, 110);
+    let mut mesh = egui::Mesh::default();
+    for t in tris.filter(|t| t.iter().all(|v| v.is_finite())) {
+        let i = mesh.vertices.len() as u32;
+        for q in t {
+            mesh.colored_vertex(q, fill);
+        }
+        mesh.add_triangle(i, i + 1, i + 2);
+    }
+    egui::Shape::mesh(mesh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_needle_of_a_curved_profile_paints_inside_itself() {
+        // Triangles as thin as a round profile's are on screen, seen nearly edge on: a hair wide and 400 px long.
+        let needles = [
+            [Pos2::new(100.0, 100.0), Pos2::new(500.0, 100.2), Pos2::new(500.0, 100.25)],
+            [Pos2::new(100.0, 200.0), Pos2::new(300.0, 200.01), Pos2::new(500.0, 200.0)],
+        ];
+        let shape = egui::epaint::ClippedShape::new(Rect::EVERYTHING, ghost(needles.into_iter()));
+        let ctx = egui::Context::default();
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+        let mut drawn = Rect::NOTHING;
+        for p in ctx.tessellate(vec![shape], 1.0) {
+            if let egui::epaint::Primitive::Mesh(mesh) = p.primitive {
+                assert!(!mesh.vertices.is_empty());
+                drawn = drawn.union(mesh.calc_bounds());
+            }
+        }
+        assert!(
+            drawn.is_positive() && Rect::from_min_max(Pos2::new(98.0, 98.0), Pos2::new(502.0, 202.0)).contains_rect(drawn),
+            "{drawn:?}"
+        );
     }
 }

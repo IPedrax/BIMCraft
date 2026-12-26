@@ -406,7 +406,10 @@ finished (`Canvas::quick`, `BimApp::finish_drag`: grips, crop regions, a sheet's
 that drag's start replaced comes back (`BimApp::grab`) for the click to pick from. A slower press is the drag it is. In the 3D view
 a captured window or wall placement drag commits even when quick; another quick press is a click, and a camera the hand turned
 meanwhile goes back (`Orbit::before`). There, as in Revit, Shift and the middle button orbit, round the point under the pointer,
-and the middle button alone pans. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
+and the middle button alone pans. With something selected the orbit turns about the middle of the selection's box instead, so
+what is being worked on stays where it is in the picture (`Scene::orbit_pivot`, asked once as the drag begins and kept in
+`Orbit::about`); a selection whose middle is out of the picture, off to a side or behind the eye, is passed over and the point
+under the pointer serves, since turning about a point out of sight would swing the view away. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
 mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
 (`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
@@ -586,7 +589,8 @@ palette like the others, so it docks on any side, floats and closes, and the set
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
 names (`ribbon::rows`, which draws a tab's own panel code in the list mode a folded panel uses), the Select panel once
 (`ribbon::skip_select`), the contextual tab's rows named for the tool in hand or the selection, and the open tab's. The rows scroll both ways
-and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. BIMCraft's default
+and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. A family's tab
+never draws it either (`drawn_stack`): its tools work on the project, and the family document has a ribbon of its own. BIMCraft's default
 layout (`Docking::default`) is the Tools palette on the left and Properties over the Project Browser on the right, which BIMCraft calls the
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
@@ -932,7 +936,9 @@ on a schedule row in an inactive window both activates that window and picks wha
 activates it. A pick made on a schedule row is applied once, after every view has drawn (`BimApp::pending_pick`), so the plan,
 the section and the 3D view all show it in the same frame. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
-fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
+fills it, and a click on it never reaches the view. While a sketch, a toposolid's points, Edit Group or a railing's Edit Hosts (Finish alone) is open it starts with Finish and Cancel
+(`BimApp::mode_chips`) in the Tools palette's layout, where the palette's own pair moves with the list over it; under the ribbon it has them
+only while the ribbon doesn't show its Mode panel (`mode_shown`). File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
 Text holds 4.5:1 and a focus ring or an icon 3:1 on what it sits on, in both themes (`style::tests` computes WCAG's ratio for every pair the
 window draws): `accent` is for fills, strokes and the drawing, `accent_ink` for the accent as text, an icon or a focus ring
