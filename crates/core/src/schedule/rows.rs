@@ -85,7 +85,16 @@ pub(super) struct Maker<'a> {
 fn plain(cat: &str) -> bool {
     !matches!(
         cat,
-        "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | KEYNOTE | crate::revisions::LIST
+        "curtainpanel"
+            | "mullion"
+            | "fascia"
+            | "gutter"
+            | "wallsweep"
+            | "framingmember"
+            | "planting"
+            | "massfloor"
+            | KEYNOTE
+            | crate::revisions::LIST
     )
 }
 
@@ -243,7 +252,7 @@ pub(crate) struct Store {
     settled: HashMap<TableKey, Settled>,
 }
 
-/// The table of a schedule that reads more than its elements (a material takeoff, wall sweeps, fascias, areas), and what it is of.
+/// The table of a schedule that reads more than its elements (a material takeoff, wall sweeps, fascias, gutters, areas), and what it is of.
 struct Settled {
     sc: Schedule,
     /// What it lists no more than, where that is what plans show.

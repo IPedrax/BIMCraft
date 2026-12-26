@@ -3406,7 +3406,7 @@ pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>)
 }
 
 /// Whether an edit of a type or a material reaches schedule `sc` other than through the elements' state its table is kept by: a
-/// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type,
+/// takeoff reads the materials' densities and the types' layers, a sweep, a fascia and a gutter their profile's family and their type,
 /// a keynote legend its table and the tags, areas their types' sets and total groups.
 /// The project's revisions are no elements either, and what a cloud or a sheet says of them follows the list.
 /// [`rows::settled`] is told of it.
@@ -3414,7 +3414,7 @@ fn reads_types(sc: &Schedule) -> bool {
     sc.takeoff.is_some()
         || matches!(
             category(&sc.of).as_str(),
-            "wallsweep" | "fascia" | "area" | "sheet" | keynotes::KEYNOTE | crate::revisions::LIST | crate::revisions::CLOUD
+            "wallsweep" | "fascia" | "gutter" | "area" | "sheet" | keynotes::KEYNOTE | crate::revisions::LIST | crate::revisions::CLOUD
         )
 }
 
