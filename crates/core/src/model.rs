@@ -2844,6 +2844,14 @@ pub struct Run {
     pub offset: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_offset: Option<f64>,
+    /// Signed physical extension (mm) at the start end beyond its trimmed/mitred cap; positive extends outward,
+    /// negative cuts back inward, leaving the analytical line (`start`..`end`) unchanged. Beams only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_extension: f64,
+    /// Signed physical extension (mm) at the end beyond its trimmed/mitred cap; positive extends outward,
+    /// negative cuts back inward, leaving the analytical line (`start`..`end`) unchanged. Beams only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub end_extension: f64,
     #[serde(default)]
     pub justify: Justify,
     /// Whether it joins its neighbours at its ends (Revit's Allow Join): on unless turned off, so its ends mitre against
@@ -14354,6 +14362,7 @@ impl Model {
             project_info,
             grouped,
             panel_cells,
+            run_index,
         } = t;
         let who = format!("{} {id}", e.category());
         // What Join Geometry cuts it with (T23): walls, floors, roofs and ceilings, never itself, none twice, none it cuts back;
@@ -15843,7 +15852,7 @@ impl Model {
             }
             run_arm!(r) => {
                 let (category, none) = (e.category(), BTreeMap::new());
-                let t = known(&who, &r.type_name, self.types.runs.get(category).unwrap_or(&none))?;
+                let rt = known(&who, &r.type_name, self.types.runs.get(category).unwrap_or(&none))?;
                 level_ok(r.level)?;
                 point(&format!("{who} start"), r.start)?;
                 point(&format!("{who} end"), r.end)?;
@@ -15851,8 +15860,18 @@ impl Model {
                 if let Some(o) = r.end_offset {
                     coord(&format!("{who} end_offset"), o)?;
                 }
+                coord(&format!("{who} start_extension"), r.start_extension)?;
+                coord(&format!("{who} end_extension"), r.end_extension)?;
+                if category != "beam" && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+                    return Err(format!("{who}: `start_extension` and `end_extension` apply only to beams"));
+                }
                 text(&who, "system", &r.system)?;
-                crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                let g = crate::runs::Geom::of(self, r, rt);
+                crate::runs::check(&who, category, &g)?;
+                if r.start_extension != 0.0 || r.end_extension != 0.0 {
+                    let idx = run_index.get_or_insert_with(|| crate::walls::Index::new(self));
+                    crate::runs::check_extensions(&who, self, id, &g, r.start_extension, r.end_extension, Some(idx))?;
+                }
             }
             Element::Stair(st) => {
                 if !st.type_name.is_empty() {
@@ -16668,6 +16687,8 @@ struct Tally<'a> {
     grouped: BTreeMap<Guid, Id>,
     /// The curtain wall cells a wall stands in so far.
     panel_cells: BTreeSet<(Guid, i64, i64)>,
+    /// Spatial index for checking joined beam end extensions without O(N^2) neighbor scans; built lazily.
+    run_index: Option<crate::walls::Index>,
 }
 
 #[cfg(test)]

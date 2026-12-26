@@ -100,6 +100,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     end: point(b[0], b[1]),
                     offset,
                     end_offset: (end != offset).then_some(end),
+                    start_extension: 0.0,
+                    end_extension: 0.0,
                     justify: Justify::Centre,
                     join: true,
                     system: String::new(),

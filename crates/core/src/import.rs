@@ -3928,6 +3928,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             end: micron(r.flat(found.end)),
             offset: z0,
             end_offset: ((z1 - z0).abs() > 1e-6).then_some(z1),
+            start_extension: 0.0,
+            end_extension: 0.0,
             justify,
             join: true,
             system,

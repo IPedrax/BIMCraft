@@ -358,6 +358,8 @@ fn beam(
         end,
         offset,
         end_offset,
+        start_extension: 0.0,
+        end_extension: 0.0,
         justify: Justify::Top,
         join: true,
         system: String::new(),

@@ -106,6 +106,24 @@ impl Geom {
         Geom { a: [g.a[0], g.a[1], z0 + shift], b: [g.b[0], g.b[1], z1 + shift], ..g }
     }
 
+    /// Its endpoints shifted outward along its 3D centre line by `start_ext` at `a` and `end_ext` at `b`
+    /// (negative values cut back inward). Unchanged when upright or when both extensions are zero.
+    pub fn extended(&self, start_ext: f64, end_ext: f64) -> Geom {
+        if (start_ext == 0.0 && end_ext == 0.0) || self.vertical() {
+            return *self;
+        }
+        let len = self.length();
+        if len <= TOL {
+            return *self;
+        }
+        let u = [(self.b[0] - self.a[0]) / len, (self.b[1] - self.a[1]) / len, (self.b[2] - self.a[2]) / len];
+        Geom {
+            a: [self.a[0] - u[0] * start_ext, self.a[1] - u[1] * start_ext, self.a[2] - u[2] * start_ext],
+            b: [self.b[0] + u[0] * end_ext, self.b[1] + u[1] * end_ext, self.b[2] + u[2] * end_ext],
+            ..*self
+        }
+    }
+
     /// Along the centre line: its true length.
     pub fn length(&self) -> f64 {
         self.plan_length().hypot(self.b[2] - self.a[2])
@@ -430,22 +448,69 @@ fn arms(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>)
 /// its own — faces crossing near the node (no farther than the widest arm is wide: past that the end goes
 /// square), the node itself between them where several meet there, and just the two faces where it ends on one.
 fn cap(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>) -> Vec<P2> {
+    let ext = m.elements.get(id).and_then(Element::run).map_or(0.0, |r| if at_end { r.end_extension } else { r.start_extension });
+    cap_with_ext(m, id, at_end, g, index, ext)
+}
+
+fn cap_with_ext(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>, ext: f64) -> Vec<P2> {
     let (arms, through) = arms(m, id, at_end, g, index);
     let n = arms.len();
     let Some(i) = arms.iter().position(|a| a.mine) else { return Vec::new() };
     let (prev, me, next) = (&arms[(i + n - 1) % n], &arms[i], &arms[(i + 1) % n]);
-    if n < 2 {
-        return vec![me.cw, me.ccw];
-    }
-    let node = if at_end { P2(g.b[0], g.b[1]) } else { P2(g.a[0], g.a[1]) };
-    let limit = arms.iter().map(|a| a.thick).fold(0.0, f64::max);
-    let meet = |face: P2, other: P2, other_way: P2| {
-        geom::line_intersection(face, face + me.way, other, other + other_way)
-            .filter(|c| (-limit..=limit).contains(&(*c - node).dot(me.way)))
-            .unwrap_or(face)
+    let mut pts = if n < 2 {
+        vec![me.cw, me.ccw]
+    } else {
+        let node = if at_end { P2(g.b[0], g.b[1]) } else { P2(g.a[0], g.a[1]) };
+        let limit = arms.iter().map(|a| a.thick).fold(0.0, f64::max);
+        let meet = |face: P2, other: P2, other_way: P2| {
+            geom::line_intersection(face, face + me.way, other, other + other_way)
+                .filter(|c| (-limit..=limit).contains(&(*c - node).dot(me.way)))
+                .unwrap_or(face)
+        };
+        let (cw, ccw) = (meet(me.cw, prev.ccw, prev.way), meet(me.ccw, next.cw, next.way));
+        if through { vec![cw, ccw] } else { vec![cw, node, ccw] }
     };
-    let (cw, ccw) = (meet(me.cw, prev.ccw, prev.way), meet(me.ccw, next.cw, next.way));
-    if through { vec![cw, ccw] } else { vec![cw, node, ccw] }
+    if ext != 0.0 {
+        for p in &mut pts {
+            *p = *p - me.way * ext;
+        }
+    }
+    pts
+}
+
+/// Checks that a beam's signed `start_extension` and `end_extension` leave at least 1 mm of physical length
+/// (and do not invert a flat joined beam's caps).
+pub(crate) fn check_extensions(
+    who: &str,
+    m: &Model,
+    id: Id,
+    g: &Geom,
+    start_ext: f64,
+    end_ext: f64,
+    index: Option<&walls::Index>,
+) -> Result<(), String> {
+    if g.vertical() {
+        return Err(format!("{who}: `start_extension` and `end_extension` do not apply to an upright run"));
+    }
+    if g.length() + start_ext + end_ext < 1.0 - TOL {
+        return Err(format!(
+            "{who}: `start_extension` ({start_ext:.1} mm) and `end_extension` ({end_ext:.1} mm) leave the beam shorter than 1 mm"
+        ));
+    }
+    if joinable(g) {
+        let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+        let way = (b - a).unit();
+        let start_cap = cap_with_ext(m, id, false, g, index, start_ext);
+        let end_cap = cap_with_ext(m, id, true, g, index, end_ext);
+        let start_max = start_cap.iter().map(|p| (*p - a).dot(way)).fold(f64::NEG_INFINITY, f64::max);
+        let end_min = end_cap.iter().map(|p| (*p - a).dot(way)).fold(f64::INFINITY, f64::min);
+        if start_max.is_finite() && end_min.is_finite() && end_min - start_max < 1.0 - TOL {
+            return Err(format!(
+                "{who}: `start_extension` ({start_ext:.1} mm) and `end_extension` ({end_ext:.1} mm) leave less than 1 mm between its trimmed ends"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Run `id`'s outline in plan: its caps and its faces, mitred against the runs and (of a strip footing) the walls
@@ -461,7 +526,10 @@ pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     let Some(g) = m.run_geom(e) else { return Vec::new() };
     if !joinable(&g) {
-        return g.footprint();
+        return match e.run() {
+            Some(r) if r.start_extension != 0.0 || r.end_extension != 0.0 => g.extended(r.start_extension, r.end_extension).footprint(),
+            _ => g.footprint(),
+        };
     }
     // Its faces are straight, so the caps alone carry the corners, as a straight wall's caps do: each cap's last
     // point lies on the face the next cap's first lies on, and the ring closes along the other face.
@@ -712,6 +780,8 @@ mod tests {
             end: b,
             offset,
             end_offset,
+            start_extension: 0.0,
+            end_extension: 0.0,
             justify,
             join: true,
             system: String::new(),
