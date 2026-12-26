@@ -42,6 +42,12 @@ pub struct ConcreteRules {
     pub beam: BeamRules,
     pub column: ColumnRules,
     pub floor: FloorRules,
+    /// A footing's main bars, where the code has a rule for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footing: Option<FootingRules>,
+    /// A footing's mesh on its bottom by a document of its own over the code (Romania's NP 112-2014), where one is held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footing_net: Option<NetRules>,
     /// The detailing rules: each optional, and a check a code hasn't the rules of is skipped with a note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bond: Option<BondRules>,
@@ -52,8 +58,8 @@ pub struct ConcreteRules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<SpacingRules>,
     /// The item of the code each check cites, by the check: `cover`, `cover_ground`, `beam_ratio`, `beam_skin`,
-    /// `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`, `column_stirrup`, `floor`, `spacing`, `anchorage`,
-    /// `lap`, `lap_bar_max`.
+    /// `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`, `column_stirrup`, `floor`, `footing`,
+    /// `footing_anchorage`, `spacing`, `anchorage`, `lap`, `lap_bar_max`.
     pub items: BTreeMap<String, String>,
 }
 
@@ -141,6 +147,32 @@ pub struct FloorRules {
     pub spacing_max: f64,
 }
 
+/// A footing's main bars (a strip footing's are the bars across it): the least diameter, mm.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FootingRules {
+    pub bar_dia_min: f64,
+}
+
+/// A footing's mesh on its bottom (a strip footing's bars across it), by a document other than the code's standard, which its
+/// notes cite: the least diameter, the least and the most distance between the bars' centres (mm), and their ends turned up by
+/// `hook_d` times d, the bar's depth under the top, or as far as the top cover lets the hooks reach where that is less.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetRules {
+    /// The document and its item, as a note cites them: `NP 112-2014`, `II.6.1.1 (3) a`.
+    pub standard: String,
+    pub item: String,
+    pub bar_dia_min: f64,
+    pub spacing_min: f64,
+    pub spacing_max: f64,
+    pub hook_d: f64,
+    /// The item that sends the bars along a strip footing under a concrete wall to other rules, which a bar list can't tell:
+    /// said as not checked.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub along_item: String,
+}
+
 pub(super) fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -216,6 +248,18 @@ impl crate::codes::Section for ConcreteRules {
             || b.skin_ratio.is_some_and(|r| r > 1.0)
         {
             return Err("concrete: a steel ratio is a fraction of the section, the least no more than the most".into());
+        }
+        if self.footing.as_ref().is_some_and(|f| !f.bar_dia_min.is_finite() || f.bar_dia_min <= 0.0 || f.bar_dia_min > 100.0) {
+            return Err("concrete: a footing's `bar_dia_min` is from 0 to 100 mm".into());
+        }
+        if let Some(n) = &self.footing_net {
+            let numbers = [n.bar_dia_min, n.spacing_min, n.spacing_max, n.hook_d];
+            if numbers.iter().any(|v| !v.is_finite() || *v < 0.0 || *v > 100_000.0) || n.spacing_min > n.spacing_max || n.hook_d > 10.0 {
+                return Err("concrete: a footing's net limits are positive, its least spacing no more than its most".into());
+            }
+            if [&n.standard, &n.item, &n.along_item].iter().any(|s| s.chars().count() > 64) || n.standard.trim().is_empty() {
+                return Err("concrete: a footing net's `standard` is named, and it and its items are 64 characters at most".into());
+            }
         }
         detailing::check(
             &self.classes,
@@ -300,6 +344,13 @@ pub(super) fn widest(mut xs: Vec<f64>) -> f64 {
     xs.sort_by(f64::total_cmp);
     xs.dedup_by(|a, b| (*a - *b).abs() < TOL);
     xs.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max)
+}
+
+/// The closest neighbours among `xs`, the ones within `TOL` of each other being one; none for fewer than two.
+fn closest(mut xs: Vec<f64>) -> Option<f64> {
+    xs.sort_by(f64::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() < TOL);
+    xs.windows(2).map(|w| w[1] - w[0]).reduce(f64::min)
 }
 
 /// `x` as a percentage, as a note says it: 0.0015 is 0.15, never 0.15000000000000002.
@@ -601,14 +652,158 @@ impl Norm {
         notes.done()
     }
 
-    /// A footing, cast on the ground: its cover and the clear distance between its bars, its frame `f`.
-    pub(super) fn footing(&self, cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
+    /// A footing, cast on the ground: its cover, the clear distance between its bars, its frame `f` (`c` up from its bottom),
+    /// `thick` thick.
+    pub(super) fn footing(&self, thick: f64, cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
         let mut notes = Said::default();
         self.cover("footing", true, cv, bars, &mut notes);
         let row = |layer: &str, axis| -> Row {
             on(bars, &[layer]).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| (along(f, axis, *p), b.diameter))).collect()
         };
         self.spacing(vec![("mesh x", row("mesh x", f.b)), ("mesh y", row("mesh y", f.a))], Vec::new(), &mut notes);
+        let mesh = [("mesh x", f.b), ("mesh y", f.a)];
+        self.main_bars(&mesh, bars, &mut notes);
+        self.net(&mesh, (f, thick), cv, bars, &mut notes);
         notes.done()
+    }
+
+    /// A strip footing `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up from mid-height): its
+    /// cover, the clear distance between its bars, and its bars across it as a footing's main bars and its mesh.
+    pub(super) fn strip(&self, h: f64, cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
+        let mut notes = Said::default();
+        self.cover("footing", true, cv, bars, &mut notes);
+        let row = |layer: &str, axis| -> Row {
+            on(bars, &[layer]).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| (along(f, axis, *p), b.diameter))).collect()
+        };
+        self.spacing(vec![("transverse", row("transverse", f.a)), ("longitudinal", row("longitudinal", f.b))], Vec::new(), &mut notes);
+        let across = [("transverse", f.a)];
+        self.main_bars(&across, bars, &mut notes);
+        self.net(&across, (f, h / 2.0), cv, bars, &mut notes);
+        self.corner_arms(h, f, bars, &mut notes);
+        if let Some(n) = &self.rules.footing_net
+            && !n.along_item.is_empty()
+            && on(bars, &["longitudinal"]).next().is_some()
+        {
+            notes.skip(format!("the bars along it under a concrete wall ({} {}: a foundation beam's)", n.standard, n.along_item));
+        }
+        notes.done()
+    }
+
+    /// The arms the bars along a strip footing `h` thick bend by in plan into a strip they meet (a leg that doesn't run along
+    /// the frame's `a`): each an anchorage in tension in the strip it bends into, checked against lbd with α1 to α5 1 (the
+    /// bend is in plan, its cover to the side not known), σsd = fyd.
+    fn corner_arms(&self, h: f64, f: &Frame, bars: &[Bar], notes: &mut Said) {
+        let a = [f.a[0], f.a[1]];
+        let leg = |p: &P3, q: &P3| {
+            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+            let l = (dx * dx + dy * dy).sqrt();
+            ((dx * a[0] + dy * a[1]).abs() < l * (1.0 - 1e-6) && l > TOL).then_some(l)
+        };
+        // The shortest arm of each diameter and grade, with its bar's height over the bottom.
+        let mut arms: BTreeMap<(u64, String), (f64, f64, f64)> = BTreeMap::new();
+        for b in on(bars, &["longitudinal"]) {
+            let n = b.path.len();
+            if n < 3 {
+                continue;
+            }
+            let height = along(f, f.c, b.path[1]) + h / 2.0;
+            for l in [leg(&b.path[0], &b.path[1]), leg(&b.path[n - 2], &b.path[n - 1])].into_iter().flatten() {
+                let e = arms.entry(((b.diameter * 1000.0) as u64, b.grade.clone())).or_insert((l, b.diameter, height));
+                if l < e.0 {
+                    *e = (l, b.diameter, height);
+                }
+            }
+        }
+        if arms.is_empty() || self.unchecked("corner arm anchorage", &["bond", "anchorage"], notes) {
+            return;
+        }
+        let Some(r) = self.rules.anchorage.as_ref() else { return };
+        for ((_, grade), (l, d, height)) in arms {
+            let good = self.good(Some(height), h);
+            let Ok(lb) = self.lb_rqd(d, &grade, good) else {
+                notes.skip(format!("corner arm anchorage of {d} mm bars of {grade} (no bond factor for their surface)"));
+                continue;
+            };
+            let lbd = lb.max(r.tension_min.of(lb, d));
+            if l < lbd - EPS {
+                notes.push(format!(
+                    "{}: the bars of {d} mm along it bend by a corner arm of {l:.0} mm, under the lbd of {lbd:.0} mm in tension (α1 to α5 1, {} bond, σsd = fyd, C{})",
+                    self.cite("anchorage"),
+                    if good { "good" } else { "poor" },
+                    self.fck.unwrap_or_default()
+                ));
+            }
+        }
+    }
+
+    /// A footing's main bars (`layers`, by the axis they're spaced along): the code's least diameter, and their anchorage, which
+    /// is found from the soil's pressure and isn't checked.
+    fn main_bars(&self, layers: &[(&str, P3)], bars: &[Bar], notes: &mut Said) {
+        let Some(r) = &self.rules.footing else { return };
+        let names: Vec<&str> = layers.iter().map(|l| l.0).collect();
+        if on(bars, &names).next().is_none() {
+            return;
+        }
+        let cite = self.cite("footing");
+        for (layer, _) in layers {
+            let thin = thinnest(bars, &[layer]);
+            if thin > 0.0 && thin < r.bar_dia_min - EPS {
+                notes.push(format!(
+                    "{cite}: the {layer} bars of {thin} mm are under the {} mm least for a footing's main bars",
+                    r.bar_dia_min
+                ));
+            }
+        }
+        notes.skip(format!("anchorage of the main bars ({}: from the soil's pressure)", self.cite("footing_anchorage")));
+    }
+
+    /// A footing's mesh on its bottom (`layers`, by the axis they're spaced along), by the document over the code that has one:
+    /// the least diameter, the distance between the bars' centres, and the hooks, d long or as far as the top cover lets them
+    /// reach (`top`, the top face's height on the frame's `c`).
+    fn net(&self, layers: &[(&str, P3)], (f, top): (&Frame, f64), cv: &Cover, bars: &[Bar], notes: &mut Said) {
+        let Some(n) = &self.rules.footing_net else { return };
+        let cite = format!("{} {}", n.standard, n.item);
+        // A bar lies at its lowest point; a hook is its first leg, where it has one at each end.
+        let low = |b: &Bar| b.path.iter().map(|p| along(f, f.c, *p)).fold(f64::INFINITY, f64::min);
+        let hook = |b: &Bar| match b.path.as_slice() {
+            [p, q, _, _] => (along(f, f.c, *p) - along(f, f.c, *q)).abs(),
+            _ => 0.0,
+        };
+        let names: Vec<&str> = layers.iter().map(|l| l.0).collect();
+        // One hook is turned up for all the layers: it reaches no higher than the top cover lets the highest layer's.
+        let room = on(bars, &names).map(|b| top - cv.top - low(b) - b.diameter / 2.0).fold(f64::INFINITY, f64::min);
+        for (layer, axis) in layers {
+            let one = [*layer];
+            let Some(first) = on(bars, &one).next() else { continue };
+            let thin = thinnest(bars, &[layer]);
+            if thin < n.bar_dia_min - EPS {
+                notes.push(format!("{cite}: the {layer} bars of {thin} mm are under the {} mm least", n.bar_dia_min));
+            }
+            let xs: Vec<f64> = on(bars, &[layer]).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| along(f, *axis, *p))).collect();
+            let gap = widest(xs.clone());
+            if gap > n.spacing_max + EPS {
+                notes.push(format!("{cite}: the {layer} bars are {gap:.0} mm apart, over the {} mm most", n.spacing_max));
+            }
+            let close = closest(xs);
+            if close.is_some_and(|c| c < n.spacing_min - EPS) {
+                notes.push(format!(
+                    "{cite}: the {layer} bars are {:.0} mm apart, under the {} mm least",
+                    close.unwrap_or_default(),
+                    n.spacing_min
+                ));
+            }
+            let d = top - low(first);
+            let need = (n.hook_d * d).min(room);
+            let have = on(bars, &[layer]).map(hook).fold(f64::INFINITY, f64::min);
+            let reach =
+                if need < n.hook_d * d - EPS { format!(", as far as the top cover lets them: {need:.0} mm") } else { String::new() };
+            if have <= EPS {
+                notes.push(format!("{cite}: the {layer} bars have no ends turned up; they turn up {need:.0} mm (d = {d:.0} mm{reach})"));
+            } else if have < need - EPS {
+                notes.push(format!(
+                    "{cite}: the {layer} bars' ends turn up {have:.0} mm, under the {need:.0} mm they should (d = {d:.0} mm{reach})"
+                ));
+            }
+        }
     }
 }

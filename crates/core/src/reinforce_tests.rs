@@ -1,4 +1,4 @@
-//! Bars by rules: `reinforce` arms a beam, a column, a footing or a floor from the cover and the bars, stirrups and meshes it is
+//! Bars by rules: `reinforce` arms a beam, a column, a footing, a strip footing or a floor from the cover and the bars, stirrups and meshes it is
 //! told, through the commands every front end drives.
 
 use serde_json::{Value, json};
@@ -1419,6 +1419,330 @@ fn every_note_of_either_standard_starts_with_the_standard_and_a_clause() {
     }
 }
 
+/// A strip footing 5 m long along x, 600 x 300 (the default type), its top at the level: z -300 to 0, y -300 to 300.
+fn strip(s: &mut Session) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [[0, 0], [5000, 0]]})))[0]
+}
+
+#[test]
+fn a_strip_footing_gets_bars_across_it_at_the_bottom_and_bars_along_it_over_them() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}, "hook": 100}),
+    );
+    let (across, along) = (on(&s, host, "transverse"), on(&s, host, "longitudinal"));
+    // 4888 mm between the outer bars' centres along it at no more than 200: 25 gaps, 26 bars.
+    assert_eq!((across.len(), along.len(), ids(&r).len()), (26, 5, 31), "{r}");
+    for b in &across {
+        // On the bottom cover, centred 56 over the bottom; 500 mm across inside the side cover, a leg of 100 up at each end.
+        assert!(near(&b["length"], 700.0) && b["path"].as_array().map(Vec::len) == Some(4), "{b}");
+        assert!(near(&json!(xy(b, 1).2), -244.0) && near(&json!(xy(b, 0).2), -144.0), "{b}");
+        assert!((xy(b, 1).1 + 250.0).abs() < 1e-6 && (xy(b, 2).1 - 250.0).abs() < 1e-6, "{b}");
+    }
+    let mut xs: Vec<f64> = across.iter().map(|b| xy(b, 1).0).collect();
+    xs.sort_by(f64::total_cmp);
+    assert!((xs[0] - 56.0).abs() < 1e-6 && (xs[25] - 4944.0).abs() < 1e-6, "{xs:?}");
+    // The bars along it lie on the ones across: centred 50 + 12 + 5 over the bottom, 4900 mm long inside the end cover.
+    for b in &along {
+        assert!(near(&b["length"], 4900.0) && near(&json!(xy(b, 0).2), -233.0), "{b}");
+    }
+    let mut ys: Vec<f64> = along.iter().map(|b| xy(b, 0).1).collect();
+    ys.sort_by(f64::total_cmp);
+    assert!((ys[0] + 245.0).abs() < 1e-6 && (ys[4] - 245.0).abs() < 1e-6, "{ys:?}");
+}
+
+#[test]
+fn a_strip_footing_refuses_bars_that_do_not_fit_it_and_another_hosts_parameters() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let across = json!({"diameter": 12, "spacing": 200});
+    for (extra, says) in [
+        (json!({}), "nothing"),
+        (json!({"transverse": across.clone(), "hook": 300}), "hook"),
+        (json!({"cover": 160, "transverse": across.clone()}), "cover"),
+        (json!({"mesh": {"x": across.clone()}}), "mesh"),
+        (json!({"transverse": {"diameter": 12, "spacing": 10}}), "spacing"),
+    ] {
+        let mut p = json!({"host": host, "cover": 50});
+        p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let e = fails(&mut s, "reinforce", p);
+        assert!(e.contains(says), "{extra}: {e}");
+    }
+}
+
+/// A strip footing 600 x 300 from `a` to `b`, its top at the level.
+fn strip_from(s: &mut Session, a: [f64; 2], b: [f64; 2]) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [a, b]})))[0]
+}
+
+fn arm_strip(s: &mut Session, host: u64) {
+    run(
+        s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}}),
+    );
+}
+
+/// The least and the most of coordinate `axis` over every point of `bars`.
+fn reach_of(bars: &[Value], axis: usize) -> (f64, f64) {
+    let all = bars.iter().flat_map(|b| b["path"].as_array().unwrap().iter().map(|p| p[axis].as_f64().unwrap()));
+    all.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+}
+
+/// At a corner the bars along each strip run on across the other to its far face, a cover short, and its bars across stop
+/// at the other's face: the corner is meshed by the two strips' bars along them, never twice by bars across.
+#[test]
+fn at_a_corner_the_bars_along_each_strip_footing_run_across_the_other_and_the_bars_across_stop_at_its_face() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+    let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+    arm_strip(&mut s, a);
+    arm_strip(&mut s, b);
+    // A's bars along it: from a cover short of its free end to 50 short of B's far face, 4300 - 50.
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(reach_of(&along, 0), (50.0, 4250.0), "{along:?}");
+    assert!(along.iter().all(|b| near(&b["length"], 4200.0)), "{along:?}");
+    // Its bars across stop at B's face, x 3700: the last one's centre a half bar inside.
+    let across = on(&s, a, "transverse");
+    let (lo, hi) = reach_of(&across, 0);
+    assert!((lo - 56.0).abs() < 1e-6 && hi <= 3700.0 - 6.0 + 1e-6 && hi > 3500.0, "{lo} {hi}");
+    // B alike, from its start: its bars along it from y -250, A's far face a cover in; its bars across from A's face.
+    let along = on(&s, b, "longitudinal");
+    assert_eq!(reach_of(&along, 1), (-250.0, 2950.0), "{along:?}");
+    let (lo, _) = reach_of(&on(&s, b, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+}
+
+/// Where a strip footing ends on another (a T), its bars along it run on across the other to its far face, and its bars across
+/// stop at the other's face; the other's bars run on through as if nothing met it.
+#[test]
+fn at_a_t_the_bars_of_the_strip_that_ends_run_across_the_one_it_ends_on_which_is_armed_as_it_was() {
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    arm_strip(&mut s, through);
+    arm_strip(&mut s, stem);
+    assert_eq!(reach_of(&on(&s, stem, "longitudinal"), 1), (-250.0, 2950.0));
+    let (lo, _) = reach_of(&on(&s, stem, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+    assert_eq!(reach_of(&on(&s, through, "longitudinal"), 0), (50.0, 5950.0));
+    assert_eq!(reach_of(&on(&s, through, "transverse"), 0).0, 56.0);
+    // A strip that meets nothing keeps its square ends.
+    let alone = strip_from(&mut s, [3000.0, 10000.0], [3000.0, 13000.0]);
+    arm_strip(&mut s, alone);
+    assert_eq!(reach_of(&on(&s, alone, "longitudinal"), 1), (10050.0, 12950.0));
+}
+
+/// The height of the bars along `host`: all at one.
+fn layer_z(s: &Session, host: u64) -> f64 {
+    let bars = on(s, host, "longitudinal");
+    let (lo, hi) = reach_of(&bars, 2);
+    assert!((hi - lo).abs() < 1e-9, "one layer: {bars:?}");
+    lo
+}
+
+/// Where two strip footings meet, the bars along the one that runs more nearly north lie a bar higher, on the other's, so the two
+/// never cut through each other: whichever is armed first, and at a corner, a T and a T the other way round alike. A strip that
+/// meets none keeps its bars on the ones across it.
+#[test]
+fn where_strip_footings_meet_the_bars_along_the_one_running_north_lie_on_the_others() {
+    for first_b in [false, true] {
+        let mut s = Session::new();
+        let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+        let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+        for host in if first_b { [b, a] } else { [a, b] } {
+            arm_strip(&mut s, host);
+        }
+        // A's on its bars across: 50 + 12 + 5 over its bottom at -300; B's 10 higher, still under its top cover.
+        assert!(near(&json!(layer_z(&s, a)), -233.0) && near(&json!(layer_z(&s, b)), -223.0), "{} {}", layer_z(&s, a), layer_z(&s, b));
+    }
+    // A T: the stem running north lies on the strip it ends on; the other way round, the strip it ends on is the one lifted.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let north = strip_from(&mut s, [20000.0, 0.0], [20000.0, 6000.0]);
+    let east = strip_from(&mut s, [20000.0, 3000.0], [24000.0, 3000.0]);
+    let alone = strip_from(&mut s, [40000.0, 0.0], [40000.0, 3000.0]);
+    for host in [through, stem, north, east, alone] {
+        arm_strip(&mut s, host);
+    }
+    let z = |h| layer_z(&s, h);
+    assert!(near(&json!(z(through)), -233.0) && near(&json!(z(stem)), -223.0));
+    assert!(near(&json!(z(east)), -233.0) && near(&json!(z(north)), -223.0));
+    assert!(near(&json!(z(alone)), -233.0));
+}
+
+/// At a corner that is not square the bars along each strip still stop a cover short of the concrete: each bar where its own
+/// line leaves the two strips, not where the centre line does, which on the outer side of the corner is past the concrete.
+fn arm_strip_with(s: &mut Session, host: u64, extra: Value) -> Value {
+    let mut p = json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}});
+    p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    run(s, "reinforce", p)
+}
+
+/// With `corner_arm`, where a strip footing ends on another the bars along it bend in plan into the other by the arm, nested: a
+/// bar `q` across its own strip bends on the other's line `q` across it, so the outer bar turns on the outer line and the bars
+/// never cross. Given in diameters (`{"diameters": 50}`) or in mm. A free end stays straight, and so does every end without it.
+#[test]
+fn with_a_corner_arm_the_bars_along_a_strip_footing_bend_into_the_one_it_meets() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    let b = strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    arm_strip_with(&mut s, a, json!({"corner_arm": {"diameters": 50}}));
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(along.len(), 5, "{along:?}");
+    for bar in &along {
+        // Three points: from a cover short of the free start, to the bend, then 50 x 10 = 500 mm north into B.
+        assert_eq!(bar["path"].as_array().map(Vec::len), Some(3), "{bar}");
+        let (start, bend, end) = (xy(bar, 0), xy(bar, 1), xy(bar, 2));
+        let q = start.1;
+        assert!((start.0 - 50.0).abs() < 1e-6, "{bar}");
+        assert!((bend.0 - (5000.0 - q)).abs() < 1e-6 && (bend.1 - q).abs() < 1e-6, "nested: {bar}");
+        assert!((end.0 - bend.0).abs() < 1e-6 && (end.1 - bend.1 - 500.0).abs() < 1e-6, "{bar}");
+    }
+    // In mm, and B's own, bending west into A on A's lines: its outer bar (x 5245) turns on A's outer line, y -245.
+    arm_strip_with(&mut s, b, json!({"corner_arm": 300}));
+    for bar in on(&s, b, "longitudinal") {
+        let n = bar["path"].as_array().map_or(0, Vec::len);
+        assert_eq!(n, 3, "{bar}");
+        let (bend, end) = (xy(&bar, 1), xy(&bar, 0));
+        assert!((bend.1 + (bend.0 - 5000.0)).abs() < 1e-6, "{bar}");
+        assert!((end.1 - bend.1).abs() < 1e-6 && (bend.0 - end.0 - 300.0).abs() < 1e-6, "{bar}");
+    }
+    // Without it, straight as before.
+    arm_strip_with(&mut s, a, json!({}));
+    assert!(on(&s, a, "longitudinal").iter().all(|b| b["path"].as_array().map(Vec::len) == Some(2)));
+    // At a T, the stem's bars bend each to its own side along the strip it ends on.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let _ = through;
+    arm_strip_with(&mut s, stem, json!({"corner_arm": {"diameters": 40}}));
+    for bar in on(&s, stem, "longitudinal") {
+        let (end, bend) = (xy(&bar, 0), xy(&bar, 1));
+        let side = bend.0 - 3000.0;
+        if side.abs() > 1.0 {
+            assert!((end.0 - bend.0).signum() == side.signum() && ((end.0 - bend.0).abs() - 400.0).abs() < 1e-6, "{bar}");
+        }
+    }
+    assert!(
+        fails(&mut s, "reinforce", json!({"host": stem, "cover": 50, "longitudinal": {"diameter": 10, "spacing": 150}, "corner_arm": -5}))
+            .contains("corner_arm")
+    );
+}
+
+/// The arm is an anchorage in the strip it bends into: checked against lbd (EN 1992-1-1 8.4.4) where fck and fyk are told, and
+/// said as not checked where they aren't.
+#[test]
+fn a_corner_arm_is_checked_as_an_anchorage() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    let arm = |s: &mut Session, extra: Value| arm_strip_with(s, a, en(&json!({}), extra));
+    // lb,rqd of a 10 mm bar of fyk 500 in C25/30 in good bond: 10/4 x 434.8 / 2.70 = 403 mm.
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    let text = r["notes"].to_string();
+    assert!(text.contains("8.4.4") && text.contains("corner arm") && text.contains("100 mm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": {"diameters": 50}, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    assert!(!r["notes"].to_string().contains("corner arm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2"}));
+    assert!(r["not_checked"].to_string().contains("corner arm"), "{r}");
+}
+
+/// EN 1992-1-1 9.8.2.1 (1) asks a footing's main bars 8 mm at least (recommended): a strip footing's are the bars across it.
+/// Their anchorage (9.8.2.2) is found from the soil's pressure, which a bar list doesn't hold: it isn't checked, and says so.
+#[test]
+fn a_strip_footing_s_bars_across_it_are_8_mm_at_least_by_the_eurocode() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let arm = |d: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "transverse": {"diameter": d, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    let r = run(&mut s, "reinforce", arm(6.0));
+    let text = r["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.8.2.1") && text.contains("6 mm") && text.contains("under the 8 mm"), "{r}");
+    assert!(r["not_checked"].to_string().contains("9.8.2.2"), "{r}");
+    let r = run(&mut s, "reinforce", arm(10.0));
+    assert!(!r["notes"].to_string().contains("9.8.2.1"), "{r}");
+}
+
+/// Held to Romania's: the annex asks 10 mm (9.8.2.1 (1)), and NP 112-2014 has a strip footing's bars across it (II.7.6 (3) a) as a
+/// footing's mesh (II.6.1.1 (3) a): 100 to 250 mm apart, their ends turned up by d, which the top cover may not let them reach,
+/// so as far as it does. The bars along it under a concrete wall are a foundation beam's (II.7.6 (3) b): not known here.
+#[test]
+fn held_to_romania_s_a_strip_footing_s_bars_across_it_follow_np_112() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let arm = |d: f64, spacing: f64, hook: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "transverse": {"diameter": d, "spacing": spacing}, "longitudinal": {"diameter": 10, "spacing": 150}, "hook": hook}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    // 300 thick, 50 of cover top and bottom: a bar of 10 mm is centred 55 up, d = 245, and a hook reaches 300 − 50 − 55 − 5 = 190 at most.
+    let r = run(&mut s, "reinforce", arm(10.0, 200.0, 190.0));
+    assert_eq!(findings(&r), json!([]), "{r}");
+    assert!(r["not_checked"].to_string().contains("II.7.6 (3) b"), "{r}");
+    let text = run(&mut s, "reinforce", arm(8.0, 200.0, 190.0))["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.8.2.1") && text.contains("under the 10 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 260.0, 190.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("over the 250 mm most"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 90.0, 190.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("under the 100 mm least"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 200.0, 100.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("190 mm") && text.contains("d = 245 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 200.0, 0.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("no ends turned up"), "{text}");
+}
+
+/// A footing's mesh is NP 112-2014 II.6.1.1 (3) a's own: 10 mm at least each way, 100 to 250 apart, the ends turned up.
+#[test]
+fn held_to_romania_s_a_footing_s_mesh_follows_np_112() {
+    let mut s = Session::new();
+    let host = footing(&mut s);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let arm = |d: f64, hook: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "mesh": {"x": {"diameter": d, "spacing": 150}, "y": {"diameter": d, "spacing": 150}, "hook": hook}}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    // 400 thick: the x bars of 10 mm are centred 55 up and the y bars 65, so one hook for both reaches 280 at most.
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(10.0, 280.0))), json!([]));
+    let text = run(&mut s, "reinforce", arm(8.0, 280.0))["notes"].to_string();
+    assert!(text.contains("under the 10 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 100.0))["notes"].to_string();
+    assert!(text.contains("II.6.1.1 (3) a") && text.contains("mesh x") && text.contains("mesh y"), "{text}");
+}
+
+#[test]
+fn at_a_slanted_corner_each_bar_along_a_strip_footing_stops_a_cover_short_of_the_concrete() {
+    let mut s = Session::new();
+    let b = strip_from(&mut s, [8000.0, 0.0], [8000.0, 6000.0]);
+    let d = strip_from(&mut s, [8000.0, 6000.0], [12000.0, 9000.0]);
+    arm_strip(&mut s, b);
+    arm_strip(&mut s, d);
+    let rings = [crate::runs::outline(&s.model, b), crate::runs::outline(&s.model, d)];
+    let inside = |p: crate::geom::P2| rings.iter().any(|r| crate::geom::contains(r, p));
+    for host in [b, d] {
+        for bar in on(&s, host, "longitudinal") {
+            let (p, q) = (xy(&bar, 0), xy(&bar, 1));
+            let way = crate::geom::P2(q.0 - p.0, q.1 - p.1).unit();
+            for (end, out) in [(crate::geom::P2(q.0, q.1), way), (crate::geom::P2(p.0, p.1), way * -1.0)] {
+                // The concrete goes on a cover past the bar's end, and no farther.
+                assert!(inside(end) && inside(end + out * 49.0) && !inside(end + out * 51.0), "{host}: {bar}");
+            }
+        }
+    }
+}
+
 /// The Eurocode's concrete limits are data of its building code, read as NBR 6118's are, so a country's National Annex is an
 /// amendment over them, holding only the sections it changes, and needs no code of its own.
 #[test]
@@ -1606,7 +1930,7 @@ fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     let concrete = ro.section("concrete").expect("its concrete changes");
     let mut held: Vec<&String> = concrete.keys().collect();
     held.sort();
-    assert_eq!(held, ["column", "cover", "floor"], "only what the annex changes");
+    assert_eq!(held, ["column", "cover", "floor", "footing", "footing_net"], "only what the annex changes");
 
     let mut s = Session::new();
     let host = column(&mut s, 0.0);

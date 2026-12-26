@@ -126,7 +126,7 @@ pub struct Least {
 }
 
 impl Least {
-    fn of(&self, l: f64, d: f64) -> f64 {
+    pub(super) fn of(&self, l: f64, d: f64) -> f64 {
         (self.lb * l).max(self.bars * d).max(self.mm)
     }
 }
@@ -469,7 +469,7 @@ impl Norm {
     }
 
     /// lb,rqd, mm, of a bar `d` mm thick of steel `grade`, in good bond or not, and what it was found from.
-    fn lb_rqd(&self, d: f64, grade: &str, good: bool) -> Result<f64, String> {
+    pub(super) fn lb_rqd(&self, d: f64, grade: &str, good: bool) -> Result<f64, String> {
         let b = self.rules.bond.as_ref().ok_or("bond")?;
         let (fck, fyk) = self.fck.zip(self.fyk).ok_or("fck")?;
         let surface = b.grades.get(grade).map_or("ribbed", String::as_str);
@@ -485,7 +485,7 @@ impl Norm {
     }
 
     /// Whether a lying bar `height` mm over the bottom of a member `depth` mm deep is in good bond.
-    fn good(&self, height: Option<f64>, depth: f64) -> bool {
+    pub(super) fn good(&self, height: Option<f64>, depth: f64) -> bool {
         let (Some(b), Some(hgt)) = (self.rules.bond.as_ref(), height) else { return true };
         if depth <= b.good_depth + EPS {
             true
@@ -497,7 +497,7 @@ impl Norm {
     }
 
     /// Says once why the anchorage or the lap of the bars wasn't checked, if one can't be.
-    fn unchecked(&self, what: &str, needs: &[&str], notes: &mut Said) -> bool {
+    pub(super) fn unchecked(&self, what: &str, needs: &[&str], notes: &mut Said) -> bool {
         let r = &self.rules;
         let missing: Vec<&str> = needs
             .iter()

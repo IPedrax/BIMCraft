@@ -3052,6 +3052,11 @@ msgstr ""
 msgid "Area {}"
 msgstr ""
 
+#: crates/ui-egui/src/reinforce.rs:175
+#: crates/ui-rune/src/messages.rs:35
+msgid "Arm (diameters)"
+msgstr ""
+
 #: crates/ui-egui/src/areas.rs:215
 msgid "Area: name an area and click inside a loop of area lines"
 msgstr ""
@@ -3837,6 +3842,14 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:39
 msgid "Bars"
 msgstr "鋼筋"
+
+#: crates/ui-egui/src/reinforce.rs:161
+msgid "Bars across"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:168
+msgid "Bars along"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10324
 msgid "Base"
@@ -8368,6 +8381,11 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:658
 #: crates/ui-rune/src/discipline/curtain.rs:470
 msgid "Corner Mullion"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:175
+#: crates/ui-rune/src/messages.rs:95
+msgid "Corners"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1033
@@ -29518,6 +29536,11 @@ msgstr ""
 msgid "Select Previous"
 msgstr ""
 
+#: crates/ui-egui/src/reinforce.rs:446
+#: crates/ui-rune/src/discipline/reinforce.rs:267
+msgid "Select a beam, a column, a footing, a strip footing or a floor to reinforce first."
+msgstr ""
+
 #: crates/ui-egui/src/editor/sweep_profile.rs:493
 msgid "Select Profile"
 msgstr ""
@@ -29625,6 +29648,11 @@ msgstr "按 ID 選擇：按 ID、GUID 或 IFC GlobalId 選擇圖元，可貼上�
 
 #: crates/ui-egui/src/editor/selection.rs:405
 msgid "Select by ID: select what the family holds by its IDs or GUIDs, as many as you paste"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:454
+#: crates/ui-rune/src/discipline/reinforce.rs:271
+msgid "Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors."
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:429
