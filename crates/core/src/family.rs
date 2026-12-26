@@ -221,7 +221,6 @@ impl Category {
             self,
             Category::Door
                 | Category::Window
-                | Category::Column
                 | Category::Casework
                 | Category::Generic
                 | Category::Equipment

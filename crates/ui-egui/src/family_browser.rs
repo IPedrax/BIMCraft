@@ -464,8 +464,8 @@ impl BimApp {
         self.load_family(path, Some(type_name));
     }
 
-    /// The tool that places family `name`, started on its type `ty`: Door or Window for one of theirs, none for a title
-    /// block or a profile, which are never placed on their own, else Component.
+    /// The tool that places family `name`, started on its type `ty`: Door, Window or Column for one of theirs, none for a
+    /// title block or a profile, which are never placed on their own, else Component.
     pub(crate) fn place_family(&mut self, name: String, ty: String) {
         let category = self.session.model.families.get(&name).map(|f| f.category);
         let opening = match category {

@@ -60,6 +60,22 @@ fn a_door_of_the_library_is_placed_by_the_door_tool() {
     assert_eq!(h.state().opening_pick("door"), (Some("Test Door".to_string()), Some("Wide".to_string())));
 }
 
+/// A column of the library goes up between two levels, so the Column tool takes it; inserted again it asks nothing, though the
+/// project gave it the top level its file hasn't.
+#[test]
+fn a_decorative_column_of_the_library_is_placed_by_the_column_tool_and_inserted_again_unasked() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/families/Decorative Columns/Tuscan Column.bimf");
+    let mut h = app(BOX);
+    for _ in 0..2 {
+        h.state_mut().set_tool(Tool::Modify);
+        h.state_mut().insert_family(&file, String::new());
+        h.run_steps(2);
+        assert!(h.state().family_loading.is_none(), "nothing to ask");
+        assert_eq!(h.state().tool, Tool::Column, "{}", h.state().status.text);
+        assert_eq!(h.state().opening_pick("column").0.as_deref(), Some("Tuscan Column"));
+    }
+}
+
 #[test]
 fn the_search_looks_in_every_folder_and_cancel_loads_nothing() {
     let dir = library();
