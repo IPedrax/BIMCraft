@@ -177,3 +177,23 @@ fn a_sheet_with_the_default_title_block_to_look_at() {
     let d = crate::sheet::draw(&s.model, sheet).unwrap();
     std::fs::write(std::path::Path::new(&folder).join("sheet.png"), crate::render::png(&d).unwrap()).unwrap();
 }
+
+/// A sheet has one title block however a second comes: one copied from another sheet and pasted is refused as the command
+/// runs, not when the saved project is next opened.
+#[test]
+fn a_title_block_pasted_onto_a_sheet_that_has_one_is_refused() {
+    let mut s = Session::new();
+    let one = run(&mut s, "sheet", json!({"number": "A101"}))["id"].as_u64().unwrap();
+    let two = run(&mut s, "sheet", json!({"number": "A102"}))["id"].as_u64().unwrap();
+    let title = s.model.title_block_on(one).map(|(id, _)| id).unwrap();
+    run(&mut s, "copy_to_clipboard", json!({"ids": [title]}));
+    let before = s.model.clone();
+    let e = s.execute("paste", &json!({"mode": "current_view", "view": two})).unwrap_err();
+    assert!(e.contains("sheet A102 has a title block already"), "{e}");
+    assert_eq!(s.model, before, "and nothing is left of it");
+    // Onto a sheet with none, it is that sheet's.
+    let bare = run(&mut s, "sheet", json!({"number": "A103", "title_block": "none"}))["id"].as_u64().unwrap();
+    run(&mut s, "paste", json!({"mode": "current_view", "view": bare}));
+    assert_eq!(placed(&s, bare), placed(&s, one));
+    assert_eq!(s.model.check(), Ok(()));
+}

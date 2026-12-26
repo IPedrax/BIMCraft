@@ -2234,7 +2234,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.
@@ -14241,6 +14241,18 @@ impl Model {
         for host in &curtains {
             affected.extend(lookup.referrers(host).filter(|id| self.wall(*id).is_some_and(|w| w.panel_of.is_some())));
         }
+        // A sheet's title block: a sheet has one, so one placed on it is held to what is on it already.
+        let titled: BTreeSet<Guid> = affected
+            .iter()
+            .filter_map(|id| match self.elements.get(*id) {
+                Some(Element::Annotation(a)) if self.is_title_block(a) => Some(a.view),
+                _ => None,
+            })
+            .collect();
+        for sheet in &titled {
+            let on = lookup.referrers(sheet);
+            affected.extend(on.filter(|id| matches!(self.elements.get(*id), Some(Element::Annotation(a)) if self.is_title_block(a))));
+        }
         // A view, a sheet or a viewport: the drawing set's names, numbers and places are kept apart, so all of it is
         // checked, with the levels whose names the views' keep apart from theirs.
         let drawing_set = |e: &Element| crate::derived::DRAWING_SET.contains(&e.category());
@@ -14265,6 +14277,11 @@ impl Model {
         }
         self.check_shared(&t)?;
         self.check_ids_of(affected.iter().filter_map(|id| Some((*id, self.elements.get(*id)?))), self.library_in_step_since(before))
+    }
+
+    /// Whether annotation `a` is a sheet's title block: of a title block family.
+    fn is_title_block(&self, a: &Annotation) -> bool {
+        self.families.get(&a.family).is_some_and(|f| f.is_title_block())
     }
 
     /// [`Model::check`], where [`Model::check_changed`] can't tell what an edit reaches; tests count how often.
@@ -15209,7 +15226,7 @@ impl Model {
                 self.annotation_ok(&who, e)?;
                 // One title block a sheet.
                 if let Element::Annotation(a) = e
-                    && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
+                    && self.is_title_block(a)
                     && !title_blocks.insert(a.view)
                 {
                     return Err(format!(
