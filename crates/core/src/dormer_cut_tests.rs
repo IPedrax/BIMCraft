@@ -431,6 +431,10 @@ fn a_wall_standing_on_the_main_roof_runs_down_where_it_is_open_under_it() {
     assert!((base(&h) - (3000.0 + 1000.0 + 300.0 * 2f64.sqrt())).abs() < 1.0, "{}", base(&h));
     let walls = h.walls("outside");
     run(&mut h.s, "dormer_cut", json!({"id": cut, "walls": walls}));
+    // The cheeks run on past where the dormer's roof, joined now, ends: under it still, and not up through the main roof.
+    let cheek = h.s.model.wall(h.west).unwrap();
+    let past = crate::walls::top_at(&h.s.model, cheek, 100.0);
+    assert!(past < 3000.0 + 2900.0 + 300.0 * 2f64.sqrt(), "{past}");
     // Outside: nothing under it, down to its own base.
     assert!((base(&h) - 3000.0).abs() < 1.0, "{}", base(&h));
 }
@@ -515,4 +519,20 @@ fn a_wall_dormers_eave_is_a_pick_and_an_offset_leaves_a_strip() {
     run(&mut h.s, "delete", json!({"ids": [h.west]}));
     picks.refresh(&h.s.model);
     assert!(picks.walls.len() == 1 && !picks.closed());
+}
+
+#[test]
+fn a_dormer_roof_that_comes_out_over_the_ridge_opens_the_main_roof_only_by_its_walls() {
+    let mut h = house();
+    // Higher, and on past the main ridge at y = 4000: its underside is over the back slope too.
+    run(&mut h.s, "delete", json!({"ids": [h.dormer]}));
+    h.dormer = id(run(
+        &mut h.s,
+        "roof",
+        json!({"level": "Level 2", "boundary": [[4700, 700], [7300, 700], [7300, 7500], [4700, 7500]], "slope": 30, "gables": [0, 2], "offset": 3000}),
+    ));
+    let cut = h.cut("inside");
+    let c = h.hole(cut).clone();
+    assert!(c.outline.len() == 1 && extent(&c)[3] < 4001.0, "{:?}", c.outline);
+    assert!(h.covers(6000.0, 7000.0));
 }
