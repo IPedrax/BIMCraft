@@ -359,7 +359,11 @@ fn one_picture_copied_is_a_picture_for_other_programs_and_itself_for_this_one() 
     h.event(Event::Copy);
     h.step();
     let image = copied_image(&h).expect("a picture on the system clipboard");
-    assert_eq!((image.resolution(), image.pixels()[95], image.pixels()[0]), ([96, 48], Color32::BLUE, Color32::RED), "as it stands, mirrored");
+    assert_eq!(
+        (image.resolution(), image.pixels()[95], image.pixels()[0]),
+        ([96, 48], Color32::BLUE, Color32::RED),
+        "as it stands, mirrored"
+    );
     let image = Arc::new(image);
     // Back in a plan it is the element it was, at its size, and follows the pointer.
     h.event(Event::PasteImage(Arc::clone(&image)));
