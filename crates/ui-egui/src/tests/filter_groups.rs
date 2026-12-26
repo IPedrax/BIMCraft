@@ -45,7 +45,7 @@ fn or_beside_a_filter_makes_a_choice_of_two() {
     let mut h = open();
     first(&mut h);
     assert!(h.query_by_label("Show the rows that match").is_none(), "one filter has nothing to join");
-    press(&mut h, "Or");
+    press(&mut h, "+ Or");
     assert_eq!(rows(&h), ["D-2"], "the same again shows no row more until it is changed");
     type_role(&mut h, Role::TextInput, "Or:", "D-5");
     assert_eq!(rows(&h), ["D-2", "D-5"]);
@@ -59,6 +59,8 @@ fn or_beside_a_filter_makes_a_choice_of_two() {
     h.get_all_by_label("Remove").next().unwrap().click();
     h.run();
     assert_eq!(filters(&h).1[0], mark("D-5", 0));
+    // It is the first now, and nothing is left that joins by or.
+    assert!(h.query_by_role_and_label(Role::TextInput, "Filter by:").is_some() && h.query_by_label("Or:").is_none());
 }
 
 #[test]
