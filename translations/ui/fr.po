@@ -6933,6 +6933,11 @@ msgstr ""
 msgid "Couldn't read {}: {}"
 msgstr ""
 
+#: crates/ui-egui/src/plugins.rs:624
+#: crates/ui-rune/src/discipline/report.rs:291
+msgid "Couldn't save the report: {}"
+msgstr ""
+
 #: crates/ui-egui/src/project_templates.rs:159
 #: crates/ui-egui/src/recent.rs:129
 #: crates/ui-egui/src/settings.rs:735
@@ -15710,6 +15715,10 @@ msgstr ""
 msgid "Mark on hover (0.45 s)"
 msgstr ""
 
+#: crates/ui-egui/src/plugins.rs:603
+msgid "Markdown (*.md)"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:4079
 msgid "Markdown help written."
 msgstr ""
@@ -23714,6 +23723,10 @@ msgstr "Enregistrer le motif"
 msgid "Save Preset"
 msgstr "Enregistrer le préréglage"
 
+#: crates/ui-egui/src/plugins.rs:607
+msgid "Save Report"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1190
 msgid "Save a recovery copy every"
 msgstr "Enregistrer une copie de récupération toutes les"
@@ -27247,6 +27260,10 @@ msgstr ""
 #: crates/ui-rune/src/family/props/symbol.rs:37
 msgid "Text"
 msgstr "Texte"
+
+#: crates/ui-egui/src/plugins.rs:604
+msgid "Text (*.txt)"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7165
 msgid "Text (TX): type the note in the Options Bar, then click where it goes"

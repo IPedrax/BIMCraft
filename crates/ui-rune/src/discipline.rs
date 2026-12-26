@@ -146,7 +146,7 @@ pub struct Foot {
     pub primary: bool,
     pub on: bool,
     /// A file the button asks the system's dialog for before it does anything (the name it suggests); `Discipline::saved` is told where.
-    pub file: Option<&'static str>,
+    pub file: Option<String>,
     /// The kinds of file that dialog offers: a name and the extensions of each.
     pub filters: &'static [(&'static str, &'static [&'static str])],
 }
@@ -282,9 +282,18 @@ pub trait Discipline {
     }
     /// The dialog has just been opened: what it shows at once is asked of the project here.
     fn opened(&mut self, _host: &mut dyn Host) {}
-    /// A drawing shown above the rows, when the dialog has one.
+    /// The drawing a dialog shows above the rows, when the dialog has one.
     fn picture(&self) -> Option<Picture> {
         None
+    }
+    /// The key of the dialog's root. A dialog of which there can be several, such as a report, gives each its own so
+    /// the new one opens with fresh scroll positions instead of the last one's.
+    fn dialog_key(&self) -> String {
+        "discipline".into()
+    }
+    /// Whether the dialog's body scrolls sideways as well as down, for content wider than the dialog (a report).
+    fn scrolls_both(&self) -> bool {
+        false
     }
     fn sections(&self) -> Vec<Section>;
     fn edit(&self, i: usize) -> Option<&TextEdit>;

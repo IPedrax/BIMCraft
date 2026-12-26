@@ -6933,6 +6933,11 @@ msgstr "Yazdırılamadı: {}"
 msgid "Couldn't read {}: {}"
 msgstr "{} okunamadı: {}"
 
+#: crates/ui-egui/src/plugins.rs:624
+#: crates/ui-rune/src/discipline/report.rs:291
+msgid "Couldn't save the report: {}"
+msgstr ""
+
 #: crates/ui-egui/src/project_templates.rs:159
 #: crates/ui-egui/src/recent.rs:129
 #: crates/ui-egui/src/settings.rs:735
@@ -15710,6 +15715,10 @@ msgstr "Yedek Olarak İşaretle"
 msgid "Mark on hover (0.45 s)"
 msgstr "Üzerine gelince işaretle (0,45 s)"
 
+#: crates/ui-egui/src/plugins.rs:603
+msgid "Markdown (*.md)"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:4079
 msgid "Markdown help written."
 msgstr "Markdown yardımı yazıldı."
@@ -23714,6 +23723,10 @@ msgstr "Deseni Kaydet"
 msgid "Save Preset"
 msgstr "Ön Ayarı Kaydet"
 
+#: crates/ui-egui/src/plugins.rs:607
+msgid "Save Report"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1190
 msgid "Save a recovery copy every"
 msgstr "Şu aralıkla bir kurtarma kopyası kaydet"
@@ -27247,6 +27260,10 @@ msgstr "Deneme Yerleşimi"
 #: crates/ui-rune/src/family/props/symbol.rs:37
 msgid "Text"
 msgstr "Metin"
+
+#: crates/ui-egui/src/plugins.rs:604
+msgid "Text (*.txt)"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7165
 msgid "Text (TX): type the note in the Options Bar, then click where it goes"
