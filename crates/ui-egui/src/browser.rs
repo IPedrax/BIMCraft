@@ -1951,6 +1951,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_system_family_is_listed_by_a_name_not_its_key() {
+        for c in SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES) {
+            assert_ne!(crate::lang::category(c, true), *c);
+        }
+    }
+
+    #[test]
     fn a_word_matches_anywhere_case_aside_and_marks_each_place() {
         assert_eq!(spans("Level 1", "lev"), Some(vec![(0, 3)]));
         assert_eq!(spans("Level 1", "EL"), Some(vec![(3, 5)]));
