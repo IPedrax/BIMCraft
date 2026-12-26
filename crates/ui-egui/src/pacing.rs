@@ -11,10 +11,12 @@
 //! that cost the window 4 to 7 ms took WARP 450 to 1000 ms of both cores: moving the pointer over a plan held the process at 1.78
 //! of 2 cores, it stayed there for 2 s after the pointer stopped (two frames queued), and the pan's frames alternated between
 //! 1050 ms and 50 to 90 ms, the swap chain's acquire timing out. So on a software adapter ([`software`]) the window presents with
-//! Fifo and one frame in flight ([`surface_for`]) and paces frames by their cost ([`Pacer::every_for`]): after a frame that took
-//! `c` it waits until `c / BUDGET` has passed, leaving the rest of the processor to the user's other applications. Input that
-//! arrives meanwhile isn't lost: egui gathers it into the next frame, and `BimApp::pace` still splits a frame after a click. The
-//! user's limit (Settings > Performance, [`Limit`]) caps the rate on any adapter.
+//! Fifo and one frame in flight ([`surface_for`]) and paces frames by their cost ([`Pacer`]): after a frame whose work took
+//! `c` it waits until `c / BUDGET` has passed, leaving the rest of the processor to the user's other applications. The cost is
+//! the frame's own work (logic and drawing), never the wait before it: a frame reports its work through [`Pacer::took`], so
+//! the wait cannot feed back into the estimate. Input that arrives meanwhile isn't lost: egui gathers it into the next frame,
+//! a frame with input skips the software adapter's budget wait so the click isn't delayed, and `BimApp::pace` splits a frame
+//! after a click. The user's limit (Settings > Performance, [`Limit`]) and the monitor's refresh still hold on input frames.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -70,6 +72,21 @@ const PAUSE: Duration = Duration::from_millis(1500);
 const EMA: f64 = 0.3;
 /// The longest a frame ever waits for its budget, whatever the frames before cost.
 const MAX_WAIT: Duration = Duration::from_millis(1000);
+/// How many frame intervals a press may last and still be a click on a slow frame (`click_duration`).
+const CLICK_FRAMES: f64 = 2.5;
+/// The longest `InputOptions::max_click_duration` is stretched to on slow frames, seconds.
+const CLICK_MAX: f64 = 5.0;
+
+/// The longest a press may last to still count as a click on frames `gap` apart, with the previous frame's work `cost`:
+/// egui's default (0.8 s), stretched to cover [`CLICK_FRAMES`] frames with room for a slow one, at most [`CLICK_MAX`]. A gap
+/// longer than [`PAUSE`] is an idle pause, not the frame cadence, and doesn't stretch it; on a fast render it stays egui's
+/// default.
+pub fn click_duration(gap: Duration, cost: Option<Duration>) -> f64 {
+    let base = egui::InputOptions::default().max_click_duration;
+    let gap = if gap <= PAUSE { gap } else { Duration::ZERO };
+    let cadence = gap.max(cost.unwrap_or_default());
+    base.max(cadence.as_secs_f64() * CLICK_FRAMES).min(CLICK_MAX)
+}
 
 /// The names of software rasterizers, for drivers that call their adapter `Other` rather than `Cpu`.
 const SOFTWARE_NAMES: [&str; 5] = ["basic render driver", "llvmpipe", "lavapipe", "swiftshader", "softpipe"];
@@ -181,9 +198,9 @@ pub struct Pacer {
     pub software: bool,
     /// The user's limit.
     pub limit: Limit,
-    /// The running average of what a frame costs: the time from its start to the next frame's, while frames follow each other.
+    /// The running average of what a frame's work costs: its pass and drawing, never the pacer's wait before it.
     cost: Option<Duration>,
-    /// When the frame before began, once it has.
+    /// When the frame before began its work, after any wait before it.
     last: Option<Instant>,
     /// The time between frames, and when the monitor was last asked.
     every: Option<(Duration, Instant)>,
@@ -205,22 +222,27 @@ impl Pacer {
         self.cost
     }
 
-    /// The time between frames for a frame beginning at `now`, given the monitor's `every`: the monitor's, no less than the user's
-    /// limit, and on a software adapter no less than the frames' cost over [`BUDGET`]. The frame before's cost is taken into the
-    /// average first, unless a pause came between them.
-    pub fn every_for(&mut self, now: Instant, monitor: Duration) -> Duration {
-        if let Some(last) = self.last {
-            let took = now.saturating_duration_since(last);
-            if took <= PAUSE {
-                let ema = self.cost.map_or(took.as_secs_f64(), |c| c.as_secs_f64() + EMA * (took.as_secs_f64() - c.as_secs_f64()));
-                self.cost = Some(Duration::from_secs_f64(ema.clamp(0.0, PAUSE.as_secs_f64())));
-            }
+    /// Records the work a frame took (its pass and drawing, never the wait before it): the running average the next
+    /// frame's budget follows. A gap longer than [`PAUSE`] is a pause, not a frame's cost, and leaves the average as it was.
+    pub fn took(&mut self, took: Duration) {
+        if took > PAUSE {
+            return;
         }
+        let ema = self.cost.map_or(took.as_secs_f64(), |c| c.as_secs_f64() + EMA * (took.as_secs_f64() - c.as_secs_f64()));
+        self.cost = Some(Duration::from_secs_f64(ema.clamp(0.0, PAUSE.as_secs_f64())));
+    }
+
+    /// The time between frames for a frame about to begin, given the monitor's interval: the monitor's, no less than the
+    /// user's limit, and on a software adapter no less than the frames' work over [`BUDGET`]. A frame that brings input
+    /// (`input`) skips the software adapter's budget wait so the click or key isn't delayed; the monitor and the user's limit
+    /// still hold.
+    pub fn every_for(&self, monitor: Duration, input: bool) -> Duration {
         let mut every = if self.monitor { monitor } else { Duration::ZERO };
         if let Some(limit) = self.limit.interval() {
             every = every.max(limit);
         }
         if self.software
+            && !input
             && let Some(cost) = self.cost
         {
             every = every.max(cost.div_f64(BUDGET).min(cost + MAX_WAIT));
@@ -315,16 +337,17 @@ mod tests {
     }
 
     #[test]
-    fn a_software_adapter_waits_the_frames_cost_again() {
+    fn a_software_adapter_waits_the_frames_work_again() {
         let mut p = Pacer { software: true, ..Pacer::default() };
         let monitor = Duration::from_millis(16);
         let t0 = Instant::now();
         let ms = |n: u64| Duration::from_millis(n);
         // The first frame has no cost yet: the monitor's interval doesn't apply (the pacer isn't the monitor's), nothing to wait.
-        assert_eq!(p.every_for(t0, monitor), Duration::ZERO);
+        assert_eq!(p.every_for(monitor, false), Duration::ZERO);
         assert_eq!(p.wait(t0, Duration::ZERO), Duration::ZERO);
-        // The next comes 400 ms later: that frame cost 400 ms, so frames come no closer than 800 ms, and this one waits 400.
-        let every = p.every_for(t0 + ms(400), monitor);
+        // The frame's work took 400 ms: frames come no closer than 800 ms, and the next one at once after the work waits 400.
+        p.took(ms(400));
+        let every = p.every_for(monitor, false);
         assert_eq!(every, ms(800));
         assert_eq!(p.wait(t0 + ms(400), every), ms(400));
         assert_eq!(p.cost(), Some(ms(400)));
@@ -333,15 +356,12 @@ mod tests {
     #[test]
     fn one_slow_frame_moves_the_average_only_part_of_the_way() {
         let mut p = Pacer { software: true, ..Pacer::default() };
-        let t0 = Instant::now();
         let ms = |n: u64| Duration::from_millis(n);
-        p.every_for(t0, Duration::ZERO);
-        p.wait(t0, Duration::ZERO);
-        p.every_for(t0 + ms(100), Duration::ZERO);
-        p.wait(t0 + ms(100), Duration::ZERO);
+        p.took(ms(100));
         assert_eq!(p.cost(), Some(ms(100)));
         // A frame of 1100 ms: the average goes to 400, not 1100.
-        let every = p.every_for(t0 + ms(1200), Duration::ZERO);
+        p.took(ms(1100));
+        let every = p.every_for(Duration::ZERO, false);
         let cost = p.cost().map_or(0.0, |c| c.as_secs_f64() * 1000.0);
         assert!((cost - 400.0).abs() < 0.01, "{cost}");
         assert!((every.as_secs_f64() * 1000.0 - 800.0).abs() < 0.01);
@@ -352,47 +372,102 @@ mod tests {
         let mut p = Pacer { software: true, ..Pacer::default() };
         let t0 = Instant::now();
         let ms = |n: u64| Duration::from_millis(n);
-        p.every_for(t0, Duration::ZERO);
-        p.wait(t0, Duration::ZERO);
-        let every = p.every_for(t0 + ms(400), Duration::ZERO);
-        p.wait(t0 + ms(400), every);
+        p.took(ms(400));
+        let every = p.every_for(Duration::ZERO, false);
+        p.wait(t0, every);
         // Ten seconds of nothing: the gap is a pause, not a cost, and the frame that ends it begins at once.
         let later = t0 + Duration::from_secs(10);
-        let every = p.every_for(later, Duration::ZERO);
-        assert_eq!(p.cost(), Some(ms(400)), "the pause isn't counted");
         assert_eq!(p.wait(later, every), Duration::ZERO);
+        assert_eq!(p.cost(), Some(ms(400)), "the pause isn't counted");
     }
 
     #[test]
     fn the_wait_for_a_budget_is_never_more_than_a_second() {
         let mut p = Pacer { software: true, ..Pacer::default() };
-        let t0 = Instant::now();
-        p.every_for(t0, Duration::ZERO);
-        p.wait(t0, Duration::ZERO);
-        let every = p.every_for(t0 + Duration::from_millis(1400), Duration::ZERO);
+        p.took(Duration::from_millis(1400));
+        let every = p.every_for(Duration::ZERO, false);
         assert_eq!(every, Duration::from_millis(2400), "1.4 s of frame and at most 1 s of rest");
+    }
+
+    #[test]
+    fn a_steady_frame_cost_never_grows_the_pacing() {
+        let ms = |n: u64| Duration::from_millis(n);
+        let mut p = Pacer { software: true, ..Pacer::default() };
+        let mut now = Instant::now();
+        let mut waits = Vec::new();
+        // Frames whose own work is always 100 ms, each arriving as soon as the previous one finished.
+        for _ in 0..40 {
+            let every = p.every_for(Duration::ZERO, false);
+            let wait = p.wait(now, every);
+            waits.push(wait);
+            now += wait + ms(100);
+            p.took(ms(100));
+        }
+        let cost = p.cost().expect("a cost");
+        assert!((cost.as_secs_f64() * 1000.0 - 100.0).abs() < 0.01, "the average stays 100 ms: {cost:?}");
+        let steady = p.every_for(Duration::ZERO, false);
+        assert_eq!(steady, ms(200), "the settled period is twice the work (with the first frame's zero and the EMA's start)");
+        for wait in &waits[2..] {
+            assert_eq!(*wait, ms(100), "each frame rests 100 ms, never climbing to MAX_WAIT/PAUSE: {waits:?}");
+        }
+    }
+
+    #[test]
+    fn an_input_frame_skips_the_software_budget_and_keeps_the_limit() {
+        let ms = |n: u64| Duration::from_millis(n);
+        let mut p = Pacer { software: true, ..Pacer::default() };
+        let t0 = Instant::now();
+        p.wait(t0, Duration::ZERO);
+        p.took(ms(100));
+        let idle = p.every_for(Duration::ZERO, false);
+        assert_eq!(idle, ms(200), "without input the frame rests to twice its work");
+        assert_eq!(p.wait(t0 + ms(100), idle), ms(100));
+        // A frame with input 100 ms after the last one began skips its budget wait.
+        let mut p = Pacer { software: true, ..Pacer::default() };
+        p.wait(t0, Duration::ZERO);
+        p.took(ms(100));
+        let input = p.every_for(Duration::ZERO, true);
+        assert_eq!(input, Duration::ZERO);
+        assert_eq!(p.wait(t0 + ms(100), input), Duration::ZERO, "input is answered at once, not after the budget wait");
+        // The user's limit still holds for input frames.
+        let limited = Pacer { software: true, limit: Limit::Hz(10), ..Pacer::default() };
+        assert_eq!(limited.every_for(Duration::ZERO, true), ms(100), "Limit caps input frames too");
+        let mut limited = Pacer { software: true, limit: Limit::Hz(10), ..Pacer::default() };
+        limited.took(ms(20));
+        assert_eq!(limited.every_for(Duration::ZERO, true), ms(100), "the limit is slower than the work");
+    }
+
+    #[test]
+    fn the_click_duration_stretches_to_cover_slow_frames_and_stays_default_when_fast() {
+        let ms = |n: u64| Duration::from_millis(n);
+        let base = egui::InputOptions::default().max_click_duration;
+        assert_eq!(click_duration(ms(16), None), base, "a fast frame keeps egui's 0.8 s");
+        assert_eq!(click_duration(ms(250), None), base, "0.25 s frames still fit in the default");
+        let slow = click_duration(ms(850), None);
+        assert!((slow - 2.5 * 0.85).abs() < 1e-9, "2.5 frames of slack: {slow}");
+        assert_eq!(click_duration(ms(10_000), None), base, "an idle pause doesn't stretch it");
+        let cost = click_duration(ms(16), Some(ms(850)));
+        assert!((cost - 2.5 * 0.85).abs() < 1e-9, "the pacer's cost stretches it too: {cost}");
+        assert!(click_duration(ms(1400), None) <= CLICK_MAX, "held to its upper limit");
     }
 
     #[test]
     fn the_users_limit_caps_the_rate() {
         let ms = |n: u64| Duration::from_millis(n);
-        let t0 = Instant::now();
         // On a card paced to a 60 Hz monitor, a limit of 15 makes it 15.
-        let mut card = Pacer { monitor: true, limit: Limit::Hz(15), ..Pacer::default() };
-        let every = card.every_for(t0, ms(16));
+        let card = Pacer { monitor: true, limit: Limit::Hz(15), ..Pacer::default() };
+        let every = card.every_for(ms(16), false);
         assert!((every.as_secs_f64() - 1.0 / 15.0).abs() < 1e-9);
         // Where the driver's vsync paces (Linux), a limit still makes the pacer wait.
         assert!(!Pacer::default().active());
         assert!(Pacer { limit: Limit::Hz(30), ..Pacer::default() }.active());
         // On a software adapter, whichever is slower: the budget, or the limit.
         let mut soft = Pacer { software: true, limit: Limit::Hz(10), ..Pacer::default() };
-        soft.every_for(t0, Duration::ZERO);
-        soft.wait(t0, Duration::ZERO);
-        assert_eq!(soft.every_for(t0 + ms(20), Duration::ZERO), ms(100), "a cheap frame: the limit");
+        soft.took(ms(20));
+        assert_eq!(soft.every_for(Duration::ZERO, false), ms(100), "a cheap frame: the limit");
         let mut soft = Pacer { software: true, limit: Limit::Hz(10), ..Pacer::default() };
-        soft.every_for(t0, Duration::ZERO);
-        soft.wait(t0, Duration::ZERO);
-        assert_eq!(soft.every_for(t0 + ms(300), Duration::ZERO), ms(600), "a costly frame: the budget");
+        soft.took(ms(300));
+        assert_eq!(soft.every_for(Duration::ZERO, false), ms(600), "a costly frame: the budget");
     }
 
     #[test]
