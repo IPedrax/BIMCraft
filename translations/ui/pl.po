@@ -3081,6 +3081,10 @@ msgstr "Poziom bazowy i odsunięcie pozostają bez zmian. Dołączone ściany do
 msgid "Base under the ground"
 msgstr ""
 
+#: crates/ui-egui/src/central.rs:395
+msgid "Base version"
+msgstr ""
+
 #: crates/ui-egui/src/publisher.rs:454
 msgid "Based on the last completed export of each print set"
 msgstr "Na podstawie ostatniego ukończonego eksportu każdego zestawu wydruku"
@@ -4263,6 +4267,28 @@ msgstr ""
 msgid "Centimetres"
 msgstr "Centymetry"
 
+#: crates/ui-egui/src/central.rs:423
+#: crates/ui-egui/src/central.rs:432
+msgid "Central folder"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:388
+#: crates/ui-egui/src/cowork.rs:668
+msgid "Central model"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:292
+msgid "Central model opened. Save publishes your changes."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:324
+msgid "Central model saved."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:45
+msgid "Central · v{}"
+msgstr ""
+
 #: crates/core/src/lines.rs:223
 #: crates/ui-egui/src/curtain.rs:416
 #: crates/ui-egui/src/editor.rs:1698
@@ -4369,6 +4395,10 @@ msgstr "Zastosowano zmiany."
 #: crates/ui-egui/src/clouds.rs:409
 msgid "Changes nothing: both projects go on using the same file."
 msgstr "Nic się nie zmienia: oba projekty nadal korzystają z tego samego pliku."
+
+#: crates/ui-egui/src/central.rs:162
+msgid "Changes published. Save again to release the borrowed elements. {}"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:484
 msgid "Changes to a type affect every filled region of that type."
@@ -4591,6 +4621,10 @@ msgstr "Wybierz decyzję dla każdego czerwonego wiersza lub zaznacz Pomiń para
 msgid "Choose a map system"
 msgstr "Wybierz układ współrzędnych mapy"
 
+#: crates/ui-egui/src/central.rs:231
+msgid "Choose a new or empty folder to create a central model."
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:284
 msgid "Choose a planting family and name the type the plant is for."
 msgstr ""
@@ -4598,6 +4632,14 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7180
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Wybierz motyw, w tym ciemny interfejs z jasnym płótnem"
+
+#: crates/ui-egui/src/central.rs:122
+msgid "Choose an export file outside the central folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:107
+msgid "Choose an export file."
+msgstr ""
 
 #: crates/ui-egui/src/dialog.rs:112
 msgid "Choose folder"
@@ -5929,6 +5971,10 @@ msgstr "Zamknij okno dialogowe"
 msgid "Close every view but this one"
 msgstr "Zamknij wszystkie widoki oprócz tego"
 
+#: crates/ui-egui/src/central.rs:204
+msgid "Close family documents and finish editing before opening a central model."
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:1057
 msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr "Zamknij tabelę i narysuj element konstrukcyjny od początku do końca w rzucie"
@@ -6973,6 +7019,14 @@ msgstr "Utwórz nowelizację"
 #: crates/ui-egui/src/contour.rs:45
 msgid "Create Ceiling Boundary"
 msgstr "Utwórz obrys sufitu"
+
+#: crates/ui-egui/src/central.rs:465
+msgid "Create Central"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:445
+msgid "Create Central copies this project into a new or empty folder."
+msgstr ""
 
 #: crates/ui-egui/src/mep.rs:202
 #: crates/ui-rune/src/messages.rs:94
@@ -9906,6 +9960,10 @@ msgstr "Wprowadź kąt od 0 do 75 stopni lub dodatnie nachylenie, na przykład 6
 msgid "Enter sends · Shift+Enter new line"
 msgstr "Enter wysyła · Shift+Enter nowa linia"
 
+#: crates/ui-egui/src/central.rs:217
+msgid "Enter your name and the full path to a shared folder."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:674
 #: crates/ui-rune/src/props/table.rs:413
 msgid "Entities"
@@ -10963,6 +11021,10 @@ msgstr ""
 msgid "Finish Side Overhang"
 msgstr "Boczny występ wykończenia"
 
+#: crates/ui-egui/src/central.rs:306
+msgid "Finish or cancel the current edit before saving the central model."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:1918
 msgid "Finish Sketch"
 msgstr ""
@@ -10987,6 +11049,10 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:780
 msgid "Finish or cancel the sketch first: a pattern's lines are picked in the plan."
 msgstr "Najpierw zakończ lub anuluj szkic: linie wzoru są wybierane na rzucie."
+
+#: crates/ui-egui/src/central.rs:201
+msgid "Finish the current operation before opening a central model."
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:346
 msgid "Finish with a riser onto the floor above. Off, the last tread is level with that floor."
@@ -14350,6 +14416,15 @@ msgstr ""
 msgid "Leave"
 msgstr "Opuść"
 
+#: crates/ui-egui/src/central.rs:460
+msgid "Leave Central"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:550
+#: crates/ui-egui/src/cowork.rs:585
+msgid "Leave Central before starting a live session."
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1300
 #: crates/ui-egui/src/parameters.rs:1304
 msgid "Leave Out"
@@ -14906,6 +14981,10 @@ msgstr "Nasłuchuj na:"
 #: crates/ui-rune/src/ui/control.rs:41
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "Nasłuchiwanie na 127.0.0.1, port {}: agenci łączą się za pomocą polecenia bimcraft-cli mcp --connect {}"
+
+#: crates/ui-egui/src/cowork.rs:667
+msgid "Live session"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:289
 #: crates/ui-egui/src/properties.rs:5184
@@ -18302,6 +18381,10 @@ msgstr "Wyświetlane są tylko pierwsze wiersze."
 msgid "Only the selected elements"
 msgstr "Tylko zaznaczone elementy"
 
+#: crates/ui-egui/src/central.rs:94
+msgid "Only unpublished changes can be undone in a central model."
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
 #: crates/ui-egui/src/standards.rs:533
@@ -18344,6 +18427,10 @@ msgstr "Otwórz plik BCF"
 #: crates/ui-egui/src/context.rs:126
 msgid "Open Camera View"
 msgstr "Otwórz widok kamery"
+
+#: crates/ui-egui/src/central.rs:462
+msgid "Open Central"
+msgstr ""
 
 #: crates/ui-rune/src/ui/start.rs:67
 #: crates/ui-rune/src/ui/start.rs:68
@@ -18406,6 +18493,10 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:34
 msgid "Open a schedule"
 msgstr "Otwórz zestawienie"
+
+#: crates/ui-egui/src/central.rs:418
+msgid "Open a shared folder or create one from this project. Save publishes your edits to everyone using the folder."
+msgstr ""
 
 #: crates/ui-egui/src/select_title_block.rs:44
 msgid "Open a sheet to put a title block on it"
@@ -18476,6 +18567,10 @@ msgstr "Otwieranie pliku Revit: {}"
 
 #: crates/ui-egui/src/curtain.rs:1219
 msgid "Opening and Wall are set on one panel in the model: Tab to the panel, then use Properties."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:414
+msgid "Opening central folder…"
 msgstr ""
 
 #: crates/ui-egui/src/opening.rs:184
@@ -21836,6 +21931,10 @@ msgstr "Ponów"
 msgid "Redo History"
 msgstr "Historia ponawiania"
 
+#: crates/ui-egui/src/central.rs:104
+msgid "Redo is unavailable in a central model."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6220
 msgid "Redo {}"
 msgstr "Ponów {}"
@@ -23494,6 +23593,14 @@ msgstr "Zapisz zmiany w {}"
 msgid "Save changes to {}?"
 msgstr "Zapisać zmiany w {}?"
 
+#: crates/ui-egui/src/central.rs:408
+msgid "Save publishes your changes and releases borrowed elements. Leave Central keeps a separate copy in this window."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10228
+msgid "Save publishes your changes to the central model. Don't Save discards your unpublished edits."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8260
 msgid "Save style"
 msgstr ""
@@ -23515,6 +23622,10 @@ msgstr "Najpierw zapisz projekt (Zapisz jako); nie ma jeszcze pliku."
 #: crates/ui-egui/src/codes.rs:1396
 msgid "Save the rules of all five tabs to one XML file"
 msgstr "Zapisz reguły ze wszystkich pięciu kart w jednym pliku XML"
+
+#: crates/ui-egui/src/central.rs:207
+msgid "Save this project before opening a central model."
+msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:24
 #: crates/ui-egui/src/cowork.rs:567
@@ -25887,6 +25998,10 @@ msgstr ""
 msgid "Start from a template"
 msgstr "Zacznij od szablonu"
 
+#: crates/ui-egui/src/central.rs:198
+msgid "Start from an editable project outside a shared session."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:876
 msgid "Start from the project's current settings"
 msgstr "Rozpocznij od bieżących ustawień projektu"
@@ -27346,6 +27461,14 @@ msgstr "Wbudowana tabliczka rysunkowa"
 msgid "The canvas's own colour, as in every other view."
 msgstr "Kolor tła obszaru roboczego, taki sam jak w każdym innym widoku."
 
+#: crates/ui-egui/src/central.rs:259
+msgid "The central folder could not be opened."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:159
+msgid "The central version has changed. Your work is still in this window."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6613
 msgid "The centre of a curved wall, a column or a component"
 msgstr "Środek zakrzywionej ściany, słupa lub komponentu"
@@ -27982,6 +28105,10 @@ msgstr "Projekt korzysta z typu określonego w standardzie technicznym: zmień s
 
 #: crates/ui-egui/src/codes.rs:1287
 msgid "The project and the code both measure room areas at {}."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:263
+msgid "The project changed while the folder was opening. Your current project is still open."
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:217
@@ -28847,6 +28974,10 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:129
 msgid "This flight is too tall without a landing. Add a landing. Add Landings Due in Properties can do it for you."
 msgstr "Ten bieg jest zbyt wysoki, aby obejść się bez spocznika. Dodaj spocznik. Możesz to zrobić poleceniem Dodaj spoczniki w oknie Właściwości."
+
+#: crates/ui-egui/src/central.rs:438
+msgid "This folder name cannot be displayed. Choose a different folder."
+msgstr ""
 
 #: crates/ui-egui/src/publisher.rs:965
 msgid "This format has no settings."
@@ -30208,6 +30339,10 @@ msgstr "Rozpakowywanie projektu"
 msgid "Unpin"
 msgstr "Odepnij"
 
+#: crates/ui-egui/src/central.rs:396
+msgid "Unpublished steps"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9508
 msgid "Unsaved changes"
 msgstr "Niezapisane zmiany"
@@ -30309,6 +30444,10 @@ msgstr "Użyj"
 #: crates/ui-egui/src/pyaddins.rs:485
 msgid "Use Default Folder"
 msgstr "Użyj folderu domyślnego"
+
+#: crates/ui-egui/src/central.rs:297
+msgid "Use Leave Central in Co-Work before replacing this project or saving a separate file."
+msgstr ""
 
 #: crates/ui-egui/src/codes/tree.rs:469
 msgid "Use Pasted Rows"
@@ -31862,6 +32001,10 @@ msgstr "Prowadzisz ten projekt. Inni dołączają tym kodem; w innej sieci potrz
 msgid "You joined {}'s session"
 msgstr "Dołączono do sesji użytkownika {}"
 
+#: crates/ui-egui/src/central.rs:382
+msgid "You left the central model. Save to keep a separate file."
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:774
 #: crates/ui-rune/src/app/cowork.rs:212
 msgid "You left the session. The project stays read-only here: save it as a file of your own to go on"
@@ -31884,10 +32027,19 @@ msgstr "Skrypty Pythona, każdy z formularzem określającym jego dane wejściow
 msgid "Your changes are saved in {}, not in the code."
 msgstr "Zmiany są zapisywane w {}, a nie w kodzie."
 
+#: crates/ui-egui/src/central.rs:156
+msgid "Your changes overlap edits by {}. Your work is still in this window."
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:640
 #: crates/ui-rune/src/ui/assistant.rs:53
 msgid "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message."
 msgstr "Twoje wiadomości oraz informacje o tym projekcie odczytane przez asystenta (poziomy, elementy, zestawienia) są wysyłane do {}. Żadne dane nie są wysyłane, dopóki nie wyślesz wiadomości."
+
+#: crates/ui-egui/src/central.rs:394
+#: crates/ui-egui/src/central.rs:420
+msgid "Your name"
+msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:794
 #: crates/ui-rune/src/ui/cowork.rs:172
@@ -34233,6 +34385,10 @@ msgstr "{} ścian, {} stropów i {} dachów w konstrukcji typu {}: {} elementów
 #: crates/ui-egui/src/codes.rs:1063
 msgid "{} was chosen in edition {}, which this version of BIMCraft no longer has. Edition {} is used instead."
 msgstr "{} wybrano w edycji {}, której ta wersja BIMCraft już nie zawiera. Zamiast niej używana jest edycja {}."
+
+#: crates/ui-egui/src/central.rs:153
+msgid "{} was refused. {}"
+msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:357
 #: crates/ui-rune/src/discipline/pyaddins.rs:612
