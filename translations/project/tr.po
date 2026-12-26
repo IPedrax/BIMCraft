@@ -46,6 +46,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Alt Dolap"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Alt Öteleme"
+
 #: crates/core/src/family.rs:4559
 msgid "Bathtub"
 msgstr "Küvet"
@@ -1251,6 +1255,14 @@ msgstr "Kereste"
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
 msgstr "Başlık"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Üst Kat"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Üst Öteleme"
 
 #: crates/core/src/commands.rs:14676
 #: crates/core/src/site/graded.rs:97

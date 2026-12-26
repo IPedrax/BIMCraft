@@ -131,8 +131,10 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
-    /// A column that carries nothing as far as BIMCraft knows: a decorative one, a cladding.
+    /// An architectural column: a porch post, a decorative one, a cladding. It stands from its level up to another (`Component::top_level`),
+    /// or as tall as its own `Height`, which its levels set; the `column` command places it.
     Column,
+    /// A column that bears, as a component: it stands on its level as tall as its own parameters say, held to no other.
     StructuralColumn,
     /// A beam, a joist, a truss: Revit's Structural Framing.
     Beam,
@@ -174,7 +176,7 @@ pub enum Space {
 
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
-    /// them.
+    /// them; not a column's, whose products an import reads as columns.
     pub const PLACED: [Category; 19] = [
         Category::Furniture,
         Category::Plumbing,
@@ -219,6 +221,7 @@ impl Category {
             self,
             Category::Door
                 | Category::Window
+                | Category::Column
                 | Category::Casework
                 | Category::Generic
                 | Category::Equipment
@@ -3072,6 +3075,17 @@ impl Family {
             if self.parameters.iter().any(|p| p.name == WALL) {
                 return Err(format!("`{WALL}` is the wall's, which a door or a window reads; name the parameter otherwise"));
             }
+        }
+        // A column is as tall as its levels say, each its own: its forms read it as `Height`.
+        if self.category == Category::Column
+            && !self
+                .parameters
+                .iter()
+                .any(|p| p.name == HEIGHT && p.kind == Kind::Length && p.instance && p.formula.is_none() && !p.reporting)
+        {
+            return Err(format!(
+                "a column family needs an instance length parameter `{HEIGHT}` with no formula: each column's levels say how tall it is"
+            ));
         }
         let material_ok = |who: &str, m: &str| {
             if m.is_empty() || has_material(m) {

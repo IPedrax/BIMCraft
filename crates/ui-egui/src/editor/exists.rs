@@ -389,7 +389,9 @@ impl BimApp {
                         let ty = if f.types.contains_key(&ty) { ty } else { first };
                         self.place_family(loading.name, ty);
                     }
-                    None => self.component = Some((loading.name, first)),
+                    None => {
+                        self.pick_to_place(loading.name, first);
+                    }
                 }
             }
         }

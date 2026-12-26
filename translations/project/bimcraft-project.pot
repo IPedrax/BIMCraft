@@ -46,6 +46,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr ""
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr ""
+
 #: crates/core/src/family.rs:4559
 msgid "Bathtub"
 msgstr ""
@@ -1250,6 +1254,14 @@ msgstr ""
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
+msgstr ""
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr ""
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
 msgstr ""
 
 #: crates/core/src/commands.rs:14676

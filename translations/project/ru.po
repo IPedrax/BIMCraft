@@ -46,6 +46,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Напольный шкаф"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Смещение снизу"
+
 #: crates/core/src/family.rs:4559
 msgid "Bathtub"
 msgstr "Ванна"
@@ -1251,6 +1255,14 @@ msgstr "Древесина"
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
 msgstr "Заголовок"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Верхний уровень"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Смещение сверху"
 
 #: crates/core/src/commands.rs:14676
 #: crates/core/src/site/graded.rs:97

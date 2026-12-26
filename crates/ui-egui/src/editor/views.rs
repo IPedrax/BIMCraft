@@ -743,6 +743,9 @@ impl FamilyEditor {
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
             return Err(t("a datum stays: it can't be deleted").to_string());
         }
+        if f.category == Category::Column && f.top_level().is_some_and(|p| p.guid == g) {
+            return Err(t("a column's top level stays: its shaft goes up to it").to_string());
+        }
         if let Some(e) = self.deletion_refusal(&[Picked::Plane(g)]) {
             return Err(e);
         }

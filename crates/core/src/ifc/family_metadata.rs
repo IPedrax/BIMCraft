@@ -89,6 +89,8 @@ impl Step {
         let attributes = classes::class(&entity).and_then(|c| c.2);
         if let Some(attributes) = attributes.filter(|_| self.schema != Schema::Ifc2x3 || v2x3::has_type(&class)) {
             let says = f.kind.is_some() || f.remembered().is_some();
+            // A column is one, as the project's own types of columns say.
+            let says = says || kind == ".COLUMN.";
             let predefined = if kind.is_empty() || says && kind != ".USERDEFINED." { &kind } else { ".NOTDEFINED." };
             let (before, after) = classes::around(attributes);
             let key = (class, before, after, format!("{name}:{type_name}"), None, Some((name.to_string(), variant)));

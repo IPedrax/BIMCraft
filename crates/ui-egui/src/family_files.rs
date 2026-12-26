@@ -99,7 +99,7 @@ impl BimApp {
     fn say_loaded(&mut self, on: &FamilyFiles) {
         let mut said = Vec::new();
         // One being placed says so itself.
-        let placed = !on.several && matches!(self.tool, Tool::Component | Tool::Door | Tool::Window);
+        let placed = !on.several && matches!(self.tool, Tool::Component | Tool::Column | Tool::Door | Tool::Window);
         if !placed && !on.loaded.is_empty() {
             said.push(tf("Loaded into the project: {}.", &[&on.loaded.join(", ")]));
         }

@@ -212,6 +212,8 @@ impl Family {
             c.id = 0;
             c.guid = out.renew(p.guid);
             c.pinned = false;
+            // A family has one top level: its copy is a plane.
+            c.level = false;
             // A name and a named reference (Left through Top) are one plane's: the copy has neither.
             c.name.clear();
             if c.reference.named() {
