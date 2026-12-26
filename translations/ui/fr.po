@@ -980,7 +980,7 @@ msgstr ""
 msgid "API key:"
 msgstr ""
 
-#: crates/core/src/sheet.rs:1781
+#: crates/core/src/sheet.rs:1809
 msgid "AS INDICATED"
 msgstr ""
 
@@ -7544,8 +7544,8 @@ msgstr "Cylindre"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "DN"
 msgstr "DN"
 
@@ -16672,7 +16672,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6411
 msgid "NOT ENCLOSED"
 msgstr "NON DÉLIMITÉE"
 
@@ -21336,7 +21336,7 @@ msgstr ""
 msgid "Query used"
 msgstr "Requête utilisée"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6411
 msgid "REDUNDANT"
 msgstr "REDONDANTE"
 
@@ -29832,8 +29832,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "UP"
 msgstr "HAUT"
 
