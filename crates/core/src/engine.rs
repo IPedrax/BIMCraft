@@ -926,6 +926,10 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                // A photo a value let go of leaves the project where nothing else uses it.
+                if crate::photos::WRITES.contains(&cmd.id) {
+                    crate::photos::tidy(self.model_mut(), &before);
+                }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
                 // for every command, and part of its undo step. Only the circuits the command changed are looked at.

@@ -222,7 +222,7 @@ impl BimApp {
         let extensions: Vec<&str> = match kind {
             "cad" => vec!["dwg", "dxf"],
             "models" => vec!["obj", "gltf", "glb"],
-            "images" => vec!["png", "jpg", "jpeg"],
+            "images" => vec!["png", "jpg", "jpeg", "webp"],
             "pdf" => vec!["pdf"],
             _ => crate::links::link_extensions(),
         };

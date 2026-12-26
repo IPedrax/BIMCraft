@@ -365,7 +365,7 @@ fn classify<'m>(w: &mut Step, m: &'m Model, products: &BTreeMap<Id, u64>) -> BTr
                 .map(|t| t.edition.as_str());
             let first = editions.next().unwrap_or_default();
             let edition = (!first.is_empty() && editions.all(|e| e == first)).then_some(first);
-            let system = w.classification_by(&name, def.map(|d| d.publisher), edition);
+            let system = w.classification_by(&name, def.map(|d| d.publisher).filter(|p| !p.is_empty()), edition);
             let entry = codes.entry((name.clone(), item.code.clone())).or_insert_with(|| {
                 let r = w.add(format!("IFCCLASSIFICATIONREFERENCE($,{},{},#{system},$,$)", s(&item.code), s(&item.title)));
                 (r, Vec::new())
@@ -3437,7 +3437,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         if let Some(r) = relating {
             w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{r})", w.guid(COMPONENT_MATERIALS, id)));
         }
-        contained.entry(wl.level).or_default().push(ent);
+        // In its own level's storey: an upper floor's door in a wall that runs past it is on that floor.
+        contained.entry(m.opening_level(e).unwrap_or(wl.level)).or_default().push(ent);
         products.insert(id, ent);
     }
     // Compound types' layers: a layer set for each type used, each layer's material once, with its
@@ -3641,7 +3642,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 continue;
             }
             let value = match (p.kind, v, v.as_f64()) {
-                (ParameterKind::Text, Value::String(t), _) => format!("IFCTEXT({})", s(t)),
+                (ParameterKind::Text | ParameterKind::Key, Value::String(t), _) => format!("IFCTEXT({})", s(t)),
+                (ParameterKind::Image, v, _) => match crate::photos::name(m, v) {
+                    Some(name) => format!("IFCTEXT({})", s(name)),
+                    None => continue,
+                },
                 (ParameterKind::Number, _, Some(x)) => format!("IFCREAL({})", real(x)),
                 (ParameterKind::Length, _, Some(x)) => format!("IFCLENGTHMEASURE({})", real(x)),
                 (ParameterKind::Integer, _, Some(x)) => format!("IFCINTEGER({})", x as i64),

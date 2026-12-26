@@ -42,13 +42,13 @@ impl BimApp {
 }
 
 impl BimApp {
-    /// Insert > Image, or Link Image with `link`: the PNG or JPEG the user picks (with `pdf`, a PDF, its first page), placed on
+    /// Insert > Image, or Link Image with `link`: the PNG, JPEG or WebP the user picks (with `pdf`, a PDF, its first page), placed on
     /// the plan on screen.
     pub(crate) fn image_dialog(&mut self, ctx: &Context, link: bool, pdf: bool) {
         let dialog = if pdf {
             rfd::AsyncFileDialog::new().add_filter(t("PDF files"), &["pdf"])
         } else {
-            rfd::AsyncFileDialog::new().add_filter(t("Images (PNG, JPEG)"), &["png", "jpg", "jpeg"])
+            rfd::AsyncFileDialog::new().add_filter(t("Images (PNG, JPEG, WebP)"), &["png", "jpg", "jpeg", "webp"])
         };
         self.ask_file(ctx, dialog, false, move |app, path| {
             app.image_path(&path, link);
