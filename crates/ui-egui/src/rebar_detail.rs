@@ -72,22 +72,6 @@ fn free_number(m: &bimcraft_core::model::Model) -> String {
 }
 
 impl BimApp {
-    /// The project's rebar details: their ids and names, by name.
-    pub(crate) fn rebar_details(&self) -> Vec<(Id, &str)> {
-        // A rare kind, kept by the lookup: the browser asks every frame.
-        let m = &self.session.model;
-        let mut out: Vec<(Id, &str)> = m
-            .lookup()
-            .rare("rebardetail")
-            .filter_map(|id| match m.elements.get(id) {
-                Some(Element::RebarDetail(rd)) => Some((id, rd.name.as_str())),
-                _ => None,
-            })
-            .collect();
-        out.sort_by_key(|(_, name)| name.to_lowercase());
-        out
-    }
-
     /// Whether the view on screen is a rebar detail.
     pub(crate) fn showing_rebar_detail(&self) -> Option<Id> {
         match self.sheet {

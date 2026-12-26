@@ -1597,6 +1597,8 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Run Script",
         "New Script",
         "Underlay Settings",
+        "Room Separator",
+        "Shaft Opening",
         "Plant Database",
     ];
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
@@ -7803,6 +7805,7 @@ mod vertical_tools;
 mod view_controls;
 mod view_house;
 mod wall_shapes;
+mod welcome;
 mod window;
 mod work_plane_based;
 mod working3d;
