@@ -15,7 +15,7 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 14] = [
+pub const OPTION_KEYS: [&str; 15] = [
     "scale_with_view",
     "line_based",
     "text_upright",

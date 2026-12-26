@@ -286,6 +286,7 @@ impl Placement {
             paint: Vec::new(),
             form: pc.form,
             path: pc.path.clone(),
+            sub: pc.sub,
         }
     }
 
