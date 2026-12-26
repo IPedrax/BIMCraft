@@ -1900,12 +1900,14 @@ impl BimApp {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
                     Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
                     Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    Some(Element::DraftingView(_)) => Sheet::Drafting(host),
                     _ => return None,
                 };
                 let kind = match tb.kind {
                     bimcraft_core::table::TableKind::Table => t("TextTable"),
                     bimcraft_core::table::TableKind::Legend => t("Legend"),
                     bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                    bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
                 };
                 let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
                 Some((id, title, sheet))
@@ -2042,7 +2044,7 @@ impl BimApp {
             RowKind::Drafting => Some(Icon::DraftingView),
             RowKind::Schedule | RowKind::PanelSchedule => Some(Icon::Schedule),
             RowKind::RebarDetail => Some(Icon::Rebar),
-            RowKind::ColumnSchedule => Some(Icon::Schedule),
+            RowKind::ColumnSchedule | RowKind::GraphicSchedule => Some(Icon::Schedule),
             RowKind::Sheet => None,
         };
         node.icon = icon.map(|i| (i, org::on_sheet(m, r)));

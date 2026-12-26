@@ -329,6 +329,18 @@ fn fold_latin(c: char) -> char {
     }
 }
 
+/// Element `id`'s category name in the interface: table annotations keep their own kinds' names (`Graphic Schedule`, `Legend`,
+/// `Note Block`) rather than the shared `table` category's.
+pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::model::Id, several: bool) -> String {
+    match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::Table(table)) if table.kind == bimcraft_core::table::TableKind::GraphicSchedule => {
+            return t(if several { "Graphic Schedules" } else { "Graphic Schedule" }).to_string();
+        }
+        _ => {}
+    }
+    category(model.elements.get(id).map_or("element", |e| bimcraft_core::graphics::named_category(model, e)), several)
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
@@ -427,6 +439,7 @@ pub fn category(category: &str, several: bool) -> String {
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
+        "graphiclegend" => (msg!("category", "Graphic Legend"), msg!("category-plural", "Graphic Legends")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "revision" => (msg!("category", "Revision"), msg!("category-plural", "Revisions")),
         "revisioncloud" => (msg!("category", "Revision Cloud"), msg!("category-plural", "Revision Clouds")),

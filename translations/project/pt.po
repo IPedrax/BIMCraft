@@ -654,6 +654,17 @@ msgstr "Registro de gaveta"
 msgid "Glass"
 msgstr "Vidro"
 
+#: crates/core/src/commands.rs:17630
+#: crates/core/src/commands.rs:17655
+#: crates/core/src/commands.rs:17658
+#: crates/core/src/table.rs:500
+msgid "Graphic"
+msgstr ""
+
+#: crates/core/src/commands.rs:17761
+msgid "Graphic Schedule"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1740
 msgid "Grade"
 msgstr ""

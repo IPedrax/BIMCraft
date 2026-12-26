@@ -485,6 +485,8 @@ pub enum RowKind {
     RebarDetail,
     /// A graphical column schedule.
     ColumnSchedule,
+    /// A Graphic Schedule: door or window types with their elevations.
+    GraphicSchedule,
     Sheet,
 }
 
@@ -684,6 +686,10 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
     let lookup = m.lookup();
     for id in lookup.rare("schedule") {
         if let Some(Element::Schedule(sc)) = m.elements.get(id)
+            && sc.is_graphic()
+        {
+            own.push((sc.name.clone(), id, RowKind::GraphicSchedule));
+        } else if let Some(Element::Schedule(sc)) = m.elements.get(id)
             && !sc.standard
             && crate::schedule::builtin(Some(&sc.name), None).is_none()
         {
@@ -709,6 +715,7 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
         RowKind::Schedule => 0,
         RowKind::PanelSchedule => 1,
         RowKind::RebarDetail => 2,
+        RowKind::GraphicSchedule => 4,
         _ => 3,
     };
     own.sort_by(|a, b| rank(a.2).cmp(&rank(b.2)).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
@@ -818,6 +825,7 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
             RowKind::PanelSchedule => vec![word(ui_msg!("Panel Schedules"), 1.0)],
             RowKind::RebarDetail => vec![word(ui_msg!("Reinforcement Details"), 2.0)],
             RowKind::ColumnSchedule => vec![word(ui_msg!("Graphical Column Schedules"), 3.0)],
+            RowKind::GraphicSchedule => vec![word(ui_msg!("Graphic Schedules"), 4.0)],
             RowKind::Schedule | RowKind::Sheet => Vec::new(),
         },
         Field::Level => {

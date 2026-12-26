@@ -126,10 +126,18 @@ msgstr ""
 msgid "0.0.0.0 listens on every address of this machine's. From outside this network, guests need the port forwarded to it, which is for you to set up."
 msgstr "0.0.0.0 escucha en todas las direcciones de esta máquina. Desde fuera de esta red, los invitados necesitan que el puerto se redirija a ella, algo que te corresponde configurar a ti."
 
+#: crates/ui-egui/src/table_edit.rs:434
+msgid "0: 32 mm"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1298
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0: cualquier puerto libre"
+
+#: crates/ui-egui/src/table_edit.rs:506
+msgid "0: as wide as its cells need"
+msgstr ""
 
 #: crates/ui-egui/src/table_edit.rs:349
 msgid "0: as wide as the cells need"
@@ -1694,6 +1702,14 @@ msgstr "Añadir al final"
 msgid "Add balusters"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:527
+msgid "Add column:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:528
+msgid "Add column…"
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1371
 msgid "Add filter:"
 msgstr "Añadir filtro:"
@@ -2198,6 +2214,10 @@ msgstr ""
 msgid "All categories"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:525
+msgid "All columns are shown."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1996
 msgid "All elements and the test placement"
 msgstr ""
@@ -2218,6 +2238,10 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:572
 msgid "All sheets ({}), in one file"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:443
+msgid "All types"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:495
@@ -6401,6 +6425,10 @@ msgstr "Haga clic hasta donde se curva, en el lado hacia donde va. Esc cancela."
 msgid "Click how far its other axis reaches. Esc cancels."
 msgstr "Haga clic hasta donde llega el otro eje. Esc cancela."
 
+#: crates/ui-egui/src/lib.rs:8376
+msgid "Click in a drafting view to place the front elevation of the door or window chosen in the Options Bar."
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:856
 msgid "Click how far the items reach: as many go as fit. Esc cancels."
 msgstr ""
@@ -7591,6 +7619,10 @@ msgstr ""
 
 #: crates/ui-egui/src/table_edit.rs:397
 msgid "Column headings, separated by |:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:475
+msgid "Columns after the elevation:"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:9005
@@ -11401,6 +11433,12 @@ msgstr ""
 msgid "Edit Framing Type"
 msgstr "Editar tipo de entramado"
 
+#: crates/ui-egui/src/properties.rs:2748
+#: crates/ui-egui/src/properties.rs:2756
+#: crates/ui-egui/src/properties.rs:5208
+msgid "Edit Graphic Schedule…"
+msgstr ""
+
 #: crates/core/src/commands.rs:5193
 #: crates/ui-egui/src/context.rs:159
 #: crates/ui-egui/src/editor/document.rs:602
@@ -14714,6 +14752,13 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
+#: crates/core/src/commands.rs:17630
+#: crates/core/src/commands.rs:17655
+#: crates/core/src/commands.rs:17658
+#: crates/core/src/table.rs:500
+msgid "Graphic"
+msgstr ""
+
 #: crates/core/src/commands.rs:6117
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
@@ -14726,9 +14771,54 @@ msgstr "Opciones de visualización gráfica"
 msgid "Graphic Display Options..."
 msgstr "Opciones de visualización gráfica..."
 
+#: crates/core/src/commands.rs:1720
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4009
+#: crates/ui-egui/src/lib.rs:8304
+#: crates/ui-egui/src/paper.rs:274
+msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6327
+msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:27
 msgid "Graphic Overrides"
 msgstr "Reemplazos gráficos"
+
+#: crates/core/src/commands.rs:1707
+#: crates/core/src/commands.rs:17761
+#: crates/ui-egui/src/browser.rs:1462
+#: crates/ui-egui/src/table_edit.rs:383
+msgid "Graphic Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6308
+msgid "Graphic Schedule created in the Project Browser: drag it onto a sheet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5042
+msgid "Graphic Schedule: {}"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1645
+msgid "Graphic Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6598
+msgid "Graphic Schedule…"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:432
+msgid "Graphic column width:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:437
+msgid "Graphic heading:"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:301
 msgid "Graphic segments in mm on paper, repeating along the centerline."
@@ -15214,6 +15304,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sectiontypes.rs:228
 msgid "Heading Family (Start Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:500
+msgid "Heading:"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8740
@@ -21311,6 +21405,11 @@ msgstr ""
 msgid "No dictionary is loaded yet."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8055
+#: crates/ui-egui/src/table_edit.rs:470
+msgid "No door or window types in the project."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3424
 msgid "No drafting views yet."
 msgstr ""
@@ -23599,6 +23698,10 @@ msgstr ""
 msgid "Parameters were imported from this file. It is not a dictionary to edit."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4089
+msgid "Parameters you can insert in braces {}:"
+msgstr ""
+
 #: crates/ui-egui/src/editor/code_window.rs:171
 msgid "Parameters:"
 msgstr ""
@@ -24857,6 +24960,10 @@ msgstr ""
 
 #: crates/ui-egui/src/structure.rs:38
 msgid "Place Framing Member"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2693
+msgid "Place Graphic Legend"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3505
@@ -41821,6 +41928,10 @@ msgstr ""
 msgid "{} of {} risers"
 msgstr "{} de {} contrahuellas"
 
+#: crates/ui-egui/src/table_edit.rs:452
+msgid "{} of {} types selected"
+msgstr ""
+
 #: crates/ui-egui/src/site/mod.rs:695
 msgid "{} of {} tiles"
 msgstr ""
@@ -42943,6 +43054,11 @@ msgctxt "category"
 msgid "Generic Component"
 msgstr "Componente genérico"
 
+#: crates/ui-egui/src/lang.rs:402
+msgctxt "category"
+msgid "Graphic Legend"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:17
 msgctxt "category"
@@ -43590,6 +43706,11 @@ msgstr "Mobiliario"
 msgctxt "category-plural"
 msgid "Generic Components"
 msgstr "Componentes genéricos"
+
+#: crates/ui-egui/src/lang.rs:402
+msgctxt "category-plural"
+msgid "Graphic Legends"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:17
