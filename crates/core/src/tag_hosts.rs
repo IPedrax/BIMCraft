@@ -67,7 +67,7 @@ impl Lost {
         tag.offset = tag.offset.map(|_| place(self.head - anchor));
         // A material's is on the same place of the new one, in the layer that is the same there.
         if let Some(layer) = &self.layer {
-            tag.part = crate::tag_parts::layer_like(m, id, layer).or(tag.part);
+            tag.part = crate::tag_parts::layer_like(m, id, m.tag_view(&tag), layer).or(tag.part);
             tag.leader_end = self.was.leader_end.map(|_| place(self.at[0] - anchor)).filter(|_| !vertical(m, &tag));
         }
         Some(tag)

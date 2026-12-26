@@ -2,7 +2,7 @@
 //! material there does.
 //!
 //! Which material that is is worked out each time and never stored ([`Model::tagged_material`]). A layer's place comes from the same
-//! solids the views cut ([`view3d::layered_with`]): a line through the leader's end, across the assembly as the view sees it, says how
+//! solids the views cut ([`view3d::layered_with_at`]): a line through the leader's end, across the assembly as the view sees it, says how
 //! far each layer goes along it.
 
 use crate::geom::P2;
@@ -66,11 +66,16 @@ struct Across {
     spans: Vec<Span>,
 }
 
-/// The layers of what an element is built of; none for one of no layers.
-pub(crate) fn layers<'a>(m: &'a Model, e: &Element) -> &'a [Layer] {
+/// The phase view `view` shows, which a floor's layers are of; none, the project's last.
+fn phase_in(m: &Model, view: Guid) -> Option<&str> {
+    crate::graphics::graphics_of(m, view).and_then(|g| crate::graphics::phase_of(m, g))
+}
+
+/// The layers of what an element is built of in `phase` (none, the last): a floor's composition's then; none for one of no layers.
+pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &'a [Layer] {
     match e {
         Element::Wall(w) => m.type_layers("wall", &w.type_name),
-        Element::Floor(f) => m.type_layers("floor", &f.type_name),
+        Element::Floor(f) => m.floor_layers_at(f, phase),
         Element::Roof(r) => m.type_layers("roof", &r.type_name),
         Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
         _ => &[],
@@ -107,7 +112,8 @@ fn through(tris: &[[[f64; 3]; 3]], o: [f64; 3], d: [f64; 3]) -> Vec<(f64, f64)> 
 /// or the view doesn't cut across them there.
 fn across(m: &Model, id: Id, view: Guid, p: P2) -> Option<Across> {
     let e = m.elements.get(id)?;
-    let of = layers(m, e);
+    let phase = phase_in(m, view);
+    let of = layers(m, e, phase);
     if of.is_empty() || !p.0.is_finite() || !p.1.is_finite() {
         return None;
     }
@@ -141,9 +147,9 @@ fn across(m: &Model, id: Id, view: Guid, p: P2) -> Option<Across> {
         let z = if (lo..hi).contains(&cut) { cut } else { lo + (hi - lo) / 2.0 };
         ([p.0, p.1, z], [way.0, way.1, 0.0], way)
     };
-    let mut spans: Vec<Span> = view3d::solids_of(m, id)
+    let mut spans: Vec<Span> = view3d::solids_of_at(m, id, phase)
         .into_iter()
-        .flat_map(|s| view3d::layered_with(m, s))
+        .flat_map(|s| view3d::layered_with_at(m, s, phase))
         .filter_map(|(s, k)| Some((s.triangles(), k.filter(|k| *k < of.len())?)))
         .flat_map(|(tris, layer)| through(&tris, at, along).into_iter().map(move |(lo, hi)| Span { layer, lo, hi }))
         .filter(|s| s.hi - s.lo > 1e-6)
@@ -290,7 +296,7 @@ impl Model {
         let found = across(self, id, view, p)?;
         let off = |s: &Span| s.lo.max(-s.hi).max(0.0);
         let near = found.spans.iter().filter(|s| off(s) <= ON).min_by(|a, b| off(a).total_cmp(&off(b)))?;
-        layers(self, self.elements.get(id)?).get(near.layer).map(|l| l.guid)
+        layers(self, self.elements.get(id)?, phase_in(self, view)).get(near.layer).map(|l| l.guid)
     }
 
     /// The part a new `tag` of element `id` means at `at` of view `view` (none, wherever it is): what is there, or the nearest layer
@@ -300,7 +306,7 @@ impl Model {
         if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
             return Ok((Some(part), at));
         }
-        let of = self.elements.get(id).map_or(&[][..], |e| layers(self, e));
+        let of = self.elements.get(id).map_or(&[][..], |e| layers(self, e, phase_in(self, view)));
         let reach = REACH * crate::graphics::scale_of(self, view);
         let mut cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| Some((p, across(self, id, view, p)?)));
         // Just past the end of what a section cuts (over a wall's top, off a floor's edge) is on it still.
@@ -364,21 +370,26 @@ impl Model {
         Ok(tag)
     }
 
+    /// The phase tag `t` is read in: its view's.
+    fn tag_phase(&self, t: &Tag) -> Option<&str> {
+        phase_in(self, self.tag_view(t)?)
+    }
+
     /// The layer tag `t` names, of its host's type as it is now; none when it names none, or one that is gone.
     pub fn tagged_layer(&self, t: &Tag) -> Option<&Layer> {
         let part = t.part?;
-        layers(self, self.elements.get(t.host)?).iter().find(|l| l.guid == part)
+        layers(self, self.elements.get(t.host)?, self.tag_phase(t)).iter().find(|l| l.guid == part)
     }
 
     /// The layer tag `t` names and how far through its host it is.
     pub(crate) fn placed_layer(&self, t: &Tag) -> Option<Placed> {
-        placed(layers(self, self.elements.get(t.host)?), t.part?)
+        placed(layers(self, self.elements.get(t.host)?, self.tag_phase(t)), t.part?)
     }
 
-    /// The part of element `id` that `said` is the id or the GUID of: a layer of its type, or a trim's GUID.
-    pub(crate) fn part_called(&self, id: Id, said: &Value) -> Result<Guid, String> {
+    /// The part of element `id` that `said` is the id or the GUID of: a layer of it as view `view` shows it, or a trim's GUID.
+    pub(crate) fn part_called(&self, id: Id, view: Option<Guid>, said: &Value) -> Result<Guid, String> {
         let e = self.elements.get(id).ok_or_else(|| format!("element {id} doesn't exist"))?;
-        let of = layers(self, e);
+        let of = layers(self, e, view.and_then(|v| phase_in(self, v)));
         let is = |g: Guid| said.as_str().is_some_and(|s| g.to_string() == s);
         (of.iter().find(|l| said.as_u64().is_some_and(|n| n as Id == l.id) || is(l.guid)).map(|l| l.guid))
             .or_else(|| trims(self, e).into_iter().map(|(g, _)| g).find(|g| is(*g)))
@@ -415,7 +426,7 @@ impl Model {
         if let Some(name) = paint.and_then(|p| p.get(face.unwrap_or("all"))).and_then(Value::as_str) {
             return said(name, From::Paint);
         }
-        let of = layers(self, e);
+        let of = layers(self, e, self.tag_phase(t));
         let outermost = match face {
             Some("interior" | "bottom") => of.last(),
             _ => of.first(),
@@ -466,7 +477,7 @@ impl Model {
             return Some(End { at: trim_end(self, id, part, self.tag_view(t)?, at).unwrap_or(at), off: None });
         }
         let place = t.part.and_then(|part| {
-            let of = layers(self, self.elements.get(id)?);
+            let of = layers(self, self.elements.get(id)?, self.tag_phase(t));
             let k = of.iter().position(|l| l.guid == part)?;
             let found = across(self, id, self.tag_view(t)?, at)?;
             let off = |s: &Span| s.lo.max(-s.hi).max(0.0);
@@ -512,9 +523,9 @@ fn same((layer, far): &Placed, now: &[Layer]) -> Option<Guid> {
         .or_else(|| one(&|l| l.function == layer.function))
 }
 
-/// The layer of element `id` that is the same as `layer`, of another's type ([`same`]).
-pub(crate) fn layer_like(m: &Model, id: Id, layer: &Placed) -> Option<Guid> {
-    let now = layers(m, m.elements.get(id)?);
+/// The layer of element `id`, as view `view` shows it, that is the same as `layer`, of another's type ([`same`]).
+pub(crate) fn layer_like(m: &Model, id: Id, view: Option<Guid>, layer: &Placed) -> Option<Guid> {
+    let now = layers(m, m.elements.get(id)?, view.and_then(|v| phase_in(m, v)));
     now.iter().find(|l| l.guid == layer.0.guid).map(|l| l.guid).or_else(|| same(layer, now))
 }
 
@@ -534,7 +545,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
         Changed::Ids(ids) if !retyped => {
             let lookup = m.lookup();
             let on = |id: &Id| m.elements.guid(*id).into_iter().flat_map(|g| lookup.referrers(&g).collect::<Vec<_>>()).collect::<Vec<_>>();
-            let hosts = ids.iter().filter(|id| m.elements.get(**id).is_some_and(|e| !layers(m, e).is_empty())).flat_map(on);
+            let hosts = ids.iter().filter(|id| m.elements.get(**id).is_some_and(|e| !layers(m, e, None).is_empty())).flat_map(on);
             let own = ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.part.is_some()));
             hosts.chain(own).collect::<std::collections::BTreeSet<Id>>().into_iter().collect()
         }
@@ -553,10 +564,10 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
             continue;
         }
         // One lost already stays so, unless its layer comes back.
-        let Some(was) = before.elements.get(old.host).and_then(|e| placed(layers(before, e), t.part?)) else {
+        let Some(was) = before.elements.get(old.host).and_then(|e| placed(layers(before, e, before.tag_phase(old)), t.part?)) else {
             continue;
         };
-        let now = m.elements.get(t.host).map_or(&[][..], |e| layers(m, e));
+        let now = m.elements.get(t.host).map_or(&[][..], |e| layers(m, e, m.tag_phase(t)));
         let to = same(&was, now);
         let says = to.and_then(|g| now.iter().find(|l| l.guid == g)).map(|l| l.material.clone());
         if to.is_none() || says.as_ref() != Some(&was.0.material) {

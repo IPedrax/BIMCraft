@@ -2239,7 +2239,7 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>, index: Option<&walls::Index>) -> 
                     }
                 }
             }
-            // Cut by a family's voids: the band's part of it, as a mesh's layers are found ([`layered_with`]).
+            // Cut by a family's voids: the band's part of it, as a mesh's layers are found ([`layered_with_at`]).
             Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, part, details, .. } => {
                 let (lo3, hi3) = tri_box(&tris);
                 let s = [lo3, hi3, [lo3[0], hi3[1], 0.0], [hi3[0], lo3[1], 0.0]].map(|p| axis.project(P2(p[0], p[1])).0);
@@ -3290,8 +3290,13 @@ fn curtain_copies(
 
 /// Element `id`'s solids, as every view has them.
 pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
+    solids_of_at(m, id, None)
+}
+
+/// [`solids_of`] in `phase` (none: last phase).
+pub(crate) fn solids_of_at(m: &Model, id: Id, phase: Option<&str>) -> Vec<Solid> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
-    solids_in_omitting(m, &[(id, e)], Some(&*m.wall_index()), None, None, Plants::Simple)
+    solids_in_omitting(m, &[(id, e)], Some(&*m.wall_index()), None, phase, Plants::Simple)
 }
 
 /// The solids of `elements` as a view of `phase` has them, its plants as `plants` says, the shafts of `omitted` cutting none.
@@ -4348,10 +4353,10 @@ fn layered_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<Id
     layered_with_omitting(m, s, shafts_not_cutting, phase).into_iter().map(|(s, _)| s).collect()
 }
 
-/// [`layered`], each piece with the place of its layer among its type's, none where it has no layers. A wall's layer carries its
-/// function in its visibility bits ([`crate::family::visibility::with_layer`]): a view hiding Walls > Finish leaves it out. A
-/// framing member is no layer's: Walls > Framing shows and hides it.
-/// [`layered_with`] in `phase` (none: last phase): a floor's layers are that phase's composition's.
+/// Solid `s` split into its layers, each piece with the place of its layer among its type's, none where it has no layers. A
+/// wall's layer carries its function in its visibility bits ([`crate::family::visibility::with_layer`]): a view hiding Walls >
+/// Finish leaves it out. A framing member is no layer's: Walls > Framing shows and hides it. In `phase` (none: last phase): a
+/// floor's layers are that phase's composition's.
 pub(crate) fn layered_with_at(m: &Model, s: Solid, phase: Option<&str>) -> Vec<(Solid, Option<usize>)> {
     layered_with_omitting(m, s, None, phase)
 }

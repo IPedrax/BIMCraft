@@ -21901,7 +21901,7 @@ fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, ori
     let mut tags = Vec::new();
     for host in hosts {
         let layer = match p.get("layer") {
-            Some(v) if !v.is_null() => Some(m.part_called(host, v).map_err(|e| bad(c, e))?),
+            Some(v) if !v.is_null() => Some(m.part_called(host, Some(shown), v).map_err(|e| bad(c, e))?),
             _ => None,
         };
         let tag = Tag {
@@ -33247,7 +33247,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         Some(v) => element_id(c, m, v)?,
                         None => m.elements.id(t.host).ok_or_else(|| bad(c, format!("tag {id} names nothing there")))?,
                     };
-                    json!(m.part_called(host, val).map_err(|e| bad(c, format!("tag {id}: {e}")))?)
+                    json!(m.part_called(host, m.tag_view(t), val).map_err(|e| bad(c, format!("tag {id}: {e}")))?)
                 }
                 // How the patterns lie on the slopes of a roof given: those of the others stay, where its outline does.
                 "surface_patterns" if !["boundary", "sketch", "courtyards"].iter().any(|k| fields.contains_key(*k)) => match e {
