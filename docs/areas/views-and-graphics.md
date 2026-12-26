@@ -1144,7 +1144,8 @@ for each of the project's pictures, sent once however many plans, sheets and sch
 (`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
 when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
 carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
-lines on the card as they were kept (`retained::under`). Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
+lines on the card as they were kept (`retained::under`). What a plan takes in (`render::plan_shows`: its print, its place on a
+sheet, Zoom to Fit) reaches round its pictures, so one beside the building isn't cut off. Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 
