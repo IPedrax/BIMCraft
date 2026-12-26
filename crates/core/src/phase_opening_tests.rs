@@ -238,7 +238,7 @@ fn views_whose_phases_give_a_floor_other_layers_never_share_work_and_those_of_th
     });
     let every = SectionWork::new(&s.model);
     assert!(views.iter().all(|v| every.serves(&s.model, *v)), "with no phase of its own, one work is every view's");
-    let layers = json!([{"function": "finish1", "thickness": 100}, {"function": "structure", "thickness": 200}]);
+    let layers = json!([{"function": "finish", "thickness": 100}, {"function": "structure", "thickness": 200}]);
     run(&mut s, "floor_composition", json!({"id": floor, "phase": "Fit-out", "layers": layers, "top_offset": 100}));
     let m = &s.model;
     let looks: Vec<_> = views.iter().map(|v| crate::graphics::Phased::in_view(m, *v)).collect();
