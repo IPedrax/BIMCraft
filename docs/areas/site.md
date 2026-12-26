@@ -525,8 +525,8 @@ A curb is an element of the **`curb`** category (`site/curb.rs`): a run, as a be
 - **`flip {ids}`** mirrors it where it stands: its line stays and its section is turned over about it, so its splay, batter
   or rounded corner is on its other side. It is refused where the section is the same either way round. An edge added beside
   a curb turned over goes on turned over.
-- A plan draws a curb seen from above whatever the view range, as it draws the ground, its top in its material at fine
-  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
+- Its level's plan draws a curb seen from above whatever the view range, as it draws the ground, and another level's plan
+  where that one's range reaches it, its top in its material at fine detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
   straight one with its section's outline as the profile, one that bends as the closed surface it is drawn with; schedules list curbs by type and length.
 
 In the window: Site > Surface > **Curb**. Its Options Bar has **Draw** (a line, click by click, as a beam), **Add to
