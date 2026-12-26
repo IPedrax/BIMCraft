@@ -8453,12 +8453,14 @@ impl Model {
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
         crate::materials::tidy(self);
-        // A material's `density` and `mass_per_m2` (FORMAT 21) need no step either: a file without them is weighed by the
-        // density its name says it has, as the starter library weighs one.
-        for (name, material) in self.materials.iter_mut() {
-            if material.density == 0.0 && material.mass_per_m2 == 0.0 {
-                let mass = crate::takeoff::density_of(name);
-                (material.density, material.mass_per_m2) = (mass.density, mass.per_area);
+        // A project older than format 21 had no material weights. From 21 onward a
+        // missing weight may have been cleared, so leave it unknown.
+        if self.format < 21 {
+            for (name, material) in self.materials.iter_mut() {
+                if material.density == 0.0 && material.mass_per_m2 == 0.0 {
+                    let mass = crate::takeoff::density_of(name);
+                    (material.density, material.mass_per_m2) = (mass.density, mass.per_area);
+                }
             }
         }
         // A file from before #502 keeps a utility's or a country's changed method among the project's changes: into its layer.
