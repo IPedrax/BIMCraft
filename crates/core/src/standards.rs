@@ -367,11 +367,9 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => Units::Metres,
             TechnicalStandard::Ansi => Units::FeetInches,
-            TechnicalStandard::Iso
-            | TechnicalStandard::Eu
-            | TechnicalStandard::Jis
-            | TechnicalStandard::Ua
-            | TechnicalStandard::Vn => Units::Millimetres,
+            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua | TechnicalStandard::Vn => {
+                Units::Millimetres
+            }
         }
     }
 
@@ -380,11 +378,7 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => "A1",
             TechnicalStandard::Ansi => "ARCH D",
-            TechnicalStandard::Iso
-            | TechnicalStandard::Eu
-            | TechnicalStandard::Jis
-            | TechnicalStandard::Ua
-            | TechnicalStandard::Vn => "A3",
+            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua | TechnicalStandard::Vn => "A3",
         }
     }
 

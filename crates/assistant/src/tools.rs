@@ -13,6 +13,9 @@ use crate::{Call, MAX_RESULT, MAX_TODO_TEXT, MAX_TODOS, clip};
 /// The tool that writes the checklist the user watches. It changes no part of the project: the chat keeps what it says.
 pub const TODO: &str = "todo_write";
 
+/// A search of the commands that finds more than this gives their headings; the one whose id was asked for stays whole.
+const MAX_WHOLE: usize = 20;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Pending,
@@ -157,7 +160,8 @@ pub fn run(session: &mut Session, call: &Call, access: Access) -> Result<Value, 
             let all = bridge::run(session, &Request::Catalog, access)?;
             let found = bimcraft_core::catalog::filter_catalog(&all, filter, false, false);
             let rows = found.as_array().map(Vec::as_slice).unwrap_or_default();
-            Ok(bimcraft_core::catalog::listed(rows, filter, MAX_WHOLE, &["id", "label", "aliases", "menu", "plugin"]).map_or(found.clone(), Value::Array))
+            Ok(bimcraft_core::catalog::listed(rows, filter, MAX_WHOLE, &["id", "label", "aliases", "menu", "plugin"])
+                .map_or(found.clone(), Value::Array))
         }
         "inspect_model" => exec(session, "inspect", json!({}), access),
         "query_elements" => {

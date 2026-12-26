@@ -134,7 +134,7 @@ How do I model columns, beams, footings and framing?
 
 How do I reinforce a beam, a column, a slab or a footing, and check its bars against a concrete code?
 
-- Commands: `reinforce`, `rebar`, `reinforcement_preset`, `rebar_detail`
+- Commands: `reinforce`, `rebar`, `reinforcement_preset`, `rebar_detail`, `steel_list`, `cut_plan`
 - Docs: `docs/areas/structure-and-mep.md`, `docs/areas/rebar-detail.md`
 
 ## piping-and-ducts
@@ -183,7 +183,7 @@ How do I set materials, colours and paint?
 
 How do I add project parameters, set many values at once and exchange them as a table or a CSV file?
 
-- Commands: `parameter`, `parameter_list`, `parameter_batch`, `parameter_import`, `parameter_export`, `parameter_merge`, `parameter_purge`, `type_parameter`, `shared_parameters`, `dictionary`, `dictionary_mount`
+- Commands: `parameter`, `parameter_list`, `parameter_batch`, `parameter_import`, `parameter_values_import`, `parameter_export`, `parameter_merge`, `parameter_purge`, `type_parameter`, `shared_parameters`, `dictionary`, `dictionary_mount`
 - Docs: `docs/areas/parameters.md`
 
 ## classification
@@ -197,7 +197,7 @@ How do I classify elements by a table such as a national one?
 
 How do I make schedules, takeoffs and key tables, edit their cells and exchange them with a spreadsheet?
 
-- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `refresh_takeoff`, `key_table`, `key_table_import`, `key_table_export`, `table`, `legend`, `note_block`, `refresh_table`
+- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `quantities`, `refresh_takeoff`, `key_table`, `key_table_import`, `key_table_export`, `table`, `legend`, `note_block`, `refresh_table`
 - Docs: `docs/areas/schedules.md`, `docs/areas/quantities.md`
 
 ## tags-and-keynotes
@@ -211,7 +211,7 @@ How do I tag elements and note them with keynotes?
 
 How do I dimension a drawing, hold a dimension and note heights, slopes and coordinates?
 
-- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
+- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
 - Docs: `docs/areas/views-and-graphics.md`
 
 ## text-and-lines
@@ -253,7 +253,7 @@ How do I set phases, renovation and design options?
 
 How do I group elements and repeat the group?
 
-- Commands: `create_group`, `model_group`, `detail_group`, `repeating_detail`, `group_type`, `ungroup`, `add_to_group`, `remove_from_group`, `exclude_member`, `restore_excluded`, `finish_group`, `cancel_group`, `resolve_group`
+- Commands: `create_group`, `model_group`, `detail_group`, `repeating_detail`, `group_type`, `edit_group`, `ungroup`, `add_to_group`, `remove_from_group`, `exclude_member`, `restore_excluded`, `finish_group`, `cancel_group`, `resolve_group`
 - Docs: `docs/areas/groups.md`
 
 ## editing

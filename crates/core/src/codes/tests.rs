@@ -53,7 +53,9 @@ fn every_rule_of_the_vietnamese_codes_names_its_source() {
     assert_eq!(codes.len(), 6);
     for c in codes {
         for (key, rules) in &c.sections {
-            for rule in rules.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !["standard", "classes", "items"].contains(&k.as_str())) {
+            for rule in
+                rules.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !["standard", "classes", "items"].contains(&k.as_str()))
+            {
                 assert!(c.source(key, rule).is_some_and(|s| !s.is_empty()), "{}: {key}.{rule} names no source", c.code);
             }
         }

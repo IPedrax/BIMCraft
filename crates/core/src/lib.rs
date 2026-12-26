@@ -580,9 +580,9 @@ mod underlay_tests;
 pub mod units;
 #[cfg(test)]
 mod units_tests;
-mod used_by;
 #[cfg(test)]
 mod unplaced_room_tests;
+mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
