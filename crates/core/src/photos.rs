@@ -117,6 +117,20 @@ pub fn given_file(path: &std::path::Path) -> Result<Value, String> {
     Ok(given(&stem, &std::fs::read(path).map_err(at)?))
 }
 
+/// The picture file at `path` as `image` takes it in `data`, with its `name`, and its size, px: what a front end gives for a
+/// file dropped on a view. Its bytes and not its path, since a Co-Work guest's file isn't on the host's machine.
+pub fn placed_file(path: &std::path::Path) -> Result<(Value, (usize, usize)), String> {
+    let at = |e: String| format!("{}: {e}", path.display());
+    let size = std::fs::metadata(path).map_err(|e| at(e.to_string()))?.len();
+    if size > texture::MAX_BYTES as u64 {
+        return Err(format!("{} is {size} bytes; a picture's file is up to {}", path.display(), texture::MAX_BYTES));
+    }
+    let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let bytes = std::fs::read(path).map_err(|e| at(e.to_string()))?;
+    let picture = Picture::import_at(&stem, &bytes, texture::MAX_PLACED_SIDE).map_err(at)?;
+    Ok((json!({"name": called(&stem), "data": crate::commands::base64(picture.file())}), picture.size()))
+}
+
 /// A picture copied from another program, `w` by `h` px of straight RGBA, called `name`, as a command takes it.
 pub fn given_pixels(name: &str, w: usize, h: usize, rgba: &[u8]) -> Result<Value, String> {
     texture::jpeg_of(w, h, rgba, texture::MAX_SIDE).map(|file| given(name, &file))

@@ -78,6 +78,8 @@ impl BimApp {
         if self.tool != Tool::Modify {
             self.paper.title_drag = None;
         }
+        self.image_grip_drag(ui, &response, rect, &view, id);
+        let gripped = self.image_grip.is_some();
         let papers = &mut self.paper;
         let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
         if fresh {
@@ -134,6 +136,7 @@ impl BimApp {
         // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
+            && !gripped
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             if let Some(vid) = title_at(o)
@@ -173,6 +176,7 @@ impl BimApp {
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
         self.image_frames(&p, rect, &view, id, hovered);
+        self.image_grip_overlay(ui, &p, rect, &view, id);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.

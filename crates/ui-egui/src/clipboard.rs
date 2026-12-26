@@ -323,6 +323,11 @@ impl BimApp {
                         None => self.pasted_text(Some(text), mode),
                     }
                 }
+                Event::PasteImage(image) if self.own_picture(&image) => {
+                    let mode = self.paste_asked.take().map_or_else(|| self.ctrl_v_mode(), |(m, ..)| m);
+                    self.paste_point = None;
+                    self.pasted_text(None, mode);
+                }
                 Event::PasteImage(image) => {
                     self.paste_asked = None;
                     let point = self.paste_point.take();
@@ -373,9 +378,15 @@ impl BimApp {
         if let Some(v) = self.clipboard_view() {
             p["view"] = json!(v);
         }
+        // One picture is given to other programs as a picture; a paste here still finds what was copied of it.
+        let picture = self.selected_picture();
         let Some(reply) = self.run(if cut { "cut_to_clipboard" } else { "copy_to_clipboard" }, p) else { return };
         let Some(text) = reply["clipboard"].as_str() else { return };
-        ctx.copy_text(text.to_string());
+        self.copied_picture = picture.as_ref().map(|(_, copied)| *copied);
+        match picture {
+            Some((image, _)) => ctx.copy_image(image),
+            None => ctx.copy_text(text.to_string()),
+        }
         self.copied = Some(text.to_string());
         self.clip_text = Some(Arc::from(text));
         if cut {

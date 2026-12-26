@@ -1,16 +1,19 @@
 //! Pictures in the window: each of the project's sent to the graphics card once, for every view that shows it ([`Pictures`]), and
-//! one on the system clipboard pasted into a plan or onto a sheet ([copy and paste](../../../docs/areas/copy-paste.md)).
+//! one on the system clipboard, or in a file dropped on the window, put in a plan or onto a sheet, and copied out again ([copy and
+//! paste](../../../docs/areas/copy-paste.md)).
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::Element;
+use bimcraft_core::model::{Element, Id, PlacedImage};
 use bimcraft_core::render::{Prim, View};
-use bimcraft_core::texture::{MAX_PLACED_SIDE, Picture};
+use bimcraft_core::texture::{MAX_IMAGES, MAX_PLACED_SIDE, Picture};
 use bimcraft_core::{graphics, photos};
 use bimcraft_i18n::msg;
 use egui::{Color32, ColorImage, Context, TextureFilter, TextureHandle, TextureOptions};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::lang::t;
 use crate::{BimApp, Sheet, Status};
@@ -143,30 +146,86 @@ fn spot(size: (f64, f64), at: Option<P2>, seen: [P2; 2], room: Option<[P2; 2]>) 
     (w, at)
 }
 
+/// The kinds of file a picture may come in, those refused in plain words with them.
+const FILES: [&str; 11] = ["png", "jpg", "jpeg", "webp", "heic", "heif", "avif", "gif", "bmp", "tif", "tiff"];
+/// How long files dropped wait for the pointer, seconds, before they go in the middle of the view.
+const DROP_WAIT: f64 = 1.0;
+/// The space between pictures dropped together, mm of paper.
+const GAP: f64 = 5.0;
+/// The most pictures dropped together that stand in one row.
+const ROW: usize = 4;
+
+fn is_picture(path: &Path) -> bool {
+    path.extension().is_some_and(|e| FILES.iter().any(|f| e.eq_ignore_ascii_case(f)))
+}
+
+/// Picture files dropped on the window, until where is known: the system says nothing of the pointer while files are dragged, and
+/// tells the window of it again once they are let go.
+#[derive(Default)]
+pub(crate) struct Drop {
+    files: Vec<PathBuf>,
+    /// When they were let go.
+    at: f64,
+    /// Whether the window has drawn a frame knowing where the pointer is, and so what is under it.
+    seen: bool,
+}
+
+/// A picture of the project's put on the system clipboard: what tells it when it comes back, and whether it stood on a sheet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Copied {
+    pixels: u64,
+    on_paper: bool,
+}
+
+/// What tells `image` from any other.
+fn mark(image: &ColorImage) -> u64 {
+    let mut h = DefaultHasher::new();
+    (image.size(), image.pixels()).hash(&mut h);
+    h.finish()
+}
+
+/// Where each picture of `sizes` stands side by side, [`ROW`] to a row and rows downward, `gap` apart, from the block's upper left
+/// corner: their middles. And the block's size.
+fn side_by_side(sizes: &[(f64, f64)], gap: f64) -> (Vec<P2>, (f64, f64)) {
+    let (mut middles, mut wide, mut top) = (Vec::new(), 0.0_f64, 0.0);
+    for row in sizes.chunks(ROW) {
+        let high = row.iter().fold(0.0_f64, |most, s| most.max(s.1));
+        let mut left = 0.0;
+        for (w, _) in row {
+            middles.push(P2(left + w / 2.0, top - high / 2.0));
+            left += w + gap;
+        }
+        wide = wide.max(left - gap);
+        top -= high + gap;
+    }
+    (middles, (wide, -top - gap))
+}
+
+/// The view on screen, as one that takes a picture.
+struct Place {
+    key: Id,
+    /// Where on it was asked for, if somewhere.
+    at: Option<P2>,
+    /// What it shows.
+    shown: [P2; 2],
+    /// Where a picture has to stay: the paper, or the plan's crop.
+    room: Option<[P2; 2]>,
+    /// How much of it a millimetre of paper is.
+    scale: f64,
+}
+
 impl BimApp {
-    /// Pastes `image`, a picture another program copied, into the plan or onto the sheet on screen: under the pointer, or in the
-    /// middle of the view when it is elsewhere, and selected. `point`, where on the window it was asked for, if somewhere.
-    pub(crate) fn paste_picture(&mut self, image: &ColorImage, point: Option<egui::Pos2>) {
-        let refused = |text: &'static str| Status { text: t(text).into(), error: true, folders: Vec::new() };
+    /// The plan or the sheet on screen, to put a picture in: at `point`, where on the window it was asked for, or else under the
+    /// pointer. None in any other view.
+    fn picture_place(&self, point: Option<egui::Pos2>) -> Option<Place> {
         let m = &self.session.model;
-        let sheet = if self.active_family().is_some() { None } else { Some(self.sheet) };
-        let (key, on_paper) = match sheet {
-            Some(Sheet::Plan(k)) if matches!(m.elements.get(k), Some(Element::Level(_) | Element::PlanView(_))) => (k, false),
-            Some(Sheet::Paper(k)) => (k, true),
-            Some(Sheet::Ceiling(_)) => {
-                self.status = refused(msg!("A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."));
-                return;
-            }
-            Some(Sheet::Schedule(_) | Sheet::Table(_)) => {
-                self.status = refused(msg!("A photo goes in a column of photos: pick one of its cells, then paste."));
-                return;
-            }
-            _ => {
-                self.status = refused(msg!("Pictures go in plans and sheets: open one, then paste."));
-                return;
-            }
+        let (key, on_paper) = match self.sheet {
+            _ if self.active_family().is_some() => return None,
+            Sheet::Plan(k) if matches!(m.elements.get(k), Some(Element::Level(_) | Element::PlanView(_))) => (k, false),
+            Sheet::Paper(k) => (k, true),
+            _ => return None,
         };
-        let Some(view) = self.canvas.view(key) else { return };
+        let view = self.canvas.view(key)?;
         let rect = self.canvas.rect;
         let asked = point.filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let at = asked.or(self.cowork_seen.pointer.filter(|(of, _)| *of == key).map(|(_, p)| p));
@@ -176,9 +235,25 @@ impl BimApp {
         let room = if on_paper { paper } else { crop };
         let shown = seen(&view);
         let shown = room.map_or(shown, |room| within(shown, room));
+        Some(Place { key, at, shown, room, scale: if on_paper { 1.0 } else { graphics::scale_of(m, key) } })
+    }
+
+    /// Pastes `image`, a picture another program copied, into the plan or onto the sheet on screen: under the pointer, or in the
+    /// middle of the view when it is elsewhere, and selected. `point`, where on the window it was asked for, if somewhere.
+    pub(crate) fn paste_picture(&mut self, image: &ColorImage, point: Option<egui::Pos2>) {
+        let Some(place) = self.picture_place(point) else {
+            let text = match self.sheet {
+                _ if self.active_family().is_some() => msg!("Pictures go in plans and sheets: open one, then paste."),
+                Sheet::Ceiling(_) => msg!("A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."),
+                Sheet::Schedule(_) | Sheet::Table(_) => msg!("A photo goes in a column of photos: pick one of its cells, then paste."),
+                _ => msg!("Pictures go in plans and sheets: open one, then paste."),
+            };
+            self.status = Status { text: t(text).into(), error: true, folders: Vec::new() };
+            return;
+        };
         let [w, h] = image.resolution();
-        let px = photos::SCREEN_PX * if on_paper { 1.0 } else { graphics::scale_of(m, key) };
-        let (width, at) = spot((w.max(1) as f64 * px, h.max(1) as f64 * px), at, shown, room);
+        let px = photos::SCREEN_PX * place.scale;
+        let (width, at) = spot((w.max(1) as f64 * px, h.max(1) as f64 * px), place.at, place.shown, place.room);
         let rgba: Vec<u8> = image.pixels().iter().flat_map(Color32::to_srgba_unmultiplied).collect();
         let data = match photos::placed_pixels(w, h, &rgba) {
             Ok(data) => data,
@@ -187,10 +262,128 @@ impl BimApp {
                 return;
             }
         };
-        let Some(made) = self.run("image", json!({"data": data, "view": key, "at": [at.0, at.1], "width": width})) else { return };
+        let Some(made) = self.run("image", json!({"data": data, "view": place.key, "at": [at.0, at.1], "width": width})) else { return };
         self.set_tool(crate::Tool::Modify);
         self.selection = made["id"].as_u64().into_iter().collect();
         self.status = Status { text: t(msg!("Picture pasted. Drag it to move it.")).into(), error: false, folders: Vec::new() };
+    }
+
+    /// Takes the pictures out of `dropped`, files let go over the window, to put in the view under the pointer; the rest open as
+    /// projects. On the start page there is no view, and all of them do.
+    pub(crate) fn take_dropped_pictures(&mut self, ctx: &Context, dropped: &mut Vec<PathBuf>) {
+        if !self.home.shown {
+            let (pictures, rest) = std::mem::take(dropped).into_iter().partition(|p| is_picture(p));
+            *dropped = rest;
+            if !Vec::is_empty(&pictures) {
+                self.dropped = Some(Drop { files: pictures, at: ctx.input(|i| i.time), seen: false });
+            }
+        }
+        let Some(mut drop) = self.dropped.take() else { return };
+        // Now that the pointer is known, it may be over the Assistant, whose files these are then.
+        self.drop_on_assistant(ctx, &mut drop.files);
+        if drop.files.is_empty() {
+            return;
+        }
+        let pointer = ctx.input(|i| i.pointer.hover_pos());
+        let waited = ctx.input(|i| i.time) - drop.at >= DROP_WAIT;
+        if (pointer.is_some() && drop.seen) || waited {
+            self.drop_pictures(&drop.files, pointer);
+            return;
+        }
+        drop.seen = pointer.is_some();
+        self.dropped = Some(drop);
+        ctx.request_repaint();
+    }
+
+    /// The pictures at `paths` put in the plan or onto the sheet on screen, side by side with the middle of them all under
+    /// `point`, and selected: one undo step.
+    fn drop_pictures(&mut self, paths: &[PathBuf], point: Option<egui::Pos2>) {
+        let refused = |text: &'static str| Status { text: t(text).into(), error: true, folders: Vec::new() };
+        if self.sketch.is_some() {
+            self.status = refused(msg!("Finish or cancel the sketch first, then drop the pictures."));
+            return;
+        }
+        let Some(place) = self.picture_place(point) else {
+            self.status = refused(msg!("Pictures go in floor plans and on sheets: open one, then drop them there."));
+            return;
+        };
+        let mut wrong: Vec<String> = Vec::new();
+        let mut read = |path: &PathBuf| photos::placed_file(path).map_err(|e| wrong.push(e)).ok();
+        let files: Vec<_> = paths.iter().take(MAX_IMAGES).filter_map(&mut read).collect();
+        let px = photos::SCREEN_PX * place.scale;
+        let sizes: Vec<(f64, f64)> = files.iter().map(|(_, (w, h))| ((*w).max(1) as f64 * px, (*h).max(1) as f64 * px)).collect();
+        if !sizes.is_empty() {
+            let (middles, block) = side_by_side(&sizes, GAP * place.scale);
+            let (width, middle) = spot(block, place.at, place.shown, place.room);
+            let k = width / block.0;
+            let corner = P2(middle.0 - width / 2.0, middle.1 + block.1 * k / 2.0);
+            let commands: Vec<(&str, Value)> = files
+                .into_iter()
+                .zip(&sizes)
+                .zip(&middles)
+                .map(|(((mut p, _), size), at)| {
+                    p["view"] = json!(place.key);
+                    p["at"] = json!([corner.0 + at.0 * k, corner.1 + at.1 * k]);
+                    p["width"] = json!(size.0 * k);
+                    ("image", p)
+                })
+                .collect();
+            // What is being written or drawn is done with first, as with any tool chosen.
+            self.set_tool(crate::Tool::Modify);
+            match self.exec_batch("Image", &commands) {
+                Ok(made) => {
+                    self.selection = made.iter().filter_map(|v| v["id"].as_u64()).collect();
+                    let text = t(msg!("Pictures placed. Drag them to move them.")).into();
+                    self.status = Status { text, error: false, folders: Vec::new() };
+                }
+                Err(e) => wrong.push(e),
+            }
+        }
+        if !wrong.is_empty() {
+            self.status = Status { text: wrong.join("\n"), error: true, folders: Vec::new() };
+        }
+    }
+
+    /// The picture selected alone, as it stands in its view: what Copy to Clipboard gives other programs.
+    pub(crate) fn selected_picture(&self) -> Option<(ColorImage, Copied)> {
+        let m = &self.session.model;
+        let [id] = self.selection.as_slice() else { return None };
+        let Some(Element::Image(im)) = m.elements.get(*id) else { return None };
+        let picture = m.images.get(&im.picture)?;
+        let (w, h) = picture.size();
+        let mut image = ColorImage::from_rgba_unmultiplied([w, h], &picture.rgba(u32::try_from(w).ok()?, u32::try_from(h).ok()?));
+        // All of it backwards is it mirrored both ways; each row backwards, left to right.
+        if im.flip_y {
+            image.pixels_mut().reverse();
+        }
+        if im.flip_x != im.flip_y {
+            image.pixels_mut().chunks_mut(w.max(1)).for_each(<[Color32]>::reverse);
+        }
+        let copied = Copied { pixels: mark(&image), on_paper: im.level.is_none() };
+        Some((image, copied))
+    }
+
+    /// Whether `image`, on the system clipboard, is the picture this window copied last, for a view like the one it was copied
+    /// from: it pastes as the element it was, at its size.
+    pub(crate) fn own_picture(&self, image: &ColorImage) -> bool {
+        self.copied_picture.is_some_and(|c| {
+            let like = if c.on_paper { matches!(self.sheet, Sheet::Paper(_)) } else { matches!(self.sheet, Sheet::Plan(_)) };
+            like && self.active_family().is_none() && c.pixels == mark(image)
+        })
+    }
+
+    /// The pictures selected.
+    pub(crate) fn pictures_selected(&self) -> impl Iterator<Item = (Id, &PlacedImage)> {
+        let m = &self.session.model;
+        self.selection.iter().filter_map(|id| if let Some(Element::Image(im)) = m.elements.get(*id) { Some((*id, im)) } else { None })
+    }
+
+    /// Bring to Front and Send to Back: the pictures selected drawn over their view's lines, or under them.
+    pub(crate) fn order_pictures(&mut self, front: bool) {
+        let ids: Vec<Id> = self.pictures_selected().filter(|(_, im)| im.front != front).map(|(id, _)| id).collect();
+        if !ids.is_empty() {
+            self.run("modify", json!({"ids": ids, "front": front}));
+        }
     }
 }
 
@@ -205,6 +398,14 @@ mod tests {
         assert_eq!(spot((60.0, 30.0), None, SEEN, None), (60.0, P2(150.0, 75.0)));
         assert_eq!(spot((600.0, 100.0), None, SEEN, None).0, 200.0);
         assert_eq!(spot((100.0, 200.0), None, SEEN, None).0, 50.0);
+    }
+
+    #[test]
+    fn pictures_dropped_together_stand_side_by_side_four_to_a_row() {
+        let (middles, block) = side_by_side(&[(60.0, 30.0), (20.0, 50.0)], 5.0);
+        assert_eq!((middles, block), (vec![P2(30.0, -25.0), P2(75.0, -25.0)], (85.0, 50.0)));
+        let (middles, block) = side_by_side(&[(10.0, 10.0); 5], 5.0);
+        assert_eq!((middles[4], block), (P2(5.0, -20.0), (55.0, 25.0)));
     }
 
     #[test]

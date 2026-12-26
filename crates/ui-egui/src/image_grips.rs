@@ -1,4 +1,4 @@
-//! A selected image's grips in a plan: a square at each corner. A drag from one resizes it about the corner across from it,
+//! A selected image's grips in a plan or on a sheet: a square at each corner. A drag from one resizes it about the corner across from it,
 //! keeping its aspect, and on release runs `modify {width, at}`.
 
 use bimcraft_core::geom::P2;

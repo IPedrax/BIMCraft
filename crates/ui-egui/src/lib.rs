@@ -1545,6 +1545,10 @@ pub struct BimApp {
     /// Where on the window the right-click menu was opened last, and where a paste asked in one goes.
     pub(crate) menu_at: Option<egui::Pos2>,
     pub(crate) paste_point: Option<egui::Pos2>,
+    /// Picture files dropped on the window, until the pointer says where.
+    pub(crate) dropped: Option<pictures::Drop>,
+    /// The picture Copy to Clipboard last put on the system clipboard, if that was one.
+    pub(crate) copied_picture: Option<pictures::Copied>,
     /// What Copy to Clipboard last kept on a family tab (`editor/clipboard.rs`): the window's, so it outlives views and tabs.
     pub(crate) family_clip: Option<editor::clipboard::Held>,
     /// A paste the ribbon asked the system clipboard's text for, when, and on which tab (a family document's, or none: the
@@ -2782,6 +2786,8 @@ impl BimApp {
             clip_request: None,
             menu_at: None,
             paste_point: None,
+            dropped: None,
+            copied_picture: None,
             family_clip: None,
             paste_choose: None,
             paste_where: None,
@@ -6012,6 +6018,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // A picture goes in the view it is dropped on.
+        self.take_dropped_pictures(ctx, &mut dropped);
         self.opens.extend(dropped);
         // A Revit file being read holds the files that come meanwhile, which are opened in turn once it is over: the last one wins.
         if !self.importing()

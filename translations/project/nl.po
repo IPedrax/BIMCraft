@@ -912,7 +912,7 @@ msgstr "Fase"
 msgid "Phases"
 msgstr "Fasen"
 
-#: crates/core/src/photos.rs:165
+#: crates/core/src/photos.rs:179
 msgid "Photo"
 msgstr "Foto"
 

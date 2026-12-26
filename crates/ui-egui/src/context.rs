@@ -70,6 +70,9 @@ pub(crate) enum Action {
     ExcludeMember,
     RestoreExcluded,
     Delete,
+    /// The pictures selected drawn over their view's lines, or under them.
+    BringToFront,
+    SendToBack,
     /// The linked CAD drawings selected, read again from their files.
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
@@ -122,6 +125,8 @@ impl Action {
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
+            Action::BringToFront => msg!("Bring to Front"),
+            Action::SendToBack => msg!("Send to Back"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
@@ -307,6 +312,13 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            let front: Vec<bool> = self.pictures_selected().map(|(_, im)| im.front).collect();
+            if !front.is_empty() {
+                groups.push(vec![
+                    Item::new(Action::BringToFront, front.contains(&false)),
+                    Item::new(Action::SendToBack, front.contains(&true)),
+                ]);
+            }
             if !self.linked_cads().is_empty() {
                 groups.push(vec![Item::new(Action::ReloadCad, true)]);
             }
@@ -396,6 +408,8 @@ impl BimApp {
             Action::PickNewHost => self.start_rehost(),
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::BringToFront => self.order_pictures(true),
+            Action::SendToBack => self.order_pictures(false),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
                     self.run("reload_cad", serde_json::json!({"cad": cad}));

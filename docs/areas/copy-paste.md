@@ -66,6 +66,16 @@ spreadsheet do; other text does what it did (`clipboard_events`, `pictures::read
 pictures go. The clipboard hands over pixels, which are kept as a PNG, or as a JPEG where that would be over 2 MB
 (`photos::placed_pixels`).
 
+Picture files dropped on the window go in the plan or onto the sheet under the pointer the same way, side by side, four to a row,
+with the middle of them all where they were let go, as one undo step (`photos::placed_file`, `BimApp::take_dropped_pictures`). The
+system tells a window nothing of the pointer while files are dragged, so they wait for its next move, a second at most, and else
+go in the middle. A file that can't be read is said, and the others are placed. A file of another kind dropped opens as a project.
+
+One picture selected alone goes on the system clipboard as a picture, all its pixels, mirrored as it stands, so it pastes into any
+program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, at its size, in a view like the
+one it was copied from; on a sheet from a plan, or the other way, it is a picture as from any program. With anything else selected,
+the elements are copied as above.
+
 ## Commands
 
 - `copy_to_clipboard {ids, view?}` → `{clipboard, count}`: the text, also kept by the session for a `paste` without one.
@@ -80,7 +90,7 @@ pictures go. The clipboard hands over pixels, which are kept as a PNG, or as a J
 - `crates/core/src/clipboard.rs`: the clipboard's text (written, read, checked), the views' frames, and the paste.
 - `crates/ui-egui/src/clipboard.rs`: the Clipboard panel, Ctrl+C / Ctrl+X / Ctrl+V, the system clipboard, the paste preview
   that follows the cursor, and the Selected Levels and Selected Views dialogs.
-- `crates/ui-egui/src/pictures.rs`: a picture pasted, where it goes and how large.
+- `crates/ui-egui/src/pictures.rs`: a picture pasted or dropped, where it goes and how large, one copied out, and Bring to Front.
 
 ## Status
 
