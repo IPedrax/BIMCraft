@@ -8281,6 +8281,10 @@ msgstr "Quota diametro: scegli un pilastro circolare, un muro curvo, un cerchio 
 msgid "Diameter Symbol"
 msgstr "Simbolo diametro"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr "Dizionari"
@@ -9776,6 +9780,10 @@ msgstr "Fine lungo la linea"
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Angolo finale"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34311,6 +34319,10 @@ msgstr "{}: Modifica motivi"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}: Fine"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"

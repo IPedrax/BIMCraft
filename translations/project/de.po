@@ -73,6 +73,10 @@ msgstr "Ziegel"
 msgid "Brick 225 x 75"
 msgstr "Ziegel 225 x 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Kamera"
@@ -270,6 +274,10 @@ msgstr "Diagonal aufwärts"
 #: crates/core/src/fixtures.rs:216
 msgid "Diameter"
 msgstr "Durchmesser"
+
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
@@ -995,6 +1003,10 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Raumtabelle"
 
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
+
 #: crates/core/src/fills.rs:418
 msgid "Sand"
 msgstr "Sand"
@@ -1187,6 +1199,10 @@ msgstr ""
 
 #: crates/core/src/panel_schedule.rs:328
 msgid "Spare"
+msgstr ""
+
+#: crates/core/src/lines.rs:167
+msgid "Square"
 msgstr ""
 
 #: crates/core/src/steel.rs:544

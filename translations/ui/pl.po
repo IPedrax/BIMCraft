@@ -8281,6 +8281,10 @@ msgstr "Wymiar średnicy: wskaż okrągły słup, zakrzywioną ścianę, okrąg 
 msgid "Diameter Symbol"
 msgstr "Symbol średnicy"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr "Słowniki"
@@ -9776,6 +9780,10 @@ msgstr "Koniec wzdłuż"
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Kąt końcowy"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34311,6 +34319,10 @@ msgstr "{}: Edytuj wzory"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}: Koniec"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"

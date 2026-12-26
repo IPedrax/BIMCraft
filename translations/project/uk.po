@@ -74,6 +74,10 @@ msgstr "Цегла"
 msgid "Brick 225 x 75"
 msgstr "Цегла 225 x 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr "Плоский"
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Камера"
@@ -271,6 +275,10 @@ msgstr "Діагональ вгору"
 #: crates/core/src/fixtures.rs:216
 msgid "Diameter"
 msgstr "Діаметр"
+
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr "Ромбоподібний"
 
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
@@ -996,6 +1004,10 @@ msgstr "Номер приміщення"
 msgid "Room Schedule"
 msgstr "Відомість приміщень"
 
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr "Округлий"
+
 #: crates/core/src/fills.rs:418
 msgid "Sand"
 msgstr "Пісок"
@@ -1189,6 +1201,10 @@ msgstr "Простір"
 #: crates/core/src/panel_schedule.rs:328
 msgid "Spare"
 msgstr "Резерв"
+
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr "Квадратний"
 
 #: crates/core/src/steel.rs:544
 msgid "Steel List"

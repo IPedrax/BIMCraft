@@ -74,6 +74,10 @@ msgstr "Mattone"
 msgid "Brick 225 x 75"
 msgstr "Mattone 225 x 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Camera"
@@ -271,6 +275,10 @@ msgstr "Diagonale ascendente"
 #: crates/core/src/fixtures.rs:216
 msgid "Diameter"
 msgstr "Diametro"
+
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
@@ -996,6 +1004,10 @@ msgstr "Numero della zona"
 msgid "Room Schedule"
 msgstr "Abaco zone"
 
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
+
 #: crates/core/src/fills.rs:418
 msgid "Sand"
 msgstr "Sabbia"
@@ -1189,6 +1201,10 @@ msgstr "Spazio libero"
 #: crates/core/src/panel_schedule.rs:328
 msgid "Spare"
 msgstr "Riserva"
+
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
 
 #: crates/core/src/steel.rs:544
 msgid "Steel List"

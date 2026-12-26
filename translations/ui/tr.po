@@ -8281,6 +8281,10 @@ msgstr "Çap Ölçüsü: yuvarlak bir kolonu, eğri bir duvarı, bir daireyi vey
 msgid "Diameter Symbol"
 msgstr "Çap Simgesi"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr "Sözlükler"
@@ -9776,6 +9780,10 @@ msgstr "Bitiş Boyunca"
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
 msgstr "Bitiş Açısı"
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
@@ -34311,6 +34319,10 @@ msgstr "{}: Desenleri Düzenle"
 #: crates/ui-egui/src/editor/pivot.rs:293
 msgid "{}: End"
 msgstr "{}: Bitiş"
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:191
 msgid "{}: Line Weight"
