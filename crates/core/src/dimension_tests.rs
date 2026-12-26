@@ -794,3 +794,26 @@ fn a_dimension_to_a_layer_stays_on_it_when_the_types_layers_are_given_again_with
     assert_eq!(layers(&s).iter().position(|l| l.guid == sheathing), Some(2));
     assert!(close(&values(&mut s, d), 8070.4), "{}", values(&mut s, d));
 }
+
+/// A midpoint is half way along what it is on, a curved wall's and an arc's on the curve; it follows, and a flipped wall's
+/// stays its middle.
+#[test]
+fn a_dimension_measures_to_a_midpoint_which_follows_and_lies_on_a_curve() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].as_u64().unwrap_or_default();
+    let refs = json!([{"id": w, "point": "start"}, {"id": w, "point": "midpoint"}]);
+    let d = id_of(&run(&mut s, "dimension", json!({"kind": "linear", "orient": "horizontal", "refs": refs, "at": [1000, -800]})));
+    assert_eq!(values(&mut s, d), json!([2000.0]));
+    run(&mut s, "move", json!({"ids": [w], "by": [1000, 0], "end": "end"}));
+    assert_eq!(values(&mut s, d), json!([2500.0]));
+    let same = json!([{"id": w, "point": "midpoint"}, {"id": w, "point": "midpoint"}]);
+    assert!(err(&mut s, "dimension", json!({"refs": same, "at": [0, 500]})).contains("midpoint"));
+    // Half a circle of radius 2000 from (0, 5000) to (4000, 5000): its middle is 2000 off the chord.
+    let half = run(&mut s, "wall", json!({"points": [[0, 5000], [4000, 5000]], "arc": 180}))["ids"][0].as_u64().unwrap_or_default();
+    let line = id_of(&run(&mut s, "detail_line", json!({"start": [0, 12000], "end": [4000, 12000], "arc": 180})));
+    for id in [half, line] {
+        let refs = json!([{"id": id, "point": "start"}, {"id": id, "point": "midpoint"}]);
+        let d = id_of(&run(&mut s, "dimension", json!({"kind": "linear", "orient": "vertical", "refs": refs, "at": [-900, 5000]})));
+        assert!((values(&mut s, d)[0].as_f64().unwrap_or_default() - 2000.0).abs() < 1.0, "{}", values(&mut s, d));
+    }
+}

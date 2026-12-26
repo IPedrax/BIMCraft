@@ -5965,6 +5965,9 @@ impl BimApp {
             self.status = Status::default();
             return;
         }
+        if self.canvas.cancel_dimension_drag() || self.orbit.dim_witness.take().is_some() {
+            return;
+        }
         if self.from_snap.take().is_some() {
             self.snap_once = None;
             self.clear_typed();

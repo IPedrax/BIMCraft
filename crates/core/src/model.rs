@@ -540,7 +540,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// same to clouds (`revisions_from_text`). A sheet's `revision`, a text typed for it (23), stays as it was typed: its Revision says
 /// it while the sheet has none of the list's ([`Model::sheet_revision`]). A build that reads up to 28 would leave the list out and
 /// letter a GUID.
-pub const FORMAT: u32 = 29;
+///
+/// 31: a dimension may measure to the midpoint of a line it names (`point: "midpoint"`, [`End::Midpoint`]). A build that reads
+/// up to 29 would leave such a dimension out and lose it on save, so it refuses a file of 31 as newer. An older file holds none
+/// and needs no step. 30 is another change's, which this build doesn't hold.
+pub const FORMAT: u32 = 31;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2223,7 +2227,7 @@ impl Face {
     }
 }
 
-/// A line a dimension measures to, or with `point`, the point at one end of it: a wall's centre line's end, a face's
+/// A line a dimension measures to, or with `point`, its midpoint or an end: a wall's centre line's end, a face's
 /// corner, a detail line's or a grid's end, a jamb's end at either face of its wall. With `link`, an element of a linked
 /// model's: `id` is its GUID in the linked file, which never changes, and `link` the link, this project's element; it is
 /// measured in the link's model and placed as the link stands ([`Model::link_map`]).
@@ -2276,12 +2280,13 @@ impl Reference {
     }
 }
 
-/// Which end of a line.
+/// A named point on a dimension reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum End {
     Start,
     End,
+    Midpoint,
 }
 
 impl End {
@@ -2289,6 +2294,7 @@ impl End {
         match self {
             End::Start => End::End,
             End::End => End::Start,
+            End::Midpoint => End::Midpoint,
         }
     }
 }
@@ -10366,6 +10372,7 @@ impl Model {
         if self.format < 29 {
             self.revisions_from_text();
         }
+        // To 31 (a dimension to a midpoint) has no step: older files hold none.
         self.format = FORMAT;
     }
 
@@ -14625,7 +14632,11 @@ impl Model {
             return other.reference_point(&r.own()).map(map).map_err(|e| format!("in the linked model: {e}"));
         }
         let Some(end) = r.point else { return Err(format!("{} {} is measured to as a line", self.cat(r.id), self.shown(r.id))) };
-        let pick = |(a, b): Line| if end == End::Start { a } else { b };
+        let pick = |(a, b): Line| match end {
+            End::Start => a,
+            End::End => b,
+            End::Midpoint => (a + b) * 0.5,
+        };
         match (self.elements.get(r.id), r.face) {
             // A core's or a layer's line ends where the wall's outline reaches along it.
             (Some(Element::Wall(_)), face) if face.of_layers() => self.reference_line(&Reference::line(r.id, face)).map(pick),
@@ -14637,6 +14648,12 @@ impl Model {
                     Face::Right => int,
                     _ => (ext + int) / 2.0,
                 };
+                if axis.radius().is_some() && end == End::Midpoint {
+                    return Ok(axis.at(axis.length() * 0.5, off));
+                }
+                if end == End::Midpoint && axis.radius().is_some() {
+                    return Ok(axis.at(axis.length() / 2.0, off));
+                }
                 if face == Face::Centre || axis.radius().is_some() {
                     return Ok(pick((axis.at(0.0, off), axis.at(axis.length(), off))));
                 }
@@ -14653,6 +14670,8 @@ impl Model {
                 }
                 Ok(pick((a + u * lo, a + u * hi)))
             }
+            (Some(Element::DetailLine(l)), Face::Centre) if end == End::Midpoint => Ok(l.curve.at(0.5)),
+            (Some(Element::DetailLine(l)), Face::Centre) if end == End::Midpoint => Ok(l.curve.middle()),
             (Some(Element::DetailLine(l)), Face::Centre) => Ok(pick((l.curve.start(), l.curve.end()))),
             _ => self.reference_line(&Reference::line(r.id, r.face)).map(pick),
         }
@@ -14943,7 +14962,12 @@ impl Model {
         let [p, q] = points else { return Err("an arc length dimension measures between two points on its arc, or all of it".into()) };
         let along = |r: &Reference| -> Result<f64, String> {
             let p = self.reference_point(r)?;
-            let what = format!("{} {}'s {}", self.cat(r.id), self.shown(r.id), if r.point == Some(End::Start) { "start" } else { "end" });
+            let end = match r.point {
+                Some(End::Start) => "start",
+                Some(End::Midpoint) => "midpoint",
+                Some(End::End) | None => "end",
+            };
+            let what = format!("{} {}'s {end}", self.cat(r.id), self.shown(r.id));
             // How far round from the arc's start, the way it sweeps; on it, give or take a millimetre.
             let t = (sweep.signum() * ((p.1 - c.1).atan2(p.0 - c.0) - a0)).rem_euclid(TAU);
             let t = if t > sweep.abs() && TAU - t < 1.0 / radius.max(1.0) { 0.0 } else { t };
@@ -18167,6 +18191,7 @@ impl Model {
                         let at = match r.point {
                             Some(End::Start) => "start of its ",
                             Some(End::End) => "end of its ",
+                            Some(End::Midpoint) => "midpoint of its ",
                             None => "",
                         };
                         return Err(format!("{who}: it measures to {what}'s {at}{} twice", r.face.name()));

@@ -186,6 +186,8 @@ struct Camera {
     cy: f64,
 }
 
+mod dimension_drag;
+
 /// A drag of one selected camera's mark: a node grip or the line between eye and target. `base` is the snapped press
 /// point of a line drag; `to` is the last valid camera the drag would leave.
 #[derive(Clone, Copy, Debug)]
@@ -202,6 +204,8 @@ struct CameraDrag {
 enum Drag {
     /// Moving the selection, from where the press snapped.
     Move { base: P2 },
+    /// Retargeting a selected dimension's witness.
+    Witness { id: Id, key: Id, reference: Reference },
     /// A selection box, from the pixel first pressed.
     Box((f32, f32)),
     /// Dragging a camera's eye grip, target grip or connecting line in plan.
@@ -4194,6 +4198,11 @@ impl BimApp {
             self.canvas.prior = None;
             if outline_walls || self.ac.marquee {
                 self.canvas.drag = Some(Drag::Box(o));
+            } else if let Some((id, dim)) = self.witness_dimension(&model, key)
+                && let Some((_, reference)) =
+                    dimension_drag::witness_grips(&model, dim).find(|(p, _)| pos(rect.min, view.px(*p)).distance(pos(rect.min, o)) <= 6.0)
+            {
+                self.canvas.drag = Some(Drag::Witness { id, key, reference });
             } else {
                 // A camera's mark is never moved as a whole by a drag from its body, name or line: grips move one point
                 // or the line (handled before this), and a press on any other camera mark starts no move or box.
@@ -4261,6 +4270,16 @@ impl BimApp {
                 }
             } else if self.finish_drag() {
                 match drag {
+                    Drag::Witness { id, key: started, reference } => {
+                        if started == key
+                            && rect.contains(pos(rect.min, q))
+                            && let Some((selected, dim)) = self.witness_dimension(&model, key)
+                            && id == selected
+                            && let Some((next, _)) = dimension_drag::retarget(&model, &d, &view, dim, reference, q, self.dim_prefer)
+                        {
+                            self.run("dimension", json!({"id": id, "refs": next.refs}));
+                        }
+                    }
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
                         if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) && !self.move_area_label(by) {
@@ -4765,6 +4784,21 @@ impl BimApp {
                     },
                 }
             }
+            (Some(Drag::Witness { id, key: started, reference }), Some(q)) if started == key => {
+                if let Some((selected, dim)) = self.witness_dimension(&model, key)
+                    && id == selected
+                    && let Some((next, (a, b))) = dimension_drag::retarget(&model, &d, &view, dim, reference, q, self.dim_prefer)
+                {
+                    let preview = render::sketch(&model, view, id, &Element::Dimension(next));
+                    ghost(&p, Place::at(rect.min), &preview, &[id], &|pt| pt);
+                    let [a, b] = [a, b].map(|q| pos(rect.min, view.px(q)));
+                    if a == b {
+                        p.circle_stroke(a, 5.0, Stroke::new(2.0, pal().accent));
+                    } else {
+                        p.line_segment([a, b], Stroke::new(2.0, pal().accent));
+                    }
+                }
+            }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
             _ => {}
         }
@@ -4890,6 +4924,11 @@ impl BimApp {
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
         self.sketch_edge_dimension(ui, &model, &view, rect);
+        if let Some((_, dim)) = self.witness_dimension(&model, key) {
+            for (at, _) in dimension_drag::witness_grips(&model, dim) {
+                p.circle_filled(pos(rect.min, view.px(at)), 3.5, pal().accent);
+            }
+        }
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
