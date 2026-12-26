@@ -60,6 +60,28 @@ fn a_viewport_type_and_a_level_type_follow_the_family_and_the_type_they_are_draw
 }
 
 #[test]
+fn a_family_whose_name_holds_a_colon_is_renamed_and_its_types_keep_their_names() {
+    let mut s = Session::new();
+    let form = json!([{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "to": 100}]);
+    for name in ["Post", "Post: Wide"] {
+        run(&mut s, "family", json!({"name": name, "types": {"A": {}}, "forms": form}));
+    }
+    let place =
+        |s: &mut Session, family: &str, ty: &str| run(s, "component", json!({"family": family, "type": ty, "at": [0, 0]}))["id"].clone();
+    let (one, other) = (place(&mut s, "Post: Wide", "A"), place(&mut s, "Post", "A"));
+    let of = |s: &Session, id: &Value| {
+        let (f, t) = s.model.elements.get(id.as_u64().unwrap()).unwrap().family().unwrap();
+        (f.to_string(), t.to_string())
+    };
+    run(&mut s, "rename", json!({"family": "Post: Wide", "rename": "Pier: Round"}));
+    assert_eq!(of(&s, &one), ("Pier: Round".into(), "A".into()));
+    assert_eq!(of(&s, &other), ("Post".into(), "A".into()));
+    run(&mut s, "rename", json!({"family": "Post", "rename": "Stud"}));
+    assert_eq!(of(&s, &one), ("Pier: Round".into(), "A".into()));
+    assert_eq!(of(&s, &other), ("Stud".into(), "A".into()));
+}
+
+#[test]
 fn an_image_value_is_followed_in_a_family_a_component_and_a_groups_member() {
     let bytes = tiny_skia::Pixmap::new(2, 1).unwrap().encode_png().unwrap();
     let picture = crate::texture::Picture::import("label.png", &bytes).unwrap();

@@ -1006,7 +1006,8 @@ impl Model {
         }
     }
 
-    /// The annotation families the project's types of marks are drawn by: section, elevation, level, spot, grid and tag types'.
+    /// The annotation families the project's types of marks are drawn by: section, elevation, level, spot, grid, tag and
+    /// viewport types'.
     pub(crate) fn heads_mut(&mut self) -> impl Iterator<Item = &mut crate::headings::HeadingFamily> {
         let sections = self.section_types.values_mut().flat_map(|t| [&mut t.heading.family, &mut t.start_family, &mut t.end_family]);
         sections
@@ -1015,6 +1016,7 @@ impl Model {
             .chain(self.spot_elevation_types.values_mut().map(|t| &mut t.heading.family))
             .chain(self.grid_types.values_mut().map(|t| &mut t.heading.family))
             .chain(self.tag_types.values_mut().map(|t| &mut t.family))
+            .chain(self.viewport_types.values_mut().map(|t| &mut t.title_family))
             .flatten()
     }
 
@@ -1807,7 +1809,8 @@ pub(crate) fn family_and_type(family: &mut String, type_name: &mut String, f: &m
     if is_guid(family) {
         f(&Kind::Family, family);
     }
-    let mut full = if is_guid(type_name) { type_name.clone() } else { format!("{family}: {type_name}") };
+    let was = format!("{family}: ");
+    let mut full = if is_guid(type_name) { type_name.clone() } else { format!("{was}{type_name}") };
     f(&Kind::FamilyType, &mut full);
     if !is_guid(family) {
         f(&Kind::Family, family);
@@ -1816,6 +1819,8 @@ pub(crate) fn family_and_type(family: &mut String, type_name: &mut String, f: &m
     *type_name = match full.strip_prefix(&format!("{family}: ")) {
         Some(t) => t.to_string(),
         None if is_guid(&full) => full,
+        // The family alone renamed, whatever its own name holds.
+        None if full.starts_with(&was) => full.split_off(was.len()),
         // Renamed with its family (Insert from File): the type's part, after the family's old name.
         None => full.split_once(": ").map_or(full.clone(), |(_, t)| t.to_string()),
     };
