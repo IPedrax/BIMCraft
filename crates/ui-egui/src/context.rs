@@ -5,6 +5,7 @@
 //! label (a row in `lang::WORDS`), the group it joins in `context_items`, and its arm in `act`.
 
 use bimcraft_i18n::msg;
+use serde_json::json;
 
 use egui::{Button, Response};
 
@@ -56,6 +57,14 @@ pub(crate) enum Action {
     /// The Family Editor on the family of what is selected.
     EditFamily,
     EditType,
+    /// Tags moved by hand, back where their types put them.
+    PutTagBack,
+    /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
+    SelectRoom,
+    /// Tags' leaders bent, straight again.
+    StraightenLeader,
+    /// Tags' leaders ended elsewhere, on what they name again.
+    ReattachLeader,
     PickNewHost,
     SelectAllInstances,
     SelectInstances(InstanceScope),
@@ -109,6 +118,10 @@ impl Action {
             Action::HomeView => "Home View",
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
+            Action::PutTagBack => msg!("Put Tag Back"),
+            Action::SelectRoom => msg!("Select Room"),
+            Action::StraightenLeader => msg!("Straighten Leader"),
+            Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
@@ -269,6 +282,17 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if !self.moved_tags().is_empty() {
+                    edits.push(Item::new(Action::PutTagBack, true));
+                }
+                if !self.tagged_rooms(&self.selection).is_empty() {
+                    edits.push(Item::new(Action::SelectRoom, true));
+                }
+                for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
+                    if !self.led_tags(field).is_empty() {
+                        edits.push(Item::new(action, true));
+                    }
+                }
                 groups.push(edits);
                 // What is pinned stays where it is until it is unpinned.
                 let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
@@ -376,6 +400,15 @@ impl BimApp {
                 }
             }
             Action::EditType => self.edit_type(),
+            Action::PutTagBack => {
+                let ids = self.moved_tags();
+                self.run("modify", json!({"ids": ids, "offset": null}));
+            }
+            Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
+            Action::StraightenLeader | Action::ReattachLeader => {
+                let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
+                self.run("modify", json!({"ids": self.led_tags(field), field: null}));
+            }
             Action::SelectAllInstances => self.select_all_instances(),
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),

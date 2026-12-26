@@ -382,6 +382,12 @@ fn to_draw(
     only.extend(boxes.iter().filter(|(_, b)| near(b)).map(|(id, _)| *id));
     only.extend(old.rooms.iter().filter(|(_, b)| b.as_ref().is_none_or(near)).map(|(id, _)| *id));
     // What points at them, and at what points at them, now or before the edit.
+    // A room with a tag gives up its own label: one that got, lost or changed a tag is lettered again.
+    let room = |m: &Model, id: Id| match m.elements.get(id) {
+        Some(Element::Tag(t)) => m.elements.id(t.host).filter(|h| matches!(m.elements.get(*h), Some(Element::Room(_)))),
+        _ => None,
+    };
+    only.extend(changed.iter().flat_map(|&id| [room(m, id), room(before, id)]).flatten().filter(|h| m.elements.get(*h).is_some()));
     let mut todo: Vec<Id> = only.iter().copied().chain(changed.iter().copied()).collect();
     while let Some(id) = todo.pop() {
         let g = m.elements.guid(id).or_else(|| before.elements.guid(id));
@@ -660,6 +666,11 @@ mod tests {
             ("undo", json!({})),
             ("door", json!({"at": [68000, 5000], "type": "Single 800 x 2100"})),
             ("room", json!({"point": [68000, 2500], "name": "Between"})),
+            // Tagged, a room gives up its own label, and has it back.
+            ("tag", json!({"ids": [rooms[1]], "type": "Room Name and Area"})),
+            ("undo", json!({})),
+            ("redo", json!({})),
+            ("tag", json!({"ids": [rooms[0]]})),
         ]
     }
 
