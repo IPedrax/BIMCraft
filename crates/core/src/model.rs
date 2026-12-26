@@ -396,6 +396,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 27 also: a tag may have words of its own around what it says (`Tag.prefix`, `suffix`, `above`, `below`). An earlier build leaves
 /// them out of a file and lists them; a file without them needs no step.
+///
+/// 27 also: a tag may be a keynote of a place (`Tag.note`), and a keynote have a GUID (`Item::guid`) and be a copy of a link's
+/// (`Table::link`), changed here and waiting for its sync (`Item::change`). An earlier build leaves them out of a file and lists
+/// them. A keynote of a file without a GUID is given one as it is read (`keynote_links::identify`), so it needs no step.
 pub const FORMAT: u32 = 27;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

@@ -1322,6 +1322,10 @@ msgstr ""
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:300
+msgid "Add Keynote"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4824
 msgid "Add Landing"
 msgstr ""
@@ -4670,6 +4674,10 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1077
 msgid "Changed"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:253
+msgid "Changed here and in the file: whose stands?"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:97
@@ -9871,6 +9879,10 @@ msgstr ""
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
 msgstr ""
 
+#: crates/core/src/commands.rs:3356
+msgid "Edit Keynotes"
+msgstr ""
+
 #: crates/ui-egui/src/keynote_tool.rs:109
 msgid "Edit Keynotes…"
 msgstr ""
@@ -12590,6 +12602,10 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr "Dar este código à seleção"
 
+#: crates/ui-egui/src/keynotes.rs:313
+msgid "Give to Selection"
+msgstr ""
+
 #: crates/ui-egui/src/keynote_tool.rs:86
 msgid "Give this number to this element"
 msgstr ""
@@ -14779,6 +14795,10 @@ msgstr ""
 msgid "Keep Editing"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:264
+msgid "Keep Mine"
+msgstr ""
+
 #: crates/ui-egui/src/finishes.rs:152
 msgid "Keep Them"
 msgstr ""
@@ -14911,6 +14931,20 @@ msgstr ""
 
 #: crates/core/src/classification/keynotes.rs:133
 msgid "Keynote Text"
+msgstr ""
+
+#: crates/core/src/commands.rs:3332
+#: crates/ui-egui/src/keynotes.rs:112
+#: crates/ui-egui/src/lib.rs:7676
+msgid "Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:134
+msgid "Keynotes from"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7675
+msgid "Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file"
 msgstr ""
 
 #: crates/core/src/tag_types.rs:1141
@@ -15780,6 +15814,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6548
 msgid "Link Plant…"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:192
+msgid "Link a project that holds keynotes, load your office's file in the Classification Manager, or write the first here."
 msgstr ""
 
 #: crates/ui-egui/src/footer.rs:431
@@ -16953,6 +16991,10 @@ msgstr "Pé-direito Mín."
 #: crates/ui-egui/src/codes.rs:758
 msgid "Min. Width"
 msgstr "Largura Mín."
+
+#: crates/ui-egui/src/keynotes.rs:270
+msgid "Mine: {}"
+msgstr ""
 
 #: crates/ui-egui/src/minimap.rs:69
 msgid "Minimap"
@@ -18774,6 +18816,10 @@ msgstr "Nada com esse nome"
 #: crates/ui-rune/src/discipline/codecheck.rs:809
 #: crates/ui-rune/src/discipline/codecheck.rs:825
 msgid "Nothing changed"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:174
+msgid "Nothing changed here waits to be synced."
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:538
@@ -20660,6 +20706,10 @@ msgstr "Selecione uma face de uma parede, um piso, um forro ou um telhado onde p
 #: crates/ui-egui/src/sketch.rs:2050
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
 msgstr "Escolha uma aresta do modelo ou uma linha do esboço destacada como referência do alinhamento."
+
+#: crates/ui-egui/src/keynotes.rs:315
+msgid "Pick a keynote here, and select elements in a view"
+msgstr ""
 
 #: crates/ui-egui/src/editor/work_plane.rs:243
 #: crates/ui-egui/src/workplane.rs:316
@@ -23979,6 +24029,10 @@ msgstr ""
 msgid "Revealing hidden elements"
 msgstr "Revelando elementos ocultos"
 
+#: crates/ui-egui/src/keynotes.rs:308
+msgid "Revert"
+msgstr ""
+
 #: crates/ui-egui/src/publisher.rs:660
 msgid "Revert changes"
 msgstr ""
@@ -24776,6 +24830,10 @@ msgstr ""
 msgid "Save Family: the family to a file"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:300
+msgid "Save Keynote"
+msgstr ""
+
 #: crates/ui-egui/src/linestyles/creator.rs:231
 msgid "Save Pattern"
 msgstr "Salvar padrão"
@@ -24879,6 +24937,10 @@ msgstr "{} guardado nos seus Favoritos"
 #: crates/ui-rune/src/ui/assistant/page.rs:133
 msgid "Saved, encrypted with the passphrase."
 msgstr "Salva, criptografada com a senha-frase."
+
+#: crates/ui-egui/src/lib.rs:5703
+msgid "Saved, with {} keynotes others synced into the file meanwhile."
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1125
 msgid "Saving"
@@ -28088,6 +28150,14 @@ msgstr "Linha simbólica: uma linha ou um arco que as plantas da família desenh
 msgid "Symbols"
 msgstr "Símbolos"
 
+#: crates/core/src/commands.rs:3367
+msgid "Sync Keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:172
+msgid "Sync with File"
+msgstr ""
+
 #: crates/core/src/commands.rs:160
 msgid "Synthetic Highrise"
 msgstr ""
@@ -28315,9 +28385,17 @@ msgstr ""
 msgid "Take Snapshot…"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:267
+msgid "Take Theirs"
+msgstr ""
+
 #: crates/ui-egui/src/reinforce.rs:562
 msgid "Take away the bars this command made for the element: bars drawn by hand stay"
 msgstr "Tira as barras que este comando fez para o elemento: as barras desenhadas à mão ficam"
+
+#: crates/ui-egui/src/keynotes.rs:308
+msgid "Take back what was changed here and isn't in the file yet"
+msgstr ""
 
 #: crates/ui-egui/src/site/excavate.rs:147
 msgid "Take the ground away where an element sits in it."
@@ -29284,6 +29362,10 @@ msgstr "O texto da interface, escurecido ou clareado onde não seria legível a 
 msgid "The join of forms {} and {} is switched."
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:290
+msgid "The key of the keynote it is listed under"
+msgstr ""
+
 #: crates/ui-egui/src/cowork/chat.rs:325
 msgid "The key stays on this computer: the request is made from here. The answer holds for this session; File > Settings > Co-Work keeps a standing one."
 msgstr "A chave fica neste computador: a requisição é feita daqui. A resposta vale para esta sessão; Arquivo > Configurações > Co-Work guarda uma permanente."
@@ -29693,6 +29775,10 @@ msgstr ""
 msgid "The project measures room areas at {}; this code at {}."
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:167
+msgid "The project no longer links their file."
+msgstr ""
+
 #: crates/ui-egui/src/starting_view.rs:69
 msgid "The project now opens on this view, framed as it is."
 msgstr ""
@@ -30048,6 +30134,10 @@ msgstr ""
 msgid "The type is made if the family has none of that name, and its parameters are this plant's"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:314
+msgid "The types of what's selected take this keynote; tags and legends show it"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/underlayset.rs:115
 msgid "The underlay of {}"
 msgstr ""
@@ -30154,8 +30244,16 @@ msgstr "O plano de trabalho deve ser horizontal: um piso, um forro, um telhado o
 msgid "The zones around a bathtub or shower, their size, the IP rating, and what may be installed in each."
 msgstr "Os volumes em torno de uma banheira ou chuveiro, o seu tamanho, o grau IP, e o que pode ser instalado em cada um."
 
+#: crates/ui-egui/src/keynotes.rs:168
+msgid "Their file no longer holds them."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:597
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:271
+msgid "Theirs: {}"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:788
@@ -30557,6 +30655,10 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:52
+msgid "This project"
+msgstr ""
+
 #: crates/ui-egui/src/clouds.rs:389
 msgid "This project and that one now use the same file: rebuilding or deleting the index in either project changes it for both."
 msgstr ""
@@ -30577,6 +30679,10 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:3527
 msgid "This project has no levels. Add one with the Level tool."
 msgstr "Este projeto não tem níveis. Adicione um com a ferramenta Nível."
+
+#: crates/ui-egui/src/keynotes.rs:51
+msgid "This project: {}"
+msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:51
 msgid "This roof has no slope-defining footprint edges."
@@ -31671,6 +31777,10 @@ msgstr ""
 msgid "Uncut Geometry: click the form that is cut, in the view or in the forms list. Esc cancels."
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:288
+msgid "Under"
+msgstr ""
+
 #: crates/core/src/commands.rs:2930
 #: crates/ui-egui/src/underlay.rs:290
 msgid "Underlay"
@@ -32075,6 +32185,10 @@ msgstr "Usar"
 
 #: crates/ui-egui/src/pyaddins.rs:485
 msgid "Use Default Folder"
+msgstr ""
+
+#: crates/core/src/commands.rs:3344
+msgid "Use Keynotes"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:1140
@@ -33672,6 +33786,10 @@ msgstr ""
 msgid "Write the source shown to a file"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:169
+msgid "Write what was changed here to the link's file, and take in what others changed there"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7372
 msgid "Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."
 msgstr ""
@@ -34459,6 +34577,10 @@ msgstr "água-furtada: a largura `{}`, a altura `{}` e a inclinação `{}` preci
 msgid "east"
 msgstr "leste"
 
+#: crates/ui-egui/src/keynotes.rs:208
+msgid "edited"
+msgstr ""
+
 #: crates/core/src/curves.rs:132
 msgid "ellipse"
 msgstr "elipse"
@@ -34630,6 +34752,10 @@ msgstr ""
 msgid "key"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:230
+msgid "key or text"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9065
 msgid "level: `{}` is not an elevation"
 msgstr "nível: `{}` não é uma elevação"
@@ -34692,6 +34818,10 @@ msgstr "modificar subelementos: `{}` não é uma elevação"
 msgid "nested instance {}"
 msgstr ""
 
+#: crates/ui-egui/src/keynotes.rs:207
+msgid "new"
+msgstr ""
+
 #: crates/ui-rune/src/ui/dialog.rs:70
 msgid "no"
 msgstr ""
@@ -34699,6 +34829,10 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:560
 msgid "no code"
 msgstr "sem código"
+
+#: crates/ui-egui/src/keynotes.rs:289
+msgid "no group"
+msgstr ""
 
 #: crates/ui-egui/src/classification.rs:426
 #: crates/ui-egui/src/classification.rs:428
@@ -34847,6 +34981,10 @@ msgstr "recomendação"
 
 #: crates/ui-egui/src/editor/view_graphics.rs:431
 msgid "reference planes have no category to hide in a family's view: Hide Element hides each"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:218
+msgid "removed"
 msgstr ""
 
 #: crates/core/src/codes.rs:118
@@ -35012,6 +35150,10 @@ msgstr "início"
 #: crates/ui-egui/src/editor/drag_move.rs:581
 #: crates/ui-rune/src/family/tools/edit.rs:377
 msgid "symbol {}"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:258
+msgid "taken out"
 msgstr ""
 
 #: crates/ui-egui/src/tagcheck.rs:70
@@ -35296,6 +35438,10 @@ msgstr "{} (kg)"
 msgid "{} (kg/m³)"
 msgstr "{} (kg/m³)"
 
+#: crates/ui-egui/src/keynotes.rs:50
+msgid "{} (link)"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:167
 msgid "{} (linked model)"
 msgstr "{} (modelo vinculado)"
@@ -35473,6 +35619,10 @@ msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:636
 msgid "{} cells pasted."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:178
+msgid "{} changed here, not in {} yet"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1422
@@ -35869,6 +36019,18 @@ msgstr "{} itens"
 msgid "{} joined the session"
 msgstr "{} entrou na sessão"
 
+#: crates/ui-egui/src/keynotes.rs:145
+msgid "{} keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:99
+msgid "{} keynotes written to the file, {} taken from it."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:159
+msgid "{} keys in use aren't among these keynotes."
+msgstr ""
+
 #: crates/ui-egui/src/site/mod.rs:568
 msgid "{} km²"
 msgstr "{} km²"
@@ -36216,6 +36378,14 @@ msgstr ""
 #: crates/ui-rune/src/family/tools/edit.rs:537
 #: crates/ui-rune/src/family/tools/modify.rs:333
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5705
+msgid "{} they changed too are as you have them."
+msgstr ""
+
+#: crates/ui-egui/src/keynotes.rs:101
+msgid "{} to decide below."
 msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:198

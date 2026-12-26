@@ -739,7 +739,15 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::TagType => one(&mut to.tag_types, Some(&from.tag_types), name),
-        Kind::Classification => one(&mut to.classification.tables, Some(&from.classification.tables), name),
+        Kind::Classification => {
+            let put = one(&mut to.classification.tables, Some(&from.classification.tables), name);
+            // A link's keynotes come as this project's own: the link stays where it was.
+            if let Some(t) = to.classification.tables.get_mut(name.1).filter(|t| t.link.is_some()) {
+                t.link = None;
+                t.items.iter_mut().for_each(|i| i.change = None);
+            }
+            put
+        }
         _ => false,
     }
 }

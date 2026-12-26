@@ -420,8 +420,13 @@ pub(crate) fn bring(to: &mut Model, from: &Model) {
         let free = std::iter::once(name.clone()).chain((2..).map(|i| format!("{name} {i}")));
         free.take(crate::classification::MAX_TABLES + 1).find(|n| !c.tables.contains_key(n)).unwrap_or_else(|| name.clone())
     });
-    let new = || Table { items: Vec::new(), ..table.clone() };
-    c.tables.entry(into.clone()).or_insert_with(new).items.extend(rows);
+    // A link's rows come as this project's own; into a copy of a link's they are written here, and wait for its sync.
+    let was = c.tables.get(&into).cloned().unwrap_or_else(|| Table { items: Vec::new(), link: None, ..table.clone() });
+    let held: BTreeSet<Guid> = was.items.iter().map(|i| i.guid).collect();
+    let mut now = was.clone();
+    now.items.extend(rows.into_iter().map(|i| Item { guid: if held.contains(&i.guid) { Guid::default() } else { i.guid }, change: None, ..i }));
+    crate::classification::keynote_links::track(&was, &mut now);
+    c.tables.insert(into.clone(), now);
     // The parameters came in with what holds them; what fills them comes with the list.
     for b in from.classification.bindings.iter().filter(|b| b.table == *name && b.form == Form::Code) {
         let there = |n: &String| to.parameters.contains_key(n);
