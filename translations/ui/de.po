@@ -43794,6 +43794,22 @@ msgstr ""
 msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7198
+msgid "On a sheet, only the notes tagged in the views on it. Opened by itself, every note in use."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:617
+msgid "On a sheet, this lists only the notes tagged in that sheet's views."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7199
+msgid "The notes in these views:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7197
+msgid "The notes on its sheet"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"

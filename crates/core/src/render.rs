@@ -5591,10 +5591,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
                 detail_mark(&mut d, m, dv);
             }
             // A tag of what the view sees, pointing at it in the view's drawing plane.
-            Element::Tag(t)
-                if t.view.is_some_and(|v| m.same(v, id))
-                    && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h))) =>
-            {
+            Element::Tag(t) if section_letters(m, id, t) => {
                 if let Some(anchor) = m.tag_anchor(t) {
                     let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
                     tag_at(&mut d, m, t, rooms, (anchor, tag_turn_in(m, t, &v)), false);
@@ -5713,6 +5710,31 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
 
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
+
+/// Whether plan `key`, or its ceiling plan where `up`, letters `t`, the tag `e`, which its graphics show: one of its own, of what it
+/// shows, standing inside its crop.
+fn plan_letters(m: &Model, (key, up): (Guid, bool), look: &Look, noted: &crate::annotation_crop::Shown, (e, t): (&Element, &Tag)) -> bool {
+    m.annotation_in(e, key, up) && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| look.shows(h))) && noted.tag(m, t)
+}
+
+/// Whether section or elevation `id`, or a detail of one, letters tag `t`, which its graphics show: one of its own, of what it sees.
+fn section_letters(m: &Model, id: Id, t: &Tag) -> bool {
+    t.view.is_some_and(|v| m.same(v, id)) && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)))
+}
+
+/// Those of `tags` that view `key` letters (its ceiling plan, where `up`): what its draw asks of each ([`plan_letters`],
+/// [`section_letters`]), with nothing drawn.
+pub(crate) fn tags_lettered(m: &Model, key: impl Key, up: bool, tags: impl IntoIterator<Item = Id>) -> Vec<Id> {
+    let Some(id) = m.elements.id(key) else { return Vec::new() };
+    let (key, look, vertical) = (m.guid(id), Look::of(m, id), m.vertical_view(id));
+    let noted = if up { crate::annotation_crop::Shown::all() } else { crate::annotation_crop::Shown::of(m, key) };
+    let lettered = |tag: &Id| match m.elements.get(*tag) {
+        Some(Element::Tag(t)) if vertical => section_letters(m, id, t) && m.tag_anchor(t).is_some(),
+        Some(e @ Element::Tag(t)) => plan_letters(m, (key, up), &look, &noted, (e, t)),
+        _ => false,
+    };
+    tags.into_iter().filter(|id| look.shows(*id) && lettered(id)).collect()
+}
 
 /// What `view` shows in plan, grown by its own size each way and [`NEAR_SLACK`]; none where it isn't finite.
 fn near_box(view: &View) -> Option<[f64; 4]> {
@@ -7997,11 +8019,7 @@ fn plan_raw_capturing<'m>(
                 d.grow(from, (x, y));
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),
-            Element::Tag(t)
-                if m.annotation_in(e, key, up) && (t.note.is_some() || m.elements.id(t.host).is_some_and(shown)) && noted.tag(m, t) =>
-            {
-                tag(&mut d, m, t, &rooms, false)
-            }
+            Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => tag(&mut d, m, t, &rooms, false),
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => note(&mut d, m, n),
