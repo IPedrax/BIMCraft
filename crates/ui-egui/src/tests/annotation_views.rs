@@ -204,6 +204,13 @@ fn a_section_dimensions_wall_faces_and_a_point_snaps_to_a_corner_of_what_is_unde
     assert!(start.dist(P2(1900.0, 0.0)) < 0.01, "on the wall's outer face at its base: {start:?}");
 }
 
+/// The table editor's own Apply, drawn after Properties' button of the same name.
+fn apply_table(h: &mut Harness<BimApp>) {
+    h.get_all_by_label("Apply").last().unwrap().click();
+    h.run();
+    assert!(h.state().table_edit.is_none(), "applied: {}", h.state().status.text);
+}
+
 #[test]
 fn a_piece_of_wall_is_ticked_in_a_graphic_schedules_editor() {
     let mut h = app("");
@@ -217,13 +224,13 @@ fn a_piece_of_wall_is_ticked_in_a_graphic_schedules_editor() {
     assert!(h.query_by_label("Wall on each side:").is_none(), "nothing to set until it is ticked");
     press(&mut h, "Show a piece of wall");
     assert!(h.query_by_label("Wall on each side:").is_some());
-    press(&mut h, "Apply");
+    apply_table(&mut h);
     assert_eq!(around(&h), Some(300.0), "{}", h.state().status.text);
     // Unticked again, there is none.
     h.state_mut().open_table_editor(id);
     h.run();
     press(&mut h, "Show a piece of wall");
-    press(&mut h, "Apply");
+    apply_table(&mut h);
     assert_eq!(around(&h), Some(0.0), "{}", h.state().status.text);
 }
 
@@ -241,7 +248,7 @@ fn piece_of_wall_shots() {
         press(&mut h, "Show a piece of wall");
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("editor-{look}.png"))).unwrap();
-        press(&mut h, "Apply");
+        apply_table(&mut h);
         // On a sheet, plain and then selected, when the wall and the opening must still read apart.
         let sheet = h.state_mut().run("sheet", json!({})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
         let placed = h.state_mut().run("place", json!({"sheet": sheet, "view": id, "at": [150, 60]})).and_then(|r| r["id"].as_u64());
