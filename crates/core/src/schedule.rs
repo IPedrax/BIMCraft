@@ -868,6 +868,10 @@ enum From {
     /// What its element is made of: its type's structure layer's material (or its thickest's), a run's type's, or a
     /// family's first material parameter's.
     Material,
+    /// The density (kg/m³) of its element's primary material, when set (> 0).
+    MaterialDensity,
+    /// The structural grade or strength class of its element's primary material, when set.
+    MaterialGrade,
     /// Its element's own category's field of the same name, holding the same; for an area, a wall's length by its
     /// height, a door's or a window's width by its height, a roof's plan area.
     Shared,
@@ -904,6 +908,8 @@ const PROFILE: Own = (msg!("Profile"), Kind::Text, From::Key("profile"));
 const SECTION_AREA: Own = (msg!("Section Area"), Kind::Number, From::Key("section_area_cm2"));
 const WEIGHT_PER_METRE: Own = (msg!("Weight per Metre"), Kind::Number, From::Key("weight_kg_m"));
 const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
+const MATERIAL_DENSITY: Own = (msg!("Material Density"), Kind::Number, From::MaterialDensity);
+const MATERIAL_GRADE: Own = (msg!("Material Grade"), Kind::Text, From::MaterialGrade);
 
 /// The room a component stands in (`room_number`, `room_name` in its JSON), as Revit's Room: Number and Room: Name.
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
@@ -943,6 +949,9 @@ const SHARED: (&str, usize, &[Own]) = (
         (msg!("Area"), Kind::Area, From::Shared),
         OPENINGS_AREA,
         (msg!("Material"), Kind::Text, From::Material),
+        MATERIAL_DENSITY,
+        MATERIAL_GRADE,
+        WEIGHT,
         ID,
         MARK,
         NAME,
@@ -1005,7 +1014,24 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "wall",
         6,
-        &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            LENGTH,
+            HEIGHT,
+            THICKNESS,
+            AREA,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
     ),
     ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
@@ -1031,6 +1057,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1054,6 +1083,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1062,7 +1094,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "ceiling",
         5,
-        &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            OFFSET,
+            AREA,
+            THICKNESS,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
     ),
     (
         "toposolid",
@@ -1102,6 +1150,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             AREA,
             OPENINGS_AREA,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             OFFSET,
             COUNT,
             PHASE_CREATED,
@@ -1201,6 +1252,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SECTION_AREA,
             WEIGHT_PER_METRE,
             WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             VOLUME,
             FORMWORK,
             REBAR_WEIGHT,
@@ -1241,6 +1294,10 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT_PER_METRE,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -2328,6 +2385,18 @@ impl Row<'_> {
                 },
                 From::Category => Value::String(self.e.category().to_string()),
                 From::Material => self.material(),
+                From::MaterialDensity => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .map(|mat| mat.density)
+                    .filter(|&d| d > 0.0)
+                    .map_or(Value::Null, |d| serde_json::json!(fine(d))),
+                From::MaterialGrade => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .and_then(|mat| mat.grade.as_deref())
+                    .filter(|g| !g.is_empty())
+                    .map_or(Value::Null, |g| Value::String(g.to_string())),
                 From::FamilyArea(k) => {
                     j.get("values").and_then(|v| v.get(k)).and_then(Value::as_f64).map_or(Value::Null, |x| serde_json::json!(fine(x / 1e6)))
                 }
@@ -2388,8 +2457,8 @@ impl Row<'_> {
     }
 
     /// What its element is made of: its type's structure layer's material, or its thickest's; a run's type's; or its
-    /// family's first material parameter's value. `null` where it says none.
-    fn material(&self) -> Value {
+    /// family's first material parameter's value.
+    fn material_name(&self) -> Option<String> {
         let (m, e) = (self.m, self.e);
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
@@ -2419,7 +2488,11 @@ impl Row<'_> {
                 _ => None,
             },
         };
-        name.filter(|n| !n.trim().is_empty()).map_or(Value::Null, Value::String)
+        name.filter(|n| !n.trim().is_empty())
+    }
+
+    fn material(&self) -> Value {
+        self.material_name().map_or(Value::Null, Value::String)
     }
 }
 

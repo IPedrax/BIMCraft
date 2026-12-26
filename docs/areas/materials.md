@@ -32,6 +32,14 @@ texture. Grass has its picture as its texture in 3D, and in plan its surface pat
 read as scattered) in dark green (`GRASS_PEN`), as a site plan draws a lawn. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
 project stays small. Water is 50% transparent (`WATER_TRANSPARENCY`). The sources and licences are in that folder's README and in NOTICE. Paving is CC BY 3.0 and must stay credited.
 
+## Physical properties
+
+Materials carry optional physical properties: `density` (kg/m³, `0..=30000`), `mass_per_m2` (kg/m², `0..=1000`, for sheet materials),
+and `grade` (structural grade or strength class such as `C30/37`, `S355`, or `C24`). They are edited through the `material` command and
+the Physical section of the Materials window, validated in `materials::check`, exposed on element schedules (`Weight`, `Material Density`,
+`Material Grade`) and material takeoffs, and round-tripped in IFC4/IFC4X3 via `IFCMATERIALPROPERTIES` (`Pset_MaterialCommon.MassDensity`
+and `BIMCraft_Material.Grade` / `MassPerArea`).
+
 ## Parameters
 
 `material` is a category of project parameters (`PARAMETER_CATEGORIES`), with no types (`TYPELESS`). Every material also has the

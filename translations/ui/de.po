@@ -15563,6 +15563,10 @@ msgstr "Volumenkörpergeschosse"
 msgid "Mass Floors (MF): a floor at each level the selected masses cross"
 msgstr "Volumenkörpergeschosse (MF): ein Boden auf jedem Geschoss, das die ausgewählten Volumenkörper schneiden"
 
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:2289
 msgid "Massing"
 msgstr "Massenmodellierung"
@@ -15622,6 +15626,14 @@ msgstr "Eigenschaften übertragen: Typ '{}' auf {} Element(e) angewendet"
 #: crates/ui-rune/src/ui/types.rs:174
 msgid "Material"
 msgstr "Material"
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
 
 #: crates/core/src/commands.rs:1784
 msgid "Material Takeoff"
@@ -19320,6 +19332,10 @@ msgstr "Phasen"
 #: crates/ui-egui/src/lib.rs:7652
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "Phasen (PH): die Phasen des Projekts in Reihenfolge, die Phasenfilter, die sie zeigen, und wie ein Filter jede darstellt"
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:984
 msgid "Pick Again"

@@ -15564,6 +15564,10 @@ msgstr "Поверхи маси"
 msgid "Mass Floors (MF): a floor at each level the selected masses cross"
 msgstr "Масові підлоги (MF): поверх на кожному рівні, який перетинають вибрані маси"
 
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:2289
 msgid "Massing"
 msgstr "Формування мас"
@@ -15623,6 +15627,14 @@ msgstr "Відповідні властивості: застосовано ти
 #: crates/ui-rune/src/ui/types.rs:174
 msgid "Material"
 msgstr "Матеріал"
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
 
 #: crates/core/src/commands.rs:1784
 msgid "Material Takeoff"
@@ -19321,6 +19333,10 @@ msgstr "Поетапність"
 #: crates/ui-egui/src/lib.rs:7652
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "Поетапність (PH): фази проєкту в порядку, фазові фільтри, які їх відображають, і те, як фільтр малює кожну"
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:984
 msgid "Pick Again"

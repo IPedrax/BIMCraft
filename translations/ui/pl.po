@@ -15564,6 +15564,10 @@ msgstr "Kondygnacje bryły"
 msgid "Mass Floors (MF): a floor at each level the selected masses cross"
 msgstr "Kondygnacje bryły (MF): kondygnacja na każdym poziomie przecinanym przez zaznaczone bryły"
 
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:2289
 msgid "Massing"
 msgstr "Modelowanie brył"
@@ -15623,6 +15627,14 @@ msgstr "Dopasowane właściwości: zastosowano typ '{}' do {} elementu(-ów)"
 #: crates/ui-rune/src/ui/types.rs:174
 msgid "Material"
 msgstr "Materiał"
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
 
 #: crates/core/src/commands.rs:1784
 msgid "Material Takeoff"
@@ -19321,6 +19333,10 @@ msgstr "Fazowanie"
 #: crates/ui-egui/src/lib.rs:7652
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "Fazowanie (PH): fazy projektu w kolejności, filtry wyświetlające je oraz sposób, w jaki każdy filtr je rysuje"
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:984
 msgid "Pick Again"

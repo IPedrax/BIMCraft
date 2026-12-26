@@ -77,6 +77,8 @@ fn pattern_name(p: Pattern) -> &'static str {
 
 /// A material's name, the parameter values it held and those values as typed.
 type TypedValues = (String, BTreeMap<String, Value>, BTreeMap<String, String>);
+/// A material's name, its physical properties (density, mass_per_m2, grade) and those fields as typed.
+type TypedPhysical = (String, f64, f64, Option<String>, [String; 3]);
 
 /// The window's state between frames.
 pub(crate) struct MaterialsDialog {
@@ -107,6 +109,8 @@ pub(crate) struct MaterialsDialog {
     view: [f64; 2],
     /// The parameters' values as typed, for the material and the values they were made from.
     values: Option<TypedValues>,
+    /// The physical properties (density, mass_per_m2, grade) as typed.
+    physical: Option<TypedPhysical>,
     /// A new parameter being named: its name and what it holds.
     adding: Option<(String, ParameterKind)>,
     /// The Standard Colors window, while it is open.
@@ -160,6 +164,7 @@ impl MaterialsDialog {
             cube: None,
             view: CUBE_VIEW,
             values: None,
+            physical: None,
             adding: None,
             colors: None,
             error: None,
@@ -173,6 +178,7 @@ impl MaterialsDialog {
         self.pending.clear();
         self.clear = None;
         self.values = None;
+        self.physical = None;
         self.adding = None;
         self.error = None;
     }
@@ -817,6 +823,8 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
             field(ui, n, n, *k);
         }
     });
+    drop(field);
+    physical(ui, d, m, asked);
     ui.add_space(4.0);
     match &mut d.adding {
         None => {
@@ -854,6 +862,62 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
             });
         }
     }
+}
+
+/// Format a non-zero physical quantity for the text box, or empty when unset (0).
+fn physical_number(x: f64) -> String {
+    if x > 0.0 { format!("{x}") } else { String::new() }
+}
+
+/// Optional physical properties (density, mass per m², structural grade) edited via the `material` command.
+fn physical(ui: &mut Ui, d: &mut MaterialsDialog, m: &Material, asked: &mut Asked) {
+    let matches = d.physical.as_ref().is_some_and(|(n, dens, mass, gr, _)| {
+        *n == d.picked && dens.to_bits() == m.density.to_bits() && mass.to_bits() == m.mass_per_m2.to_bits() && *gr == m.grade
+    });
+    if !matches {
+        let typed = [physical_number(m.density), physical_number(m.mass_per_m2), m.grade.clone().unwrap_or_default()];
+        d.physical = Some((d.picked.clone(), m.density, m.mass_per_m2, m.grade.clone(), typed));
+    }
+    let picked = d.picked.clone();
+    let Some((_, _, _, _, typed)) = &mut d.physical else { return };
+    ui.add_space(4.0);
+    ui.label(RichText::new(t("Physical")).color(pal().muted));
+    Grid::new("material-physical").num_columns(2).spacing(vec2(8.0, 4.0)).min_col_width(90.0).show(ui, |ui| {
+        let labels = [
+            (t("Density (kg/m³)"), "density", physical_number(m.density)),
+            (t("Mass per m² (kg/m²)"), "mass_per_m2", physical_number(m.mass_per_m2)),
+        ];
+        for (idx, (shown, key, was)) in labels.into_iter().enumerate() {
+            let l = ui.label(shown);
+            let text = &mut typed[idx];
+            let r = ui.add(TextEdit::singleline(text).desired_width(150.0)).labelled_by(l.id);
+            if r.lost_focus() && *text != was {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    asked.run = Some(json!({"name": picked, key: Value::Null}));
+                } else if let Ok(v) = trimmed.parse::<f64>() {
+                    asked.run = Some(json!({"name": picked, key: v}));
+                } else {
+                    asked.wrong = Some(format!("{shown}: enter a number"));
+                }
+            }
+            ui.end_row();
+        }
+        let shown = t("Grade");
+        let l = ui.label(shown);
+        let text = &mut typed[2];
+        let was = m.grade.as_deref().unwrap_or("");
+        let r = ui.add(TextEdit::singleline(text).desired_width(150.0)).labelled_by(l.id);
+        if r.lost_focus() && text.trim() != was {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                asked.run = Some(json!({"name": picked, "grade": Value::Null}));
+            } else {
+                asked.run = Some(json!({"name": picked, "grade": trimmed}));
+            }
+        }
+        ui.end_row();
+    });
 }
 
 impl BimApp {

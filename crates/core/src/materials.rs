@@ -77,6 +77,24 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
         }
     }
     for (n, x) in &m.materials {
+        if !x.density.is_finite() || !(0.0..=crate::takeoff::MAX_DENSITY).contains(&x.density) {
+            return Err(format!("material `{n}`: `density` is a number from 0 to {}, not {}", crate::takeoff::MAX_DENSITY, x.density));
+        }
+        if !x.mass_per_m2.is_finite() || !(0.0..=crate::takeoff::MAX_MASS_PER_M2).contains(&x.mass_per_m2) {
+            return Err(format!(
+                "material `{n}`: `mass_per_m2` is a number from 0 to {}, not {}",
+                crate::takeoff::MAX_MASS_PER_M2,
+                x.mass_per_m2
+            ));
+        }
+        if let Some(g) = &x.grade {
+            if g.trim().is_empty() {
+                return Err(format!("material `{n}`: `grade` cannot be empty; omit it when not set"));
+            }
+            if g.chars().count() > MAX_TEXT {
+                return Err(format!("material `{n}`: `grade` is longer than {MAX_TEXT} characters"));
+            }
+        }
         if x.parameters.len() > MAX_VALUES {
             return Err(format!("material `{n}`: it holds {} parameter values; it holds up to {MAX_VALUES}", x.parameters.len()));
         }

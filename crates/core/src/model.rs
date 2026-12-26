@@ -1081,6 +1081,9 @@ pub struct Material {
     /// 0, not a sheet given so, and its `density` weighs it by its volume.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub mass_per_m2: f64,
+    /// Its structural grade or strength class (for example "C30/37", "S355", "C24"); none when not specified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<String>,
     /// Its values of the parameters every material has and of the project parameters for materials, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, serde_json::Value>,
@@ -1121,6 +1124,7 @@ impl Default for Material {
             transparency: 0,
             density: 0.0,
             mass_per_m2: 0.0,
+            grade: None,
             parameters: BTreeMap::new(),
         }
     }
