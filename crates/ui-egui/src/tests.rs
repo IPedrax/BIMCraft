@@ -2438,6 +2438,43 @@ fn properties_show_0_where_the_json_leaves_a_number_out_and_blank_where_it_is_no
 }
 
 #[test]
+fn cumulative_measurements_show_combined_length_and_area_for_multi_selection() {
+    let mut h = app(&format!(
+        "{BOX}\n\
+         wall {{\"points\": [[4000, 0], [4000, 6000]]}}\n\
+         room {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\n\
+         room {{\"point\": [6000, 3000], \"name\": \"Den\"}}\n\
+         detail_line {{\"start\": [0, 0], \"end\": [2000, 0]}}\n\
+         detail_line {{\"start\": [0, 1000], \"end\": [3500, 1000]}}\n\
+         filled_region {{\"sketch\": [[[0, 0], [2000, 0]], [[2000, 0], [2000, 1000]], [[2000, 1000], [0, 1000]], [[0, 1000], [0, 0]]]}}\n\
+         filled_region {{\"sketch\": [[[3000, 0], [6000, 0]], [[6000, 0], [6000, 2000]], [[6000, 2000], [3000, 2000]], [[3000, 2000], [3000, 0]]]}}"
+    ));
+    // Multiple detail lines: combined Length (2000 + 3500 = 5500 mm).
+    h.state_mut().selection = ids(&h, "line");
+    h.run();
+    assert!(h.query_by_label("5500 mm").is_some(), "combined length of selected lines must show");
+
+    // Multiple walls: combined Length (8000 + 6000 + 8000 + 6000 + 6000 = 34000 mm); shared Thickness stays 200 mm.
+    h.state_mut().selection = ids(&h, "wall");
+    h.run();
+    assert!(h.query_by_label("34000 mm").is_some(), "combined length of selected walls must show");
+    assert!(h.query_by_label("200 mm").is_some(), "shared wall thickness must stay per-element, not summed");
+
+    // Multiple filled regions: combined Area (2.00 + 6.00 = 8.00 m²).
+    h.state_mut().selection = ids(&h, "region");
+    h.run();
+    assert!(h.query_by_label("8.00 m²").is_some(), "combined area of selected filled regions must show");
+
+    // Multiple rooms: combined Area (sum of both rooms' enclosed areas).
+    let rooms = ids(&h, "room");
+    let expected_area: f64 = rooms.iter().map(|&r| field(&h, r, "area_m2").as_f64().unwrap()).sum();
+    let expected_text = format!("{expected_area:.2} m²");
+    h.state_mut().selection = rooms;
+    h.run();
+    assert!(h.query_by_label(&expected_text).is_some(), "combined area of selected rooms ({expected_text}) must show");
+}
+
+#[test]
 fn clearing_a_sections_far_clip_offset_lets_it_see_all_there_is() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(&format!(
@@ -6903,6 +6940,25 @@ fn project_language_lists_every_project_language_and_picks_ukrainian() {
     assert_eq!(h.state().session.model.language, Language::Ukrainian);
 }
 
+/// Manage > Project Language also lists interface-only languages (those without a project catalog yet), greyed out so users can see
+/// why they are unavailable while drawings stay in English (#367).
+#[test]
+fn project_language_lists_interface_only_languages_greyed_out() {
+    use crate::Lang;
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    let ui_only: Vec<Lang> = Lang::ALL.into_iter().filter(|l| l.project_catalog().is_none()).collect();
+    assert!(!ui_only.is_empty(), "expected at least one interface-only language");
+    for l in ui_only {
+        let node = h.query_all_by_label(l.label()).next().unwrap_or_else(|| panic!("interface-only language missing: {}", l.label()));
+        assert!(node.accesskit_node().is_disabled(), "interface-only language should be disabled: {}", l.label());
+    }
+    assert_eq!(h.state().session.model.language, Language::English);
+}
+
 /// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
 /// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
 #[test]
@@ -7731,6 +7787,7 @@ mod minimap;
 mod notes;
 mod objectstyles;
 mod orbit_key;
+mod orbit_selection;
 mod origin;
 mod own_windows;
 mod panel_lists;
@@ -8591,11 +8648,11 @@ fn ids_of_selection_shows_each_ones_id_guid_and_ifc_globalid_and_copies_them() {
     let walls = ids(&h, "wall");
     press(&mut h, "Manage");
     // Nothing selected: nothing to show.
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     assert!(h.query_by_label("Copy All").is_none());
     h.state_mut().selection = vec![walls[0], walls[2]];
     h.run();
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     let (a, b) = (gid(&h, walls[0]), gid(&h, walls[2]));
     for text in [walls[0].to_string(), a.to_string(), bimcraft_core::ifc::compress(b.as_u128()), "2 selected.".to_string()] {
         assert!(h.query_by_label(&text).is_some(), "{text}");

@@ -90,22 +90,29 @@ impl Lang {
         matches!(self, Lang::Chinese | Lang::TraditionalChinese)
     }
 
+    /// The project catalog this interface language maps to, or `None` when the language is interface-only (Turkish and Chinese have no
+    /// project catalog yet, so drawings stay in English).
+    pub fn project_catalog(self) -> Option<Language> {
+        match self {
+            Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => None,
+            Lang::English => Some(Language::English),
+            Lang::Portuguese => Some(Language::Portuguese),
+            Lang::Spanish => Some(Language::Spanish),
+            Lang::Polish => Some(Language::Polish),
+            Lang::Czech => Some(Language::Czech),
+            Lang::French => Some(Language::French),
+            Lang::German => Some(Language::German),
+            Lang::Dutch => Some(Language::Dutch),
+            Lang::Italian => Some(Language::Italian),
+            Lang::Vietnamese => Some(Language::Vietnamese),
+            Lang::Russian => Some(Language::Russian),
+            Lang::Ukrainian => Some(Language::Ukrainian),
+        }
+    }
+
     /// The project language that goes with it, which new projects are named in: Turkish and Chinese, either kind, have none, so English.
     pub fn project(self) -> Language {
-        match self {
-            Lang::English | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => Language::English,
-            Lang::Portuguese => Language::Portuguese,
-            Lang::Spanish => Language::Spanish,
-            Lang::Polish => Language::Polish,
-            Lang::Czech => Language::Czech,
-            Lang::French => Language::French,
-            Lang::German => Language::German,
-            Lang::Dutch => Language::Dutch,
-            Lang::Italian => Language::Italian,
-            Lang::Vietnamese => Language::Vietnamese,
-            Lang::Russian => Language::Russian,
-            Lang::Ukrainian => Language::Ukrainian,
-        }
+        self.project_catalog().unwrap_or(Language::English)
     }
 
     /// Its code in the settings file: en, pt, es, pl, vi, ru, tr, zh, zh_TW (also the name of its catalog).
@@ -376,6 +383,7 @@ pub fn category(category: &str, several: bool) -> String {
         "massfloor" => (msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
         // A type category, not an element's: its types under Families, Type Properties' system family.
         "framing" => (msg!("category", "Framing"), msg!("category-plural", "Framing Types")),
+        "framingsystem" => (msg!("category", "Framing System"), msg!("category-plural", "Framing Systems")),
         "framingmember" => (msg!("category", "Framing Member"), msg!("category-plural", "Framing Members")),
         "structuralframing" => (msg!("category", "Structural Framing"), msg!("category-plural", "Structural Framing")),
         "ramp" => (msg!("category", "Ramp"), msg!("category-plural", "Ramps")),

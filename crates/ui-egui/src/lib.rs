@@ -1504,7 +1504,7 @@ pub struct BimApp {
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
-    /// Manage > Select by ID and IDs of Selection, while open.
+    /// Manage > Settings > Select by ID, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
     pub(crate) curtain_location: Option<serde_json::Value>,
@@ -1554,6 +1554,9 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
     sweep_pick: Option<(String, String)>,
+    /// The pass in which the ribbon last drew the Mode panel's Finish and Cancel: the Options Bar gives its own pair when it
+    /// didn't (another tab is open, or the ribbon is folded away).
+    pub(crate) mode_shown: u64,
     /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
@@ -2761,6 +2764,7 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
+            mode_shown: 0,
             fascia_current: None,
             sweep_vertical: false,
             sweep_sel: None,
@@ -2962,6 +2966,23 @@ impl BimApp {
         };
         self.active_option = self.session.option.clone();
         result
+    }
+
+    /// What OK or Apply of a type's properties does, one undo step: `edit`, the type changed, and `assign`, the elements the
+    /// dialog was opened for given it. All or nothing, so on an error the dialog still has everything to do.
+    pub(crate) fn exec_type(&mut self, edit: Option<(&str, Value)>, assign: Option<(&str, Value)>) -> Result<(), String> {
+        match (edit, assign) {
+            (Some(edit), Some(assign)) => {
+                let result = self.exec_batch("Type Properties", &[edit, assign.clone()]);
+                // A change that would break a group: the window asks what to do, as for a command alone.
+                if let Err(e) = &result {
+                    self.conflict_refused(assign.0, &assign.1, e);
+                }
+                result.map(|_| ())
+            }
+            (Some((id, params)), None) | (None, Some((id, params))) => self.exec(id, &params).map(|_| ()),
+            (None, None) => Ok(()),
+        }
     }
 
     /// A script as one undo step, `Script`: on a guest's window the host runs it.
@@ -3652,6 +3673,7 @@ impl BimApp {
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
             || self.family_dialog.is_some()
+            || self.new_family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
             || self.classification.is_some()
@@ -7610,6 +7632,14 @@ impl BimApp {
                         self.run("language", json!({"code": l.code()}));
                     }
                 }
+                let ui_only: Vec<Lang> = Lang::ALL.into_iter().filter(|l| l.project_catalog().is_none()).collect();
+                if !ui_only.is_empty() {
+                    ui.separator();
+                    let note = t("Interface only — no project catalog yet; drawings stay in English");
+                    for l in ui_only {
+                        ui.add_enabled(false, egui::Button::selectable(false, l.label())).on_disabled_hover_text(note);
+                    }
+                }
             });
             // New and seldom wanted: the first of Settings' tools handed over when the window is narrow.
             let tip = msg!(
@@ -7618,6 +7648,25 @@ impl BimApp {
             if big_button(ui, Icon::Classify, "Classification Manager", self.classification.is_some(), tip).clicked() {
                 self.open_classification();
             }
+            // Inquiry's two dialogs stand at the end of Settings, small and stacked, so they are at hand at every
+            // project scale (the Inquiry panel itself is hidden for Studio and Sketch, where its team tools are left out).
+            stacked(ui, |ui| {
+                let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
+                if stacked_button(ui, Icon::SelectById, "Select by ID", self.select_by_id.is_some(), tip).clicked() {
+                    self.open_select_by_id();
+                }
+                let tip = self.selection_ids_tip();
+                let some = !self.selection.is_empty();
+                if ui
+                    .add_enabled_ui(some, |ui| {
+                        stacked_button(ui, Icon::IdsOfSelection, "IDs of Selection", self.ids_of_selection.is_some(), &tip)
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.open_ids_of_selection();
+                }
+            });
         });
         // Revit's Project Location: where the project stands (a model is linked from Insert > Link).
         panel(ui, msg!("Project Location"), |ui| {
@@ -7629,19 +7678,6 @@ impl BimApp {
             }
         });
         panel(ui, msg!("Inquiry"), |ui| {
-            let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
-            if big_button(ui, Icon::SelectById, "Select by ID", self.select_by_id.is_some(), tip).clicked() {
-                self.open_select_by_id();
-            }
-            let tip = self.selection_ids_tip();
-            let some = !self.selection.is_empty();
-            if ui
-                .add_enabled_ui(some, |ui| big_button(ui, Icon::IdsOfSelection, "IDs of Selection", self.ids_of_selection.is_some(), &tip))
-                .inner
-                .clicked()
-            {
-                self.open_ids_of_selection();
-            }
             let tip = msg!("Check for clashes or open viewpoints from a BCF file");
             let open = self.coordination.as_ref().is_some_and(|d| d.visible);
             if big_button(ui, Icon::Check, "Coordination", open, tip).clicked() {
@@ -8338,7 +8374,13 @@ impl BimApp {
             return;
         }
         // Nothing to set: Modify, and a paste being placed.
-        if self.context().is_none() && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel) && self.note_edit.is_none() {
+        // Edit Group and a railing's Edit Hosts have their Finish there, whatever the tool.
+        let mode = self.editing_group().is_some() || self.railing_hosts.is_some();
+        if self.context().is_none()
+            && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
+            && self.note_edit.is_none()
+            && !mode
+        {
             self.options_rect = Rect::NOTHING;
             return;
         }
@@ -8387,6 +8429,8 @@ impl BimApp {
         // Wrapped: in a narrow view (the window's least) the bar takes a second line rather than run over the zoom buttons.
         ui.horizontal_wrapped(|ui| {
             ui.set_min_height(24.0);
+            // Finish and Cancel first, so they stand in one place whatever is sketched.
+            self.mode_chips(ui);
             if let Some(name) = self.context() {
                 // Painted: the tab already names it for screen readers.
                 let font = FontId::proportional(13.0);
@@ -8680,7 +8724,10 @@ impl BimApp {
                     })
                     .response
                     .labelled_by(l.id);
+                    // Each setting apart from the next, as the Dimension tool's Prefer and Place.
+                    ui.separator();
                     ui.checkbox(&mut self.tag_leader, t("Leader"));
+                    ui.separator();
                     let l = ui.label(t("Label:"));
                     ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
                         .labelled_by(l.id);
