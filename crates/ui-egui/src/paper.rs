@@ -19,6 +19,7 @@ use serde_json::json;
 use crate::browser::DragSchedule;
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::tf;
+use crate::pictures;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -36,6 +37,8 @@ struct TitleDrag {
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
+    /// How many pixels a side each of the project's pictures among them was asked at.
+    sides: Vec<u32>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -75,13 +78,29 @@ impl BimApp {
         if self.tool != Tool::Modify {
             self.paper.title_drag = None;
         }
+        self.image_grip_drag(ui, &response, rect, &view, id);
+        let gripped = self.image_grip.is_some();
         let papers = &mut self.paper;
-        if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
+        let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
+        if fresh {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            papers.sides.clear();
+            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+        }
+        let Some((_, _, d)) = &papers.drawn else { return };
+        let d = Arc::clone(d);
+        // Its pictures, once a drawing, and again where the view has zoomed in past what one was sent at. The project's own, a
+        // placed picture and a schedule's photo, are the store's.
+        let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
+        let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
+        if fresh || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
             papers.pictures = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
+                    Prim::Image { full: Some(_), .. } => {
+                        pictures::side(p, k).map(|(picture, side)| self.pictures.texture(ui.ctx(), picture, side))
+                    }
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
@@ -89,10 +108,8 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
-            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            papers.sides = sides;
         }
-        let Some((_, _, d)) = &papers.drawn else { return };
-        let d = Arc::clone(d);
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {
@@ -119,6 +136,7 @@ impl BimApp {
         // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
+            && !gripped
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             if let Some(vid) = title_at(o)
@@ -129,7 +147,10 @@ impl BimApp {
                     Some(TitleDrag { viewport: vid, start_offset: v.title_offset, from: view.mm((o.x - rect.min.x, o.y - rect.min.y)) });
                 self.grab(vid);
             } else if let Some(vp) = pick(o).filter(|v| {
-                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
+                matches!(
+                    model.elements.get(v),
+                    Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_) | Element::Image(_))
+                )
             }) {
                 papers.title_drag = None;
                 papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
@@ -154,6 +175,8 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        self.image_frames(&p, rect, &view, id, hovered);
+        self.image_grip_overlay(ui, &p, rect, &view, id);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
@@ -187,7 +210,11 @@ impl BimApp {
         // Where a dragged view would go: its turned frame, moved.
         if let Some(by) = by {
             for vp in &self.selection {
-                if let Some(corners) = sheet::corners(&model, *vp) {
+                let outline = match model.elements.get(*vp) {
+                    Some(Element::Image(im)) => im.bounds(&model).map(|[lo, hi]| crate::image_grips::corners(lo, hi)),
+                    _ => sheet::corners(&model, *vp),
+                };
+                if let Some(corners) = outline {
                     let pts: Vec<Pos2> = corners
                         .iter()
                         .map(|q| {
@@ -238,7 +265,9 @@ impl BimApp {
                 Some(Element::DetailView(_)) if model.plan_level(v.view).is_some() => model.elements.id(v.view).map(Sheet::Plan),
                 Some(Element::DetailView(_)) => model.elements.id(v.view).map(Sheet::Section),
                 Some(Element::View3D(_)) => Some(Sheet::View3D),
-                Some(Element::PanelSchedule(_) | Element::RebarDetail(_)) => model.elements.id(v.view).map(Sheet::Table),
+                Some(Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_)) => {
+                    model.elements.id(v.view).map(Sheet::Table)
+                }
                 Some(Element::Schedule(sc)) => match bimcraft_core::schedule::builtin(Some(&sc.name), None) {
                     Some((cat, _)) => SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
                     None => model.elements.id(v.view).map(Sheet::Table),
@@ -453,7 +482,7 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
             if !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) {
                 return None;
             }
-            let size = sheet::size(m, vp.view, vp.scale)?;
+            let size = sheet::size_on(m, Some(sheet), vp.view, vp.scale)?;
             let half = P2(size.0 / 2.0, size.1 / 2.0);
             Some([P2(vp.at.0 - half.0, vp.at.1 - half.1), P2(vp.at.0 + half.0, vp.at.1 + half.1)])
         })

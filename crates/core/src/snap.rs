@@ -736,7 +736,7 @@ impl<'a> Scene<'a> {
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
-                Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
+                Element::Image(im) if im.snaps && im.level == Some(level) && im.view.is_none_or(|v| v == m.guid(view)) => {
                     pdf_scene(&mut s, m, im, p, window, id)
                 }
                 _ => {}

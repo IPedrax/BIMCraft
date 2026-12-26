@@ -1,0 +1,299 @@
+//! Pictures placed in a plan or on a sheet from a picture's bytes, as a paste gives them (`image {data}`).
+
+#[cfg(test)]
+mod tests {
+    use bimcraft_core::engine::Session;
+    use bimcraft_core::geom::P2;
+    use bimcraft_core::model::{Element, PlacedImage};
+    use bimcraft_core::render::{self, Drawing, Prim, View};
+    use bimcraft_core::{photos, sheet};
+    use serde_json::{Value, json};
+
+    const PLAN: u64 = 100000;
+    const RED: [u8; 3] = [220, 20, 20];
+    const BLUE: [u8; 3] = [20, 20, 220];
+    const WHITE: [u8; 3] = [255, 255, 255];
+
+    fn run(s: &mut Session, id: &str, p: Value) -> Value {
+        s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"))
+    }
+
+    fn fails(s: &mut Session, id: &str, p: Value) -> String {
+        let before = s.model.clone();
+        let e = s.execute(id, &p).expect_err(&format!("{id} should fail"));
+        assert!(s.model == before, "a refused command changed the project");
+        e
+    }
+
+    /// `w` by `h` px, the left half `left` and the right half `right`, as a paste gives it.
+    fn data(w: usize, h: usize, left: [u8; 3], right: [u8; 3]) -> String {
+        let pixel = |i: usize| if i % w < w / 2 { left } else { right };
+        let rgba: Vec<u8> = (0..w * h).flat_map(|i| pixel(i).into_iter().chain([255])).collect();
+        photos::placed_pixels(w, h, &rgba).unwrap()
+    }
+
+    fn placed(s: &Session, v: &Value) -> PlacedImage {
+        match s.model.elements.get(v["id"].as_u64().unwrap()) {
+            Some(Element::Image(im)) => im.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A project with sheet A101 and its id.
+    fn with_sheet() -> (Session, u64) {
+        let mut s = Session::new();
+        let id = run(&mut s, "sheet", json!({"name": "Site"}))["id"].as_u64().unwrap();
+        (s, id)
+    }
+
+    fn colour(d: &Drawing, p: P2) -> [u8; 3] {
+        let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();
+        let (x, y) = d.view.px(p);
+        let c = pm.pixel(x as u32, y as u32).unwrap();
+        [c.red(), c.green(), c.blue()]
+    }
+
+    fn on_sheet(s: &Session, id: u64, p: P2) -> [u8; 3] {
+        colour(&sheet::draw(&s.model, id).unwrap(), p)
+    }
+
+    fn in_plan(s: &Session, id: u64, p: P2) -> [u8; 3] {
+        let view = View { angle: 0.0, scale: 0.1, cx: p.0, cy: p.1, width: 400, height: 400 };
+        colour(&render::draw(&s.model, id, view), p)
+    }
+
+    #[test]
+    fn pasted_bytes_are_drawn_on_a_sheet_where_they_are_put() {
+        let (mut s, id) = with_sheet();
+        let v = run(&mut s, "image", json!({"data": data(96, 48, RED, BLUE), "view": "A101", "at": [200, 150]}));
+        let im = placed(&s, &v);
+        assert_eq!((im.level, im.view), (None, Some(s.model.guid(id))));
+        assert!((im.width - 25.4).abs() < 1e-9, "96 px are an inch of paper: {}", im.width);
+        assert_eq!(s.model.images[&im.picture].name(), "Pasted picture");
+        assert_eq!(on_sheet(&s, id, P2(195.0, 150.0)), RED);
+        assert_eq!(on_sheet(&s, id, P2(205.0, 154.0)), BLUE);
+        assert_eq!(on_sheet(&s, id, P2(205.0, 158.0)), WHITE, "past its top");
+        // Picked where it is, and nowhere else.
+        let d = sheet::draw(&s.model, id).unwrap();
+        let at = |p: P2| d.pick(d.view.px(p), 1.0);
+        assert_eq!(at(P2(195.0, 150.0)), v["id"].as_u64());
+        assert_ne!(at(P2(195.0, 160.0)), v["id"].as_u64());
+        // Moved as anything on a sheet is, and mirrored.
+        run(&mut s, "move", json!({"ids": [v["id"]], "by": [0, 50]}));
+        assert_eq!(on_sheet(&s, id, P2(195.0, 200.0)), RED);
+        run(&mut s, "mirror", json!({"ids": [v["id"]], "axis": [[200, 0], [200, 100]], "copy": false}));
+        assert_eq!(on_sheet(&s, id, P2(195.0, 200.0)), BLUE);
+        // Saved and read again it is the same.
+        let again = bimcraft_core::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
+        assert_eq!(again.elements.get(v["id"].as_u64().unwrap()), s.model.elements.get(v["id"].as_u64().unwrap()));
+    }
+
+    #[test]
+    fn a_sheets_picture_lies_over_its_views_and_under_its_lines_unless_in_front() {
+        let (mut s, id) = with_sheet();
+        run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]]}));
+        run(&mut s, "place", json!({"sheet": "A101", "view": PLAN, "at": [200, 150]}));
+        let v = run(&mut s, "image", json!({"data": data(96, 96, RED, RED), "view": id, "at": [200, 150]}));
+        assert_eq!(on_sheet(&s, id, P2(200.0, 150.0)), RED, "a view's paper doesn't hide it");
+        run(&mut s, "detail_line", json!({"view": id, "start": [150, 152], "end": [250, 152]}));
+        assert_ne!(on_sheet(&s, id, P2(200.0, 152.0)), RED, "a line over it");
+        run(&mut s, "modify", json!({"ids": [v["id"]], "front": true}));
+        assert_eq!(on_sheet(&s, id, P2(200.0, 152.0)), RED, "in front of the line");
+    }
+
+    #[test]
+    fn pasted_in_a_plan_it_shows_in_that_plan_alone() {
+        let mut s = Session::new();
+        let other = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
+        let v = run(&mut s, "image", json!({"data": data(40, 20, RED, BLUE), "view": other, "at": [500, 0], "width": 4000}));
+        assert_eq!(in_plan(&s, other, P2(-500.0, 0.0)), RED);
+        assert_eq!(in_plan(&s, other, P2(1500.0, 0.0)), BLUE);
+        assert_eq!(in_plan(&s, PLAN, P2(-500.0, 0.0)), WHITE);
+        // A duplicate with its detailing has it, and a view deleted takes it along.
+        let twin = run(&mut s, "duplicate_view", json!({"view": other, "mode": "detailing"}))["id"].as_u64().unwrap();
+        assert_eq!(in_plan(&s, twin, P2(-500.0, 0.0)), RED);
+        run(&mut s, "delete", json!({"ids": [other]}));
+        assert!(s.model.elements.get(v["id"].as_u64().unwrap()).is_none());
+        assert_eq!(in_plan(&s, twin, P2(-500.0, 0.0)), RED);
+    }
+
+    #[test]
+    fn a_drawing_holds_no_pixels_of_a_placed_picture_until_they_are_asked_for() {
+        let mut s = Session::new();
+        run(&mut s, "image", json!({"data": data(40, 20, RED, BLUE), "width": 4000}));
+        // Zoomed in on its right half: what is in the view, of the picture itself.
+        let view = View { angle: 0.0, scale: 1.0, cx: 1000.0, cy: 0.0, width: 400, height: 400 };
+        let d = render::draw(&s.model, PLAN, view);
+        let (w, h, rgba, full) = d
+            .prims
+            .iter()
+            .find_map(|p| match p {
+                Prim::Image { width, height, rgba, full: Some(full), .. } => Some((*width, *height, rgba, full.clone())),
+                _ => None,
+            })
+            .expect("a picture");
+        assert_eq!((w, h, rgba.len()), (400, 400, 0));
+        assert!((full.part[0] - 0.7).abs() < 1e-6 && (full.part[2] - 0.8).abs() < 1e-6, "{:?}", full.part);
+        assert_eq!(Prim::pixels(w, h, rgba, &Some(full)).len(), 400 * 400 * 4);
+    }
+
+    #[test]
+    fn a_plan_takes_in_the_pictures_beside_its_building() {
+        let (mut s, sheet) = with_sheet();
+        run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
+        let other = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
+        let bare = render::plan_fit(&s.model, other, 800, 800, false);
+        // 9 m north of the wall, in Level 1's own plan alone.
+        run(&mut s, "image", json!({"data": data(400, 200, RED, BLUE), "view": PLAN, "at": [3000, 9000], "width": 4000}));
+        assert_eq!(render::plan_fit(&s.model, other, 800, 800, false), bare, "a plan it isn't in");
+        let d = render::plan(&s.model, PLAN, 800, 800);
+        assert_eq!([colour(&d, P2(1100.0, 9900.0)), colour(&d, P2(4900.0, 8100.0))], [RED, BLUE], "corner to corner");
+        // On a sheet, and of the region that names it, whole.
+        assert!(printed(&mut s, sheet, json!({})).is_empty());
+        run(&mut s, "place", json!({"sheet": "A101", "view": PLAN, "at": [200, 150]}));
+        assert_eq!(printed(&mut s, sheet, json!({})), [(400, 200)]);
+        assert_eq!(printed(&mut s, PLAN, json!({"region": [500, 7500, 5500, 10500]})), [(400, 200)]);
+    }
+
+    /// The pictures' widths and heights in the PDF of sheet `id` printed as `page` says.
+    fn printed(s: &mut Session, id: u64, page: Value) -> Vec<(u32, u32)> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        run(s, "export", json!({"format": "pdf", "view": id, "path": path, "page": page}));
+        let file = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        let after = |t: &str, k: &str| t.split(k).nth(1).and_then(|v| v.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        file.split("/Subtype/Image").skip(1).filter_map(|t| Some((after(t, "/Width ")?, after(t, "/Height ")?))).collect()
+    }
+
+    #[test]
+    fn a_print_holds_a_picture_at_its_own_size_in_grey_and_of_a_region_too() {
+        let (mut s, id) = with_sheet();
+        // 1600 px over 120 mm: 300 to the inch are 1417, and 945 in 80 mm of it.
+        run(&mut s, "image", json!({"data": data(1600, 1200, RED, BLUE), "view": id, "at": [250, 180], "width": 120}));
+        let near = |got: &[(u32, u32)], w: u32, h: u32| got.len() == 1 && got[0].0.abs_diff(w) < 8 && got[0].1.abs_diff(h) < 8;
+        for page in [json!({}), json!({"colour": "grey"}), json!({"colour": "black"})] {
+            let got = printed(&mut s, id, page.clone());
+            assert!(near(&got, 1417, 1063), "{page}: {got:?}");
+        }
+        // A project opened again has all of it still.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.bimc");
+        run(&mut s, "save", json!({"path": file}));
+        run(&mut s, "open", json!({"path": file}));
+        let shown = run(&mut s, "elements", json!({"category": "image"}));
+        assert!(shown.to_string().contains("\"size\":[1600,1200]"), "{shown}");
+        let got = printed(&mut s, id, json!({}));
+        assert!(near(&got, 1417, 1063), "opened again: {got:?}");
+        let got = printed(&mut s, id, json!({"region": [230, 150, 330, 210]}));
+        assert!(near(&got, 945, 709), "{got:?}");
+        // No more than it has.
+        run(&mut s, "image", json!({"data": data(200, 100, RED, BLUE), "view": id, "at": [100, 180], "width": 50}));
+        assert!(printed(&mut s, id, json!({})).contains(&(200, 100)));
+    }
+
+    #[test]
+    fn the_same_bytes_are_one_picture_and_a_deleted_paste_leaves_none() {
+        let (mut s, id) = with_sheet();
+        let held = s.model.images.len();
+        let a = run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "view": id, "at": [100, 100]}));
+        let b = run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "at": [0, 0]}));
+        assert_eq!((a["picture"].clone(), s.model.images.len()), (b["picture"].clone(), held + 1));
+        let c = run(&mut s, "image", json!({"data": data(8, 8, BLUE, RED), "at": [0, 0]}));
+        assert_eq!(s.model.images[c["picture"].as_str().unwrap()].name(), "Pasted picture 2");
+        run(&mut s, "delete", json!({"ids": [a["id"], c["id"]]}));
+        assert_eq!(s.model.images.len(), held + 1, "one is still placed");
+        run(&mut s, "delete", json!({"ids": [b["id"]]}));
+        assert_eq!(s.model.images.len(), held);
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.images.len(), held + 1);
+        assert_eq!(in_plan(&s, PLAN, P2(-10.0, 0.0)), RED, "undone, it is there with its picture");
+        // The sheet goes, and what was on it.
+        run(&mut s, "image", json!({"data": data(8, 8, BLUE, BLUE), "view": id}));
+        run(&mut s, "delete", json!({"ids": [id]}));
+        assert_eq!(s.model.images.len(), held + 1);
+    }
+
+    #[test]
+    fn copied_from_a_plan_onto_a_sheet_it_is_as_big_on_paper() {
+        let (mut s, id) = with_sheet();
+        let v = run(&mut s, "image", json!({"data": data(40, 20, RED, BLUE), "view": PLAN, "width": 4000}));
+        let scale = bimcraft_core::graphics::scale_of(&s.model, PLAN);
+        let text = run(&mut s, "copy_to_clipboard", json!({"ids": [v["id"]], "view": PLAN}))["clipboard"].clone();
+        let p = run(&mut s, "paste", json!({"clipboard": text, "view": id, "at": [200, 150]}));
+        let im = placed(&s, &json!({"id": p["ids"][0]}));
+        assert_eq!((im.level, im.at), (None, P2(200.0, 150.0)));
+        assert!((im.width - 4000.0 / scale).abs() < 1e-6, "{}", im.width);
+        let text = run(&mut s, "copy_to_clipboard", json!({"ids": p["ids"], "view": id}))["clipboard"].clone();
+        let back = run(&mut s, "paste", json!({"clipboard": text, "view": PLAN, "at": [0, 9000]}));
+        let im = placed(&s, &json!({"id": back["ids"][0]}));
+        assert_eq!((im.level, im.view), (Some(s.model.guid(PLAN)), Some(s.model.guid(PLAN))));
+        assert!((im.width - 4000.0).abs() < 1e-6, "{}", im.width);
+    }
+
+    #[test]
+    fn what_isnt_a_picture_or_has_no_place_is_refused_and_says_what_to_do() {
+        let (mut s, id) = with_sheet();
+        let ok = data(8, 8, RED, BLUE);
+        let gif = photos::given("x", b"GIF89a\x01\x00\x01\x00\x00\x00\x00;")["png"].clone();
+        for (p, says) in [
+            (json!({"data": "not base64!"}), "base64"),
+            (json!({"data": 7}), "base64"),
+            (json!({"data": ""}), "PNG"),
+            (json!({"data": gif}), "PNG"),
+            (json!({"data": "A".repeat((32 << 20) + 1)}), "smaller"),
+            (json!({"data": ok, "path": "a.png"}), "one of"),
+            (json!({"data": ok, "picture": "img-1"}), "one of"),
+            (json!({"data": ok, "link": true}), "`path`"),
+            (json!({"data": ok, "page": 2}), "PDF"),
+            (json!({"data": ok, "view": id, "level": "Level 1"}), "no level"),
+            (json!({"data": ok, "view": id, "snaps": true}), "snaps"),
+            (json!({"data": ok, "view": id, "width": -1}), "width"),
+            (json!({"data": ok, "view": id, "at": [1e300, 0]}), ""),
+            (json!({"data": ok, "view": 999}), "view"),
+        ] {
+            let e = fails(&mut s, "image", p);
+            assert!(e.contains(says), "{says}: {e}");
+        }
+        // An image is in a level's plans or on a sheet, whatever a file or `modify` says.
+        let v = run(&mut s, "image", json!({"data": ok, "view": id}));
+        fails(&mut s, "modify", json!({"ids": [v["id"]], "view": null}));
+        fails(&mut s, "modify", json!({"ids": [v["id"]], "view": PLAN}));
+        assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "level": PLAN})).contains("no level"));
+        assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "snaps": true})).contains("snaps"));
+    }
+
+    #[test]
+    fn a_picture_past_the_most_a_project_holds_is_refused() {
+        let mut s = Session::new();
+        for i in s.model.images.len()..256 {
+            run(&mut s, "image", json!({"data": data(8, 8, [i as u8, 1, 2], RED)}));
+        }
+        assert!(fails(&mut s, "image", json!({"data": data(8, 8, BLUE, BLUE)})).contains("256"));
+    }
+
+    #[test]
+    fn bytes_read_no_file_so_a_guest_and_a_plugin_may_give_them() {
+        use bimcraft_core::cowork::{Place, place};
+        let given = json!({"data": data(8, 8, RED, BLUE)});
+        assert!(bimcraft_core::engine::touches_files(bimcraft_core::engine::find("image").unwrap(), &given).is_none());
+        assert_eq!(place("image", &given), Place::Host);
+        assert!(matches!(place("image", &json!({"path": "a.png"})), Place::Refused(_)));
+    }
+
+    #[test]
+    fn a_large_opaque_photo_is_kept_as_a_jpeg() {
+        let mut x = 1_u32;
+        let noise: Vec<u8> = (0..1200 * 1200)
+            .flat_map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let [a, b, c, _] = x.to_be_bytes();
+                [a, b, c, 255]
+            })
+            .collect();
+        let mut s = Session::new();
+        let v = run(&mut s, "image", json!({"data": photos::placed_pixels(1200, 1200, &noise).unwrap()}));
+        assert!(s.model.images[v["picture"].as_str().unwrap()].is_jpeg());
+        let v = run(&mut s, "image", json!({"data": data(1200, 1200, RED, BLUE)}));
+        assert!(!s.model.images[v["picture"].as_str().unwrap()].is_jpeg());
+    }
+}

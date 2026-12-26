@@ -834,6 +834,7 @@ pub fn draw(
             rgba: picture.rgba(width, height),
             ink: false,
             angle: 0.0,
+            full: None,
         });
     }
     for f in &tb.fills {

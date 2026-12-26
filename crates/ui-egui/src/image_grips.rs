@@ -1,8 +1,8 @@
-//! A selected image's grips in a plan: a square at each corner. A drag from one resizes it about the corner across from it,
+//! A selected image's grips in a plan or on a sheet: a square at each corner. A drag from one resizes it about the corner across from it,
 //! keeping its aspect, and on release runs `modify {width, at}`.
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, Model, PlacedImage};
 use egui::{Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, vec2};
 use serde_json::json;
 
@@ -13,7 +13,7 @@ use crate::{BimApp, Tool};
 const TINT: f32 = 0.14;
 
 /// An image's corners in plan, in turn: lower left, lower right, upper right, upper left.
-fn corners(lo: P2, hi: P2) -> [P2; 4] {
+pub(crate) fn corners(lo: P2, hi: P2) -> [P2; 4] {
     [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)]
 }
 
@@ -33,13 +33,21 @@ pub(crate) fn resized(lo: P2, hi: P2, k: usize, to: P2, aspect: f64) -> Option<(
     Some((width, P2(fixed.0 + sx * width / 2.0, fixed.1 + sy * height / 2.0)))
 }
 
+/// Whether view `key`, a plan or a sheet, shows `im`. The selection is every view's, so one selected may be another's.
+fn shown_in(m: &Model, im: &PlacedImage, key: Id) -> bool {
+    match im.view {
+        Some(view) => m.elements.id(view) == Some(key),
+        None => im.level.is_some_and(|level| m.plan_level(key).is_some_and(|l| m.elements.id(level) == Some(l))),
+    }
+}
+
 impl BimApp {
-    /// The image selected alone, with Modify, and its corners: what has grips.
-    pub(crate) fn image_gripped(&self) -> Option<(Id, P2, P2)> {
+    /// The image selected alone, with Modify, where view `key` shows it, and its corners: what has grips.
+    pub(crate) fn image_gripped(&self, key: Id) -> Option<(Id, P2, P2)> {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify) => match m.elements.get(id) {
-                Some(Element::Image(im)) => im.bounds(m).map(|[lo, hi]| (id, lo, hi)),
+                Some(Element::Image(im)) if shown_in(m, im, key) => im.bounds(m).map(|[lo, hi]| (id, lo, hi)),
                 _ => None,
             },
             _ => None,
@@ -47,8 +55,8 @@ impl BimApp {
     }
 
     /// A drag from a corner of the selected image: held while it goes, and on release the image resized to where it stopped.
-    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &bimcraft_core::render::View) {
-        let Some((id, lo, hi)) = self.image_gripped() else {
+    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &bimcraft_core::render::View, key: Id) {
+        let Some((id, lo, hi)) = self.image_gripped(key) else {
             self.image_grip = None;
             return;
         };
@@ -81,12 +89,12 @@ impl BimApp {
 
     /// Every selected or hovered image washed with a light tint, over its whole page, and a selected one outlined, so its edges
     /// show: its own colours are kept (the drawing doesn't light what a picture draws, `Part::Picture`), so it still reads.
-    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, hovered: Option<Id>) {
+    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, key: Id, hovered: Option<Id>) {
         let m = &self.session.model;
         let lit = self.selection.iter().map(|id| (*id, true)).chain(hovered.filter(|h| !self.selection.contains(h)).map(|h| (h, false)));
         for (id, selected) in lit {
             let Some(Element::Image(im)) = m.elements.get(id) else { continue };
-            let Some([lo, hi]) = im.bounds(m) else { continue };
+            let Some([lo, hi]) = im.bounds(m).filter(|_| shown_in(m, im, key)) else { continue };
             let ring: Vec<egui::Pos2> = corners(lo, hi)
                 .iter()
                 .map(|q| {
@@ -101,8 +109,8 @@ impl BimApp {
     }
 
     /// The selected image's corner grips, and while one is dragged, the outline it would take.
-    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &bimcraft_core::render::View) {
-        let Some((id, lo, hi)) = self.image_gripped() else { return };
+    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, key: Id) {
+        let Some((id, lo, hi)) = self.image_gripped(key) else { return };
         let at = |q: P2| {
             let (x, y) = view.px(q);
             rect.min + vec2(x, y)

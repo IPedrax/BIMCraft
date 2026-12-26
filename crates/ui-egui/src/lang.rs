@@ -326,6 +326,7 @@ fn fold_latin(c: char) -> char {
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
         "wall" => (msg!("category", "Wall"), msg!("category-plural", "Walls")),
+        "keynote" => (msg!("category", "Keynote"), msg!("category-plural", "Keynotes")),
         "wallsweep" => return t(if several { "Wall Sweeps" } else { "Wall Sweep" }).to_string(),
         "door" => (msg!("category", "Door"), msg!("category-plural", "Doors")),
         "window" => (msg!("category", "Window"), msg!("category-plural", "Windows")),
@@ -380,6 +381,10 @@ pub fn category(category: &str, several: bool) -> String {
         "structuralframing" => (msg!("category", "Structural Framing"), msg!("category-plural", "Structural Framing")),
         "ramp" => (msg!("category", "Ramp"), msg!("category-plural", "Ramps")),
         "railing" => (msg!("category", "Railing"), msg!("category-plural", "Railings")),
+        "railingrail" => (msg!("category", "Railing Rail"), msg!("category-plural", "Railing Rails")),
+        "railingpost" => (msg!("category", "Railing Post"), msg!("category-plural", "Railing Posts")),
+        "railingbaluster" => (msg!("category", "Railing Baluster"), msg!("category-plural", "Railing Balusters")),
+        "railingpanel" => (msg!("category", "Railing Panel"), msg!("category-plural", "Railing Panels")),
         "propertyline" => (msg!("category", "Property Line"), msg!("category-plural", "Property Lines")),
         "curtainpanel" => (msg!("category", "Curtain Panel"), msg!("category-plural", "Curtain Panels")),
         "mullion" => (msg!("category", "Mullion"), msg!("category-plural", "Mullions")),
