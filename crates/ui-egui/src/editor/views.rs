@@ -2227,7 +2227,7 @@ impl FamilyEditor {
         let (press_candidate, press_stepped) = press_at.map(click_candidate).unwrap_or_default();
         let box_candidate = box_at.and_then(|p| click_candidate(p).0);
         if editable && let Some(scene) = scene.as_ref() {
-            scene.paint_selected(&painter, self.selection.items());
+            scene.paint_selected(&painter, self.selection.items(), geometry());
             if !primary_down
                 && !self.boxing()
                 && let Some(p) = candidate.filter(|p| !self.selection.contains(*p))
@@ -2261,7 +2261,9 @@ impl FamilyEditor {
                 .items()
                 .iter()
                 .copied()
-                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.pieces(*p).is_empty())
+                .filter(|p| {
+                    !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.outline(*p, geometry()).is_empty()
+                })
                 .collect(),
             _ => Vec::new(),
         };
@@ -2365,10 +2367,12 @@ impl FamilyEditor {
         };
         if self.views.modify.is_some() {
             let pieces: Vec<[egui::Pos2; 2]> =
-                scene.as_ref().map(|s| shown_selection.iter().flat_map(|p| s.pieces(*p)).collect()).unwrap_or_default();
+                scene.as_ref().map(|s| shown_selection.iter().flat_map(|p| s.outline(*p, geometry())).collect()).unwrap_or_default();
             let centred: Vec<[egui::Pos2; 2]> = scene
                 .as_ref()
-                .map(|s| shown_selection.iter().filter(|p| !matches!(p, Picked::Dimension(_))).flat_map(|p| s.pieces(*p)).collect())
+                .map(|s| {
+                    shown_selection.iter().filter(|p| !matches!(p, Picked::Dimension(_))).flat_map(|p| s.outline(*p, geometry())).collect()
+                })
                 .unwrap_or_default();
             let hover = response.hover_pos();
             let axis = hover.and_then(axis_at);
@@ -2962,7 +2966,9 @@ impl FamilyEditor {
                 .iter()
                 .copied()
                 .chain([hit])
-                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.pieces(*p).is_empty())
+                .filter(|p| {
+                    !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.outline(*p, geometry()).is_empty()
+                })
                 .collect(),
             _ => Vec::new(),
         };

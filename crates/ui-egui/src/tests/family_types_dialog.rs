@@ -583,7 +583,10 @@ fn a_note_and_a_price_typed_a_key_at_a_time_stay_as_typed_until_the_field_is_lef
         h.key_press_modifiers(Modifiers::COMMAND, Key::A);
         h.run();
         for (k, c) in text.char_indices() {
-            h.event(egui::Event::Text(c.to_string()));
+            match c {
+                '\n' => h.key_press(Key::Enter),
+                c => h.event(egui::Event::Text(c.to_string())),
+            }
             h.run();
             assert_eq!(value(&h, label).as_deref(), Some(&text[..k + c.len_utf8()]), "{label}, as typed so far");
         }

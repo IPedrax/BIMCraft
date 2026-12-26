@@ -70,6 +70,11 @@ fn dragging_the_tabbed_fully_covered_front_elevation_form_moves_only_its_ends() 
     assert_eq!(after.forms[0], before.forms[0], "the front extrusion stays put");
     let (Expr::Number(from), Expr::Number(to)) = (&after.forms[1].from, &after.forms[1].to) else { panic!("numeric extrusion ends") };
     assert!(near(*from, 370.0) && near(*to, 680.0), "the covered extrusion's ends moved together: {from}, {to}");
+    // Selected, it is drawn by its own edges, at the ends it was moved to.
+    h.run();
+    let at = editor(&h).views.screen_of([700.0, 0.0, 680.0]).unwrap();
+    let picked = crate::editor::views::PICKED;
+    assert!(painted_lines(&h).iter().any(|(a, b, c)| *c == picked && near_segment(at, *a, *b) < 2.0), "the covered form is shown selected");
 }
 
 #[test]

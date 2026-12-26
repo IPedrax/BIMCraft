@@ -403,6 +403,21 @@ impl Scene<'_> {
         edges.into_iter().map(|(a, b)| [self.screen(a), self.screen(b)]).collect()
     }
 
+    /// What `p` is lit by and shown selected with: its [`Scene::pieces`], or a form's or a nested instance's own edges where
+    /// nearer parts conceal them all, as Tab reaches it there. None for what the view leaves out.
+    pub(super) fn outline(&self, p: Picked, geometry: &fv::PickGeometry) -> Vec<[Pos2; 2]> {
+        let pieces = self.pieces(p);
+        let part = match p {
+            Picked::Form(i) => fv::Part::Form(i),
+            Picked::Nested(i) => fv::Part::Nested(i),
+            _ => return pieces,
+        };
+        if !pieces.is_empty() {
+            return pieces;
+        }
+        geometry.outline(self.staged, self.which, part).into_iter().map(|(a, b)| [self.screen(a), self.screen(b)]).collect()
+    }
+
     /// What `p` is drawn with on screen, as segments (a point, one of no length): what a box takes it by, and what lights it.
     pub(super) fn pieces(&self, p: Picked) -> Vec<[Pos2; 2]> {
         let open = |pts: &[P2]| -> Vec<[Pos2; 2]> {
@@ -750,17 +765,7 @@ impl Scene<'_> {
             _ => 2.0,
         };
         let stroke = Stroke::new(width, crate::style::canvas_pal().hover);
-        let part = match p {
-            Picked::Form(i) => Some(fv::Part::Form(i)),
-            Picked::Nested(i) => Some(fv::Part::Nested(i)),
-            _ => None,
-        };
-        let segments = if let Some(part) = part {
-            geometry.outline(self.staged, self.which, part).into_iter().map(|(a, b)| [self.screen(a), self.screen(b)]).collect()
-        } else {
-            self.pieces(p)
-        };
-        for segment in segments {
+        for segment in self.outline(p, geometry) {
             painter.line_segment(segment, stroke);
         }
     }
@@ -768,14 +773,14 @@ impl Scene<'_> {
     /// What is selected, over the picture, as one selected alone is drawn: a form's and a nested instance's edges as seen, a
     /// plane's trace, a reference line, a symbol's strokes, in the selection's colour. A dimension and a connector are lit by
     /// their own painters.
-    pub(super) fn paint_selected(&self, painter: &Painter, selected: &[Picked]) {
+    pub(super) fn paint_selected(&self, painter: &Painter, selected: &[Picked], geometry: &fv::PickGeometry) {
         let picked = super::views::PICKED;
         for p in selected {
             match p {
                 // A form or a nested instance by its own edges as the view sees it (its notches, its holes): what it is
                 // picked and boxed by too.
                 Picked::Form(_) | Picked::Nested(_) => {
-                    for s in self.edges(*p) {
+                    for s in self.outline(*p, geometry) {
                         painter.line_segment(s, Stroke::new(2.0, picked));
                     }
                 }
