@@ -3,7 +3,7 @@
 
 use bimcraft_core::family::Category;
 
-pub const CATEGORIES: [Category; 29] = [
+pub const CATEGORIES: [Category; 28] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -20,7 +20,6 @@ pub const CATEGORIES: [Category; 29] = [
     Category::VoiceOutlet,
     Category::PatchPanel,
     Category::Rack,
-    Category::Column,
     Category::StructuralColumn,
     Category::Beam,
     Category::Mechanical,
@@ -57,6 +56,7 @@ pub fn label(c: Category) -> &'static str {
         // Not offered in New Family yet: Rune has no planting tools.
         Category::Planting => "Planting",
         Category::Site => "Site",
+        // Not offered yet: Rune's Column tool places the project's own types only.
         Category::Column => "Columns",
         Category::StructuralColumn => "Structural Columns",
         Category::Beam => "Beams",
@@ -89,6 +89,6 @@ mod tests {
             assert!(!label(*c).is_empty());
             assert!(!CATEGORIES[..i].contains(c), "{c:?} twice");
         }
-        assert_eq!(CATEGORIES.len(), 29);
+        assert_eq!(CATEGORIES.len(), 28);
     }
 }

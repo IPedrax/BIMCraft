@@ -123,6 +123,40 @@ fn every_family_of_the_library_loads_and_builds_each_of_its_types() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A decorative column has a `Height` of each one's own, so it stands between two levels; a structural one is a component, as
+/// tall as it says.
+#[test]
+fn a_column_of_the_library_is_held_between_levels_and_loads_again_unchanged() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/families");
+    let of = |category: &str| library::list(&root).into_iter().filter(|e| e.category == category).collect::<Vec<_>>();
+    let (decorative, structural) = (of("column"), of("structuralcolumn"));
+    assert!(decorative.len() > 5 && structural.len() > 5);
+    for e in &decorative {
+        let mut s = Session::new();
+        run(&mut s, "family", json!({"path": e.path}));
+        assert!(s.model.families[&e.name].top_level().is_some(), "{}", e.name);
+        let again = run(&mut s, "family", json!({"path": e.path, "overwrite": "version", "dry_run": true}));
+        assert_eq!(again["overwritten"], json!(false), "{}: loading it again asks nothing", e.name);
+        let id = run(&mut s, "column", json!({"family": e.name, "at": [0, 0], "level": 100000}))["id"].as_u64().unwrap();
+        let rise = |s: &Session| {
+            let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("{}", e.name) };
+            assert!(c.top_level.is_some(), "{}", e.name);
+            c.params[crate::family::HEIGHT].as_f64().unwrap()
+        };
+        let was = rise(&s);
+        run(&mut s, "modify", json!({"id": id, "top_offset": 250}));
+        assert_eq!(rise(&s), was + 250.0, "{}", e.name);
+    }
+    let e = &structural[0];
+    let mut s = Session::new();
+    run(&mut s, "family", json!({"path": e.path}));
+    assert!(s.model.families[&e.name].top_level().is_none());
+    let id = run(&mut s, "component", json!({"family": e.name, "at": [0, 0]}))["id"].as_u64().unwrap();
+    assert_eq!(crate::graphics::named_category(&s.model, s.model.elements.get(id).unwrap()), "structuralcolumn");
+    let refused = s.execute("column", &json!({"family": e.name, "at": [0, 0]})).unwrap_err();
+    assert!(refused.contains("isn't a column family"), "{refused}");
+}
+
 /// The families of a service's category that join nothing.
 const UNJOINED: [&str; 1] = ["Fire Extinguisher"];
 
@@ -265,13 +299,16 @@ fn wrong_with(e: &library::Entry) -> Vec<String> {
         wrong.push(format!("{}: a generic family: say what it is in ci/family_library/categories.py", e.name));
     }
     wrong.extend(wrong_joins(&e.name, f, &e.types));
+    let f = f.clone();
     let hosted = f.category.hosted();
     if hosted {
         run(&mut s, "wall", json!({"points": [[0, 0], [200_000, 0]], "height": 6000}));
     }
     for (i, t) in e.types.iter().enumerate() {
         let at = json!([9000.0 * (i as f64 + 0.7), 0.0]);
-        let kind = if hosted { e.category.as_str() } else { "component" };
+        // A column goes up from its level to the one above.
+        let column = f.category == crate::family::Category::Column;
+        let kind = if hosted || column { e.category.as_str() } else { "component" };
         if let Err(x) = s.execute(kind, &json!({"family": e.name, "type": t, "at": at})) {
             wrong.push(format!("{} : {t}: {x}", e.name));
         }

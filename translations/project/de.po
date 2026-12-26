@@ -45,6 +45,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Unterschrank"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Basisversatz"
+
 #: crates/core/src/family.rs:4559
 msgid "Bathtub"
 msgstr "Badewanne"
@@ -1250,6 +1254,14 @@ msgstr "Holz"
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
 msgstr ""
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Oberes Geschoss"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Oberer Versatz"
 
 #: crates/core/src/commands.rs:14676
 #: crates/core/src/site/graded.rs:97

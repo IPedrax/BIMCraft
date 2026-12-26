@@ -4381,10 +4381,7 @@ impl BimApp {
             Some(Element::StructuralColumn(_)) => Tool::Stand("structuralcolumn"),
             Some(Element::Footing(_)) => Tool::Stand("footing"),
             Some(e) if e.run().is_some() => Tool::Run(e.category(), None),
-            Some(Element::Component(c)) => {
-                self.component = Some((c.family.clone(), c.type_name.clone()));
-                Tool::Component
-            }
+            Some(Element::Component(c)) => self.pick_to_place(c.family.clone(), c.type_name.clone()),
             Some(Element::Stair(_)) => Tool::Stair(Vec::new()),
             Some(Element::Ramp(_)) => Tool::Ramp(Vec::new()),
             Some(Element::Railing(_)) => Tool::Railing(Vec::new()),
@@ -4423,6 +4420,9 @@ impl BimApp {
         if let Some((id, e)) = picked
             && let Some(name) = element_json(&m, id)["type"].as_str()
         {
+            if matches!(e, Element::Column(_)) {
+                self.opening_families.remove("column");
+            }
             self.types.insert(e.category(), name.to_string());
         }
         self.set_tool(tool);
@@ -4473,10 +4473,13 @@ impl BimApp {
         };
         if self.selection.len() == 1 {
             if let Some(el) = self.session.model.elements.get(first) {
+                if matches!(el, Element::Column(_)) {
+                    self.opening_families.remove("column");
+                }
                 self.types.insert(el.category(), typ.to_string());
             }
             if let Some(f) = src["family"].as_str() {
-                self.component = Some((f.to_string(), typ.to_string()));
+                self.pick_to_place(f.to_string(), typ.to_string());
             }
             self.status = Status {
                 text: tf("Match Properties: source type '{}' selected. Select target elements and press MA again.", &[typ]),
@@ -9624,12 +9627,26 @@ impl BimApp {
         let fits = |f: &bimcraft_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
             // A profile is swept along a wall or a path, never placed on its own.
-            _ => !f.is_profile(),
+            // A column of a family is the Column tool's.
+            _ => !f.is_profile() && f.category != bimcraft_core::family::Category::Column,
         };
         self.component
             .clone()
             .filter(|(f, t)| m.families.get(f).is_some_and(|f| fits(f) && f.types.contains_key(t)))
             .or_else(|| m.families.iter().filter(|(_, f)| fits(f)).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone()))))
+    }
+
+    /// Family `family`'s type `ty` made what its tool places, and that tool: Column for a column family, else Component.
+    pub(crate) fn pick_to_place(&mut self, family: String, ty: String) -> Tool {
+        let column = self.session.model.families.get(&family).is_some_and(|f| f.category == bimcraft_core::family::Category::Column);
+        if column {
+            self.opening_families.insert("column", family);
+            self.types.insert("column", ty);
+            Tool::Column
+        } else {
+            self.component = Some((family, ty));
+            Tool::Component
+        }
     }
 
     /// The annotation family and type the Symbol tool places, when what it picked is one.

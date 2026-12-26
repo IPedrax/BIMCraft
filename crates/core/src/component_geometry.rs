@@ -690,6 +690,30 @@ impl<'a> Components<'a> {
         pieces
     }
 
+    /// What a plan cutting at height `z` draws of column `c`, where it stands: worked out once for every column of its shape
+    /// cut as high over its base, and kept with the model's copies, so an edit elsewhere works out none.
+    pub(crate) fn column_cut(&mut self, c: &Component, z: f64) -> crate::render::ColumnCut {
+        let placed = self.model.component_placement(c);
+        let by_project = !c.void_cuts.is_empty();
+        if !placed.upright {
+            // Tilted, no height of its own plan is a height of the model's.
+            return crate::render::column_cut(&self.pieces(c), z, by_project);
+        }
+        let over = z - placed.origin[2];
+        let cut = if by_project {
+            std::sync::Arc::new(crate::render::column_cut(self.local(c), over, true))
+        } else {
+            let (model, fineness) = (self.model, self.fineness(c));
+            let key = (model.shape_key(c), fineness, over.to_bits());
+            model.derived.column_cut(&model.families, &key, || crate::render::column_cut(self.local_at(c, fineness), over, false))
+        };
+        let ring = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|q| placed.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect() };
+        crate::render::ColumnCut {
+            rings: cut.rings.iter().map(|r| crate::render::CutRing { ring: ring(&r.ring), ..*r }).collect(),
+            under: cut.under.iter().map(|(i, outline, holes)| (*i, ring(outline), holes.iter().map(|h| ring(h)).collect())).collect(),
+        }
+    }
+
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
     /// in plan) or up. Those within a micron of the hull of all of them in plan, and the lowest and highest: the same
     /// points [`Components::pieces`] places, by the same sums, so the farthest of them any way is the farthest of every

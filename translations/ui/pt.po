@@ -32431,6 +32431,10 @@ msgstr ""
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr ""
 
+#: crates/ui-egui/src/editor/views.rs:747
+msgid "a column's top level stays: its shaft goes up to it"
+msgstr ""
+
 #: crates/ui-egui/src/editor/views.rs:744
 msgid "a datum stays: it can't be deleted"
 msgstr "uma referência permanece: não pode ser excluída"

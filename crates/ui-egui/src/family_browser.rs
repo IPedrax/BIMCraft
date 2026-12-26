@@ -481,8 +481,8 @@ impl BimApp {
                 self.set_tool(tool);
             }
             None => {
-                self.component = Some((name, ty));
-                self.set_tool(Tool::Component);
+                let tool = self.pick_to_place(name, ty);
+                self.set_tool(tool);
             }
         }
     }
