@@ -15656,9 +15656,6 @@ impl Model {
                     level_ok(level)?;
                 }
                 point(&format!("{who} at"), im.at)?;
-                if !(im.width.is_finite() && im.width > 0.0 && im.width <= MAX_IMAGE_WIDTH) {
-                    return Err(format!("{who}: its width is above 0 and up to {MAX_IMAGE_WIDTH} mm, not {}", im.width));
-                }
                 coord(&format!("{who} angle"), im.angle)?;
                 if let Some([l, t, r, b]) = im.crop
                     && !([l, t, r, b].iter().all(|v| (0.0..1.0).contains(v)) && l + r <= 1.0 - LEAST_SHOWN && t + b <= 1.0 - LEAST_SHOWN)
@@ -15667,6 +15664,9 @@ impl Model {
                         "{who}: `crop` is the shares cut off its left, top, right and bottom, each from 0 to 1 and leaving some of it, not {:?}",
                         [l, t, r, b]
                     ));
+                }
+                if !(im.width.is_finite() && im.width > 0.0 && im.width <= MAX_IMAGE_WIDTH) {
+                    return Err(format!("{who}: its width is above 0 and up to {MAX_IMAGE_WIDTH} mm, not {}", im.width));
                 }
                 if im.path.as_ref().is_some_and(|p| p.len() > MAX_TEXT) {
                     return Err(format!("{who}: its path is longer than {MAX_TEXT} bytes"));

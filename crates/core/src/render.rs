@@ -162,19 +162,38 @@ pub struct Full {
     pub part: [f64; 4],
     /// Whether it is shown in shades of grey, as a print without colour shows it.
     pub grey: bool,
+    /// The ring it is cut to, 0 to 1 across and down the image before it is turned: a turned picture's at the edges of its view,
+    /// which no part of it alone could follow. None where all of the image shows.
+    pub cut: Option<Vec<(f64, f64)>>,
 }
 
 impl Full {
     /// All of `picture`.
     pub fn whole(picture: crate::texture::Picture) -> Full {
-        Full { picture, part: [0.0, 0.0, 1.0, 1.0], grey: false }
+        Full { picture, part: [0.0, 0.0, 1.0, 1.0], grey: false, cut: None }
     }
 
     /// The part from `(x0, y0)` to `(x1, y1)`, 0 to 1 across and down what it shows now.
     pub(crate) fn within(self, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> Full {
         let [l, t, r, b] = self.part;
         let (across, down) = (|x: f64| l + (r - l) * x, |y: f64| t + (b - t) * y);
-        Full { part: [across(x0), down(y0), across(x1), down(y1)], ..self }
+        let part = [across(x0), down(y0), across(x1), down(y1)];
+        let cut = self.cut.map(|ring| ring.into_iter().map(|(x, y)| ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))).collect());
+        Full { part, cut, ..self }
+    }
+
+    /// The ring of the image where it shows its picture, clockwise from its top left, 0 to 1 across and down it; empty where it
+    /// shows none.
+    pub fn ring(&self) -> Vec<(f64, f64)> {
+        let Some([x0, y0, x1, y1]) = self.there() else { return Vec::new() };
+        match &self.cut {
+            None => vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            Some(ring) => {
+                let ring: Vec<(f32, f32)> = ring.iter().map(|(x, y)| (*x as f32, *y as f32)).collect();
+                let kept = clip_ring(&ring, (x0 as f32, y0 as f32), (x1 as f32, y1 as f32));
+                kept.into_iter().map(|(x, y)| (f64::from(x), f64::from(y))).collect()
+            }
+        }
     }
 
     /// Of what it shows, how far across and down the picture itself starts and ends, 0 to 1; none where it shows none of it.
@@ -188,7 +207,7 @@ impl Full {
         (x0 < x1 && y0 < y1).then_some([x0, y0, x1, y1])
     }
 
-    /// It in `w` by `h` px of straight RGBA: each the mean of the picture's pixels it covers, or the nearest where they are
+    /// It in `w` by `h` px of straight RGBA, clear past what it is cut to: each the mean of the picture's pixels it covers, or the nearest where they are
     /// larger than it; clear past the picture.
     pub fn rgba(&self, w: u32, h: u32) -> Vec<u8> {
         let (pw, ph, rgb) = self.picture.pixels();
@@ -232,7 +251,32 @@ impl Full {
                 out.extend([red, green, blue, 255]);
             }
         }
+        if let Some(ring) = &self.cut {
+            clear_past(&mut out, w, h, ring);
+        }
         out
+    }
+}
+
+/// Clears the pixels of `rgba`, `w` by `h`, whose middles lie past the convex `ring`, 0 to 1 across and down it.
+fn clear_past(rgba: &mut [u8], w: usize, h: usize, ring: &[(f64, f64)]) {
+    if w == 0 {
+        return;
+    }
+    let sides = || ring.iter().zip(ring.iter().cycle().skip(1));
+    for (row, pixels) in rgba.chunks_exact_mut(w * 4).enumerate() {
+        let y = (row as f64 + 0.5) / h as f64;
+        // Where the ring starts and ends along this row.
+        let (from, to) = sides()
+            .filter(|(a, b)| (a.1 <= y) != (b.1 <= y))
+            .map(|(a, b)| a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        for (column, px) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let x = (column as f64 + 0.5) / w as f64;
+            if x < from || x > to {
+                *px = [0; 4];
+            }
+        }
     }
 }
 
@@ -330,13 +374,13 @@ impl Prim {
         }
     }
 
-    /// Its points, px: a fill's rings', a line's, a picture's corners.
+    /// Its points, px: a fill's rings', a line's, a picture's corners, or those of what it is cut to.
     pub fn points(&self) -> Vec<(f32, f32)> {
         match self {
             Prim::Text { fallback, .. } => fallback.iter().flat_map(Prim::points).collect(),
             Prim::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
             Prim::Line { pts, .. } => pts.clone(),
-            Prim::Image { at, width, height, angle, .. } => Prim::image_corners(*at, *width, *height, *angle),
+            Prim::Image { at, width, height, angle, full, .. } => Prim::image_ring(*at, *width, *height, *angle, full),
         }
     }
 
@@ -419,6 +463,52 @@ impl Prim {
             .collect()
     }
 
+    /// The ring of an image, px, where it shows anything: its corners, or what it is cut to.
+    fn image_ring(at: (f32, f32), width: u32, height: u32, angle: f32, full: &Option<Full>) -> Vec<(f32, f32)> {
+        let corners = Prim::image_corners(at, width, height, angle);
+        let Some(ring) = full.as_ref().and_then(|f| f.cut.as_ref()) else { return corners };
+        let [origin, across, _, down] = corners[..] else { return corners };
+        let along = |x: f64, y: f64, o: f32, a: f32, d: f32| (f64::from(o) + f64::from(a - o) * x + f64::from(d - o) * y) as f32;
+        ring.iter().map(|&(x, y)| (along(x, y, origin.0, across.0, down.0), along(x, y, origin.1, across.1, down.1))).collect()
+    }
+
+    /// A turned image cut to the box from pixel `lo` to `hi`: its pixels, and what it shows, cut to the ring of it inside; none
+    /// where nothing of it is. It keeps its place and its size, which its turn is about.
+    pub(crate) fn cut_turned(
+        (at, width, height, angle): ((f32, f32), u32, u32, f32),
+        rgba: &[u8],
+        full: &Option<Full>,
+        (lo, hi): ((f32, f32), (f32, f32)),
+    ) -> Option<(Vec<u8>, Option<Full>)> {
+        let ring = Prim::image_ring(at, width, height, angle, full);
+        let inside = clip_ring(&ring, lo, hi);
+        if inside.len() < 3 {
+            return None;
+        }
+        if inside == ring || ring.iter().all(|p| (lo.0..=hi.0).contains(&p.0) && (lo.1..=hi.1).contains(&p.1)) {
+            return Some((rgba.to_vec(), full.clone()));
+        }
+        // Turned back, 0 to 1 across and down it.
+        let (sin, cos) = snap_sin_cos(angle.sin_cos());
+        let (sin, cos) = (f64::from(sin), f64::from(cos));
+        let (w, h) = (f64::from(width), f64::from(height));
+        let (mx, my) = (f64::from(at.0) + w / 2.0, f64::from(at.1) + h / 2.0);
+        let share = |&(x, y): &(f32, f32)| {
+            let (dx, dy) = (f64::from(x) - mx, f64::from(y) - my);
+            (0.5 + (dx * cos + dy * sin) / w, 0.5 + (dy * cos - dx * sin) / h)
+        };
+        let cut: Vec<(f64, f64)> = inside.iter().map(share).collect();
+        let mut rgba = rgba.to_vec();
+        let full = match full {
+            Some(f) if rgba.is_empty() => Some(Full { cut: Some(cut), ..f.clone() }),
+            _ => {
+                clear_past(&mut rgba, width as usize, height as usize, &cut);
+                full.clone().map(|f| Full { cut: Some(cut), ..f })
+            }
+        };
+        Some((rgba, full))
+    }
+
     /// An image's corners, clockwise from its top left.
     fn corners(at: (f32, f32), width: u32, height: u32) -> Vec<(f32, f32)> {
         let (w, h) = (width as f32, height as f32);
@@ -455,6 +545,12 @@ impl Prim {
                     }
                 }
                 runs.into_iter().map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).collect()
+            }
+            Prim::Image { at, width, height, rgba, ink, angle, full } if angle.is_finite() && angle != 0.0 => {
+                Prim::cut_turned((at, width, height, angle), &rgba, &full, (lo, hi))
+                    .map(|(rgba, full)| Prim::Image { at, width, height, rgba, ink, angle, full })
+                    .into_iter()
+                    .collect()
             }
             Prim::Image { at, width, height, rgba, ink, angle, full } => {
                 let side = |lo: f32, hi: f32, from: f32, n: u32| {
@@ -625,6 +721,28 @@ impl Drawing {
     /// Paint primitives in drawing order, paired with their top-level index for ownership and style.
     pub fn paint_prims(&self) -> impl DoubleEndedIterator<Item = (usize, &Prim)> {
         self.prims.iter().enumerate().flat_map(|(i, p)| p.paint().iter().map(move |p| (i, p)))
+    }
+
+    /// The pixels `rgba` of image `i`, its corner, width and height given, laid on what is drawn under it where a placed picture
+    /// is among that: opaque, for a page with nothing see-through. None where no picture is under it.
+    pub(crate) fn under_image(&self, i: usize, (at, width, height): ((f32, f32), u32, u32), rgba: &[u8]) -> Option<Vec<u8>> {
+        let (lo, hi) = (at, (at.0 + width as f32, at.1 + height as f32));
+        let meets = |p: &Prim| {
+            let ends = |f: fn(&(f32, f32)) -> f32| p.points().iter().map(f).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+            let (x, y) = (ends(|p| p.0), ends(|p| p.1));
+            x.0 < hi.0 && x.1 > lo.0 && y.0 < hi.1 && y.1 > lo.1
+        };
+        let under: Vec<&Prim> = self.prims.iter().take(i).filter(|p| meets(p)).collect();
+        if !under.iter().any(|p| matches!(p, Prim::Image { full: Some(_), .. })) {
+            return None;
+        }
+        let (w, h) = (f64::from(width), f64::from(height));
+        let mut d = Drawing::new(View { angle: 0.0, scale: 1.0, cx: w / 2.0, cy: h / 2.0, width, height });
+        for p in under {
+            d.push(p.clone().moved(-at.0, -at.1));
+        }
+        d.push(Prim::Image { at: (0.0, 0.0), width, height, rgba: rgba.to_vec(), ink: false, angle: 0.0, full: None });
+        crate::render::rgba(&d, None).ok()
     }
 
     /// A copy through the same view, each primitive as `f` makes it, its owners, parts and pens kept: how it prints in other
@@ -1202,8 +1320,8 @@ impl Drawing {
             let corners;
             let (rings, closed): (Vec<&[(f32, f32)]>, bool) = match prim {
                 Prim::Fill { rings, .. } => (rings.iter().map(Vec::as_slice).collect(), true),
-                Prim::Image { at, width, height, angle, .. } => {
-                    corners = Prim::image_corners(*at, *width, *height, *angle);
+                Prim::Image { at, width, height, angle, full, .. } => {
+                    corners = Prim::image_ring(*at, *width, *height, *angle, full);
                     (vec![corners.as_slice()], true)
                 }
                 Prim::Line { pts, closed, .. } => (vec![pts.as_slice()], *closed),
@@ -1235,6 +1353,20 @@ fn near_picture(p: P2, (at, width, height): ((f32, f32), u32, u32), full: &Full)
         (a * f64::from(n) - v).max(v - b * f64::from(n))
     };
     let (dx, dy) = (off(p.0, at.0, width, x0, x1), off(p.1, at.1, height, y0, y1));
+    if let Some(ring) = &full.cut {
+        // The farthest it is past a side of the ring, whichever way round that goes.
+        let ring: Vec<P2> =
+            ring.iter().map(|(x, y)| P2(f64::from(at.0) + x * f64::from(width), f64::from(at.1) + y * f64::from(height))).collect();
+        let past = ring.iter().zip(ring.iter().cycle().skip(1)).filter(|(a, b)| a.dist(**b) > 1e-6).map(|(a, b)| {
+            let (u, v) = ((*b - *a).unit(), p - *a);
+            u.1 * v.0 - u.0 * v.1
+        });
+        let way = if geom::area(&ring) < 0.0 { -1.0 } else { 1.0 };
+        let past = past.map(|d| d * way).fold(f64::NEG_INFINITY, f64::max);
+        if past > 0.0 {
+            return past;
+        }
+    }
     if dx <= 0.0 && dy <= 0.0 { -1.0 } else { dx.max(0.0).hypot(dy.max(0.0)) }
 }
 
@@ -3264,12 +3396,21 @@ pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f6
 }
 
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
-/// Cropped, from its start to its end; else as far as anything it shows reaches.
+/// Cropped, from its start to its end; else as far as anything it shows reaches, its pictures too.
 fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
     let v = m.section_geometry(id)?;
     let look = Look::of(m, id);
     let ((lo, hi), (first, last)) = (shown_heights(m, w, &v, &look, cancelled)?, span(m, w, &v, &look, cancelled)?);
-    Some([P2(first, lo - GRID_PAST), P2(last, hi + GRID_PAST)])
+    let mut out = [P2(first, lo - GRID_PAST), P2(last, hi + GRID_PAST)];
+    if v.crop.is_none()
+        && let Some(id) = m.elements.id(id)
+    {
+        // A sky over the roof, a tree beside it: its pictures whole.
+        for [a, b] in section_images(m, id, &look).filter_map(|(_, im)| im.bounds(m)) {
+            out = [P2(out[0].0.min(a.0), out[0].1.min(a.1)), P2(out[1].0.max(b.0), out[1].1.max(b.1))];
+        }
+    }
+    Some(out)
 }
 
 /// The room, px, the widest level name or height takes past the end of a section's line, drawn at the size it is laid out at.
@@ -4978,14 +5119,19 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     (!cancelled()).then_some(d)
 }
 
-/// The pictures at the back of section, elevation or detail `id`: those placed in it behind the model.
-fn section_backs(m: &Model, id: Id) -> Vec<(Id, &crate::model::PlacedImage)> {
-    let look = Look::of(m, id);
-    let back = |i: Id| match m.elements.get(i)? {
-        Element::Image(im) if !im.front && im.level.is_none() && im.view.is_some_and(|v| m.same(v, id)) => Some((i, im)),
+/// The pictures placed in section, elevation or detail `id` that its `look` shows.
+fn section_images<'a>(m: &'a Model, id: Id, look: &Look) -> impl Iterator<Item = (Id, &'a crate::model::PlacedImage)> + use<'a> {
+    let on = |i: Id| match m.elements.get(i)? {
+        Element::Image(im) if im.level.is_none() && im.view.is_some_and(|v| m.same(v, id)) => Some((i, im)),
         _ => None,
     };
-    m.lookup().referrers(&m.guid(id)).filter(|i| look.shows(*i)).filter_map(back).collect()
+    let shown: Vec<_> = m.lookup().referrers(&m.guid(id)).filter(|i| look.shows(*i)).filter_map(on).collect();
+    shown.into_iter()
+}
+
+/// The pictures at the back of section, elevation or detail `id`: those placed in it behind the model.
+fn section_backs(m: &Model, id: Id) -> Vec<(Id, &crate::model::PlacedImage)> {
+    section_images(m, id, &Look::of(m, id)).filter(|(_, im)| !im.front).collect()
 }
 
 /// Whether section, elevation or detail `id` holds a picture at its back, so its own picture's paper is clear
@@ -5519,7 +5665,7 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
         return;
     }
     let ((l, t), (r, bottom)) = (im.picture_at(((a - x0) / w_px, (b - y0) / h_px)), im.picture_at(((c - x0) / w_px, (dd - y0) / h_px)));
-    let full = Full { picture: picture.clone(), part: [l, t, r, bottom], grey: false };
+    let full = Full { picture: picture.clone(), part: [l, t, r, bottom], grey: false, cut: None };
     let prim = Prim::Image {
         at: (a as f32, b as f32),
         width: (c - a) as u32,
@@ -5529,7 +5675,14 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
         angle: 0.0,
         full: Some(full),
     };
-    d.push(if im.angle == 0.0 { prim } else { prim.rotated((cx, cy), turn as f32) });
+    if im.angle == 0.0 {
+        d.push(prim);
+        return;
+    }
+    // Turned, it reaches past the view, which on a sheet is a frame among others: cut there.
+    for prim in prim.rotated((cx, cy), turn as f32).cropped((0.0, 0.0), (vw as f32, vh as f32)) {
+        d.push(prim);
+    }
 }
 
 /// The box round a view `w` by `h` px turned `angle` radians about `about`: its left, top, right and bottom.
@@ -5562,7 +5715,10 @@ fn pdf_page_turned(d: &mut Drawing, im: &crate::model::PlacedImage, h: f64, page
         let left = if im.crop.is_some() { prim.cropped(lo, hi) } else { vec![prim] };
         for prim in left {
             let prim = prim.moved(dx, dy);
-            d.push(if turn == 0.0 { prim } else { prim.rotated(about, turn) });
+            let prim = if turn == 0.0 { prim } else { prim.rotated(about, turn) };
+            for prim in prim.cropped((0.0, 0.0), (vw as f32, vh as f32)) {
+                d.push(prim);
+            }
         }
     }
 }

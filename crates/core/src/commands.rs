@@ -14509,6 +14509,12 @@ fn crop_param(c: &str, v: &Value) -> Result<Option<[f64; 4]>, String> {
         .map_err(|_| bad(c, format!("`crop` is [left, top, right, bottom], the share of the picture cut off at each, not {v}")))
 }
 
+/// A picture's angle, degrees, as it is kept: from -180 to 180.
+fn picture_angle(a: f64) -> f64 {
+    let a = degrees((a + 180.0).rem_euclid(360.0) - 180.0);
+    if a == -180.0 { 180.0 } else { a }
+}
+
 fn image(s: &mut Session, p: &Value) -> R {
     let c = "image";
     let m = &s.model;
@@ -14525,7 +14531,10 @@ fn image(s: &mut Session, p: &Value) -> R {
         }
         (level, Some(m.guid(id)))
     } else {
-        let (level, plan) = plan_param(c, m, p, "view")?;
+        let (level, plan) = plan_param(c, m, p, "view").map_err(|e| match p.get("view").and_then(Value::as_str) {
+            Some(n) if Guid::parse(n).is_none() => bad(c, format!("no plan, section, elevation, detail or sheet is named `{n}`")),
+            _ => e,
+        })?;
         if !absent(p.get("level")) && level_param(c, m, p, "level")? != level {
             return Err(bad(c, "`view` is a plan of another level than `level`; give the one, or a plan of the other"));
         }
@@ -14593,7 +14602,7 @@ fn image(s: &mut Session, p: &Value) -> R {
         (None, Some([mm, _]), Some(v)) => mm * crate::graphics::scale_of(&s.model, v) * shown,
         _ => w as f64 * if on_paper { crate::photos::SCREEN_PX } else { 10.0 } * shown,
     };
-    let angle = degrees(num(c, p, "angle")?.unwrap_or(0.0));
+    let angle = picture_angle(angle_param(c, p, "angle")?.unwrap_or(0.0));
     let page = paper.map(|_| page.unwrap_or(1));
     let id = picture.id();
     let front = flag(c, p, "front")?;
@@ -28548,6 +28557,10 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     obj.insert("width".into(), json!(width));
                     continue;
                 }
+                "angle" if matches!(e, Element::Image(_)) => {
+                    obj.insert("angle".into(), json!(picture_angle(angle_param(c, &p, "angle")?.unwrap_or(0.0))));
+                    continue;
+                }
                 // Cropped, what is left of an image stays where it is, as large as it was, unless it is moved or sized too.
                 "crop" if matches!(e, Element::Image(_)) => {
                     let Element::Image(im) = e else { continue };
@@ -29074,6 +29087,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 } else {
                     im.flip_y = !im.flip_y;
                 }
+            }
+            // Flipped both ways and turned is turned half round more, which Properties can say as it looks.
+            if im.flip_x && im.flip_y && im.angle.abs() > 1e-9 {
+                (im.flip_x, im.flip_y) = (false, false);
+                im.angle = picture_angle(im.angle + 180.0);
             }
             if im.angle.abs() < 1e-9 {
                 im.angle = 0.0;
