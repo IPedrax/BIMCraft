@@ -567,3 +567,37 @@ fn pasted_pictures_in_every_look() {
         }
     }
 }
+
+/// A made-up house's elevation with a picture behind it, and one in front, turned and cropped, to look at:
+/// `BIMCRAFT_PICTURES_DUMP` and `BIMCRAFT_PICTURES_FILE` as above.
+#[test]
+fn pictures_in_an_elevation_in_every_look() {
+    let (Ok(folder), Ok(file)) = (std::env::var("BIMCRAFT_PICTURES_DUMP"), std::env::var("BIMCRAFT_PICTURES_FILE")) else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!(
+        "{BOX}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [6500, 0]}}\nroof {{\"boundary\": [[-500, -500], [9500, -500], [9500, 6500], [-500, 6500]], \"slope\": 30}}\n\
+         section {{\"start\": [-6000, -2000], \"end\": [15000, -2000], \"depth\": 12000}}\nsheet {{\"name\": \"Front\"}}"
+    );
+    for (layout, profile) in [("bimcraft", crate::style::Profile::BimCraft), ("ribbon", crate::style::Profile::Rev)] {
+        let mut h = harness(&script, 0.25, profile);
+        h.set_size(vec2(1500.0, 950.0));
+        h.run();
+        let (section, sheet) = (ids(&h, "section")[0], ids(&h, "sheet")[0]);
+        h.state_mut().run("image", json!({"path": file, "view": section, "at": [10500, 3500], "width": 20000})).unwrap();
+        let made =
+            h.state_mut().run("image", json!({"path": file, "view": section, "at": [2500, 2500], "width": 6000, "front": true})).unwrap();
+        h.state_mut().run("modify", json!({"id": made["id"], "crop": [0.2, 0.1, 0.1, 0.2], "angle": 12})).unwrap();
+        h.state_mut().run("place", json!({"sheet": "A101", "view": section, "at": [250, 180], "scale": 100})).unwrap();
+        for (view, name) in [(Sheet::Section(section), "section"), (Sheet::Paper(sheet), "section-on-sheet")] {
+            h.state_mut().open_sheet(view);
+            h.run();
+            h.state_mut().selection = made["id"].as_u64().into_iter().collect();
+            h.run();
+            for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+                h.ctx.set_theme(theme);
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}.png"))).unwrap();
+            }
+        }
+    }
+}
