@@ -85,6 +85,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }),
         Element::Railing(r) => path(&crate::stairs::railing(m, r).iter().map(|(p, _)| *p).collect::<Vec<_>>(), false),
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
+        Element::AreaLine(l) => curve_lines(&l.curve),
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
         // Its outline's edges, which another element lines up with and which line up with another.
@@ -118,6 +119,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Level(_)
         | Element::Dimension(_)
         | Element::Dimension3D(_)
+        | Element::Area(_)
         | Element::Sheet(_)
         | Element::Viewport(_)
         | Element::Schedule(_)

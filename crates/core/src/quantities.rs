@@ -351,7 +351,7 @@ pub fn template(m: &Model, level: Option<&str>) -> Template {
     let plain = |name: &str| Field { name: name.to_string(), ..Field::default() };
     let total = |name: &str| Field { name: name.to_string(), total: true, ..Field::default() };
     let fields = vec![plain("Level"), plain("Category"), plain("Count"), total("Volume"), total("Formwork Area"), total("Rebar Weight")];
-    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), descending: false }).collect();
+    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), descending: false, footer: false }).collect();
     let mut name = m.language.word(msg!("Materials Summary")).to_string();
     let mut filters = Vec::new();
     if let Some(l) = level {

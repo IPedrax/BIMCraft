@@ -385,6 +385,8 @@ pub fn category(category: &str, several: bool) -> String {
         "mullion" => (msg!("category", "Mullion"), msg!("category-plural", "Mullions")),
         "cornermullion" => (msg!("category", "Corner Mullion"), msg!("category-plural", "Corner Mullions")),
         "roomseparator" => (msg!("category", "Room Separator"), msg!("category-plural", "Room Separators")),
+        "area" => (msg!("category", "Area"), msg!("category-plural", "Areas")),
+        "arealine" => (msg!("category", "Area Line"), msg!("category-plural", "Area Lines")),
         "beam" => (msg!("category", "Beam"), msg!("category-plural", "Beams")),
         "structuralcolumn" => (msg!("category", "Structural Column"), msg!("category-plural", "Structural Columns")),
         "rebar" => (msg!("category", "Rebar"), msg!("category-plural", "Rebar")),

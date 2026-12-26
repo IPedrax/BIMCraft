@@ -31,6 +31,8 @@ pub struct ObjectStyle {
 pub fn default_of(category: &str) -> ObjectStyle {
     match category {
         "propertyline" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::MEDIUM },
+        // An area's outline is what its plan is read for: heavier than the building behind it.
+        "arealine" => ObjectStyle { projection: Pen::HEAVY, cut: Pen::HEAVY },
         "mass" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "door" | "window" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::MEDIUM },
         "railing" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::CUT },

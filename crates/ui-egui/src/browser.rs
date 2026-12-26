@@ -1552,7 +1552,8 @@ impl BimApp {
                     (None, true) => (Sheet::Ceiling(own_id), Ren::CeilingLevel(own_id)),
                 };
                 let own = plan_leaf(own_id, &own_name, sheet, ren);
-                let copies = m.plan_views(*level).into_iter().map(move |(v, pv)| {
+                // An area plan is listed under its area set.
+                let copies = m.plan_views(*level).into_iter().filter(|(_, pv)| pv.area_set.is_none()).map(move |(v, pv)| {
                     let (sheet, ren) = if ceiling { (Sheet::Ceiling(v), Ren::CeilingView(v)) } else { (Sheet::Plan(v), Ren::View(v)) };
                     plan_leaf(v, &pv.name, sheet, ren)
                 });
@@ -1587,6 +1588,15 @@ impl BimApp {
                 three
             }),
         ];
+        // Area plans by the area set they measure, after the floor and ceiling plans.
+        for (at, set) in m.area_sets.keys().enumerate() {
+            let of_set = |(level, _): &(Id, String)| m.plan_views(*level).into_iter().filter(|(_, v)| v.area_set.as_ref() == Some(set));
+            let plans: Vec<Node> =
+                levels.iter().flat_map(of_set).map(|(v, pv)| plan_leaf(v, &pv.name, Sheet::Plan(v), Ren::View(v))).collect();
+            if !plans.is_empty() {
+                kids.insert((2 + at).min(kids.len()), Node::group(&tf("Area Plans ({})", &[set]), true, plans));
+            }
+        }
         for (group, category) in [(msg!("Elevations (Building Elevation)"), "elevation"), (msg!("Sections (Building Section)"), "section")]
         {
             let views = views(category);
