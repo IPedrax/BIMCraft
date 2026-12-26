@@ -2519,6 +2519,18 @@ msgstr ""
 msgid "Keynote with Text"
 msgstr ""
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr ""
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr ""
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "bath"

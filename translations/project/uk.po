@@ -2068,6 +2068,18 @@ msgstr "Ключова примітка"
 msgid "Keynote with Text"
 msgstr "Ключова примітка з текстом"
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Базовий зсув"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Верхній рівень"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Верхній зсув"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

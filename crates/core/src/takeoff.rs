@@ -512,7 +512,7 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
     let mut warnings = BTreeSet::new();
     let mut sums: BTreeMap<Key, Sum> = BTreeMap::new();
     for (id, e) in m.elements.iter() {
-        if !categories.contains(&category(e.category())) {
+        if !categories.contains(&category(m.filed_category(e))) {
             continue;
         }
         if let Some(level) = t.level

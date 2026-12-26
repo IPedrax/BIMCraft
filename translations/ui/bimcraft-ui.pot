@@ -44442,3 +44442,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:3082
 msgid "The family has this arrow already."
 msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:747
+msgid "a column's top level stays: its shaft goes up to it"
+msgstr ""

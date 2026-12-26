@@ -2068,6 +2068,18 @@ msgstr ""
 msgid "Keynote with Text"
 msgstr ""
 
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Смещение снизу"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Верхний уровень"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Смещение сверху"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адрес"

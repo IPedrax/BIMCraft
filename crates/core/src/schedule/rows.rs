@@ -98,9 +98,9 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
     if cat == MULTI {
         let cats = listed(sc);
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
-        return m.elements.iter().filter(|(_, e)| cats.contains(e.category())).map(|(id, _)| *id).collect();
+        return m.elements.iter().filter(|(_, e)| cats.contains(m.filed_category(e))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_category(e) == cat).map(|(id, _)| *id).collect()
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.
@@ -171,7 +171,7 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI { listed(self.sc).iter().any(|c| c == e.category()) } else { e.category() == self.cat }
+        if self.cat == MULTI { listed(self.sc).iter().any(|c| c == self.m.filed_category(e)) } else { self.m.filed_category(e) == self.cat }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.

@@ -22,7 +22,7 @@ pub struct Group {
 /// The parameters every element of `ids` has, with what each holds: Category first, then the fields their categories share,
 /// in the first category's order. A count of one each is no parameter to filter by, so Count is left out.
 pub fn common(m: &Model, ids: &[Id]) -> Vec<(String, Kind)> {
-    let mut cats: Vec<&str> = ids.iter().filter_map(|id| m.elements.get(id)).map(|e| e.category()).collect();
+    let mut cats: Vec<&str> = ids.iter().filter_map(|id| m.elements.get(id)).map(|e| m.filed_category(e)).collect();
     cats.sort_unstable();
     cats.dedup();
     let mut out = vec![(CATEGORY.to_string(), Kind::Text)];

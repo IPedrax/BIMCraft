@@ -887,6 +887,8 @@ fn boxes(
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
                 // A Revit fitting comes in as one placed by hand (its connectors not read): the solver leaves it and its joints
                 // alone, and schedules list it with its carrier's fittings.
