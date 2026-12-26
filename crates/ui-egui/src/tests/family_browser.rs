@@ -1,5 +1,6 @@
 //! Insert > Insert Family, driven as a user drives it, over a small library of its own.
 use super::*;
+use std::path::{Path, PathBuf};
 
 /// A library of a chair with two types and a door, and the folder it is in.
 fn library() -> tempfile::TempDir {
@@ -85,6 +86,115 @@ fn the_insert_tab_has_insert_family() {
     assert!(h.state().family_browser_open());
 }
 
+/// The files the system's window gives, picked in it.
+fn picked_in_the_window(h: &mut Harness<BimApp>, paths: &[PathBuf]) {
+    let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
+    tx.send(Some(paths.to_vec())).unwrap();
+    h.run_steps(4);
+}
+
+/// A file dropped on the window, as the windowing layer hands it over.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Err("a test's file is not read".into())
+    }
+}
+
+fn drop_files(h: &mut Harness<BimApp>, paths: &[PathBuf]) {
+    for p in paths {
+        h.input_mut().dropped_files.push(Arc::new(Dropped(p.clone())));
+    }
+    h.run_steps(4);
+}
+
+fn has(h: &Harness<BimApp>, family: &str) -> bool {
+    h.state().session.model.families.contains_key(family)
+}
+
+#[test]
+fn load_from_file_in_insert_family_loads_the_file_picked_and_places_it() {
+    let dir = library();
+    let mut h = app(BOX);
+    h.set_size(vec2(1600., 1000.));
+    // Without a library too: the button is there whatever the window holds.
+    h.state_mut().open_family_browser_in(None);
+    h.run_steps(3);
+    press(&mut h, "Load from File…");
+    assert!(h.state().family_browser_open(), "the window waits behind the system's");
+    picked_in_the_window(&mut h, &[dir.path().join("Doors/Test Door.bimf")]);
+    assert!(!h.state().family_browser_open());
+    assert!(has(&h, "Test Door"));
+    assert_eq!(h.state().tool, Tool::Door);
+}
+
+#[test]
+fn a_family_dropped_on_a_project_is_loaded_into_it_and_placed() {
+    let dir = library();
+    let mut h = app(BOX);
+    drop_files(&mut h, &[dir.path().join("Furniture/Chairs/Test Chair.bimf")]);
+    assert!(has(&h, "Test Chair"));
+    assert!(h.state().active_family().is_none(), "loaded, not opened to edit");
+    assert_eq!(h.state().tool, Tool::Component);
+    assert_eq!(h.state().component, Some(("Test Chair".to_string(), "Narrow".to_string())));
+}
+
+#[test]
+fn families_dropped_together_are_all_loaded_and_one_that_cannot_be_is_named() {
+    let dir = library();
+    let broken = dir.path().join("Broken.bimf");
+    std::fs::write(&broken, "{").unwrap();
+    let mut h = app(BOX);
+    let files = [dir.path().join("Doors/Test Door.bimf"), broken, dir.path().join("Furniture/Chairs/Test Chair.bimf")];
+    drop_files(&mut h, &files);
+    assert!(has(&h, "Test Door") && has(&h, "Test Chair"));
+    assert_eq!(h.state().tool, Tool::Modify, "which of them to place is the user's to say");
+    let status = &h.state().status;
+    assert!(status.error && status.text.contains("Broken.bimf") && status.text.contains("Test Chair"), "{status:?}");
+}
+
+#[test]
+fn a_dropped_family_the_project_has_otherwise_asks_and_the_next_waits_for_the_answer() {
+    let dir = library();
+    let chair = dir.path().join("Furniture/Chairs/Test Chair.bimf");
+    let mut h = app(BOX);
+    drop_files(&mut h, std::slice::from_ref(&chair));
+    h.state_mut().set_tool(Tool::Modify);
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&chair).unwrap()).unwrap();
+    v["parameters"][0]["value"] = json!(700);
+    std::fs::write(&chair, v.to_string()).unwrap();
+    drop_files(&mut h, &[chair, dir.path().join("Doors/Test Door.bimf")]);
+    assert!(h.query_by_label("Family Already Exists").is_some());
+    assert!(!has(&h, "Test Door"), "it waits");
+    // Refused, the project keeps its chair, and the door still comes.
+    key(&mut h, Key::Escape);
+    h.run_steps(6);
+    assert!(h.query_by_label("Family Already Exists").is_none());
+    assert_ne!(h.state().session.model.families["Test Chair"].parameters[0].value, json!(700));
+    assert!(has(&h, "Test Door"));
+}
+
+#[test]
+fn a_profile_dropped_is_loaded_and_starts_no_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Test Bead.bimf");
+    let mut s = bimcraft_core::engine::Session::new();
+    let c = [[0, 0], [20, 0], [20, 20], [0, 20]];
+    let lines: Vec<Value> = (0..4).map(|i| json!({"start": c[i], "end": c[(i + 1) % 4]})).collect();
+    s.execute("family", &json!({"name": "Test Bead", "category": "profile", "types": {"A": {}}, "profile": lines})).unwrap();
+    s.execute("family", &json!({"name": "Test Bead", "save": file.to_string_lossy()})).unwrap();
+    let mut h = app(BOX);
+    drop_files(&mut h, &[file]);
+    assert!(has(&h, "Test Bead"));
+    assert_eq!(h.state().tool, Tool::Modify);
+}
+
 /// The browser over BIMCraft's own library in the three looks, to look at: run with `BIMCRAFT_FAMILY_BROWSER_DUMP` a folder.
 #[test]
 fn the_family_browser_in_three_looks() {
@@ -98,6 +208,11 @@ fn the_family_browser_in_three_looks() {
         press(&mut h, "Insert");
         h.run_steps(3);
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("insert-tab-{name}.png"))).unwrap();
+        let over = egui::HoveredFile { path: Some("/families/Chair.bimf".into()), ..Default::default() };
+        h.input_mut().hovered_files.push(over);
+        h.run_steps(2);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("drop-{name}.png"))).unwrap();
+        h.input_mut().hovered_files.clear();
         press(&mut h, "Insert Family");
         let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/families");
         h.state_mut().open_family_browser_in(Some(library));
