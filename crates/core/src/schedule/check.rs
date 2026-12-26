@@ -170,6 +170,7 @@ fn read_as(m: &Model, sc: &Schedule) -> (Schedule, Vec<usize>) {
         of: sc.of.clone(),
         categories: sc.categories.clone(),
         filters: sc.filters.clone(),
+        matching: sc.matching,
         fields: read,
         calculate: sc.calculate,
         sort,

@@ -5413,7 +5413,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Comparison");
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
-    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
+    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), group: 0 }]);
     // Only what plans show: those on its sheet, or some by name, and never both.
     let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
     pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
@@ -7819,6 +7819,7 @@ mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
+mod filter_groups;
 mod fonts;
 mod framing;
 mod framing_floors;

@@ -552,11 +552,11 @@ pub fn template(m: &Model, which: &str, host: Option<Id>, level: Option<&str>, s
     let mut filters = Vec::new();
     let mut name = base;
     if let Some(h) = host {
-        filters.push(Filter { field: "Host".into(), op: Op::Equals, value: json!(h) });
+        filters.push(Filter { field: "Host".into(), op: Op::Equals, value: json!(h), group: 0 });
         name = format!("{name} {h}");
     }
     if let Some(l) = level {
-        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l) });
+        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l), group: 0 });
         name = format!("{name} {l}");
     }
     let sort = sort.iter().filter(|s| !s.is_empty()).map(|s| Sort { field: (*s).into(), descending: false }).collect();

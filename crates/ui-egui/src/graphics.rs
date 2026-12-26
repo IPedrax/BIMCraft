@@ -631,7 +631,7 @@ impl BimApp {
                             |n: &str| kinds.first().and_then(|k| k.iter().find(|(m, _)| m == n)).map_or(schedule::Kind::Text, |(_, k)| *k);
                         let mut rules = f.rules.clone();
                         // ponytail: typed values commit as the schedule's filter rows do, by the filter's picked name.
-                        if self.filter_rows(ui, 0, &mut rules, &names, &kind_of, units) {
+                        if self.filter_rows(ui, 0, &mut rules, None, &names, &kind_of, units) {
                             run = Some(json!({"name": d.picked, "rules": rules}));
                         }
                     }
