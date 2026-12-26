@@ -733,6 +733,27 @@ pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize], redrawn: bool) -> Ve
     out
 }
 
+/// `fascias` of a roof whose edges are numbered again as it follows its walls: `from` says, for each edge now, which it was.
+/// Each keeps to its own; one left on none goes, and an edge two came to that are the same fascia is the first's.
+pub(crate) fn carried(fascias: &[Fascia], from: &[Vec<usize>]) -> Vec<Fascia> {
+    let mut out: Vec<Fascia> = Vec::with_capacity(fascias.len());
+    for f in fascias {
+        // In the order the fascia names them, as it had them.
+        let mut edges: Vec<usize> = Vec::new();
+        for k in &f.edges {
+            for (j, _) in from.iter().enumerate().filter(|(_, was)| was.contains(k)) {
+                if !edges.contains(&j) && !out.iter().any(|o| o.same(f) && o.edges.contains(&j)) {
+                    edges.push(j);
+                }
+            }
+        }
+        if !edges.is_empty() {
+            out.push(Fascia { edges, ..f.clone() });
+        }
+    }
+    out
+}
+
 /// After a command: the fascias of each roof it changed the footprint of numbered again for its edges now
 /// ([`remap_edges`], `redrawn` where the command gave a roof's outline again); a fascia left on none goes.
 pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {

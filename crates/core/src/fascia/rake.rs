@@ -569,10 +569,16 @@ pub(crate) fn turned(m: &Model, before: &Model) -> Vec<serde_json::Value> {
         {
             continue;
         }
+        // An edge's number is its own only while there are as many: else the edge along it says which it was.
+        let same = now.edges().count() == old.edges().count();
+        let was_eave = |k: usize, e: usize| {
+            (if same { k == e } else { super::remap_edges(old, now, &[e], true).contains(&k) })
+                && edge_kind(before, old, e) == Ok(Kind::Eave)
+        };
         for (n, f) in now.fascias.iter().enumerate() {
             let had = old.fascias.iter().find(|o| o.guid == f.guid);
             let is_new = |k: &usize| {
-                had.is_some_and(|o| o.edges.contains(k) && edge_kind(before, old, *k) == Ok(Kind::Eave))
+                had.is_some_and(|o| o.edges.iter().any(|e| was_eave(*k, *e)))
                     && matches!(edge_kind(m, now, *k), Ok(Kind::Rake | Kind::High))
             };
             let edges: Vec<usize> = f.edges.iter().copied().filter(|k| is_new(k)).collect();

@@ -1010,14 +1010,15 @@ impl Session {
                     // gave the outline again, else travelling with their edges.
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
                     crate::fascia::keep(self, &before, redrawn);
+                    crate::constraints::keep(self, &before)?;
+                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680),
+                    // and a roof's, with what it holds by its edges' numbers: its fascias too, so this comes after `keep`.
+                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
                     // An eave made a gable under its fascia: the board runs up it now, and the reply says so.
                     let turned = crate::fascia::rake::turned(&self.model, &before);
                     if !turned.is_empty() && v.is_object() {
                         v["fascias_on_rakes"] = json!(turned);
                     }
-                    crate::constraints::keep(self, &before)?;
-                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680).
-                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.

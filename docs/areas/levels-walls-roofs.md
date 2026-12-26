@@ -202,7 +202,9 @@ footprint with as many edges as before keeps the numbers where the command moved
 dragged), so a fascia travels with its edge; where the command gave the outline again (`edit_boundary`, `modify` with a
 `boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
 number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
-cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
+cut in two), one that is gone is dropped, and a fascia left on none goes. A roof that follows its walls does so after that
+step, so `roof_on` (`pick_walls.rs`) carries its fascias itself (`fascia::carried`), each on the edges made from the same
+sketch lines, whatever their numbers now. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
 their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
 once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner, its own roof's first, so two roofs sharing an edge or a corner each mitre round
@@ -551,8 +553,9 @@ not cut by its joins (`walls::face_line_plan`), since the joins need the walls' 
 takes its top from the roof: walls attached to the roof picked on them stop under it, as in Revit. Left out, on a line drawn by hand, a curved or skewed face, or
 a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
 command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
-kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset and gable stay with the
-edge made from the same line (`roof_on`). A roof's Overhang given over a sketch with picked lines becomes their offsets, and
+kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset, gable and fascias stay
+with the edge made from the same line (`roof_on`, `edges_from`): a round wall's eave may be drawn in another number of edges
+at its new radius, which numbers every edge after it again. A roof's Overhang given over a sketch with picked lines becomes their offsets, and
 the straight lines drawn between them move out with them, each away from the roof whichever face it was picked on
 (`pick_walls::push_out`). In the desktop, Finish on a roof sent with Pick Walls lines sends their picks, Edit Boundary opens
 with them, and Properties has Rafter or Truss (None: at the eave).

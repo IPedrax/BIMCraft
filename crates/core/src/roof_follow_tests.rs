@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
+use crate::geom::P2;
 use crate::model::{Element, Id, Roof};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -18,6 +19,14 @@ fn roof_of(s: &Session, id: Id) -> Roof {
 /// A box of 200 mm walls (50 finish, 100 core, 50 finish), 8000 by 6000 on their centre lines, exteriors out, and a thicker
 /// type (300 finish outside). South, east, north, west.
 fn house(s: &mut Session) -> Vec<Id> {
+    house_types(s);
+    let r = run(s, "wall", json!({"points": [[0, 0], [0, 6000], [8000, 6000], [8000, 0]], "closed": true, "type": "Studs"}));
+    let ids: Vec<Id> = r["ids"].as_array().map(|ids| ids.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    ids.into_iter().rev().collect()
+}
+
+/// The two wall types.
+fn house_types(s: &mut Session) {
     for (name, outside) in [("Studs", 50), ("Studs, thick siding", 300)] {
         run(
             s,
@@ -28,9 +37,6 @@ fn house(s: &mut Session) -> Vec<Id> {
             ]}),
         );
     }
-    let r = run(s, "wall", json!({"points": [[0, 0], [0, 6000], [8000, 6000], [8000, 0]], "closed": true, "type": "Studs"}));
-    let ids: Vec<Id> = r["ids"].as_array().map(|ids| ids.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
-    ids.into_iter().rev().collect()
 }
 
 /// A rafter roof picked on every wall's exterior finish, 600 out (its overhang).
@@ -202,4 +208,165 @@ fn a_roof_copied_with_its_walls_follows_the_copies_and_one_copied_alone_follows_
         assert!(is(&roof_of(&s, with), 9400.0, 7900.0), "{how} {extra}: {:?}", across(&roof_of(&s, with)));
         assert_eq!(roof_of(&s, id).boundary, was, "{how} {extra}: the original stays put");
     }
+}
+
+/// A house with a half round south end, its other three walls straight, exteriors out: the west, north and east walls, then the
+/// round one; and a roof picked on them all, 600 out, the round end's many edges before the north edge in its footprint.
+fn round_house(s: &mut Session) -> (Vec<Id>, Id) {
+    house_types(s);
+    let mut walls: Vec<Id> = Vec::new();
+    for p in [
+        json!({"points": [[0, 0], [0, 6000]], "type": "Studs"}),
+        json!({"points": [[0, 6000], [8000, 6000]], "type": "Studs"}),
+        json!({"points": [[8000, 6000], [8000, 0]], "type": "Studs"}),
+        json!({"points": [[8000, 0], [0, 0]], "arc": -180, "type": "Studs"}),
+    ] {
+        walls.push(run(s, "wall", p)["ids"][0].as_u64().unwrap());
+    }
+    let sketch: Vec<Value> = walls.iter().map(|w| json!({"picked": {"wall": w, "face": "exterior-finish", "offset": 600}})).collect();
+    let id = run(s, "roof", json!({"sketch": sketch, "slope": 30}))["id"].as_u64().unwrap();
+    (walls, id)
+}
+
+/// Fascia `n` of roof `id`: the footprint's edges it runs along, ends in order.
+fn under(s: &Session, id: Id, n: usize) -> Vec<(P2, P2)> {
+    let r = roof_of(s, id);
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    r.fascias[n].edges.iter().map(|k| edges[*k]).collect()
+}
+
+/// The box fascia `n` of roof `id` stands in, in plan: least x and y, greatest x and y.
+fn stands(s: &Session, id: Id, n: usize) -> [f64; 4] {
+    let (_, built) = crate::fascia::built_each(&s.model, id).into_iter().find(|(i, _)| *i == n).expect("a fascia built");
+    built
+        .iter()
+        .flat_map(|b| b.tris.iter().flatten())
+        .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
+}
+
+#[test]
+fn a_fascia_stays_on_its_eave_and_up_its_gable_as_the_roof_follows_a_moved_wall() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    let r = roof_of(&s, id);
+    let south = edge_at(&r, -700.0).expect("the south eave");
+    let east = r.edges().position(|(a, b)| (a.0 - 8700.0).abs() < 1e-6 && (b.0 - 8700.0).abs() < 1e-6).expect("the east edge");
+    run(&mut s, "modify", json!({"id": id, "gables": [east]}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": [south], "type": "1x8"}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": [east], "type": "1x8", "rake_cut": "horizontal"}));
+    let guids: Vec<_> = roof_of(&s, id).fascias.iter().map(|f| f.guid).collect();
+    let before = [stands(&s, id, 0), stands(&s, id, 1)];
+    let (was, scene) = (s.model.clone(), crate::view3d::Scene::new(&s.model));
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [250, 0]}));
+    // The eave's board 500 further south with its wall, the gable's boards 250 further east with theirs.
+    assert!((stands(&s, id, 0)[1] - (before[0][1] - 500.0)).abs() < 1e-6, "{:?}", stands(&s, id, 0));
+    assert!((stands(&s, id, 1)[2] - (before[1][2] + 250.0)).abs() < 1e-6, "{:?}", stands(&s, id, 1));
+    assert!(under(&s, id, 0).iter().all(|(a, b)| (a.1 + 1200.0).abs() < 1e-6 && (b.1 + 1200.0).abs() < 1e-6));
+    assert!(under(&s, id, 1).iter().all(|(a, b)| (a.0 - 8950.0).abs() < 1e-6 && (b.0 - 8950.0).abs() < 1e-6));
+    assert_eq!(roof_of(&s, id).fascias.iter().map(|f| f.guid).collect::<Vec<_>>(), guids, "the same two fascias");
+    // The 3D view brought up to date is the one made afresh.
+    let (now, fresh) = (scene.update(&was, &s.model), crate::view3d::Scene::new(&s.model));
+    let cam = fresh.fit(20.0, -10.0, 500, 400);
+    assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
+    // Undone, the walls and the boards together.
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    assert_eq!([stands(&s, id, 0), stands(&s, id, 1)], before);
+}
+
+#[test]
+fn a_fascia_stays_on_its_edge_where_a_round_wall_followed_is_drawn_in_another_number_of_edges() {
+    // The round end's edges come before the north one in the footprint: with thicker walls its eave has a longer radius and is
+    // drawn in more of them, so the north gable's edge has another number.
+    let mut s = Session::new();
+    let (w, id) = round_house(&mut s);
+    let north = |r: &Roof| {
+        let top = r.boundary.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+        edge_at(r, top).expect("the north edge")
+    };
+    let round = |r: &Roof| -> Vec<usize> { r.edges().enumerate().filter(|(_, (a, b))| a.1.min(b.1) < -1.0).map(|(k, _)| k).collect() };
+    let r = roof_of(&s, id);
+    let (edge, count) = (north(&r), r.edges().count());
+    assert!(round(&r).len() > 20 && edge > 20, "{edge} of {count}");
+    run(&mut s, "modify", json!({"id": id, "gables": [edge]}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": [edge], "type": "1x8"}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": round(&r), "type": "1x6"}));
+    let said = run(&mut s, "modify", json!({"ids": w, "type": "Studs, thick siding"}));
+    let r = roof_of(&s, id);
+    assert_ne!(r.edges().count(), count, "the round eave is drawn in another number of edges");
+    assert_ne!(north(&r), edge, "so the north edge has another number");
+    assert_eq!(r.gables, [north(&r)]);
+    assert_eq!(r.fascias[0].edges, [north(&r)], "up the north gable still");
+    // Round the round end still: every edge of it, and no other.
+    let mut boards = r.fascias[1].edges.clone();
+    boards.sort_unstable();
+    assert_eq!(boards, round(&r));
+    assert!(said.get("fascias_on_rakes").is_none(), "no eave became a gable: {said}");
+}
+
+#[test]
+fn a_wall_moved_so_that_a_gable_changes_ends_says_which_fascia_climbs_now() {
+    // `gable` stands a rectangle's two short ends upright: the house made deeper than it is wide, they are the other two.
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    run(&mut s, "modify", json!({"id": id, "gable": true}));
+    let south = edge_at(&roof_of(&s, id), -700.0).expect("the south eave");
+    run(&mut s, "fascia", json!({"roof": id, "edges": [south], "type": "1x8"}));
+    let said = run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -5000]}));
+    let south = edge_at(&roof_of(&s, id), -5700.0).expect("moved with its wall");
+    assert_eq!(roof_of(&s, id).fascias[0].edges, [south]);
+    assert_eq!(said["fascias_on_rakes"], json!([{"roof": id, "fascia": 0, "edges": [south]}]), "{said}");
+}
+
+#[test]
+fn a_board_on_a_low_roof_follows_it_where_a_wall_it_bears_on_is_retyped() {
+    // A low roof bearing (as a rafter) on the inside face of a wall drawn by its outside face: made thicker inside, the wall
+    // leaves the low roof's outline where it is and lets its eave down, and the high gable's horizontal cut goes with it.
+    let mut s = Session::new();
+    house_types(&mut s);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Studs, thick lining", "layers": [
+            {"function": "finish", "thickness": 50}, {"function": "structure", "thickness": 100}, {"function": "finish", "thickness": 150}
+        ]}),
+    );
+    // Walls enough that one edit isn't most of the project.
+    for k in 0..60 {
+        run(&mut s, "wall", json!({"points": [[k * 2000, -50_000], [k * 2000, -49_000]]}));
+    }
+    let wall = run(&mut s, "wall", json!({"points": [[8000, 6000], [8000, 0]], "type": "Studs", "location": "exterior-finish"}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    let high = run(&mut s, "roof", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "gables": [1, 3]}))["id"]
+        .as_u64()
+        .unwrap();
+    let low = run(
+        &mut s,
+        "roof",
+        json!({"sketch": [
+            {"start": [7000, 0], "end": [8000, 0]},
+            {"start": [8000, 0], "end": [8000, 6000], "picked": {"wall": wall, "face": "exterior-finish"}},
+            {"start": [8000, 6000], "end": [7000, 6000]}, {"start": [7000, 6000], "end": [7000, 0]}
+        ], "slope": 10, "gables": [0, 2, 3], "offset": -150, "overhang": 0, "rafter_or_truss": "rafter"}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let r = run(&mut s, "fascia", json!({"roof": high, "edges": [1], "type": "1x8", "rake_cut": "horizontal"}));
+    assert_eq!(r["lands_on"], json!([low]), "{r}");
+    let foot = |s: &Session| {
+        crate::fascia::built(&s.model, high).iter().flat_map(|b| b.tris.iter().flatten()).map(|p| p[2]).fold(f64::MAX, f64::min)
+    };
+    let (z, outline) = (foot(&s), roof_of(&s, low).boundary);
+    let (was, scene) = (s.model.clone(), crate::view3d::Scene::new(&s.model));
+    run(&mut s, "modify", json!({"ids": [wall], "type": "Studs, thick lining"}));
+    assert_eq!(roof_of(&s, low).boundary, outline, "its outside face, and the outline on it, stay");
+    let down = 100.0 * 10f64.to_radians().tan();
+    assert!((foot(&s) - (z - down)).abs() < 1e-3, "{} after {z}", foot(&s));
+    let (now, fresh) = (scene.update(&was, &s.model), crate::view3d::Scene::new(&s.model));
+    let cam = fresh.fit(20.0, -10.0, 500, 400);
+    assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
 }

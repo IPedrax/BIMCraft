@@ -385,9 +385,16 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
         changes.push((id, next));
     }
     if !changes.is_empty() {
+        let fascias = |e: Option<&Element>| if let Some(Element::Roof(r)) = e { r.fascias.len() } else { 0 };
         let model = s.model_mut();
+        let mut dropped = false;
         for (id, e) in changes {
+            dropped |= fascias(Some(&e)) < fascias(model.elements.get(id));
             model.elements.insert(id, e);
+        }
+        // A fascia gone takes its id and GUID out of the library, as in `fascia::keep`.
+        if dropped && !model.library_in_step() {
+            model.sync_library();
         }
     }
     Ok(said)
@@ -399,7 +406,7 @@ fn follows(e: Option<&Element>) -> bool {
 }
 
 /// Roof `old` on its sketch's `lines` as they follow their walls, solved into `outer` and `courtyards`: what each edge held
-/// (its slope, plate offset, being a gable) stays with the edge made from the same line, as Revit's footprint lines keep
+/// (its slope, plate offset, being a gable, its fascias) stays with the edge made from the same line, as Revit's footprint lines keep
 /// their properties when a wall moves them; an edge of a line no edge was made from before takes the roof's.
 fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, lines: Vec<SketchLine>) -> crate::model::Roof {
     // A roof's outline is its lines moved out by its overhang, as the `roof` command makes it (a picked roof's overhang is in
@@ -408,33 +415,81 @@ fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, l
     let outer = crate::commands::roof_eaves(&outer, d).unwrap_or(outer);
     let courtyards = courtyards.into_iter().map(|c| crate::commands::roof_eaves(&c, -d).unwrap_or(c)).collect();
     let mut new = crate::model::Roof { boundary: outer, courtyards, sketch: lines, ..old.clone() };
-    let was: Vec<Option<usize>> = old.edges().map(|e| edge_line(e, &old.sketch)).collect();
-    // Each new edge's old edge: the first made from the same line.
-    let from: Vec<Option<usize>> =
-        new.edges().map(|e| edge_line(e, &new.sketch).and_then(|k| was.iter().position(|w| *w == Some(k)))).collect();
+    let from = edges_from(old, &new);
     let carry = |values: &[f64]| -> Vec<f64> {
         if values.is_empty() {
             return Vec::new();
         }
-        from.iter().map(|i| i.and_then(|i| values.get(i).copied()).unwrap_or(0.0)).collect()
+        from.iter().map(|i| i.first().and_then(|i| values.get(*i).copied()).unwrap_or(0.0)).collect()
     };
     new.slopes = carry(&old.slopes);
     new.plate_offsets = carry(&old.plate_offsets);
-    new.gables = from.iter().enumerate().filter(|(_, i)| i.is_some_and(|i| old.gables.contains(&i))).map(|(j, _)| j).collect();
+    new.gables = from.iter().enumerate().filter(|(_, i)| i.first().is_some_and(|i| old.gables.contains(i))).map(|(j, _)| j).collect();
+    new.fascias = crate::fascia::carried(&old.fascias, &from);
     new
 }
 
-/// The straight line of `lines` edge `(a, b)` lies along: parallel to it, its ends on the line's run, its middle within it.
-fn edge_line((a, b): (P2, P2), lines: &[SketchLine]) -> Option<usize> {
+/// For each edge of `new`, the edges of `old` it was before: those made from the same line of the sketch, in their order along
+/// it. A straight line makes one edge; a curve as many as it is drawn with, which its new radius may change, and each then
+/// stands for the ones that lay as far along it. An edge of no line (a file's own overhang moves them all off) is the one of
+/// its number, where there are as many.
+fn edges_from(old: &crate::model::Roof, new: &crate::model::Roof) -> Vec<Vec<usize>> {
+    // The edges made from each line, in their order along it, and those made from none.
+    let by_line = |r: &crate::model::Roof| {
+        let mut on: std::collections::BTreeMap<usize, Vec<(f64, usize)>> = Default::default();
+        let mut off = Vec::new();
+        for (i, e) in r.edges().enumerate() {
+            match edge_line(e, &r.sketch) {
+                Some((line, along)) => on.entry(line).or_default().push((along, i)),
+                None => off.push(i),
+            }
+        }
+        for edges in on.values_mut() {
+            edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        (on, off)
+    };
+    let ((was, was_off), (now, now_off)) = (by_line(old), by_line(new));
+    let mut out = vec![Vec::new(); new.edges().count()];
+    for (line, edges) in &now {
+        let Some(were) = was.get(line) else { continue };
+        for (at, (_, j)) in edges.iter().enumerate() {
+            let (first, end) = (at * were.len() / edges.len(), ((at + 1) * were.len()).div_ceil(edges.len()));
+            if let (Some(from), Some(were)) = (out.get_mut(*j), were.get(first..end)) {
+                from.extend(were.iter().map(|(_, i)| *i));
+            }
+        }
+    }
+    if old.edges().count() == out.len() {
+        for j in now_off.into_iter().filter(|j| was_off.contains(j)) {
+            if let Some(from) = out.get_mut(j) {
+                from.push(j);
+            }
+        }
+    }
+    out
+}
+
+/// The line of `lines` edge `(a, b)` lies along, and how far along it the edge's middle is: a straight one parallel to it, its
+/// ends on the line's run, its middle within it; or a curve it is a chord of, counted in the curve's chords.
+fn edge_line((a, b): (P2, P2), lines: &[SketchLine]) -> Option<(usize, f64)> {
     let mid = (a + b) * 0.5;
-    lines.iter().position(|l| {
-        let Some([c, d]) = straight(&l.curve) else { return false };
+    lines.iter().enumerate().find_map(|(i, l)| {
+        let Some([c, d]) = straight(&l.curve) else {
+            let drawn = l.points();
+            if !crate::sketch::along(&drawn, a, b) {
+                return None;
+            }
+            let chord = drawn.windows(2).position(|w| matches!(w, [c, d] if geom::dist_to_segment(mid, *c, *d) <= crate::model::TOL))?;
+            return Some((i, chord as f64));
+        };
         let dir = (d - c).unit();
         let t = (mid - c).dot(dir);
-        c.dist(d) > 0.0
+        let on = c.dist(d) > 0.0
             && [a, b].iter().all(|p| (*p - c).cross(dir).abs() <= crate::model::TOL)
             && t >= -crate::model::TOL
-            && t <= c.dist(d) + crate::model::TOL
+            && t <= c.dist(d) + crate::model::TOL;
+        on.then_some((i, t))
     })
 }
 
