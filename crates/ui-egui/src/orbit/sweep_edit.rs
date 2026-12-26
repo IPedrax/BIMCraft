@@ -533,11 +533,6 @@ fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, 
     }
 }
 
-/// What the Wall Sweeps palette shows for a profile family's type: Revit's "Family : Type".
-fn profile_label(family: &str, type_name: &str) -> String {
-    format!("{family} : {type_name}")
-}
-
 impl BimApp {
     /// The selected sweep's Properties, laid out as Revit's for a Wall Sweep: its type selector (Wall Sweep over its profile
     /// family's "Family : Type"), Wall Sweeps (1) and Edit Type (the profile family's type), then Constraints (Offset From Wall,
@@ -554,14 +549,9 @@ impl BimApp {
         let show_units = self.show_units;
         let length_text = |mm: f64| crate::properties::length_text(&model, mm, show_units);
         let mut change: Option<Value> = None;
-        let profiles = sweeps::profiles(&model);
-        let options: Vec<String> = profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| profile_label(f, ty))).collect();
-        let current = profile_label(&sw.profile, &sw.type_name);
-        if let Some(picked) = crate::properties::selector_card(ui, Icon::SweepHorizontal, t("Wall Sweep"), &current, &options)
-            && let Some((f, ty)) =
-                profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| (f, ty))).find(|(f, ty)| profile_label(f, ty) == picked)
-        {
-            change = Some(json!({"profile": f, "type": ty}));
+        let current = bimcraft_core::family::profile::Choice::new(sw.profile.as_str(), sw.type_name.as_str());
+        if let Some(c) = crate::profile_pick::Profiles::of(&model).card(ui, Icon::SweepHorizontal, t("Wall Sweep"), &current) {
+            change = Some(json!({"profile": c.family, "type": c.type_name}));
         }
         ui.horizontal(|ui| {
             ui.label(tf("Wall Sweeps ({})", &["1"]));

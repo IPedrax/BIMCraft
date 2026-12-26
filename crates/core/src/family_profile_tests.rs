@@ -242,3 +242,34 @@ fn a_profile_sweep_saves_reads_again_and_follows_a_renamed_parameter() {
     let ifc = crate::ifc::export(&s.model);
     assert!(ifc.contains("IFCTRIANGULATEDFACESET") || ifc.contains("IFCPOLYGONALFACESET"));
 }
+
+/// The profile family "`name`", drawn as [`board`] is.
+fn load(s: &mut Session, name: &str) {
+    let mut f = board();
+    f["name"] = json!(name);
+    run(s, "family", f);
+}
+
+#[test]
+fn every_profile_the_project_has_is_one_choice_whichever_tool_asks() {
+    use crate::family::profile::{Choice, choices, has, named};
+    let mut s = Session::new();
+    // Three profiles, one not drawn yet and one with the label's own separator in its name, and a family that is no profile.
+    load(&mut s, "Gutter K");
+    load(&mut s, "Crown : Big");
+    run(&mut s, "family", json!({"name": "Blank", "category": "profile", "types": {"Std": {}}}));
+    run(&mut s, "family", json!({"name": "Box", "category": "generic", "types": {"A": {}}}));
+    let all = choices(&s.model);
+    let labels: Vec<String> = all.iter().map(Choice::label).collect();
+    // Every type of every profile family, by name: nothing says what a profile is for, so none is kept from a tool.
+    assert_eq!(labels, ["Blank : Std", "Crown : Big : Large", "Crown : Big : Small", "Gutter K : Large", "Gutter K : Small"]);
+    assert!(all.iter().all(|c| s.model.families[&c.family].is_profile()));
+    // A label names the choice it was made of, whatever its family is called: it is looked up, never split.
+    let crown = named(&s.model, "Crown : Big : Small").expect("the crown");
+    assert_eq!((crown.family.as_str(), crown.type_name.as_str()), ("Crown : Big", "Small"));
+    assert_eq!(named(&s.model, "Gutter K : Huge"), None, "no such type");
+    assert_eq!(named(&s.model, "Box : A"), None, "no profile");
+    // Whether the project has one is asked without the list.
+    assert!(all.iter().all(|c| has(&s.model, c)));
+    assert!(!has(&s.model, &Choice::new("Gutter K", "Huge")) && !has(&s.model, &Choice::new("Box", "A")));
+}
