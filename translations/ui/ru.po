@@ -17486,6 +17486,10 @@ msgstr ""
 msgid "Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:641
+msgid "Label Offset"
+msgstr ""
+
 #: crates/ui-egui/src/editor/edit_label.rs:478
 msgid "Label Parameters"
 msgstr "Параметры метки"
@@ -20430,6 +20434,10 @@ msgstr "Переместить адаптивную точку"
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
 msgid "Move Down"
 msgstr "Вниз"
+
+#: crates/ui-egui/src/properties.rs:409
+msgid "Move Narrow Text Outside"
+msgstr ""
 
 #: crates/ui-egui/src/site/flat.rs:529
 msgid "Move Every Start by {}"

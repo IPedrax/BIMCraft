@@ -149,6 +149,87 @@ fn a_file_keeps_a_dimension_s_points_and_orientation() {
 }
 
 #[test]
+fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [350, 0], "end": [350, 1000]})));
+    let c = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    let narrow = run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500]}));
+    assert_eq!(narrow["values"], json!([350.0]));
+    assert_eq!(narrow["auto_text_outside"], json!(true));
+    let narrow = id_of(&narrow);
+    let wide = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": c}], "at": [1500, -500]})));
+    // Where the number stands along the dimension line, mm from its `at`: past the outer witness line when it doesn't fit.
+    let along = |s: &Session, id: Id| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
+        let (n, _) = s.model.crossings(d);
+        crate::render::dimension_text_places(&s.model, d).first().map(|p| (p.at - d.at).dot(n))
+    };
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!(narrow_s > 350.0, "the narrow number is past the outer witness line: {narrow_s}");
+    let wide_s = along(&s, wide).unwrap_or(f64::MIN);
+    assert!(wide_s > 0.0 && wide_s < 3000.0, "a number that fits stays between its witness lines: {wide_s}");
+    // Turned off, the narrow number is centred between its witness lines as before.
+    run(&mut s, "modify", json!({"id": narrow, "auto_text_outside": false}));
+    assert_eq!(crate::commands::element_json(&s.model, narrow)["auto_text_outside"], json!(false));
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!((narrow_s - 175.0).abs() < 1.0, "centred between the witness lines: {narrow_s}");
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500], "auto_text_outside": "no"}));
+    assert!(e.contains("auto_text_outside"), "{e}");
+}
+
+#[test]
+fn a_dimension_number_can_be_dragged_and_gets_a_leader_when_far() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    let id = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1500, -500]})));
+    let level = s.model.levels().first().map(|l| l.0).unwrap_or_default();
+    let dim = |s: &Session| match s.model.elements.get(id) {
+        Some(crate::model::Element::Dimension(d)) => d.clone(),
+        _ => panic!("no dimension"),
+    };
+    let places = crate::render::dimension_text_places(&s.model, &dim(&s));
+    assert_eq!(places.len(), 1);
+    assert!(!places[0].leader, "a number on its line has no leader");
+    let start = places[0].at;
+    let d0 = crate::render::plan(&s.model, level, 800, 600);
+    let lines = |d: &crate::render::Drawing| {
+        (0..d.prims.len())
+            .filter(|&i| {
+                d.owners.get(i) == Some(&Some(id))
+                    && d.parts.get(i) != Some(&crate::render::Part::Text)
+                    && matches!(&d.prims[i], crate::render::Prim::Line { .. })
+            })
+            .count()
+    };
+    let before_lines = lines(&d0);
+    // Far enough from the segment's centre: the number moves and a leader joins it to the segment.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": [0, 1500]}));
+    let d = dim(&s);
+    assert_eq!(d.text_offset(0), Some([0.0, 1500.0]));
+    let places = crate::render::dimension_text_places(&s.model, &d);
+    assert!((places[0].at - (start + crate::geom::P2(0.0, 1500.0))).length() < 1e-6, "{:?}", places[0].at);
+    assert!(places[0].leader, "a number far from its line has a leader");
+    let d1 = crate::render::plan(&s.model, level, 800, 600);
+    assert_eq!(lines(&d1), before_lines + 1, "one leader line");
+    // A short move keeps it close and draws no leader.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": [200, 0]}));
+    let d = dim(&s);
+    let places = crate::render::dimension_text_places(&s.model, &d);
+    assert!(!places[0].leader, "a short move has no leader");
+    // null puts the number back where the dimension lays it.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": null}));
+    let d = dim(&s);
+    assert_eq!(d.text_offset(0), None);
+    assert!(d.texts.is_empty());
+    let e = err(&mut s, "dimension_text", json!({"id": id, "offset": [0, 100]}));
+    assert!(e.contains("segment"), "{e}");
+    let e = err(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": "up"}));
+    assert!(e.contains("offset"), "{e}");
+}
+
+#[test]
 fn a_dimension_to_points_draws_its_witness_lines_from_the_points() {
     let mut s = Session::new();
     let a = id_of(&run(&mut s, "detail_line", json!({"start": [-3000, 3000], "end": [-1000, 1000]})));
