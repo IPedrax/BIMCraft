@@ -1,0 +1,155 @@
+//! What a view asks of each roof every time it is drawn, worked out once and kept until something it is made of changes: the
+//! roof itself, its level, the roof it is joined to and that one's level, or the types. An edit of anything else (a text note, a
+//! wall) keeps it, and so does a pan: the model's copies share what is kept, so the copy an edit makes finds it there.
+
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+use crate::geom::P2;
+use crate::ids::{Guid, Id, Revision};
+use crate::model::{Element, Model, Roof, Types};
+use crate::shared::Identity;
+use crate::walls::Plane;
+
+/// What a roof's shape is made of beside the types: the revisions of the roof, its level, the roof it is joined to and that one's
+/// level. A revision is never given twice, so an undo finds none of another state's.
+type Of = [Option<Revision>; 4];
+
+/// The most roofs kept with a model's copies; past that they are let go, all at once.
+const ROOFS: usize = 8192;
+
+/// The roofs kept, by id.
+pub(super) type Kept = HashMap<Id, (Of, Identity<Types>, Arc<KeptRoof>)>;
+
+/// A piece of a roof's slab: its ring in plan, the plane of its underside and that of its top.
+pub type RoofPrism = (Vec<P2>, Plane, Plane);
+
+/// What is kept of a roof, each part made when it is first asked for.
+#[derive(Default)]
+pub(super) struct KeptRoof {
+    heights: OnceLock<(f64, f64)>,
+    prisms: OnceLock<Arc<Vec<RoofPrism>>>,
+}
+
+impl super::Derived {
+    /// What is kept of roof `id`, `r` of `m`: another's place where it is made of something else now.
+    fn roof(&self, m: &Model, id: Id, r: &Roof) -> Arc<KeptRoof> {
+        let level = |g: Guid| m.elements.revision(g);
+        let host = r.join.and_then(|h| match m.elements.get(h) {
+            Some(Element::Roof(host)) => Some((m.elements.revision(h), level(host.level))),
+            _ => None,
+        });
+        let (host, its_level) = host.unwrap_or_default();
+        let of = [m.elements.revision(id), level(r.level), host, its_level];
+        // One of no revision can't be told from another.
+        let Some(mut kept) = self.roofs.lock().ok().filter(|_| of[0].is_some()) else { return Arc::default() };
+        if let Some((was, types, roof)) = kept.get(&id)
+            && *was == of
+            && types.is_of(&m.types)
+        {
+            return Arc::clone(roof);
+        }
+        if kept.len() >= ROOFS && !kept.contains_key(&id) {
+            kept.clear();
+        }
+        let roof = Arc::<KeptRoof>::default();
+        kept.insert(id, (of, m.types.identity(), Arc::clone(&roof)));
+        roof
+    }
+}
+
+impl Model {
+    fn kept_roof(&self, id: Id) -> Option<(&Roof, Arc<KeptRoof>)> {
+        match self.elements.get(id) {
+            Some(Element::Roof(r)) => Some((r, self.derived.roof(self, id, r))),
+            _ => None,
+        }
+    }
+
+    /// The heights of roof `id`'s eave and its ridge, the lowest and the highest of its underside, kept until it changes: infinite,
+    /// the lowest over the highest, where its slopes can't be found or it is no roof.
+    pub fn roof_heights(&self, id: Id) -> (f64, f64) {
+        let none = (f64::INFINITY, f64::NEG_INFINITY);
+        let Some((r, kept)) = self.kept_roof(id) else { return none };
+        let make = || {
+            (self.roof_faces(r).into_iter().flatten())
+                .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
+                .fold(none, |(lo, hi), z| (lo.min(z), hi.max(z)))
+        };
+        let heights = *kept.heights.get_or_init(make);
+        // Its twin, which tests hold it to: a roof made of something `Of` doesn't name fails whatever test changes that.
+        #[cfg(test)]
+        assert_eq!(heights, make(), "roof {id} kept isn't the roof worked out again: what it is made of (`Of`) misses something");
+        heights
+    }
+
+    /// [`Model::roof_prisms`] of roof `id`, kept until it changes; none of what is no roof.
+    pub fn roof_prisms_kept(&self, id: Id) -> Arc<Vec<RoofPrism>> {
+        let Some((r, kept)) = self.kept_roof(id) else { return Arc::default() };
+        Arc::clone(kept.prisms.get_or_init(|| Arc::new(self.roof_prisms(r))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::Session;
+    use serde_json::json;
+
+    /// Two pitched roofs, the second joined to the first, and a third on its own.
+    fn roofs(s: &mut Session) -> [u64; 3] {
+        let mut roof = |ring: serde_json::Value, more: serde_json::Value| {
+            let mut p = json!({"boundary": ring, "slope": 30, "level": "Level 2"});
+            for (k, v) in more.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            s.execute("roof", &p).unwrap()["id"].as_u64().unwrap()
+        };
+        let main = roof(json!([[0, 0], [10000, 0], [10000, 8000], [0, 8000]]), json!({}));
+        let wing = roof(json!([[3000, -4000], [7000, -4000], [7000, 3000], [3000, 3000]]), json!({"gables": [0, 2]}));
+        let far = roof(json!([[20000, 0], [26000, 0], [26000, 5000], [20000, 5000]]), json!({}));
+        s.execute("modify", &json!({"id": wing, "join": main})).unwrap();
+        [main, wing, far]
+    }
+
+    /// Every kept part against itself worked out again.
+    fn hold(s: &Session, ids: &[u64]) {
+        let m = &s.model;
+        for id in ids {
+            let id = *id as crate::model::Id;
+            let Some(crate::model::Element::Roof(r)) = m.elements.get(id) else { panic!("no roof {id}") };
+            assert_eq!(format!("{:?}", m.roof_prisms_kept(id)), format!("{:?}", m.roof_prisms(r)), "the prisms of {id}");
+            let zs = || m.roof_faces(r).unwrap().into_iter().flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)));
+            assert_eq!(m.roof_heights(id), (zs().fold(f64::INFINITY, f64::min), zs().fold(f64::NEG_INFINITY, f64::max)));
+        }
+    }
+
+    #[test]
+    fn what_is_kept_of_a_roof_goes_when_anything_it_is_made_of_changes() {
+        let mut s = Session::new();
+        let ids = roofs(&mut s);
+        let [main, wing, far] = ids;
+        hold(&s, &ids);
+        let level = 100001u64;
+        let thick = |t: f64| json!({"category": "roof", "name": "Thick", "layers": [{"function": "structure", "thickness": t}]});
+        for (command, p, of) in [
+            ("modify", json!({"id": far, "slope": 45}), far),
+            // The wing ends on the roof it joins, and moves with that one's top.
+            ("modify", json!({"id": main, "slope": 20}), wing),
+            ("modify", json!({"id": level, "elevation": 3300}), wing),
+            ("type", thick(400.0), 0),
+            ("modify", json!({"ids": [main, wing], "type": "Thick"}), wing),
+            ("type", thick(150.0), wing),
+            ("move", json!({"ids": [far], "by": [500, 0]}), far),
+        ] {
+            let shape = |s: &Session| format!("{:?}", s.model.roof_prisms_kept(of as crate::model::Id));
+            let before = shape(&s);
+            s.execute(command, &p).unwrap_or_else(|e| panic!("{command} {p}: {e}"));
+            hold(&s, &ids);
+            assert!(of == 0 || shape(&s) != before, "{command} {p} changed nothing");
+        }
+        for _ in 0..7 {
+            s.execute("undo", &json!({})).unwrap();
+            hold(&s, &ids);
+        }
+    }
+}

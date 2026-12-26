@@ -477,7 +477,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
-            let own = m.sheet(id).and_then(|s| s.paper());
+            let own = m.sheet_paper(id);
             let (drawing, traced) = crate::sheet::draw_traced(m, id).ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
             for (i, element) in traced {
@@ -494,7 +494,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             let n = if n.is_finite() && n > 0.0 { n } else { 100.0 };
             let drawing = crate::sheet::draw_view(m, id, n).ok_or_else(|| format!("{title} has nothing to draw"))?;
             let world = match kind {
-                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing(m, id, n),
+                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing_alone(m, id, n),
                 _ => None,
             };
             let drawn = drawing.owners.clone();

@@ -1,0 +1,196 @@
+{
+ "category": "window",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet t = p.Wall_Thickness;\nlet o = [];\no.push(slab(ngon(w / 2, 40), -t / 2 - 50, t / 2 + 50).move(0, 0, w / 2));\no\n",
+   "cuts": "host",
+   "from": 0.0,
+   "guid": "0cd98c30-7bc7-4229-8ea4-711cf5460827",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998160,
+   "to": 0.0,
+   "void": true
+  },
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet r = w / 2.0;\nlet f = p.Frame_Width;\no.push(slab(ngon(r + 20, 40).hole(ngon(r - f, 40)), t / 2 - 60, t / 2 + 25).move(0, 0, r).material(p.Frame_Material));\nlet n = floor((w - 2 * f) / max(p.Pitch, 30)).to_int();\nlet v = (w - 2 * f) / (n * 1.0);\nfor i in 0..n { let z = -r + f + v * (i + 0.5); let a = sqrt(max((r - f / 2) * (r - f / 2) - z * z, 100)); o.push(bx(-a, -34, -5, a, 34, 5).rotate_x(-38).move(0, t / 2 - 22, r + z).material(p.Frame_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "872ef553-a9cf-4bc0-a87e-4e2d7390207d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998159,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Gable Louvre",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 2600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pitch",
+   "value": 80
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "66e5fa0e-d929-45c9-9217-86158c840d99",
+   "id": 998162,
+   "line": [
+    [
+     "-Width / 2 - 20",
+     "Wall Thickness / 2 - 60"
+    ],
+    [
+     "Width / 2 + 20",
+     "Wall Thickness / 2 - 60"
+    ],
+    [
+     "Width / 2 + 20",
+     "Wall Thickness / 2 + 25"
+    ],
+    [
+     "-Width / 2 - 20",
+     "Wall Thickness / 2 + 25"
+    ],
+    [
+     "-Width / 2 - 20",
+     "Wall Thickness / 2 - 60"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "8eb033cd-b2e4-40da-ae3b-2ac67d869620",
+   "id": 998161,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "Round 600": {
+   "Height": 600,
+   "Width": 600
+  },
+  "Round 900": {}
+ },
+ "materials": {
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

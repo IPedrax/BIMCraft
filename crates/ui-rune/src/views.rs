@@ -311,8 +311,8 @@ pub fn level_of(m: &Model, kind: ViewKind) -> Option<Id> {
 /// The view as `view` shows it, for the views the plan canvas draws.
 pub fn draw(m: &Model, kind: ViewKind, view: View) -> Option<Drawing> {
     match kind {
-        ViewKind::Plan(id) => Some(render::draw(m, id, view)),
-        ViewKind::Ceiling(id) => Some(render::draw_ceiling(m, id, view)),
+        ViewKind::Plan(id) => Some(render::draw_near(m, id, view)),
+        ViewKind::Ceiling(id) => Some(render::draw_ceiling_near(m, id, view)),
         _ => None,
     }
 }

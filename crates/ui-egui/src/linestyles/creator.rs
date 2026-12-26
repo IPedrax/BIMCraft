@@ -25,19 +25,19 @@ impl PatternEditor {
 /// Paint the core's geometry, including the same glyph outlines used in SVG, PNG and PDF.
 pub(super) fn paint(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool) {
     let ink = ui.visuals().text_color();
-    paint_with(ui, segments, rect, k, curved, ink);
+    paint_with(ui, segments, rect, k, 1.8, curved, ink);
 }
 
-/// A straight sample of `segments` in `ink`, a solid line where there are none: a row of a Line Style list.
-pub(super) fn paint_in(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, ink: egui::Color32) {
+/// A straight sample of `segments` in `ink`, `width` px wide, a solid line where there are none: a row of a Line Style list.
+pub(super) fn paint_in(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, width: f32, ink: egui::Color32) {
     if segments.is_empty() {
-        ui.painter().line_segment([rect.left_center(), rect.right_center()], Stroke::new(1.5, ink));
+        ui.painter().line_segment([rect.left_center(), rect.right_center()], Stroke::new(width, ink));
     } else {
-        paint_with(ui, segments, rect, k, false, ink);
+        paint_with(ui, segments, rect, k, width, false, ink);
     }
 }
 
-fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool, ink: egui::Color32) {
+fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, width: f32, curved: bool, ink: egui::Color32) {
     let painter = ui.painter().with_clip_rect(rect);
     let pts: Vec<_> = (0..=120)
         .map(|i| {
@@ -54,7 +54,7 @@ fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool, i
             Stroke::new(1.0, ui.visuals().weak_text_color().gamma_multiply(0.35)),
         ));
     }
-    for prim in LinePattern(segments.to_vec()).draw(&pts, k, 1.8, Rgb(ink.r(), ink.g(), ink.b())) {
+    for prim in LinePattern(segments.to_vec()).draw(&pts, k, width, Rgb(ink.r(), ink.g(), ink.b())) {
         match prim {
             Prim::Line { pts, width, .. } => {
                 painter.add(egui::Shape::line(pts.into_iter().map(|(x, y)| pos2(x, y)).collect(), Stroke::new(width, ink)));
@@ -126,91 +126,95 @@ pub(super) fn window(ctx: &Context, d: &mut LineStylesDialog) {
             ui.label(t("Lengths and sizes are mm on paper. The centerline defines geometry and dimensions."));
             let mut remove = None;
             let mut swap = None;
-            let room = dialog_room(ui, 110.0 + if editor.error.is_some() { ERROR_HEIGHT + 6.0 } else { 0.0 }).clamp(80.0, 300.0);
-            ScrollArea::vertical().id_salt("creator-segments").stick_to_bottom(true).max_height(room).show(ui, |ui| {
-                let last = editor.segments.len();
-                for (i, s) in editor.segments.iter_mut().enumerate() {
-                    ui.push_id(i, |ui| {
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            ui.label(format!("{}.", i + 1));
-                            let old = kind(s);
-                            let mut next = old;
-                            let c = ComboBox::from_id_salt("kind").selected_text(t(KINDS[old])).width(110.0).show_ui(ui, |ui| {
-                                for (k, n) in KINDS.iter().enumerate() {
-                                    ui.selectable_value(&mut next, k, t(n));
+            let room = dialog_room(ui, 110.0 + if editor.error.is_some() { ERROR_HEIGHT + 6.0 } else { 0.0 }).clamp(80.0, 560.0);
+            ScrollArea::vertical().id_salt("creator-segments").stick_to_bottom(true).max_height(room).min_scrolled_height(room).show(
+                ui,
+                |ui| {
+                    let last = editor.segments.len();
+                    for (i, s) in editor.segments.iter_mut().enumerate() {
+                        ui.push_id(i, |ui| {
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                ui.label(format!("{}.", i + 1));
+                                let old = kind(s);
+                                let mut next = old;
+                                let c = ComboBox::from_id_salt("kind").selected_text(t(KINDS[old])).width(110.0).show_ui(ui, |ui| {
+                                    for (k, n) in KINDS.iter().enumerate() {
+                                        ui.selectable_value(&mut next, k, t(n));
+                                    }
+                                });
+                                c.response
+                                    .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, tf("Segment {}", &[&(i + 1).to_string()])));
+                                if next != old {
+                                    *s = replacement(next, s.length().max(MIN_SEGMENT));
+                                }
+                                ui.label(t("Length"));
+                                // A legacy instantaneous dot gains a reserved length only when its field is changed.
+                                let mut length = s.length().max(MIN_SEGMENT);
+                                let before = length;
+                                number(ui, &mut length, tf("Segment {} Length", &[&(i + 1).to_string()]), MIN_SEGMENT, MAX_SEGMENT, " mm");
+                                if length != before {
+                                    *s = match s {
+                                        Segment::Dot => Segment::DotLength(length),
+                                        Segment::Dash(_) => Segment::Dash(length),
+                                        Segment::Space(_) => Segment::Space(length),
+                                        Segment::DotLength(_) => Segment::DotLength(length),
+                                        Segment::Offset { count, distance, .. } => {
+                                            Segment::Offset { length, count: *count, distance: *distance }
+                                        }
+                                        Segment::Wave { frequency, amplitude, .. } => {
+                                            Segment::Wave { length, frequency: *frequency, amplitude: *amplitude }
+                                        }
+                                        Segment::Zigzag { frequency, amplitude, .. } => {
+                                            Segment::Zigzag { length, frequency: *frequency, amplitude: *amplitude }
+                                        }
+                                        Segment::Text { size, text, .. } => Segment::Text { length, size: *size, text: text.clone() },
+                                    };
+                                }
+                                let n = (i + 1).to_string();
+                                ui.add_enabled_ui(i > 0, |ui| {
+                                    if named_button(ui, t("Up"), tf("Segment {}: Up", &[&n])) {
+                                        swap = Some((i, i - 1));
+                                    }
+                                });
+                                ui.add_enabled_ui(i + 1 < last, |ui| {
+                                    if named_button(ui, t("Down"), tf("Segment {}: Down", &[&n])) {
+                                        swap = Some((i, i + 1));
+                                    }
+                                });
+                                if named_button(ui, t("Delete"), tf("Segment {}: Delete", &[&n])) {
+                                    remove = Some(i);
                                 }
                             });
-                            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, tf("Segment {}", &[&(i + 1).to_string()])));
-                            if next != old {
-                                *s = replacement(next, s.length().max(MIN_SEGMENT));
-                            }
-                            ui.label(t("Length"));
-                            // A legacy instantaneous dot gains a reserved length only when its field is changed.
-                            let mut length = s.length().max(MIN_SEGMENT);
-                            let before = length;
-                            number(ui, &mut length, tf("Segment {} Length", &[&(i + 1).to_string()]), MIN_SEGMENT, MAX_SEGMENT, " mm");
-                            if length != before {
-                                *s = match s {
-                                    Segment::Dot => Segment::DotLength(length),
-                                    Segment::Dash(_) => Segment::Dash(length),
-                                    Segment::Space(_) => Segment::Space(length),
-                                    Segment::DotLength(_) => Segment::DotLength(length),
+                            ui.horizontal(|ui| {
+                                let n = (i + 1).to_string();
+                                match s {
                                     Segment::Offset { count, distance, .. } => {
-                                        Segment::Offset { length, count: *count, distance: *distance }
+                                        ui.label(t("Count"));
+                                        let r = ui.add(DragValue::new(count).range(2..=9));
+                                        r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, tf("Segment {} Count", &[&n])));
+                                        ui.label(t("Spacing"));
+                                        number(ui, distance, tf("Segment {} Spacing", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
                                     }
-                                    Segment::Wave { frequency, amplitude, .. } => {
-                                        Segment::Wave { length, frequency: *frequency, amplitude: *amplitude }
+                                    Segment::Wave { frequency, amplitude, .. } | Segment::Zigzag { frequency, amplitude, .. } => {
+                                        ui.label(t("Frequency (cycles per segment)"));
+                                        number(ui, frequency, tf("Segment {} Frequency", &[&n]), 0.1, 100.0, "");
+                                        ui.label(t("Amplitude"));
+                                        number(ui, amplitude, tf("Segment {} Amplitude", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
                                     }
-                                    Segment::Zigzag { frequency, amplitude, .. } => {
-                                        Segment::Zigzag { length, frequency: *frequency, amplitude: *amplitude }
+                                    Segment::Text { size, text, .. } => {
+                                        ui.label(t("Size"));
+                                        number(ui, size, tf("Segment {} Size", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
+                                        let r = ui.add_sized([240.0, 24.0], TextEdit::singleline(text).char_limit(256));
+                                        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Segment {} Text", &[&n])));
                                     }
-                                    Segment::Text { size, text, .. } => Segment::Text { length, size: *size, text: text.clone() },
-                                };
-                            }
-                            let n = (i + 1).to_string();
-                            ui.add_enabled_ui(i > 0, |ui| {
-                                if named_button(ui, t("Up"), tf("Segment {}: Up", &[&n])) {
-                                    swap = Some((i, i - 1));
+                                    _ => {}
                                 }
                             });
-                            ui.add_enabled_ui(i + 1 < last, |ui| {
-                                if named_button(ui, t("Down"), tf("Segment {}: Down", &[&n])) {
-                                    swap = Some((i, i + 1));
-                                }
-                            });
-                            if named_button(ui, t("Delete"), tf("Segment {}: Delete", &[&n])) {
-                                remove = Some(i);
-                            }
                         });
-                        ui.horizontal(|ui| {
-                            let n = (i + 1).to_string();
-                            match s {
-                                Segment::Offset { count, distance, .. } => {
-                                    ui.label(t("Count"));
-                                    let r = ui.add(DragValue::new(count).range(2..=9));
-                                    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, tf("Segment {} Count", &[&n])));
-                                    ui.label(t("Spacing"));
-                                    number(ui, distance, tf("Segment {} Spacing", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
-                                }
-                                Segment::Wave { frequency, amplitude, .. } | Segment::Zigzag { frequency, amplitude, .. } => {
-                                    ui.label(t("Frequency (cycles per segment)"));
-                                    number(ui, frequency, tf("Segment {} Frequency", &[&n]), 0.1, 100.0, "");
-                                    ui.label(t("Amplitude"));
-                                    number(ui, amplitude, tf("Segment {} Amplitude", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
-                                }
-                                Segment::Text { size, text, .. } => {
-                                    ui.label(t("Size"));
-                                    number(ui, size, tf("Segment {} Size", &[&n]), MIN_SEGMENT, MAX_SEGMENT, " mm");
-                                    let r = ui.add_sized([240.0, 24.0], TextEdit::singleline(text).char_limit(256));
-                                    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Segment {} Text", &[&n])));
-                                }
-                                _ => {}
-                            }
-                        });
-                    });
-                }
-            });
+                    }
+                },
+            );
             if let Some(i) = remove {
                 editor.segments.remove(i);
             }

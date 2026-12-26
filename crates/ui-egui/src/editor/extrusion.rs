@@ -82,6 +82,125 @@ impl FamilyEditor {
     }
 }
 
+impl FamilyEditor {
+    /// Whether symbol `i` is a line or an arc, which Convert Lines takes.
+    pub(crate) fn symbol_is_line(&self, i: usize) -> bool {
+        self.symbols.get(i).is_some_and(|y| matches!(y.part, Part::Line | Part::Arc))
+    }
+
+    /// A profile's Line: in the outline's sketch (Edit Extrusion on its one form; a profile not drawn yet, a new one on Ref.
+    /// Level that is its outline), or with `symbolic`, a symbolic line drawn in the plan.
+    pub(crate) fn profile_line(&mut self, symbolic: bool) {
+        if symbolic {
+            self.start_line_tool();
+            return;
+        }
+        if self.forms.is_empty() {
+            let host = PlaneRef::Plane(bimcraft_core::family::REF_LEVEL);
+            self.start_form_sketch(None, bimcraft_core::family::forms::FormKind::Extrusion, false, host, Vec::new());
+            if let Some(s) = self.sketch.as_mut() {
+                s.guid = bimcraft_core::family::profile::PROFILE_SKETCH;
+            }
+        } else if let Err(e) = self.edit_form_sketch(0) {
+            self.views.status = Some(e);
+        }
+    }
+
+    /// Convert Lines on a profile's draft, as the `convert_lines` command does to its family: the outline's every line made
+    /// symbolic, or symbol `i` made profile lines. The draft takes the outline, the symbols and the dimensions back, nothing
+    /// selected; how many lines became symbolic and how many profile lines, or why not.
+    pub(crate) fn convert_lines(&mut self, base: &Arc<Model>, lines: &LinesOf) -> Result<(u64, u64), String> {
+        let p = self.command(base)?;
+        let mut s = Session::new();
+        s.model = Arc::clone(base);
+        s.execute("family", &p)?;
+        let name = self.name.trim().to_string();
+        let f = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let mut guids: Vec<String> = match &lines.outline {
+            Some(picked) if picked.is_empty() => f.profile.iter().map(|l| l.guid.to_string()).collect(),
+            Some(picked) => f.profile.iter().filter(|l| picked.contains(&l.guid)).map(|l| l.guid.to_string()).collect(),
+            None => Vec::new(),
+        };
+        guids.extend(lines.symbols.iter().filter_map(|i| f.symbols.get(*i)).map(|y| y.guid.to_string()));
+        if guids.is_empty() {
+            return Err(t("Convert Lines: select a profile line or a symbolic line first").to_string());
+        }
+        let r = s.execute("convert_lines", &json!({"family": name, "lines": guids}))?;
+        let back = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let fresh = FamilyEditor::of(&name, back);
+        match (fresh.forms.first().cloned(), self.forms.first_mut()) {
+            (Some(outline), Some(was)) => *was = FormText { tag: was.tag, ..outline },
+            (Some(outline), None) => self.forms.push(outline),
+            (None, _) => self.forms.clear(),
+        }
+        self.symbols = fresh.symbols;
+        self.dimensions = fresh.dimensions;
+        // A symbolic line made a profile line left its group.
+        (self.groups, self.arrays) = (fresh.groups, fresh.arrays);
+        self.selection.clear();
+        Ok((r["symbolic"].as_u64().unwrap_or(0), r["profile"].as_u64().unwrap_or(0)))
+    }
+
+    /// The lines of a profile Modify | Lines takes: the outline (its lines picked one by one, or all of it) and the symbolic
+    /// lines and arcs selected. None while anything else is selected, or nothing is.
+    pub(crate) fn lines_selected(&self) -> Option<LinesOf> {
+        if self.category != bimcraft_core::family::Category::Profile || self.selection.is_empty() {
+            return None;
+        }
+        let mut lines = LinesOf::default();
+        for p in self.selection.items() {
+            match *p {
+                super::select_box::Picked::Form(0) if self.forms.len() == 1 => lines.outline = Some(self.picked_outline_lines()),
+                super::select_box::Picked::Symbol(i) if self.symbol_is_line(i) => lines.symbols.push(i),
+                _ => return None,
+            }
+        }
+        Some(lines)
+    }
+
+    /// The outline's lines picked one by one into the selection as it is now; none, the outline taken whole.
+    pub(crate) fn picked_outline_lines(&self) -> Vec<bimcraft_core::ids::Guid> {
+        match &self.outline_picks {
+            Some((items, lines)) if items.as_slice() == self.selection.items() => lines.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A click on line `line` of a profile's outline, with `how` the keys held: it alone, it added to the lines picked, or
+    /// it taken from them (the outline let go with the last). Whether the click is done with: else it is the selection's.
+    pub(crate) fn click_outline_line(&mut self, line: bimcraft_core::ids::Guid, how: super::select_box::How) -> bool {
+        use super::select_box::{How, Picked};
+        let had = self.selection.contains(Picked::Form(0));
+        let mut lines = self.picked_outline_lines();
+        match how {
+            How::Replace => {
+                self.select_only_form(0);
+                lines = vec![line];
+            }
+            // The outline selected whole stays whole: adding one of its lines adds nothing.
+            How::Add if had && lines.is_empty() => {}
+            How::Add => {
+                self.selection.apply(&[Picked::Form(0)], How::Add);
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+            How::Remove if had && lines.len() > 1 => lines.retain(|g| *g != line),
+            How::Remove => return false,
+        }
+        self.outline_picks = Some((self.selection.items().to_vec(), lines));
+        true
+    }
+}
+
+/// What Convert Lines takes in a profile: its outline (`Some`: the lines picked, none of them all of it) and its symbolic
+/// lines and arcs by place.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LinesOf {
+    pub(crate) outline: Option<Vec<bimcraft_core::ids::Guid>>,
+    pub(crate) symbols: Vec<usize>,
+}
+
 /// The name Properties' Work Plane gives the plane a form is drawn on, as Placement Plane lists it (`Planes::listed`).
 fn host_label(planes: bimcraft_core::family::Planes, host: &PlaneRef) -> String {
     match planes.listed().into_iter().find(|(p, _)| p == host) {
@@ -102,17 +221,46 @@ fn column(ui: &Ui) -> f32 {
 }
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
-/// "2"), shown as `shown` otherwise: what was typed, read by `parse`, when it changed and reads.
+/// "2"), shown as `shown` otherwise: what was typed, read by `parse` on Enter or once the field is left, if it reads: a `3` on its way
+/// to `3 1/2"` moves nothing. Esc leaves it as it was.
 fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: impl Fn(&str) -> Option<f64>) -> Option<f64> {
+    typed_text(ui, key, label, shown, w).and_then(|text| parse(&text)).filter(|x| x.is_finite() && x.abs() <= LIMIT)
+}
+
+/// What was typed into such a field, once it is left with something else in it than it showed.
+fn typed_text(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32) -> Option<String> {
+    let was = shown.clone();
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
     let r = ui.add(TextEdit::singleline(&mut text).desired_width(w)).labelled_by(label);
-    let read = r.changed().then(|| parse(&text)).flatten().filter(|x| x.is_finite() && x.abs() <= LIMIT);
+    let left = r.lost_focus() && text != was && !ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let read = left.then(|| text.clone());
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, text));
     } else {
         ui.data_mut(|d| d.remove::<String>(key));
     }
     read
+}
+
+/// A row of the form being sketched, one of its ends: a number shown and typed in the project's units (a revolve's angles,
+/// `units` none, in degrees), or a formula (`formulas`). Finish checks what it is.
+pub(super) fn end_row(ui: &mut Ui, units: Option<Units>, formulas: &super::Formulas, label: &str, text: &mut String) {
+    let l = ui.label(t(label));
+    let number = text.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+    let shown = match (number, units) {
+        (Some(x), Some(u)) => u.field(x),
+        (None, Some(_)) => formulas.shown(text, Holds::Length),
+        _ => text.clone(),
+    };
+    if let Some(typed) = typed_text(ui, ui.make_persistent_id(("sketch-end", label)), l.id, shown, 120.0) {
+        let read = units.and_then(|u| u.parse(&typed)).filter(|x| x.is_finite() && x.abs() <= LIMIT);
+        *text = match read {
+            Some(x) => number_text(x),
+            None if units.is_some() => formulas.typed(&typed, Holds::Length),
+            None => typed,
+        };
+    }
+    ui.end_row();
 }
 
 /// A row of a form's lengths (or a revolve's angles, `units` none) with Revit's "=" at its end: a number is typed in the
@@ -175,6 +323,11 @@ impl BimApp {
         // dimensions change it, not a field here.
         let held = held_forms(ed, &values).get(i).is_some_and(Option::is_some);
         let type_name = ed.types.get(ed.picked).map(|(n, _)| n.clone()).unwrap_or_default();
+        // The subcategories a solid form may be drawn in, as a symbol may: its category's built-in ones, then its own.
+        let subs: Vec<String> = bimcraft_core::graphics::subcategories(ed.category.graphics_category())
+            .map(|s| s.name.to_string())
+            .chain(ed.subcategories.iter().map(|s| s.name.clone()))
+            .collect();
         let Some(f) = ed.forms.get_mut(i) else { return };
         if held {
             let edit = t(edit_label(f.original.kind()));
@@ -211,16 +364,22 @@ impl BimApp {
             if kind.swept() {
                 let lines = |n: usize| tf("Sketch, {} lines and arcs", &[&n.to_string()]);
                 let sweep = f.original.sweep.clone().unwrap_or_default();
-                let mut rows = vec![(msg!("Path"), f.original.sketch.len())];
-                if kind == FormKind::SweptBlend {
-                    rows.push((msg!("Profile 1"), sweep.profile.len()));
-                    rows.push((msg!("Profile 2"), sweep.end.len()));
-                } else {
-                    rows.push((msg!("Profile"), sweep.profile.len()));
+                let path = match sweep.path.len() {
+                    0 => lines(f.original.sketch.len()),
+                    n => tf("Edges picked: {}", &[&n.to_string()]),
+                };
+                let mut rows = vec![(msg!("Path"), path)];
+                // One taken from a profile family has a group of its own (`family_sweep_properties`).
+                let blends = kind == FormKind::SweptBlend;
+                if sweep.family.is_none() {
+                    rows.push((if blends { msg!("Profile 1") } else { msg!("Profile") }, lines(sweep.profile.len())));
                 }
-                for (label, n) in rows {
+                if blends && sweep.end_family.is_none() {
+                    rows.push((msg!("Profile 2"), lines(sweep.end.len())));
+                }
+                for (label, said) in rows {
                     ui.label(t(label));
-                    ui.label(RichText::new(lines(n)).color(pal().muted));
+                    ui.label(RichText::new(said).color(pal().muted));
                     ui.end_row();
                 }
             } else {
@@ -231,6 +390,9 @@ impl BimApp {
             ui.label(&host);
             ui.end_row();
         });
+        // A sweep's profile, taken from a profile family.
+        self.family_sweep_properties(ui, ed, i);
+        let Some(f) = ed.forms.get_mut(i) else { return };
         group(ui, msg!("Graphics"), |ui| {
             visible = visible_row(ui, &mut f.visible, t("Visible").to_string(), &values);
             // F8: Family Element Visibility Settings.
@@ -266,6 +428,24 @@ impl BimApp {
             ui.end_row();
         });
         group(ui, msg!("Identity Data"), |ui| {
+            // Drawn in a subcategory a view hides or restyles apart, or the category; a void is never drawn, and has none.
+            let sub = f.original.subcategory.clone().unwrap_or_default();
+            if !f.void && (!subs.is_empty() || !sub.is_empty()) {
+                let l = ui.label(t("Subcategory"));
+                let shown = if sub.is_empty() { t("None").to_string() } else { t(&sub).to_string() };
+                let mut picked = sub.clone();
+                let c = ComboBox::from_id_salt(("form-sub", i)).selected_text(shown).width(width(ui)).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut picked, String::new(), t("None"));
+                    for name in &subs {
+                        ui.selectable_value(&mut picked, name.clone(), t(name));
+                    }
+                });
+                c.response.labelled_by(l.id);
+                if picked != sub {
+                    f.original.subcategory = (!picked.is_empty()).then_some(picked);
+                }
+                ui.end_row();
+            }
             let l = ui.label(t("Solid/Void"));
             let name = |v: bool| if v { t("Void") } else { t("Solid") };
             let c =
@@ -318,7 +498,14 @@ impl BimApp {
         if let Some(v) = void {
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
-                ed.through(&base, i, "family", |name, guid| json!({"name": name, "form": {"guid": guid, "void": v, "cuts": null}}))
+                // A void has no subcategory: made one, it leaves the one it had.
+                ed.through(&base, i, "family", |name, guid| {
+                    let mut form = json!({"guid": guid, "void": v, "cuts": null});
+                    if v {
+                        form["subcategory"] = serde_json::Value::Null;
+                    }
+                    json!({"name": name, "form": form})
+                })
             {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }

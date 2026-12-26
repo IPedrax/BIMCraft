@@ -918,6 +918,11 @@ impl Session {
                 } else {
                     self.model_mut().resolve();
                 }
+                // A family loaded or reloaded brings its subcategories: one the project hasn't got is added with the family's
+                // style, one it has keeps the project's.
+                if self.model.subcategories_unmerged() {
+                    self.model_mut().merge_subcategories();
+                }
                 // A view deleted leaves the print sets it was in.
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
@@ -933,6 +938,21 @@ impl Session {
                     let labels = crate::symbol_set::circuit_labels(&self.model, &before);
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
+                    }
+                    // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
+                    // viewport another person is editing is left alone, rather than the command refused.
+                    let still = crate::sheet::keep_still(&before, &self.model);
+                    if !still.is_empty() {
+                        let free = |id: Id| {
+                            self.model.elements.guid(id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who))
+                        };
+                        let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
+                        let m = self.model_mut();
+                        for (id, at, title) in still {
+                            if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+                                (vp.at, vp.title_offset) = (at, title);
+                            }
+                        }
                     }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
@@ -1024,10 +1044,20 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // An array's items held to it: gone ones leave places, moved ones move or respace it.
+                    crate::array::keep(self, &before)?;
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
+                    }
+                    // A sheet's title block is its sheet type's: placed, changed or taken off as the command changed either.
+                    let unkept = crate::sheet::title_blocks_unkept(&self.model, &before);
+                    if !unkept.is_empty() {
+                        crate::sheet::keep_title_blocks(self.model_mut(), &unkept);
+                        if !self.model.library_in_step() {
+                            self.model_mut().sync_library();
+                        }
                     }
                 }
                 // A stair type's nosing and cove drawn by profiles stand out as far as those do now.
@@ -1094,10 +1124,10 @@ impl Session {
                     cmd.id
                 );
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
-                // from before may break; Insert from File brings in what it finds.
+                // from before may break; Insert from File and a library of the user's bring in what they find.
                 // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
                 // A family made or changed says only names it has in its formulas, which a file from before may break.
-                let edited = if cmd.undoable && cmd.id != "insert" {
+                let edited = if cmd.undoable && !matches!(cmd.id, "insert" | "starters") {
                     self.model.check_edits(&before, cmd.id, params).and_then(|()| crate::family::check_family_edits(&self.model, &before))
                 } else {
                     Ok(())

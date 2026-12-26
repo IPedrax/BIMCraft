@@ -174,7 +174,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
         add(&mut out, &|| "its profile".to_string(), e);
     }
     for (i, form) in f.forms.iter().enumerate() {
-        let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(super::profile::ProfileUse::exprs);
+        let used = form.sweep.iter().flat_map(super::forms::Swept::exprs);
         let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible).chain(used);
         for e in exprs {
             add(&mut out, &|| format!("form {}", i + 1), e);
@@ -191,9 +191,15 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
             .chain(label)
             .chain(dot)
-            .chain(sym.fill.iter().flat_map(super::Fill::exprs));
+            .chain(sym.fill.iter().flat_map(super::Fill::exprs))
+            .chain(sym.flip.iter().flat_map(|a| &a.at));
         for e in exprs {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
+        }
+    }
+    for (i, a) in f.arrays.iter().enumerate() {
+        for e in a.exprs() {
+            add(&mut out, &|| format!("array {}", i + 1), e);
         }
     }
     for e in f.room_calculation_point.iter().flatten() {
@@ -230,7 +236,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
 /// a window's form wholly outside the opening it stands in, one thicker than the wall it's in, and
 /// a plan with nothing drawn on it. A fault every type has is one warning naming all of them.
 fn geometry(f: &Family, out: &mut Vec<String>) {
-    if f.category.hosted() && f.symbols.is_empty() {
+    if f.category.hosted() && !f.draws_in_plan() {
         out.push("its plan draws no symbols: a door's or a window's plan shows its swing or its sill, and this one shows nothing".into());
     }
     let number = |values: &BTreeMap<String, Val>, name: &str| match values.get(name) {
@@ -251,6 +257,7 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         };
         let shapes = f.shapes(&values);
         let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
+        let (mut idle, mut used) = (BTreeMap::new(), BTreeSet::new());
         for void in shapes.iter().filter(|s| s.void) {
             let cuts = f.forms.get(void.index).map(super::Form::cuts).unwrap_or_default();
             let cut =
@@ -258,13 +265,43 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
             // A door's or a window's cuts its wall ([`Family::host_voids`]), where it reaches it, unless it cuts the forms alone.
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.
-            if !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0) {
-                let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
-                faults
-                    .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
-                    .or_default()
-                    .insert(ty.clone());
+            let useless =
+                !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0);
+            // An arrayed void cuts nothing only where none of its items does.
+            if !useless {
+                idle.remove(&void.index);
+                used.insert(void.index);
+            } else if !used.contains(&void.index) {
+                idle.insert(void.index, host);
             }
+        }
+        for (index, host) in idle {
+            let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
+            faults.entry(format!("form {}: its void passes through {what}; it cuts nothing", index + 1)).or_default().insert(ty.clone());
+        }
+        // One profile mitred along a path that leaves its plane is rolled on the way: said, since it no longer lies on the faces.
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].routed()) {
+            let Ok(route) = f.followed_path(i, &values) else { continue };
+            let leans = route.leans();
+            let Some((last, before)) = leans.split_last() else { continue };
+            let most = leans.iter().map(|l| l.1).fold(0.0, f64::max);
+            let legs = match before {
+                [] => format!("leg {}", last.0 + 1),
+                some => {
+                    let some: Vec<String> = some.iter().map(|l| (l.0 + 1).to_string()).collect();
+                    format!("legs {} and {}", some.join(", "), last.0 + 1)
+                }
+            };
+            let cure = if route.other_face_lies_flat() {
+                "; standing on the other face of its first edge (`sweep.on_face`), it lies flat all the way"
+            } else {
+                ""
+            };
+            let said = format!(
+                "form {}: along its path's {legs} the profile is turned up to {most:.0}\u{b0} off the faces that meet there, carried on from its first leg{cure}",
+                i + 1
+            );
+            faults.entry(said).or_default().insert(ty.clone());
         }
         if !f.category.hosted() {
             continue;

@@ -146,6 +146,11 @@ the same name letters it in a label: the sheet's value for one for sheets, its o
 information for one for `project` (`title_block::values_on`). A placed title block can't be given a value of one for sheets or the
 project (`title_block::read_from`), and its Properties leave those out.
 
+A parameter for `sheet` may be a type parameter: its values are each sheet type's (`type_parameter {category: sheet, type,
+values}`, Edit Type of a sheet), keyed by the type's GUID, and a sheet's is its type's. Every sheet also has built-in
+parameters that are no project parameters and can't be deleted (`model::SHEET_FIELDS`): Sheet Number, Sheet Name, Created
+By, Approved By, Revision, Date, Scale Override, and Scale, read only, from its views ([title blocks](views-and-graphics.md#title-blocks)).
+
 ## The window
 
 Edits are staged in `ParameterManager::rows` and go in one `parameter_batch` on Apply; the footer counts them. Every tab is

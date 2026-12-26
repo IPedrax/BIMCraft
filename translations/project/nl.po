@@ -19,6 +19,12 @@ msgstr ""
 msgid "Air Terminal"
 msgstr "Bliksemafleider"
 
+#: crates/core/src/family/title_block.rs:174
+#: crates/core/src/model.rs:3684
+#: crates/core/src/schedule.rs:1524
+msgid "Approved By"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:45
 #: crates/core/src/title_starters.rs:126
 msgid "Approved by"
@@ -45,6 +51,10 @@ msgstr ""
 #: crates/core/src/family.rs:4597
 msgid "Base Cabinet"
 msgstr "Onderkast"
+
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Verschuiving onderkant"
 
 #: crates/core/src/family.rs:4651
 msgid "Bathtub"
@@ -173,6 +183,12 @@ msgstr "Kopiëren naar klembord"
 #: crates/core/src/schedule.rs:902
 msgid "Count"
 msgstr "Aantal"
+
+#: crates/core/src/family/title_block.rs:173
+#: crates/core/src/model.rs:3683
+#: crates/core/src/schedule.rs:1523
+msgid "Created By"
+msgstr ""
 
 #: crates/core/src/title_starters.rs:44
 msgid "Created by"
@@ -779,6 +795,10 @@ msgstr "Nee"
 msgid "No Clip"
 msgstr ""
 
+#: crates/core/src/model.rs:3731
+msgid "No Title Block"
+msgstr ""
+
 #: crates/core/src/model.rs:3680
 msgid "North"
 msgstr "Noord"
@@ -931,6 +951,10 @@ msgstr "Profiel"
 msgid "Project"
 msgstr "Project"
 
+#: crates/core/src/family/title_block.rs:189
+msgid "Project Name"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Projectnr."
@@ -969,6 +993,12 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3716
 msgid "Remove Wall Sweep"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:175
+#: crates/core/src/model.rs:3685
+#: crates/core/src/schedule.rs:1525
+msgid "Revision"
 msgstr ""
 
 #: crates/core/src/title_starters.rs:43
@@ -1036,6 +1066,12 @@ msgstr "Zand"
 msgid "Scale"
 msgstr "Schaal"
 
+#: crates/core/src/family/title_block.rs:177
+#: crates/core/src/model.rs:3687
+#: crates/core/src/schedule.rs:1527
+msgid "Scale Override"
+msgstr ""
+
 #: crates/core/src/scope_box.rs:664
 msgid "Scope Box"
 msgstr "Scope box"
@@ -1083,6 +1119,11 @@ msgstr "Gedeelde hoogte"
 msgid "Shared North"
 msgstr "Gedeeld noord"
 
+#: crates/core/src/family/title_block.rs:179
+#: crates/core/src/family/title_block.rs:233
+msgid "Sheet Count"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
 msgid "Sheet"
@@ -1092,9 +1133,24 @@ msgstr "Blad"
 msgid "Sheet Height"
 msgstr ""
 
+#: crates/core/src/family/title_block.rs:178
+#: crates/core/src/family/title_block.rs:232
+msgid "Sheet Index"
+msgstr ""
+
 #: crates/core/src/schedule.rs:793
 msgid "Sheet List"
 msgstr "Bladenlijst"
+
+#: crates/core/src/family/title_block.rs:171
+#: crates/core/src/model.rs:3681
+msgid "Sheet Name"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:170
+#: crates/core/src/model.rs:3680
+msgid "Sheet Number"
+msgstr ""
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1280,6 +1336,18 @@ msgstr "Tegel 300"
 #: crates/core/src/family.rs:4462
 msgid "Timber"
 msgstr "Hout"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Bovenniveau"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Verschuiving bovenkant"
+
+#: crates/core/src/schedule.rs:1529
+msgid "Title Block"
+msgstr ""
 
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
@@ -1497,3 +1565,63 @@ msgstr "ruimtelijk"
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "SCHAAL ZOALS AANGEGEVEN"
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Address"
+#~ msgstr "Adres"
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Approved by"
+#~ msgstr "Goedgekeurd door"
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Checked by"
+#~ msgstr "Gecontroleerd door"
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+#~ msgid "Client"
+#~ msgstr "Opdrachtgever"
+#: crates/core/src/title_starters.rs:44
+#~ msgid "Created by"
+#~ msgstr "Opgesteld door"
+#: crates/core/src/family/title_block.rs:276
+#~ msgid "Default Title Block"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+#~ msgid "Drawn by"
+#~ msgstr "Getekend door"
+#: crates/core/src/title_starters.rs:36
+#~ msgid "Organization"
+#~ msgstr "Organisatie"
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+#~ msgid "Page"
+#~ msgstr "Pagina"
+#: crates/core/src/family/title_block.rs:283
+#~ msgid "Portrait"
+#~ msgstr ""
+#: crates/core/src/title_starters.rs:56
+#~ msgid "Project no."
+#~ msgstr "Projectnr."
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+#~ msgid "Rev."
+#~ msgstr "Rev."
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+#~ msgid "Sheet"
+#~ msgstr "Blad"
+#: crates/core/src/title_starters.rs:68
+#~ msgid "Sheet no."
+#~ msgstr "Bladnr."
+#: crates/core/src/title_starters.rs:60
+#~ msgid "Sheet title"
+#~ msgstr "Bladtitel"
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Title"
+#~ msgstr "Titel"

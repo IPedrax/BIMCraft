@@ -101,11 +101,12 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
         };
         let kinds = ["path", "save", "texture.path"];
         // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under,
-        // and a framing system's `path` is the line its members run along.
+        // a framing system's `path` is the line its members run along, and an array's the line its items go along.
+        let lines = ["stair", "framing_system", "array", "edit_array"];
         let takes = kinds
             .iter()
             .find(|kind| paths.iter().any(|p| p == *kind))
-            .filter(|kind| command.id != "stair" && command.id != "framing_system" && !(command.id == "building_code" && **kind == "save"));
+            .filter(|kind| !lines.contains(&command.id) && !(command.id == "building_code" && **kind == "save"));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -145,6 +146,8 @@ fn a_conditional_command_says_which_parameters_reach_the_disk() {
     assert!(given("family", json!({"save": "door.json"})), "a family written to a file");
     assert!(given("family", json!({"path": "door.json"})), "a family read from a file");
     assert!(!given("family", json!({"category": "door"})), "a family made in the project");
+    assert!(given("starters", json!({"path": "library.bimc"})), "a library read from a file");
+    assert!(!given("starters", json!({"category": "door"})), "BIMCraft's own library is no file");
     // The binary writers: any path they take is a file they write.
     for id in ["schedule", "export_fill_patterns", "export_crosscheck"] {
         assert!(given(id, json!({"path": "out.bin"})), "`{id}` writes a file");
@@ -1973,6 +1976,25 @@ fn a_family_loads_from_its_file() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A `.bimf` family file loads under its file's name, as Revit's `.rfa` does, whatever name the family was saved under (a
+/// new family's `Family1`, a file renamed since); `name` still names it otherwise.
+#[test]
+fn a_bimf_file_loads_under_its_files_name() {
+    let mut s = Session::new();
+    desk(&mut s);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Office Desk.bimf");
+    run(&mut s, "family", json!({"name": "Work Desk", "rename": "Family1"}));
+    run(&mut s, "family", json!({"name": "Family1", "save": path.to_string_lossy()}));
+    let mut other = Session::new();
+    let dry = run(&mut other, "family", json!({"path": path, "dry_run": true}));
+    assert_eq!(dry["name"], json!("Office Desk"), "{dry}");
+    assert_eq!(run(&mut other, "family", json!({"path": path}))["name"], json!("Office Desk"));
+    assert!(other.model.families.contains_key("Office Desk") && !other.model.families.contains_key("Family1"));
+    run(&mut other, "family", json!({"path": path, "name": "Writing Table"}));
+    assert!(other.model.families.contains_key("Writing Table"));
+}
+
 /// Reading a family is a read: no undo step, no file, and every form there with its id and GUID.
 #[test]
 fn reading_a_family_adds_no_undo_step() {
@@ -2555,6 +2577,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"elevation": "high"}),
         json!({"cloud": "x", "path": 5, "index": "maybe"}),
         json!({"path": "/nowhere/scan.las", "index": true}),
+        json!({"names": [{"category": "x", "name": 5}], "existing": "replace", "path": 5}),
+        json!({"category": "wall", "names": [], "path": "/nowhere/library.bimc"}),
         json!({"elevation": 1e300}),
         json!({"crs": "EPSG:31983", "eastings": 1e300, "rotation": "x", "scale": -1, "clear": "yes", "map_zone": 5}),
         json!({"crs": "EPSG:31983", "northings": 1e12, "height": -1e12, "rotation": 359, "scale": 1e-300, "description": "a\nb"}),
@@ -3175,6 +3199,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
         ("select_instances", json!({"family":[], "type":true})),
+        // Annotation crops, on a plan it crops and one it doesn't, with margins past what a view may have.
+        ("crop", json!({"view": 100000, "region": [[0, 0], [1000, 1000]]})),
+        ("annotation_crop", json!({"view": 100000, "on": true, "margin": 25})),
+        ("annotation_crop", json!({"view": 100000, "left": 1e300, "top": -1, "right": null, "bottom": "x"})),
+        ("modify", json!({"id": 100000, "annotation_crop": {"on": 1, "left": [], "far": 3}})),
         // Elevation label types, with their real keys, and the labels that name them.
         ("spot_elevation_type", json!({"name":"Metres 3", "units":"m", "decimals":3, "symbol":"triangle", "font":"Arial"})),
         ("level_type", json!({"name":"GB/T 50001", "units":"m", "decimals":3, "show_name":true, "symbol":"triangle"})),
@@ -3276,6 +3305,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
     targeted.extend(crate::groups::tests::sweep_payloads(&mut base));
+    // Two columns, one kept in an array of three groups, and the payloads that make, change and dissolve arrays of each kind.
+    targeted.extend(crate::array_tests::sweep_payloads(&mut base));
     // A framed wall with a window and a partition butting into it, and the payloads that frame, query and retype them.
     targeted.extend(crate::framing_tests::sweep_payloads(&mut base));
     // A framed floor with an opening over a beam, and the payloads that frame it at an angle, query it and retype it.
@@ -4052,10 +4083,10 @@ fn sheets_hold_views_at_a_scale_and_print_to_pdf() {
     let e = s.execute("place", &json!({"sheet": "A101", "view": 100000})).unwrap_err();
     assert!(e.contains("A101"), "{e}");
     // The section on a second sheet, at 1 : 50.
-    let two = run(&mut s, "sheet", json!({"name": "Sections", "size": "A2"}))["id"].as_u64().unwrap();
+    let two = run(&mut s, "sheet", json!({"name": "Sections"}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, two)["number"], "A102");
     run(&mut s, "place", json!({"sheet": two, "view": section, "scale": 50}));
-    assert!(s.execute("sheet", &json!({"size": "B5"})).unwrap_err().contains("A4"));
+    assert!(s.execute("sheet", &json!({"size": "A2"})).unwrap_err().contains("title block"));
     // A sheet renders as a PNG, or a PDF page; saving to .pdf prints every sheet, a page each.
     assert!(run(&mut s, "render", json!({"view": "A101"}))["pngBase64"].as_str().unwrap().starts_with("iVBORw0KGgo"));
     let pdf = temp("set.pdf");
@@ -6489,7 +6520,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
     let e = s.execute("material", &json!({"name": "Ceramic tile", "delete": true})).unwrap_err();
-    assert!(e.contains("paint of floor"), "{e}");
+    assert!(e.contains("is used by floor 1"), "{e}");
     run(&mut s, "material", json!({"name": "Ceramic tile", "rename": "Glazed"}));
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.
@@ -7523,14 +7554,67 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 }
 
 #[test]
+fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_takes_the_format_step() {
+    use crate::model::{FORMAT, Model};
+
+    let mut s = Session::new();
+    desk(&mut s);
+    run(&mut s, "family", json!({"name": "Work Desk", "parameter": {"name": "Label", "kind": "text", "value": "Worktop"}}));
+    // A file of the format before: nothing in it changes but its number, and it writes back the same.
+    let mut old: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    old["format"] = json!(FORMAT - 1);
+    let (migrated, left_out) = Model::read(&old.to_string()).unwrap();
+    assert_eq!(migrated.format, FORMAT);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(migrated.families["Work Desk"], s.model.families["Work Desk"]);
+    let mut again: Value = serde_json::from_str(&migrated.to_json().unwrap()).unwrap();
+    again["format"] = json!(FORMAT - 1);
+    assert_eq!(again, old, "a file without the new kinds round-trips unchanged");
+    s.model = migrated.into();
+
+    for parameter in [
+        json!({"name": "Instructions", "kind": "multilinetext", "value": "First line\nSecond line"}),
+        json!({"name": "Illustration", "kind": "image", "value": null}),
+        json!({"name": "Price", "kind": "currency", "value": "9.4321"}),
+    ] {
+        run(&mut s, "family", json!({"name": "Work Desk", "parameter": parameter}));
+    }
+    let text = s.model.to_json().unwrap();
+    let mut file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(file["format"], FORMAT);
+    let parameters = &file["families"]["Work Desk"]["parameters"];
+    for kind in ["text", "multilinetext", "image", "currency"] {
+        assert!(parameters.as_array().unwrap().iter().any(|p| p["kind"] == kind), "{parameters}");
+    }
+    let (opened, left_out) = Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(opened.families["Work Desk"], s.model.families["Work Desk"]);
+
+    // A reader one step behind says the file is newer before it reads a parameter kind it doesn't know.
+    file["format"] = json!(FORMAT + 1);
+    file["families"]["Work Desk"]["parameters"][0]["kind"] = json!("future_parameter_kind");
+    let err = Model::read(&file.to_string()).unwrap_err();
+    let said = format!("saved by a newer BIMCraft (file format {}; this one reads up to {FORMAT})", FORMAT + 1);
+    assert!(err.contains(&said) && !err.contains("unknown variant"), "{err}");
+}
+
+#[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 25 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's.
+    // A file of a format past the current one is refused.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families, text type letter spacing, viewport titles, oblique 3D views, languages,
-    // curtain panel openings and the Site tab. 25 adds historic shaft exclusions on floor patches.
-    assert_eq!(FORMAT, 25);
+    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
+    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
+    // Russian as a project language (`ru`) is 22's too.
+    // Ukrainian as a project language (`uk`) is 22's too.
+    // Curtain walls' panel openings and a type's typical panel are 22's too.
+    // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
+    // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
+    // 23 sheet types (its title block its type's); 24 a family's region a sketch. 25 historic shaft exclusions on
+    // floor patches, and floors' compositions by phase.
+    // 26 is family parameters' multiline text, images and currency amounts.
+    assert_eq!(FORMAT, 26);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -8106,19 +8190,10 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
-    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
-    assert_eq!(placed, "UA – Title Block");
-    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
-    // Its fields are the title block's parameters, the information's the project's.
-    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
-    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
-    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
-    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
-    {
-        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
-    }
+    // The standard owns no title block: a sheet that names none has none, on the standard's paper.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan"}))["id"].as_u64().unwrap();
+    assert!(s.model.title_block_on(sheet).is_none());
+    assert!(!s.model.families.values().any(|f| f.is_title_block()));
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");
@@ -8227,8 +8302,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert!(margins_a1.folding_marks);
 
     // Sheets can be created in both ISO and Arch/ANSI formats
-    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa", "size": "A1"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_a1).unwrap().size, "A1");
+    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa"}))["id"].as_u64().unwrap();
 
     // Switch to ANSI (United States)
     let ansi = run(&mut s, "standard", json!({"set": "ansi", "adapt_all": true}));
@@ -8237,8 +8311,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert_eq!(s.model.units, crate::units::Units::FeetInches, "ANSI adapts units to Imperial");
 
     // Creating US Architectural sheet Arch D
-    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans", "size": "ARCH D"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_arch_d).unwrap().size, "ARCH D");
+    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans"}))["id"].as_u64().unwrap();
 
     // Drawing sheet works with both formats
     let drawing = crate::sheet::draw(&s.model, sh_a1);
@@ -8972,7 +9045,6 @@ fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
         [&json!("Проєкт"), &json!("Рівень 1"), &json!("Рівень 2"), &json!("uk")]
     );
     assert_eq!(s.model.standard(), crate::standards::TechnicalStandard::Ua);
-    assert_eq!(crate::titleblock::date(crate::language::Language::Ukrainian, 2026, 11, 7), "07.11.2026");
     house(&mut s);
     assert_eq!(run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["name"], "Розріз 1");
     let ids = run(&mut s, "elevation", json!({}))["ids"].clone();

@@ -386,6 +386,9 @@ pub struct FilledRegion {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+    pub order: i32,
 }
 
 pub fn at_origin(p: &P2) -> bool {

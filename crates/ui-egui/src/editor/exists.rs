@@ -60,8 +60,9 @@ pub(crate) enum After {
     Document { doc: DocId, close: bool, place: bool, apply_placement: bool },
     /// From Load Family: the Component tool takes the family.
     Component,
-    /// Insert > Load Family in family document `doc`: the family goes into it (T6a).
-    Nest { doc: DocId },
+    /// Insert > Load Family in family document `doc`: the family goes into it (T6a), and with `sweep` (Load Profile) is picked
+    /// for the sweep being made there.
+    Nest { doc: DocId, sweep: bool },
     /// Load into Project from nested family document `doc`: it goes into the document under it, which it closes back to with
     /// `close`.
     IntoHost { doc: DocId, close: bool },
@@ -71,7 +72,7 @@ impl After {
     /// The family document the load is from; none for Load Family into the project.
     fn doc(self) -> Option<DocId> {
         match self {
-            After::Document { doc, .. } | After::Nest { doc } | After::IntoHost { doc, .. } => Some(doc),
+            After::Document { doc, .. } | After::Nest { doc, .. } | After::IntoHost { doc, .. } => Some(doc),
             After::Component => None,
         }
     }
@@ -159,16 +160,20 @@ impl BimApp {
         }
     }
 
+    /// The family a load into a family goes into.
+    fn nest_target(&self, after: After) -> Option<&FamilyEditor> {
+        match after {
+            After::IntoHost { doc, .. } => self.doc(doc).and_then(|d| d.host).and_then(|h| self.family_of(h)),
+            After::Nest { doc, .. } => self.family_of(doc),
+            _ => None,
+        }
+    }
+
     /// Family `family`, named `name`, loaded into a family: document `doc` (`After::Nest`) or, from a nested family's
     /// document, the one under it (`After::IntoHost`); asking first when that family nests one of the name defined otherwise,
     /// or a shared family `family` nests otherwise.
     pub(super) fn nest_family(&mut self, name: String, family: Family, after: After) {
-        let target = match after {
-            After::IntoHost { doc, .. } => self.doc(doc).and_then(|d| d.host).and_then(|h| self.family_of(h)),
-            After::Nest { doc } => self.family_of(doc),
-            _ => None,
-        };
-        let Some(target) = target else {
+        let Some(target) = self.nest_target(after) else {
             self.document_closed();
             return;
         };
@@ -211,6 +216,11 @@ impl BimApp {
         self.family_decided = Some(std::mem::take(&mut loading.decided));
         match done {
             Ok(_) => {
+                // What the family it went into said of it: a size its sweeps set that is gone.
+                let host = if into_host { self.doc(doc).and_then(|d| d.host).and_then(|h| self.family_of_mut(h)) } else { Some(&mut *ed) };
+                if let Some(text) = host.and_then(|h| h.notice.take()) {
+                    self.status = Status { text, error: false, folders: Vec::new() };
+                }
                 ed.document.refused = None;
                 if into_host {
                     ed.original = Some(name);
@@ -275,7 +285,9 @@ impl BimApp {
         // Renamed in the document, it renames the project's family: nothing of that name is overwritten.
         let renamed = ed.original.as_deref().is_some_and(|was| was != name);
         // The family as the document would open it from the project: the same draft, so loading it changes nothing.
-        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == family);
+        // Pictures the draft carries are compared by the values naming them: the project keeps its own in its picture table.
+        let bare = Family { images: Default::default(), ..family.clone() };
+        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == bare);
         let mut loading = if renamed {
             let questions = self.shared_conflicts(&legacy, true).into_iter().map(Question::SharedNested).collect();
             Loading {
@@ -300,6 +312,12 @@ impl BimApp {
     /// Load Family: the family in the file at `path`, asking first when the project has it otherwise; the Component tool
     /// then takes it.
     pub(crate) fn load_family_file(&mut self, path: &Path) {
+        self.load_family(path, None);
+    }
+
+    /// [`BimApp::load_family_file`]; with `place`, the tool that places the family is then started on that type of its.
+    pub(crate) fn load_family(&mut self, path: &Path, place: Option<String>) {
+        self.place_loaded = place;
         let source = json!({"path": path.to_string_lossy()});
         // The name it loads under, as the command works it out; a file that isn't a family says so as the load would.
         // A file whose dimensions measure to nothing loads under its name all the same, once they are deleted: asked below.
@@ -370,11 +388,23 @@ impl BimApp {
             Some(p) => self.run("family", p).is_some(),
         };
         self.family_decided = Some(std::mem::take(&mut loading.decided));
+        let place = self.place_loaded.take();
         if made {
+            if let Some(on) = &mut self.family_files {
+                on.loaded(&loading.name);
+            }
             self.reveal_family(&loading.name);
             if let Some(f) = self.session.model.families.get(&loading.name) {
                 let first = f.types.keys().next().cloned().unwrap_or_default();
-                self.component = Some((loading.name, first));
+                match place {
+                    Some(ty) => {
+                        let ty = if f.types.contains_key(&ty) { ty } else { first };
+                        self.place_family(loading.name, ty);
+                    }
+                    None => {
+                        self.pick_to_place(loading.name, first);
+                    }
+                }
             }
         }
     }
@@ -446,10 +476,16 @@ impl BimApp {
         let (title, text, choices): (&str, String, Vec<&str>) = match &question {
             Question::Exists(name) if into_family => (
                 t(EXISTS),
-                tf(
-                    "The family {} you are loading is already in this family, defined differently. What would you like to do?",
-                    &[name.as_str()],
-                ),
+                {
+                    let ask = tf(
+                        "The family {} you are loading is already in this family, defined differently. What would you like to do?",
+                        &[name.as_str()],
+                    );
+                    match self.nest_target(loading.after).map_or(0, |ed| ed.sweeps_of(name)) {
+                        0 => ask,
+                        n => format!("{ask}\n\n{}", tf("Sweeps of this family that use it, and change with it: {}", &[&n.to_string()])),
+                    }
+                },
                 vec![OVERWRITE, OVERWRITE_VALUES],
             ),
             Question::Exists(name) => (
@@ -540,9 +576,12 @@ impl BimApp {
     fn end_family_load(&mut self, mut loading: Loading) {
         match loading.after {
             After::Component => self.finish_component_load(loading),
-            After::Nest { doc } => {
+            After::Nest { doc, sweep } => {
                 let Some(mut ed) = self.take_family_of(doc) else { return self.document_closed() };
-                self.finish_nest(doc, &mut ed, &mut loading, false);
+                let name = loading.name.clone();
+                if self.finish_nest(doc, &mut ed, &mut loading, false) && sweep {
+                    self.pick_loaded(&mut ed, &name);
+                }
                 self.put_family_of(doc, ed);
             }
             After::IntoHost { doc, close } => {

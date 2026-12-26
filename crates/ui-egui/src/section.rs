@@ -282,6 +282,12 @@ impl Cut {
 }
 
 impl BimApp {
+    /// Where level `level`'s line starts and stops along the section on screen.
+    #[cfg(test)]
+    pub(crate) fn cut_levels(&self, level: Id) -> Option<(f64, f64)> {
+        self.cut.levels.get(&level).copied()
+    }
+
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -319,7 +325,8 @@ impl BimApp {
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Where the pointer is on the section's drawing, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
-        let crop = self.crop_grips(ui, &response, rect, &view, id);
+        let mut crop = self.crop_grips(ui, &response, rect, &view, id);
+        crop.extend(self.annotation_grips(ui, &response, rect, &view, id));
         let callout = self.callout_grips(ui, &response, rect, &view, id);
         let level_ends = self
             .cut
@@ -329,7 +336,14 @@ impl BimApp {
             .and_then(|_| self.selection.first().filter(|_| self.selection.len() == 1))
             .and_then(|level| self.cut.levels.get(level))
             .copied();
-        let datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        let mut datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        // Every selected level's heads and jogs, where the picture on screen has its line.
+        let shown = self.cut.shown.as_ref().is_some_and(|(m, shown, ..)| Arc::ptr_eq(m, &model) && *shown == id);
+        let ends: Vec<(Id, (f64, f64))> =
+            self.selection.iter().filter(|_| shown).filter_map(|l| Some((*l, *self.cut.levels.get(l)?))).collect();
+        if !self.writing_in(id) {
+            datum.extend(self.level_head_controls(ui, rect, &view, id, &ends));
+        }
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
         let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);
@@ -369,8 +383,10 @@ impl BimApp {
         // Under the cursor: what's drawn over the picture, else what the picture shows.
         let pick = |cut: &Cut, d: &render::Drawing, (x, y): (f32, f32)| {
             let (x, y) = unproject((x, y));
-            d.pick((x, y), PICK / k)
-                .or_else(|| cut.image.as_ref().filter(|_| displaying)?.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]))
+            d.pick((x, y), PICK / k).or_else(|| {
+                let image = cut.image.as_ref().filter(|_| displaying)?;
+                image.pick_within(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1], f64::from(PICK / k) * source_ppp[0])
+            })
         };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
@@ -380,6 +396,7 @@ impl BimApp {
                 | Tool::Dimension(..)
                 | Tool::Move(_)
                 | Tool::Copy(_)
+                | Tool::Array(_)
                 | Tool::Level
                 | Tool::DetailLine(_)
                 | Tool::Trim(_)
@@ -557,14 +574,22 @@ impl BimApp {
             }
         }
         hover_lit.retain(|id| !reveal_walls.contains(&Some(*id)));
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !reveal_walls.contains(&Some(*id))));
+        // While a selection box is dragged, what it would take is lit, not what lies under the pointer.
+        let boxing = self.boxing(ui);
+        let boxed: std::collections::HashSet<Id> = self.canvas.boxed.iter().copied().filter(|_| boxing).collect();
+        let lit: Vec<Id> = lit.into_iter().filter(|id| !boxed.contains(id)).collect();
+        if boxing {
+            hover_lit.clone_from(&self.canvas.boxed);
+        }
+        let lit_hover =
+            crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !boxing && !reveal_walls.contains(&Some(*id))));
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|h| !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
+                    .filter(|h| boxing || !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
                     .map(|h| (*h, rgb(canvas_pal().hover))),
             )
             .collect();
@@ -625,6 +650,9 @@ impl BimApp {
             .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        }
+        if boxing {
+            crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
         }
         if modifying && let Some((x, y)) = local {
             self.project_tab
@@ -740,6 +768,8 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        let item = self.detail_item_grips(ui, &p, &response, rect, view, id);
+        p.extend(item);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
@@ -753,13 +783,14 @@ impl BimApp {
             found.dedup();
             found
         };
+        let shown = ([Arc::as_ptr(&d) as usize, image.map_or(0, |i| Arc::as_ptr(i) as usize)], view);
         // Edit Profile sketched here: its lines on the wall's face, a drag from a picked line's end holding its grip, not a box.
         let profile = self
             .sketch_face_in(Sheet::Section(id))
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, shown, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
@@ -828,7 +859,7 @@ impl BimApp {
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
-        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
+        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, (&d, place)) {
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);
             return;

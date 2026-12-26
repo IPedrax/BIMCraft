@@ -123,6 +123,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => &c.type_name,
         Element::Door(o) | Element::Window(o) => &o.type_name,
         Element::Room(r) => &r.type_name,
+        Element::Sheet(sh) => &sh.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
     };
@@ -250,7 +251,13 @@ pub fn family_kind(k: ParameterKind) -> family::Kind {
 /// A family's parameter's kind, as a definition holds it: a material's name as text.
 pub fn definition_kind(k: family::Kind) -> ParameterKind {
     match k {
-        family::Kind::Text | family::Kind::Material | family::Kind::Url | family::Kind::FamilyType => ParameterKind::Text,
+        family::Kind::Text
+        | family::Kind::MultilineText
+        | family::Kind::Image
+        | family::Kind::Currency
+        | family::Kind::Material
+        | family::Kind::Url
+        | family::Kind::FamilyType => ParameterKind::Text,
         family::Kind::Integer => ParameterKind::Integer,
         family::Kind::Area => ParameterKind::Area,
         family::Kind::Volume => ParameterKind::Volume,
@@ -1484,7 +1491,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
         .and_then(|v| serde_json::from_value(v).ok())
         .filter(|l: &Vec<String>| !l.is_empty())
         .ok_or_else(|| bad(c, "`families` is a list of families"))?;
-    let new: Vec<NewFamilyParameter> = p
+    let mut new: Vec<NewFamilyParameter> = p
         .get("parameters")
         .cloned()
         .ok_or_else(|| bad(c, "`parameters` is a list of parameters"))
@@ -1502,6 +1509,14 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     let mut report = Vec::new();
+    for q in &mut new {
+        if q.kind == family::Kind::Image && q.value.is_object() {
+            let pic: crate::texture::Picture = serde_json::from_value(q.value.take()).map_err(|e| bad(c, e))?;
+            let id = pic.id();
+            q.value = json!(id);
+            m.images.entry(id).or_insert(pic);
+        }
+    }
     for name in &families {
         let Some(f) = m.families.get_mut(name) else { continue };
         let (mut added, mut skipped) = (Vec::new(), Vec::new());
@@ -1522,6 +1537,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
             });
             added.push(q.name.clone());
         }
+        f.normalize_parameters().map_err(|e| bad(c, e))?;
         report.push(json!({"family": name, "added": added, "skipped": skipped}));
     }
     Ok(json!({"families": report}))

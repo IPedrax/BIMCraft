@@ -87,7 +87,8 @@ fn parallel_camera_obeys_section_box_in_sheet_framing() {
     assert!(lo[0] >= -1e-6 && hi[0] <= 4000.0 + 1e-6, "{lo:?} {hi:?}");
     assert!(lo[1] >= -1e-6 && hi[1] <= 3000.0 + 1e-6, "{lo:?} {hi:?}");
     assert!(lo[2] >= -1e-6 && hi[2] <= 1500.0 + 1e-6, "{lo:?} {hi:?}");
-    let sheet = run(&mut s, "sheet", json!({"size": "A3"}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut s);
+    let sheet = run(&mut s, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let vp = run(&mut s, "place", json!({"sheet": "A101", "view": id, "scale": 100}))["id"].as_u64().unwrap();
     let corners = crate::sheet::corners(&s.model, vp).unwrap();
     let paper = s.model.sheet_paper(sheet).unwrap();
@@ -301,8 +302,7 @@ fn axonometric_and_camera_commands() {
     assert_eq!(*s.model, *before);
     assert_eq!(view_of(&s, id).oblique, Some(Oblique::Cavalier));
 
-    // FORMAT 25; a file of 22 opens without shaft exclusions and a newer file is refused.
-    assert_eq!(FORMAT, 25);
+    // Format 21 files migrate to the current format. The newer-file error names the highest supported format.
     let mut old = serde_json::to_value(&*s.model).unwrap();
     old["format"] = json!(22);
     let (opened, _) = Model::read(&old.to_string()).unwrap();
@@ -310,7 +310,7 @@ fn axonometric_and_camera_commands() {
     let mut newer = serde_json::to_value(&*s.model).unwrap();
     newer["format"] = json!(FORMAT + 1);
     let e = Model::read(&newer.to_string()).unwrap_err();
-    assert!(e.contains("saved by a newer BIMCraft") && e.contains("reads up to 25"), "{e}");
+    assert!(e.contains("saved by a newer BIMCraft") && e.contains(&format!("reads up to {FORMAT}")), "{e}");
 }
 
 #[test]
@@ -369,7 +369,8 @@ fn sheet_and_pdf_place_axonometric_at_scale() {
     let mut s = Session::new();
     house(&mut s);
     let id = run(&mut s, "axonometric", json!({"view": "Axo", "kind": "isometric"}))["view"].as_u64().unwrap();
-    let sheet = run(&mut s, "sheet", json!({"size": "A3"}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut s);
+    let sheet = run(&mut s, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let vp = run(&mut s, "place", json!({"sheet": "A101", "view": id, "scale": 100}))["id"].as_u64().unwrap();
     let size = crate::sheet::size(&s.model, id, 100.0).unwrap();
     let k = crate::sheet::DENSITY / 100.0;

@@ -140,6 +140,7 @@ fn stays_said(s: &Stays, names: &Names) -> String {
         Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),
         Stays::Formula(n) => tf("A number of {} the move would change is worked out by a formula: change it in Family Types.", &[&said(n)]),
         Stays::Hosted(n) => tf("{} would leave the plane it is drawn on: move that plane with it.", &[&said(n)]),
+        Stays::Follows(n) => tf("{} follows other parts of the family: take those along, or edit its path.", &[&said(n)]),
         Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to move.", &[&said(n)]),
         Stays::Code(n) => tf("{} stands where its code puts it: change its code to move it.", &[&said(n)]),
     }
@@ -216,6 +217,7 @@ fn refused_said(r: &TransformRefused, how: &Transform, names: &Names) -> String 
                     &[&said(n)],
                 ),
             },
+            Stays::Follows(n) => tf("{} follows other parts of the family: take those along, or edit its path.", &[&said(n)]),
             Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to change.", &[&said(n)]),
             Stays::Code(n) => tf("{} stands where its code puts it: change its code to change it.", &[&said(n)]),
         },
@@ -393,7 +395,7 @@ pub fn move_picked(work: &mut Family, values: &BTreeMap<String, Val>, items: &[P
                     }
                 }
             }
-            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) => {}
+            Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) | Picked::ModelLine(_) => {}
         }
     }
     Ok(())
@@ -406,6 +408,8 @@ pub fn copying_of(items: &[Picked]) -> Copying {
         match *p {
             Picked::Plane(g) => c.planes.push(g),
             Picked::Line(g) => c.lines.push(g),
+            // The core's copies have no model lines.
+            Picked::ModelLine(_) => {}
             Picked::Form(i) => c.forms.push(i),
             Picked::Symbol(i) => c.symbols.push(i),
             Picked::Connector(i) => c.connectors.push(i),
@@ -532,6 +536,12 @@ pub fn transform(f: &Family, values: &BTreeMap<String, Val>, items: &[Picked], h
             Picked::Line(g) => taking.lines.push(g),
             Picked::Form(i) => taking.forms.push(i),
             Picked::Dimension(_) => {}
+            Picked::ModelLine(_) => {
+                return Err(Refusal::Said(tf(
+                    "{} doesn't take model lines yet: take them out of the selection with Filter, or move or copy them.",
+                    &[label],
+                )));
+            }
             Picked::Symbol(_) | Picked::Connector(_) | Picked::Nested(_) => {
                 return Err(Refusal::Said(tf(
                     "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them.",

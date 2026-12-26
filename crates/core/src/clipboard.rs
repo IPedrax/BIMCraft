@@ -904,6 +904,8 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
             c.height = (top - from.elevation(c.level) - c.base_offset).max(1.0);
             (c.top_level, c.top_offset) = (None, 0.0);
         }
+        // Its `Height` is as tall as it stood already.
+        Element::Component(c) if lost(&c.top_level) => (c.top_level, c.top_offset) = (None, 0.0),
         Element::Shaft(crate::model::Shaft { level, top_level, height, base_offset, .. })
         | Element::Mass(crate::model::Mass { level, top_level, height, base_offset, .. })
             if lost(top_level) =>

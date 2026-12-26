@@ -58,6 +58,35 @@ fn a_void_that_doesnt_drill_straight_through_is_cut_as_before() {
     assert!(both[0].tris.len() > 32);
 }
 
+/// A slab and its hole repeated by an array are drilled once and moved; a void that isn't repeated cuts the item it stands in.
+#[test]
+fn a_drilled_solid_is_repeated_with_its_hole_and_cut_by_what_isnt_repeated() {
+    let ids = ["a1", "a2", "a3"].map(|k| format!("00000000-0000-4000-8000-0000000000{k}"));
+    let mut forms = vec![slab(), square(400.0, 400.0, 600.0, 600.0, -10.0, 110.0)];
+    for (f, id) in forms.iter_mut().zip(&ids) {
+        f["guid"] = json!(id);
+    }
+    let family = |forms: &[Value]| {
+        let mut s = Session::new();
+        let p = json!({"name": "S", "category": "generic", "types": {"A": {}}, "forms": forms,
+            "groups": [{"guid": ids[2], "name": "Slab", "forms": [ids[0], ids[1]]}],
+            "arrays": [{"group": ids[2], "count": 3, "to": [2000, 0]}]});
+        s.execute("family", &p).unwrap_or_else(|e| panic!("{e}"));
+        let f = &s.model.families["S"];
+        f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap()
+    };
+    let one = 1e8 - 200.0 * 200.0 * 100.0;
+    let drilled = family(&forms);
+    assert_eq!(drilled.iter().map(|p| p.tris.len()).collect::<Vec<_>>(), [32; 3], "each swept with its hole");
+    assert!(drilled.iter().all(|p| (volume(&p.tris) - one).abs() < 1e-3 && drill::watertight(&p.tris)));
+    // Through the second slab alone, which stands 2 m along.
+    forms.push(square(2100.0, 100.0, 2200.0, 200.0, -10.0, 110.0));
+    let volumes: Vec<f64> = family(&forms).iter().map(|p| volume(&p.tris)).collect();
+    for (v, want) in volumes.iter().zip([one, one - 100.0 * 100.0 * 100.0, one]) {
+        assert!((v - want).abs() < 1e-3, "{volumes:?}");
+    }
+}
+
 /// Its points, each at most once, rounded to a thousandth of a millimetre.
 fn corners(tris: &[[P3; 3]]) -> std::collections::BTreeSet<[i64; 3]> {
     tris.iter().flatten().map(|p| p.map(|x| (x * 1e3).round() as i64)).collect()

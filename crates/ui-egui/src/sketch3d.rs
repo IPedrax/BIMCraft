@@ -89,6 +89,20 @@ impl Plane {
         points * f64::from(self.ppp) / self.cam.scale.max(1e-12)
     }
 
+    /// The lines of `sk` a selection box from `a` to `b` on screen takes: from the left those wholly inside it, from the right
+    /// those it touches too.
+    fn lines_in_box(&self, sk: &Sketch, a: Pos2, b: Pos2) -> Vec<usize> {
+        let r = Rect::from_two_pos(a, b);
+        let inside = |l: &bimcraft_core::sketch::SketchLine| {
+            let shown: Vec<Pos2> = l.points().into_iter().map(|q| self.screen(q)).collect();
+            match b.x < a.x {
+                false => shown.iter().all(|q| r.contains(*q)),
+                true => shown.iter().any(|q| r.contains(*q)) || shown.windows(2).any(|w| crosses(r, w[0], w[1])),
+            }
+        };
+        sk.lines.iter().enumerate().filter(|(_, l)| inside(l)).map(|(i, _)| i).collect()
+    }
+
     /// The line of `sk` that shows nearest `at`, within `PICK` points of it.
     fn line_at(&self, sk: &Sketch, at: Pos2) -> Option<usize> {
         sk.lines
@@ -291,7 +305,20 @@ impl BimApp {
                 }
             }
         }
-        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
+        // The lines the selection box being dragged would change, were it let go here, are lit as Tab's chain is.
+        let boxed: Vec<usize> = match (self.orbit.select, ui.input(|i| i.pointer.latest_pos())) {
+            (Some(from), Some(to)) if from != to && self.canvas.holds(ui) => {
+                let mods = click_modifiers(ui);
+                let walls = self.outline_pending && (mods.ctrl || mods.command);
+                let found = if walls { Vec::new() } else { plane.lines_in_box(sk, from, to) };
+                found.into_iter().filter(|i| sk.picked.contains(i) == mods.shift).collect()
+            }
+            _ => Vec::new(),
+        };
+        let chain: Vec<usize> = sk.chain_members().into_iter().chain(boxed.iter().copied()).collect();
+        #[cfg(test)]
+        self.canvas.boxed_lines.replace(boxed);
+        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &chain);
         // Move, Copy, Rotate and Mirror: their marks, and the lines picked where a click would take them.
         if crate::sketch::transform::transforms(&self.tool) {
             let axis = match self.tool {
@@ -381,19 +408,7 @@ impl BimApp {
             self.selection.clear();
         }
         let Some(sk) = &mut self.sketch else { return };
-        let found: Vec<usize> = sk
-            .lines
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| {
-                let shown: Vec<Pos2> = l.points().into_iter().map(|q| plane.screen(q)).collect();
-                match crossing {
-                    false => shown.iter().all(|q| r.contains(*q)),
-                    true => shown.iter().any(|q| r.contains(*q)) || shown.windows(2).any(|w| crosses(r, w[0], w[1])),
-                }
-            })
-            .map(|(i, _)| i)
-            .collect();
+        let found = plane.lines_in_box(sk, a, b);
         if mods.shift {
             sk.picked.retain(|i| !found.contains(i));
         } else {

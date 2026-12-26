@@ -75,7 +75,7 @@ fn a_detail_line_takes_every_shape_and_is_drawn_and_saved_as_that_shape() {
     // What isn't a shape is refused, saying what one is, and changes nothing.
     let before = s.model.clone();
     for (p, says) in [
-        (json!({"centre": [0, 0], "radius": 0.5}), "radius"),
+        (json!({"centre": [0, 0], "radius": 0.0005}), "radius"),
         (json!({"centre": [0, 0]}), "`centre` and `radius`"),
         (json!({"start": [0, 0], "end": [1000, 0], "radius": 500}), "doesn't go with"),
         (json!({"control": [[0, 0], [1000, 0]], "knots": [0, 1]}), "knots"),

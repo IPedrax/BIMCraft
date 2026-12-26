@@ -13,7 +13,8 @@ parameters, or calculated: a formula over the row's others, read as the family f
 m²), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
-no view draws.
+no view draws; its fields are a sheet's Number, Name, Type, Scale (its views', or its Scale Override), Created By, Approved
+By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), and the project parameters for sheets.
 
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.
@@ -360,7 +361,12 @@ as tall as the row's text needs). The TextTable dialog has the three fields unde
 Width.
 
 `legend {sheet, at, category: "wall", columns: ["Type", "Thickness"]}` lists a
-category's types, a sample beside each name. `note_block {sheet, at, width: 90,
+category's types, a sample beside each name: a filled region's patterns in their
+colours, a wall's, floor's, roof's or ceiling's layers as a section cuts them (a
+wall's exterior at the left, `render::type_sample`), and a struck box for a type
+with neither. With no `columns` it lists the name, and the thickness where the
+category's types have one. The dialog's Category lists the categories the
+project has types of, by name. `note_block {sheet, at, width: 90,
 items: ["Fire protection", "Install as drawn"]}` numbers its items and wraps
 them at `width` mm. Both are tables in the file and in `elements`, with
 `kind: "legend"` or `kind: "notes"`.

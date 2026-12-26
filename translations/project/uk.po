@@ -19,6 +19,12 @@ msgstr "Вік"
 msgid "Air Terminal"
 msgstr "Повітряний термінал"
 
+#: crates/core/src/family/title_block.rs:174
+#: crates/core/src/model.rs:3684
+#: crates/core/src/schedule.rs:1524
+msgid "Approved By"
+msgstr "Затвердив"
+
 #: crates/core/src/title_starters.rs:45
 #: crates/core/src/title_starters.rs:126
 msgid "Approved by"
@@ -45,6 +51,10 @@ msgstr "Кора"
 #: crates/core/src/family.rs:4597
 msgid "Base Cabinet"
 msgstr "Нижня шафа"
+
+#: crates/core/src/schedule.rs:884
+msgid "Base Offset"
+msgstr "Базовий зсув"
 
 #: crates/core/src/family.rs:4651
 msgid "Bathtub"
@@ -173,6 +183,12 @@ msgstr "Копіювати в буфер обміну"
 #: crates/core/src/schedule.rs:902
 msgid "Count"
 msgstr "Кількість"
+
+#: crates/core/src/family/title_block.rs:173
+#: crates/core/src/model.rs:3683
+#: crates/core/src/schedule.rs:1523
+msgid "Created By"
+msgstr "Розробив"
 
 #: crates/core/src/title_starters.rs:44
 msgid "Created by"
@@ -779,6 +795,10 @@ msgstr "Ні"
 msgid "No Clip"
 msgstr "Без відсікання"
 
+#: crates/core/src/model.rs:3731
+msgid "No Title Block"
+msgstr "Без блоку заголовка"
+
 #: crates/core/src/model.rs:3680
 msgid "North"
 msgstr "Північ"
@@ -931,6 +951,10 @@ msgstr "Профіль"
 msgid "Project"
 msgstr "Проєкт"
 
+#: crates/core/src/family/title_block.rs:189
+msgid "Project Name"
+msgstr "Назва проєкту"
+
 #: crates/core/src/title_starters.rs:56
 msgid "Project no."
 msgstr "Номер проєкту"
@@ -970,6 +994,12 @@ msgstr "Видалити паз стіни"
 #: crates/core/src/commands.rs:3716
 msgid "Remove Wall Sweep"
 msgstr "Видалити профіль стіни"
+
+#: crates/core/src/family/title_block.rs:175
+#: crates/core/src/model.rs:3685
+#: crates/core/src/schedule.rs:1525
+msgid "Revision"
+msgstr "Версія"
 
 #: crates/core/src/title_starters.rs:43
 #: crates/core/src/title_starters.rs:67
@@ -1036,6 +1066,12 @@ msgstr "Пісок"
 msgid "Scale"
 msgstr "Масштаб"
 
+#: crates/core/src/family/title_block.rs:177
+#: crates/core/src/model.rs:3687
+#: crates/core/src/schedule.rs:1527
+msgid "Scale Override"
+msgstr "Перевизначений масштаб"
+
 #: crates/core/src/scope_box.rs:664
 msgid "Scope Box"
 msgstr "Обмежувальна рамка"
@@ -1083,6 +1119,11 @@ msgstr "Спільна висота"
 msgid "Shared North"
 msgstr "Спільна північ"
 
+#: crates/core/src/family/title_block.rs:179
+#: crates/core/src/family/title_block.rs:233
+msgid "Sheet Count"
+msgstr "Кількість листів"
+
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
 msgid "Sheet"
@@ -1092,9 +1133,24 @@ msgstr "Аркуш"
 msgid "Sheet Height"
 msgstr "Висота аркуша"
 
+#: crates/core/src/family/title_block.rs:178
+#: crates/core/src/family/title_block.rs:232
+msgid "Sheet Index"
+msgstr "Індекс листа"
+
 #: crates/core/src/schedule.rs:793
 msgid "Sheet List"
 msgstr "Експлікація аркушів"
+
+#: crates/core/src/family/title_block.rs:171
+#: crates/core/src/model.rs:3681
+msgid "Sheet Name"
+msgstr "Назва листа"
+
+#: crates/core/src/family/title_block.rs:170
+#: crates/core/src/model.rs:3680
+msgid "Sheet Number"
+msgstr "Номер листа"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1280,6 +1336,18 @@ msgstr "Плитка 300"
 #: crates/core/src/family.rs:4462
 msgid "Timber"
 msgstr "Деревина"
+
+#: crates/core/src/schedule.rs:885
+msgid "Top Level"
+msgstr "Верхній рівень"
+
+#: crates/core/src/schedule.rs:886
+msgid "Top Offset"
+msgstr "Верхній зсув"
+
+#: crates/core/src/schedule.rs:1529
+msgid "Title Block"
+msgstr "Блок заголовка"
 
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
@@ -1476,3 +1544,45 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:15
+#~ msgid "Plain Title Block"
+#~ msgstr "Простий основний напис"
+#: crates/core/src/starters/sheet.rs:67
+#~ msgid "Revision"
+#~ msgstr "Редакція"
+
+#~ msgid "Address"
+#~ msgstr "Адреса"
+#~ msgid "Approved by"
+#~ msgstr "Затвердив"
+#~ msgid "Checked by"
+#~ msgstr "Перевірив"
+#~ msgid "Client"
+#~ msgstr "Замовник"
+#~ msgid "Created by"
+#~ msgstr "Створив"
+#~ msgid "Default Title Block"
+#~ msgstr "Основний напис за замовчуванням"
+#~ msgid "Drawn by"
+#~ msgstr "Розробив"
+#~ msgid "Organization"
+#~ msgstr "Організація"
+#~ msgid "Page"
+#~ msgstr "Сторінка"
+#~ msgid "Portrait"
+#~ msgstr "Портретна"
+#~ msgid "Project no."
+#~ msgstr "Номер проєкту"
+#~ msgid "Rev."
+#~ msgstr "Ред."
+#~ msgid "Sheet"
+#~ msgstr "Аркуш"
+#~ msgid "Sheet no."
+#~ msgstr "Номер аркуша"
+#~ msgid "Sheet title"
+#~ msgstr "Назва аркуша"
+#~ msgid "Title"
+#~ msgstr "Заголовок"

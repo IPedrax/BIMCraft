@@ -4317,6 +4317,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     at: None,
                     direction: None,
                     size: None,
+                    shape: None,
+                    width: None,
+                    depth: None,
                     poles: c.poles,
                     voltage: Expr::Number(c.voltage),
                     load_va,
@@ -4380,6 +4383,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
@@ -5560,6 +5565,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let Some(name) = name.filter(|n| ours || n != "LoadBearing") else { continue };
             let (kind, value) = match prop.args.get(2) {
                 Some(V::Typed(t, v)) => match (t.as_str(), &**v) {
+                    ("IFCTEXT", V::Str(s)) if called == crate::ifc::FAMILY_PARAMETERS => {
+                        (ParameterKind::Text, json!(s.chars().take(MAX_TEXT).collect::<String>()))
+                    }
                     ("IFCTEXT" | "IFCLABEL" | "IFCIDENTIFIER", V::Str(s)) => (ParameterKind::Text, json!(clip(s))),
                     ("IFCBOOLEAN" | "IFCLOGICAL", V::Enum(b)) if b == "T" || b == "F" => (ParameterKind::YesNo, json!(b == "T")),
                     ("IFCLENGTHMEASURE" | "IFCPOSITIVELENGTHMEASURE", v) => match real(Some(v)) {
@@ -5813,6 +5821,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             host: None,
             panel: None,
             void_cuts: Vec::new(),
+            top_level: None,
+            top_offset: 0.0,
             face_paint: Vec::new(),
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {

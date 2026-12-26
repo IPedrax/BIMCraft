@@ -358,6 +358,13 @@ fn level_type_fields(ui: &mut Ui, name: &str, t: &mut LevelType, fonts: &[String
         ui.label("Symbol size");
         ui.add(DragValue::new(&mut t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
         ui.end_row();
+        ui.label(t0("Heads"));
+        ComboBox::from_id_salt((name, "level-heads")).selected_text(crate::leveltypes::side_name(t.heads)).show_ui(ui, |ui| {
+            for side in crate::leveltypes::SIDES {
+                ui.selectable_value(&mut t.heads, side, crate::leveltypes::side_name(side));
+            }
+        });
+        ui.end_row();
         let mut form = TextForm {
             font: &mut t.font,
             size: &mut t.text_size,
@@ -667,12 +674,6 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         None => String::new(),
     };
     ui.label(tf("Preview: spot elevations {}", &[&spots]));
-    ui.add_space(8.0);
-    ui.label(RichText::new(t("Title Block")).strong());
-    match def.adopted_title_block() {
-        Some((name, block)) => ui.label(format!("{name} — {:.0} × {:.0} mm", block.width, block.height)),
-        None => ui.label(t("The built-in title box")),
-    };
     ui.add_space(8.0);
     ui.label(RichText::new(t("Section Head")).strong());
     let mut adopted_section = def.adopted_section_type().map(|(name, _)| name.clone());

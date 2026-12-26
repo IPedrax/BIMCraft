@@ -80,6 +80,11 @@ icon_names! {
     CopyClipboard,
     Rotate,
     Scale,
+    Array,
+    ArrayRadial,
+    ArrayMatrix,
+    ArrayPath,
+    ArrayElevate,
     MirrorPick,
     MirrorDraw,
     Align,
@@ -88,6 +93,8 @@ icon_names! {
     Split,
     CutGeometry,
     UncutGeometry,
+    BringToFront,
+    SendToBack,
     JoinGeometry,
     SwitchJoinOrder,
     UnjoinGeometry,
@@ -146,11 +153,13 @@ icon_names! {
     Diameter,
     ArcLength,
     Crop,
+    AnnotationCrop,
     Units,
     Line,
     ReferenceLine,
     Arc,
     Flip,
+    FlipArrow,
     Attach,
     Detach,
     EditProfile,
@@ -182,6 +191,7 @@ icon_names! {
     Materials,
     Component,
     LoadFamily,
+    InsertFamily,
     Link,
     PointCloud,
     ImportCad,
@@ -202,6 +212,7 @@ icon_names! {
     Paint,
     Unpaint,
     Favorite,
+    StarterLibrary,
     FamilyEditor,
     TempHide,
     Reveal,
@@ -247,6 +258,7 @@ icon_names! {
     PartialEllipse,
     Polyline,
     PickLines,
+    OtherFace,
     JoinPolyline,
     ExplodePolyline,
     CurtainGridVertical,
@@ -755,6 +767,43 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(4.0, 21.0), (20.0, 3.0)]);
             }
         }
+        Icon::Array => {
+            // The same block three times in a row, an arrow along them.
+            for x in [3.0, 10.0, 17.0] {
+                g.closed(&[(x, 5.0), (x + 4.5, 5.0), (x + 4.5, 9.5), (x, 9.5)]);
+            }
+            g.line(&[(3.0, 18.0), (20.0, 18.0)]);
+            g.line(&[(18.0, 16.0), (20.0, 18.0), (18.0, 20.0)]);
+        }
+        Icon::ArrayRadial => {
+            // Blocks round a centre on an arc.
+            g.arc((12.0, 13.0), 8.0, 220.0, 320.0);
+            g.closed(&[(2.5, 8.3), (6.5, 8.3), (6.5, 12.3), (2.5, 12.3)]);
+            g.closed(&[(17.5, 8.3), (21.5, 8.3), (21.5, 12.3), (17.5, 12.3)]);
+            g.circle((12.0, 14.0), 1.2);
+        }
+        Icon::ArrayMatrix => {
+            // Rows and columns of the same block.
+            for (x, y) in [(3.0, 3.0), (14.0, 3.0), (3.0, 14.0), (14.0, 14.0)] {
+                g.closed(&[(x, y), (x + 7.0, y), (x + 7.0, y + 7.0), (x, y + 7.0)]);
+            }
+        }
+        Icon::ArrayPath => {
+            // Blocks along a curve, each turned with it.
+            for (x, y) in [(2.5, 16.5), (10.0, 8.5), (17.5, 2.5)] {
+                g.closed(&[(x, y), (x + 4.0, y), (x + 4.0, y + 4.0), (x, y + 4.0)]);
+            }
+            g.line(&[(6.5, 16.5), (10.0, 12.5)]);
+            g.line(&[(14.0, 8.5), (17.5, 6.0)]);
+        }
+        Icon::ArrayElevate => {
+            // Slabs stacked straight up, an arrow beside them.
+            for y in [3.5, 10.25, 17.0] {
+                g.closed(&[(3.0, y), (14.0, y), (14.0, y + 3.5), (3.0, y + 3.5)]);
+            }
+            g.line(&[(19.5, 21.0), (19.5, 3.5)]);
+            g.line(&[(17.0, 6.0), (19.5, 3.5), (22.0, 6.0)]);
+        }
         Icon::RepeatingDetail => {
             // A brick course: the same block again and again along a line.
             g.line(&[(2.0, 19.0), (22.0, 19.0)]);
@@ -835,6 +884,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // The block whole again, the box lifted clear of it.
             g.closed(&[(3.0, 11.0), (21.0, 11.0), (21.0, 21.0), (3.0, 21.0)]);
             g.closed(&[(9.0, 2.0), (15.0, 2.0), (15.0, 7.0), (9.0, 7.0)]);
+        }
+        Icon::BringToFront => {
+            // Two overlapping sheets, the upper right one whole over the lower left one.
+            g.closed(&[(10.0, 3.0), (21.0, 3.0), (21.0, 14.0), (10.0, 14.0)]);
+            g.line(&[(10.0, 10.0), (3.0, 10.0), (3.0, 21.0), (14.0, 21.0), (14.0, 14.0)]);
+        }
+        Icon::SendToBack => {
+            // The same two sheets, the upper right one gone behind the lower left one.
+            g.closed(&[(3.0, 10.0), (14.0, 10.0), (14.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(10.0, 10.0), (10.0, 3.0), (21.0, 3.0), (21.0, 14.0), (14.0, 14.0)]);
         }
         Icon::JoinGeometry | Icon::SwitchJoinOrder | Icon::UnjoinGeometry => {
             // An upright block through a level one, drawn as one outline. Joined, the upright one runs whole through the
@@ -1369,6 +1428,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(7.0, 3.0), (7.0, 17.0), (21.0, 17.0)]);
             g.line(&[(3.0, 7.0), (17.0, 7.0), (17.0, 21.0)]);
         }
+        Icon::AnnotationCrop => {
+            // The crop's two corners, and a letter with room round it between them.
+            g.line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            g.line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
+            g.line(&[(8.0, 17.0), (12.0, 7.0), (16.0, 17.0)]);
+            g.line(&[(9.6, 13.0), (14.4, 13.0)]);
+        }
         Icon::Units => {
             // A rectangular unit rule with alternating graduations.
             g.closed(&[(3.0, 6.0), (21.0, 6.0), (21.0, 18.0), (3.0, 18.0)]);
@@ -1397,6 +1463,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.cubic([(5.0, 15.0), (5.0, 3.0), (19.0, 3.0), (19.0, 15.0)]);
             // The third click: a smaller grip at its apex, where the arc passes through.
             g.closed(&[(10.0, 4.0), (14.0, 4.0), (14.0, 8.0), (10.0, 8.0)]);
+        }
+        Icon::FlipArrow => {
+            // Two arrowheads on one shaft, over the dashed line it turns about.
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(7.0, 8.0), (3.0, 12.0), (7.0, 16.0)]);
+            g.line(&[(17.0, 8.0), (21.0, 12.0), (17.0, 16.0)]);
+            g.line(&[(12.0, 3.0), (12.0, 6.0)]);
+            g.line(&[(12.0, 18.0), (12.0, 21.0)]);
         }
         Icon::Flip => {
             // Opposed arrows on either side of the wall centerline.
@@ -1766,6 +1840,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 8.0), (12.0, 13.0), (21.0, 8.0)]);
             g.line(&[(12.0, 13.0), (12.0, 21.0)]);
         }
+        Icon::InsertFamily => {
+            // A chair from the front: the back behind the seat, and three of the legs.
+            g.line(&[(5.0, 12.5), (5.0, 5.0), (12.0, 2.5), (12.0, 9.5)]);
+            g.closed(&[(5.0, 12.5), (12.0, 9.5), (19.0, 12.5), (12.0, 15.5)]);
+            g.line(&[(5.0, 12.5), (5.0, 18.5)]);
+            g.line(&[(12.0, 15.5), (12.0, 21.5)]);
+            g.line(&[(19.0, 12.5), (19.0, 18.5)]);
+        }
         Icon::LoadFamily => {
             // Load into an open container: entry path and arrow stay legible.
             g.line(&[(4.0, 12.0), (8.0, 12.0)]);
@@ -1942,6 +2024,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 (3.0, 9.6),
                 (9.2, 8.7),
             ]);
+        }
+        Icon::StarterLibrary => {
+            // Two shelves: books on the upper one, the last leaning, and boxes on the lower.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(6.5, 12.0), (6.5, 6.0), (9.5, 6.0), (9.5, 12.0)]);
+            g.line(&[(9.5, 7.5), (12.0, 7.5), (12.0, 12.0)]);
+            g.line(&[(14.0, 6.5), (17.5, 12.0)]);
+            g.line(&[(6.5, 21.0), (6.5, 16.0), (12.0, 16.0), (12.0, 21.0)]);
+            g.line(&[(12.0, 18.0), (17.5, 18.0), (17.5, 21.0)]);
         }
         Icon::PointElement => {
             // A reference point: a dot on a work plane seen at an angle, its normal standing up.
@@ -2433,6 +2525,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // A line, and the pointer that picks it.
             g.line(&[(3.0, 7.0), (21.0, 7.0)]);
             g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
+        }
+        Icon::OtherFace => {
+            // Two faces meeting at an edge, the profile on the upper one, and the arrow that takes it over to the other.
+            g.line(&[(3.0, 13.0), (13.0, 13.0), (13.0, 21.0)]);
+            g.line(&[(5.0, 13.0), (5.0, 8.0), (10.0, 8.0), (10.0, 13.0)]);
+            g.line(&[(13.0, 4.0), (18.0, 6.0), (20.0, 12.0)]);
+            g.line(&[(17.0, 10.0), (20.0, 12.5), (21.5, 9.0)]);
         }
         Icon::JoinPolyline => {
             // Two lines meeting at one grip: one line now.

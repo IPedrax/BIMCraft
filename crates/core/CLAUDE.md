@@ -45,10 +45,16 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 - **The library** (`library.rs`): each type, material, picture, family, parameter, view filter and template, phase, phase
   filter, option set and option is an `Entry` of `Model::library`, its id counting down from `LAST_ID` (999999) in the same id
   space. Code names entries as it always has; a file holds their GUIDs (`Model::to_json`, `names_from_file`). A new name
-  reference goes in `Element::lib_refs_mut` or `Model::lib_refs_mut`; a new kind of entry in `Kind` and `library_names` (and
+  reference goes in *Names* below; a new kind of entry in `Kind` and `library_names` (and
   `copy_definition` for Insert from File); a new rename calls `Library::renamed`. `Model::sync_library` (after every command)
   gives new entries theirs. A family's types and parameters are entries (`family: name`), so a component's type and instance
   values are GUIDs in a file; inside a family, its parts name its parameters as its formulas do.
+- **Names** (`names.rs`): one list of every name the model holds of a library entry, each with who holds it
+  (`Model::names_mut`; `Model::entry_names_mut` for one entry's). Renames, deletes, Purge Unused, the Asset Manager, Insert from
+  File and project files all read it, so a new tool needs no code in any of them. A type says what it names in its own
+  `names_mut`, which takes it apart in full: a new field doesn't compile until it says there whether it is a name. An element's
+  names go in `Element::names_mut`, a setting's in `Model::names_mut`. A name added to something files already hold is
+  `Slot::by_name`, since an older version can't read a GUID there. Then give `tests/library_names.rs` a row.
 - **Parts** hold their own `id` and `guid` (`Layer`, `Form`, `Symbol`; the `HasPart` trait, listed in `Library::parts` by
   `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`); the sync gives new ones (and a copy, which
   holds another's, its own; the one that held it before keeps it). A new kind of part implements `HasPart` and goes in
@@ -112,6 +118,9 @@ The core caches what it works out from the model and keeps the whole computation
   dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
   again). The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
   what went into the cut, compared whole, and shared by a model's copies.
+- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
+  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
+  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
@@ -119,6 +128,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
+- `render/family_elevation.rs`: the family editor's elevation renderer and the scene geometry it supplies for picking.
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).

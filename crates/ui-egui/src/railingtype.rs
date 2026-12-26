@@ -879,6 +879,12 @@ pub(crate) struct HostEdit {
     pub(crate) pick: Option<HostPick>,
 }
 
+/// The first stair, ramp or floor among `found`: what a pick of them makes a railing's host.
+pub(crate) fn host_among(m: &bimcraft_core::model::Model, found: &[bimcraft_core::model::Id]) -> Option<bimcraft_core::model::Id> {
+    use bimcraft_core::model::Element;
+    found.iter().copied().find(|id| matches!(m.elements.get(*id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Floor(_))))
+}
+
 impl BimApp {
     /// The one railing selected.
     fn railing_selected(&self) -> Option<bimcraft_core::model::Id> {
@@ -913,12 +919,8 @@ impl BimApp {
     /// Add or Remove picking: the first stair, ramp or floor among `found` joins the railing's hosts or leaves them, and
     /// the railing stays selected. Whether a pick was taken so.
     pub(crate) fn railing_host_pick_up(&mut self, found: &[bimcraft_core::model::Id]) -> bool {
-        use bimcraft_core::model::Element;
         let Some(HostEdit { railing, pick: Some(pick) }) = self.railing_hosts else { return false };
-        let m = Arc::clone(&self.session.model);
-        let host =
-            found.iter().copied().find(|id| matches!(m.elements.get(*id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Floor(_))));
-        if let Some(host) = host {
+        if let Some(host) = host_among(&self.session.model, found) {
             let key = if pick == HostPick::Add { "add" } else { "remove" };
             self.run("railing_hosts", json!({"id": railing, key: [host]}));
         }
@@ -947,8 +949,7 @@ impl BimApp {
                         edit.pick = (edit.pick != Some(HostPick::Remove)).then_some(HostPick::Remove);
                     }
                     let tip = msg!("Finish: stop editing the hosts");
-                    let finished =
-                        crate::inked_button(ui, Icon::Check, msg!("Finish"), false, tip, Some(crate::style::pal().context)).clicked();
+                    let finished = crate::finish_button(ui, msg!("Finish"), tip).clicked();
                     self.railing_hosts = (!finished).then_some(edit);
                     if finished {
                         self.selection = vec![edit.railing];

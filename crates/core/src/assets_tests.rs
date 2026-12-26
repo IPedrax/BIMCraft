@@ -94,6 +94,29 @@ fn a_picture_says_which_materials_its_texture_is() {
     assert_eq!(oak["size"], json!([2, 1]));
 }
 
+#[test]
+fn a_picture_says_which_families_and_components_hold_it_as_an_image_value_and_is_not_deleted() {
+    let bytes = tiny_skia::Pixmap::new(2, 1).unwrap().encode_png().unwrap();
+    let picture = crate::texture::Picture::import("label.png", &bytes).unwrap();
+    let key = picture.id();
+    let mut s = Session::new();
+    let family = json!({"name": "Box", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "to": 100}],
+        "images": {(key.clone()): picture},
+        "parameters": [{"name": "Plate", "kind": "image", "value": key}, {"name": "Photo", "kind": "image", "instance": true}]});
+    run(&mut s, "family", family);
+    let id = run(&mut s, "component", json!({"family": "Box", "type": "A", "at": [0, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"id": id, "params": {"Photo": key}}));
+    let v = run(&mut s, "assets", json!({"kind": "pictures"}));
+    let picture = v["pictures"].as_array().unwrap().iter().find(|p| p["name"] == key.as_str()).cloned().unwrap();
+    assert_eq!(picture["uses"], json!(2), "{picture}");
+    let users = picture["used_by"].as_array().unwrap();
+    assert!(users.iter().any(|u| u["kind"] == "family" && u["name"] == "Box"), "{picture}");
+    assert!(users.iter().any(|u| u["kind"] == "element"), "{picture}");
+    let e = s.execute("delete_assets", &json!({"pictures": [key]})).unwrap_err();
+    assert!(e.contains("is used by"), "{e}");
+    assert!(s.model.images.contains_key(&key));
+}
+
 /// A folder of this test's own, empty.
 fn dir(test: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("bimcraft-bima-{}-{test}", std::process::id()));
@@ -280,7 +303,71 @@ fn assets_brief_omits_used_by_and_surfaces_material_physical_properties() {
     assert_eq!(full_conc["density"], 2500.0);
     assert_eq!(full_conc["parameters"]["grade"], "C30/37");
 
+    // Families and types are listed as briefly.
+    for kind in ["families", "types"] {
+        let rows = |v: &Value| v[kind].as_array().unwrap().clone();
+        let brief = rows(&run(&mut s, "assets", json!({"kind": kind, "brief": true})));
+        assert!(!brief.is_empty() && brief.iter().all(|r| r.get("used_by").is_none() && r["uses"].is_u64()), "{kind}");
+        assert!(rows(&run(&mut s, "assets", json!({"kind": kind}))).iter().all(|r| r["used_by"].is_array()), "{kind}");
+    }
+
     // Unknown parameters are rejected cleanly.
     let err = s.execute("assets", &json!({"kind": "materials", "bogus": true})).unwrap_err();
     assert!(err.contains("bogus"), "{err}");
+}
+
+#[test]
+fn families_and_types_are_listed_with_what_uses_them() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let wall = *s.model.elements.keys().last().unwrap();
+    let type_name = serde_json::to_value(s.model.elements.get(wall).unwrap()).unwrap()["type"].as_str().unwrap().to_string();
+    let v = run(&mut s, "assets", json!({"kind": "types"}));
+    assert_eq!(v.as_object().unwrap().len(), 1);
+    let used = v["types"].as_array().unwrap().iter().find(|r| r["category"] == "wall" && r["name"] == type_name.as_str()).unwrap();
+    assert_eq!(used["used_by"], json!([{"kind": "element", "id": wall, "category": "wall"}]), "{used}");
+    assert!(used["guid"].is_string() && used["id"].is_u64(), "{used}");
+    // A fascia type's profile family, and the material it is of.
+    let shape = json!([{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]},
+                       {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]);
+    run(&mut s, "family", json!({"name": "Board", "category": "profile", "types": {"Small": {}}, "profile": shape}));
+    let material = s.model.materials.keys().next().unwrap().clone();
+    run(&mut s, "type", json!({"category": "fascia", "name": "Eave", "profile": "Board", "profile_type": "Small", "material": material}));
+    let v = run(&mut s, "assets", json!({}));
+    let (name, fascia) = s.model.types.fascia.iter().next().unwrap();
+    let user = |r: &Value, what: &str| {
+        r["used_by"].as_array().unwrap().contains(&json!({"kind": "type", "category": "fascia", "name": name, "what": what}))
+    };
+    let profile = row(&v, "families", &fascia.profile);
+    assert!(user(&profile, "profile"), "{profile}");
+    assert!(profile["category"] == "profile" && !profile["types"].as_array().unwrap().is_empty(), "{profile}");
+    assert!(user(&row(&v, "materials", &fascia.material), "material"));
+}
+
+/// Whatever the project names of what `assets` lists, its row says something uses it: held against `Model::lib_refs_mut`, so
+/// a reference added there and forgotten here fails.
+#[test]
+fn nothing_the_project_names_is_listed_as_unused() {
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    let users = crate::assets::users(&s.model);
+    let mut missed = std::collections::BTreeSet::new();
+    let mut m = (*s.model).clone();
+    m.lib_refs_mut(&mut |k, n| {
+        use crate::library::Kind::{Family, FillPattern, FilledRegionType, LinePattern, LineStyle, Material, Picture, Type};
+        let listed = matches!(k, Type(_) | Family | Material | Picture | FillPattern | FilledRegionType | LinePattern | LineStyle);
+        if listed && !n.is_empty() && !users.contains_key(&(k.clone(), n.clone())) {
+            missed.insert(format!("{k}: {n}"));
+        }
+    });
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+#[test]
+fn families_and_types_are_neither_deleted_nor_exported_here() {
+    let mut s = Session::new();
+    let family = s.model.families.keys().next().unwrap().clone();
+    let before = s.model.families.len();
+    assert!(s.execute("delete_assets", &json!({"families": [family]})).is_err());
+    assert_eq!(s.model.families.len(), before);
 }

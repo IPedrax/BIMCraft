@@ -229,6 +229,13 @@ pub fn patterns(language: Language) -> BTreeMap<String, LinePattern> {
     patterns
 }
 
+/// The line patterns a family's template starts it with, named in `language`: a project's starter patterns less those its
+/// grid types are drawn in. Its subcategories' Object Styles pick among them.
+pub fn family_patterns(language: Language) -> BTreeMap<String, LinePattern> {
+    let grid = grid_patterns(language);
+    patterns(language).into_iter().filter(|(n, _)| !grid.contains_key(n)).collect()
+}
+
 /// The line patterns the starter grid types are drawn in, named in `language`: the standards they follow describe one
 /// reading each, mm on paper.
 pub fn grid_patterns(language: Language) -> BTreeMap<String, LinePattern> {
@@ -310,6 +317,8 @@ pub struct DetailLine {
     pub cloud: Option<f64>,
     /// A revision cloud's revision, as it's issued: "Rev 2", "B".
     pub revision: Option<String>,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    pub order: i32,
 }
 
 crate::curve_struct! {
@@ -327,6 +336,8 @@ crate::curve_struct! {
         cloud: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revision: Option<String>,
+        #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+        order: i32,
     }
 }
 
@@ -342,6 +353,7 @@ impl TryFrom<RawDetailLine> for DetailLine {
             centre_mark: r.centre_mark,
             cloud: r.cloud,
             revision: r.revision,
+            order: r.order,
         })
     }
 }
@@ -356,6 +368,7 @@ impl From<DetailLine> for RawDetailLine {
             centre_mark: l.centre_mark,
             cloud: l.cloud,
             revision: l.revision,
+            order: l.order,
             ..RawDetailLine::default()
         };
         r.set(&l.curve);

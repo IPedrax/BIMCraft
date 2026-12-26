@@ -23,8 +23,10 @@ use super::sketch::reader;
 use super::*;
 use bimcraft_core::family::constraints::{CopyRefused, Copying, Edit, MoveRefused, Moving, Named, Stays};
 use bimcraft_core::family::sketch::FormCurve;
+use bimcraft_core::family::sketch::FormLine;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{DimRef, Family, FamilyDimension, NestedInstance, Unsat, Val};
+use bimcraft_core::flips::FlipArrow;
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 
@@ -188,6 +190,7 @@ fn stays_said(s: &Stays, names: &Names) -> String {
         Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),
         Stays::Formula(n) => tf("A number of {} the move would change is worked out by a formula: change it in Family Types.", &[&said(n)]),
         Stays::Hosted(n) => tf("{} would leave the plane it is drawn on: move that plane with it.", &[&said(n)]),
+        Stays::Follows(n) => tf("{} follows other parts of the family: take those along, or edit its path.", &[&said(n)]),
         Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to move.", &[&said(n)]),
         Stays::Code(n) => tf("{} stands where its code puts it: change its code to move it.", &[&said(n)]),
     }
@@ -207,7 +210,51 @@ fn shifted(e: &mut Expr, by: f64) -> bool {
     }
 }
 
+/// How near the line it turns its family about a flip arrow is let go to go back on it, mm: it stays under the pointer there.
+const ON_LINE: f64 = 40.0;
+
+/// Flip arrow `a` moved by `by` in a family whose origin is `origin`. Its place may be a formula, as a new door's is by its
+/// wall: what it moves by is added to it, so it still goes with its wall.
+fn shift_arrow(a: &mut FlipArrow, origin: [f64; 3], by: [f64; 2]) {
+    for (k, e) in a.at.iter_mut().enumerate() {
+        let across = a.way.along().0.abs() > 0.5;
+        *e = match &*e {
+            _ if by[k].abs() <= 1e-9 => continue,
+            Expr::Number(v) => {
+                let v = ((v + by[k]) * 100.0).round() / 100.0;
+                let on_line = (k == 0) == across && (v - origin[k]).abs() <= ON_LINE;
+                Expr::Number(if on_line { origin[k] } else { v })
+            }
+            Expr::Formula(f) => Expr::Formula(added(f, by[k])),
+        };
+    }
+}
+
+/// Formula `f` and `by` more, whole hundredths: into the number it ends by adding or taking away, else after it.
+fn added(f: &str, by: f64) -> String {
+    let f = f.trim();
+    let tail = [" + ", " - "].into_iter().filter_map(|op| f.rfind(op).map(|i| (i, op))).max();
+    let (head, was) = tail
+        .filter(|(i, _)| f[..*i].matches('(').count() == f[..*i].matches(')').count())
+        .and_then(|(i, op)| {
+            let n = f[i + op.len()..].trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)?;
+            Some((&f[..i], if op == " - " { -n } else { n }))
+        })
+        .unwrap_or((f, 0.0));
+    let sum = ((was + by) * 100.0).round() / 100.0;
+    match sum {
+        0.0 => head.to_string(),
+        s if s < 0.0 => format!("{head} - {}", -s),
+        s => format!("{head} + {s}"),
+    }
+}
+
 impl FamilyEditor {
+    /// Whether symbol `i` is a flip arrow.
+    pub(super) fn is_flip_arrow(&self, i: usize) -> bool {
+        self.symbols.get(i).is_some_and(|y| matches!(y.part, super::Part::Flip(_)))
+    }
+
     /// Whether the selection holds a connector with no place of its own (an electrical device's may have none): a move leaves
     /// it where it is, which the status bar says as the move begins.
     pub(super) fn unplaced_connector_selected(&self) -> bool {
@@ -333,11 +380,15 @@ impl FamilyEditor {
     pub(super) fn copy_picked(&mut self, items: &[Picked]) -> Result<(Vec<Picked>, Vec<Picked>, Origin), String> {
         let f = self.family()?;
         let mut c = Copying::default();
+        let mut model_lines = Vec::new();
         for p in items {
             match *p {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
+                Picked::ModelLine(g) => model_lines.push(g),
                 Picked::Form(i) => c.forms.push(i),
+                // A family takes one flip arrow a way, so there are no two of one.
+                Picked::Symbol(i) if self.is_flip_arrow(i) => {}
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
                 Picked::Nested(i) => c.nested.push(i),
@@ -345,7 +396,20 @@ impl FamilyEditor {
             }
         }
         let copies = f.copies(&c).map_err(|r| copy_said(&r, &f))?;
-        let (moved, selected, origin) = self.add_copies(copies, Some(&c));
+        let planes = copies.guids.clone();
+        let (mut moved, mut selected, origin) = self.add_copies(copies, Some(&c));
+        // A model line's copy: on the copy of its plane or its line where that is copied with it.
+        for g in model_lines {
+            let Some(l) = self.model_lines.iter().find(|l| l.guid == g) else { continue };
+            let host = match l.host {
+                PlaneRef::Plane(h) => PlaneRef::Plane(planes.get(&h).copied().unwrap_or(h)),
+                PlaneRef::Line(h, face) => PlaneRef::Line(planes.get(&h).copied().unwrap_or(h), face),
+            };
+            let copy = bimcraft_core::family::ModelLine { id: Default::default(), guid: Guid::new(), host, ..l.clone() };
+            moved.push(Picked::ModelLine(copy.guid));
+            selected.push(Picked::ModelLine(copy.guid));
+            self.model_lines.push(copy);
+        }
         if moved.is_empty() {
             return Err(t("Nothing selected here can be copied.").to_string());
         }
@@ -406,6 +470,8 @@ impl FamilyEditor {
             moved.push(Picked::Symbol(self.symbols.len()));
             self.symbols.push(SymbolText::of(y));
         }
+        // A group all of whose symbols were copied: another of its name.
+        self.groups.extend(copies.groups.iter().cloned());
         origin.connectors = (self.connectors.len(), c.connectors.clone());
         for k in &copies.connectors {
             moved.push(Picked::Connector(self.connectors.len()));
@@ -561,7 +627,12 @@ impl FamilyEditor {
                 Picked::Symbol(i) => {
                     let Some(s) = self.symbols.get(i) else { continue };
                     let mut y = s.symbol()?;
-                    let by = |p: &mut [Expr; 2]| shifted(&mut p[0], d[0]) && shifted(&mut p[1], d[1]);
+                    // Its numbers are its plane's x and y, less what the plane it is on moved by itself.
+                    let fr = f.frame(&y.host)?;
+                    let host = moving.host_shift(&f, &y.host, d);
+                    let own = [d[0] - host[0], d[1] - host[1], d[2] - host[2]];
+                    let along = |a: [f64; 3]| own[0] * a[0] + own[1] * a[1] + own[2] * a[2];
+                    let by = |p: &mut [Expr; 2]| shifted(&mut p[0], along(fr.x)) && shifted(&mut p[1], along(fr.y));
                     let mut ok = y.line.iter_mut().all(by);
                     if let Some(c) = y.arc.as_mut() {
                         ok &= by(&mut c.centre);
@@ -572,9 +643,12 @@ impl FamilyEditor {
                     if let Some(c) = y.dot.as_mut() {
                         ok &= by(&mut c.centre);
                     }
-                    // A filled area goes with it: every point of every ring.
+                    if let Some(a) = y.flip.as_mut() {
+                        shift_arrow(a, f.origin(), [d[0], d[1]]);
+                    }
+                    // A filled area goes with it: every line of its sketch.
                     if let Some(f) = y.fill.as_mut() {
-                        ok &= f.rings.iter_mut().flatten().all(by);
+                        ok &= f.sketch.iter_mut().flat_map(FormLine::points_mut).all(by);
                     }
                     if !ok {
                         let was = Origin::back(&names.origin.symbols, i);
@@ -599,6 +673,18 @@ impl FamilyEditor {
                             m.at[k] += by;
                         }
                     }
+                }
+                Picked::ModelLine(g) => {
+                    // Along its plane, and with the plane where that moves.
+                    let Some(k) = self.model_lines.iter().position(|l| l.guid == g) else { continue };
+                    let line = f.model_lines.iter().find(|l| l.guid == g).cloned().unwrap_or_default();
+                    let z = f.frame(&line.host)?.z;
+                    let host = moving.host_shift(&f, &line.host, d);
+                    let off: f64 = (0..3).map(|i| (d[i] - host[i]) * z[i]).sum();
+                    let by: [f64; 3] = std::array::from_fn(|i| d[i] - off * z[i]);
+                    let l = &mut self.model_lines[k];
+                    l.start = std::array::from_fn(|i| line.start[i] + by[i]);
+                    l.end = std::array::from_fn(|i| line.end[i] + by[i]);
                 }
                 Picked::Form(_) | Picked::Plane(_) | Picked::Line(_) => {}
             }

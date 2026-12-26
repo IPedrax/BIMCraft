@@ -5,16 +5,20 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_i18n::msg;
 
 use crate::geom::P2;
 use crate::graphics::{self, Look};
+use crate::headings::HeadingFamily;
+use crate::ids::Changed;
 use crate::language::Language;
-use crate::model::{Element, Guid, Id, Key, Model, Schedule, Viewport};
+use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
+use crate::text::TextType;
+use crate::viewport::TitleSource;
 use crate::{font, schedule, table, view3d};
 
 pub(crate) mod detail;
@@ -81,7 +85,11 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
         // A plan turned to true north takes the paper it turned takes: its points as they lie on the sheet.
         Element::Level(_) | Element::PlanView(_) => render::plan_extent(m, view).into_iter().map(|p| turn(p, angle)).collect(),
         Element::Section(_) | Element::Elevation(_) => render::section_extent(m, &work.of(m, view), view, k, 1.0)?.to_vec(),
-        Element::DetailView(_) => render::detail_extent(m, view)?.into_iter().map(|p| turn(p, angle)).collect(),
+        Element::DetailView(v) => {
+            // A detail of a section or an elevation is seen along its own line, which starts where its region does.
+            let from = if m.section_geometry(view).is_some() { P2(v.region[0].0, 0.0) } else { P2(0.0, 0.0) };
+            render::detail_extent(m, view)?.into_iter().map(|p| turn(p - from, angle)).collect()
+        }
         Element::Schedule(sc) => {
             let (width, height) = table_size(&table_of(m, m.elements.id(view), sc));
             return Some(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width, height });
@@ -108,6 +116,65 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
     let side = |d: f64| ((d * k + 2.0 * ROOM * DENSITY).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
     let c = turn(P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), -angle);
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
+}
+
+/// What `margins` round view `view`'s crop region (left, bottom, right, top, mm on paper at the view's own scale) take of the paper
+/// past its frame at 1 : `scale`, mm: the frame itself leaves some room round the crop region.
+fn past_frame(m: &Model, view: impl Key, scale: f64, margins: [f64; 4]) -> [f64; 4] {
+    let view = m.guid(view);
+    // A section's frame leaves room for its datums over and under its crop region.
+    let datums = if m.section_geometry(view).is_some() { render::GRID_PAST / scale } else { 0.0 };
+    let [left, bottom, right, top] = margins.map(|v| v * graphics::scale_of(m, view) / scale);
+    [left - ROOM, bottom - ROOM - datums, right - ROOM, top - ROOM - datums].map(|v| v.max(0.0))
+}
+
+/// The room a piece of annotation is given past the point it was placed by, where no margin says how far it may go, mm on paper.
+const PIECE: f64 = 10.0;
+/// The most a side takes for annotation with the annotation crop off, mm on paper: what stands farther out is a stray, which
+/// neither takes the view's title away from it nor makes an exported picture mostly empty.
+const OFF_MOST: f64 = 100.0;
+
+/// The margins view `view`'s annotation stands in, mm on paper at its own scale. With its annotation crop on, a margin with
+/// something in it whole and an empty one not at all, so that an empty one neither keeps a view off a sheet it fits nor moves its
+/// title. Turned off, as far as its annotation reaches. Never set, a section's as before there was one: none.
+fn stood_in(m: &Model, view: impl Key) -> [f64; 4] {
+    let view = m.guid(view);
+    let Some(a) = crate::annotation_crop::of(m, view) else { return [0.0; 4] };
+    if (a.on && a.margins() == [0.0; 4]) || (!a.on && crate::annotation_crop::held(m, view).is_none()) {
+        return [0.0; 4];
+    }
+    let (margins, n) = (a.margins(), graphics::scale_of(m, view));
+    let reach = crate::annotation_crop::reach(m, view, if a.on { f64::INFINITY } else { (OFF_MOST - PIECE) * n });
+    std::array::from_fn(|k| match reach[k] {
+        far if far <= 0.0 => 0.0,
+        _ if a.on => margins[k],
+        far => far / n + PIECE,
+    })
+}
+
+/// The paper round its frame view `view` takes at 1 : `scale`, for the annotation that stands there.
+fn past_used(m: &Model, view: impl Key, scale: f64) -> [f64; 4] {
+    let view = m.guid(view);
+    past_frame(m, view, scale, stood_in(m, view))
+}
+
+/// [`framing`] of a view on paper of its own, which has nothing round it for its annotation to run onto: grown by what its
+/// annotation crop keeps past its frame or, with that off, by how far its annotation reaches.
+pub(crate) fn framing_alone(m: &Model, view: impl Key, scale: f64) -> Option<View> {
+    let view = m.guid(view);
+    let v = framing(m, view, scale)?;
+    let margins = match crate::annotation_crop::of(m, view).filter(|a| a.on) {
+        Some(a) if crate::annotation_crop::region(m, view).is_some() => a.margins(),
+        _ => stood_in(m, view),
+    };
+    let [left, bottom, right, top] = past_frame(m, view, scale, margins).map(|x| x * DENSITY);
+    if [left, bottom, right, top] == [0.0; 4] {
+        return Some(v);
+    }
+    let middle = v.px(P2(v.cx, v.cy));
+    let c = v.mm((middle.0 + ((right - left) / 2.0) as f32, middle.1 + ((bottom - top) / 2.0) as f32));
+    let side = |now: u32, more: f64| (f64::from(now) + more).ceil().clamp(1.0, f64::from(u32::MAX)) as u32;
+    Some(View { cx: c.0, cy: c.1, width: side(v.width, left + right), height: side(v.height, bottom + top), ..v })
 }
 
 /// `p` turned `angle` degrees counter-clockwise about the origin.
@@ -182,6 +249,115 @@ pub fn follow_scale(m: &mut Model, view: impl Key, scale: f64) {
     }
 }
 
+/// The sections and elevations (and their callouts) on sheets, each once, with the viewports each is on.
+fn placed_sections(m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    let mut out: BTreeMap<Guid, Vec<Id>> = BTreeMap::new();
+    for id in m.lookup().rare("viewport") {
+        if let Some(Element::Viewport(vp)) = m.elements.get(id)
+            && m.section_geometry(vp.view).is_some()
+        {
+            out.entry(vp.view).or_default().push(id);
+        }
+    }
+    out
+}
+
+/// The sections and elevations on sheets whose level heads may take another room in `m` than in `before`: every one when a
+/// level, a level type, a family that draws a head or the units changed, else those that changed themselves.
+fn reheaded(before: &Model, m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    fn drawn_by(m: &Model) -> impl Iterator<Item = Option<&crate::family::Family>> {
+        m.level_types.values().map(|t| m.heading_family(&t.heading))
+    }
+    let mut views: Option<BTreeSet<Guid>> = Some(BTreeSet::new());
+    match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) => {
+            for id in ids {
+                for e in [before.elements.get(id), m.elements.get(id)].into_iter().flatten() {
+                    match e {
+                        Element::Level(_) => views = None,
+                        Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) => {
+                            if let Some(views) = &mut views {
+                                views.insert(m.guid(id));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Changed::All => views = None,
+    }
+    if views.is_some() && (before.level_types != m.level_types || before.units != m.units || drawn_by(before).ne(drawn_by(m))) {
+        views = None;
+    }
+    if views.as_ref().is_some_and(BTreeSet::is_empty) {
+        return BTreeMap::new();
+    }
+    let mut placed = placed_sections(m);
+    placed.retain(|view, _| views.as_ref().is_none_or(|v| v.contains(view)));
+    placed
+}
+
+/// The viewports to move, each with its new `at` and `title_offset`, for the model to stay where it stood on its sheets in
+/// `before` although its level heads take another room in `m`: another type, a rename, a level deleted, a head turned on or
+/// jogged. A viewport stands by the middle of its frame, which has room for the heads, so it moves by half of what the room at
+/// one side gained over the other, and its title, which hangs from the frame's corner, moves back by as much. One placed or
+/// changed since `before` stays where it was put.
+pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
+    let mut moved = Vec::new();
+    // Views that say nothing of their levels have the same room at the same scale.
+    let mut plain: [BTreeMap<u64, render::HeadRoom>; 2] = Default::default();
+    let works: [Work; 2] = Default::default();
+    for (view, viewports) in reheaded(before, m) {
+        if before.section_geometry(view).is_none() {
+            continue;
+        }
+        let mut room = |i: usize, m: &Model| {
+            if m.elements.get(view).and_then(crate::level_heads::of_element).is_some_and(|h| h.is_empty()) {
+                let scale = graphics::scale_of(m, view).to_bits();
+                plain[i].entry(scale).or_insert_with(|| render::HeadRoom::of(m, view)).clone()
+            } else {
+                render::HeadRoom::of(m, view)
+            }
+        };
+        let rooms = [room(0, before), room(1, m)];
+        if rooms[0] == rooms[1] {
+            continue;
+        }
+        // Only a jog reaches past the view's heights, and only then is it worth the model's solids to find them.
+        let mut bare = |i: usize, m: &Model| {
+            let (lo, hi) =
+                if rooms[i].jogs() { render::section_span_heights(m, &works[i].of(m, view), view).unwrap_or_default() } else { (0.0, 0.0) };
+            [P2(0.0, lo), P2(0.0, hi)]
+        };
+        let bare = [bare(0, before), bare(1, m)];
+        for id in viewports {
+            let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
+            if before.elements.get(id) != m.elements.get(id) {
+                continue;
+            }
+            // How far the room goes out past the bare box, mm on paper.
+            let past = |i: usize| {
+                let [lo, hi] = rooms[i].round(bare[i], vp.scale / DENSITY);
+                [lo - bare[i][0], hi - bare[i][1]].map(|p| p * (1.0 / vp.scale))
+            };
+            let (was, now) = (past(0), past(1));
+            let by = (now[0] + now[1] - was[0] - was[1]) * 0.5;
+            let grown = (now[1] - now[0] - (was[1] - was[0])) * 0.5;
+            let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+            let (sin, cos) = (f64::from(sin), f64::from(cos));
+            let by = P2(by.0 * cos - by.1 * sin, by.0 * sin + by.1 * cos);
+            // How far the turned frame's left and bottom go out from its middle.
+            let out = P2(grown.0 * cos.abs() + grown.1 * sin.abs(), grown.0 * sin.abs() + grown.1 * cos.abs());
+            let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + out - by));
+            if to != (vp.at, vp.title_offset) {
+                moved.push((id, to.0, to.1));
+            }
+        }
+    }
+    moved
+}
+
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest
 /// offered project scale from the default up at which [`spot`] finds it and its title a place in the
 /// sheet's room, clear of the views there and the title block (or in the title block's drawing
@@ -210,15 +386,16 @@ pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
 }
 
 /// Viewport `id`'s four corners on its paper, mm, turned about its `at` as it is: top left, top right,
-/// bottom right, bottom left of the plain frame. None when it isn't a viewport or its view can't be framed.
+/// bottom right, bottom left of the plain frame, with the annotation its margins keep past it. None when it isn't a viewport or its view can't be framed.
 pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
     let P2(w, h) = size(m, vp.view, vp.scale)?;
     let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
     let (sin, cos) = (f64::from(sin), f64::from(cos));
     let at = |(x, y): (f64, f64)| P2(vp.at.0 + x * cos - y * sin, vp.at.1 + x * sin + y * cos);
-    let (w, h) = (w / 2.0, h / 2.0);
-    Some([at((-w, h)), at((w, h)), at((w, -h)), at((-w, -h))])
+    let [left, bottom, right, top] = past_used(m, vp.view, vp.scale);
+    let (west, south, east, north) = (-w / 2.0 - left, -h / 2.0 - bottom, w / 2.0 + right, h / 2.0 + top);
+    Some([at((west, north)), at((east, north)), at((east, south)), at((west, south))])
 }
 
 /// [`frame`], a section's of `work`.
@@ -232,39 +409,60 @@ fn frame_in(m: &Model, work: &Work, id: impl Key) -> Option<(View, (f32, f32))> 
 /// Clearance between automatically placed views and the title block, mm.
 const GAP: f64 = 10.0;
 
-/// How a viewport's title is set: whether it shows, how far it moves from its base place, its margin from the frame and
-/// the text type (none for the built-in single-stroke lettering).
+/// How a viewport's title is set: whether its standard title shows, whether its automatic scale line and its rule show,
+/// how far it moves from its base place, its margin from the frame, how much wider than the name its rule is, where the
+/// name sits on the rule and the text type (none for the built-in single-stroke lettering); or an annotation family as
+/// the title, with its type, offset and parameter links.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TitleStyle {
+    pub source: TitleSource,
+    pub family: Option<HeadingFamily>,
     pub visible: bool,
+    pub scale_visible: bool,
+    pub rule_visible: bool,
+    pub rule_extra: f64,
+    pub alignment: TitleAlign,
     pub offset: P2,
     pub margin: f64,
-    pub type_name: Option<String>,
-    /// What the title says, with `{Parameter}` fields filled from the view.
+    pub format: Option<TextType>,
+    /// What the standard title says, with `{Parameter}` fields filled from the view.
     pub text: String,
 }
 
 impl Default for TitleStyle {
     fn default() -> TitleStyle {
         TitleStyle {
+            source: TitleSource::Standard,
+            family: None,
             visible: true,
+            scale_visible: true,
+            rule_visible: true,
+            rule_extra: crate::model::TITLE_RULE_EXTRA,
+            alignment: TitleAlign::Left,
             offset: P2(0.0, 0.0),
             margin: crate::model::TITLE_MARGIN,
-            type_name: None,
+            format: None,
             text: crate::model::DEFAULT_TITLE_TEXT.into(),
         }
     }
 }
 
 impl TitleStyle {
-    /// The title settings a viewport holds.
-    pub fn of(vp: &Viewport) -> TitleStyle {
+    /// The title settings a viewport has: styling from its viewport type, position offset from the viewport itself.
+    pub fn of(m: &Model, vp: &Viewport) -> TitleStyle {
+        let t = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
         TitleStyle {
-            visible: vp.title_visible,
+            source: t.title_source,
+            family: t.title_family.clone(),
+            visible: t.title_visible,
+            scale_visible: t.title_scale_visible,
+            rule_visible: t.title_rule_visible,
+            rule_extra: t.title_rule_extra,
+            alignment: t.title_alignment,
             offset: vp.title_offset,
-            margin: vp.title_margin,
-            type_name: vp.title_type.clone(),
-            text: vp.title_text.clone(),
+            margin: t.title_margin,
+            format: t.title_format.clone(),
+            text: t.title_text.clone(),
         }
     }
 }
@@ -334,6 +532,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Computation Height", m.field(l.computation_height));
             push("Crop View", title_yes_no(m, l.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, l.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::PlanView(p) => {
             let level = m.elements.id(p.level).and_then(|id| match m.elements.get(id) {
@@ -348,6 +547,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             }
             push("Crop View", title_yes_no(m, p.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, p.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
             push("Section Box", title_yes_no(m, p.section_box));
         }
         Element::Section(s) => {
@@ -362,6 +562,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Far Clip Offset", s.depth.map_or_else(|| m.language.word("No Clip").to_string(), |x| m.field(x)));
             push("Crop View", title_yes_no(m, s.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, s.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::Elevation(s) => {
             if let Some(n) = s.number.as_ref().filter(|n| !n.trim().is_empty()) {
@@ -375,6 +576,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Far Clip Offset", s.depth.map_or_else(|| m.language.word("No Clip").to_string(), |x| m.field(x)));
             push("Crop View", title_yes_no(m, s.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, s.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::DetailView(d) => {
             if !d.number.trim().is_empty() {
@@ -449,7 +651,8 @@ pub fn title_text_resolved(m: &Model, view: impl Key, scale: f64, angle: f64, de
 /// or its view is gone.
 pub fn title_text(m: &Model, viewport: impl Key) -> Option<String> {
     let Some(Element::Viewport(vp)) = m.elements.get(viewport) else { return None };
-    Some(title_text_resolved(m, vp.view, vp.scale, vp.angle, vp.detail_number, &vp.title_text))
+    let ty = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
+    Some(title_text_resolved(m, vp.view, vp.scale, vp.angle, vp.detail_number, &ty.title_text))
 }
 
 /// Whether view `view` takes a title under its frame on a sheet: every view but a schedule or a panel schedule, whose
@@ -458,31 +661,52 @@ pub fn has_view_title(m: &Model, view: impl Key) -> bool {
     matches!(m.elements.get(view), Some(e) if m.view_name(view).is_some() && !matches!(e, Element::Schedule(_) | Element::PanelSchedule(_)))
 }
 
+/// An annotation family drawn as a viewport title: its family, its resolved parameter values and its paper anchor.
+struct FamilyTitle {
+    name: String,
+    values: BTreeMap<String, crate::family::Val>,
+    at: P2,
+}
+
 /// Where a viewport's title stands, and what it is lettered with: its name, rule and scale on paper in mm, and the box
-/// they take. Computed once for drawing, bounds, automatic placement and the mouse.
+/// they take; or its annotation family's values and anchor. Computed once for drawing, bounds, automatic placement and
+/// the mouse.
 struct TitlePlan {
     name: String,
-    scale: String,
+    /// None when the automatic scale line is hidden (`title_scale_visible` off): no scale text, layout, place or bounds.
+    scale: Option<String>,
     /// None: the built-in single-stroke lettering, 3 mm for the name and 2 mm for the scale.
     tt: Option<crate::text::TextType>,
     scale_tt: Option<crate::text::TextType>,
     name_layout: Option<crate::text::Layout>,
     scale_layout: Option<crate::text::Layout>,
-    /// Paper mm: the line's left end and height, and the line's length.
+    /// Paper mm: the line's left end and height, and the line's length (name width plus `rule_extra`).
     x: f64,
     rule_y: f64,
     rule_len: f64,
+    rule_visible: bool,
     /// Paper mm, top left of the name's and the scale's layout (for a project text type); for the built-in lettering,
-    /// where the legacy drawing puts their centres.
+    /// where the legacy drawing puts their left ends.
     name_at: P2,
-    scale_at: P2,
+    scale_at: Option<P2>,
     /// Paper mm, the least and greatest corners of the title as drawn (including its border when its type has one).
     bounds: [P2; 2],
+    /// The annotation family drawing the title when its source is a family; none for the standard title.
+    family: Option<FamilyTitle>,
 }
 
 impl TitlePlan {
     fn color(&self) -> Rgb {
         self.tt.as_ref().map_or(INK, |t| Rgb(t.color[0], t.color[1], t.color[2]))
+    }
+}
+
+/// How far along a rule `line_len` mm long a text `width` mm wide sits, mm from the rule's left end.
+fn title_shift(alignment: TitleAlign, line_len: f64, width: f64) -> f64 {
+    match alignment {
+        TitleAlign::Left => 0.0,
+        TitleAlign::Center => (line_len - width) / 2.0,
+        TitleAlign::Right => line_len - width,
     }
 }
 
@@ -497,7 +721,7 @@ fn title_plan(
     detail_number: Option<u64>,
     style: &TitleStyle,
 ) -> Option<TitlePlan> {
-    if !style.visible || !has_view_title(m, view) {
+    if !has_view_title(m, view) || (style.source == TitleSource::Standard && !style.visible) {
         return None;
     }
     let P2(w, h) = size(m, view, scale)?;
@@ -505,27 +729,64 @@ fn title_plan(
     let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
     let (across, up) = (w / 2.0 * c + h / 2.0 * s, w / 2.0 * s + h / 2.0 * c);
     let left = at.0 - across;
-    let bottom = at.1 - up;
+    // Under the annotation that runs past the frame on the side that lies at the bottom.
+    let past = past_used(m, view, scale);
+    let bottom = at.1 + turned_box(P2(w, h), past, angle)[1].min(-up);
     let x = left + style.margin + style.offset.0;
     let y0 = bottom + style.offset.1;
+    if style.source == TitleSource::Family {
+        let hf = style.family.as_ref()?;
+        let family = m.families.get(&hf.family).filter(|f| f.is_annotation())?;
+        let values = title_family_values(m, hf, family, view, scale, angle, detail_number).ok()?;
+        let [lo, hi] = crate::family::annotation::bounds(family, &values).ok()??;
+        let at = P2(x + hf.offset[0], y0 + hf.offset[1]);
+        return Some(TitlePlan {
+            name: String::new(),
+            scale: None,
+            tt: None,
+            scale_tt: None,
+            name_layout: None,
+            scale_layout: None,
+            x: at.0,
+            rule_y: at.1,
+            rule_len: 0.0,
+            rule_visible: false,
+            name_at: at,
+            scale_at: None,
+            bounds: [P2(at.0 + lo.0, at.1 + lo.1), P2(at.0 + hi.0, at.1 + hi.1)],
+            family: Some(FamilyTitle { name: hf.family.clone(), values, at }),
+        });
+    }
     let name = title_text_resolved(m, view, scale, angle, detail_number, &style.text);
-    let scale_text = m.units.scale(scale);
-    let tt = style.type_name.as_ref().and_then(|n| m.text_types.get(n).cloned());
+    let tt = style.format.clone();
     match tt {
         None => {
             // The built-in lettering, exactly as it always drew: 3 mm name, 2 mm scale.
             const NAME: f64 = 3.0;
             const SCALE: f64 = 2.0;
-            let name_width = f64::from(font::width(&name.to_uppercase(), (NAME * DENSITY) as f32)) / DENSITY;
-            let rule_len = f64::from(font::width(&name, (NAME * DENSITY) as f32)) / DENSITY + 10.0;
-            let scale_width = f64::from(font::width(&scale_text, (SCALE * DENSITY) as f32)) / DENSITY;
-            let name_at = P2(x, y0 - 5.0);
+            let name_width = f64::from(font::width(&name, (NAME * DENSITY) as f32)) / DENSITY;
+            let rule_len = name_width + style.rule_extra;
+            let name_at = P2(x + title_shift(style.alignment, rule_len, name_width), y0 - 5.0);
             let rule_y = y0 - 8.0;
-            let scale_at = P2(x, y0 - 11.0);
-            let bounds = [P2(x, y0 - 12.0), P2(x + name_width.max(rule_len).max(scale_width), y0 - 3.5)];
+            let mut lo = P2(name_at.0, y0 - 6.5);
+            let mut hi = P2(name_at.0 + name_width, y0 - 3.5);
+            if style.rule_visible {
+                lo = P2(lo.0.min(x), lo.1.min(rule_y));
+                hi = P2(hi.0.max(x + rule_len), hi.1.max(rule_y));
+            }
+            let (scale, scale_at) = if style.scale_visible {
+                let scale_text = m.units.scale(scale);
+                let scale_width = f64::from(font::width(&scale_text, (SCALE * DENSITY) as f32)) / DENSITY;
+                let scale_at = P2(x + title_shift(style.alignment, rule_len, scale_width), y0 - 11.0);
+                lo = P2(lo.0.min(scale_at.0), lo.1.min(y0 - 12.0));
+                hi = P2(hi.0.max(scale_at.0 + scale_width), hi.1.max(y0 - 10.0));
+                (Some(scale_text), Some(scale_at))
+            } else {
+                (None, None)
+            };
             Some(TitlePlan {
                 name,
-                scale: scale_text,
+                scale,
                 tt: None,
                 scale_tt: None,
                 name_layout: None,
@@ -533,45 +794,103 @@ fn title_plan(
                 x,
                 rule_y,
                 rule_len,
+                rule_visible: style.rule_visible,
                 name_at,
                 scale_at,
-                bounds,
+                bounds: [lo, hi],
+                family: None,
             })
         }
         Some(tt) => {
-            let scale_tt = tt.scaled(2.0 / 3.0);
             let name_layout = crate::text::layout(&tt, &name, &crate::text::styles(&tt, &name, false, &[]));
-            let scale_layout = crate::text::layout(&scale_tt, &scale_text, &crate::text::styles(&scale_tt, &scale_text, false, &[]));
             let h_name = tt.size;
-            let name_at = P2(x, y0 - 3.5);
             let rule_y = y0 - 5.0 - h_name;
-            let rule_len = name_layout.width + 10.0;
-            let scale_at = P2(x, rule_y - 2.0);
+            let rule_len = name_layout.width + style.rule_extra;
+            let name_at = P2(x + title_shift(style.alignment, rule_len, name_layout.width), y0 - 3.5);
             let frame_of = |tt: &crate::text::TextType, layout: &crate::text::Layout, top_left: P2| -> [P2; 2] {
                 let by = if tt.border { tt.border_offset } else { 0.0 };
                 let [l, top, r, b] = layout.frame(by);
                 [P2(top_left.0 + l, top_left.1 - b), P2(top_left.0 + r, top_left.1 - top)]
             };
             let a = frame_of(&tt, &name_layout, name_at);
-            let b = frame_of(&scale_tt, &scale_layout, scale_at);
-            let lo = P2(a[0].0.min(b[0].0).min(x), a[0].1.min(b[0].1).min(rule_y));
-            let hi = P2(a[1].0.max(b[1].0).max(x + rule_len), a[1].1.max(b[1].1).max(rule_y));
+            let mut lo = a[0];
+            let mut hi = a[1];
+            if style.rule_visible {
+                lo = P2(lo.0.min(x), lo.1.min(rule_y));
+                hi = P2(hi.0.max(x + rule_len), hi.1.max(rule_y));
+            }
+            let (scale, scale_tt, scale_layout, scale_at) = if style.scale_visible {
+                let scale_text = m.units.scale(scale);
+                let scale_tt = tt.scaled(2.0 / 3.0);
+                let scale_layout = crate::text::layout(&scale_tt, &scale_text, &crate::text::styles(&scale_tt, &scale_text, false, &[]));
+                let scale_at = P2(x + title_shift(style.alignment, rule_len, scale_layout.width), rule_y - 2.0);
+                let b = frame_of(&scale_tt, &scale_layout, scale_at);
+                lo = P2(lo.0.min(b[0].0), lo.1.min(b[0].1));
+                hi = P2(hi.0.max(b[1].0), hi.1.max(b[1].1));
+                (Some(scale_text), Some(scale_tt), Some(scale_layout), Some(scale_at))
+            } else {
+                (None, None, None, None)
+            };
             Some(TitlePlan {
                 name,
-                scale: scale_text,
+                scale,
                 tt: Some(tt),
-                scale_tt: Some(scale_tt),
+                scale_tt,
                 name_layout: Some(name_layout),
-                scale_layout: Some(scale_layout),
+                scale_layout,
                 x,
                 rule_y,
                 rule_len,
+                rule_visible: style.rule_visible,
                 name_at,
                 scale_at,
                 bounds: [lo, hi],
+                family: None,
             })
         }
     }
+}
+
+/// The values an annotation family set as a viewport title reads: its constants, its parameter bindings resolved from the
+/// view's title values (`{View Name}`, `{View Scale}`…), and the view's title values themselves as text.
+fn title_family_values(
+    m: &Model,
+    hf: &HeadingFamily,
+    family: &crate::family::Family,
+    view: impl Key,
+    scale: f64,
+    angle: f64,
+    detail_number: Option<u64>,
+) -> Result<BTreeMap<String, crate::family::Val>, String> {
+    let parameters = title_parameter_list(m, view, scale, angle, detail_number);
+    let fields: BTreeMap<String, String> = parameters.iter().map(|(n, v)| (n.to_lowercase(), v.clone())).collect();
+    let value = |name: &str, text: &str| -> serde_json::Value {
+        let kind = family.parameters.iter().find(|p| p.name == name).map(|p| p.kind);
+        match kind {
+            Some(k) if k.text() => serde_json::Value::String(text.to_string()),
+            Some(crate::family::Kind::YesNo) => {
+                serde_json::Value::Bool(matches!(text.trim().to_ascii_lowercase().as_str(), "yes" | "true" | "1"))
+            }
+            Some(_) => {
+                text.trim().parse::<f64>().ok().map(serde_json::Value::from).unwrap_or_else(|| serde_json::Value::String(text.to_string()))
+            }
+            None => serde_json::Value::String(text.to_string()),
+        }
+    };
+    let mut instance = BTreeMap::new();
+    for (name, text) in &hf.params {
+        instance.insert(name.clone(), value(name, text));
+    }
+    for (name, template) in &hf.bindings {
+        let text = fill_title_template(template, &fields).replace(['\n', '\r'], " ");
+        instance.insert(name.clone(), value(name, &text));
+    }
+    let type_name = hf.type_name(family);
+    let mut values = family.values(type_name, &instance)?;
+    for (name, text) in parameters {
+        values.insert(name, crate::family::Val::Text(text));
+    }
+    Ok(values)
 }
 
 /// The box viewport `viewport`'s title takes on its paper, mm: `[least, greatest]`, including its border when its text
@@ -579,18 +898,29 @@ fn title_plan(
 /// its view can't be framed.
 pub fn title_bounds(m: &Model, viewport: impl Key) -> Option<[P2; 2]> {
     let Some(Element::Viewport(vp)) = m.elements.get(viewport) else { return None };
-    title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(vp)).map(|p| p.bounds)
+    title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(m, vp)).map(|p| p.bounds)
 }
 
-/// The complete view and title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
+/// The box round a frame `size` across and up with `past` of it on each side (left, bottom, right, top), all turned `angle`
+/// degrees about the frame's middle: left, bottom, right and top from there.
+fn turned_box(size: P2, past: [f64; 4], angle: f64) -> [f64; 4] {
+    let [left, bottom, right, top] = past;
+    let (x, y) = ([-size.0 / 2.0 - left, size.0 / 2.0 + right], [-size.1 / 2.0 - bottom, size.1 / 2.0 + top]);
+    let (sin, cos) = crate::render::sin_cos_degrees(angle);
+    let (sin, cos) = (f64::from(sin), f64::from(cos));
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (x, y) in [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])] {
+        let (px, py) = (x * cos - y * sin, x * sin + y * cos);
+        b = [b[0].min(px), b[1].min(py), b[2].max(px), b[3].max(py)];
+    }
+    b
+}
+
+/// The complete view, the annotation its margins keep past its frame and its title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
 /// viewport's turn, counter-clockwise about its centre; `title` is how its title is set.
 fn footprint(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, title: &TitleStyle) -> Option<[f64; 4]> {
     let P2(w, h) = size(m, view, scale)?;
-    let (s, c) = crate::render::sin_cos_degrees(angle);
-    let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
-    let (w2, h2) = (w / 2.0, h / 2.0);
-    let (across, up) = (w2 * c + h2 * s, w2 * s + h2 * c);
-    let mut b = [-across, -up, across, up];
+    let mut b = turned_box(P2(w, h), past_used(m, view, scale), angle);
     if let Some(plan) = title_plan(m, view, scale, angle, P2(0.0, 0.0), detail_number, title) {
         b = [b[0].min(plan.bounds[0].0), b[1].min(plan.bounds[0].1), b[2].max(plan.bounds[1].0), b[3].max(plan.bounds[1].1)];
     }
@@ -693,7 +1023,7 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
             Some(Element::Viewport(v)) if v.sheet == sheet => {
-                Some(moved(footprint(m, v.view, v.scale, v.angle, v.detail_number, &TitleStyle::of(v))?, v.at))
+                Some(moved(footprint(m, v.view, v.scale, v.angle, v.detail_number, &TitleStyle::of(m, v))?, v.at))
             }
             _ => None,
         })
@@ -1798,19 +2128,184 @@ fn scale_value(views: &[&Viewport], language: Language, units: crate::units::Uni
     }
 }
 
-/// The scale of sheet `id`'s views, as its title block's Scale letters it: theirs (`1 : 100`) when they share one, else "AS
-/// INDICATED", in the project's language; nothing for none.
+/// Sheet `id`'s Scale, as its title block letters it and a sheet list schedules it: its Scale Override when that says
+/// anything, else its views' scale (`1 : 100`) when they share one, else "AS INDICATED", in the project's language; nothing
+/// for none. Schedules and legends have no scale, and are left out.
 pub fn scale_text(m: &Model, id: impl Key) -> String {
     let guid = m.guid(id);
+    if let Some(sh) = m.sheet(guid)
+        && !sh.scale_override.trim().is_empty()
+    {
+        return sh.scale_override.clone();
+    }
     let scaled: Vec<&Viewport> = m
-        .on_sheet(id)
+        .on_sheet(guid)
         .into_iter()
         .filter_map(|v| match m.elements.get(v) {
-            Some(Element::Viewport(vp)) if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) => Some(vp),
+            Some(Element::Viewport(vp))
+                if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_) | Element::PanelSchedule(_))) =>
+            {
+                Some(vp)
+            }
             _ => None,
         })
         .collect();
     scale_value(&scaled, m.language, m.units)
+}
+
+/// Each sheet of a file of FORMAT 22 or older given a sheet type: the one of the title block placed on it, made for it and
+/// named after the title block's type (`Family: Type` where another family has a type of that name), or the type of no title
+/// block for a sheet with none. Its old paper and orientation go: its paper is its title block's.
+pub(crate) fn types_of_22(m: &mut Model) {
+    use crate::model::{SHEET_TYPE, SheetType, TitleBlockType};
+    let sheets: Vec<(Id, Guid)> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| matches!(e, Element::Sheet(sh) if sh.type_name.is_empty()))
+        .filter_map(|(id, _)| Some((*id, m.elements.guid(*id)?)))
+        .collect();
+    if sheets.is_empty() {
+        if m.types.sheet.is_empty() {
+            m.types.sheet.insert(SHEET_TYPE.into(), SheetType::default());
+        }
+        return;
+    }
+    // The title block on each sheet: an annotation of a title block family, at most one a sheet.
+    let mut on: BTreeMap<Guid, TitleBlockType> = BTreeMap::new();
+    for e in m.elements.values() {
+        if let Element::Annotation(a) = e
+            && m.families.get(&a.family).is_some_and(|f| f.is_title_block())
+        {
+            on.entry(a.view).or_insert_with(|| TitleBlockType { family: a.family.clone(), type_name: a.type_name.clone() });
+        }
+    }
+    for (id, guid) in sheets {
+        let want = on.get(&guid).cloned();
+        let name = match m.types.sheet.iter().find(|(_, t)| t.title_block == want) {
+            Some((n, _)) => n.clone(),
+            None => {
+                let base = match &want {
+                    None => SHEET_TYPE.to_string(),
+                    Some(t) if !m.types.sheet.contains_key(&t.type_name) => t.type_name.clone(),
+                    Some(t) => t.to_string(),
+                };
+                let mut name = base.clone();
+                let mut k = 2;
+                while m.types.sheet.contains_key(&name) {
+                    name = format!("{base} {k}");
+                    k += 1;
+                }
+                m.types.sheet.insert(name.clone(), SheetType { title_block: want });
+                name
+            }
+        };
+        if let Some(Element::Sheet(sh)) = m.elements.get_mut(id) {
+            sh.type_name = name;
+            (sh.size, sh.orientation, sh.title_block, sh.fields) = (None, None, None, None);
+        }
+    }
+    // Every title block on a sheet beyond its first is gone: a sheet has one, its type's.
+    let extra: Vec<Id> = {
+        let mut seen = std::collections::BTreeSet::new();
+        m.elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Annotation(a) if m.families.get(&a.family).is_some_and(|f| f.is_title_block()) && !seen.insert(a.view) => {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    for id in extra {
+        m.elements.remove(id);
+    }
+}
+
+/// The sheets whose title block isn't their type's after a command ([`keep_title_blocks`]): of the sheets the command changed,
+/// or of every sheet when it changed more than elements (sheet types, families).
+pub(crate) fn title_blocks_unkept(m: &Model, before: &Model) -> Vec<Id> {
+    let sheets: Vec<Id> = match m.changed_since(before) {
+        // A sheet changed, or the sheet of a title block changed or taken off.
+        crate::ids::Changed::Ids(ids) => ids
+            .into_iter()
+            .filter_map(|id| match before.elements.get(id).or_else(|| m.elements.get(id)) {
+                Some(Element::Annotation(a)) => m.elements.id(a.view),
+                _ => m.sheet(id).is_some().then_some(id),
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        crate::ids::Changed::All => m.sheets(),
+    };
+    sheets.into_iter().filter(|id| m.sheet(*id).is_some() && title_block_wanted(m, *id).is_some()).collect()
+}
+
+/// The title block sheet `id`'s type says it has, when it hasn't it: `Some(None)` for none. None when it has what it should.
+fn title_block_wanted(m: &Model, id: Id) -> Option<Option<crate::model::TitleBlockType>> {
+    let want = m
+        .sheet_type(id)
+        .and_then(|(_, t)| t.title_block.clone())
+        .filter(|t| m.families.get(&t.family).is_some_and(|f| f.is_title_block() && f.types.contains_key(&t.type_name)));
+    let have = m.title_block_on(id).map(|(_, a)| (a.family.as_str(), a.type_name.as_str()));
+    (want.as_ref().map(|t| (t.family.as_str(), t.type_name.as_str())) != have).then_some(want)
+}
+
+/// Each sheet of `sheets` given its type's title block: placed at its paper's origin where its type has one and it has none,
+/// of the family and type its type says (keeping the values of the parameters the new one has too), or taken off where its
+/// type has none.
+pub(crate) fn keep_title_blocks(m: &mut Model, sheets: &[Id]) {
+    for id in sheets {
+        keep_title_block(m, *id);
+    }
+}
+
+/// Sheet `id`'s title block made its type's ([`keep_title_blocks`]). Whether it changed.
+pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
+    let Some(guid) = m.elements.guid(id) else { return false };
+    let Some(want) = title_block_wanted(m, id) else { return false };
+    let had = m.title_block_on(id).map(|(tb, a)| (tb, a.clone()));
+    match (want, had) {
+        (None, None) => false,
+        (None, Some((tb, _))) => {
+            m.elements.remove(tb);
+            true
+        }
+        (Some(t), Some((_, a))) if a.family == t.family && a.type_name == t.type_name => false,
+        (Some(t), had) => {
+            let params = match (&had, m.families.get(&t.family)) {
+                (Some((_, a)), Some(f)) => a
+                    .params
+                    .iter()
+                    .filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+                _ => BTreeMap::new(),
+            };
+            let a = crate::model::Annotation {
+                order: 0,
+                view: guid,
+                family: t.family,
+                type_name: t.type_name,
+                at: P2(0.0, 0.0),
+                angle: 0.0,
+                mirrored: false,
+                params,
+                end: None,
+            };
+            match had {
+                Some((tb, _)) => {
+                    if let Some(e) = m.elements.get_mut(tb) {
+                        *e = Element::Annotation(a);
+                    }
+                }
+                None => {
+                    m.insert(Element::Annotation(a));
+                }
+            }
+            true
+        }
+    }
 }
 
 /// View `id` drawn into `d` in its frame `view`, whose top left corner is at `(ox, oy)` of `d`: a plan's or a section's lines,
@@ -1912,7 +2407,7 @@ fn view_into(
 /// what it shows and its pictures; no title. None when it is no view a sheet holds, or one with nothing to frame.
 pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
     let work = Work::new();
-    let view = framing_in(m, &work, id, scale)?;
+    let view = framing_alone(m, id, scale)?;
     let guid = m.guid(id);
     let (w, h) = (f64::from(view.width), f64::from(view.height));
     let mut d = Drawing::new(View {
@@ -1946,9 +2441,8 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 /// [`draw`], with the place of each primitive an element on a view draws and the element (which its viewport owns, for a
 /// pick): how an export puts it on the element's layer.
 pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usize, Id)>)> {
-    let sheet = m.sheet(id)?;
+    m.sheet(id)?;
     let guid = m.guid(id);
-    sheet.paper()?;
     let paper = m.sheet_paper(id)?;
     // What is on it, in the order of its ids: its viewports, and the 2D drawn on it.
     let on: Vec<(Id, &Element)> = m.on_sheet(id).into_iter().filter_map(|id| Some((id, m.elements.get(id)?))).collect();
@@ -1982,22 +2476,36 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         if titled != Some(true) {
             continue;
         }
-        let Some(plan) = title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(vp)) else {
+        let Some(plan) = title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(m, vp)) else {
             continue;
         };
         d.part(Part::Projection);
-        // The title, under the turned frame's bounds: the view's name over a line, its scale under that.
-        match (&plan.tt, &plan.name_layout, &plan.scale_layout, &plan.scale_tt) {
-            (Some(tt), Some(name_layout), Some(scale_layout), Some(scale_tt)) => {
-                render::formatted_text(&mut d, tt, name_layout, plan.name_at);
-                let color = plan.color();
-                d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
-                render::formatted_text(&mut d, scale_tt, scale_layout, plan.scale_at);
+        // The title: an annotation family's marks, or the name over a line and its scale under that when shown.
+        if let Some(ft) = &plan.family {
+            if let Some(family) = m.families.get(&ft.name) {
+                render::annotation_marks(&mut d, m, &ft.name, family, &ft.values, ft.at, 0.0, false, 1.0);
             }
-            _ => {
-                left(&mut d, &plan.name, plan.name_at, 3.0);
-                d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
-                left(&mut d, &plan.scale, plan.scale_at, 2.0);
+        } else {
+            match (&plan.tt, &plan.name_layout) {
+                (Some(tt), Some(name_layout)) => {
+                    render::formatted_text(&mut d, tt, name_layout, plan.name_at);
+                    let color = plan.color();
+                    if plan.rule_visible {
+                        d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
+                    }
+                    if let (Some(scale_tt), Some(scale_layout), Some(scale_at)) = (&plan.scale_tt, &plan.scale_layout, plan.scale_at) {
+                        render::formatted_text(&mut d, scale_tt, scale_layout, scale_at);
+                    }
+                }
+                _ => {
+                    left(&mut d, &plan.name, plan.name_at, 3.0);
+                    if plan.rule_visible {
+                        d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
+                    }
+                    if let (Some(scale), Some(scale_at)) = (&plan.scale, plan.scale_at) {
+                        left(&mut d, scale, scale_at, 2.0);
+                    }
+                }
             }
         }
     }
@@ -2062,9 +2570,10 @@ mod tests {
     #[test]
     fn sheets_draw_a_title_block_and_their_views_at_scale() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               sheet {"name": "Plans"}
+               sheet {"name": "Plans", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": 100000}"#,
         )
         .unwrap();
@@ -2075,8 +2584,8 @@ mod tests {
             let (r, g, b) = pixel(&png, at);
             r < 120 && g < 120 && b < 120
         };
-        assert!(dark(d.view.px(P2(20.0, 150.0))), "the border, 20 mm in from the left");
-        assert!(dark(d.view.px(P2(415.0 - 5.0, 10.0))) || dark(d.view.px(P2(410.0, 10.0))), "the border's bottom right");
+        assert!(dark(d.view.px(P2(10.0, 150.0))), "the title block's border, 10 mm in from the left");
+        assert!(dark(d.view.px(P2(410.0, 10.0))), "the border's bottom right");
         // The plan at 1 : 100, where the viewport puts it: a wall in poché.
         let (v, (ox, oy)) = frame(&s.model, 100008).unwrap();
         let at = |p: P2| {
@@ -2087,7 +2596,7 @@ mod tests {
         assert!((v.scale - DENSITY / 100.0).abs() < 1e-12, "1 : 100");
         // What a viewport draws is the viewport's to pick; the title block's lines are the title block's, as Revit's.
         assert_eq!(d.pick(at(P2(4000.0, 0.0)), 2.0), Some(100008));
-        assert_eq!(d.pick(d.view.px(P2(20.0, 150.0)), 2.0), Some(100007));
+        assert_eq!(d.pick(d.view.px(P2(10.0, 150.0)), 2.0), Some(100007));
     }
 
     #[test]
@@ -2237,10 +2746,11 @@ mod tests {
     #[test]
     fn schedules_3d_views_and_notes_go_on_sheets() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
                room {"point": [4000, 3000], "name": "Living"}
-               sheet {"name": "Schedules"}
+               sheet {"name": "Schedules", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": "Room Schedule", "at": [100, 220]}
                place {"sheet": "A101", "view": "{3D}", "at": [300, 150], "scale": 200}
                text {"view": "A101", "text": "Not for construction", "at": [30, 40]}"#,
@@ -2276,9 +2786,10 @@ mod tests {
     #[test]
     fn a_3d_view_on_a_sheet_is_drawn_in_its_visual_style() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               sheet {"name": "Views"}
+               sheet {"name": "Views", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": "{3D}", "at": [300, 150], "scale": 200}"#,
         )
         .unwrap();
