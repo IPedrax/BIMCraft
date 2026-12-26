@@ -4549,7 +4549,7 @@ msgid "Checking for updates…"
 msgstr "Sprawdzanie aktualizacji…"
 
 #: crates/core/src/commands.rs:7416
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5838
 msgid "Checking the model"
 msgstr "Sprawdzanie modelu"
 
@@ -21584,11 +21584,11 @@ msgstr "Odczytywanie sufitów"
 msgid "Reading columns"
 msgstr "Odczytywanie kolumn"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4348
 msgid "Reading components"
 msgstr "Odczytywanie komponentów"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4929
 msgid "Reading doors and windows"
 msgstr "Odczytywanie drzwi i okien"
 
@@ -21608,11 +21608,11 @@ msgstr "Odczytywanie brył"
 msgid "Reading openings"
 msgstr "Odczytywanie otworów"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5466
 msgid "Reading properties"
 msgstr "Odczytywanie właściwości"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4746
 msgid "Reading railings"
 msgstr "Odczytywanie balustrad"
 
@@ -21620,11 +21620,11 @@ msgstr "Odczytywanie balustrad"
 msgid "Reading roofs"
 msgstr "Odczytywanie dachów"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5028
 msgid "Reading rooms"
 msgstr "Odczytywanie pomieszczeń"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4554
 msgid "Reading stairs"
 msgstr "Odczytywanie schodów"
 
