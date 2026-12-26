@@ -24,7 +24,7 @@ pub(crate) struct Row {
     pub(crate) botanical: String,
     pub(crate) common: String,
     pub(crate) habit: String,
-    height: [f64; 2],
+    height: Option<[f64; 2]>,
     water: String,
     light: String,
     pub(crate) source: String,
@@ -83,8 +83,8 @@ impl Edit {
             family: text(&e.family),
             habit: e.habit.clone(),
             leaf: text(&e.leaf),
-            height_from: units.length(e.mature_height[0]),
-            height_to: units.length(e.mature_height[1]),
+            height_from: e.mature_height.map(|h| units.length(h[0])).unwrap_or_default(),
+            height_to: e.mature_height.map(|h| units.length(h[1])).unwrap_or_default(),
             spread_from: e.mature_spread.map(|s| units.length(s[0])).unwrap_or_default(),
             spread_to: e.mature_spread.map(|s| units.length(s[1])).unwrap_or_default(),
             years: number(e.years_to_mature),
@@ -144,13 +144,9 @@ impl Edit {
         put("toxic_pets", self.toxic != was.toxic, json!(if self.toxic.is_empty() { "unknown" } else { &self.toxic }));
         let length = |v: &str| units.parse(v);
         let height = [self.height_from.as_str(), &self.height_to];
-        if height != [was.height_from.as_str(), &was.height_to] || height == ["", ""] {
-            let why = msg!("The mature height is two lengths: from, and to.");
-            let v = pair(height, &length, why)?;
-            if v.is_null() {
-                return Err(t(why).to_string());
-            }
-            put("mature_height", true, v);
+        // Both left empty: a plant whose height isn't known.
+        if height != [was.height_from.as_str(), &was.height_to] {
+            put("mature_height", true, pair(height, &length, msg!("The mature height is two lengths: from, and to."))?);
         }
         let spread = [self.spread_from.as_str(), &self.spread_to];
         if spread != [was.spread_from.as_str(), &was.spread_to] {
@@ -374,7 +370,7 @@ impl BimApp {
                         botanical: text("botanical"),
                         common: text("common"),
                         habit: text("habit"),
-                        height: [r["height"][0].as_f64().unwrap_or(0.0), r["height"][1].as_f64().unwrap_or(0.0)],
+                        height: r["height"][0].as_f64().zip(r["height"][1].as_f64()).map(|(from, to)| [from, to]),
                         water: text("water_need"),
                         light: r["light"]
                             .as_array()
@@ -795,7 +791,7 @@ impl BimApp {
                                         (RichText::new(&row.botanical).italics(), ink),
                                         (RichText::new(&row.common), ink),
                                         (RichText::new(word(&row.habit)), ink),
-                                        (RichText::new(tall_text(units, row.height)), ink),
+                                        (RichText::new(row.height.map(|h| tall_text(units, h)).unwrap_or_default()), ink),
                                         (RichText::new(from), if on { ink } else { pal().muted }),
                                     ];
                                     draw(ui, rect, &cells);
@@ -853,7 +849,7 @@ impl BimApp {
                                     (msg!("Family"), "family", e.family.clone()),
                                     (msg!("Habit"), "habit", Some(word(&e.habit))),
                                     (msg!("Leaf Retention"), "leaf", e.leaf.as_deref().map(word)),
-                                    (msg!("Mature Height"), "mature_height", Some(range(e.mature_height))),
+                                    (msg!("Mature Height"), "mature_height", e.mature_height.map(range)),
                                     (msg!("Mature Spread"), "mature_spread", e.mature_spread.map(range)),
                                     (msg!("Growth Rate"), "growth_rate", e.growth_rate.as_deref().map(word)),
                                     (msg!("Water Need"), "water_need", e.water_need.as_deref().map(word)),

@@ -7,13 +7,15 @@ planting areas and the plant schedule are the next step ([roadmap](../../ROADMAP
 ## The plant library
 
 `crates/core/data/plants/library.json.gz` is a library of the plants people grow, each with what a designer asks of
-one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, growth rate, water need,
+one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, a tree's mature spread
+and years to maturity where trees measured tell them, growth rate, water need,
 the coldest it bears and its hardiness zone, the light and soil it takes, soil pH, foliage and flower colour, the months
 it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 
 - It is **data, made by a tool**: `tools/plants/collect.py` builds it from open sources only (USDA PLANTS, Kew's World
-  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata), and `data/plants/SOURCES.md` says what each one's
-  licence says and what was taken. The app never reaches those sources; the collector's
+  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata, and for heights, spreads and ages AusTraits,
+  UkrTrait, BROT, PalmTraits, Tallo, the Urban Tree Database, Berlin's tree register and one more), and
+  `data/plants/SOURCES.md` says what each one's licence says and what was taken. The app never reaches those sources; the collector's
   [README](../../tools/plants/README.md) says how to run it again.
 - **Every value names its source** in the entry's `sources`, by the field's name. A value no source gives is none:
   nothing is guessed. `plants::check` holds a library to that, and `plants::check_entry` any plant to ranges in order
@@ -23,11 +25,25 @@ it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
 - A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
   (`hardiness_zones`), not in Rust.
 
-What it holds today is in `tools/plants/REPORT.md`: 1,945 plants, the ones USDA gives a mature height for, since no
-other open source read gives heights. So Northern America has most (1,531 native there), and the other regions the
-plants of theirs that are also grown or naturalised in the United States (Temperate Asia 439, Southern America 307,
-Europe 287, Tropical Asia 211, Africa 190, Australasia 61, Pacific 56). Spread, years to maturity, water in mm a
-week and toxicity to pets come from no source read and are none for every plant.
+What it holds today is in `tools/plants/REPORT.md`: 4,739 plants. 1,945 came with USDA's list; the
+other 2,794 are plants gardens hold (by GBIF's living specimens) that another open source gives a height of. Each region
+has 200 or more native to it: Temperate Asia 2,016, Northern America 1,871, Europe 1,766, Africa 1,139, Tropical Asia 855,
+Australasia 765, Southern America 555, Pacific 200. What to know of it:
+
+- **Only USDA's plants** have a growth rate, water need, light, soil, pH, colours and hardiness; the others have a height,
+  a habit, where they are native and, many of them, months of bloom.
+- **Mature spread** is there for 218 trees, shrubs and palms, and **years to maturity** for 27 trees, both worked out of trees
+  measured one by one (the rules are in `SOURCES.md`). No open source read gives a spread for other plants.
+- **Heights** are what floras say where the plant grows wild, so a garden's may differ; where a source gives one number,
+  both ends of the range are it.
+- **A value is of the plant's own species.** USDA's older name of nine entries is another species by Kew's checklist (the
+  caper had the height of Hawaii's), so nothing of USDA's is in those; the report lists them. Six of them have **no mature
+  height**, as no other source gives one: `mature_height` may be none, a search by height passes such a plant by, and it is
+  drawn at its type's own Mature Height, or the family's Height where the type has none.
+- **A crown's shape** is known of USDA's trees only. The other 440 have a default BIMCraft chose, and their `sources` say
+  `default`: conical for a conifer, round for another, and by a short table in the collector for the stone pine, the
+  Italian cypress and the cedar of Lebanon.
+- Water in mm a week and toxicity to pets come from no source read and are none for every plant.
 
 ## A plant's GUID
 
@@ -176,13 +192,14 @@ A new type is a duplicate in Type Properties, its model and symbol then picked f
 A placed plant is drawn at a size worked out each time and stored nowhere (`generic::shown`, `plants/growth.rs`):
 
 - **Mature** is the middle of its plant's height range (the linked entry's, or the values typed for a type of no
-  database), and with no plant the type's own `Height` and `Spread`. The shipped library gives no spread, so a spread
-  keeps the proportion the family's own type has.
+  database), and with no plant the type's own `Height` and `Spread`. A spread its plant doesn't give (the shipped
+  library gives it for some trees only) keeps the proportion the family's own type has.
 - **`Age`** (years, an instance parameter; `component {…, age}`) puts it on the curve
   `size(age) = mature · s(age / years to maturity)`. `s` is a logistic curve from a sapling's 8 % at planting to 1 at
   maturity; its steepness is 4, 6 or 9 for a slow, a moderate or a fast grower. These four numbers are the drawing's
   choices, held in `growth.rs`, and no standard's.
-- **Years to maturity** are the entry's where it gives them. The shipped library gives none, so they are estimated:
+- **Years to maturity** are the entry's where it gives them. The shipped library gives them for a few trees; for the
+  rest they are estimated:
   mature height over the yearly growth of the plant's growth-rate class (`data/plants/growth.json`, with its source:
   the Arbor Day Foundation's classes). An element says so: `years_estimated`.
 - **`Planted Height`** (mm; `component {…, planted_height}`) wins over an age: that height, the spread in proportion.
@@ -293,7 +310,7 @@ name, from Wikipedia or else DuckDuckGo, with a line saying it may not be of thi
 is read-only, with Copy to Project to Edit; a project's is shown in a form of every field, which **Change Plant** gives it
 (only what was typed over, whose source is dropped: it is from none now), and **Delete Plant** takes it out. **New Plant…**
 (under the sources) opens the same form blank and **Duplicate…** filled as the picked plant is, for a cultivar; Add Plant puts
-it in the database named. Its hardiness zone follows the coldest it bears. Use for Type
+it in the database named. Its hardiness zone follows the coldest it bears, and a height left empty is one not known. Use for Type
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 

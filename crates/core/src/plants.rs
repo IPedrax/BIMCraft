@@ -86,8 +86,8 @@ pub struct Entry {
     pub habit: String,
     /// One of [`LEAVES`].
     pub leaf: Option<String>,
-    /// How tall it stands grown, mm: from, to.
-    pub mature_height: [f64; 2],
+    /// How tall it stands grown, mm: from, to. None where no source says it of this very species.
+    pub mature_height: Option<[f64; 2]>,
     pub mature_spread: Option<[f64; 2]>,
     pub years_to_mature: Option<f64>,
     /// One of [`RATES`].
@@ -281,7 +281,7 @@ impl Entry {
             ("family", self.family.is_some()),
             ("habit", true),
             ("leaf", self.leaf.is_some()),
-            ("mature_height", true),
+            ("mature_height", self.mature_height.is_some()),
             ("mature_spread", self.mature_spread.is_some()),
             ("years_to_mature", self.years_to_mature.is_some()),
             ("growth_rate", self.growth_rate.is_some()),
@@ -342,7 +342,7 @@ pub fn check_entry(e: &Entry, zones: Option<&Zones>) -> Result<(), String> {
         }
         _ => Ok(()),
     };
-    range("mature height (mm)", &Some(e.mature_height), 10.0, 150_000.0)?;
+    range("mature height (mm)", &e.mature_height, 10.0, 150_000.0)?;
     range("mature spread (mm)", &e.mature_spread, 10.0, 150_000.0)?;
     range("soil pH", &e.ph, 3.0, 10.0)?;
     if e.years_to_mature.is_some_and(|y| !(y.is_finite() && y > 0.0 && y <= 5000.0))
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn the_plant_library_is_valid() {
         let l = the_library();
-        assert!(l.entries.len() >= 1000, "{} entries", l.entries.len());
+        assert!((3000..=6000).contains(&l.entries.len()), "{} entries", l.entries.len());
         check(l).unwrap();
         // In the order of their names, which a search and a diff of two builds both want.
         assert!(l.entries.windows(2).all(|w| w[0].botanical < w[1].botanical));
@@ -407,13 +407,14 @@ mod tests {
         assert!(check(&bad).unwrap_err().contains("names no licence for"));
         let mut bad = l.clone();
         bad.entries.truncate(3);
-        bad.entries[1].mature_height = [5000.0, 1000.0];
+        bad.entries[1].mature_height = Some([5000.0, 1000.0]);
         assert!(check(&bad).unwrap_err().contains("mature height"));
         let mut bad = l.clone();
         bad.entries.truncate(3);
         bad.entries[2].botanical = bad.entries[0].botanical.to_uppercase();
         assert!(check(&bad).unwrap_err().contains("twice"));
         let mut bad = l.clone();
+        bad.entries.retain(|e| e.mature_height.is_some());
         bad.entries.truncate(3);
         bad.entries[0].sources.remove("mature_height");
         assert!(check(&bad).unwrap_err().contains("`mature_height` has no source"));
@@ -424,11 +425,10 @@ mod tests {
     #[test]
     fn the_plant_library_spans_every_region_and_habit() {
         let l = the_library();
-        // Every region of the world's gardens has plants native to it. The sources' heights are the United States
-        // Department of Agriculture's, so Northern America has most, and the rest what also grows there.
+        // Every region of the world's gardens has 200 plants native to it and more: the floor its collector fills to.
         for region in REGIONS.iter().filter(|r| **r != "Antarctic") {
             let n = l.entries.iter().filter(|e| e.native.as_ref().is_some_and(|x| x.iter().any(|v| v == region))).count();
-            assert!(n >= 40, "{region}: {n} plants");
+            assert!(n >= 200, "{region}: {n} plants");
         }
         // Every habit the sources can tell apart. They say of no plant that it is a kitchen herb, a vegetable (those are
         // uses there, not habits) or a weeping tree.
@@ -442,7 +442,107 @@ mod tests {
             let n = l.entries.iter().filter(|e| e.common.contains_key(lang)).count();
             assert!(n >= 150, "{lang}: {n} names");
         }
-        assert!(l.entries.iter().all(|e| e.common.contains_key("en") || e.common.is_empty()));
+        // Most have an English name; one no source gives an English name keeps those it has.
+        let english = l.entries.iter().filter(|e| e.common.contains_key("en")).count();
+        assert!(english * 4 >= l.entries.len() * 3, "{english} English names");
+        // How wide a tree grows and how many years it takes are measured of some, and none for the rest.
+        let spreads = l.entries.iter().filter(|e| e.mature_spread.is_some()).count();
+        let years = l.entries.iter().filter(|e| e.years_to_mature.is_some()).count();
+        assert!(spreads >= 200 && years >= 20, "{spreads} spreads, {years} years to maturity");
+    }
+
+    #[test]
+    fn a_conifer_is_no_round_tree_unless_usda_says_so() {
+        let l = library().expect("the plant library");
+        let conifers = ["Pinaceae", "Cupressaceae", "Taxaceae", "Araucariaceae", "Podocarpaceae", "Sciadopityaceae"];
+        let by = |e: &Entry, key: &str| e.sources["habit"].split('+').any(|s| s == key);
+        let round: Vec<&str> = l
+            .entries
+            .iter()
+            .filter(|e| e.habit == "tree_round" && e.family.as_deref().is_some_and(|f| conifers.contains(&f)) && !by(e, "usda"))
+            .map(|e| e.botanical.as_str())
+            .collect();
+        assert!(round.is_empty(), "round conifers: {round:?}");
+        // The few known to be otherwise, and a broadleaf, by default too.
+        for (name, habit) in [
+            ("Abies alba", "tree_conical"),
+            ("Pinus pinea", "tree_spreading"),
+            ("Cupressus sempervirens", "tree_columnar"),
+            ("Cedrus libani", "tree_spreading"),
+            ("Quercus robur", "tree_round"),
+        ] {
+            let e = l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));
+            assert!(e.habit == habit && by(e, "default"), "{name}: {} by {}", e.habit, e.sources["habit"]);
+        }
+        // A tree's crown is USDA's or the default, and never passed off as another source's.
+        for e in l.entries.iter().filter(|e| e.habit.starts_with("tree_")) {
+            assert!(by(e, "usda") || by(e, "default"), "{}: its crown is by {}", e.botanical, e.sources["habit"]);
+        }
+        assert!(l.licences["default"].contains("no source's value"));
+    }
+
+    #[test]
+    fn each_species_has_a_kew_id_of_its_own() {
+        let l = library().expect("the plant library");
+        // A species and a variety of it that Kew's checklist doesn't keep apart have one; two species never.
+        let species = |e: &Entry| e.botanical.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        let mut held: BTreeMap<&str, String> = BTreeMap::new();
+        for e in &l.entries {
+            let Some(id) = e.ids.get("powo").and_then(serde_json::Value::as_str) else { continue };
+            let first = held.entry(id).or_insert_with(|| species(e));
+            assert_eq!(*first, species(e), "{} has the Kew ID {id} of {first}", e.botanical);
+        }
+        // Names of two plants, and names GBIF puts others under: each by Kew's record of its own.
+        for (name, id) in [
+            ("Acer floridanum", "1772-2"),
+            ("Acer saccharinum", "1892-2"),
+            ("Bidens coronata", "32645-2"),
+            ("Schedonorus arundinaceus", "973267-1"),
+            ("Capparis spinosa", "146789-1"),
+            ("Holodiscus australis", "725644-1"),
+        ] {
+            let e = l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));
+            assert_eq!(e.ids["powo"], *id, "{name}");
+        }
+        // And what was read by the wrong one with it: the Florida maple is not native to eastern Canada.
+        let regions = l.find("Acer floridanum").and_then(|e| e.native_regions.as_ref()).expect("where it is native");
+        assert!(regions.iter().any(|r| r == "Southeastern U.S.A.") && !regions.iter().any(|r| r == "Eastern Canada"), "{regions:?}");
+    }
+
+    #[test]
+    fn no_plant_has_another_species_values() {
+        let l = library().expect("the plant library");
+        let of = |name: &str| l.find(name).unwrap_or_else(|| panic!("{name} is not in the library"));
+        // USDA's row under GBIF's name was another species', by Kew's checklist: nothing of USDA's is left in it.
+        for name in [
+            "Capparis spinosa",
+            "Acorus calamus",
+            "Arctostaphylos uva-ursi",
+            "Eriogonum crosbyae",
+            "Holodiscus australis",
+            "Rhododendron columbianum",
+            "Abelia chinensis",
+            "Elymus violaceus",
+            "Achnatherum calamagrostis",
+        ] {
+            let e = of(name);
+            assert_eq!(e.botanical, name);
+            let left: Vec<&String> = e.sources.iter().filter(|(_, s)| s.split('+').any(|k| k == "usda")).map(|(f, _)| f).collect();
+            assert!(left.is_empty() && !e.ids.contains_key("usda"), "{name}: {left:?} of USDA's");
+        }
+        // The caper is a low shrub of the Mediterranean, not the six metres of Hawaii's.
+        let caper = of("Capparis spinosa");
+        assert!(caper.mature_height.is_some_and(|h| h[1] < 4_000.0) && caper.sources["mature_height"] == "austraits", "{caper:?}");
+        // No source gives a height of this one, so it has none, and says no source of one.
+        let buckwheat = of("Eriogonum crosbyae");
+        assert!(buckwheat.mature_height.is_none() && !buckwheat.sources.contains_key("mature_height"), "{buckwheat:?}");
+        // In general: a value of USDA's stands only in an entry that names the USDA plant it is of.
+        for e in &l.entries {
+            let usda = e.sources.values().any(|s| s.split('+').any(|k| k == "usda"));
+            assert_eq!(usda, e.ids.contains_key("usda"), "{}", e.botanical);
+        }
+        // A variety of the same species keeps its values.
+        assert_eq!(of("Taxodium distichum").sources["mature_height"], "usda");
     }
 
     #[test]
@@ -452,7 +552,7 @@ mod tests {
         // A sugar maple: a tall deciduous tree of eastern North America that bears shade and deep cold.
         let maple = of("Acer saccharum");
         assert_eq!((maple.family.as_deref(), maple.leaf.as_deref()), (Some("Sapindaceae"), Some("deciduous")));
-        assert!(maple.habit.starts_with("tree_") && maple.mature_height[1] > 20_000.0, "{maple:?}");
+        assert!(maple.habit.starts_with("tree_") && maple.mature_height.is_some_and(|h| h[1] > 20_000.0), "{maple:?}");
         assert!(maple.light.as_ref().unwrap().iter().any(|x| x == "shade"));
         assert!(maple.min_temp_c.unwrap() < -30.0 && maple.hardiness_zone.unwrap() <= 4);
         assert_eq!(maple.native.as_deref(), Some(&["Northern America".to_string()][..]));
@@ -473,6 +573,40 @@ mod tests {
         assert_eq!(of("Sabal palmetto").habit, "palm");
         assert_eq!(of("Carnegiea gigantea").habit, "succulent");
         assert!(l.entries.iter().filter(|e| e.habit == "fern").all(|e| e.family.is_some()));
+        // Plants of the rest of the world's gardens, each about as tall as it is known to grow, m; and where it is from.
+        for (name, habit, low, high, region) in [
+            ("Quercus robur", "tree_", 15.0, 45.0, "Europe"),
+            ("Olea europaea", "tree_", 4.0, 20.0, "Africa"),
+            ("Acer palmatum", "tree_", 3.0, 16.0, "Temperate Asia"),
+            ("Phoenix dactylifera", "palm", 10.0, 35.0, "Temperate Asia"),
+            ("Eucalyptus regnans", "tree_", 50.0, 110.0, "Australasia"),
+            ("Agapanthus praecox", "perennial", 0.4, 1.8, "Africa"),
+            ("Lavandula angustifolia", "shrub_dwarf", 0.2, 1.2, "Europe"),
+            ("Solanum lycopersicum", "shrub_dwarf", 0.4, 3.0, "Southern America"),
+        ] {
+            let e = of(name);
+            let [from, to] = e.mature_height.unwrap_or_else(|| panic!("{name} has no height"));
+            assert!(
+                e.habit.starts_with(habit) && to >= low * 1000.0 && to <= high * 1000.0 && from <= to,
+                "{name}: {} {from} to {to}",
+                e.habit
+            );
+            assert!(e.native.as_ref().is_some_and(|n| n.iter().any(|r| r == region)), "{name}: {:?}", e.native);
+        }
+        // Spreads and years measured: a pedunculate oak is broad, a silver birch narrow; an oak takes longer than an alder.
+        let middle = |r: [f64; 2]| (r[0] + r[1]) / 2000.0;
+        let (oak, birch) = (of("Quercus robur"), of("Betula pendula"));
+        let (broad, narrow) = (middle(oak.mature_spread.unwrap()), middle(birch.mature_spread.unwrap()));
+        assert!((8.0..=25.0).contains(&broad) && (5.0..=13.0).contains(&narrow) && broad > narrow, "{broad} m, {narrow} m");
+        let years = |name: &str| of(name).years_to_mature.unwrap_or_else(|| panic!("{name} has no years"));
+        assert!((20.0..=90.0).contains(&years("Betula pendula")) && years("Quercus petraea") > years("Alnus glutinosa"));
+        // Two authors named two maples Acer floridanum: the measures of one (the silver maple) are not the other's.
+        assert!(of("Acer floridanum").mature_spread.is_none() && of("Acer floridanum").years_to_mature.is_none());
+        // A tree is neither a pole nor a pancake.
+        for e in l.entries.iter().filter(|e| e.mature_spread.is_some()) {
+            let ratio = middle(e.mature_spread.unwrap()) / middle(e.mature_height.unwrap());
+            assert!((0.1..=2.0).contains(&ratio), "{}: {ratio}", e.botanical);
+        }
         // A synonym finds its accepted name, whatever the case.
         assert!(l.find("acer SACCHARUM").is_some() && l.find("No such plant").is_none());
         let with_synonym = l.entries.iter().find(|e| !e.synonyms.is_empty()).unwrap();

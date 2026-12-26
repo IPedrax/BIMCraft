@@ -348,7 +348,7 @@ pub fn mature<'a>(m: &'a Model, f: &'a Family, ty: &str) -> ((f64, f64), Option<
         Some((e, _)) => {
             let own = of.map(|t| &t.own);
             (
-                middle(e.mature_height),
+                e.mature_height.or(own.and_then(|o| o.mature_height)).and_then(middle),
                 e.mature_spread.or(own.and_then(|o| o.mature_spread)).and_then(middle),
                 e.years_to_mature.or(own.and_then(|o| o.years_to_mature)),
                 e.growth_rate.clone().or(own.and_then(|o| o.growth_rate.clone())),
