@@ -9878,7 +9878,7 @@ msgstr "Pohled/Řez"
 msgid "Elevation:"
 msgstr "Výška:"
 
-#: crates/ui-egui/src/shape.rs:595
+#: crates/ui-egui/src/shape.rs:596
 #: crates/ui-egui/src/site/toposolid.rs:265
 msgid "Elevation: `{}` is not a length"
 msgstr ""
@@ -21102,7 +21102,7 @@ msgstr ""
 msgid "Point clouds"
 msgstr "Mračna bodů"
 
-#: crates/ui-egui/src/shape.rs:471
+#: crates/ui-egui/src/shape.rs:472
 msgid "Point height {}"
 msgstr "Výška bodu {}"
 
@@ -33065,7 +33065,7 @@ msgstr "celé číslo"
 msgid "active"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:387
+#: crates/ui-egui/src/shape.rs:388
 msgid "add point: `{}` is not {}"
 msgstr "přidat bod: `{}` není {}"
 
@@ -33518,7 +33518,7 @@ msgstr ""
 msgid "modified"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:424
+#: crates/ui-egui/src/shape.rs:425
 msgid "modify sub elements: `{}` is not an elevation"
 msgstr "upravit dílčí prvky: `{}` není platná výšková kóta"
 
@@ -33747,7 +33747,7 @@ msgstr ""
 msgid "select a group to ungroup"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:558
+#: crates/ui-egui/src/shape.rs:559
 msgid "select a point, a corner or an edge first"
 msgstr "nejprve vyberte bod, roh nebo hranu"
 
@@ -33991,7 +33991,7 @@ msgstr ""
 msgid "two types are named `{}`"
 msgstr "dva typy mají název `{}`"
 
-#: crates/ui-egui/src/shape.rs:422
+#: crates/ui-egui/src/shape.rs:423
 msgid "type the elevation first"
 msgstr "nejprve zadejte výšku"
 

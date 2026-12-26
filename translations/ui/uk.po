@@ -9879,7 +9879,7 @@ msgstr "Висота/розріз"
 msgid "Elevation:"
 msgstr "Висота:"
 
-#: crates/ui-egui/src/shape.rs:595
+#: crates/ui-egui/src/shape.rs:596
 #: crates/ui-egui/src/site/toposolid.rs:265
 msgid "Elevation: `{}` is not a length"
 msgstr ""
@@ -21103,7 +21103,7 @@ msgstr "Памʼять хмари точок"
 msgid "Point clouds"
 msgstr "Хмари точок"
 
-#: crates/ui-egui/src/shape.rs:471
+#: crates/ui-egui/src/shape.rs:472
 msgid "Point height {}"
 msgstr "Висота точки {}"
 
@@ -33066,7 +33066,7 @@ msgstr "цілий номер"
 msgid "active"
 msgstr "активний"
 
-#: crates/ui-egui/src/shape.rs:387
+#: crates/ui-egui/src/shape.rs:388
 msgid "add point: `{}` is not {}"
 msgstr "Додати точку: `{}` не {}"
 
@@ -33519,7 +33519,7 @@ msgstr ""
 msgid "modified"
 msgstr "змінено"
 
-#: crates/ui-egui/src/shape.rs:424
+#: crates/ui-egui/src/shape.rs:425
 msgid "modify sub elements: `{}` is not an elevation"
 msgstr "зміна піделементів: `{}` не є висотною відміткою"
 
@@ -33748,7 +33748,7 @@ msgstr "вибрати групу для редагування"
 msgid "select a group to ungroup"
 msgstr "вибрати групу для негрупи"
 
-#: crates/ui-egui/src/shape.rs:558
+#: crates/ui-egui/src/shape.rs:559
 msgid "select a point, a corner or an edge first"
 msgstr "вибрати точку, куточок або краю спочатку"
 
@@ -33992,7 +33992,7 @@ msgstr "до"
 msgid "two types are named `{}`"
 msgstr "два типи іменовані `{}`"
 
-#: crates/ui-egui/src/shape.rs:422
+#: crates/ui-egui/src/shape.rs:423
 msgid "type the elevation first"
 msgstr "тип висоти першого"
 

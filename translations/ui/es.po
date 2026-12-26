@@ -9879,7 +9879,7 @@ msgstr "Elevación/Sección"
 msgid "Elevation:"
 msgstr "Elevación:"
 
-#: crates/ui-egui/src/shape.rs:595
+#: crates/ui-egui/src/shape.rs:596
 #: crates/ui-egui/src/site/toposolid.rs:265
 msgid "Elevation: `{}` is not a length"
 msgstr ""
@@ -21103,7 +21103,7 @@ msgstr ""
 msgid "Point clouds"
 msgstr "Nubes de puntos"
 
-#: crates/ui-egui/src/shape.rs:471
+#: crates/ui-egui/src/shape.rs:472
 msgid "Point height {}"
 msgstr "Altura del punto {}"
 
@@ -33066,7 +33066,7 @@ msgstr "un número entero"
 msgid "active"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:387
+#: crates/ui-egui/src/shape.rs:388
 msgid "add point: `{}` is not {}"
 msgstr "añadir punto: `{}` no es {}"
 
@@ -33519,7 +33519,7 @@ msgstr ""
 msgid "modified"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:424
+#: crates/ui-egui/src/shape.rs:425
 msgid "modify sub elements: `{}` is not an elevation"
 msgstr "modificar subelementos: `{}` no es una elevación"
 
@@ -33748,7 +33748,7 @@ msgstr ""
 msgid "select a group to ungroup"
 msgstr ""
 
-#: crates/ui-egui/src/shape.rs:558
+#: crates/ui-egui/src/shape.rs:559
 msgid "select a point, a corner or an edge first"
 msgstr "selecciona primero un punto, una esquina o un borde"
 
@@ -33992,7 +33992,7 @@ msgstr ""
 msgid "two types are named `{}`"
 msgstr "dos tipos se llaman `{}`"
 
-#: crates/ui-egui/src/shape.rs:422
+#: crates/ui-egui/src/shape.rs:423
 msgid "type the elevation first"
 msgstr "escribe primero la elevación"
 

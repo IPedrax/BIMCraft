@@ -9879,7 +9879,7 @@ msgstr "Görünüş/Kesit"
 msgid "Elevation:"
 msgstr "Kot:"
 
-#: crates/ui-egui/src/shape.rs:595
+#: crates/ui-egui/src/shape.rs:596
 #: crates/ui-egui/src/site/toposolid.rs:265
 msgid "Elevation: `{}` is not a length"
 msgstr ""
@@ -21103,7 +21103,7 @@ msgstr "Nokta bulutu belleği"
 msgid "Point clouds"
 msgstr "Nokta bulutları"
 
-#: crates/ui-egui/src/shape.rs:471
+#: crates/ui-egui/src/shape.rs:472
 msgid "Point height {}"
 msgstr "Nokta yüksekliği {}"
 
@@ -33066,7 +33066,7 @@ msgstr "bir tam sayı"
 msgid "active"
 msgstr "etkin"
 
-#: crates/ui-egui/src/shape.rs:387
+#: crates/ui-egui/src/shape.rs:388
 msgid "add point: `{}` is not {}"
 msgstr "nokta ekle: `{}`, {} değil"
 
@@ -33519,7 +33519,7 @@ msgstr ""
 msgid "modified"
 msgstr "değiştirildi"
 
-#: crates/ui-egui/src/shape.rs:424
+#: crates/ui-egui/src/shape.rs:425
 msgid "modify sub elements: `{}` is not an elevation"
 msgstr "alt elemanları değiştir: `{}` bir kot değil"
 
@@ -33748,7 +33748,7 @@ msgstr "düzenlemek için bir grup seçin"
 msgid "select a group to ungroup"
 msgstr "çözmek için bir grup seçin"
 
-#: crates/ui-egui/src/shape.rs:558
+#: crates/ui-egui/src/shape.rs:559
 msgid "select a point, a corner or an edge first"
 msgstr "önce bir nokta, köşe veya kenar seçin"
 
@@ -33992,7 +33992,7 @@ msgstr "bitiş"
 msgid "two types are named `{}`"
 msgstr "iki tip `{}` olarak adlandırılmış"
 
-#: crates/ui-egui/src/shape.rs:422
+#: crates/ui-egui/src/shape.rs:423
 msgid "type the elevation first"
 msgstr "önce kotu yazın"
 
