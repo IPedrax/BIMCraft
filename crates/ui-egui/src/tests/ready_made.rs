@@ -44,7 +44,7 @@ fn a_room_finish_schedule_is_a_pick_and_ok() {
     // What it is for, its columns, and what it adds, before anything is made.
     h.get_by_label("One row for each room, by its number, with its finishes");
     h.get_by_label("Number, Name, Floor Finish, Base Finish, Wall Finish, Ceiling Finish, Comments");
-    h.get_by_label("Adds to the project: Floor Finish, Base Finish, Wall Finish, Ceiling Finish");
+    h.get_by_label("Adds these parameters to the project: Floor Finish, Base Finish, Wall Finish, Ceiling Finish");
     assert!(h.state().session.model.parameters.is_empty());
     press(&mut h, "OK");
     let (_, sc) = h.state().shown_schedule().unwrap();
@@ -196,10 +196,10 @@ fn finish_totals_makes_the_ticked_ones_in_one_step() {
     assert!(h.query_by_label("Floor Finish Totals").is_none(), "the four are one entry");
     choose(&mut h, "Finish Totals");
     h.get_by_label("Makes these schedules:");
-    h.get_by_label("Adds to the project: Floor Finish, Wall Finish, Ceiling Finish");
+    h.get_by_label("Adds these parameters to the project: Floor Finish, Wall Finish, Ceiling Finish");
     assert!(h.query_by_label("Name:").is_none(), "each has its own name");
     press(&mut h, "Ceiling Finish Totals");
-    h.get_by_label("Adds to the project: Floor Finish, Wall Finish");
+    h.get_by_label("Adds these parameters to the project: Floor Finish, Wall Finish");
     press(&mut h, "OK");
     assert!(h.state().new_schedule.is_none());
     assert_eq!(h.state().shown_schedule().unwrap().1.name, "Floor Finish Totals", "the first is opened");

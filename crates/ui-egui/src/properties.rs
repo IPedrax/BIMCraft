@@ -7163,7 +7163,7 @@ fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::
         line(ui, tf("Fills the project's {}.", &[&plan.name]), pal().muted);
     }
     if !plan.adds.is_empty() {
-        line(ui, tf("Adds to the project: {}", &[&plan.adds.join(", ")]), pal().muted);
+        line(ui, tf("Adds these parameters to the project: {}", &[&plan.adds.join(", ")]), pal().muted);
     }
     if !plan.widens.is_empty() {
         line(ui, tf("Uses what the project has: {}", &[&plan.widens.join(", ")]), pal().muted);
@@ -7203,7 +7203,7 @@ fn schedule_set(ui: &mut Ui, picked: &mut PickedSet) -> bool {
     let (adds, widens): (Vec<&str>, Vec<&str>) =
         (on().flat_map(|p| &p.adds).map(String::as_str).collect(), on().flat_map(|p| &p.widens).map(String::as_str).collect());
     if !adds.is_empty() {
-        line(ui, tf("Adds to the project: {}", &[&adds.join(", ")]), pal().muted);
+        line(ui, tf("Adds these parameters to the project: {}", &[&adds.join(", ")]), pal().muted);
     }
     if !widens.is_empty() {
         line(ui, tf("Uses what the project has: {}", &[&widens.join(", ")]), pal().muted);
