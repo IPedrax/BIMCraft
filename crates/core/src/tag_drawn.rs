@@ -155,9 +155,9 @@ impl Plan {
     /// show, so that nothing is tagged in both.
     fn shows(&self, m: &Model, ids: &BTreeSet<Id>) -> BTreeSet<Id> {
         if !self.ceiling {
-            return crate::render::shown_in_plan(m, self.key, ids.iter().copied());
+            return crate::render::shown_among(m, self.key, ids.iter().copied());
         }
-        let below = crate::render::shown_in_plan(m, self.level, ids.iter().copied());
+        let below = crate::render::shown_among(m, self.level, ids.iter().copied());
         let look = crate::graphics::Look::of(m, self.key);
         let kept = |id: &Id| match m.elements.get(*id) {
             Some(Element::Ceiling(_)) => true,
@@ -170,7 +170,7 @@ impl Plan {
     /// Whether anything tags element `id` in it.
     fn tags(&self, m: &Model, id: Id) -> bool {
         let Some(g) = m.elements.guid(id) else { return false };
-        let is = |t: &Tag| !m.tags_material(t) && t.view == self.view && t.ceiling == self.ceiling;
+        let is = |t: &Tag| !m.tags_note(t) && t.view == self.view && t.ceiling == self.ceiling;
         let lookup = m.lookup();
         let on = |g: Guid, of: &dyn Fn(&Tag) -> bool| {
             lookup.referrers(&g).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && is(t) && of(t)))
@@ -312,6 +312,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
                 leader_end: None,
                 leader_side: None,
                 part: None,
+                note: None,
                 label: None,
                 member: None,
                 span: None,
@@ -396,7 +397,7 @@ pub fn tagged_in(m: &Model, id: Id, view: Id) -> Vec<Id> {
     let Some(g) = m.elements.guid(id) else { return Vec::new() };
     let level = m.elements.get(id).and_then(|e| m.level_of(e));
     let plan = |t: Id| match m.elements.get(t) {
-        Some(Element::Tag(t)) if t.host == g && !m.tags_material(t) => t.view.or(level).and_then(|v| m.elements.id(v)),
+        Some(Element::Tag(t)) if t.host == g && !m.tags_note(t) => t.view.or(level).and_then(|v| m.elements.id(v)),
         _ => None,
     };
     let there: BTreeSet<Id> = m.lookup().referrers(&g).filter_map(plan).filter(|v| *v != view).collect();

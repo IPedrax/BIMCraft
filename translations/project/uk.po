@@ -2060,6 +2060,14 @@ msgstr "Оздоблення стін"
 msgid "What there is to say of this one"
 msgstr "Що варто сказати про цей елемент"
 
+#: crates/core/src/tag_types.rs:1138
+msgid "Keynote"
+msgstr "Ключова примітка"
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
+msgstr "Ключова примітка з текстом"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

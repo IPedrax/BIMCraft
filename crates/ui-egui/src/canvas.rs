@@ -4037,7 +4037,11 @@ impl BimApp {
         }
         // Join Roofs: the roof selected, which runs into the one clicked.
         let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
+        if tabbed && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
+            self.keynote_whole = !self.keynote_whole;
+        }
         let material = self.material_tag_in_hand(key);
+        let keynote = (self.tool == Tool::Keynote && self.keynote_of_place().is_none()).then_some(self.keynote_whole);
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -4146,6 +4150,13 @@ impl BimApp {
                 Tool::FramingCallout(None) | Tool::FramingTag => {
                     d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::framing::tags::framing(&model, *id).is_some())
                 }
+                // What has a number, or something to keep one.
+                Tool::Keynote => keynote.and_then(|whole| {
+                    let on = |id: &Id| crate::keynote_tool::keynote_at(&model, &material, *id, key, view.mm(q), whole).is_some();
+                    let under = d.pick_all(q, PICK);
+                    let found = under.iter().copied().find(on);
+                    found.or_else(|| under.into_iter().find(|id| crate::keynote_tool::is_detail(&model, *id)))
+                }),
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -4404,6 +4415,14 @@ impl BimApp {
             self.open_3d(Some(id));
             return;
         }
+        // On a keynote, its number.
+        if double_clicked
+            && self.tool == Tool::Modify
+            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::Tag(t)) if model.tags_keynote(t)))
+        {
+            self.change_keynote(id);
+            return;
+        }
         if double_clicked
             && !writing
             && let Some(id) = hovered.filter(|id| crate::notes::is_note(&model, *id))
@@ -4575,13 +4594,13 @@ impl BimApp {
         // Picking a dimension's references, the line a click takes is lit, not the element round it; a box lights what
         // it takes, not what lies under the pointer.
         let dimensioning = matches!(self.tool, Tool::Dimension(..)) || self.dimension_refs_edit.is_some();
-        // Material Tag lights the layer alone.
-        let painted_hover =
-            if matches!(self.tool, Tool::Align(_) | Tool::FramingTag | Tool::MaterialTag) || sketch_trim || dimensioning || boxing {
-                None
-            } else {
-                crate::curtain::tinted_hover(&model, &self.selection, hovered)
-            };
+        // Material Tag lights the layer alone, and so does Keynote where it numbers one.
+        let layer = local.is_some_and(|q| self.lights_a_layer(hovered, key, view.mm(q)));
+        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::FramingTag) || layer || sketch_trim || dimensioning || boxing {
+            None
+        } else {
+            crate::curtain::tinted_hover(&model, &self.selection, hovered)
+        };
         let place = Place { hide: self.writing(), ..d.place };
         // A sketch is drawn with egui's shapes after the plan: the retained drawing's GPU callback can paint over them,
         // which hid a boundary line lying in a wall (its centre line). Sketches take the immediate painter instead, so
@@ -6367,6 +6386,7 @@ impl BimApp {
                 }
             }
             &Tool::ConnectInto(from) => self.connect_into_click(from, hovered),
+            Tool::Keynote => self.keynote_click(hovered, key, v.mm(at)),
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
             Tool::Attach => {
                 if let Some(id) = hovered {
@@ -9798,6 +9818,15 @@ impl BimApp {
                 }
                 return;
             }
+            Tool::Keynote => {
+                if let Some(tag) = self.keynote_previewed(hovered, key, v.mm(q)) {
+                    if let Some(id) = hovered.filter(|_| tag.part.is_some()) {
+                        light_layer(p, sc.d, sc.place, id, cursor);
+                    }
+                    sketched(&Element::Tag(self.tag_placed(tag)));
+                }
+                return;
+            }
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let type_name = self.tag_type_for(id);
@@ -9815,6 +9844,7 @@ impl BimApp {
                         leader_side: None,
                         found: false,
                         by_view: false,
+                        note: None,
                         part: None,
                         label,
                         member: None,

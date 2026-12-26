@@ -247,10 +247,8 @@ impl Model {
     pub(crate) fn window_unit_field(&self, id: Id, name: &str) -> Value {
         let Some(unit) = self.window_unit(id) else { return Value::Null };
         let hundredth = |x: f64| (x * 100.0).round() / 100.0;
-        let base = match self.elements.get(id) {
-            Some(Element::Window(o)) => self.wall(o.host).map_or(0.0, |w| w.base_offset),
-            _ => 0.0,
-        };
+        // Above the level the window is on, as its own Sill Height and Head Height are.
+        let base = -self.elements.get(id).map_or(0.0, |e| self.sill_datum(e));
         match name {
             "Unit Width" => json!(hundredth(unit.along[1] - unit.along[0])),
             "Unit Height" => json!(hundredth(unit.up[1] - unit.up[0])),
@@ -274,6 +272,11 @@ impl Model {
 /// The fields of a window's unit that category `cat` has in `m`: a project's own parameter of the name is what the name means.
 pub(crate) fn fields<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = (&'static str, Kind)> + 'a {
     FIELDS.into_iter().filter(move |(n, _)| cat == "window" && !held(m, n))
+}
+
+/// Whether `name` is what a field of a window's unit is called, in any project.
+pub(crate) fn is_named(name: &str) -> bool {
+    FIELDS.iter().any(|(n, _)| *n == name)
 }
 
 /// Whether `name` is a field of a window's unit.

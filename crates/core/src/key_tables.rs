@@ -338,6 +338,9 @@ pub(crate) fn rename_field(m: &mut Model, categories: &[String], old: &str, new:
     for f in m.view_filters.values_mut().filter(|f| f.categories.iter().any(|k| categories.contains(k))) {
         f.rules.iter_mut().for_each(|r| swap(&mut r.field));
     }
+    for t in m.tag_types.values_mut().filter(|t| categories.iter().any(|c| c == crate::tag_types::category_of(&t.of))) {
+        t.parts.iter_mut().for_each(|p| swap(&mut p.parameter));
+    }
     let named: Vec<Id> = m
         .elements
         .iter()
@@ -411,6 +414,8 @@ fn users(m: &Model, categories: &[String], name: &str) -> Vec<String> {
     if tags > 0 {
         out.push(format!("{tags} tag{}", if tags == 1 { "" } else { "s" }));
     }
+    let types = m.tag_types.iter().filter(|(_, t)| categories.iter().any(|c| c == crate::tag_types::category_of(&t.of)) && t.reads(name));
+    out.extend(types.map(|(n, _)| format!("tag type `{n}`")));
     out
 }
 

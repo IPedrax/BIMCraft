@@ -410,6 +410,7 @@ impl BimApp {
                 | Tool::Spot
                 | Tool::Tag
                 | Tool::MaterialTag
+                | Tool::Keynote
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -490,6 +491,9 @@ impl BimApp {
                     let shows = |id| d.owners.iter().zip(&d.parts).any(|(of, part)| *of == Some(id) && *part == render::Part::Pattern);
                     self.pattern_tab(&model, view.mm(q), |id| line.is_some_and(|(of, _)| of == id) || hovered == Some(id) && shows(id))
                 }));
+        if tab && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
+            self.keynote_whole = !self.keynote_whole;
+        }
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
             let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (vec![front], Vec::new()) };
@@ -600,6 +604,7 @@ impl BimApp {
             ui.ctx().request_repaint();
         }
         let hovered = self.canvas.chain_seed().or_else(|| if modifying { self.project_tab.current() } else { hovered });
+        let layer = !self.passive && local.is_some_and(|q| self.lights_a_layer(hovered, id, view.mm(q)));
         // A selected group lights its members, and a curtain wall selected stays as it is drawn, for the part Tab picks to be
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
         let mut lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
@@ -619,7 +624,7 @@ impl BimApp {
             // Align lights the one line it would take.
             Tool::Align(_) => Vec::new(),
             // It lights the layer alone.
-            Tool::MaterialTag => Vec::new(),
+            _ if layer => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -636,7 +641,7 @@ impl BimApp {
             hover_lit.clone_from(&self.canvas.boxed);
         }
         let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !reveal_walls.contains(&Some(*id))))
-            .filter(|_| !boxing && self.tool != Tool::MaterialTag);
+            .filter(|_| !boxing && !layer);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
@@ -919,6 +924,14 @@ impl BimApp {
             self.open_sheet(sheet);
             return;
         }
+        // On a keynote, its number.
+        if response.double_clicked()
+            && self.tool == Tool::Modify
+            && let Some(on) = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Tag(t)) if model.tags_keynote(t)))
+        {
+            self.change_keynote(on);
+            return;
+        }
         // A double click on a note writes in it.
         if response.double_clicked()
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
@@ -972,6 +985,7 @@ impl BimApp {
                 leader_side: None,
                 found: false,
                 by_view: false,
+                note: None,
                 part: None,
                 label,
                 member: None,
@@ -994,6 +1008,23 @@ impl BimApp {
             let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
             crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
             crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+        }
+        // A layer is the one under the pointer itself; a place may snap.
+        let of_place = self.keynote_of_place().is_some();
+        let keynote_point = |q: (f32, f32)| if of_place { at(q) } else { view.mm(q) };
+        // The keynote a click would place, and the layer it numbers, lit.
+        if self.tool == Tool::Keynote
+            && !self.passive
+            && let Some(q) = local
+            && let Some(tag) = self.keynote_previewed(hovered, id, keynote_point(q))
+        {
+            let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
+            if let Some(on) = hovered.filter(|_| tag.part.is_some()) {
+                crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
+            }
+            if let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag)) {
+                crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+            }
         }
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
@@ -1090,6 +1121,7 @@ impl BimApp {
                     self.place_material_tag(host, id, view.mm(q));
                 }
             }
+            (Some(q), Tool::Keynote) => self.keynote_click(hovered, id, keynote_point(q)),
             (Some(_), _) => {
                 self.status = Status {
                     text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),

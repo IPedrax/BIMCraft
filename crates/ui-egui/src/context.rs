@@ -63,6 +63,8 @@ pub(crate) enum Action {
     EditType,
     /// Tags moved by hand, back where their types put them.
     PutTagBack,
+    /// Another number for a keynote tag.
+    ChangeKeynote,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
     /// Tags' leaders bent, straight again.
@@ -141,6 +143,7 @@ impl Action {
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
             Action::PutTagBack => msg!("Put Tag Back"),
+            Action::ChangeKeynote => msg!("Change Keynote…"),
             Action::SelectRoom => msg!("Select Room"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
@@ -362,6 +365,9 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.keynote_selected().is_some() {
+                    edits.insert(0, Item::new(Action::ChangeKeynote, true));
+                }
                 if !self.moved_tags().is_empty() {
                     edits.push(Item::new(Action::PutTagBack, true));
                 }
@@ -521,6 +527,11 @@ impl BimApp {
             Action::PutTagBack => {
                 let ids = self.moved_tags();
                 self.run("modify", json!({"ids": ids, "offset": null}));
+            }
+            Action::ChangeKeynote => {
+                if let Some(id) = self.keynote_selected() {
+                    self.change_keynote(id);
+                }
             }
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
             Action::StraightenLeader | Action::ReattachLeader => {

@@ -43600,3 +43600,197 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Railing Rails"
 msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:131
+msgid "(top)"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:287
+msgid "A note keeps its number. To take it out, pick the whole row and press Delete."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:214
+msgid "A note needs a number. To take {} out, right-click its row."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:68
+msgid "A note on this place"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:517
+msgid "Break Long Lines"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:523
+msgid "Center"
+msgstr ""
+
+#: crates/core/src/commands.rs:2788
+#: crates/ui-egui/src/keynote_tool.rs:272
+msgid "Change Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:124
+msgid "Change Keynote…"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:750
+msgid "Choose from the list"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9493
+msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9492
+msgid "Click the place the note is about."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:144
+msgid "Click to add a note"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:109
+msgid "Edit Keynotes…"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:86
+msgid "Every keynote on this element shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Every keynote on this material shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Every keynote on this type shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:86
+msgid "Give this number to this element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Give this number to “{}” everywhere"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:306
+msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:174
+msgid "Keep"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1138
+#: crates/ui-egui/src/keynote_tool.rs:272
+#: crates/ui-egui/src/lib.rs:3137
+#: crates/ui-egui/src/lib.rs:7191
+msgid "Keynote"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7189
+msgid "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:231
+msgid "Load or Write Keynotes…"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:202
+msgid "Load your keynotes here, or write them, then number the drawing."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:65
+msgid "Material “{}”"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:244
+msgid "Number the element, not the layer under the pointer. Tab switches between them."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:305
+msgid "Only this keynote"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:102
+msgid "Or write them here. A number changed here changes on everything that has it."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:106
+msgid "Search keynotes"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:524
+msgid "Text Alignment"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:230
+msgid "The project has no keynotes yet."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:212
+#: crates/ui-egui/src/keynote_list.rs:215
+msgid "There is a keynote {} already."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:219
+msgid "There is no keynote {}. Pick one from the list."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:67
+msgid "This element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:280
+msgid "This has no type or material to keep a number."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:248
+msgid "What Is Under the Pointer"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:243
+msgid "Whole Element"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:521
+msgid "Width on Paper"
+msgstr ""
+
+#: crates/ui-egui/src/classification.rs:408
+msgid "{} codes"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:71
+msgid "{} has keynote number {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:72
+msgid "{} has no keynote number yet."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:162
+msgid "{} is in use ({}). What has it keeps its number and text."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:165
+msgid "{} notes are in use ({}). What has them keeps their numbers and text."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:281
+msgid "{} notes pasted."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:66
+msgid "{} type “{}”"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:238
+msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
+msgstr ""

@@ -92,6 +92,8 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 mod key_tables;
+mod keynote_list;
+mod keynote_tool;
 pub mod lang;
 mod levelheads;
 mod leveltypes;
@@ -474,6 +476,8 @@ pub enum Tool {
     Annotation,
     /// Tag the material of the layer clicked, or of the face an elevation sees.
     MaterialTag,
+    /// Number what is under the pointer, or a place, with one of the project's keynotes.
+    Keynote,
     /// A section: its start, once clicked.
     Section(Option<P2>),
     /// A detail view's fragment: its first corner, once clicked, on a plan, a section or an elevation.
@@ -1297,6 +1301,12 @@ pub struct BimApp {
     tag_type_dialog: Option<tagtypes::TagTypeDialog>,
     /// Tag All, while it asks what to tag.
     tag_all_dialog: Option<tagtypes::TagAllDialog>,
+    /// Keynote, while it asks for a number.
+    keynote_dialog: Option<keynote_tool::KeynoteDialog>,
+    /// The number the Keynote tool gives places; none, that of what is under the pointer.
+    keynote_note: Option<String>,
+    /// The Keynote tool numbers the whole element, not the layer under the pointer.
+    keynote_whole: bool,
     /// The clear spot of the tag the Tag tool shows, kept while the tag and the model are the same.
     tag_spot: RefCell<Option<tagtypes::KeptSpot>>,
     /// Section Type Properties, while it's open.
@@ -2930,6 +2940,9 @@ impl BimApp {
             level_type_dialog: None,
             tag_type_dialog: None,
             tag_all_dialog: None,
+            keynote_dialog: None,
+            keynote_note: None,
+            keynote_whole: false,
             tag_spot: RefCell::new(None),
             section_type_dialog: None,
             elevation_type_dialog: None,
@@ -3544,6 +3557,7 @@ impl BimApp {
             Tool::FramingTag => Some(msg!("Framing Tag")),
             Tool::Annotation => Some(msg!("Place Annotation Symbol")),
             Tool::MaterialTag => Some(msg!("Material Tag")),
+            Tool::Keynote => Some(msg!("Keynote")),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
             Tool::ScopeBox(_) => Some(msg!("Scope Box")),
@@ -4230,6 +4244,7 @@ impl BimApp {
             || self.level_type_dialog.is_some()
             || self.tag_type_dialog.is_some()
             || self.tag_all_dialog.is_some()
+            || self.keynote_dialog.is_some()
             || self.section_type_dialog.is_some()
             || self.elevation_type_dialog.is_some()
             || self.curtain_editor.is_some()
@@ -4683,7 +4698,7 @@ impl BimApp {
             pressed(Modifiers::NONE, Key::Space);
         }
         // Space on selected tags, or in the Tag tool, switches Horizontal and Vertical, as Revit's does.
-        if matches!(self.tool, Tool::Tag | Tool::MaterialTag | Tool::Modify)
+        if matches!(self.tool, Tool::Tag | Tool::MaterialTag | Tool::Keynote | Tool::Modify)
             && ctx.input(|i| i.events.iter().any(plain_space))
             && self.tag_space()
         {
@@ -5085,6 +5100,7 @@ impl BimApp {
             Some(Element::Spot(_)) => Tool::Spot,
             Some(Element::NorthArrow(_)) => Tool::NorthArrow,
             Some(Element::Tag(tag)) if self.session.model.tags_material(tag) => Tool::MaterialTag,
+            Some(Element::Tag(tag)) if self.session.model.tags_keynote(tag) => Tool::Keynote,
             Some(Element::Tag(_)) => Tool::Tag,
             Some(Element::Section(_)) => Tool::Section(None),
             Some(Element::Elevation(_)) => Tool::Elevation,
@@ -5675,7 +5691,7 @@ impl BimApp {
         use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
         let next = |o| if o == Vertical { Horizontal } else { Vertical };
         match self.tool {
-            Tool::Tag | Tool::MaterialTag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
+            Tool::Tag | Tool::MaterialTag | Tool::Keynote => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
             Tool::Modify if self.sketch.is_none() => {
                 let m = &self.session.model;
                 let tags: Vec<_> = self
@@ -8480,6 +8496,12 @@ impl BimApp {
             if big_button(ui, Icon::MaterialTag, "Material Tag", self.tool == Tool::MaterialTag, tip).clicked() {
                 self.set_tool(Tool::MaterialTag);
             }
+            let tip = msg!(
+                "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
+            );
+            if big_button(ui, Icon::Keynote, "Keynote", self.tool == Tool::Keynote, tip).clicked() {
+                self.set_tool(Tool::Keynote);
+            }
             if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
                 .clicked()
             {
@@ -10412,7 +10434,7 @@ impl BimApp {
                         r.response.labelled_by(label.id);
                     }
                 }
-                Tool::Tag | Tool::MaterialTag => {
+                Tool::Tag | Tool::MaterialTag | Tool::Keynote => {
                     use bimcraft_core::model::TagOrientation;
                     let names = [
                         (None, msg!("By Type")),
@@ -10421,6 +10443,10 @@ impl BimApp {
                         (Some(TagOrientation::Model), msg!("Model")),
                     ];
                     let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
+                    if self.tool == Tool::Keynote {
+                        self.keynote_options(ui);
+                        ui.separator();
+                    }
                     let l = ui.label(t("Orientation:"));
                     egui::ComboBox::from_id_salt("tag-orientation")
                         .selected_text(t(shown))
@@ -10992,7 +11018,7 @@ impl BimApp {
             // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
             (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
             (Sheet::View3D, Tool::Run(..)) => {}
-            (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag) => {}
+            (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag | Tool::Keynote) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.
@@ -11315,6 +11341,8 @@ impl BimApp {
             Tool::MaterialTag => {
                 msg!("Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material.")
             }
+            Tool::Keynote if self.keynote_of_place().is_some() => msg!("Click the place the note is about."),
+            Tool::Keynote => msg!("Click a layer or an element to number it. Tab switches between the layer and the whole element."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::FramingCallout(None) => msg!("Click a framed floor, roof or wall where the callout starts. Esc cancels."),
             Tool::FramingCallout(Some(_)) => {
@@ -12018,6 +12046,7 @@ impl BimApp {
         self.level_type_window(ctx);
         self.tag_type_window(ctx);
         self.tag_all_window(ctx);
+        self.keynote_window(ctx);
         self.tag_check_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);

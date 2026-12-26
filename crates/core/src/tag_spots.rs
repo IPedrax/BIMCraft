@@ -348,7 +348,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     let mut kinds: BTreeSet<String> = BTreeSet::new();
     let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for (_, t) in &tags {
-        if !m.tags_material(t) {
+        if !m.tags_note(t) {
             kinds.extend(m.tag_kinds(t.host).into_iter().next());
         }
         for p in m.tag_head(t).map(|(a, h)| [a, h]).into_iter().flatten() {
@@ -381,7 +381,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     }
     let mut seen: BTreeMap<_, usize> = BTreeMap::new();
     // Each layer of a wall has a note of its own.
-    for (_, t) in &tags {
+    for (_, t) in tags.iter().filter(|(_, t)| t.note.is_none()) {
         let of = m.tagged_unit(t).and_then(|u| u.members.first().map(|id| m.guid(*id))).unwrap_or(t.host);
         *seen.entry((of, t.part, &t.type_name, &t.label)).or_default() += 1;
     }
@@ -393,7 +393,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             found.empty.push(id);
         }
         if let (Some(host), Some(anchor), Some(end)) =
-            (m.elements.id(t.host), m.tag_anchor(t), t.leader_end.filter(|_| !m.tags_material(t)))
+            (m.elements.id(t.host), m.tag_anchor(t), t.leader_end.filter(|_| t.note.is_none() && !m.tags_material(t)))
             && crate::tag_hosts::on_element(m, host, anchor + end).is_none()
         {
             found.off.push(id);

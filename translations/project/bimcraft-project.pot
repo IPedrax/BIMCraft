@@ -2510,3 +2510,11 @@ msgstr ""
 #: crates/core/src/type_mark.rs:77
 msgid "What there is to say of this one"
 msgstr ""
+
+#: crates/core/src/tag_types.rs:1138
+msgid "Keynote"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
+msgstr ""

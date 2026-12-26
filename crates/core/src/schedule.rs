@@ -2084,7 +2084,7 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     // A material's own, which a tag of it says.
     if cat == crate::materials::CATEGORY {
-        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
         let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
         return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
     }
@@ -2164,7 +2164,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
-    let json = element_json_with(m, id, &Rooms::new(m));
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
     let row = Row { m, e, cat: e.category(), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
@@ -3754,23 +3754,15 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         _ => Vec::new(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows = made(&rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort });
+    let maker = rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort };
+    let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
     if let Some(only) = listed_only(m, sc, on) {
         rows.retain(|r| only.contains(&r.id));
     }
-    let mut rows: Vec<Listed> = rows.iter().map(|r| (r.cells.clone(), r.keys.clone(), vec![r.id])).collect();
     if sc.by_unit {
-        rows = by_unit(m, &fields, rows);
-        rows.sort_by(|(_, a, _), (_, b, _)| {
-            for ((_, down), (x, y)) in sort.iter().zip(a.iter().zip(b)) {
-                let o = x.order(y);
-                if o != Ordering::Equal {
-                    return if *down { o.reverse() } else { o };
-                }
-            }
-            Ordering::Equal
-        });
+        rows = by_unit(m, &fields, rows, |f, v| by.counted(m, &f.name, v.clone()));
+        rows.sort_by(|a, b| maker.order(a, b));
     }
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
@@ -3792,9 +3784,9 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             .enumerate()
             .map(|(i, f)| {
                 if f.total {
-                    sum(rows.iter().filter_map(|(cells, ..)| cells.get(i)).map(|v| counted(f, v)))
+                    sum(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
                 } else if f.middle {
-                    average(rows.iter().filter_map(|(cells, ..)| cells.get(i)).map(|v| counted(f, v)))
+                    average(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
                 } else {
                     Value::Null
                 }
@@ -3802,33 +3794,28 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             .collect()
     });
     let (rows, ids) = if sc.grouped {
-        let mut groups: Vec<(Vec<Vec<Value>>, Vec<Id>)> = Vec::new();
-        let mut last: Option<&Vec<Key>> = None;
-        for (cells, keys, of) in &rows {
-            match (groups.last_mut(), last) {
-                (Some((g, ids)), Some(k)) if k.iter().zip(keys).all(|(a, b)| a.order(b) == Ordering::Equal) => {
-                    g.push(cells.clone());
-                    ids.extend(of);
-                }
+        let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
+        for made in &rows {
+            match groups.last_mut() {
+                Some(g) if g.last().is_some_and(|last| last.groups_with(made)) => g.push(made),
                 _ => {
-                    groups.push((vec![cells.clone()], of.clone()));
                     if footed {
-                        keyed.push(keys.clone());
+                        keyed.push(made.keys.clone());
                     }
+                    groups.push(vec![made]);
                 }
             }
-            last = Some(keys);
         }
-        let ids = groups.iter().map(|(_, ids)| ids.clone()).collect();
+        let ids = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
         let kinds: Vec<Option<Kind>> = fields.iter().map(|f| kind_of(&f.name)).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
-            .map(|(g, _)| {
+            .map(|g| {
                 fields
                     .iter()
                     .enumerate()
                     .map(|(i, f)| {
-                        let column = g.iter().filter_map(|cells| cells.get(i));
+                        let column = g.iter().filter_map(|r| r.cells.get(i));
                         if f.middle {
                             average(column.map(|v| counted(f, v)))
                         } else if areas.contains(&i) && f.total {
@@ -3856,10 +3843,11 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         (rows, ids)
     } else {
         if footed {
-            keyed = rows.iter().map(|(_, keys, _)| keys.clone()).collect();
+            keyed = rows.iter().map(|r| r.keys.clone()).collect();
         }
-        rows.into_iter()
-            .map(|(mut cells, _, ids)| {
+        rows.iter()
+            .map(|r| {
+                let mut cells = r.cells.clone();
                 for &i in &areas {
                     if let Some(v) = cells.get_mut(i)
                         && let Some(m2) = v.as_f64()
@@ -3867,7 +3855,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                         *v = serde_json::json!(fine(crate::areas::rounded(m, m2 * 1e6) / 1e6));
                     }
                 }
-                (cells, ids)
+                (cells, r.ids())
             })
             .unzip()
     };
@@ -4365,27 +4353,23 @@ fn cell(v: &Value) -> String {
     }
 }
 
-/// A row as its table is worked out: its cells, its sort fields' values, and the elements it lists.
-type Listed = (Vec<Value>, Vec<Key>, Vec<Id>);
-
 /// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
 /// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
-fn by_unit(m: &Model, fields: &[Field], rows: Vec<Listed>) -> Vec<Listed> {
-    let mut units: BTreeMap<Id, Vec<Listed>> = BTreeMap::new();
+fn by_unit(m: &Model, fields: &[Field], rows: Vec<Arc<rows::Made>>, counted: impl Fn(&Field, &Value) -> Value) -> Vec<Arc<rows::Made>> {
+    let mut units: BTreeMap<Id, Vec<Arc<rows::Made>>> = BTreeMap::new();
     for row in rows {
-        let Some(id) = row.2.first().copied() else { continue };
-        let first = m.window_unit(id).and_then(|u| u.members.first().copied()).unwrap_or(id);
+        let first = m.window_unit(row.id).and_then(|u| u.members.first().copied()).unwrap_or(row.id);
         units.entry(first).or_default().push(row);
     }
-    let one = |(first, mut rows): (Id, Vec<Listed>)| {
+    let one = |(first, mut rows): (Id, Vec<Arc<rows::Made>>)| {
         // The unit's first window where the filters keep it, else the first they do.
-        rows.sort_by_key(|(_, _, ids)| ids.first() != Some(&first));
+        rows.sort_by_key(|r| r.id != first);
         let cells = (fields.iter().enumerate())
             .map(|(i, f)| {
-                let mut column = rows.iter().filter_map(|(cells, ..)| cells.get(i));
+                let mut column = rows.iter().filter_map(|r| r.cells.get(i));
                 let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
                 if f.total && !own {
-                    return sum(column);
+                    return sum(column.map(|v| counted(f, v)));
                 }
                 let first = column.next().cloned().unwrap_or(Value::Null);
                 if own || column.all(|v| natural(v, &first) == Ordering::Equal) {
@@ -4397,11 +4381,10 @@ fn by_unit(m: &Model, fields: &[Field], rows: Vec<Listed>) -> Vec<Listed> {
                 })
             })
             .collect();
-        let ids = rows.iter().flat_map(|(_, _, ids)| ids).copied().collect();
-        let keys = rows.into_iter().next().map(|(_, keys, _)| keys).unwrap_or_default();
-        (cells, keys, ids)
+        let (head, rest) = rows.split_first()?;
+        Some(Arc::new(rows::Made { id: head.id, with: rest.iter().map(|r| r.id).collect(), cells, keys: head.keys.clone() }))
     };
-    units.into_iter().map(one).collect()
+    units.into_iter().filter_map(one).collect()
 }
 
 /// The units a schedule's file is written in.
