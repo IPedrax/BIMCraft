@@ -107,6 +107,23 @@ fn file_open_family_opens_a_family_file_that_load_into_project_loads() {
 }
 
 #[test]
+fn insert_load_family_adds_a_family_to_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = stool(dir.path());
+    let mut h = app(BOX);
+    h.set_size(vec2(1600.0, 800.0));
+    assert!(!h.state().session.model.families.contains_key("Stool"));
+
+    press(&mut h, "Insert");
+    press(&mut h, "Load Family");
+    answer(&mut h, &file);
+
+    assert!(h.state().active_family().is_none());
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert_eq!(h.state().session.model.families["Stool"].types.keys().collect::<Vec<_>>(), ["Low"]);
+}
+
+#[test]
 fn a_file_that_isnt_a_family_opens_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("notes.json");

@@ -2258,7 +2258,7 @@ yet in the project is loaded normally under all three policies. This changes com
 Dimension references to family forms and reference planes are not supported yet; reload does not silently delete project
 dimensions.
 
-In the desktop (`editor/exists.rs`), Load into Project, Load into Project and Close and the Component tool's Load Family ask
+In the desktop (`editor/exists.rs`), Load into Project, Load into Project and Close and Load Family (on Insert or while placing a component) ask
 as Revit's "Family Already Exists" does when the project has a family of that name defined otherwise: Overwrite the existing
 version (`version`), Overwrite the existing version and its parameter values (`version_and_values`), or Cancel, which keeps the
 project's (as `no`) and changes nothing. The dialog only picks `overwrite`: the family document loads its draft as a

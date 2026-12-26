@@ -7369,7 +7369,6 @@ impl BimApp {
         });
     }
 
-    /// Manage: the project's settings, as Revit's tab has them.
     /// Insert: what comes into the project from other files, as Revit's tab. Link: other projects, and laser scans.
     fn insert_tab(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Link"), |ui| {
@@ -7399,6 +7398,7 @@ impl BimApp {
             }
         });
         panel(ui, msg!("Import"), |ui| {
+            self.load_family_button(ui);
             let tip = msg!(
                 "Import CAD: a DWG or DXF drawing brought into the project, drawn under the model in the plans of a level, its layers, colours and linetypes kept, and snapped to"
             );

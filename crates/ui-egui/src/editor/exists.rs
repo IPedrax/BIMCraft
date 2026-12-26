@@ -589,3 +589,14 @@ const DELETE_DIMENSIONS: &str = msg!("Delete Dimension(s)");
 fn active_family_sheet(sheet: &crate::Sheet) -> bool {
     matches!(sheet, crate::Sheet::Family(..))
 }
+
+impl BimApp {
+    /// Load a family into the current project from Insert or the Component tool's Mode panel.
+    pub(crate) fn load_family_button(&mut self, ui: &mut Ui) {
+        let tip = msg!("Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own");
+        if crate::big_button(ui, crate::icons::Icon::LoadFamily, "Load Family", false, tip).clicked() {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+            self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
+        }
+    }
+}
