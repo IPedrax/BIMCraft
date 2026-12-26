@@ -393,6 +393,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 27 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. A build
 /// without it refuses the kind; a file without one needs no step.
+///
+/// 27 also: a tag may have words of its own around what it says (`Tag.prefix`, `suffix`, `above`, `below`). An earlier build leaves
+/// them out of a file and lists them; a file without them needs no step.
 pub const FORMAT: u32 = 27;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2822,6 +2825,16 @@ pub struct Tag {
     /// The side of its words its leader leaves from; none, the way it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader_side: Option<TagSide>,
+    /// Words of its own before and after what it says, a space between, as a dimension has them (`TYP.`, `(E)`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+    /// Lines of its own over and under what it says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub above: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub below: String,
     /// The field of its host it shows, by the name a schedule of its category gives it (`Type`, `Height`, a project parameter's);
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12176,7 +12189,7 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
-        self.tag_words(t, rooms).text
+        self.tag_words(t, rooms).joined().text
     }
 
     /// [`Model::tag_text_with`], and what each of its lines is lettered in.
@@ -12187,14 +12200,15 @@ impl Model {
         if self.tags_material(t) {
             let field = t.label.as_deref().unwrap_or(crate::tag_parts::NAME);
             let said = self.tagged_material(t).and_then(|(material, _)| self.material_field(&material, field));
-            return said.unwrap_or_else(|| "?".into()).into();
+            return said.map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into(), false));
         }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
+        // Openings' marks sit in a box or a hexagon.
+        let shaped = matches!(self.elements.get(t.host), Some(Element::Door(_) | Element::Window(_)));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
             .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "?".into())
-            .into()
+            .map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into(), shaped))
     }
 
     /// The line of column `e` that `face` names: its centre line along its angle, the line across
@@ -16932,6 +16946,9 @@ impl Model {
                     if let Some(p) = p {
                         point(&format!("{who} `{what}`"), p)?;
                     }
+                }
+                for (what, words) in ["prefix", "suffix", "above", "below"].into_iter().zip(t.own_words()) {
+                    crate::dims::dim_text(&who, what, words)?;
                 }
                 if let Some(label) = &t.label {
                     let cat = if self.tags_material(t) { crate::tag_parts::KIND } else { host.category() };

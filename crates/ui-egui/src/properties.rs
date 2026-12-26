@@ -492,6 +492,10 @@ fn rows(category: &str) -> &'static [Row] {
             ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[
+            (msg!("Added Words"), "prefix", msg!("Before"), Text),
+            ("Added Words", "suffix", msg!("After"), Text),
+            ("Added Words", "above", msg!("Above"), Text),
+            ("Added Words", "below", msg!("Below"), Text),
             ("Graphics", "leader", msg!("Leader Line"), TypedFlag),
             (
                 "Graphics",

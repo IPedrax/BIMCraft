@@ -1605,6 +1605,10 @@ msgstr ""
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
 #: crates/ui-egui/src/favorites.rs:204
 msgid "Added {} to the project"
 msgstr ""
@@ -1662,6 +1666,10 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:886
 #: crates/ui-egui/src/pyaddins.rs:887
 msgid "Advanced Settings"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4719
@@ -3344,6 +3352,10 @@ msgstr ""
 
 #: crates/core/src/family.rs:4491
 msgid "Bed"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
 msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:339

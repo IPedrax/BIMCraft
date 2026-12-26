@@ -1605,6 +1605,10 @@ msgstr "Додати: клацніть елементи (тепер сірі), �
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr "Додайте: клацніть сходи, підлоги та інші вузли, на яких повинні стояти перила"
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Added Words"
+msgstr ""
+
 #: crates/ui-egui/src/favorites.rs:204
 msgid "Added {} to the project"
 msgstr "Додано {} до проєкту"
@@ -1663,6 +1667,10 @@ msgstr "Прийняти {}"
 #: crates/ui-egui/src/pyaddins.rs:887
 msgid "Advanced Settings"
 msgstr "Розширені налаштування"
+
+#: crates/ui-egui/src/properties.rs:492
+msgid "After"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4719
 msgid "After Risers"
@@ -3345,6 +3353,10 @@ msgstr ""
 #: crates/core/src/family.rs:4491
 msgid "Bed"
 msgstr "Ліжко"
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Before"
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:339
 #: crates/ui-rune/src/messages.rs:40
