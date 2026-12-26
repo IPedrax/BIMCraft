@@ -1,7 +1,7 @@
 //! Tables, legends, graphic legends and note blocks on sheets and in views, through the commands an agent runs.
 
 use crate::engine::Session;
-use crate::model::{Element, Id};
+use crate::model::{Element, Id, Model};
 use crate::table::{Graphic, TableKind};
 use serde_json::{Value, json};
 

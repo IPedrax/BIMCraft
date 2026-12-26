@@ -1135,6 +1135,9 @@ fn graphic_family_value(m: &Model, kind: Option<crate::family::Kind>, value: &cr
         }
         (Some(Kind::Length), Val::Number(x)) => m.units.length_to(*x, m.decimals),
         (_, Val::Number(x)) => graphic_value_number(*x),
+        (_, Val::Currency(x)) => x.to_string(),
+        (_, Val::Empty) => String::new(),
+        (_, v @ Val::Choice { .. }) => v.chosen().map_or_else(String::new, |(family, ty)| format!("{family}: {ty}")),
     }
 }
 

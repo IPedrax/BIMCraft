@@ -40,6 +40,7 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     }
     let compact = side <= 19.0;
     let pixels = (side * painter.pixels_per_point()).round().clamp(1.0, 512.0) as u32;
+    let key = (icon, compact, pixels);
     let ctx = painter.ctx();
     let cached = ctx.data_mut(|d| d.get_temp::<Textures>(store_id()).and_then(|m| m.get(&key).cloned()));
     let texture = match cached {
@@ -55,7 +56,7 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     };
     let id = texture.id();
     painter.image(
-        texture.id(),
+        id,
         Rect::from_center_size(allocation.center(), vec2(side, side)),
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         ink,

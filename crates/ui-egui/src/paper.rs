@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, View};
+use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_core::texture::Picture;

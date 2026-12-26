@@ -6267,6 +6267,14 @@ impl BimApp {
                     }
                 }
             }
+            Tool::FramingTag => {
+                if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
+                    self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
+                } else {
+                    let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
+                    self.status = Status { text, error: false, folders: Vec::new() };
+                }
+            }
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let mut p = self.tag_asked(id);
@@ -9222,6 +9230,8 @@ impl BimApp {
                     let found = crate::groups::picks(m, &d.in_box(from, q, q.0 < from.0), None, None, true);
                     self.pick_up(found, click_modifiers(ui));
                 }
+                // A camera's mark is drawn in plans, never in a drafting view.
+                Drag::Camera(_) => {}
             }
             taken = true;
         }
