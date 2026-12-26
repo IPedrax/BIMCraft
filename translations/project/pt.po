@@ -1188,7 +1188,7 @@ msgstr "Manta impermeável"
 #: crates/core/src/commands.rs:34266
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5525
-#: crates/core/src/model.rs:11838
+#: crates/core/src/model.rs:11840
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"
@@ -1243,7 +1243,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Nova construção"
 
-#: crates/core/src/schedule.rs:4195
+#: crates/core/src/schedule.rs:4208
 #: crates/core/src/table.rs:1075
 msgid "No"
 msgstr "Não"
@@ -2194,7 +2194,7 @@ msgstr ""
 msgid "Toposurface"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3958
+#: crates/core/src/schedule.rs:3971
 #: crates/core/src/takeoff.rs:326
 msgid "Total"
 msgstr "Total"
@@ -2471,7 +2471,7 @@ msgstr "Bancada"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:4195
+#: crates/core/src/schedule.rs:4208
 #: crates/core/src/table.rs:1075
 msgid "Yes"
 msgstr "Sim"

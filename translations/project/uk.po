@@ -997,7 +997,7 @@ msgstr "Мембрана"
 #: crates/core/src/commands.rs:34266
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5525
-#: crates/core/src/model.rs:11838
+#: crates/core/src/model.rs:11840
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Метал"
@@ -1052,7 +1052,7 @@ msgstr "Ніколи"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:4195
+#: crates/core/src/schedule.rs:4208
 #: crates/core/src/table.rs:1075
 msgid "No"
 msgstr "Ні"
@@ -1768,7 +1768,7 @@ msgstr "Топоверхня"
 msgid "Toposurface"
 msgstr "Топоповерхня"
 
-#: crates/core/src/schedule.rs:3958
+#: crates/core/src/schedule.rs:3971
 #: crates/core/src/takeoff.rs:326
 msgid "Total"
 msgstr "Усього"
@@ -2030,7 +2030,7 @@ msgstr "Стільниця"
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:4195
+#: crates/core/src/schedule.rs:4208
 #: crates/core/src/table.rs:1075
 msgid "Yes"
 msgstr "Так"
