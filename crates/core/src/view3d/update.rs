@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames, plane_number,
+    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames, plane_of,
     rules_of, skins_for, whole_model,
 };
 use crate::component_geometry::ComponentInstance;

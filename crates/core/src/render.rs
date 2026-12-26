@@ -8119,7 +8119,7 @@ fn plan_raw_capturing<'m>(
             d.drawing(Some(id));
             d.owner = Some(id);
             if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
-                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false);
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false, None);
             }
         }
     }
