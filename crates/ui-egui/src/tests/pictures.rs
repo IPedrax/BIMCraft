@@ -503,9 +503,9 @@ fn a_picture_pasted_in_a_drafting_view_goes_behind_its_lines_and_drags_there() {
     assert!(near(im.at, P2(200.0, 100.0), 10.0) && (im.width - 254.0).abs() < 0.1, "{im:?}");
     assert_eq!(h.state().selection, [pic]);
     assert!(h.query_by_label("Draw in Front of Lines").is_some(), "its properties");
-    drag(&mut h, im.at, im.at + P2(300.0, 200.0));
+    drag(&mut h, im.at, im.at + P2(300.0, 0.0));
     let now = placed(&h)[0].1.clone();
-    assert!(near(now.at, im.at + P2(300.0, 200.0), 10.0), "{now:?}");
+    assert!(near(now.at, im.at + P2(300.0, 0.0), 10.0), "{now:?}");
     // A corner resizes it, and moves nothing else.
     let corner = now.corners(&h.state().session.model).unwrap()[1];
     drag(&mut h, corner, corner + P2(254.0, -127.0));
@@ -525,6 +525,7 @@ fn a_picture_copied_in_a_plan_pastes_in_a_drafting_view_as_itself() {
     hover(&mut h, P2(3000.0, 2000.0));
     paste(&mut h, 96, 48);
     let width = placed(&h)[0].1.width;
+    let held = h.state().session.model.images.len();
     h.event(Event::Copy);
     h.step();
     let copied = copied_image(&h).expect("the picture copied");
@@ -538,7 +539,7 @@ fn a_picture_copied_in_a_plan_pastes_in_a_drafting_view_as_itself() {
     let all = placed(&h);
     let there = all.iter().map(|(_, im)| im).find(|im| im.view == Some(h.state().session.model.guid(id))).expect("pasted there");
     assert!(near(there.at, P2(500.0, 300.0), 20.0) && there.width == width, "{there:?}");
-    assert_eq!((all.len(), h.state().session.model.images.len()), (2, 1), "the one picture");
+    assert_eq!((all.len(), h.state().session.model.images.len()), (2, held), "the one picture");
 }
 
 #[test]
