@@ -111,7 +111,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:7043
+#: crates/core/src/render.rs:7202
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
@@ -218,8 +218,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:9035
-#: crates/core/src/render.rs:9551
+#: crates/core/src/render.rs:9194
+#: crates/core/src/render.rs:9710
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -258,7 +258,7 @@ msgstr "Talep Faktörü"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23741
+#: crates/core/src/commands.rs:23750
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -276,7 +276,7 @@ msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23534
+#: crates/core/src/commands.rs:23543
 msgid "Detail"
 msgstr "Detay"
 
@@ -353,9 +353,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:23373
-#: crates/core/src/commands.rs:23401
-#: crates/core/src/commands.rs:30173
+#: crates/core/src/commands.rs:23382
+#: crates/core/src/commands.rs:23410
+#: crates/core/src/commands.rs:30191
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Görünüş"
@@ -722,7 +722,7 @@ msgstr "İşaret"
 msgid "Masking"
 msgstr "Maskeleme"
 
-#: crates/core/src/commands.rs:17287
+#: crates/core/src/commands.rs:17296
 #: crates/core/src/schedule.rs:1620
 msgid "Mass"
 msgstr "Kütle"
@@ -761,7 +761,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:6924
-#: crates/core/src/commands.rs:28041
+#: crates/core/src/commands.rs:28050
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4643
 #: crates/core/src/model.rs:10194
@@ -785,7 +785,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montaj Yüksekliği"
 
-#: crates/core/src/render.rs:6694
+#: crates/core/src/render.rs:6853
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -878,7 +878,7 @@ msgstr "Pano"
 msgid "Paste"
 msgstr "Yapıştır"
 
-#: crates/core/src/commands.rs:14557
+#: crates/core/src/commands.rs:14566
 msgid "Pasted picture"
 msgstr "Yapıştırılan resim"
 
@@ -982,11 +982,11 @@ msgstr "Proje"
 msgid "Project no."
 msgstr "Proje No."
 
-#: crates/core/src/commands.rs:15064
+#: crates/core/src/commands.rs:15073
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
-#: crates/core/src/render.rs:6694
+#: crates/core/src/render.rs:6853
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -1046,7 +1046,7 @@ msgstr "Kiremit"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18728
+#: crates/core/src/commands.rs:18737
 #: crates/core/src/rooms/unplaced.rs:90
 msgid "Room"
 msgstr "Mahal"
@@ -1093,8 +1093,8 @@ msgstr "Şap"
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:23261
-#: crates/core/src/commands.rs:30172
+#: crates/core/src/commands.rs:23270
+#: crates/core/src/commands.rs:30190
 #: crates/core/src/schedule.rs:1598
 #: crates/core/src/schedule.rs:1617
 msgid "Section"
@@ -1332,7 +1332,7 @@ msgstr "Kereste"
 msgid "Title"
 msgstr "Başlık"
 
-#: crates/core/src/commands.rs:15147
+#: crates/core/src/commands.rs:15156
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1374,8 +1374,8 @@ msgstr "Tip"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:9035
-#: crates/core/src/render.rs:9551
+#: crates/core/src/render.rs:9194
+#: crates/core/src/render.rs:9710
 msgid "UP"
 msgstr "YUKARI"
 
@@ -1387,7 +1387,7 @@ msgstr "Sınırsız Yükseklik"
 msgid "Unclassified"
 msgstr "Sınıflandırılmamış"
 
-#: crates/core/src/commands.rs:24115
+#: crates/core/src/commands.rs:24124
 msgid "Unnamed"
 msgstr "Adsız"
 

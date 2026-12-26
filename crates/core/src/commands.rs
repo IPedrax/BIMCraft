@@ -28558,7 +28558,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     continue;
                 }
                 "angle" if matches!(e, Element::Image(_)) => {
-                    obj.insert("angle".into(), json!(picture_angle(angle_param(c, &p, "angle")?.unwrap_or(0.0))));
+                    obj.insert("angle".into(), json!(picture_angle(angle_param(c, p, "angle")?.unwrap_or(0.0))));
                     continue;
                 }
                 // Cropped, what is left of an image stays where it is, as large as it was, unless it is moved or sized too.
