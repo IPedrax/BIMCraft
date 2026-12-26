@@ -187,14 +187,21 @@ fn a_wall_dormers_eave_is_clicked_and_the_roof_is_notched() {
     assert_eq!(extent(&cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text)))[1], 0);
 }
 
+/// The ribbon has no width to spare for a button of its own: Dormer Cut is a row of Dormer's drop-down, which its name opens.
 #[test]
-fn dormer_cut_stands_beside_dormer() {
-    let mut h = bimcraft("");
-    assert!(h.state_mut().dormer_cut.picks.is_empty());
+fn dormer_cut_is_under_dormer() {
     let mut h = wide("");
     press(&mut h, "Architecture");
-    press_in_panel(&mut h, "Opening", "Dormer Cut");
+    assert!(h.query_by_label("Dormer Cut").is_none());
+    let dormer = h.get_by_label("Dormer").rect();
+    let name = egui::pos2(dormer.center().x, dormer.bottom() - 6.0);
+    click_at(&mut h, name);
+    press(&mut h, "Dormer Cut");
     assert_eq!(h.state().tool, Tool::DormerCut);
+    // The button itself still places the one-click dormer.
+    key(&mut h, Key::Escape);
+    press(&mut h, "Dormer");
+    assert_eq!(h.state().tool, Tool::Dormer);
 }
 
 /// A gable dormer drawn by hand in a feet-and-inches project, for a person to look at: `BIMCRAFT_DORMER_DUMP=<folder>` writes the

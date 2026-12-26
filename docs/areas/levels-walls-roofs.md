@@ -749,7 +749,7 @@ solves nothing (`SOLVED` counts them in a test). An edit that leaves a cut nothi
 it. Deleting either roof or the last of its walls deletes the cut; deleting one of several walls keeps the rest. Copying or mirroring
 the dormer's roof and walls together copies its cut, tied to the copies.
 
-In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) sits beside Dormer. What a click would take, in a plan or the 3D view,
+In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) is under Dormer: the button's name opens its drop-down. What a click would take, in a plan or the 3D view,
 and what the picks make is `dormer_cut/pick.rs`: the two roofs (either order), then every side: walls on the side clicked, the
 sloped lines the roofs meet in, the eave. Nothing is picked for the user. The engine always ends the hole where the roofs meet; the
 window asks for those lines to be clicked too, as it does for the walls. A cut is selected in 3D by its outline, or from its
