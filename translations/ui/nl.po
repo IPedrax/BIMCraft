@@ -293,6 +293,10 @@ msgstr "3D-weergave: {}"
 msgid "3D Views"
 msgstr "3D-weergaven"
 
+#: crates/ui-egui/src/properties.rs:5779
+msgid "3D Wall End Drag"
+msgstr ""
+
 #: crates/ui-egui/src/mesh.rs:16
 msgid "3D models (OBJ, glTF)"
 msgstr "3D-modellen (OBJ, glTF)"
@@ -2137,6 +2141,10 @@ msgstr "Uitgelijnd op geselecteerde niveaus"
 msgid "Aligned to Selected Views"
 msgstr "Uitgelijnd op geselecteerde weergaven"
 
+#: crates/ui-egui/src/orbit.rs:2982
+msgid "Aligned to wall"
+msgstr ""
+
 #: crates/ui-egui/src/pattern_pick.rs:450
 msgid "Aligned, but not locked: one of the two has no line a lock can hold."
 msgstr ""
@@ -2269,6 +2277,10 @@ msgstr "Toegestaan"
 #: crates/ui-egui/src/railingtype.rs:1103
 msgid "Allowed Extra Height"
 msgstr "Toegestane extra hoogte"
+
+#: crates/ui-egui/src/properties.rs:3451
+msgid "Allows connections at both ends of this wall. Connected walls can move together when dragged."
+msgstr ""
 
 #: crates/ui-egui/src/array.rs:46
 #: crates/ui-egui/src/array.rs:944
@@ -17947,6 +17959,10 @@ msgstr "Je AI-sleutel uitlenen?"
 msgid "Length"
 msgstr "Lengte"
 
+#: crates/ui-egui/src/properties.rs:5781
+msgid "Length step"
+msgstr ""
+
 #: crates/ui-rune/src/reading.rs:148
 msgid "Length {} | Angle {} | Tab switches the field, Enter places the point"
 msgstr "Lengte {} | Hoek {} | Tab wisselt van veld, Enter plaatst het punt"
@@ -28539,6 +28555,10 @@ msgstr "Afgeronde looplijn"
 msgid "Rounding"
 msgstr "Afronding"
 
+#: crates/ui-egui/src/properties.rs:5784
+msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:376
 #: crates/ui-egui/src/schedgrid/exchange.rs:252
 #: crates/ui-rune/src/discipline/curtain.rs:368
@@ -33892,6 +33912,10 @@ msgstr ""
 msgid "The framing members stand in this structure layer: one layer at most"
 msgstr "De regelwerkelementen staan in deze constructielaag: hoogstens één laag"
 
+#: crates/ui-egui/src/properties.rs:5790
+msgid "The gap to a nearby wall face. Set to zero to turn off clearance guides."
+msgstr ""
+
 #: crates/ui-rune/src/app/framing.rs:78
 msgid "The framing system was not made."
 msgstr ""
@@ -38236,6 +38260,14 @@ msgstr "Wand op vlak"
 #: crates/ui-egui/src/lib.rs:8103
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr "Wand op vlak (WB): een wand op elke rand van de projecties van de geselecteerde massa's"
+
+#: crates/ui-egui/src/properties.rs:5787
+msgid "Wall clearance"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2981
+msgid "Wall clearance {}"
+msgstr ""
 
 #: crates/core/src/dims.rs:504
 msgid "Wall centerlines"

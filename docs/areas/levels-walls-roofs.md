@@ -33,7 +33,8 @@ a file only when it is off) says it joins at its ends, Revit's Allow Join: a wal
 neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), though
 the centre lines that close rooms, separators and floor outlines still meet a plain neighbour's, and a
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
-Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
+Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command). A selected wall also exposes Allow Join
+under Properties > Constraints, where turning it off disables joins at both ends of the wall.
 
 Modify > Geometry > Join Geometry (JO) joins two walls, floors, roofs or ceilings that overlap or share a face.
 Pick the element that keeps its volume first, then the element it cuts. Tab cycles through overlapping picks. The plan

@@ -270,6 +270,7 @@ fn rows(category: &str) -> &'static [Row] {
     match category {
         "wall" => &[
             (msg!("Constraints"), "location", msg!("Location Line"), LocationLine),
+            ("Constraints", "join", "Allow Join", Flag),
             ("Constraints", "level", msg!("Base Constraint"), Level),
             ("Constraints", "base_offset", msg!("Base Offset"), Length),
             ("Constraints", "attach_base", msg!("Base is Attached"), Attached),
@@ -4615,6 +4616,9 @@ impl BimApp {
                         Some(Element::ModelGroup(_)) if key == "flexible" => name.on_hover_text(t(crate::groups::FLEXIBLE_TIP)),
                         _ if key == "annotation_crop.on" => name.on_hover_text(t(crate::ANNOTATION_CROP_TIP)),
                         _ if key.starts_with("annotation_crop.") => name.on_hover_text(t(crate::ANNOTATION_MARGIN_TIP)),
+                        Some(Element::Wall(_)) if key == "join" => name.on_hover_text(t(
+                            "Allows connections at both ends of this wall. Connected walls can move together when dragged.",
+                        )),
                         _ => name,
                     };
                     match kind {
@@ -7427,6 +7431,20 @@ impl BimApp {
                 ui.checkbox(&mut s.guides_from_whole_model, t("Guides from the whole model"))
                     .on_hover_text(t("Find guides from every wall and corner in the model, not only the drawing's own context and marked references"));
                 }
+                ui.separator();
+                ui.label(RichText::new(t("3D Wall End Drag")).strong());
+                ui.horizontal(|ui| {
+                    let step = ui.label(t("Length step"));
+                    ui.add(crate::length::model(&mut self.wall_end_drag.step, 0.0..=10_000.0))
+                        .labelled_by(step.id)
+                        .on_hover_text(t("Rounds the wall length during a free drag. Set to zero to keep the free length."));
+                });
+                ui.horizontal(|ui| {
+                    let gap = ui.label(t("Wall clearance"));
+                    ui.add(crate::length::model(&mut self.wall_end_drag.clearance, 0.0..=100_000.0))
+                        .labelled_by(gap.id)
+                        .on_hover_text(t("The gap to a nearby wall face. Set to zero to turn off clearance guides."));
+                });
                 ui.separator();
                 ui.checkbox(&mut self.grid_snapping, t("Grid snapping"))
                     .on_hover_text(t("Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"));
