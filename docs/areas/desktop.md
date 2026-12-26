@@ -598,9 +598,17 @@ model (`spacemouse.rs`): the cap pans, pulling it toward you zooms in, twisting 
 it raises or lowers the eye, about the middle of the picture, while the window has focus. Like the hand it moves only the active
 view, and only a 3D one: plans, sections and sheets it leaves alone, and a 3D view drawn beside the active one too. A camera
 view's position is written back once the cap rests, and wheel turns 3DxWare may make of the cap are ignored while it moves. The
-desktop app starts its reader (`BimApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
-3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
-descriptor (`spacemouse/descriptor.rs`). With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
+desktop app starts its reader (`BimApp::space_mouse`, on Windows and Linux). On Windows it reads the device's HID reports itself
+(with 3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
+descriptor (`spacemouse/descriptor.rs`). On Linux it reads spacenavd, the open-source driver FreeCAD and Blender use
+(`spacemouse/spnav.rs`): the daemon's Unix socket (`$SPNAV_SOCKET`, else `$XDG_RUNTIME_DIR/spnav.sock`, else
+`/var/run/spnav.sock`, as libspnav looks), in its protocol 0, each event eight 32-bit integers. spacenavd gives every device's
+axes in one frame (X right, Y up, Z away from the user, ±500 at full deflection), and its settings (`/etc/spnavrc`, spnavcfg:
+sensitivity, dead zone, inverted or swapped axes) apply to BIMCraft as to every other client; the reader only moves them to
+its own frame. A cap held still sends nothing there, so a reading holds until the next event, and a return to rest comes as
+zeros. Buttons are left to the daemon. Without a daemon the reader looks again every two seconds and the cap does nothing;
+when the daemon goes, the cap is at rest. With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report
+or event.
 
 A window selected alone in Modify has a contrasting perimeter and its mark above the head in 3D.
 Dragging its body slides it along and up its straight host wall. Shift holds the sill at its starting height,

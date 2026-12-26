@@ -49,7 +49,8 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map and elevation tiles and a plant's picture when
   asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
   and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
-  every manifest. What comes from the network is hostile, and no test reaches it.
+  every manifest. The 3D mouse on Linux reads spacenavd's Unix socket, which is this
+  machine's own. What comes from the network is hostile, and no test reaches it.
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
