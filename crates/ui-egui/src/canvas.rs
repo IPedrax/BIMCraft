@@ -1122,10 +1122,12 @@ pub(crate) fn paint_prim(
         Prim::Image { at: corner, width, height, ink, angle, full, .. } => {
             // What it shows of its texture: all of it, or the part of the project's picture that lies on it.
             let shows = match full {
-                Some(full) => full.there().map(|there| (there, full.part)),
-                None => Some(([0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0])),
+                Some(full) => (full.ring(), full.part),
+                None => (vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], [0.0, 0.0, 1.0, 1.0]),
             };
-            if let (Some(texture), Some(([x0, y0, x1, y1], [l, t, r, b]))) = (pictures.next(), shows) {
+            if let (Some(texture), (ring, [l, t, r, b])) = (pictures.next(), shows)
+                && !ring.is_empty()
+            {
                 // On a dark canvas a plan's picture (a scan's) is dimmed, so the ink lightened over it still reads; a sheet's
                 // paper stays white, and so does a scan the view fills with a colour of its own, which is ink itself.
                 let plain = if !at.paper && !*ink && crate::style::canvas_dark() { Color32::from_gray(120) } else { Color32::WHITE };
@@ -1138,13 +1140,14 @@ pub(crate) fn paint_prim(
                     (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
                 };
                 let mut mesh = Mesh { texture_id: *texture, ..Default::default() };
-                for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+                for (x, y) in &ring {
                     let uv = pos2((l + (r - l) * x) as f32, (t + (b - t) * y) as f32);
                     let (x, y) = turn((corner.0 + w * x as f32, corner.1 + h * y as f32));
                     mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv, color: tint });
                 }
-                mesh.add_triangle(0, 1, 2);
-                mesh.add_triangle(2, 1, 3);
+                for i in 2..ring.len() as u32 {
+                    mesh.add_triangle(0, i - 1, i);
+                }
                 out(Shape::mesh(mesh));
             }
         }

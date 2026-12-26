@@ -321,6 +321,12 @@ mod tests {
         run(&mut s, "modify", json!({"id": v["id"], "front": true}));
         assert_eq!((in_section(&s, id, wall), in_section(&s, id, sky)), (RED, RED), "in front, over the wall");
         assert!(red(&sheet::draw(&s.model, sheet_id).unwrap()) > behind);
+        // One over the roof: the section takes it in.
+        let sun = run(&mut s, "image", json!({"data": data(8, 8, BLUE, BLUE), "view": id, "at": [6000, 20000], "width": 4000}));
+        let fit = render::section_fit(&s.model, id, 400, 400);
+        assert!(fit.px(P2(6000.0, 22000.0)).1 >= 0.0, "{fit:?}");
+        run(&mut s, "delete", json!({"ids": [sun["id"]]}));
+        assert!(render::section_fit(&s.model, id, 400, 400).px(P2(6000.0, 22000.0)).1 < 0.0);
         // It is that section's own: gone with it, and in no plan.
         assert!(
             render::draw(&s.model, PLAN, View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 })
@@ -343,6 +349,12 @@ mod tests {
         assert!(render::section_behind(&s.model, id, view).is_none(), "one in front leaves the picture whole");
         run(&mut s, "image", json!({"data": data(96, 48, RED, RED), "view": id}));
         assert!(render::section_behind(&s.model, id, view).is_some());
+        // Nor does a picture behind, out of sight, change a pixel.
+        let (mut s, id) = with_elevation();
+        let bare = render::section_png(&s.model, id, view).unwrap();
+        run(&mut s, "image", json!({"data": data(8, 8, RED, RED), "view": id, "at": [900000, 0], "width": 100}));
+        assert!(render::section_behind(&s.model, id, view).is_some());
+        assert_eq!(render::section_png(&s.model, id, view).unwrap(), bare);
     }
 
     #[test]
@@ -386,6 +398,81 @@ mod tests {
         assert_eq!(in_plan(&s, PLAN, P2(-1800.0 * cos, -1800.0 * sin)), RED);
         assert_eq!(in_plan(&s, PLAN, P2(1800.0 * cos, 1800.0 * sin)), BLUE);
         assert!(s.execute("modify", &json!({"id": id, "angle": 1e300})).is_err());
+    }
+
+    #[test]
+    fn a_turned_picture_is_cut_to_its_views_frame_on_a_sheet() {
+        // Where red is on a drawing: its box, px.
+        let red = |d: &Drawing| {
+            let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();
+            let at = (0..)
+                .zip(pm.pixels())
+                .filter(|(_, c)| [c.red(), c.green(), c.blue()] == RED)
+                .map(|(i, _)| (i % pm.width(), i / pm.width()));
+            at.fold([u32::MAX, u32::MAX, 0, 0], |[a, b, c, d], (x, y)| [a.min(x), b.min(y), c.max(x), d.max(y)])
+        };
+        let (mut s, section) = with_elevation();
+        run(&mut s, "crop", json!({"view": PLAN, "region": [[-1000, -1000], [5000, 3000]]}));
+        for (view, front) in [(section, true), (section, false), (PLAN, true), (PLAN, false)] {
+            let sheet_id = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
+            run(&mut s, "place", json!({"sheet": sheet_id, "view": view, "at": [300, 200], "scale": 100}));
+            let v = run(
+                &mut s,
+                "image",
+                json!({"data": data(64, 64, RED, RED), "view": view, "at": [4000, 1500], "width": 40000, "front": front}),
+            );
+            let frame = red(&sheet::draw(&s.model, sheet_id).unwrap());
+            assert!(frame[2] > frame[0] + 100 && frame[3] > frame[1] + 50, "{frame:?}");
+            run(&mut s, "modify", json!({"id": v["id"], "angle": 30}));
+            let d = sheet::draw(&s.model, sheet_id).unwrap();
+            let now = red(&d);
+            assert!(now.iter().zip(frame).all(|(a, b)| a.abs_diff(b) <= 1), "{view} {front}: {now:?} past {frame:?}");
+            // Outside the frame nothing is picked either.
+            let cut = d.prims.iter().any(|p| matches!(p, Prim::Image { full: Some(f), .. } if f.cut.is_some()));
+            assert!(cut, "{view} {front}");
+            run(&mut s, "delete", json!({"ids": [v["id"]]}));
+        }
+        // Part of it in the view stays where it is, whatever cuts it.
+        let v = run(
+            &mut s,
+            "image",
+            json!({"data": data(80, 40, RED, BLUE), "view": PLAN, "at": [5000, 1000], "width": 4000, "front": true, "angle": 90}),
+        );
+        assert_eq!((in_plan(&s, PLAN, P2(4500.0, -500.0)), in_plan(&s, PLAN, P2(4500.0, 2500.0))), (RED, BLUE));
+        assert_eq!(in_plan(&s, PLAN, P2(5500.0, -500.0)), WHITE, "past the plan's crop");
+        run(&mut s, "modify", json!({"id": v["id"], "angle": 725}));
+        assert_eq!(placed(&s, &v).angle, 5.0);
+    }
+
+    #[test]
+    fn refusals_name_what_is_wrong_with_a_crop_an_angle_and_a_view() {
+        let (mut s, _) = with_sheet();
+        let with = |k: &str, v: Value| {
+            let mut p = json!({"data": data(8, 8, RED, RED)});
+            p[k] = v;
+            p
+        };
+        for (k, v, says) in [
+            ("crop", json!([0.9, 0, 0.9, 0]), "`crop`"),
+            ("angle", json!("up"), "degrees"),
+            ("view", json!("Section 9"), "no plan, section, elevation, detail or sheet is named `Section 9`"),
+        ] {
+            let e = fails(&mut s, "image", with(k, v));
+            assert!(e.contains(says) && !e.contains("width"), "{k}: {e}");
+        }
+    }
+
+    #[test]
+    fn mirrored_both_ways_a_turned_picture_is_only_turned() {
+        let (mut s, _) = with_sheet();
+        let v = run(&mut s, "image", json!({"data": data(80, 40, RED, BLUE), "view": PLAN, "width": 4000, "angle": 30}));
+        let mirror = |s: &mut Session, end: [i32; 2]| run(s, "mirror", json!({"ids": [v["id"]], "axis": [[0, 0], end], "copy": false}));
+        mirror(&mut s, [0, 1000]);
+        mirror(&mut s, [1000, 0]);
+        let im = placed(&s, &v);
+        assert_eq!((im.angle, im.flip_x, im.flip_y), (-150.0, false, false));
+        let (sin, cos) = 30f64.to_radians().sin_cos();
+        assert_eq!(in_plan(&s, PLAN, P2(1800.0 * cos, 1800.0 * sin)), RED);
     }
 
     #[test]
