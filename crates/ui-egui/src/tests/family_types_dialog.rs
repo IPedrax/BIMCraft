@@ -569,6 +569,31 @@ fn family_types_edit_a_note_and_a_price_and_clear_a_picture() {
     assert_eq!(serde_json::to_value(&v["Sample"]).unwrap(), Value::Null);
 }
 
+/// A note and a price stay as typed until their field is left, as a length does: the spaces at an end and the short decimal.
+#[test]
+fn a_note_and_a_price_typed_a_key_at_a_time_stay_as_typed_until_the_field_is_left() {
+    let mut h = app(&kinds_script(true));
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Sample cabinet");
+    h.run();
+    press(&mut h, "Family Types");
+    for (label, text) in [("Parameter Value Installation", "Fix to\n studs  "), ("Parameter Value Unit Price", " -.5 ")] {
+        text_field(&h, label).focus();
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run();
+        for (k, c) in text.char_indices() {
+            h.event(egui::Event::Text(c.to_string()));
+            h.run();
+            assert_eq!(value(&h, label).as_deref(), Some(&text[..k + c.len_utf8()]), "{label}, as typed so far");
+        }
+    }
+    press(&mut h, "OK");
+    let v = draft(&h).values("Standard", &Default::default()).unwrap();
+    assert_eq!(v["Installation"], bimcraft_core::family::Val::Text("Fix to\n studs  ".into()));
+    assert_eq!(serde_json::to_value(&v["Unit Price"]).unwrap(), "-0.5000");
+}
+
 #[test]
 fn note_picture_and_price_show_in_family_types_and_instance_properties() {
     let script = kinds_script(true);

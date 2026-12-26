@@ -207,6 +207,36 @@ fn an_inner_family_type_is_set_only_by_associating() {
     assert_eq!(family.check(&|_| true), Ok(()));
 }
 
+/// A nested instance lists its family's price beside its family type, each tied by its own "=".
+#[test]
+fn a_nested_price_and_a_nested_family_type_are_each_tied_to_the_hosts() {
+    let script = CABINET
+        .replace(
+            r#""parameters": [{"name": "Width", "value": 600},"#,
+            r#""parameters": [{"name": "Width", "value": 600}, {"name": "Cost", "kind": "currency", "value": "20.5000"},"#,
+        )
+        .replace(
+            r#""definition": {"category": "generic", "types": {"L": {}},"#,
+            r#""definition": {"category": "generic", "parameters": [{"name": "Grip", "kind": "familytype", "of": "furniture"}, {"name": "Price", "kind": "currency", "value": "12.2500"}], "nested": [{"name": "Shelf", "family": {"category": "furniture", "types": {"S": {}}, "forms": [{"profile": [[0, 0], [500, 0], [500, 300], [0, 300]], "to": 20}]}}], "types": {"L": {}},"#,
+        );
+    let mut h = open_cabinet(&script);
+    for (inner, host) in [("Price", "Cost"), ("Grip", "Unit")] {
+        assert!(h.query_by_label(inner).is_some(), "{inner} is listed");
+        let label = format!("Associate Family Parameter: {inner}");
+        h.get_by_label(&label).scroll_to_me();
+        h.run();
+        press(&mut h, &label);
+        choose(&mut h, host);
+        press(&mut h, "OK");
+    }
+    let family = editor(&h).draft_family().unwrap();
+    let params = &family.nested_instances[0].params;
+    for (inner, host) in [("Price", "Cost"), ("Grip", "Unit")] {
+        assert_eq!(params.get(inner), Some(&bimcraft_core::family::Expr::Formula(host.into())));
+    }
+    assert_eq!(family.check(&|_| true), Ok(()));
+}
+
 /// A project with the cabinet: `Handle` an instance family type labelling its lever, `Base` a type one, and a component.
 const PROJECT: &str = r#"family {"name": "Cabinet", "category": "furniture", "parameters": [{"name": "Handle", "kind": "familytype", "of": "generic", "instance": true}, {"name": "Base", "kind": "familytype", "of": "generic"}], "types": {"Small": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 800}]}
 family {"name": "Cabinet", "nest": {"name": "Lever", "definition": {"category": "generic", "types": {"L": {}}, "forms": [{"profile": [[0, 0], [40, 0], [40, 20], [0, 20]], "to": 30}]}}}

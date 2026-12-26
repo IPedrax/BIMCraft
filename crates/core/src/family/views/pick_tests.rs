@@ -397,3 +397,35 @@ fn two_flat_pieces_of_one_nested_panel_have_no_selectable_triangulation_seam() {
     let crossing = geom::SelectBox::dragged(seam + P2(1., 1.), seam - P2(1., 1.));
     assert!(!crossing.takes(&nested_outline_edges(&f, &values, &st, which, 0)));
 }
+
+/// A panel in the family's own subcategory in front of a body: Tab's candidates are the parts the view drew, the covered one
+/// too, lit by its own edges; and once the view hides the subcategory, neither a click nor Tab finds the panel.
+#[test]
+fn an_elevations_candidates_reach_a_covered_form_and_leave_out_one_in_a_hidden_subcategory() {
+    let f: Family = serde_json::from_value(json!({"category": "generic", "types": {"T": {}},
+        "subcategories": [{"name": "Glass"}], "forms": [
+        {"profile": [[200, 100], [800, 100], [800, 400], [200, 400]], "from": 200, "to": 800},
+        {"profile": [[0, 0], [1000, 0], [1000, 50], [0, 50]], "to": 1000, "subcategory": "Glass"}
+    ]}))
+    .unwrap();
+    let (mut st, values, _) = staged(&f, "T");
+    let which = Which::Elevation(Side::Front);
+    let elevation = st.elevation(Side::Front).unwrap();
+    for hidden in [false, true] {
+        if hidden {
+            let Some(Element::Elevation(e)) = st.model.elements.get_mut(elevation) else { panic!("an elevation") };
+            let row = crate::graphics::Override { hidden, ..Default::default() };
+            e.graphics.categories.insert("generic:glass".into(), row);
+        }
+        let q = st.to_view(which, [500.0, 0.0, 500.0]);
+        zoom_at(&mut st, which, q, 0.4, (640, 480));
+        let picks = PickGeometry::new(&f, &values, &st, which, |_| true);
+        let seen = if hidden { vec![Part::Form(0)] } else { vec![Part::Form(1), Part::Form(0)] };
+        assert_eq!(picks.faces_at(&st, which, q), seen, "hidden {hidden}");
+        assert_eq!(form_at(&f, &values, &st, which, q), Some(if hidden { 0 } else { 1 }), "a click takes the first of them");
+        let rim = st.to_view(which, [500.0, 0.0, 800.0]);
+        assert_eq!(picks.edges_at(&st, which, rim, 2.0), if hidden { vec![Part::Form(0)] } else { vec![] });
+        let lit = picks.outline(&st, which, Part::Form(0));
+        assert!(lit.iter().any(|(a, b)| geom::dist_to_segment(rim, *a, *b) < 1e-6), "the body is lit at its own top, covered or not");
+    }
+}
