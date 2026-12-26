@@ -312,7 +312,7 @@ when the formula is written. A number with no unit beside a length, an area or a
 written in (`Field.units`): `Area / 150` is square feet per person in a feet project, and stays so when the project's units
 change. The `schedule` and `modify` commands give a formula the project's units when it is made or changed
 (`schedule::settle_units`). `round`, `roundup` and `rounddown` round in those units, settled to six decimals first, so 3
-is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 25: the family formula engine
+is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 27: the family formula engine
 reads it as it did, in mm, m² and m³, over areas as `elements` tells them (0.01 m²), and its results don't change.
 
 A schedule's rows read areas, volumes and perimeters unrounded (`commands::element_facts`, `EXACT`): 450 sq ft is 450, where
