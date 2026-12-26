@@ -531,6 +531,9 @@ mod stair_side_tests;
 mod stair_trim_tests;
 pub mod stairs;
 pub mod standards;
+pub mod starters;
+#[cfg(test)]
+mod starters_tests;
 pub mod starting_view;
 #[cfg(test)]
 mod starting_view_tests;

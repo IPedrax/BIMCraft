@@ -1131,7 +1131,7 @@ const DETAIL_REFERENCE: &[Row] = &[
     ("Extents", "region", msg!("Region"), Shown),
 ];
 
-fn icon(category: &str) -> Icon {
+pub(crate) fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
         "door" => Icon::Door,

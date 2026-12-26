@@ -2084,6 +2084,10 @@ msgstr "Верхній зсув"
 msgid "Terrain"
 msgstr "Рельєф"
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr "Простий основний напис"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"
@@ -2870,3 +2874,6 @@ msgstr "Рельєф"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
 #~ msgstr "Заголовок"
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
+#~ msgstr ""

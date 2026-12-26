@@ -8402,6 +8402,7 @@ mod annotation_crop;
 mod annotation_views;
 mod areas;
 mod arrays;
+mod asset_library;
 mod asset_manager;
 mod assistant;
 mod autosave;

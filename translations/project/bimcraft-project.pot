@@ -2534,3 +2534,7 @@ msgstr ""
 #: crates/core/src/site/heights.rs:295
 msgid "Terrain"
 msgstr ""
+
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""

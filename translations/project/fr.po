@@ -2535,6 +2535,10 @@ msgstr "Décalage supérieur"
 msgid "Terrain"
 msgstr ""
 
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "salle de bain"
@@ -3410,4 +3414,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
 #~ msgstr ""

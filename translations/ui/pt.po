@@ -45297,6 +45297,148 @@ msgctxt "edge"
 msgid "Side"
 msgstr ""
 
+#: crates/ui-egui/src/asset_manager/rows.rs:138
+msgid "Add Library…"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:372
+msgid "Adding it brings in the types the project's family lacks"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:197
+msgid "Also adds"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:828
+msgid "And {} more like it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7508
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types and halftone"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:79
+msgid "Asset Manager: BIMCraft's title blocks, and those of your library files"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1665
+msgid "Asset Manager: a family of BIMCraft's, or of a library file of yours, brought in to place"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:469
+msgid "Asset Manager: the project's families, types, materials, patterns, line styles and pictures, where each is used, and their import and export; and what BIMCraft or a project of yours has to bring into this one"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1093
+#: crates/ui-egui/src/select_title_block.rs:80
+msgid "Asset Manager…"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:747
+msgid "BIMCraft project or template"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:358
+msgid "Choose {}"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:375
+msgid "Different in project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:796
+msgid "Every material, pattern, line style and picture, in a .bima file"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:789
+msgid "Families and types aren't exported or deleted from here yet"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:367
+msgid "In project as {}"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:274
+msgid "Nothing here has that name."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:159
+msgid "Pick one to see what comes in with it."
+msgstr ""
+
+#: crates/core/src/starters/sheet.rs:15
+msgid "Plain Title Block"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:264
+msgid "Reading the library…"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:63
+msgid "Search every category"
+msgstr ""
+
+#: crates/core/src/commands.rs:3465
+msgid "Starter Library"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:140
+msgid "Take this library off the list; its file stays"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:276
+msgid "The library has nothing to add."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:255
+msgid "The project has all of these"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:376
+msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:380
+msgid "The read stopped without an answer."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:118
+#: crates/ui-egui/src/asset_manager/rows.rs:124
+msgid "This Project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:204
+msgid "Uses this project's {}, which differs from the library's."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:150
+msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1094
+msgid "Where each material is used, and materials from a file or a library"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:699
+msgid "{} chosen"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:256
+msgid "{} of {} not in the project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:674
+msgid "{} things in this file are left out: this BIMCraft can't read them."
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager/rows.rs:372
+msgid "{} types not in project"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:825
+msgid "{} uses this project's {}, which differs from the library's."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
@@ -60304,4 +60446,28 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:147
 #~ msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7455
+#~ msgid "Load from Library"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:671
+#~ msgid "Nothing in the library has that name."
+#~ msgstr ""
+#: crates/ui-egui/src/select_title_block.rs:79
+#~ msgid "Starter Library: BIMCraft's title blocks, and those of your library files"
+#~ msgstr ""
+#: crates/ui-egui/src/sketch.rs:1665
+#~ msgid "Starter Library: a family of BIMCraft's, or of a library file of yours, brought in to place"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:324
+#~ msgid "Starter Library: the families, types and materials a new project starts with, and those of your own library files, brought into this project"
+#~ msgstr ""
+#: crates/ui-egui/src/select_title_block.rs:80
+#~ msgid "Starter Library…"
+#~ msgstr ""
+#: crates/ui-egui/src/starter_library.rs:607
+#~ msgid "The library shown: BIMCraft's own, or a project or template of yours"
+#~ msgstr ""
+#: crates/core/src/starters/sheet.rs:65
+#~ msgid "Project number"
 #~ msgstr ""
