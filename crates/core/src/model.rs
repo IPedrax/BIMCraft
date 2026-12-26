@@ -349,34 +349,35 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a door or a window keeps the level it was placed on where that isn't its wall's (`Opening.level`). An earlier build
 /// of 22 leaves the field out and lists it on its wall's level, as it did; where it stands is the same. A file without it holds
 /// openings on their walls' levels, as before, and needs no step.
-/// 23 and 24 are other changes', under way when this was made (area plans and a sheet's view centres), and hold nothing this reads.
-/// 25: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
+/// 23 to 26 are other changes', under way when this was made, and this build holds none of them: 23 and 24 detail items' (#939),
+/// 25 floors by project phase (#1002), 26 a family's texts, pictures and prices as parameters (#1023).
+/// 27: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
 /// numbers it shows (`Schedule.calculate`). A build that reads up to 22 would drop both and work the formulas out in mm and
-/// m², so it refuses a file of 25 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
+/// m², so it refuses a file of 27 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
 /// no step.
 ///
-/// 25 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
+/// 27 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
 /// story its height puts it on, not always its wall's. Worked out, so a file of 22 needs no step: an upper window of a two-story
 /// wall is on the upper floor once read, its sill told from there, and stands where it stood.
 ///
-/// 25 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
+/// 27 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
 /// refuse the whole model.
 ///
-/// 25 also: a project's key tables (`Model::key_tables`) and the parameters that pick from them (`ParameterKind::Key`,
+/// 27 also: a project's key tables (`Model::key_tables`) and the parameters that pick from them (`ParameterKind::Key`,
 /// `ProjectParameter::table`). An earlier build would leave the tables out and refuse the kind.
 ///
-/// 25 also: a schedule may have checks (`checks`, `checks_on_sheet`) and be compared with a snapshot (`compared`), and a project
+/// 27 also: a schedule may have checks (`checks`, `checks_on_sheet`) and be compared with a snapshot (`compared`), and a project
 /// keeps snapshots of its schedules (`schedule_snapshots`). An earlier build leaves them out, says so, and lists the same rows.
 ///
-/// 25 also: a project may hold rooms not placed yet (the `unplacedroom` category). An earlier build of 25 refuses a file with one
+/// 27 also: a project may hold rooms not placed yet (the `unplacedroom` category). A build without them refuses a file with one
 /// (an unknown variant); a file without them needs no step.
 ///
-/// 25 also: a project may hold graphical column schedules (the `columnschedule` category), which an earlier build of 25 refuses in
+/// 27 also: a project may hold graphical column schedules (the `columnschedule` category), which a build without them refuses in
 /// the same way; a file without them needs no step.
 ///
-/// 25 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. An earlier build of
-/// 25 refuses the kind; a file without one needs no step.
-pub const FORMAT: u32 = 25;
+/// 27 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. A build
+/// without it refuses the kind; a file without one needs no step.
+pub const FORMAT: u32 = 27;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -8550,6 +8551,8 @@ impl Model {
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         // 21 to 22 (Ukrainian as a project's language) has no step: a file of 21 holds none.
+        // 22 to 27 (schedules' formula units, key tables, checks and snapshots, rooms not placed, column schedules, photos) has
+        // none either: a file of 22 holds none of them.
         self.codes_from_386();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
