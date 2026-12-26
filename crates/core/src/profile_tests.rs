@@ -283,7 +283,12 @@ fn a_concrete_t_has_its_section_area_but_no_weight_of_steel() {
                    "material": "Concrete"});
     run(&mut s, "type", t);
     let id = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "type": "T"}));
-    // The library has no density for concrete, so it has no weight; a schedule shows the 0 a beam of no section shows.
+    // It weighs what the library's concrete does, 2400 kg/m³, never what steel would.
+    let j = element_json(&s.model, id);
+    let (area, weight) = (j["section_area_cm2"].as_f64().unwrap(), j["weight_kg_m"].as_f64().unwrap());
+    assert!((weight - area * 1e-4 * 2400.0).abs() < 0.5, "{j}");
+    // Of a material that says no density, it has no weight; a schedule shows the 0 a beam of no section shows.
+    run(&mut s, "material", json!({"name": "Concrete", "density": null}));
     let j = element_json(&s.model, id);
     assert!(j["section_area_cm2"].as_f64().is_some_and(|a| a > 0.0) && j.get("weight_kg_m").is_none(), "{j}");
     let r =
