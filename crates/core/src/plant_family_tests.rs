@@ -340,6 +340,32 @@ fn a_plan_draws_the_types_symbol_in_its_line_style_and_hides_its_canopy_or_trunk
 }
 
 #[test]
+fn editing_a_linked_plant_database_entry_refreshes_the_plan_index() {
+    use crate::component_geometry::index::{self, Query};
+
+    let mut s = Session::new();
+    let plant = a_tree();
+    let made = run(&mut s, "plant", json!({"plant": plant.guid.to_string()}));
+    let tree = id_of(&run(&mut s, "component", json!({"family": made["family"], "type": made["type"], "at": [0, 0]})));
+    let before = s.model.clone();
+    let query = Query { window: None, heights: None, level: Some(before.guid(100000)), cut: None };
+    let was = index::candidates(&before, query)[&tree].key.clone();
+
+    let height = plant.mature_height.map(|h| h / 3.0);
+    run(
+        &mut s,
+        "plant_database",
+        json!({"name": crate::plants::database::USED, "set": {"guid": plant.guid.to_string(), "mature_height": height}}),
+    );
+    assert!(before.families.identity().is_of(&s.model.families));
+    assert_eq!(before.elements.revision(tree), s.model.elements.revision(tree));
+    let now = index::candidates(&s.model, query)[&tree].key.clone();
+    assert_ne!(was, now);
+    index::check_fresh(&s.model);
+    assert_eq!(index::candidates(&before, query)[&tree].key, was);
+}
+
+#[test]
 fn a_thousand_trees_share_their_3d_shapes() {
     let mut s = Session::new();
     let e = a_tree();
