@@ -87,8 +87,16 @@ msgstr ""
 msgid "({} rows not in the file will go)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6838
+msgid "+ And"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:224
 msgid "+ Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6836
+msgid "+ Or"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:227
@@ -1462,6 +1470,14 @@ msgstr ""
 msgid "Add amendment"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6836
+msgid "Add another filter this one may match instead"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6838
+msgid "Add another filter this one must also match"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:683
 msgid "Add at End"
 msgstr "Ajouter à la fin"
@@ -1615,7 +1631,7 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:7166
 #: crates/ui-egui/src/properties.rs:7206
-msgid "Adds to the project: {}"
+msgid "Adds these parameters to the project: {}"
 msgstr ""
 
 #: crates/ui-egui/src/manage_links.rs:178
@@ -2184,10 +2200,6 @@ msgstr ""
 msgid "Anchor"
 msgstr "Ancrage"
 
-#: crates/ui-egui/src/properties.rs:6838
-msgid "And"
-msgstr ""
-
 #: crates/ui-egui/src/properties.rs:6815
 msgid "And:"
 msgstr "Et:"
@@ -2334,14 +2346,6 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1944
 msgid "Another colour"
 msgstr "Autre couleur"
-
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Another filter beside this one: a row matches when either does"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:6838
-msgid "Another filter with this one: a row matches when both do"
-msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:120
 msgid "Another has the same value"
@@ -8455,7 +8459,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23677
+#: crates/core/src/commands.rs:23680
 msgid "Dependent"
 msgstr "Dépendante"
 
@@ -8561,7 +8565,7 @@ msgstr "Détacher haut/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23470
+#: crates/core/src/commands.rs:23473
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -19427,10 +19431,6 @@ msgstr "Jeu d'options:"
 msgid "Options:"
 msgstr "Options:"
 
-#: crates/ui-egui/src/properties.rs:6836
-msgid "Or"
-msgstr ""
-
 #: crates/ui-egui/src/editor/types_dialog.rs:689
 #: crates/ui-rune/src/family/dialogs/param.rs:210
 msgid "Or a heading of its own:"
@@ -22181,7 +22181,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1043
-#: crates/core/src/commands.rs:15000
+#: crates/core/src/commands.rs:15003
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -30645,7 +30645,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1093
-#: crates/core/src/commands.rs:15083
+#: crates/core/src/commands.rs:15086
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -31492,7 +31492,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Déverrouiller l'alignement"
 
-#: crates/core/src/commands.rs:24050
+#: crates/core/src/commands.rs:24053
 msgid "Unnamed"
 msgstr "Sans nom"
 
@@ -47360,4 +47360,19 @@ msgstr "Dessus"
 #~ msgstr ""
 #: crates/ui-egui/src/mesh.rs:51
 #~ msgid "Images (PNG, JPEG)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "And"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Another filter beside this one: a row matches when either does"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6838
+#~ msgid "Another filter with this one: a row matches when both do"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6836
+#~ msgid "Or"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7119
+#~ msgid "Adds to the project: {}"
 #~ msgstr ""

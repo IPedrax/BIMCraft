@@ -9088,13 +9088,13 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     };
     if let Some(v) = named("filters", "field")? {
         (sc.filters, changed) = (read("filters", v)?, true);
-        if sc.filters.is_empty() {
-            sc.matching = schedule::matching::Match::All;
-        }
     }
     if let Some(v) = p.get("match").filter(|v| !v.is_null()) {
         sc.matching = serde_json::from_value(v.clone()).map_err(|_| bad(c, format!("`match` is all or any, not {v}")))?;
         changed = true;
+    }
+    if sc.filters.is_empty() {
+        schedule::matching::settle(&mut sc);
     }
     if let Some(v) = named("sort", "field")? {
         (sc.sort, changed) = (read("sort", v)?, true);
@@ -10755,6 +10755,9 @@ fn view_filter(s: &mut Session, p: &Value) -> R {
             t.graphics.filters.retain(|a| a.filter != name);
         }
         return Ok(json!({"name": name, "deleted": true}));
+    }
+    if !absent(p.get("match")) {
+        return Err(bad(c, "only a schedule's filters have a `match`; a view's filter holds every rule"));
     }
     let was = s.model.view_filters.get(&name).cloned();
     let mut f = was.clone().unwrap_or_default();
@@ -24951,6 +24954,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                 if gone.contains(&sc.category()) {
                     sc.fields.retain(|f| f.name != name || f.formula.is_some());
                     sc.filters.retain(|f| f.field != name);
+                    schedule::matching::settle(sc);
                     sc.sort.retain(|s| s.field != name);
                     sc.conditional.retain(|c| c.field != name);
                     schedule::check::forget(sc, name);
