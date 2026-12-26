@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub,
-    unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub, unit,
+    weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -369,13 +369,13 @@ impl Image {
             return;
         }
         let flat = look.style() != VisualStyle::Shaded;
-        let (back, right, up) = cam.axes();
+        let (back, ..) = cam.axes();
         let eye = cam.eye();
-        let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
+        let shade = super::light::Shade::new(look.lit(), cam);
         let lit = |n: P3, at: P3| {
             let toward = eye.map_or(back, |e| sub(e, at));
             let n = if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n };
-            0.62 + 0.38 * dot(n, light).max(0.0)
+            shade.of(n)
         };
         let paint = |c: Rgb, k: f64| {
             let v = |x: u8| (f64::from(x) * k).round() as u8;
@@ -399,7 +399,13 @@ impl Image {
             };
             let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
             let n = if dot(face, t.normal) < 0.0 { mul(face, -1.0) } else { face };
-            let color = tinted(t.owner, if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) });
+            let base = if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) };
+            let color = tinted(t.owner, base);
+            // Seen from the side the camera is on, for the shadow cast on it.
+            let seen = {
+                let toward = eye.map_or(back, |e| sub(e, t.p[0]));
+                if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n }
+            };
             let (parts, count) = project.in_front(&t.p);
             for part in parts.iter().take(count) {
                 let [a, b, c] = weighed(&t.p, part).map(|p| project.at(p));
@@ -427,6 +433,14 @@ impl Image {
                             && z > *d
                         {
                             (*d, *s) = (z, slot);
+                            // A cap takes the shadow cast on it, as the faces round it do.
+                            let color = match self.cast.as_deref() {
+                                Some(map) => {
+                                    let p = super::shadow::on_plane(cam, (x, y), z, t.p[0], face);
+                                    tinted(t.owner, paint(base, map.leaves(&shade, flat, p, seen)))
+                                }
+                                None => color,
+                            };
                             rgb.copy_from_slice(&[color.0, color.1, color.2]);
                         }
                     }

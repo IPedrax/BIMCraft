@@ -165,6 +165,18 @@ msgstr ""
 msgid "2. Over what digs"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:316
+msgid "20 March"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:316
+msgid "21 December"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:316
+msgid "21 June"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:1015
 #: crates/ui-egui/src/editor/groups.rs:407
 msgid "2nd"
@@ -420,6 +432,10 @@ msgstr ""
 
 #: crates/ui-egui/src/draw.rs:259
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:148
+msgid "A date is typed as YYYY-MM-DD and a time as HH:MM, on a 24-hour clock"
 msgstr ""
 
 #: crates/ui-rune/src/family/props/plane.rs:56
@@ -4171,6 +4187,10 @@ msgstr "Křídlové okno"
 msgid "Casework"
 msgstr "Vestavěný nábytek"
 
+#: crates/ui-egui/src/display.rs:222
+msgid "Cast Shadows"
+msgstr ""
+
 #: crates/core/src/commands.rs:1244
 #: crates/ui-egui/src/site/stormwater.rs:272
 msgid "Catchments"
@@ -5957,6 +5977,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1111
 #: crates/ui-rune/src/messages.rs:83
 msgid "Clipboard"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:302
+msgid "Clock"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8669
@@ -7911,6 +7935,14 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:1725
 #: crates/ui-egui/src/project_units.rs:394
 msgid "Degrees (°)"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:271
+msgid "Degrees above the horizon: 90 is straight overhead"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:267
+msgid "Degrees clockwise from project north: 90 is east, 180 south"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3522
@@ -11262,6 +11294,10 @@ msgstr ""
 msgid "Fixed Window"
 msgstr "Fixní okno"
 
+#: crates/ui-egui/src/display.rs:253
+msgid "Fixed direction"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:144
 #: crates/ui-egui/src/standards.rs:480
 #: crates/ui-egui/src/standards.rs:484
@@ -11963,6 +11999,10 @@ msgstr ""
 msgid "From a Project Parameter"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:247
+msgid "From over your shoulder: the light turns with the view"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:46
 msgid "From the Project Base Point"
 msgstr ""
@@ -11977,6 +12017,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:386
 msgid "From the start"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:246
+msgid "From the viewer"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1553
@@ -15411,6 +15455,10 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:647
 msgid "Location {} scale"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:292
+msgid "Location..."
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:33
@@ -26710,6 +26758,10 @@ msgstr ""
 msgid "Sun Position"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:282
+msgid "Sun: date and time"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4987
 msgid "Supplies"
 msgstr ""
@@ -27807,6 +27859,10 @@ msgstr ""
 msgid "The clipboard holds what was copied in {}: paste it there. Pasting from one family into another isn't done yet."
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:306
+msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/codecheck.rs:565
 msgid "The code could not be read"
 msgstr ""
@@ -28144,6 +28200,14 @@ msgstr ""
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:122
+msgid "The light now stands still where the view's light was"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:254
+msgid "The light stands still on the building while the view turns"
+msgstr ""
+
 #: crates/ui-egui/src/editor/symbol_edit.rs:175
 msgid "The line has no length."
 msgstr ""
@@ -28478,6 +28542,10 @@ msgstr ""
 msgid "The project has no phase filter that shows this: make one in Manage > Phasing"
 msgstr "Projekt nemá filtr fází, který by toto zobrazoval: vytvořte jej v nabídce Správa > Fázování"
 
+#: crates/ui-egui/src/display.rs:284
+msgid "The project has no place on Earth yet: set it in Location"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:572
 msgid "The project has no print sets yet"
 msgstr ""
@@ -28780,6 +28848,30 @@ msgstr ""
 msgid "The steps are too short for a comfortable stride. Deepen the treads, or use fewer risers."
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:283
+msgid "The sun as it stands at the project's place on a date, at a time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:126
+msgid "The sun is down at this time: nothing casts a shadow"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:141
+msgid "The sun is down at this time: the view is lit from the viewer"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:291
+msgid "The sun needs the project's place on Earth."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:146
+msgid "The sun needs the project's place: set it in Location"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:144
+msgid "The sun stands {}° from true north, {}° above the horizon"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/framing_system.rs:172
 msgid "The system needs a name."
 msgstr ""
@@ -28898,6 +28990,10 @@ msgstr ""
 
 #: crates/ui-rune/src/family/tools/click.rs:220
 msgid "The view's work plane isn't one of this family's: set another (Work Plane > Set)."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:121
+msgid "The viewer's light casts no shadows: choose a fixed direction or the sun"
 msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:292
@@ -29600,6 +29696,10 @@ msgstr "Dřevo"
 
 #: crates/core/src/commands.rs:4739
 msgid "Timber Wall Framing"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:300
+msgid "Time"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:890
@@ -30884,6 +30984,10 @@ msgstr ""
 msgid "Use the Code's Measurement"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:273
+msgid "Use the View's Light"
+msgstr ""
+
 #: crates/ui-egui/src/editor/exists.rs:583
 msgid "Use the project's version"
 msgstr "Použít verzi projektu"
@@ -31766,6 +31870,10 @@ msgstr ""
 msgid "What stands before the work: the project's first phase"
 msgstr "Co stálo před pracemi: první fáze projektu"
 
+#: crates/ui-egui/src/display.rs:223
+msgid "What stands between the light and a face darkens it"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:88
 msgid "What stands, what comes down and what is built, each drawn as the phases' overrides say"
 msgstr ""
@@ -31908,6 +32016,10 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:867
 #: crates/ui-rune/src/discipline/mapsystem.rs:215
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:274
+msgid "Where the viewer's light stands as the view looks now"
 msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:68
@@ -32134,6 +32246,10 @@ msgstr "Typ vodiče:"
 #: crates/core/src/shortcuts.rs:67
 msgid "Wireframe"
 msgstr "Drátový model"
+
+#: crates/ui-egui/src/display.rs:224
+msgid "Wireframe has no faces for a shadow to fall on"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:349
 #: crates/ui-rune/src/messages.rs:401

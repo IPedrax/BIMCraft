@@ -149,6 +149,8 @@ impl Scene {
             edges: std::sync::OnceLock::new(),
             near: std::sync::OnceLock::new(),
             masses,
+            grounds: super::grounds_of(after),
+            shadows: super::shadow::Kept::default(),
             levels,
             boxes: super::scope_boxes(after),
             scans,
