@@ -36,8 +36,21 @@ row's action (a view, schedule or sheet opens, a type's action runs, a link or e
 keeps the pickable rows drawn last (`browser::VisibleRow`, in display order); `BimApp::browser_step`, `browser_edge` and
 `browser_open_selected` move and open them from `BimApp::keys`, before the shortcuts, while `browser_focus` is set. A search
 field, a rename editor, a dialog or a manual tool keeps Enter; with the tool in Modify and no field focused, Enter opens the
-row. A folder is no row of the list: the arrows pass it, and with one clicked last Enter opens nothing. A view placed on an
-unfolded sheet has a row there and one among the views, so `BimApp::browser_cursor` keeps which of them the cursor is on.
+row. A folder or a family is no row of the list: the arrows pass it, and with one clicked last Enter opens nothing. A view placed
+on an unfolded sheet has a row there and one among the views, so `BimApp::browser_cursor` keeps which of them the cursor is on.
+
+A family's row in the Project Browser (Families, and All) sits inside the group of its category (`Family::category`):
+every family of `Model::families` is listed under its category's group, and hosted door and window families
+(`Casement Window`, `Single Door`, …) share the `Doors` and `Windows` groups with those categories' system types;
+annotation families sit under `Generic Annotation`, title blocks under `Title Blocks`, and the other categories under
+their own names (`Furniture`, `Plumbing Fixtures`, `Generic Components`, …). The category groups are listed
+alphabetically and hold their families alphabetically, with no family at the top level. A family's row has **Edit Family**
+and **Save Family As…** first in its right-click menu, before Rename and Delete Family; system families and type rows have
+neither. Edit Family opens the family's document in the Family Editor (`edit_family`), bringing forward the one already
+open with its draft kept. Save Family As… writes the project's definition of the family (not an open draft) to a `.bimf`
+file picked in the system's save dialog: the snapshot is taken when the item is chosen, and the file is written locally
+when the dialog answers, so the project, its history, active tab and open drafts stay as they were
+([families](families.md)).
 
 A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
 survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row

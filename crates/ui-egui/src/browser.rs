@@ -4,6 +4,8 @@
 //! case aside) must match an entry's name or the name of a group it is in, so `ceiling 2` finds Level 2's ceiling plan,
 //! and what matched is marked.
 
+use std::collections::BTreeMap;
+
 use bimcraft_i18n::msg;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -12,6 +14,7 @@ use egui::{
 };
 
 use bimcraft_core::browser::{self as org, Tree as OrgTree};
+use bimcraft_core::family::Category;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
@@ -307,6 +310,10 @@ enum Act {
     NewFolder(OrgTree, Option<Guid>),
     /// The Browser Organization dialog.
     Organization,
+    /// A family of the project: its document opens in the Family Editor.
+    EditFamily(String),
+    /// A family of the project: its definition written to a family file the user picks.
+    SaveFamilyAs(String),
 }
 
 /// What a row of the Project Browser dragged onto a sheet places there.
@@ -352,6 +359,8 @@ struct Node {
     kids: Vec<Node>,
     /// Its right-click menu: each item's label and what it does.
     menu: Vec<(&'static str, Act)>,
+    /// Its right-click menu's leading items, drawn before Rename: Edit Family and Save Family As… of a family, a group.
+    lead: Vec<(&'static str, Act)>,
     /// What dragging it to a sheet would place.
     drag: Option<DragPlace>,
     /// Its icon, and whether what it stands for is on a sheet, in the accent then, else muted.
@@ -394,6 +403,7 @@ impl Node {
             open,
             kids,
             menu: Vec::new(),
+            lead: Vec::new(),
             drag: None,
             icon: None,
             folder: None,
@@ -416,6 +426,7 @@ impl Node {
             open: false,
             kids: Vec::new(),
             menu: Vec::new(),
+            lead: Vec::new(),
             drag: None,
             icon: None,
             folder: None,
@@ -430,6 +441,12 @@ impl Node {
 
     fn with_menu(mut self, menu: Vec<(&'static str, Act)>) -> Node {
         self.menu = menu;
+        self
+    }
+
+    /// The leading right-click items, drawn before Rename.
+    fn with_lead(mut self, lead: Vec<(&'static str, Act)>) -> Node {
+        self.lead = lead;
         self
     }
 
@@ -916,6 +933,10 @@ impl BimApp {
             _ => Vec::new(),
         };
         header_response.context_menu(|ui| {
+            if !node.lead.is_empty() {
+                browser_menu(ui, &node.lead, act);
+                ui.separator();
+            }
             // A group that names something (a family, say) is renamed from here, F2 beside it; a folder's Rename is its own.
             if node.folder.is_none()
                 && let Some(ren) = &node.rename
@@ -1160,6 +1181,8 @@ impl BimApp {
     /// Does what a row's action does, from a click, a double click or Enter on the picked row.
     fn run_browser_act(&mut self, act: Act, ctx: &Context) {
         match act {
+            Act::EditFamily(name) => self.edit_family(&name),
+            Act::SaveFamilyAs(name) => self.save_family_as(ctx, &name),
             Act::Rename(ren) => self.begin_browser_rename(Some(ren)),
             Act::Open(sheet) => self.open_sheet(sheet),
             Act::Open3D(id) => self.open_3d(id),
@@ -1315,10 +1338,10 @@ impl BimApp {
         true
     }
 
-    /// Whether the browser has a visible picked row for Enter to open: none while a folder is the row last clicked, which F2
-    /// renames and a double click opens.
+    /// Whether the browser has a visible picked row for Enter to open: none while a folder or a family is the row last clicked,
+    /// which F2 renames, whatever was picked before it.
     pub(crate) fn browser_has_selection(&self) -> bool {
-        !matches!(self.browser_ren, Some(Ren::Folder(_))) && self.active_browser_row().is_some()
+        !matches!(self.browser_ren, Some(Ren::Folder(_) | Ren::Family(_))) && self.active_browser_row().is_some()
     }
 
     /// Opens the picked browser row as a double click does, through its own action. False when no visible row is picked.
@@ -2180,6 +2203,34 @@ impl BimApp {
         let m = &self.session.model;
         let delete = |params: serde_json::Value| vec![(msg!("Delete Family"), Act::Do("delete_type", params))];
         let type_menu = |params: serde_json::Value| vec![(msg!("Select All Instances"), Act::Instances(params))];
+        let family_node = |name: &str, f: &bimcraft_core::family::Family| {
+            let types = f
+                .types
+                .keys()
+                .map(|ty| {
+                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.to_string(), ty.clone()));
+                    Node::leaf(ty, Act::Place(name.to_string(), ty.clone()), on)
+                        .with_menu(type_menu(serde_json::json!({"family": name, "type": ty})))
+                        .renamed(Ren::Type { category: None, family: Some(name.to_string()), name: ty.clone() })
+                })
+                .collect();
+            Node::group(name, false, types)
+                .with_lead(vec![
+                    (msg!("Edit Family"), Act::EditFamily(name.to_string())),
+                    (msg!("Save Family As…"), Act::SaveFamilyAs(name.to_string())),
+                ])
+                .with_menu(delete(serde_json::json!({"family": name})))
+                .renamed(Ren::Family(name.to_string()))
+        };
+        // Every family of the project belongs to the group of its category; a category with system types holds those too.
+        let mut families_by_category: BTreeMap<&'static str, (String, Vec<Node>)> = BTreeMap::new();
+        for (name, f) in m.families.iter() {
+            let (key, label) = family_category(f.category);
+            families_by_category.entry(key).or_insert_with(|| (label, Vec::new())).1.push(family_node(name, f));
+        }
+        for (_, nodes) in families_by_category.values_mut() {
+            nodes.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
+        }
         let system = SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES).filter_map(|category| {
             let names = m.type_names(category);
             let mut leaves: Vec<Node> =
@@ -2203,7 +2254,10 @@ impl BimApp {
             if new_here {
                 leaves.push(Node::leaf(t("New Type"), Act::NewType(category), false));
             }
-            (!names.is_empty() || new_here).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
+            if let Some((_, mut families)) = families_by_category.remove(category) {
+                leaves.append(&mut families);
+            }
+            (!leaves.is_empty()).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
         });
         // Panels and mullions are system families with a family's level of their own: `Generic Panel` holds `Glazed`.
         let curtain = [("curtainpanel", t("Generic Panel")), ("mullion", t("Rectangular Mullion")), ("cornermullion", t("Corner Mullion"))]
@@ -2225,31 +2279,53 @@ impl BimApp {
                 (!names.is_empty())
                     .then(|| Node::group(&crate::lang::category(category, true), false, vec![Node::group(family, false, leaves)]))
             });
-        let family_node = |name: &str, f: &bimcraft_core::family::Family| {
-            let types = f
-                .types
-                .keys()
-                .map(|ty| {
-                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.to_string(), ty.clone()));
-                    Node::leaf(ty, Act::Place(name.to_string(), ty.clone()), on)
-                        .with_menu(type_menu(serde_json::json!({"family": name, "type": ty})))
-                        .renamed(Ren::Type { category: None, family: Some(name.to_string()), name: ty.clone() })
-                })
-                .collect();
-            Node::group(name, false, types).with_menu(delete(serde_json::json!({"family": name}))).renamed(Ren::Family(name.to_string()))
-        };
-        let mut annotations: Vec<Node> =
-            m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
-        let mut components: Vec<Node> =
-            m.families.iter().filter(|(_, f)| !f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+        let mut categories: Vec<Node> = system.collect();
+        categories.extend(curtain);
+        for (key, (label, nodes)) in families_by_category {
+            categories.push(Node::group(&label, key == "annotation", nodes));
+        }
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
-        let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
-        annotations.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
-        components.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
-        let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
-        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(components).collect())
+        Node::group(t("Families"), open, categories)
     }
+}
+
+/// A family's category as the group Project Browser lists it under: the key `lang::category` names element categories by,
+/// and its label (existing interface messages; annotation and profile use their own).
+pub(crate) fn family_category(c: Category) -> (&'static str, String) {
+    let key = match c {
+        Category::Furniture => "furniture",
+        Category::Casework => "casework",
+        Category::Plumbing => "plumbing",
+        Category::Drain => "drain",
+        Category::PipeFitting => "pipefitting",
+        Category::PipeAccessory => "pipeaccessory",
+        Category::Equipment => "equipment",
+        Category::Outlet => "outlet",
+        Category::Switch => "switch",
+        Category::AirTerminal => "airterminal",
+        Category::Earthing => "earthing",
+        Category::InspectionBox => "inspectionbox",
+        Category::Lighting => "lighting",
+        Category::Generic => "generic",
+        Category::DataOutlet => "dataoutlet",
+        Category::VoiceOutlet => "voiceoutlet",
+        Category::PatchPanel => "patchpanel",
+        Category::Rack => "rack",
+        Category::Planting => "planting",
+        Category::Site => "site",
+        Category::Door => "door",
+        Category::Window => "window",
+        Category::Annotation => "annotation",
+        Category::TitleBlock => "titleblock",
+        Category::Profile => "profile",
+    };
+    let label = match c {
+        Category::Annotation => t("Generic Annotation").to_string(),
+        Category::Profile => t("Profiles").to_string(),
+        _ => crate::lang::category(key, true),
+    };
+    (key, label)
 }
 
 /// One menu renderer for leaf entries and groups.
