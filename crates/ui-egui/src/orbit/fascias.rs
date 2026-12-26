@@ -125,9 +125,13 @@ impl BimApp {
     }
 
     /// The loaded profiles no fascia type carries yet, each `Family : Type`: picked where a fascia type is, one makes its type.
+    /// One a gutter type carries is a gutter's, so none is made of it unasked.
     pub(crate) fn fascia_profiles(&self) -> Vec<String> {
         let m = &self.session.model;
-        let carried = |f: &str, ty: &str| m.types.fascia.values().any(|t| t.profile == f && t.profile_type == ty);
+        let carried = |f: &str, ty: &str| {
+            m.types.fascia.values().any(|t| t.profile == f && t.profile_type == ty)
+                || m.types.gutter.values().any(|t| t.profile == f && t.profile_type == ty)
+        };
         bimcraft_core::family::profile::choices(m)
             .into_iter()
             .map(|c| (c.family, c.type_name))
