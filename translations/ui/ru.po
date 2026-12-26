@@ -2479,6 +2479,10 @@ msgstr "Незакрашенная стрелка"
 msgid "Arrow Filled"
 msgstr "Закрашенная стрелка"
 
+#: crates/ui-egui/src/spots.rs:93
+msgid "Arrow Filled Wide"
+msgstr ""
+
 #: crates/ui-egui/src/spots.rs:287
 #: crates/ui-egui/src/tagtypes.rs:525
 msgid "Arrowhead Size"

@@ -78,7 +78,7 @@ fn mm(x: &mut f64) -> DragValue<'_> {
 }
 
 /// A row choosing one of `options`, each a value and its label.
-fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, options: &[(T, &str)]) {
+pub(crate) fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, options: &[(T, &str)]) {
     let labels: Vec<String> = options.iter().map(|(_, l)| t(l).to_string()).collect();
     let mut now = options.iter().position(|(v, _)| v == value).and_then(|i| labels.get(i)).cloned().unwrap_or_default();
     tb.pick(label, &mut now, &labels);
@@ -88,8 +88,9 @@ fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, optio
 }
 
 /// How each arrowhead is named, as Revit's Leader Arrowhead lists them.
-pub(crate) const ARROWHEADS: [(Arrowhead, &str); 5] = [
+pub(crate) const ARROWHEADS: [(Arrowhead, &str); 6] = [
     (Arrowhead::Filled, msg!("Arrow Filled")),
+    (Arrowhead::FilledWide, msg!("Arrow Filled Wide")),
     (Arrowhead::Empty, msg!("Arrow Empty")),
     (Arrowhead::Dot, msg!("Dot Filled")),
     (Arrowhead::EmptyDot, msg!("Dot Empty")),
