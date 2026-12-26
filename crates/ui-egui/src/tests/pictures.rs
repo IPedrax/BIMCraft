@@ -208,12 +208,14 @@ fn pictures_past_the_room_kept_for_them_stay_while_a_view_shows_them() {
 #[test]
 fn a_large_picture_is_sent_whole_only_once_a_view_zooms_in_on_it() {
     let (mut h, id) = sheet();
+    // What a graphics card takes, of which a test's window has none to say.
+    h.input_mut().max_texture_side = Some(8192);
     hover(&mut h, P2(200.0, 150.0));
     paste(&mut h, 3000, 30);
     let sizes = |h: &Harness<BimApp>| -> Vec<usize> {
         let textures = h.ctx.tex_manager();
         let textures = textures.read();
-        textures.allocated().filter(|(_, m)| m.name == "picture").map(|(_, m)| m.size[0]).collect()
+        textures.allocated().filter(|(_, m)| m.name == "picture").map(|(_, m)| m.resolution[0]).collect()
     };
     assert_eq!(sizes(&h), [2048]);
     h.state_mut().canvas.set_view(id, 200.0, 150.0, 40.0);
