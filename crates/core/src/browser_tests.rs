@@ -77,7 +77,7 @@ fn area_plans_are_grouped_by_their_set_after_the_ceiling_plans_and_have_no_ceili
             "  Gross 1",
             "  Level 2 Area Plan",
             "[Area Plans (Rentable)]",
-            "  Level 1 Area Plan",
+            "  Level 1 Area Plan (Rentable)",
             "[3D Views]"
         ],
         "{views:#?}"
