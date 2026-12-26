@@ -331,3 +331,29 @@ fn it_tells_what_it_hides() {
     run(&mut s, "annotation_crop", json!({"view": PLAN, "on": false}));
     assert!(!annotation_crop::hides(&s.model, PLAN, far));
 }
+
+/// Bring to Front moves a view's detail items to another pass of its drawing: which of them its annotation crop shows stays.
+#[test]
+fn a_detail_item_shows_by_the_annotation_crop_whether_its_view_is_arranged_or_not() {
+    let mut s = house();
+    let family = json!({"name": "Block", "category": "annotation", "options": {"scale_with_view": false}, "types": {"A": {}},
+        "symbols": [{"line": [[0, 0], [300, 0], [300, 300]]}]});
+    run(&mut s, "family", family);
+    let section = id(&run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]})));
+    run(&mut s, "crop", json!({"view": section, "region": [[1000, 0], [5000, 3000]]}));
+    run(&mut s, "crop", json!({"view": PLAN, "region": [[1000, 0], [5000, 3000]]}));
+    for view in [PLAN, section] {
+        run(&mut s, "annotation_crop", json!({"view": view, "on": true, "margin": 10}));
+        // In the crop region, in the margin below it, and past that.
+        let items =
+            [500.0, -500.0, -1500.0].map(|y| id(&run(&mut s, "annotation", json!({"family": "Block", "view": view, "at": [3000.0, y]}))));
+        let shows = |s: &Session| {
+            let seen = if view == PLAN { drawn(&s.model, view) } else { section_drawn(&s.model, view) };
+            items.map(|i| seen.contains(&i))
+        };
+        assert_eq!(shows(&s), [true, true, false], "{view}");
+        run(&mut s, "arrange", json!({"ids": [items[0]], "to": "front"}));
+        assert!(crate::draw_order::arranged(&s.model, s.model.elements.iter().map(|(id, e)| (*id, e))));
+        assert_eq!(shows(&s), [true, true, false], "{view}, arranged");
+    }
+}
