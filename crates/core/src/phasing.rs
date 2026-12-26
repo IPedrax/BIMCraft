@@ -1035,8 +1035,8 @@ mod tests {
         let walls = phased_house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
-        // The sheet, its title block and the viewport.
-        let (sheet, vp) = (100006, 100008);
+        // The sheet and the viewport.
+        let (sheet, vp) = (100006, 100007);
         let colour = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
             let pm = tiny_skia::Pixmap::decode_png(&crate::render::png(&d).unwrap()).unwrap();

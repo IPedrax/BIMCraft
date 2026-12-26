@@ -44,24 +44,41 @@ struct StyleRow {
 
 /// The Line Styles dialog: its tab, the styles and patterns as edited, and the pattern whose segments show.
 pub(crate) struct LineStylesDialog {
-    tab: usize,
+    pub(crate) tab: usize,
     styles: Vec<StyleRow>,
     patterns: Vec<PatternRow>,
     /// Patterns deleted: their rows stay, so the styles' indices do, and are skipped.
     gone: Vec<bool>,
     creator: Option<creator::PatternEditor>,
     /// Why Apply was refused, said in the dialog.
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     /// The patterns and styles the project held when this opened: a draft is not applied over a project that has changed since.
     held: (BTreeMap<String, LinePattern>, BTreeMap<String, LineStyle>),
+    /// The family document whose own styles and patterns it edits, from its Manage tab; none, the project's.
+    pub(crate) family: Option<crate::editor::tabs::DocId>,
 }
 
 impl LineStylesDialog {
     /// Open on the project's line styles and patterns.
     pub(crate) fn new(m: &Model) -> LineStylesDialog {
+        Self::of(&m.line_patterns, &m.line_styles)
+    }
+
+    /// Open on family document `doc`'s own, `patterns` and `styles` (`editor/own_styles.rs`), on the Patterns tab or not.
+    pub(crate) fn for_family(
+        doc: crate::editor::tabs::DocId,
+        patterns: &BTreeMap<String, LinePattern>,
+        styles: &BTreeMap<String, LineStyle>,
+        on_patterns: bool,
+    ) -> LineStylesDialog {
+        LineStylesDialog { tab: usize::from(on_patterns), family: Some(doc), ..Self::of(patterns, styles) }
+    }
+
+    /// Open on `line_patterns` and `line_styles`.
+    fn of(line_patterns: &BTreeMap<String, LinePattern>, line_styles: &BTreeMap<String, LineStyle>) -> LineStylesDialog {
         let patterns: Vec<PatternRow> =
-            m.line_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), segments: p.0.clone() }).collect();
-        let styles = (m.line_styles.iter())
+            line_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), segments: p.0.clone() }).collect();
+        let styles = (line_styles.iter())
             .map(|(n, s)| StyleRow {
                 was: Some(n.clone()),
                 name: n.clone(),
@@ -71,8 +88,8 @@ impl LineStylesDialog {
             })
             .collect();
         let gone = vec![false; patterns.len()];
-        let held = (m.line_patterns.clone(), m.line_styles.clone());
-        LineStylesDialog { tab: 0, styles, patterns, gone, creator: None, error: None, held }
+        let held = (line_patterns.clone(), line_styles.clone());
+        LineStylesDialog { tab: 0, styles, patterns, gone, creator: None, error: None, held, family: None }
     }
 
     /// Open on the Patterns tab, as Manage > Annotation Settings > Line Patterns does.
@@ -82,8 +99,8 @@ impl LineStylesDialog {
 
     /// What stops the draft being applied: a project that changed since it was opened (an agent's command, say), or a name
     /// left blank or used twice, which the commands would take for a listing or for an edit of the entry of that name.
-    fn check(&self, m: &Model) -> Result<(), String> {
-        if self.held.0 != m.line_patterns || self.held.1 != m.line_styles {
+    pub(crate) fn check(&self, patterns: &BTreeMap<String, LinePattern>, styles: &BTreeMap<String, LineStyle>) -> Result<(), String> {
+        if self.held.0 != *patterns || self.held.1 != *styles {
             return Err(t("The project changed while this window was open: Cancel, and open it again.").to_string());
         }
         for names in [self.styles.iter().map(|s| s.name.trim()).collect::<Vec<_>>(), self.live().map(|(_, p)| p.name.trim()).collect()] {
@@ -103,6 +120,27 @@ impl LineStylesDialog {
     /// The patterns not deleted, with their rows.
     fn live(&self) -> impl Iterator<Item = (usize, &PatternRow)> {
         self.patterns.iter().enumerate().filter(|(i, _)| !self.gone[*i])
+    }
+
+    /// Style `was` named `to` in the draft, as its Name field would be typed.
+    #[cfg(test)]
+    pub(crate) fn rename_style(&mut self, was: &str, to: &str) {
+        if let Some(s) = self.styles.iter_mut().find(|s| s.name == was) {
+            s.name = to.to_string();
+        }
+    }
+
+    /// The draft as a family holds it: its patterns, its styles, and the styles renamed (the name each had, the one it has).
+    pub(crate) fn drafted(&self) -> crate::editor::own_styles::LineDraft {
+        let patterns = self.live().map(|(_, r)| (r.name.clone(), LinePattern(r.segments.clone()))).collect();
+        let styles = (self.styles.iter())
+            .map(|s| {
+                let pattern = s.pattern.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i));
+                (s.name.clone(), LineStyle { pen: s.pen, color: s.color, pattern: pattern.map(|p| p.name.clone()) })
+            })
+            .collect();
+        let renamed = self.styles.iter().filter_map(|s| s.was.clone().map(|w| (w, s.name.clone()))).collect();
+        crate::editor::own_styles::LineDraft { patterns, styles, renamed }
     }
 }
 
@@ -325,8 +363,11 @@ impl BimApp {
         let Some(mut d) = self.line_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
         let editing = d.creator.is_some();
-        let drawn = bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection);
-        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles")).width(640.0).show(ctx, |ui| {
+        let drawn = match d.family {
+            Some(_) => Err(t("The lines are picked in a project's plan: make the pattern there.").to_string()),
+            None => bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection),
+        };
+        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles")).width(640.0).min_height(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if editing {
                     ui.disable();
@@ -365,8 +406,14 @@ impl BimApp {
             ctx.request_repaint();
         }
         creator::window(ctx, &mut d);
-        let failed = (ok || apply) && !self.apply_line_styles(&mut d, apply);
-        if failed || !(ok || cancel || (!editing && r.should_close())) {
+        let failed = (ok || apply)
+            && !match d.family {
+                Some(doc) => self.apply_family_line_styles(&mut d, doc, apply),
+                None => self.apply_line_styles(&mut d, apply),
+            };
+        // A family's closes with its document.
+        let gone = d.family.is_some_and(|doc| self.family_of(doc).is_none());
+        if !gone && (failed || !(ok || cancel || (!editing && r.should_close()))) {
             self.line_styles_dialog = Some(d);
         }
     }
@@ -377,7 +424,8 @@ impl BimApp {
         d.error = None;
         d.styles.iter_mut().for_each(|s| s.name = s.name.trim().to_string());
         d.patterns.iter_mut().for_each(|p| p.name = p.name.trim().to_string());
-        let done = d.check(&self.session.model).and_then(|()| {
+        let checked = d.check(&self.session.model.line_patterns, &self.session.model.line_styles);
+        let done = checked.and_then(|()| {
             let commands = d.commands(&self.session.model);
             if commands.is_empty() {
                 return Ok(());

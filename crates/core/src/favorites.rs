@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use crate::family::Family;
 use crate::model::{MAX_TEXT, Material, Model};
 use crate::texture::{MAX_IMAGES, Picture};
-use crate::titleblock::TitleBlock;
 
 /// Favorites of each kind one file may hold, and how large the file may be, bytes.
 pub const MAX_FAVORITES: usize = 500;
@@ -34,15 +33,6 @@ pub struct FamilyEntry {
     pub materials: BTreeMap<String, MaterialEntry>,
 }
 
-/// A favorite title block: itself, and the pictures its logos are, by id.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TitleBlockEntry {
-    pub title_block: TitleBlock,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub images: BTreeMap<String, Picture>,
-}
-
 /// What a favorites file holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,11 +43,10 @@ pub struct Favorites {
     pub materials: BTreeMap<String, MaterialEntry>,
     #[serde(default)]
     pub families: BTreeMap<String, FamilyEntry>,
-    /// Title blocks an older version kept, from before title blocks were families: each loads as a title block family, and
-    /// one saved again is kept as a family. Left out of a file that has none, so a file of materials and families is still one
-    /// an older version reads.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub title_blocks: BTreeMap<String, TitleBlockEntry>,
+    /// Title blocks an older version kept, of the kind before title block families: read, so the file opens, and never
+    /// written or loaded. A title block is a family now, kept as one.
+    #[serde(default, skip_serializing)]
+    pub title_blocks: BTreeMap<String, serde_json::Value>,
 }
 
 /// Where the user's favorites are kept: where `BIMCRAFT_FAVORITES` says, else in the user's own configuration folder.
@@ -99,7 +88,7 @@ impl Favorites {
 
     /// Whether it's sound: not more than a file may hold, names that are names, textures of pictures that are there.
     pub fn check(&self) -> Result<(), String> {
-        if self.materials.len().max(self.families.len()).max(self.title_blocks.len()) > MAX_FAVORITES {
+        if self.materials.len().max(self.families.len()) > MAX_FAVORITES {
             return Err(format!("it holds more than {MAX_FAVORITES} favorites of a kind"));
         }
         let entry = |who: &str, name: &str, e: &MaterialEntry| -> Result<(), String> {
@@ -127,18 +116,6 @@ impl Favorites {
             f.family.check(&|m| f.materials.contains_key(m) || !m.is_empty()).map_err(|e| format!("family `{name}`: {e}"))?;
             for (n, m) in &f.materials {
                 entry("material", n, m)?;
-            }
-        }
-        for (name, e) in &self.title_blocks {
-            if name.trim().is_empty() || name.chars().count() > MAX_TEXT {
-                return Err(format!("title block `{name}`: a name is up to {MAX_TEXT} characters, and not empty"));
-            }
-            e.title_block.check(name)?;
-            if e.images.len() > MAX_IMAGES {
-                return Err(format!("title block `{name}`: it holds more than {MAX_IMAGES} pictures"));
-            }
-            if let Some(l) = e.title_block.logos.iter().find(|l| !e.images.contains_key(&l.image)) {
-                return Err(format!("title block `{name}`: a logo is of picture `{}`, which the file doesn't hold", l.image));
             }
         }
         Ok(())

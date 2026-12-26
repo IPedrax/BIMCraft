@@ -73,9 +73,9 @@ pub(crate) struct DimensionRefsEdit {
 
 /// How a dimension's number is drawn: its size, and the ink of the numbers a click turns into a field.
 #[derive(Clone, Copy)]
-struct NumberInk {
-    size: f32,
-    color: Color32,
+pub(crate) struct NumberInk {
+    pub size: f32,
+    pub color: Color32,
 }
 
 /// Geometry does not change when the pointer, selection, tool or theme changes.
@@ -501,6 +501,8 @@ pub struct Canvas {
     callout_drag: Option<(Id, usize)>,
     /// The callout whose mark is being dragged.
     callout_mark_drag: Option<Id>,
+    /// A line-based detail item's end being dragged in a section or an elevation: the item, and whether it's its start.
+    pub(crate) section_grip: Option<(Id, bool)>,
     /// A selected wall's end being dragged: the wall, and whether it's its start.
     grip: Option<(Id, bool)>,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
@@ -589,6 +591,7 @@ impl Default for Canvas {
             chain_view: None,
             crop_drag: None,
             callout_drag: None,
+            section_grip: None,
             callout_mark_drag: None,
             grip: None,
             view_grip: None,
@@ -1320,27 +1323,37 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
 /// The selected elements' outlines taken by `f` (on screen): where a move, a turn or a mirror
 /// puts them.
 pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
+    ghosts(p, place, d, selected, &[Box::new(f)]);
+}
+
+/// Most items an array's preview draws.
+pub(crate) const ARRAY_GHOSTS: usize = 200;
+
+/// The selected elements' outlines taken by each of `fs` (on screen), the drawing read once: an array's items.
+pub(crate) fn ghosts(p: &Painter, place: Place, d: &Drawing, selected: &[Id], fs: &[Box<dyn Fn(Pos2) -> Pos2 + '_>]) {
     let stroke = Stroke::new(1.0, pal().accent);
-    let at = |q: &(f32, f32)| f(place.pos(*q));
     let selected: HashSet<Id> = selected.iter().copied().collect();
     for (i, prim) in d.paint_prims() {
         let owner = d.owners.get(i).copied().flatten();
         if !owner.is_some_and(|id| selected.contains(&id)) {
             continue;
         }
-        match prim {
-            Prim::Fill { rings, .. } => {
-                for r in rings {
-                    p.add(Shape::closed_line(r.iter().map(at).collect(), stroke));
+        for f in fs {
+            let at = |q: &(f32, f32)| f(place.pos(*q));
+            match prim {
+                Prim::Fill { rings, .. } => {
+                    for r in rings {
+                        p.add(Shape::closed_line(r.iter().map(at).collect(), stroke));
+                    }
                 }
+                Prim::Line { pts, closed: true, .. } => {
+                    p.add(Shape::closed_line(pts.iter().map(at).collect(), stroke));
+                }
+                Prim::Line { pts, .. } => {
+                    p.add(Shape::line(pts.iter().map(at).collect(), stroke));
+                }
+                Prim::Image { .. } | Prim::Text { .. } => {}
             }
-            Prim::Line { pts, closed: true, .. } => {
-                p.add(Shape::closed_line(pts.iter().map(at).collect(), stroke));
-            }
-            Prim::Line { pts, .. } => {
-                p.add(Shape::line(pts.iter().map(at).collect(), stroke));
-            }
-            Prim::Image { .. } | Prim::Text { .. } => {}
         }
     }
 }
@@ -3009,6 +3022,10 @@ impl BimApp {
                         && alignment_line(&model, key, *id, view.mm(q), near, reference.is_some()).is_some()
                 }),
                 Tool::Mirror { draw: false, .. } => d.pick(q, PICK).filter(|id| !model.reference_lines(*id).is_empty()),
+                // A path to follow: a wall, a grid, a reference plane, a line or a run.
+                Tool::Array(crate::array::Step::Path) => {
+                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::array::line_of(&model, *id).is_some())
+                }
                 // Something to measure to: with a line parallel to the first one picked, or for an angle,
                 // one across it.
                 // A link's walls too, as Revit measures into a link: the command keeps the link and the wall's GUID there.
@@ -3083,6 +3100,7 @@ impl BimApp {
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.image_grip_drag(ui, &response, rect, &view);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
+        self.array_grip_drag(ui, &response, rect, &view);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
@@ -3107,6 +3125,7 @@ impl BimApp {
             && self.spot_grip.is_none()
             && self.image_grip.is_none()
             && self.scope_box_grip.is_none()
+            && self.array_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
@@ -3367,20 +3386,7 @@ impl BimApp {
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
         self.show_pins(&marks);
         if let Some((center, progress)) = self.canvas.dwell_view.get() {
-            let ink = guide_ink();
-            let r = crate::guide_refs::RING;
-            p.circle_stroke(center, r, Stroke::new(1.0, ink.anchor.gamma_multiply(0.28)));
-            if progress > 0.0 {
-                let start = -std::f32::consts::FRAC_PI_2;
-                let n = 28;
-                let pts: Vec<Pos2> = (0..=n)
-                    .map(|i| {
-                        let a = start + std::f32::consts::TAU * progress * i as f32 / n as f32;
-                        center + vec2(a.cos(), a.sin()) * r
-                    })
-                    .collect();
-                p.add(Shape::line(pts, Stroke::new(2.0, ink.core)));
-            }
+            dwell_ring(&p, center, progress);
         }
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         self.underlay_pick(ui, &response, &p, rect, &view, key, Some(level));
@@ -3671,6 +3677,7 @@ impl BimApp {
             && self.canvas.callout_drag.is_none()
             && self.canvas.callout_mark_drag.is_none()
             && self.canvas.level_grip.is_none()
+            && self.canvas.section_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
         {
             self.canvas.prior = None;
@@ -4418,6 +4425,12 @@ impl BimApp {
                     Some(_) => {}
                 }
             }
+            // Array's points snap as any point, Shift squaring them to the first; a path is the line under the cursor.
+            &Tool::Array(step) => {
+                let from: Vec<P2> = BimApp::array_from(step).into_iter().collect();
+                let pt = self.snap_point(m, level, v, at, &from, mods.shift && !from.is_empty());
+                self.array_point(pt, hovered);
+            }
             // While sketching, a straight sketch line is an axis too.
             Tool::Mirror { draw: false, .. } if self.sketch.is_some() => {
                 let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
@@ -4707,6 +4720,23 @@ impl BimApp {
                         json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
                     ) {
                         // It is placed: show it selected, as a component placed is, and leave the tool.
+                        if let Some(id) = made["id"].as_u64() {
+                            self.selection = vec![id];
+                        }
+                        self.set_tool(Tool::Modify);
+                    }
+                } else if self.placing_line_based().is_some() && self.detail_start.is_none() {
+                    // A line-based detail item's first click is its start; the next, its end, places it.
+                    self.detail_start = Some(self.snap_point(m, level, v, at, &[], false));
+                } else if let Some((family, ty)) = self.placing_detail_item() {
+                    // A detail item, at the model's size in this view (Revit's Detail Component).
+                    let from: Vec<P2> = self.detail_start.into_iter().collect();
+                    let at = self.snap_point(m, level, v, at, &from, false);
+                    let p = match self.detail_start.take() {
+                        Some(start) => json!({"family": family, "type": ty, "view": key, "at": point(start), "end": point(at)}),
+                        None => json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
+                    };
+                    if let Some(made) = self.run("detail_component", p) {
                         if let Some(id) = made["id"].as_u64() {
                             self.selection = vec![id];
                         }
@@ -6091,7 +6121,10 @@ impl BimApp {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
-                if m.wall(id).is_some() || m.run_of(id).is_some() || matches!(m.elements.get(id), Some(Element::Grid(_))) =>
+                if m.wall(id).is_some()
+                    || m.run_of(id).is_some()
+                    || matches!(m.elements.get(id), Some(Element::Grid(_)))
+                    || Self::line_based(m, id).is_some() =>
             {
                 Some(id)
             }
@@ -6099,11 +6132,21 @@ impl BimApp {
         }
     }
 
-    /// The ends of the element whose ends are grips, `(start, end)`: a wall's, a run's or a grid's line.
+    /// A line-based detail item's two points, `(start, end)`, if `id` is one.
+    fn line_based(m: &Model, id: Id) -> Option<(P2, P2)> {
+        match m.elements.get(id)? {
+            Element::Annotation(a) => Some((a.at, a.end?)),
+            _ => None,
+        }
+    }
+
+    /// The ends of the element whose ends are grips, `(start, end)`: a wall's, a run's, a grid's line or a line-based detail
+    /// item's.
     fn grip_ends(m: &Model, id: Id) -> Option<(P2, P2)> {
         match m.elements.get(id)? {
             Element::Wall(w) => Some((w.start, w.end)),
             Element::Grid(g) => Some((g.start, g.end)),
+            Element::Annotation(a) => Some((a.at, a.end?)),
             e => Some((e.run()?.start, e.run()?.end)),
         }
     }
@@ -6166,7 +6209,12 @@ impl BimApp {
                 let (_, to) = self.grip_target(&m, level, view, (ends, start), (q.x - rect.min.x, q.y - rect.min.y), mods);
                 self.snap_once = None;
                 let by = to - if start { ends.0 } else { ends.1 };
-                if by.length() > 1e-6 {
+                if by.length() > 1e-6 && Self::line_based(&m, id).is_some() {
+                    // A line-based detail item's end goes where it is dropped; the other stays, and it stretches.
+                    let mut p = json!({"id": id});
+                    p[if start { "at" } else { "end" }] = json!(point(to));
+                    self.run("modify", p);
+                } else if by.length() > 1e-6 {
                     self.run("move", json!({"ids": [id], "by": point(by), "end": if start { "start" } else { "end" }}));
                 }
             }
@@ -6184,7 +6232,7 @@ impl BimApp {
         };
         let Some(ends) = Self::grip_ends(m, id) else { return };
         let wall = m.wall(id).cloned();
-        let is_grid = matches!(m.elements.get(id), Some(Element::Grid(_)));
+        let is_grid = matches!(m.elements.get(id), Some(Element::Grid(_))) || Self::line_based(m, id).is_some();
         let p = ui.painter_at(rect);
         let at = |q: P2| pos(rect.min, v.px(q));
         let held = self.canvas.grip.filter(|(g, _)| *g == id).map(|(_, start)| start);
@@ -6315,7 +6363,15 @@ impl BimApp {
     /// A dimension's number at `at`, as [`dimension_number`](Self::dimension_number) shows one, named `name` (with the number
     /// in it) for the screen reader. A field opens empty: what was typed once it is left (None for Esc, an empty one, or a
     /// click elsewhere), and a null for a number left empty.
-    fn number_field(&mut self, ui: &mut Ui, at: Rect, key: (Id, usize), text: &str, name: &str, look: NumberInk) -> Option<Option<String>> {
+    pub(crate) fn number_field(
+        &mut self,
+        ui: &mut Ui,
+        at: Rect,
+        key: (Id, usize),
+        text: &str,
+        name: &str,
+        look: NumberInk,
+    ) -> Option<Option<String>> {
         let font = FontId::proportional(look.size);
         let field = ui.scope_id().with(("temporary dimension", key));
         let (mut done, mut start, mut escaped) = (None, false, false);
@@ -6799,6 +6855,11 @@ impl BimApp {
                 return self.standing_dimension(ui, m, v, rect, id, e);
             }
             Some(Element::Dimension(d)) => return self.dimension_constraints(ui, m, v, rect, id, d),
+            Some(Element::ModelGroup(_) | Element::DetailGroup(_)) => {
+                if let Some(array) = bimcraft_core::array::of_group(m, id) {
+                    return self.array_controls(ui, m, v, rect, array);
+                }
+            }
             _ => {}
         }
         let Some(w) = m.wall(id) else { return };
@@ -7390,6 +7451,61 @@ impl BimApp {
                 }
                 return;
             }
+            &Tool::Array(step) => {
+                use crate::array::Step;
+                let cross = |c: Pos2| {
+                    p.circle_stroke(c, 5.0, stroke);
+                    p.line_segment([c - vec2(8.0, 0.0), c + vec2(8.0, 0.0)], thin);
+                    p.line_segment([c - vec2(0.0, 8.0), c + vec2(0.0, 8.0)], thin);
+                };
+                let from: Vec<P2> = BimApp::array_from(step).into_iter().collect();
+                let at = match step {
+                    Step::Path => v.mm(q),
+                    _ => self.found(sc, q, &from, shift && !from.is_empty()),
+                };
+                // A length typed puts the point that far toward the cursor, as a wall's does.
+                let at = self.array_aimed(at);
+                for a in &from {
+                    cross(sc.screen(*a));
+                }
+                match step {
+                    Step::Second(a) => {
+                        p.line_segment([sc.screen(a), sc.screen(at)], stroke);
+                    }
+                    Step::Third(a, b) => {
+                        p.line_segment([sc.screen(a), sc.screen(b)], thin);
+                        p.line_segment([sc.screen(a), sc.screen(at)], stroke);
+                    }
+                    Step::Along(_) | Step::Path => {
+                        let id = if let Step::Along(id) = step { Some(id) } else { hovered };
+                        if let Some(c) = id.and_then(|id| self.array_path(id)) {
+                            let pts: Vec<Pos2> = c.samples().iter().map(|(_, q)| sc.screen(*q)).collect();
+                            p.add(Shape::line(pts, Stroke::new(2.0, pal().accent)));
+                            cross(sc.screen(c.start()));
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(pv) = self.array_preview(at, hovered) {
+                    let layout = &pv.layout;
+                    let ids = bimcraft_core::groups::with_members(m, &self.selection);
+                    let motions: Vec<bimcraft_core::array::Rigid> =
+                        (1..layout.items().min(ARRAY_GHOSTS)).map(|i| bimcraft_core::array::shown_motion(m, layout, i)).collect();
+                    let clip = p.clip_rect().min;
+                    let fs: Vec<Box<dyn Fn(Pos2) -> Pos2 + '_>> = motions
+                        .iter()
+                        .map(|r| {
+                            Box::new(move |pt: Pos2| {
+                                let mm = v.mm(((pt - clip).x, (pt - clip).y));
+                                pos(clip, v.px(r.map(mm)))
+                            }) as Box<dyn Fn(Pos2) -> Pos2 + '_>
+                        })
+                        .collect();
+                    ghosts(p, sc.place, sc.d, &ids, &fs);
+                    label(cursor, self.array_words(&pv));
+                }
+                return;
+            }
             &Tool::Rotate { centre, start, place } => {
                 // Placing the centre, the cross sits where a click would put it, with its snap's marker.
                 let at = if place { self.found(sc, q, &[], false) } else { centre };
@@ -7684,6 +7800,29 @@ impl BimApp {
                             tag(p, at, Align2::CENTER_CENTER, text);
                         }
                     }
+                }
+                return;
+            }
+            // A line-based detail item from its start to the cursor, stretched, and how long it would be.
+            Tool::Component if self.placing_line_based().is_some() => {
+                if let (Some(start), Some((family, type_name))) = (self.detail_start, self.placing_line_based()) {
+                    let end = self.found(sc, q, &[start], shift);
+                    if start.dist(end) >= bimcraft_core::model::MIN_DETAIL_LENGTH {
+                        let a = bimcraft_core::model::Annotation {
+                            view: m.guid(level),
+                            family,
+                            type_name,
+                            at: start,
+                            angle: 0.0,
+                            mirrored: false,
+                            params: Default::default(),
+                            order: 0,
+                            end: Some(end),
+                        };
+                        sketched(&Element::Annotation(a));
+                    }
+                    dashed(sc.screen(start), sc.screen(end));
+                    label(cursor, m.length(start.dist(end)));
                 }
                 return;
             }
@@ -8184,6 +8323,25 @@ impl BimApp {
 
 /// The shapes a view's marked references draw: a dot and a ring on a marked point, the line itself for a marked edge. A pin
 /// is never a square and never a filled block: the classic guide's blue square is the only square a guide shows.
+/// The ring a rest fills at `center` on screen, `progress` of the way round (0 to 1): a faint circle, the part filled
+/// over it from the top, clockwise.
+pub(crate) fn dwell_ring(p: &egui::Painter, center: Pos2, progress: f32) {
+    let ink = guide_ink();
+    let r = crate::guide_refs::RING;
+    p.circle_stroke(center, r, Stroke::new(1.0, ink.anchor.gamma_multiply(0.28)));
+    if progress > 0.0 {
+        let start = -std::f32::consts::FRAC_PI_2;
+        let n = 28;
+        let pts: Vec<Pos2> = (0..=n)
+            .map(|i| {
+                let a = start + std::f32::consts::TAU * progress * i as f32 / n as f32;
+                center + vec2(a.cos(), a.sin()) * r
+            })
+            .collect();
+        p.add(Shape::line(pts, Stroke::new(2.0, ink.core)));
+    }
+}
+
 pub(crate) fn pin_shapes(pins: &[crate::guide_refs::Pin], to: impl Fn(P2) -> Pos2, hair: f32) -> Vec<Shape> {
     let ink = guide_ink();
     let mut out = Vec::new();
