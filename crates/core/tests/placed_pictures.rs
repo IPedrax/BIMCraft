@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn a_plan_takes_in_the_pictures_beside_its_building() {
         let (mut s, sheet) = with_sheet();
-        run(&mut s, "wall", json!({"start": [0, 0], "end": [6000, 0]}));
+        run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
         let other = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
         let bare = render::plan_fit(&s.model, other, 800, 800, false);
         // 9 m north of the wall, in Level 1's own plan alone.
