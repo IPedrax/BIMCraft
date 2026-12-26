@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::depends::{self, Reach};
+use super::matching::Match;
 use super::reckon::FormulaUnits;
 use super::{Calculate, Field, FieldFormat, Filter, Kind, MULTI, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources};
 use crate::classification::keynotes::KEYNOTE;
@@ -113,8 +114,7 @@ impl Maker<'_> {
     /// Element `e`'s row, unless a filter leaves it out.
     fn row(&self, id: Id, e: &Element, json: Value) -> Option<Made> {
         let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, done: BTreeMap::new() };
-        let kept = |row: &mut Row, f: &Filter| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units);
-        if !self.sc.filters.iter().all(|f| kept(&mut row, f)) {
+        if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
             return None;
         }
         let cells = self.fields.iter().map(|f| row.get(&f.name)).collect();
@@ -196,6 +196,7 @@ struct Definition {
     fields: Vec<Defined>,
     calculate: Calculate,
     filters: Vec<Filter>,
+    matching: Match,
     sort: Vec<(String, bool)>,
 }
 
@@ -313,6 +314,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
             fields: maker.fields.iter().map(defined).collect(),
             calculate: sc.calculate,
             filters: sc.filters.clone(),
+            matching: sc.matching,
             sort: maker.sort.iter().map(|(n, down)| (n.to_string(), *down)).collect(),
         };
         // Taken out while it is worked on, so no other table waits for this one.
