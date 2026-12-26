@@ -17,7 +17,7 @@ pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
+use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, Roof, TOL, Wall};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1073,8 +1073,12 @@ impl Bound {
             && let Some(Element::Roof(r)) = m.elements.get(rid)
         {
             let regions = m.derived.roof_bound(m, rid, top, || {
+                // A roof that runs into another ends where it meets that one's top. A wall under it that goes on past there keeps
+                // to the plane it would run on in, inside the other roof, rather than stand up through that to a height of its own.
+                let on = (!top && r.join.is_some()).then(|| m.roof_prisms(&Roof { join: None, ..r.clone() }));
                 m.roof_prisms(r)
                     .into_iter()
+                    .chain(on.into_iter().flatten())
                     .flat_map(|(ring, bottom, up)| {
                         let plane = if top { up } else { bottom };
                         convex_pieces(&ring).into_iter().map(move |c| (c, plane))

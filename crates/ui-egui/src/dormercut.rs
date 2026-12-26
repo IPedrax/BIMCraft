@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::canvas_pal;
-use crate::{BimApp, Status, Tool, big_button};
+use crate::{BimApp, Sheet, Status, Tool, big_button};
 use bimcraft_i18n::msg;
 
 type P3 = [f64; 3];
@@ -42,6 +42,8 @@ pub(crate) struct DormerCutting {
     pub(crate) flip: bool,
     /// Finish was asked with a side open: the open sides light until the next pick.
     asked: bool,
+    /// The pick just taken, while the cursor is still on it: it isn't shown as one a click would take out.
+    just: Option<Aim>,
     /// The model the picks were worked out on.
     seen: Option<Arc<Model>>,
     /// The selected cut as it shows, kept until the model or the selection changes.
@@ -121,6 +123,7 @@ impl BimApp {
             Ok(()) => self.status = Status::default(),
             Err(why) => self.error(why),
         }
+        self.dormer_cut.just = Some(aim);
     }
 
     /// What to click next.
@@ -292,18 +295,24 @@ impl BimApp {
             shown.0.iter().for_each(|r| line(r, true, 3.0, pal.accent));
             return;
         }
+        if self.dormer_cut.just != self.dormer_cut.aim {
+            self.dormer_cut.just = None;
+        }
         let (m, cut) = (&self.session.model, &self.dormer_cut);
-        cut.picks.footprints().iter().for_each(|r| line(r, true, 1.5, pal.accent));
+        // In 3D the dormer roof's lies inside the main roof: once both are picked, what matters is where they meet.
+        if self.sheet != Sheet::View3D || !cut.picks.has_roofs() {
+            cut.picks.footprints().iter().for_each(|r| line(r, true, 1.5, pal.accent));
+        }
         cut.picks.lit().iter().for_each(|l| strip(l, pal.accent));
         cut.picks.outline().iter().for_each(|r| line(r, true, 3.0, pal.accent));
         if cut.asked {
-            for (a, b, along) in cut.picks.open_sides() {
-                let _ = along;
+            for (a, b, _) in cut.picks.open_sides() {
                 line(&cut.picks.lift(m, &[a, b]), false, 4.0, pal.error);
             }
         }
         match &cut.aim {
             Some(Aim::Roof(g)) => pick::footprint(m, *g).iter().for_each(|r| line(r, true, 4.0, pal.hover)),
+            Some(aim) if cut.just.as_ref() == Some(aim) => {}
             // The pick a click would take out, in the error colour.
             Some(aim) => strip(&cut.picks.strip(m, aim), if cut.picks.picked().contains(aim) { pal.error } else { pal.hover }),
             None => {}

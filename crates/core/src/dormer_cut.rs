@@ -142,6 +142,10 @@ fn whole(r: &Roof) -> Roof {
 }
 
 type Pieces = Vec<(Vec<P2>, Plane)>;
+/// A side of the hole and what it runs along.
+type Side = (P2, P2, Along);
+/// A side's ends as bits, for looking it up exactly.
+type SideKey = ((u64, u64), (u64, u64));
 
 /// The main roof's top and the dormer roof's underside, each in convex pieces, both uncut and the dormer roof not trimmed to
 /// the roof it joins.
@@ -236,6 +240,12 @@ impl Bound {
         kept
     }
 
+    /// Whether the wall itself, not its face run on past its ends, stands along the side from `a` to `b`.
+    fn stands(&self, a: P2, b: P2) -> bool {
+        let on = |q: P2, (c, d): (P2, P2)| geom::dist_to_segment(q, c, d) <= ALONG;
+        self.lines.iter().any(|l| on(a, *l) || on(b, *l) || on(l.0, (a, b)) || on(l.1, (a, b)))
+    }
+
     fn has(&self, q: P2) -> bool {
         self.lines.iter().any(|l| left_of(*l, q).abs() <= ALONG)
     }
@@ -249,7 +259,7 @@ fn joined(parts: &[Vec<P2>]) -> Vec<Vec<P2>> {
     }
     let segs: Vec<(P2, P2)> = parts.iter().flat_map(|p| geom::ring_edges(p)).filter(|(a, b)| a.dist(*b) > 0.01).collect();
     let key = |p: P2| (p.0.to_bits(), p.1.to_bits());
-    let mut sides: BTreeMap<((u64, u64), (u64, u64)), (P2, P2)> = BTreeMap::new();
+    let mut sides: BTreeMap<SideKey, (P2, P2)> = BTreeMap::new();
     for face in geom::faces(&segs, 0.01).into_iter().filter(|f| geom::area(f) > 0.01) {
         let inner = geom::triangulate(&face)
             .into_iter()
@@ -366,11 +376,22 @@ pub fn solve(m: &Model, cut: &DormerCut) -> Result<Hole, String> {
     if rings.len() > MAX_RINGS || rings.iter().map(Vec::len).sum::<usize>() > MAX_CORNERS {
         return Err(format!("the hole has more than {MAX_RINGS} parts or {MAX_CORNERS} corners: pick fewer or simpler walls"));
     }
-    let sides = rings
-        .iter()
-        .flat_map(|r| geom::ring_edges(r))
-        .map(|(a, b)| (a, b, side((a, b), cut, &bounds, &edges, host, &tops, &unders)))
+    let mut parts: Vec<(Vec<P2>, Vec<Side>)> = rings
+        .into_iter()
+        .map(|r| {
+            let sides = geom::ring_edges(&r).map(|(a, b)| (a, b, side((a, b), cut, &bounds, &edges, host, &tops, &unders))).collect();
+            (r, sides)
+        })
         .collect();
+    // Where the dormer's roof comes out again further on (over the ridge, down the other slope), no wall picked stands by it: the
+    // roof stays whole there.
+    let by_wall =
+        |sides: &[(P2, P2, Along)]| sides.iter().any(|(a, b, on)| matches!(on, Along::Wall(_)) && bounds.iter().any(|w| w.stands(*a, *b)));
+    if parts.iter().any(|(_, sides)| by_wall(sides)) {
+        parts.retain(|(_, sides)| by_wall(sides));
+    }
+    let (rings, sides): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
+    let sides = sides.into_iter().flatten().collect();
     Ok(Hole { rings, sides })
 }
 

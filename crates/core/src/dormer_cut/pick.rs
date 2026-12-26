@@ -14,6 +14,9 @@ use crate::model::{Element, Model, Roof, TOL};
 use crate::view3d::Camera;
 use crate::walls::{self, Axis};
 
+/// A line in 3D, corner by corner.
+pub type Polyline = Vec<[f64; 3]>;
+
 /// How near a hole's side lies to a line the roofs meet in to be along it, mm.
 const ON_LINE: f64 = 1.0;
 /// Over a wall, a line takes the click only within this part of the reach it has elsewhere.
@@ -414,7 +417,7 @@ fn strip(m: &Model, host: Guid, lines: &[Vec<[f64; 3]>], aim: &Aim) -> Vec<[f64;
 }
 
 /// What a selected cut shows: its hole's outline on the main roof's top, and where each side it was picked with lies.
-pub fn shown(m: &Model, c: &DormerCut) -> (Vec<Vec<[f64; 3]>>, Vec<Vec<[f64; 3]>>) {
+pub fn shown(m: &Model, c: &DormerCut) -> (Vec<Polyline>, Vec<Polyline>) {
     let sides = c.walls.iter().cloned().map(Aim::Wall).chain(c.edges.iter().cloned().map(Aim::Edge));
     (on_top(m, c.roof, &c.outline), sides.map(|a| strip(m, c.roof, &[], &a)).filter(|l| l.len() > 1).collect())
 }

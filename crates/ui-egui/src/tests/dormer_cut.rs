@@ -13,7 +13,7 @@ wall {"points": [[5000, 3000], [5000, 1000]], "level": "Level 2", "height": 3000
 
 /// [`HOUSE`] with its walls' tops on the dormer's roof, by the id it comes to have.
 fn house() -> String {
-    let mut s = bimcraft_core::Session::new();
+    let mut s = Session::new();
     s.script(&HOUSE.lines().take(2).collect::<Vec<_>>().join("\n")).unwrap();
     let roof = s.model.elements.iter().filter(|(_, e)| e.category() == "roof").map(|(id, _)| *id).max().unwrap();
     HOUSE.replace("DORMER", &roof.to_string())
@@ -139,7 +139,7 @@ fn a_dormer_is_cut_in_the_3d_view_and_picked_there_by_its_outline() {
     let q = at(&h, 6000.0, 900.0, 4850.0);
     click_at(&mut h, q);
     // The west wall can't be seen: its strip is on the side Space turns to.
-    let q = at(&h, 7100.0, 1250.0, 4850.0);
+    let q = at(&h, 7100.0, 1000.0, 4600.0);
     click_at(&mut h, q);
     let picks = &h.state().dormer_cut.picks;
     assert_eq!(picks.walls.len(), 2, "{:?} {}", picks, h.state().status.text);
@@ -147,7 +147,8 @@ fn a_dormer_is_cut_in_the_3d_view_and_picked_there_by_its_outline() {
     let m = h.state().session.model.clone();
     let west = m.elements.guid(ids(&h, "wall")[2]).unwrap();
     let face = bimcraft_core::walls::Face::InteriorFinish;
-    h.state_mut().dormer_cut.picks.walls.push(bimcraft_core::dormer_cut::CutWall { wall: west, face, offset: 0.0 });
+    let aim = bimcraft_core::dormer_cut::pick::Aim::Wall(bimcraft_core::dormer_cut::CutWall { wall: west, face, offset: 0.0 });
+    h.state_mut().dormer_cut.picks.click(&m, &aim).unwrap();
     let q = at(&h, 6500.0, meets(500.0), top(meets(500.0)));
     click_at(&mut h, q);
     assert_eq!(h.state().dormer_cut.picks.meeting.len(), 1, "{}", h.state().status.text);
