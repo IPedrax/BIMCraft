@@ -137,6 +137,8 @@ mod family_fineness_tests;
 #[cfg(test)]
 mod family_form_subcategory_tests;
 #[cfg(test)]
+mod family_formula_inches_tests;
+#[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;

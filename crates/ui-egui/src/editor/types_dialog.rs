@@ -33,12 +33,23 @@ pub(crate) struct TypesDialog {
     collapsed: BTreeSet<Under>,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
     selected: Option<String>,
+    /// The value or the formula being typed.
+    typing: Option<Typing>,
     naming: Option<Naming>,
     editing: Option<Editing>,
     /// Why the last thing asked was refused (the last type deleted, a parameter in use).
     said: Option<String>,
     /// Why Apply or OK was refused (a formula that doesn't read), while the draft is as it was then.
     refused: Option<(super::document::Draft, String)>,
+}
+
+/// A value or a formula being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
+/// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
+/// into `3'-0"`.
+struct Typing {
+    name: String,
+    id: egui::Id,
+    text: String,
 }
 
 /// The Name dialog, for New Type (a copy of the type shown) or Rename Type.
@@ -266,6 +277,7 @@ fn type_row(ed: &mut FamilyEditor, ui: &mut Ui) {
 /// The table: a heading per group with rows, in the palette's order, each heading folding its rows.
 fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format) {
     let values = ed.values();
+    let formulas = Formulas::of(ed, f.units);
     let h = ui.spacing().interact_size.y;
     Grid::new("family-types-head").num_columns(4).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
         for (head, w) in [(msg!("Parameter"), NAME_W), (msg!("Value"), VALUE_W), (msg!("Formula"), FORMULA_W), (msg!("Lock"), LOCK_W)] {
@@ -292,7 +304,7 @@ fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::pr
         }
         Grid::new(("family-types-group", g.label())).num_columns(4).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
             for i in rows {
-                if row(ed, ui, i, &values, materials, f) {
+                if row(ed, ui, i, &values, materials, f, &formulas) {
                     select = Some(ed.params[i].name.trim().to_string());
                 }
                 ui.end_row();
@@ -315,6 +327,7 @@ fn row(
     values: &BTreeMap<String, Val>,
     materials: &[String],
     f: &crate::properties::Format,
+    formulas: &Formulas,
 ) -> bool {
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
@@ -350,7 +363,13 @@ fn row(
             // it) or one of a family with no type is the family's.
             let typed = own.as_ref().and_then(|(_, set)| set.get(&name).cloned());
             let raw = typed.unwrap_or_else(|| p.value.clone());
-            let mut text = crate::properties::family_shown(kind, &raw, units, show_units, display);
+            // The field reads in the project's units; the family stores mm, mm² or mm³.
+            let stored = |text: &str| crate::properties::family_typed(kind, text, units).unwrap_or_else(|_| text.to_string());
+            // What is being typed stands while it is still what the draft holds: Undo or another type puts the value's own back.
+            let typing =
+                types_dialog.typing.as_ref().filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && stored(&y.text) == raw);
+            let mut text =
+                typing.map_or_else(|| crate::properties::family_shown(kind, &raw, units, show_units, display), |y| y.text.clone());
             let before = text.clone();
             match kind {
                 Holds::YesNo => {
@@ -368,11 +387,15 @@ fn row(
                         text = m;
                     }
                 }
-                _ => field(ui, value_label, &mut text, VALUE_W),
+                _ => {
+                    let r = field(ui, value_label, &mut text, VALUE_W);
+                    if text != before {
+                        types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text: text.clone() });
+                    }
+                }
             }
             if text != before {
-                // The field reads in the project's units; the family stores mm, mm² or mm³.
-                let raw = crate::properties::family_typed(kind, &text, units).unwrap_or(text);
+                let raw = stored(&text);
                 match own {
                     Some((_, set)) => {
                         set.insert(name.clone(), raw);
@@ -388,7 +411,18 @@ fn row(
         let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
         r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
-        field(ui, formula_label, &mut p.formula, FORMULA_W);
+        // As a value is: what is typed stands until the field is left, and one only looked at is never written again.
+        let typing = types_dialog
+            .typing
+            .as_ref()
+            .filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && formulas.typed(&y.text, p.kind) == p.formula);
+        let mut text = typing.map_or_else(|| formulas.shown(&p.formula, p.kind), |y| y.text.clone());
+        let before = text.clone();
+        let r = field(ui, formula_label, &mut text, FORMULA_W);
+        if text != before {
+            p.formula = formulas.typed(&text, p.kind);
+            types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text });
+        }
     }
     let lock_label = format!("{} {name}", t("Lock"));
     // Locked, the dimensions it labels: a drag in a view that would change it is refused (T21).

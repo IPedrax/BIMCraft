@@ -447,6 +447,10 @@ msgstr "Для размера нужны как минимум две привя
 msgid "A dimension keeps two references at least: delete it to take it away."
 msgstr "У размера должно остаться не менее двух привязок. Чтобы убрать размер, удалите его."
 
+#: crates/ui-egui/src/editor/typed.rs:367
+msgid "A dimension or a lock sets this length: unlock it, or change its parameter in Family Types."
+msgstr ""
+
 #: crates/ui-egui/src/editor/extrusion.rs:139
 msgid "A dimension sets it: unlock it to change it here."
 msgstr "Значение задано размером. Для изменения снимите фиксацию."
@@ -599,6 +603,10 @@ msgstr "Невозможно начертить линию. Две её точк
 
 #: crates/ui-egui/src/properties.rs:8741
 msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
+msgstr ""
+
+#: crates/ui-egui/src/editor/typed.rs:402
+msgid "A line's length has to be over 0."
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:351
@@ -2634,6 +2642,10 @@ msgstr "Минимум символов: {}"
 
 #: crates/ui-egui/src/site/landscape.rs:584
 msgid "At random"
+msgstr ""
+
+#: crates/ui-egui/src/editor/typed.rs:369
+msgid "At that length a line next to this one would have none left."
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:304
@@ -12802,6 +12814,10 @@ msgstr "Глубина проступи. Оставьте поле пустым 
 msgid "How deep the stringer down the middle is."
 msgstr "Высота центрального косоура."
 
+#: crates/ui-egui/src/editor.rs:1015
+msgid "How far apart the coordinate grid's points are (1 mm by default)"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1008
 msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
 msgstr "Шаг координатной сетки в миллиметрах семейства (по умолчанию 1 мм)"
@@ -16679,6 +16695,10 @@ msgstr "Переместить: сначала выберите элементы
 #: crates/ui-egui/src/editor/modify.rs:2034
 msgid "Move: what is selected, from a point clicked to another"
 msgstr "Переместить выбранные объекты по двум точкам"
+
+#: crates/ui-egui/src/editor/handles3d.rs:264
+msgid "Moved {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/handles3d.rs:263
 #: crates/ui-rune/src/family/handles.rs:116
