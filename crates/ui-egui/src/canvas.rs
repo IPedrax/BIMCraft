@@ -2726,8 +2726,7 @@ impl BimApp {
                 let door = matches!(self.tool, Tool::Door);
                 let p = self.opening_params_at(&m, None, level, pt, door);
                 if self.run(if door { "door" } else { "window" }, p).is_some() {
-                    self.door_flip_hand = false;
-                    self.window_flip_facing = false;
+                    self.forget_flips();
                 }
             }
             Tool::Column => {

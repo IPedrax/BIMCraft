@@ -124,7 +124,7 @@ pub fn legend(name: String) -> Schedule {
         name,
         of: KEYNOTE.into(),
         fields: vec![field(KEY), field(TEXT)],
-        sort: vec![Sort { field: KEY.into(), descending: false }],
+        sort: vec![Sort { field: KEY.into(), descending: false, footer: false }],
         grouped: true,
         ..Schedule::default()
     }

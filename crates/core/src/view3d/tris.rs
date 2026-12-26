@@ -18,7 +18,6 @@ struct Look {
     /// The curved surface of its element it is a facet of, numbered in its element.
     curve: Option<usize>,
     face: Option<u32>,
-    vis: u32,
     part: u8,
     /// The material a component's face is painted ([`Tri::paint`]).
     paint: u32,

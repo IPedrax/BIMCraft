@@ -59,15 +59,6 @@ impl TypesDialog {
     }
 }
 
-/// A value being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
-/// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
-/// into `3'-0"`.
-struct Typing {
-    name: String,
-    id: egui::Id,
-    text: String,
-}
-
 /// A value or a formula being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
 /// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
 /// into `3'-0"`.

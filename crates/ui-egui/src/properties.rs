@@ -14,7 +14,6 @@ use std::sync::{Arc, Weak};
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_exact;
-use bimcraft_core::element_json_with;
 use bimcraft_core::family::profile::Choice;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::flips::FlipWay;
@@ -233,14 +232,6 @@ const SUBDIVISION: &[Row] = &[
 
 /// What a room not placed yet has: no level, no size and no place.
 const UNPLACED_ROOM: &[Row] = &[("Identity Data", "number", "Number", Text), ("Identity Data", "name", "Name", Text)];
-
-/// The category a selected element is headed by: `titleblock` for a sheet's title block, else what it's filed under.
-fn headed_category(m: &Model, e: &Element) -> &'static str {
-    match m.parameter_category(e) {
-        "titleblock" => "titleblock",
-        _ => m.filed_category(e),
-    }
-}
 
 /// What [`rows`] knows the columns of a column family by, which are filed with the columns.
 const COLUMN_OF_FAMILY: &str = "column of a family";

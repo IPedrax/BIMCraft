@@ -594,7 +594,7 @@ fn chained(pieces: Vec<Piece3>) -> Result<Route, String> {
             left -= len;
         }
     }
-    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3] };
+    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3], ends: None };
     let way = route.ways().get(seed).copied().ok_or("its path has no length")?;
     let up = ups.get(seed).copied().unwrap_or([0.0, 0.0, 1.0]);
     let up = unit(sub(up, mul(way, dot(up, way)))).ok_or("its profile can't stand on its first leg: put another leg first")?;
