@@ -3,6 +3,14 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n\n"
 
+#: crates/core/src/type_mark.rs:63
+msgid "A short name for the type, which tags and schedules show"
+msgstr "Коротка назва типу, яку показують марки та відомості"
+
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
+
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
@@ -43,6 +51,10 @@ msgstr "Кора"
 msgid "Base Cabinet"
 msgstr "Нижня шафа"
 
+#: crates/core/src/ready_made.rs:34
+msgid "Base Finish"
+msgstr "Плінтус"
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Ванна"
@@ -71,6 +83,10 @@ msgstr "Цегла"
 msgid "Brick 225 x 75"
 msgstr "Цегла 225 x 75"
 
+#: crates/core/src/schedule.rs:1633
+msgid "Building Story"
+msgstr "Поверх будівлі"
+
 #: crates/core/src/commands.rs:10188
 msgid "Camera"
 msgstr "Камера"
@@ -83,6 +99,10 @@ msgstr "Стулкове вікно"
 #: crates/core/src/takeoff.rs:317
 msgid "Category"
 msgstr "Категорія"
+
+#: crates/core/src/ready_made.rs:44
+msgid "Ceiling Finish"
+msgstr "Оздоблення стелі"
 
 #: crates/core/src/fixtures.rs:319
 msgid "Ceiling Luminaire"
@@ -117,6 +137,10 @@ msgstr "Класифікація"
 #: crates/core/src/commands/rebar_detail.rs:158
 msgid "Column"
 msgstr "Колона"
+
+#: crates/core/src/type_mark.rs:20
+msgid "Comments"
+msgstr "Коментарі"
 
 #: crates/core/src/schedule.rs:1342
 msgid "Common Name"
@@ -314,6 +338,10 @@ msgstr "Електрика: живлення"
 msgid "Elevation"
 msgstr "Фасад"
 
+#: crates/core/src/schedule.rs:1721
+msgid "Elevation from Level"
+msgstr "Висота від рівня"
+
 #: crates/core/src/panel_schedule.rs:391
 msgid "Estimated Current (A)"
 msgstr "Розрахунковий струм (А)"
@@ -339,6 +367,10 @@ msgstr "Сімейство"
 msgid "Fill"
 msgstr "Насип"
 
+#: crates/core/src/ready_made.rs:25
+msgid "Fire Rating"
+msgstr "Вогнестійкість"
+
 #: crates/core/src/model.rs:6011
 msgid "Fixed"
 msgstr "Нерухоме"
@@ -354,6 +386,10 @@ msgstr "Підлога"
 #: crates/core/src/fixtures.rs:195
 msgid "Floor Drain"
 msgstr "Підлоговий трап"
+
+#: crates/core/src/ready_made.rs:29
+msgid "Floor Finish"
+msgstr "Оздоблення підлоги"
 
 #: crates/core/src/schedule.rs:791
 msgid "Floor Schedule"
@@ -412,6 +448,10 @@ msgstr "Засувка"
 #: crates/core/src/view3d.rs:3306
 msgid "Glass"
 msgstr "Скло"
+
+#: crates/core/src/commands/column_schedule.rs:57
+msgid "Graphical Column Schedule"
+msgstr "Графічна відомість колон"
 
 #: crates/core/src/fills.rs:404
 #: crates/core/src/model.rs:7388
@@ -500,6 +540,14 @@ msgstr "Надтонка"
 msgid "Hardiness Zones"
 msgstr "Зони морозостійкості"
 
+#: crates/core/src/ready_made.rs:27
+msgid "Hardware Set"
+msgstr "Комплект фурнітури"
+
+#: crates/core/src/schedule.rs:1710
+msgid "Head Height"
+msgstr "Висота верху"
+
 #: crates/core/src/family.rs:4831
 msgid "Headboard Height"
 msgstr "Висота узголівʼя"
@@ -555,6 +603,18 @@ msgstr "Інвазивна в"
 #: crates/core/src/schedule.rs:1507
 msgid "Key"
 msgstr "Ключ"
+
+#: crates/core/src/classification/keynotes.rs:132
+msgid "Key Value"
+msgstr "Значення ключа"
+
+#: crates/core/src/classification/keynotes.rs:134
+msgid "Keynote Group"
+msgstr "Група ключових приміток"
+
+#: crates/core/src/classification/keynotes.rs:133
+msgid "Keynote Text"
+msgstr "Текст ключової примітки"
 
 #: crates/core/src/fixtures.rs:143
 msgid "Kitchen Sink"
@@ -819,6 +879,10 @@ msgstr "Стадія"
 msgid "Phases"
 msgstr "Стадії"
 
+#: crates/core/src/photos.rs:147
+msgid "Photo"
+msgstr "Фото"
+
 #: crates/core/src/framing.rs:1494
 #: crates/core/src/model.rs:7408
 #: crates/core/src/model.rs:7474
@@ -826,6 +890,10 @@ msgstr "Стадії"
 #: crates/core/src/model.rs:7492
 msgid "Pine"
 msgstr "Сосна"
+
+#: crates/core/src/schedule.rs:1073
+msgid "Placed"
+msgstr "Розміщено"
 
 #: crates/core/src/schedule.rs:885
 msgid "Plan Area"
@@ -940,6 +1008,14 @@ msgstr "Дах: лобова дошка"
 #: crates/core/src/commands.rs:18599
 msgid "Room"
 msgstr "Приміщення"
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Areas"
+msgstr "Площі приміщень"
+
+#: crates/core/src/ready_made.rs:128
+msgid "Room Finish Schedule"
+msgstr "Відомість оздоблення приміщень"
 
 #: crates/core/src/schedule.rs:910
 msgid "Room Name"
@@ -1188,6 +1264,10 @@ msgstr "Вимикач"
 msgid "Table"
 msgstr "Таблиця"
 
+#: crates/core/src/classification/keynotes.rs:135
+msgid "Tagged"
+msgstr "З маркою"
+
 #: crates/core/src/fixtures.rs:250
 msgid "Tee"
 msgstr "Трійник"
@@ -1259,6 +1339,10 @@ msgstr "Розчеплення"
 msgid "Type"
 msgstr "Тип"
 
+#: crates/core/src/type_mark.rs:16
+msgid "Type Mark"
+msgstr "Марка типу"
+
 #: crates/core/src/render.rs:8792
 #: crates/core/src/render.rs:9308
 msgid "UP"
@@ -1313,6 +1397,10 @@ msgstr "Унітаз"
 #: crates/core/src/commands.rs:651
 msgid "Wall"
 msgstr "Стіна"
+
+#: crates/core/src/ready_made.rs:39
+msgid "Wall Finish"
+msgstr "Оздоблення стін"
 
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"
@@ -1370,6 +1458,10 @@ msgstr "Вага на метр"
 #: crates/core/src/model.rs:3618
 msgid "West"
 msgstr "Захід"
+
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr "Що варто сказати про цей елемент"
 
 #: crates/core/src/lines.rs:227
 msgid "Wide Lines"

@@ -3,6 +3,14 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: it\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
+#: crates/core/src/type_mark.rs:63
+msgid "A short name for the type, which tags and schedules show"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr ""
+
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
 msgstr "COME INDICATO"
@@ -43,6 +51,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr "Mobile base"
 
+#: crates/core/src/ready_made.rs:34
+msgid "Base Finish"
+msgstr ""
+
 #: crates/core/src/family.rs:4951
 msgid "Bathtub"
 msgstr "Vasca da bagno"
@@ -71,6 +83,10 @@ msgstr "Mattone"
 msgid "Brick 225 x 75"
 msgstr "Mattone 225 x 75"
 
+#: crates/core/src/schedule.rs:1633
+msgid "Building Story"
+msgstr ""
+
 #: crates/core/src/commands.rs:10188
 msgid "Camera"
 msgstr "Camera"
@@ -83,6 +99,10 @@ msgstr "Finestra a battente"
 #: crates/core/src/takeoff.rs:317
 msgid "Category"
 msgstr "Categoria"
+
+#: crates/core/src/ready_made.rs:44
+msgid "Ceiling Finish"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:319
 msgid "Ceiling Luminaire"
@@ -116,6 +136,10 @@ msgstr "Classificazione"
 
 #: crates/core/src/commands/rebar_detail.rs:158
 msgid "Column"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:20
+msgid "Comments"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1342
@@ -314,6 +338,10 @@ msgstr "Forza motrice"
 msgid "Elevation"
 msgstr "Prospetto"
 
+#: crates/core/src/schedule.rs:1721
+msgid "Elevation from Level"
+msgstr ""
+
 #: crates/core/src/panel_schedule.rs:391
 msgid "Estimated Current (A)"
 msgstr "Corrente stimata (A)"
@@ -339,6 +367,10 @@ msgstr "Oggetto"
 msgid "Fill"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:25
+msgid "Fire Rating"
+msgstr ""
+
 #: crates/core/src/model.rs:6011
 msgid "Fixed"
 msgstr "Fisso"
@@ -354,6 +386,10 @@ msgstr ""
 #: crates/core/src/fixtures.rs:195
 msgid "Floor Drain"
 msgstr "Piletta a pavimento"
+
+#: crates/core/src/ready_made.rs:29
+msgid "Floor Finish"
+msgstr ""
 
 #: crates/core/src/schedule.rs:791
 msgid "Floor Schedule"
@@ -412,6 +448,10 @@ msgstr "Saracinesca"
 #: crates/core/src/view3d.rs:3306
 msgid "Glass"
 msgstr "Vetro"
+
+#: crates/core/src/commands/column_schedule.rs:57
+msgid "Graphical Column Schedule"
+msgstr ""
 
 #: crates/core/src/fills.rs:404
 #: crates/core/src/model.rs:7388
@@ -500,6 +540,14 @@ msgstr "Linea sottilissima"
 msgid "Hardiness Zones"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:27
+msgid "Hardware Set"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1710
+msgid "Head Height"
+msgstr "Altezza architrave"
+
 #: crates/core/src/family.rs:4831
 msgid "Headboard Height"
 msgstr "Altezza testiera"
@@ -554,6 +602,18 @@ msgstr ""
 #: crates/core/src/schedule.rs:1488
 #: crates/core/src/schedule.rs:1507
 msgid "Key"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:132
+msgid "Key Value"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:134
+msgid "Keynote Group"
+msgstr ""
+
+#: crates/core/src/classification/keynotes.rs:133
+msgid "Keynote Text"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:143
@@ -819,12 +879,20 @@ msgstr "Fase"
 msgid "Phases"
 msgstr "Fasi"
 
+#: crates/core/src/photos.rs:147
+msgid "Photo"
+msgstr "Foto"
+
 #: crates/core/src/framing.rs:1494
 #: crates/core/src/model.rs:7408
 #: crates/core/src/model.rs:7474
 #: crates/core/src/model.rs:7481
 #: crates/core/src/model.rs:7492
 msgid "Pine"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1073
+msgid "Placed"
 msgstr ""
 
 #: crates/core/src/schedule.rs:885
@@ -940,6 +1008,14 @@ msgstr ""
 #: crates/core/src/commands.rs:18599
 msgid "Room"
 msgstr "Zona"
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Areas"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:128
+msgid "Room Finish Schedule"
+msgstr ""
 
 #: crates/core/src/schedule.rs:910
 msgid "Room Name"
@@ -1188,6 +1264,10 @@ msgstr "Interruttore"
 msgid "Table"
 msgstr "Tavolo"
 
+#: crates/core/src/classification/keynotes.rs:135
+msgid "Tagged"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:250
 msgid "Tee"
 msgstr "Raccordo a T"
@@ -1259,6 +1339,10 @@ msgstr "Taratura"
 msgid "Type"
 msgstr "Tipo"
 
+#: crates/core/src/type_mark.rs:16
+msgid "Type Mark"
+msgstr ""
+
 #: crates/core/src/render.rs:8792
 #: crates/core/src/render.rs:9308
 msgid "UP"
@@ -1313,6 +1397,10 @@ msgstr "WC"
 #: crates/core/src/commands.rs:651
 msgid "Wall"
 msgstr "Muro"
+
+#: crates/core/src/ready_made.rs:39
+msgid "Wall Finish"
+msgstr ""
 
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"
@@ -1370,6 +1458,10 @@ msgstr "Peso al metro"
 #: crates/core/src/model.rs:3618
 msgid "West"
 msgstr "Ovest"
+
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr ""
 
 #: crates/core/src/lines.rs:227
 msgid "Wide Lines"

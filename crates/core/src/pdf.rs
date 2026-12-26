@@ -233,6 +233,25 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
     Image::from_custom(pixels, false).ok()
 }
 
+/// The dots to an inch a photo prints at, where it has them.
+const PHOTO_DPI: f64 = 300.0;
+
+/// Photo `p`, drawn `size` pixels of `mm` each, as a JPEG as fine as it prints; none where the drawing's own pixels are as fine.
+fn finer(p: &crate::texture::Picture, size: (u32, u32), mm: f64) -> Option<Image> {
+    let (w, h) = p.size();
+    let most = (w as f64 / f64::from(size.0)).min(h as f64 / f64::from(size.1));
+    let by = (mm / 25.4 * PHOTO_DPI).min(most);
+    if by.is_nan() || by <= 1.0 {
+        return None;
+    }
+    let px = |n: u32| (f64::from(n) * by).round().clamp(1.0, 65_535.0) as u16;
+    let (w, h) = (px(size.0), px(size.1));
+    let rgba = p.rgba(w.into(), h.into());
+    let mut file = Vec::new();
+    jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+    Image::from_jpeg(file.into(), false).ok()
+}
+
 fn colour(c: Rgb) -> krilla::color::rgb::Color {
     krilla::color::rgb::Color::new(c.0, c.1, c.2)
 }
@@ -302,8 +321,11 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 }));
                 surface.draw_path(&path);
             }
-            Prim::Image { at, width, height, rgba, angle, .. } => {
-                let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
+            Prim::Image { at, width, height, rgba, angle, full, .. } => {
+                let fine = full.as_ref().and_then(|p| finer(p, (*width, *height), k));
+                let (Some(img), Some(size)) =
+                    (fine.or_else(|| image(*width, *height, rgba, opaque)), Size::from_wh(*width as f32, *height as f32))
+                else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
@@ -581,7 +603,15 @@ mod tests {
     #[test]
     fn a_picture_with_clear_parts_keeps_its_mask_but_not_in_pdf_a_1() {
         let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
-        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false, angle: 0.0 });
+        d.push(Prim::Image {
+            at: (0.0, 0.0),
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 0, 0, 0],
+            ink: false,
+            angle: 0.0,
+            full: None,
+        });
         let mask = |archive| {
             let bytes = document(&[Page::new(&d, P2(10.0, 10.0))], &Settings { archive, ..Settings::default() }).unwrap();
             bytes.windows(6).any(|w| w == b"/SMask")

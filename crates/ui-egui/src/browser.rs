@@ -171,7 +171,9 @@ impl Pick {
             Element::Level(_) => Pick::View(Sheet::Plan(view)),
             Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
             Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
-            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Pick::View(Sheet::Table(view)),
+            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => {
+                Pick::View(Sheet::Table(view))
+            }
             _ => return None,
         })
     }
@@ -1192,6 +1194,7 @@ impl BimApp {
                         | Element::Schedule(_)
                         | Element::PanelSchedule(_)
                         | Element::RebarDetail(_)
+                        | Element::ColumnSchedule(_)
                 )
             ),
             Ren::Default3D => true,
@@ -1664,6 +1667,12 @@ impl BimApp {
         if !details.is_empty() {
             let leaves = details.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))).collect();
             kids.push(Node::group(t("Reinforcement Details"), true, leaves));
+        }
+        // The columns drawn against the levels.
+        let columns = self.column_schedules();
+        if !columns.is_empty() {
+            let leaves = columns.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))).collect();
+            kids.push(Node::group(t("Graphical Column Schedules"), true, leaves));
         }
         Node::group(t("Schedules/Quantities (all)"), true, kids)
     }

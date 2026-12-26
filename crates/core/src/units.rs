@@ -153,6 +153,17 @@ impl Units {
         format!("{} mm", (mm * 1e3).round() / 1e3 + 0.0)
     }
 
+    /// What a length is counted in as a plain number: how many mm one is, and its name. Feet and inches count in feet.
+    pub fn counted(self) -> (f64, &'static str) {
+        match self {
+            Units::Millimetres => (1.0, "mm"),
+            Units::Centimetres => (10.0, "cm"),
+            Units::Metres => (1000.0, "m"),
+            Units::Inches => (INCH, "in"),
+            Units::Feet | Units::FeetInches => (FOOT, "ft"),
+        }
+    }
+
     /// A length rounded to `digits` places before the point in these units: 1 to the nearest 10, 2 to 100, 3 to 1000.
     pub fn round_before(self, mm: f64, digits: u8) -> f64 {
         let per = match self {
