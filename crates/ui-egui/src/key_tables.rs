@@ -802,12 +802,11 @@ impl BimApp {
                         match looked {
                             Some((.., Ok(r))) => {
                                 let left = refused(r);
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(expected(r));
-                                    if !left.is_empty() && ui.link(t(if *show { msg!("Hide") } else { msg!("Show…") })).clicked() {
-                                        *show = !*show;
-                                    }
-                                });
+                                ui.label(expected(r));
+                                // On a line of its own: beside the words it could wrap in two, half of it nowhere to click.
+                                if !left.is_empty() && ui.link(t(if *show { msg!("Hide") } else { msg!("Show…") })).clicked() {
+                                    *show = !*show;
+                                }
                                 if *show {
                                     ScrollArea::vertical().id_salt("key-import-left").max_height(110.0).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
