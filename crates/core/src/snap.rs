@@ -2953,6 +2953,8 @@ mod tests {
                 centre_mark: false,
                 cloud: None,
                 revision: None,
+                mark: String::new(),
+                comments: String::new(),
             }),
         };
         s.model_mut().detail_groups.insert("G".into(), crate::groups::GroupType { members: vec![member], ..Default::default() });

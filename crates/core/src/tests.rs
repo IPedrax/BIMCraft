@@ -7563,7 +7563,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
     // 23 sheet types (its title block its type's); 24 a family's region a sketch.
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
-    assert_eq!(FORMAT, 27);
+    // The project's list of revisions is 29's.
+    assert_eq!(FORMAT, 29);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

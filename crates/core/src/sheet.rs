@@ -116,9 +116,9 @@ pub fn size_on(m: &Model, on: Option<Id>, view: impl Key, scale: f64) -> Option<
 }
 
 /// How much paper schedule `sc` takes, mm: its own table's size, for one not yet in the model (a
-/// built-in schedule dragged onto a sheet before it becomes the project's).
-pub fn schedule_size(m: &Model, sc: &Schedule) -> P2 {
-    let (width, height) = table_size(&table_of(m, None, sc, None));
+/// built-in schedule dragged onto a sheet before it becomes the project's), as sheet `on` has it.
+pub fn schedule_size(m: &Model, sc: &Schedule, on: Option<Id>) -> P2 {
+    let (width, height) = table_size(&table_of(m, None, sc, on));
     P2(f64::from(width) / DENSITY, f64::from(height) / DENSITY)
 }
 
@@ -2050,7 +2050,7 @@ pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
 /// a section's and a 3D view's pictures, or a schedule's table; its own title left out (a sheet titles it under the frame).
 /// `on` is the sheet it stands on, if any. Whether it takes a title under its frame (a schedule's is its first row); none when it is no view a sheet holds. `drawn`
 /// gets the place in `d` of each primitive an element of the view draws, and the element, which `d` doesn't own (a sheet's
-/// viewport does).
+/// viewport does). A revision schedule lists the revisions of `on`, the sheet it is on.
 #[allow(clippy::too_many_arguments)]
 fn view_into(
     d: &mut Drawing,
@@ -2222,6 +2222,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
     d.weights = m.line_weights().at(m.units.default_scale());
     d.own(m.elements.id(id));
     folding_marks(&mut d, m, id, paper);
+    d.notes.extend(crate::family::revision_table::left_out(m, guid));
     let mut scene = None;
     let mut drawn = Vec::new();
     let work = Work::new();
@@ -2297,6 +2298,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         {
             d.own(Some(nid));
             render::detail_line(&mut d, m, l);
+            render::cloud_tags(&mut d, m, nid, |_| true);
         }
     }
     d.own(None);

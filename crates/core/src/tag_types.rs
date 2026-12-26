@@ -2,20 +2,27 @@
 //! lettered in, the shape round them and what is behind them. A type is for one category. A tag that names no type draws as
 //! tags did before there were any: one field, a door's in a box, a window's in a hexagon.
 //!
+//! A type may be drawn by an annotation family instead (`TagType::family`): lines, fills and labels drawn in the Family Editor,
+//! each of the family's parameters named as a field of what is tagged reading it ([`TagType::values`]). Its origin stands where
+//! the middle of the words would.
+//!
 //! A tag of a type holds no place of its own until it is moved by hand: [`Model::tag_head`] says where it stands, from what
 //! it names and its type, each time it is asked. So a type's change, or a thicker wall, changes no tag.
 //!
 //! A kind is what a type is for: a category, or of components those of one family category (`component/plumbing`). Each kind
 //! may have a default (`Model::tag_defaults`), which a new tag of it takes; a component's falls back to `component`'s.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bimcraft_i18n::msg;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::Session;
-use crate::family::{Category, LabelPart, MAX_LABEL_PARTS};
+use crate::family::annotation::{self, PaperMark};
+use crate::family::{Category, Family, LabelPart, MAX_LABEL_PARTS, Val};
 use crate::geom::P2;
+use crate::headings::{Heading, HeadingFamily};
 use crate::ids::Id;
 use crate::model::{Element, Guid, MAX_TEXT, Model, Tag, TagOrientation, heading};
 use crate::rooms::Rooms;
@@ -27,7 +34,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 29] = [
+pub const CATEGORIES: [&str; 30] = [
     "door",
     "window",
     "room",
@@ -57,6 +64,7 @@ pub const CATEGORIES: [&str; 29] = [
     "mass",
     "rebar",
     crate::tag_parts::KIND,
+    crate::revisions::CLOUD,
 ];
 
 /// The shape round a tag's words.
@@ -265,17 +273,19 @@ impl Reach {
 }
 
 /// What a tag says, and what its lines are lettered in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Words {
     /// Its lines, a line's end between two.
     pub text: String,
     /// The text type of its own each line has; none for the tag type's. Empty when no line has one.
     pub types: Vec<Option<String>>,
+    /// What the family that draws the tag is drawn with; empty for a tag no family draws.
+    pub values: BTreeMap<String, Val>,
 }
 
 impl From<String> for Words {
     fn from(text: String) -> Words {
-        Words { text, types: Vec::new() }
+        Words { text, ..Words::default() }
     }
 }
 
@@ -316,6 +326,9 @@ pub struct TagType {
     pub of: String,
     /// What it says, in order.
     pub parts: Vec<LabelPart>,
+    /// The annotation family that draws its tags, in place of its `parts`, lettering, shape and background; none, those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<HeadingFamily>,
     /// The project's text type it is lettered in; none, the drawing's own lettering, as a tag without a type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_type: Option<String>,
@@ -359,6 +372,7 @@ impl TagType {
             } else {
                 vec![part(Tag::usual(category))]
             },
+            family: None,
             text_type: None,
             shape: TagShape::usual(category),
             background: TagBackground::Solid,
@@ -413,6 +427,17 @@ impl TagType {
         if self.whole_unit && self.of != "window" {
             return Err(format!("{who}: `whole_unit` is of windows joined into one, not of `{}`", self.of));
         }
+        if let Some(hf) = &self.family {
+            if !hf.bindings.is_empty() || hf.offset != [0.0, 0.0] {
+                return Err(format!(
+                    "{who}: its family reads what it tags by its parameters' names and stands where the tag does; it takes no `bindings` or \
+                     `offset`"
+                ));
+            }
+            let heading = Heading { family: self.family.clone(), ..Heading::default() };
+            heading.check(&who, &[])?;
+            m.check_heading_family(&heading, &who)?;
+        }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
         }
@@ -434,11 +459,16 @@ impl TagType {
 
     /// [`TagType::text`], and what each of its lines is lettered in.
     pub(crate) fn words(&self, m: &Model, host: Guid, rooms: &Rooms) -> Words {
-        self.words_of(|field| match m.elements.get(host) {
+        self.drawn_words(m, self.values(m, host, rooms)).unwrap_or_else(|| self.words_of(|field| self.said(m, host, field, rooms)))
+    }
+
+    /// What a tag of it says of `host`'s field `field`.
+    fn said(&self, m: &Model, host: Guid, field: &str, rooms: &Rooms) -> Option<String> {
+        match m.elements.get(host) {
             // As the lists of kinds name it, in the project's language.
             Some(e) if self.of == MULTI && field == "Category" => Some(m.language.word(category_word(e.category())).to_string()),
             _ => crate::schedule::field_said_with(m, host, field, rooms),
-        })
+        }
     }
 
     /// [`TagType::words`] of what says `value` for each of its fields.
@@ -471,7 +501,7 @@ impl TagType {
         if types.iter().all(Option::is_none) {
             types.clear();
         }
-        Words { text: lines.join("\n"), types }
+        Words { text: lines.join("\n"), types, ..Words::default() }
     }
 
     /// The names of the text types it letters in.
@@ -482,6 +512,89 @@ impl TagType {
     /// Whether text type `name` letters any of it.
     pub(crate) fn letters_in(&self, name: &str) -> bool {
         self.text_types().any(|t| t == name)
+    }
+
+    /// The family that draws its tags, where the project has it.
+    pub fn drawn_by<'m>(&self, m: &'m Model) -> Option<&'m Family> {
+        m.families.get(&self.family.as_ref()?.family)
+    }
+
+    /// What its family is drawn with for a tag of `host`: the family type's values; over them, for each parameter named as a
+    /// field of what is tagged, what `host` says there; and over those the type's own `params`. A number a label shows that
+    /// `host` has none of is `?`, never the family's own. None without a family, or one that can't be drawn.
+    pub fn values(&self, m: &Model, host: Guid, rooms: &Rooms) -> Option<BTreeMap<String, Val>> {
+        self.values_of(
+            m,
+            |field| self.said(m, host, field, rooms),
+            |field| Some(crate::schedule::field_value_with(m, host, field, rooms)?.1),
+        )
+    }
+
+    /// [`TagType::values`] of what says `text` and holds `value` for each of its fields.
+    fn values_of(
+        &self,
+        m: &Model,
+        text: impl Fn(&str) -> Option<String>,
+        value: impl Fn(&str) -> Option<serde_json::Value>,
+    ) -> Option<BTreeMap<String, Val>> {
+        let hf = self.family.as_ref()?;
+        let family = self.drawn_by(m)?;
+        let heading = Heading { family: self.family.clone(), ..Heading::default() };
+        let mut values = m.heading_values(&heading, &BTreeMap::new(), "").ok()?;
+        let fields = fields(m, &self.of);
+        let labels: Vec<&str> = family.symbols.iter().filter_map(|y| Some(y.text.as_ref()?.value.as_str())).collect();
+        let shown = |name: &str| labels.iter().any(|v| v.contains(&format!("{{{name}}}")));
+        for p in family.parameters.iter().filter(|p| !hf.params.contains_key(&p.name) && fields.iter().any(|(n, _)| *n == p.name)) {
+            let v = if p.kind.text() {
+                Val::Text(text(&p.name).unwrap_or_default())
+            } else {
+                match value(&p.name) {
+                    Some(v) if v.is_boolean() => Val::Number(if v == true { 1.0 } else { 0.0 }),
+                    Some(v) if v.is_number() => Val::Number(v.as_f64().unwrap_or_default()),
+                    _ if shown(&p.name) => Val::Text("?".into()),
+                    _ => continue,
+                }
+            };
+            values.insert(p.name.clone(), v);
+        }
+        Some(values)
+    }
+
+    /// The words of a tag its family draws with `values`; none for no family's.
+    fn drawn_words(&self, m: &Model, values: Option<BTreeMap<String, Val>>) -> Option<Words> {
+        let values = values?;
+        Some(Words { text: self.lettered(m, &values), types: Vec::new(), values })
+    }
+
+    /// What its family letters for `values`, a label a line.
+    fn lettered(&self, m: &Model, values: &BTreeMap<String, Val>) -> String {
+        let marks = self.drawn_by(m).and_then(|f| annotation::marks(f, values).ok()).unwrap_or_default();
+        let said = marks.into_iter().filter_map(|mark| match mark {
+            PaperMark::Label { text, .. } if !text.trim().is_empty() => Some(text),
+            _ => None,
+        });
+        said.collect::<Vec<_>>().join("\n")
+    }
+
+    /// The outline round what its family draws for `values`, from the family's origin, mm on paper, y up; none without a family,
+    /// or one that draws nothing.
+    pub(crate) fn family_outline(&self, m: &Model, values: &BTreeMap<String, Val>) -> Option<Vec<P2>> {
+        let family = self.drawn_by(m)?;
+        let mut points = Vec::new();
+        for mark in annotation::marks(family, values).ok()? {
+            match &mark {
+                PaperMark::Line { pts, .. } => points.extend(pts),
+                PaperMark::Fill { shape, .. } => points.extend(shape.regions.iter().flat_map(|r| &r.outer)),
+                PaperMark::Dot { centre, radius } => {
+                    let way = |k: usize| crate::model::heading(k as f64 * 15.0);
+                    points.extend((0..24).map(|k| *centre + way(k) * *radius));
+                }
+                PaperMark::Label { .. } => points.extend(crate::render::annotation_label_corners(m, family, &mark).into_iter().flatten()),
+            }
+        }
+        points.retain(|p| p.0.is_finite() && p.1.is_finite());
+        let ring = crate::geom::hull(points);
+        (ring.len() > 2).then_some(ring)
     }
 
     /// The text types it letters in, as they are in `m`: with the type itself, all its tags' looks come of.
@@ -540,8 +653,12 @@ impl TagType {
         }
     }
 
-    /// Half the width and height of a tag of it that says `words`, its shape's, mm on paper.
+    /// Half the width and height of a tag of it that says `words`, its shape's, or as far as its family's drawing
+    /// goes from its origin, mm on paper.
     pub(crate) fn size(&self, m: &Model, words: &Words) -> P2 {
+        if let Some(ring) = self.family_outline(m, &words.values) {
+            return ring.iter().fold(P2(0.0, 0.0), |s, p| P2(s.0.max(p.0.abs()), s.1.max(p.1.abs())));
+        }
         let (w, h, out) = Self::half(words, &self.layout(m, words));
         match self.shape {
             TagShape::None | TagShape::Box => P2(w, h),
@@ -551,7 +668,7 @@ impl TagType {
     }
 
     pub(crate) fn reads(&self, parameter: &str) -> bool {
-        self.parts.iter().any(|p| p.parameter == parameter)
+        self.family.is_none() && self.parts.iter().any(|p| p.parameter == parameter)
     }
 }
 
@@ -581,7 +698,7 @@ pub fn fields(m: &Model, of: &str) -> Vec<(String, crate::schedule::Kind)> {
             }
         };
         for (name, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| tagged(c))) {
-            add(name, crate::schedule::kind_of(p.kind));
+            add(name, crate::schedule::held(p.kind));
         }
         if CATEGORIES.iter().any(|c| crate::type_mark::unset(m, c, crate::type_mark::TYPE_MARK)) {
             add(crate::type_mark::TYPE_MARK, crate::schedule::Kind::Text);
@@ -621,6 +738,7 @@ fn category_word(c: &str) -> &str {
         "railing" => msg!("Railing"),
         "mass" => msg!("Mass"),
         "rebar" => msg!("Rebar"),
+        crate::revisions::CLOUD => msg!("Revision Cloud"),
         c => c,
     }
 }
@@ -685,6 +803,28 @@ impl Model {
         moved
     }
 
+    /// The view tag `t` is in: its own, a cloud's that it names, else the plan of the level of what it names.
+    pub fn tag_view(&self, t: &Tag) -> Option<Guid> {
+        t.view.or_else(|| match self.elements.get(t.host)? {
+            Element::Tag(_) => None,
+            Element::DetailLine(l) => Some(l.view),
+            e => self.level_of(e),
+        })
+    }
+
+    /// Where tag `t`'s leader ends, from the point it names, when it runs there from `from`: where it was put by hand; a cloud's
+    /// nearest point; else the point itself.
+    pub(crate) fn tag_leader_end(&self, t: &Tag, from: P2) -> P2 {
+        let near = || {
+            let anchor = self.anchor(t.host)?;
+            let pts = self.cloud(t.host)?.drawn(self);
+            let on = |w: &[P2]| w[0] + (w[1] - w[0]) * crate::geom::param_on_segment(anchor + from, w[0], w[1]);
+            let near = pts.windows(2).map(on).min_by(|a, b| a.dist(anchor + from).total_cmp(&b.dist(anchor + from)))?;
+            Some(near - anchor)
+        };
+        t.leader_end.or_else(near).unwrap_or(P2(0.0, 0.0))
+    }
+
     /// How far tag `t` stands from the point it names: where it was put by hand, else where its type puts it, else where a new
     /// tag of its host goes.
     pub fn tag_place(&self, t: &Tag) -> P2 {
@@ -698,7 +838,7 @@ impl Model {
         match ty.position {
             _ if ty.of == crate::tag_parts::KIND => self.typed_tag(t, ty, None).1,
             TagPosition::Centered => P2(0.0, 0.0),
-            _ if ty.position.way().is_none() => self.tag_rest(t),
+            _ if ty.position.way().is_none() && self.cloud(t.host).is_none() => self.tag_rest(t),
             _ => self.typed_tag(t, ty, None).1,
         }
     }
@@ -707,8 +847,8 @@ impl Model {
     /// finds it kept.
     pub(crate) fn place_tags<'a>(&self, tags: impl IntoIterator<Item = &'a Tag>) {
         let rooms = Rooms::new(self);
-        for t in tags.into_iter().filter(|t| t.offset.is_none()) {
-            if let Some(ty) = self.tag_type(t).filter(|ty| ty.position.way().is_some()) {
+        for t in tags.into_iter().filter(|t| t.type_name.is_some()) {
+            if let Some(ty) = self.tag_type(t).filter(|ty| ty.family.is_some() || ty.position.way().is_some()) {
                 self.typed_tag(t, ty, Some(&rooms));
             }
         }
@@ -720,8 +860,10 @@ impl Model {
         let find = || {
             if ty.of == crate::tag_parts::KIND {
                 let material = self.tagged_material(t).map(|(name, _)| name);
-                let words = ty.words_of(|field| self.material_field(material.as_ref()?, field));
-                let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+                let says = |field: &str| self.material_field(material.as_ref()?, field);
+                let words = ty.drawn_words(self, ty.values_of(self, says, |f| says(f).map(serde_json::Value::from)));
+                let words = words.unwrap_or_else(|| ty.words_of(says));
+                let words = if words.text.is_empty() { Words { text: "?".to_string(), ..words } } else { words };
                 let end = self.find_material_end(t);
                 let spot = self.beside_material(t, ty, &words, end, (ty.gap, 0.0, false));
                 return (words, spot, end);
@@ -730,10 +872,14 @@ impl Model {
                 Some(rooms) => ty.words(self, t.host, rooms),
                 None => ty.words(self, t.host, &Rooms::new(self)),
             };
-            let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+            let words = if words.text.is_empty() { Words { text: "?".to_string(), ..words } } else { words };
             let spot = self.find_tag_spot(t, ty, &words);
             (words, spot, None)
         };
+        // What a cloud's says is its revision's, which changes without its elements.
+        if self.cloud(t.host).is_some() {
+            return Arc::new(find());
+        }
         let kept = self.derived.typed_tag(self, t, ty, find);
         #[cfg(test)]
         assert_eq!(*kept, find(), "a tag's kept words and place aren't those found again");
@@ -747,7 +893,10 @@ impl Model {
 
     /// The same, were its type to put it at `position` and `gap` mm on paper clear.
     fn tag_spot(&self, t: &Tag, ty: &TagType, words: &Words, (position, gap): (TagPosition, f64)) -> P2 {
-        let (Some(way), Some((view, scale, reach))) = (position.way(), self.tag_surroundings(t)) else {
+        // Beside a cloud is past its top right corner.
+        let corner = position == TagPosition::Beside && self.cloud(t.host).is_some();
+        let way = position.way().or_else(|| corner.then(|| P2(1.0, 1.0).unit()));
+        let (Some(way), Some((view, scale, reach))) = (way, self.tag_surroundings(t)) else {
             return if position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_rest(t) };
         };
         let half = ty.size(self, words);
@@ -756,6 +905,10 @@ impl Model {
         let right = heading(turn);
         let frame = if t.orientation == TagOrientation::Model { right } else { heading(-view) };
         let way = frame * way.0 + frame.perp() * way.1;
+        if corner {
+            let out = P2(reach.toward(frame), reach.toward(frame.perp())) + (half + P2(gap, gap)) * scale;
+            return frame * out.0 + frame.perp() * out.1;
+        }
         let d = reach.clear(way, right, half * scale, gap * scale);
         if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_rest(t) }
     }
@@ -873,7 +1026,8 @@ impl Model {
 
     /// Where the leader of tag `t` ends, from `anchor`, the point it names.
     pub(crate) fn tag_end(&self, t: &Tag, anchor: P2) -> P2 {
-        let own = || anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+        // A cloud's nearest point, where nobody has put it.
+        let own = || anchor + self.tag_leader_end(t, t.leader_bend.unwrap_or_else(|| self.tag_place(t)));
         if !self.tags_material(t) {
             return own();
         }
@@ -886,9 +1040,10 @@ impl Model {
 
     /// The turn and scale of the view tag `t` is in.
     fn tag_scale(&self, t: &Tag) -> Option<(f64, f64)> {
-        let plan = t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))?;
+        let plan = self.tag_view(t)?;
         let view = if self.vertical_view(plan) { 0.0 } else { crate::render::view_angle(self, plan) };
-        let scale = crate::graphics::scale_of(self, plan);
+        // A sheet's millimetres are the paper's.
+        let scale = if matches!(self.elements.get(plan), Some(Element::Sheet(_))) { 1.0 } else { crate::graphics::scale_of(self, plan) };
         (view.is_finite() && scale.is_finite()).then_some((view, scale))
     }
 
@@ -1008,6 +1163,7 @@ impl Model {
                     Reach::of(anchor, along, (0..8).map(corner))
                 })
             }
+            Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
             _ => self.run_geom(e).and_then(|g| Reach::of(anchor, along, g.footprint())),
         };
         Some(reach.filter(|r| [r.lo.0, r.lo.1, r.hi.0, r.hi.1].iter().all(|v| v.is_finite())).unwrap_or(point))
@@ -1233,13 +1389,25 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         .flat_map(|t| m.tag_names(t))
         .collect();
     let open = (m.elements.iter())
-        .filter(|(id, e)| m.level_of(e) == Some(level) && of(**id, e) && !tagged.contains(&m.guid(**id)))
+        .filter(|(id, e)| {
+            let here = match e {
+                Element::DetailLine(l) => l.cloud.is_some() && m.annotation_in(e, plan, ceiling),
+                _ => m.level_of(e) == Some(level),
+            };
+            here && of(**id, e) && !tagged.contains(&m.guid(**id))
+        })
         .map(|(id, _)| *id);
     if ceiling {
         let look = crate::graphics::Look::of(m, plan);
         return open.filter(|id| look.shows(*id)).collect();
     }
-    crate::render::asked_in_plan(m, plan, open).into_iter().collect()
+    // A cloud is the view's own: drawn there, and not among what a plan's range finds.
+    let look = crate::graphics::Look::of(m, plan);
+    let (clouds, built): (Vec<Id>, Vec<Id>) = open.partition(|id| m.cloud(*id).is_some());
+    let mut out: Vec<Id> = crate::render::asked_in_plan(m, plan, built).into_iter().collect();
+    out.extend(clouds.into_iter().filter(|id| look.shows(*id)));
+    out.sort_unstable();
+    out
 }
 
 /// `ids`, about to be tagged each with a tag of the type `named` says, with one window left of each unit that a tag names whole.

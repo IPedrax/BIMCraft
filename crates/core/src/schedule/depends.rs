@@ -34,6 +34,7 @@ const DRAWN: &[&str] = &[
     "rebardetail",
     "region",
     "repeatingdetail",
+    crate::revisions::CLOUD,
     "schedule",
     "section",
     "spot",

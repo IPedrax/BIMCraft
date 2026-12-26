@@ -15,7 +15,8 @@ others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws; its fields are a sheet's Number, Name, Type, Scale (its views', or its Scale Override), Created By, Approved
-By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), and the project parameters for sheets.
+By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), its current revision and that one's date, description and whom it was issued to and by, and the project
+parameters for sheets.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
 stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it

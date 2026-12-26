@@ -390,6 +390,10 @@ fn a_title_blocks_project_parameters_are_the_sheets_or_the_project_informations(
     for name in ["Sheet Number", "Sheet Name", "Scale", "Created By", "Approved By", "Revision", "Date", "Drawn By"] {
         assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
+    // What the last of the sheet's revisions says, too.
+    for name in ["", " Date", " Description", " Issued To", " Issued By"].map(|n| format!("Current Revision{n}")) {
+        assert!(h.query_all_by_label(&name).next().is_some(), "{name}");
+    }
     assert!(h.query_by_label("Contract").is_none() && h.query_by_label("Fire Rating").is_none());
     assert!(h.query_by_label("Checked Date").is_none(), "the project's own, not shared");
     h.get_by_label("Sheet Name").click();

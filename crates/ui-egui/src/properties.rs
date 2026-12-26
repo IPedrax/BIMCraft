@@ -78,6 +78,12 @@ enum Kind {
     /// A length, or nothing, which its hint names when blank (a plan's top at the level above, a
     /// view with no far clip): typed, or cleared.
     Limit(&'static str),
+    /// A revision cloud's arcs: a length, or blank for the project's length on paper.
+    CloudArc,
+    /// The revision a cloud is of, one of the project's list.
+    OfRevision,
+    /// A sheet's revisions: Edit… opens Revisions on Sheet.
+    SheetRevisions,
     /// Whether a view is cropped: on crops it to what it shows (`crop`), off uncrops it.
     Crop,
     /// A plan's view range: Edit… opens the View Range dialog.
@@ -445,8 +451,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "length", "Length", LengthShown),
             ("Graphics", "centre_mark", msg!("Center Mark Visible"), Flag),
             ("Dimensions", "insulation", msg!("Insulation Width"), LengthIf),
-            ("Dimensions", "cloud", msg!("Arc Length"), LengthIf),
-            ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Other", "shape", "Shape", Shown),
+        ],
+        "revisioncloud" => &[
+            ("Identity Data", "revision", msg!("Revision"), OfRevision),
+            ("Identity Data", "revision_number", msg!("Revision Number"), Shown),
+            ("Identity Data", "revision_date", msg!("Revision Date"), Shown),
+            ("Identity Data", "issued_to", msg!("Issued To"), Shown),
+            ("Identity Data", "issued_by", msg!("Issued By"), Shown),
+            ("Identity Data", "mark", "Mark", Text),
+            ("Identity Data", "comments", msg!("Comments"), Text),
+            ("Graphics", "style", "Line Style", LineStyle),
+            ("Dimensions", "cloud", msg!("Arc Length"), CloudArc),
+            ("Dimensions", "length", "Length", LengthShown),
             ("Other", "shape", "Shape", Shown),
         ],
         "region" => &[
@@ -515,6 +532,12 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "created_by", msg!("Created By"), Text),
             ("Identity Data", "approved_by", msg!("Approved By"), Text),
             ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Identity Data", "revisions", msg!("Revisions on Sheet"), SheetRevisions),
+            ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
+            ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
+            ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),
+            ("Identity Data", "current_revision_issued_to", msg!("Current Revision Issued To"), Shown),
+            ("Identity Data", "current_revision_issued_by", msg!("Current Revision Issued By"), Shown),
             ("Identity Data", "date", msg!("Date"), Text),
             ("Graphics", "scale", msg!("Scale"), Shown),
             ("Graphics", "scale_override", msg!("Scale Override"), Text),
@@ -963,6 +986,7 @@ fn icon(category: &str) -> Icon {
         "railing" => Icon::Railing,
         "text" => Icon::Text,
         "line" => Icon::Line,
+        "revisioncloud" => Icon::RevisionCloud,
         "region" => Icon::FilledRegion,
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
@@ -1317,7 +1341,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             }
             _ => String::new(),
         },
-        Length | LengthIf | Height | Limit(_) | Point => each(&length),
+        Length | LengthIf | Height | Limit(_) | CloudArc | Point => each(&length),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1381,6 +1405,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Limit(_) if s.trim().is_empty() => Ok(Value::Null),
+        CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
+        CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
         NumberOr(_) if s.trim().is_empty() => Ok(Value::Null),
         NumberOr(_) => parse(Number, s, units),
@@ -1549,13 +1575,14 @@ impl crate::textformat::FormatSink for TitleFormatSink<'_> {
         self.ui.end_row();
     }
 
-    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64) {
+    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64, units: Units) {
         let label = field.label;
-        let current = format!("{value}");
+        let current = if field.mm { units.paper(*value) } else { format!("{value}") };
         let id = self.ui.make_persistent_id(("title-format-number", label));
-        if let Some(typed) = palette_format_field(self.ui, label, &current, id, if field.mm { "mm" } else { "" }) {
-            match typed.trim().parse::<f64>() {
-                Ok(v) if v.is_finite() && v >= field.min && v <= field.max => {
+        if let Some(typed) = palette_format_field(self.ui, label, &current, id, "") {
+            let read = if field.mm { units.parse_paper(&typed) } else { typed.trim().parse::<f64>().ok() };
+            match read {
+                Some(v) if v.is_finite() && v >= field.min && v <= field.max => {
                     *value = v;
                     self.changed = true;
                 }
@@ -3949,6 +3976,7 @@ impl BimApp {
         let mut also: Option<(&str, Value)> = None;
         let mut crop = None;
         let mut range = false;
+        let mut sheet_revisions = false;
         // An element a link was clicked for: the selection.
         let mut select = None;
         // A view named in a view or a viewport's rows: its own properties replace this element's.
@@ -3999,6 +4027,12 @@ impl BimApp {
                         continue;
                     }
                     let kind = match kind {
+                        // A sheet's Revision is its last revision's number, and typed only for a sheet that has none.
+                        Text if key == "revision"
+                            && ids.iter().any(|id| model.sheet(*id).is_some() && model.current_revision(*id).is_some()) =>
+                        {
+                            Shown
+                        }
                         Height if !v["top_level"].is_null() => LengthShown,
                         // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
                         Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
@@ -4070,6 +4104,11 @@ impl BimApp {
                             let r = wide_button(ui, t("Edit…"));
                             r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
                             range |= r.clicked();
+                        }
+                        SheetRevisions => {
+                            let r = wide_button(ui, t("Edit…"));
+                            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
+                            sheet_revisions |= r.clicked();
                         }
                         Crop => {
                             let mut on = !val.is_null();
@@ -4204,6 +4243,12 @@ impl BimApp {
                                 }
                             });
                         }
+                        OfRevision => {
+                            let now = val.as_str().and_then(Guid::parse);
+                            if let Some(to) = crate::revisions::combo(ui, (id, key), name.id, model, now) {
+                                change = Some((key, Ok(to)));
+                            }
+                        }
                         LineStyle => {
                             let options: Vec<String> = model.line_styles.keys().cloned().collect();
                             if let Some(s) = style_combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options, model) {
@@ -4312,10 +4357,12 @@ impl BimApp {
                             }
                         }
                         Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_)
-                        | NumberOr(_) => {
+                        | NumberOr(_) | CloudArc => {
                             // Blank across a selection may be values that differ, not nothing.
+                            let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
                                 Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
+                                CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };
                             if let Some(typed) = self.field(ui, id, key, shown(kind, val, &f), name.id, hint) {
@@ -4348,6 +4395,9 @@ impl BimApp {
         }
         if range {
             self.open_view_ranges(ids);
+        }
+        if sheet_revisions {
+            self.open_sheet_revisions(ids);
         }
         if let Some(name) = edit_framing {
             self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));
@@ -5535,7 +5585,7 @@ impl BimApp {
             ui.add_enabled_ui(!locked, |ui| {
                 grid(ui, ("viewport-title-format", first_id), |ui| {
                     let mut sink = TitleFormatSink { ui, changed: false, error: None };
-                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find);
+                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find, model.units);
                     changed_format = sink.changed;
                     format_error = sink.error;
                 });

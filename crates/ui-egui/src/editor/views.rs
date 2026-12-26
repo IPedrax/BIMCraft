@@ -121,6 +121,8 @@ pub(crate) enum SymbolKind {
     Dot,
     /// Array's clicks (`groups.rs`): the selection's copies drawn as they would stand.
     Array,
+    /// A title block's revision table, sized for a project in these units.
+    Revisions(bimcraft_core::units::Units),
 }
 
 /// What is drawing: the shape's points clicked so far, and where the last shape made ended and the way it ran there (a
@@ -150,6 +152,8 @@ pub(crate) enum SymbolNode {
     ArcGrip(usize),
     /// A text's box: a corner (0 to 3) or a side (4 to 7), as `text_box::grips` numbers them.
     Box(usize),
+    /// A revision table's far edge, which sets its height.
+    Height,
 }
 
 /// A symbol coordinate moved by `d`: a number by adding it, a formula by adding it to the formula, so the expression stays
@@ -1233,7 +1237,7 @@ impl FamilyEditor {
         for p in &draw.points {
             painter.circle_filled(screen(*p), 3.0, PICKED);
         }
-        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text)
+        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text | SymbolKind::Revisions(_))
             && let Some(p) = hover
         {
             let at = screen(p);
@@ -1271,6 +1275,10 @@ impl FamilyEditor {
                 }
                 SymbolKind::Dot => {
                     self.place_dot(p);
+                    return None;
+                }
+                SymbolKind::Revisions(units) => {
+                    self.place_revision_table(p, units);
                     return None;
                 }
                 SymbolKind::Lines => {
@@ -1477,6 +1485,12 @@ impl FamilyEditor {
             return Some((i, Some(SymbolNode::Box(k))));
         }
         let f = self.shown_family().ok()?;
+        // The grip of a selected revision table's height, before the rule it stands on.
+        if let Some(i) = self.selected_symbol()
+            && self.table_grip(i).is_some_and(|(p, _)| p.dist(q) <= reach)
+        {
+            return Some((i, Some(SymbolNode::Height)));
+        }
         let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
         for (i, mark) in marks {
             match mark {
@@ -1555,6 +1569,9 @@ impl FamilyEditor {
     }
 
     fn drag_symbol(&mut self, i: usize, node: Option<SymbolNode>, d: P2) {
+        if node == Some(SymbolNode::Height) {
+            return self.drag_table(i, d);
+        }
         let Some(y) = self.symbols.get_mut(i) else { return };
         shift_symbol(y, node, d);
     }
@@ -1570,6 +1587,9 @@ impl FamilyEditor {
             painter.circle_stroke(screen(p), 4.0, Stroke::new(1.0, Color32::WHITE));
         };
         let selected = self.selected_symbol().and_then(|i| self.symbols.get(i));
+        if let Some((p, _)) = self.selected_symbol().and_then(|i| self.table_grip(i)) {
+            grip(p);
+        }
         // The selection's own highlight is `select_box`'s, for every element; here are the grips a drag takes.
         match mark {
             PaperMark::Line { pts, .. } => match selected.map(|y| y.part) {

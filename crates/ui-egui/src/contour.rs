@@ -277,7 +277,7 @@ impl BimApp {
     /// line that joins no other — of the Arc Length and Revision on the Options Bar, in the view it was drawn in.
     fn finish_revision_clouds(&mut self, view: Id, lines: &[SketchLine]) {
         if self.drawing.cloud.is_none() {
-            self.drawing.cloud = Some(("500".into(), String::new()));
+            self.drawing.cloud = Some(Default::default());
         }
         if self.options_refused() {
             return;

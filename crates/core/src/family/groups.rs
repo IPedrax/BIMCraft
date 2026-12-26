@@ -568,6 +568,9 @@ fn points(s: &Symbol, values: &BTreeMap<String, Val>) -> Vec<P2> {
     {
         out.extend(lines.iter().flat_map(|l| l.curve.points()));
     }
+    if let Some(t) = &s.revisions {
+        out.push(p(&t.at[0], &t.at[1]));
+    }
     out
 }
 
@@ -675,6 +678,15 @@ pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: 
                 super::sketch::FormCurve::Line { turn: Some(t), .. } => *t = Expr::Number(num(t)),
                 super::sketch::FormCurve::Circle { radius, .. } => *radius = Expr::Number(num(radius) * k),
                 super::sketch::FormCurve::Line { turn: None, .. } => {}
+            }
+        }
+    }
+    if let Some(t) = &mut out.revisions {
+        t.at = to(&t.at[0], &t.at[1]);
+        t.turn(turn);
+        if k != 1.0 {
+            for e in t.sizes_mut() {
+                *e = Expr::Number(num(e) * k);
             }
         }
     }

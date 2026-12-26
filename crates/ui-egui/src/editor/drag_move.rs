@@ -599,6 +599,9 @@ impl FamilyEditor {
                     if let Some(f) = y.fill.as_mut() {
                         ok &= f.sketch.iter_mut().flat_map(FormLine::points_mut).all(by);
                     }
+                    if let Some(t) = y.revisions.as_mut() {
+                        ok &= by(&mut t.at);
+                    }
                     if !ok {
                         let was = Origin::back(&names.origin.symbols, i);
                         return Err(refused(tf("symbol {}", &[&(was + 1).to_string()])));

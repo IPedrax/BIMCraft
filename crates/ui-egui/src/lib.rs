@@ -122,6 +122,7 @@ pub mod recent;
 mod reinforce;
 mod renames;
 mod retained;
+mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
@@ -621,7 +622,7 @@ pub enum OsEvent {
 }
 
 /// The schedules: the category `schedule` takes, and the view's name.
-pub(crate) const SCHEDULES: [(&str, &str); 7] = schedule::VIEWS;
+pub(crate) const SCHEDULES: [(&str, &str); 8] = schedule::VIEWS;
 
 /// Ribbon buttons that pick tools: icon, label, tooltip, tool.
 type Tools<'a> = &'a [(Icon, &'a str, &'a str, Tool)];
@@ -1694,6 +1695,10 @@ pub struct BimApp {
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
     print_sets: Option<printsets::Dialog>,
+    /// The Revisions window, while open.
+    revisions: Option<revisions::Dialog>,
+    /// Revisions on Sheet, while open.
+    sheet_revisions: Option<revisions::on_sheet::Dialog>,
     /// The Publisher, while it is open.
     publisher: Option<publisher::Dialog>,
     /// The name asked for a print set of the views picked in the Project Browser.
@@ -2877,6 +2882,8 @@ impl BimApp {
             swapping: swap::Swapping::default(),
             export_dialog: None,
             print_sets: None,
+            revisions: None,
+            sheet_revisions: None,
             publisher: None,
             name_set: None,
             browser_picked: Vec::new(),
@@ -3775,6 +3782,7 @@ impl BimApp {
             || self.display_dialog.is_some()
             || self.background_dialog.is_some()
             || self.view_range_dialog.is_some()
+            || self.sheet_revisions.is_some()
             || self.halftone_dialog.is_some()
             || self.project_info_dialog.is_some()
             || self.project_units.is_some()
@@ -7488,6 +7496,10 @@ impl BimApp {
                     }
                 });
             }
+            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
+            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
+                self.open_revisions();
+            }
         });
         panel(ui, "Windows", |ui| {
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
@@ -10292,6 +10304,8 @@ impl BimApp {
         self.export_window(ctx);
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
+        self.revisions_window(ctx);
+        self.sheet_revisions_window(ctx);
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);

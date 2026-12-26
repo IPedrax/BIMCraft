@@ -54,6 +54,7 @@ mod join_geometry;
 mod model_by_code;
 mod quantities;
 mod rebar_detail;
+mod revisions;
 mod work_plane;
 mod writer;
 
@@ -2902,14 +2903,16 @@ pub static ALL: &[Command] = &[
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, family?: name | {family, type?, params?}, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone, or multicategory for all of them, with the fields of a multi-category schedule and any project parameter one of them has), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
          and after it, whether the next starts a line (one without a value is left out, its words with it) and, on the one that \
          starts a line, the text type that line alone is lettered in, `text_type` a text \
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
-         `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
+         `family` draws its tags with an annotation family instead of those four (null, with those): each of the family's parameters \
+         named as a field a schedule of `of` has reads what is tagged, and `params` gives others a value; its origin is where the \
+         middle of the words would stand. `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
          filled|filled_wide|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). \
@@ -2959,7 +2962,9 @@ pub static ALL: &[Command] = &[
          with none is on the standard's paper, landscape. Its built-in parameters, which title block labels letter and \
          schedules list: Sheet Number (`number`; A101, A102… by default), Sheet Name (`name`), Created By, Approved By, \
          Revision, Date, Scale Override, and Scale, read only: its views' scale (one scale, or \"As indicated\" for several; \
-         schedules and legends left out), or Scale Override when that is given. `params` are its values of the project \
+         schedules and legends left out), or Scale Override when that is given. Revision is the number of the last of the \
+         sheet's revisions (`revisions`), and the text given here only while it has none; Current Revision, Current Revision \
+         Date, Description, Issued To and Issued By say that revision's own, read only. `params` are its values of the project \
          parameters for sheets (type ones are its sheet type's). Returns {id, number, type, title_block: \"Family: Type\" \
          or null}",
         new_sheet,
@@ -2975,7 +2980,8 @@ pub static ALL: &[Command] = &[
          and returns {sheet, type, title_block, id}. Without, lists the title block families and their types' papers, the \
          sheet types and their title blocks, and the parameters a title block's labels may read: `sheet`, a sheet's built-in \
          ones (Sheet Number, Sheet Name, Scale, Created By, Approved By, Revision, Date, Scale Override, Sheet Index, Sheet \
-         Count), and `project`, the project's information (Project Name, Client Name, …); the project parameters for sheets \
+         Count, Current Revision, Current Revision Date, Current Revision Description, Current Revision Issued To, Current \
+         Revision Issued By), and `project`, the project's information (Project Name, Client Name, …); the project parameters for sheets \
          and for the project are read by name too",
         title_block,
     ),
@@ -2991,7 +2997,7 @@ pub static ALL: &[Command] = &[
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
-         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each. `detail_number` is only for a section and is unique \
+         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each (one of revisions lists on each those of that sheet). `detail_number` is only for a section and is unique \
          on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
          false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
@@ -3571,7 +3577,12 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, seen_from?: both|front|back}], form?: {id | guid, …a \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?} | revisions?: {at: [x, y], columns: [{say: number|date|description|sequence|issued_to|issued_by, \
+         width, heading?, align?, hidden?}], row, height, text_type?, up?, headings?, rows?, blank?, descending?, tall?, \
+         rotation?: 0|90|180|-90} (a title block's table of its sheet's revisions, on a \
+         corner that stays: `up`, from its bottom left, else down from its top left, the latest farthest from the headings, or \
+         by them with `descending`; `row` and `height` mm; `rows` the most it shows, 10 unless it says, the latest, or with \
+         `tall`, mm, those that fit that height; `blank` rules it all; turned `rotation` degrees counter-clockwise about its corner), style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, seen_from?: both|front|back}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?, leader_arrowhead?, arrowhead_size?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols?: [guid, …], \
@@ -4529,14 +4540,97 @@ pub static ALL: &[Command] = &[
          level's plan (the lowest by default; plan mm; `ceiling: true`, its reflected ceiling plan), a section or an \
          elevation (along its line from its start, and up) or a sheet by number (paper mm). It draws in line style `style` (Thin Lines unless told), only in its view, and \
          goes with it; with `insulation`, a width in mm, it draws as batt insulation along its curve, as Revit's Insulation; \
-         with `centre_mark` true, a small cross marks the centre of its arcs, circle or ellipse; with `cloud`, an arc length \
-         in mm, it draws as a revision cloud's scallops along it (outward round a loop, a scallop ending at each corner), of \
-         `revision` (any text, a label kept with the cloud and listed by `elements`; nothing else reads it); a line is \
-         insulation or a cloud, not both. An \
+         with `centre_mark` true, a small cross marks the centre of its arcs, circle or ellipse; with `cloud`, `paper` \
+         (arcs as long on paper as `revision_settings` says) or an arc length in mm, it draws as a revision cloud's scallops \
+         along it (outward round a loop, a scallop ending at each corner), of category `revisioncloud`. It is of `revision`, one \
+         of the project's (`revisions`) by id, GUID or number: by default the last not issued, or a new one where there is none; \
+         a number the list hasn't is a new revision of that number, and null is no revision. A cloud may have a `mark` and `comments`. It gets a tag, the reply's `tag`, \
+         of the default tag type for `revisioncloud` (the first makes `Revision Tag`, a triangle drawn by the annotation family of \
+         that name), unless `tag` is false or clouds have no default. A line is insulation or a cloud, \
+         not both. An \
          arc, a circle or an ellipse lies within 1,000 km of the origin (an arc of 359.9999999999° is a circle of radius \
          5.7e14 mm, and is refused), and a polyline's arcs take no more than 8,192 points to draw within 0.25 mm: 10,000 \
          arcs of 175° are refused",
         detail_line,
+    ),
+    other(
+        "revisions",
+        ui_msg!("Revisions"),
+        "{sheet?: id, GUID or number} the project's revisions in order, as `revisions`, or those of one sheet: each its `sequence` \
+         (its place in the project's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
+         `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on (`{id, number, by}`, `by` why: \
+         `cloud`, one it shows; `added`, by `add_to`; `issued`, issued with it). A sheet's are those of the clouds on it and in \
+         its views, those added to it and those it was issued with. Also `numberings` and `cloud_arc`",
+        revisions::revisions,
+    ),
+    edit(
+        "revision",
+        ui_msg!("Revision"),
+        &[],
+        "{id?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
+         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list; with it (an id, a GUID or a \
+         number), that one's row changed by what is given. Its `number` is worked out by its `numbering` (`revision_numbering`; \
+         null, none) from its place unless one is typed (null goes back; one another revision has is refused). `date` is kept as typed. `show` says what of it views \
+         draw. `issued: true` keeps the sheets it is on, and from then on its row, number and clouds can't change until `issued: \
+         false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back and, once `issued` is \
+         cleared, takes it off those it was issued with. Returns its row",
+        revisions::revision,
+    ),
+    edit(
+        "sheet_revisions",
+        ui_msg!("Revisions on Sheet"),
+        &[],
+        "{sheets: [sheet, …], add?: [revision, …], remove?: [revision, …]} puts revisions (ids, GUIDs or numbers) on sheets (ids, \
+         GUIDs or numbers) with no cloud of them, or takes that back, all in one step. One a cloud puts on a sheet stays on it, and an \
+         issued one is refused. Returns `sheets`, each with its `revisions` as they now are and why (`by`, as `revisions` says it)",
+        revisions::sheet_revisions,
+    ),
+    edit(
+        "revision_move",
+        ui_msg!("Move Revision"),
+        &[],
+        "{id, to: place from 1} a revision moved to another place in the list, the rest closing up; their numbers follow",
+        revisions::revision_move,
+    ),
+    edit(
+        "revision_merge",
+        ui_msg!("Merge Revisions"),
+        &[],
+        "{id, into} revision `id` merged into `into` (ids, GUIDs or numbers): its clouds and sheets become `into`'s, what `into` \
+         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued",
+        revisions::revision_merge,
+    ),
+    edit(
+        "revision_delete",
+        ui_msg!("Delete Revision"),
+        &[],
+        "{id | ids: [revision, …], clouds?: true} revisions taken off the list (by id, GUID or number), all or none. One issued is \
+         refused, and one with clouds unless `clouds` is true, which deletes its clouds and their tags too (`revision_merge` moves \
+         them to another revision). One with a cloud in a group type is refused. Returns {deleted, clouds}, `clouds` how many went",
+        revisions::revision_delete,
+    ),
+    edit(
+        "revision_numbering",
+        ui_msg!("Revision Numbering"),
+        &[],
+        "{name?, count?: numbers|letters|list, start?, digits?, prefix?, suffix?, skip?, values?, rename?, duplicate?, delete?: true} how \
+         revisions are numbered: `numbers` from `start` with at least `digits` digits, `letters` from the `start`th (A, B … Z, AA) \
+         leaving out those in `skip` (`IO`), or the `values` listed, in order; each between `prefix` and `suffix`. One changed \
+         keeps what isn't given, and its `count`, which can't change once it is made; `duplicate` makes a copy of that name, with \
+         what else is given changed. Without `name`, lists them. One in use isn't deleted",
+        revisions::revision_numbering,
+    ),
+    edit(
+        "revision_settings",
+        ui_msg!("Revision Settings"),
+        &[],
+        "{cloud_arc?: mm, by_sheet?: true|false} what the project's revisions share: how long the arcs of revision clouds are on \
+         paper (1 to 200 mm), for clouds that say `paper`; and with `by_sheet`, that a revision is numbered by its place among \
+         the revisions of each sheet, so the first on every sheet is number 1 (a view on no sheet counts as one of its own), and \
+         not by its place in the project's list, as it is otherwise. A number typed for one stays its number on every sheet. By \
+         sheet a revision is named to a command by its id, its GUID, its typed number or its place in the list. Returns the \
+         settings",
+        revisions::revision_settings,
     ),
     edit(
         "rename",
@@ -5051,7 +5145,9 @@ pub static ALL: &[Command] = &[
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
+         stairs, ramps, railings, levels, sheets, revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
+         list's order; on each sheet it lists the revisions that sheet has; `sheet`, a number or \
+         id, reads it as that sheet shows it); `structuralframing`, a row for each framing member a plugin materialized \
          (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
          Framing Rule, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
          Key, Count; grouped by Role, Section and Length it is the cut list); `keynotes`, a keynote legend: the keynotes on the types \
@@ -5063,7 +5159,7 @@ pub static ALL: &[Command] = &[
          width by its height; Material: its type's structure layer's, a run's type's, a family's), each empty where its \
          category has none; `category` \
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
-         Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
+         Sheet List, Revision Schedule, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
          number|length|area|yesno, heading?, total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
          (none follows the appearance's Cells alignment), \
@@ -7210,6 +7306,11 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));
+            // The last of its revisions, as its title block says it; and its Revision, that one's number or the text typed.
+            for (_, key, v) in m.current_revision_said(id) {
+                extra.insert(key.into(), json!(v));
+            }
+            extra.insert("revision".into(), json!(m.sheet_revision(id)));
         }
         Element::Viewport(v) => {
             extra.insert("title".into(), json!(m.view_name(v.view)));
@@ -7410,6 +7511,29 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("shape".into(), json!(l.curve.kind()));
             extra.insert("length".into(), json!(hundredth(length)));
             extra.insert("level".into(), json!(m.level_of(e)));
+            if l.cloud.is_some() {
+                let of = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
+                extra.insert("revision_number".into(), json!(of.and_then(|g| m.revision_number(g, l.view))));
+                if let Some((_, r)) = of.and_then(|g| m.revision(g)) {
+                    for (key, said) in [
+                        ("revision_date", &r.date),
+                        ("revision_description", &r.description),
+                        ("issued_to", &r.issued_to),
+                        ("issued_by", &r.issued_by),
+                    ] {
+                        extra.insert(key.into(), json!(said));
+                    }
+                }
+                extra.insert("mark".into(), json!(l.mark));
+                extra.insert("comments".into(), json!(l.comments));
+                extra.insert("view_name".into(), json!(m.view_name(l.view)));
+                // The sheets it shows on: one, but for a view that goes on several.
+                let mut on: Vec<_> = m.sheets_of_cloud(id, l).into_iter().filter_map(|g| m.sheet(g)).collect();
+                on.sort_by(|a, b| a.number.cmp(&b.number));
+                let said = |f: fn(&crate::model::Sheet) -> &str| on.iter().map(|s| f(s)).collect::<Vec<_>>().join(", ");
+                extra.insert("sheet_number".into(), json!(said(|s| &s.number)));
+                extra.insert("sheet_name".into(), json!(said(|s| &s.name)));
+            }
         }
         Element::Spot(sp) if sp.slope => {
             let read = m.spot_slope(sp);
@@ -19739,6 +19863,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if typed.is_some() && label.is_some() {
         return Err(bad(c, "give `type` or `label`, not both: a type says what its tags show"));
     }
+    // Clouds are tagged in their own views, whatever those are.
+    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
+    let clouds = given.as_ref().is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| m.cloud(*id).is_some()));
     // The kinds asked for: `category`, one or several, else the type's.
     let kinds_asked = || -> Result<Option<Vec<String>>, String> {
         Ok(match p.get("category") {
@@ -19758,6 +19885,8 @@ fn tag(s: &mut Session, p: &Value) -> R {
     let named = |host: Id| if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
     let new_tag = |host: Id, view: Option<Guid>, ceiling: bool| {
         let type_name = named(host);
+        // A cloud's is in the cloud's view.
+        let (view, ceiling) = m.cloud(host).map_or((view, ceiling), |l| (None, l.ceiling));
         let mut tag = Tag {
             host: m.guid(host),
             view,
@@ -19789,7 +19918,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`at` is the point a material's tag names: give `material: true` with it"));
     }
     // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
-    if !absent(p.get("view")) {
+    if !clouds && !absent(p.get("view")) {
         let v = view_param(c, m, p, false)?;
         if !m.vertical_view(v) {
             return Err(bad(c, "`view` is a section, an elevation or a detail of one; a plan's tags go by `level`"));
@@ -19840,9 +19969,11 @@ fn tag(s: &mut Session, p: &Value) -> R {
         let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
         return Ok(json!({"ids": ids}));
     }
-    let (level, view) = annotation_plan_param(c, m, p, "level")?;
-    let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
-    let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
+    let (level, view) = if clouds { (Guid::default(), None) } else { annotation_plan_param(c, m, p, "level")? };
+    let ceiling = !clouds && ceiling_param(c, m, p, view.unwrap_or(level))?;
+    let hosts = if let Some(ids) = given {
+        ids
+    } else {
         // Tag All: the plan's doors and windows, or its `category` (one kind or several), that have no tag in it.
         let of = kinds_asked()?;
         let kind = of.as_ref().map_or_else(|| "door and window".into(), |k| k.join(", "));
@@ -19852,8 +19983,6 @@ fn tag(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("nothing to tag: {} has no {kind} without a tag", level_name(m, level))));
         }
         open
-    } else {
-        ids_param(c, m, p)?
     };
     let hosts = crate::tag_types::one_a_unit(m, hosts, named);
     let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, view, ceiling)).collect();
@@ -19866,7 +19995,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
     // Each where its type puts it, or, with something drawn there, at the next clear spot.
-    let (_, crowded) = crate::tag_spots::arrange(m, &ids, false);
+    let placed: Vec<Id> =
+        ids.iter().copied().filter(|id| !matches!(m.elements.get(*id), Some(Element::Tag(t)) if m.cloud(t.host).is_some())).collect();
+    let (_, crowded) = crate::tag_spots::arrange(m, &placed, false);
     let mut reply = json!({"ids": ids});
     if !crowded.is_empty() {
         reply["crowded"] = json!(crowded);
@@ -20060,6 +20191,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "rename",
             "delete",
             "parts",
+            "family",
             "text_type",
             "shape",
             "background",
@@ -20124,6 +20256,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
     if let Some(o) = v.as_object_mut() {
         for key in [
             "parts",
+            "family",
             "text_type",
             "shape",
             "background",
@@ -20137,7 +20270,11 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
         ] {
             match p.get(key) {
                 None => {}
-                Some(Value::Null) if key != "text_type" => {}
+                Some(Value::Null) if !matches!(key, "text_type" | "family") => {}
+                // A family by its name alone.
+                Some(Value::String(name)) if key == "family" => {
+                    o.insert(key.into(), json!({"family": name.trim()}));
+                }
                 Some(value) => {
                     o.insert(key.into(), value.clone());
                 }
@@ -24734,16 +24871,27 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         },
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
-    let notes: Vec<Element> =
-        m.elements.values().filter(|e| mode == "detailing" && m.annotation_plan(e) == Some(source)).cloned().collect();
+    let mut notes: Vec<(Guid, Element)> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| mode == "detailing" && m.annotation_plan(e) == Some(source))
+        .map(|(id, e)| (m.guid(*id), e.clone()))
+        .collect();
+    // A cloud before its tags, which name the copy of it.
+    let of_cloud = |e: &Element| matches!(e, Element::Tag(t) if m.cloud(t.host).is_some());
+    notes.sort_by_key(|(_, e)| of_cloud(e));
+    let mut clouds: BTreeMap<Guid, Guid> = BTreeMap::new();
     let m = s.model_mut();
     let id = m.insert(Element::PlanView(new));
     let guid = m.guid(id);
     let copied = notes.len();
-    for mut e in notes {
+    for (was, mut e) in notes {
         match &mut e {
             Element::Dimension(d) => d.view = Some(guid),
-            Element::Tag(t) => t.view = Some(guid),
+            Element::Tag(t) => match clouds.get(&t.host) {
+                Some(copy) => t.host = *copy,
+                None => t.view = Some(guid),
+            },
             Element::Text(n) => n.view = guid,
             Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
@@ -24753,7 +24901,11 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::RepeatingDetail(r) => r.view = guid,
             _ => {}
         }
-        m.insert(e);
+        let cloud = matches!(&e, Element::DetailLine(l) if l.cloud.is_some());
+        let copy = m.insert(e);
+        if cloud {
+            clouds.insert(was, m.guid(copy));
+        }
     }
     Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
 }
@@ -27450,6 +27602,14 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     for (from, to) in &patches.params_renamed {
         m.library.renamed(&LibKind::FamilyParameter, &format!("{name}: {from}"), &format!("{name}: {to}"));
+        // The types of marks it draws give its parameters their values.
+        for h in m.heads_mut().filter(|h| h.family == name) {
+            for given in [&mut h.params, &mut h.bindings] {
+                if let Some(v) = given.remove(from) {
+                    given.insert(to.clone(), v);
+                }
+            }
+        }
     }
     for op in &patches.component_ops {
         op.apply(m);
@@ -27482,6 +27642,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         // A fascia type names its profile family.
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
+        }
+        // A tag type, or a section's, elevation's, level's, spot's or grid's, names the family that draws it.
+        for h in m.heads_mut().filter(|h| h.family == name) {
+            h.family.clone_from(&to);
         }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
@@ -29529,6 +29693,22 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         c,
                         "a sheet's values are its built-in parameters and its `params`, of the project parameters for sheets",
                     ));
+                }
+                // Its Revision is its last revision's number; a text is for a sheet that has none of the list's.
+                "revision" if matches!(e, Element::Sheet(_)) && m.current_revision(id).is_some() => {
+                    let shown = m.sheet_revision(id);
+                    match val.as_str() {
+                        Some(t) if t == shown => continue,
+                        Some(t) if !t.trim().is_empty() => {
+                            return Err(bad(
+                                c,
+                                format!(
+                                    "sheet {id}'s Revision is the number of the last of its revisions, `{shown}`: change it in the project's list (`revision`), or which are on the sheet (`sheet_revisions`)"
+                                ),
+                            ));
+                        }
+                        _ => val.clone(),
+                    }
                 }
                 "scale" if matches!(e, Element::Sheet(_)) => {
                     return Err(bad(c, "a sheet's Scale is its views'; set `scale_override` to letter another"));
@@ -35799,13 +35979,17 @@ fn rounded(c: crate::curves::Curve) -> crate::curves::Curve {
 
 fn detail_line(s: &mut Session, p: &Value) -> R {
     let c = "detail_line";
-    only(c, p, &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision"], CURVE_KEYS].concat())?;
+    only(
+        c,
+        p,
+        &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision", "mark", "comments", "tag"], CURVE_KEYS]
+            .concat(),
+    )?;
     let m = &s.model;
     let curve = curve_param(c, p)?;
     let insulation = num(c, p, "insulation")?;
     let centre_mark = flag(c, p, "centre_mark")?;
-    let cloud = num(c, p, "cloud")?;
-    let revision = string(c, p, "revision")?;
+    let cloud = revisions::arc_param(c, p)?;
     let view = view_param(c, m, p, true)?;
     let style = match name_param(c, p, "style")? {
         Some(n) => n,
@@ -35815,9 +35999,42 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, "the project has no line style; make one first"))?,
     };
     let ceiling = ceiling_param(c, m, p, view)?;
-    let l = DetailLine { order: 0, view: m.guid(view), ceiling, curve, style, insulation, centre_mark, cloud, revision };
-    let id = s.model_mut().insert(Element::DetailLine(l));
+    let view = m.guid(view);
+    let revision = if cloud.is_some() { revisions::of_new_cloud(c, s, p)? } else { None };
+    let (mark, comments) = (string(c, p, "mark")?.unwrap_or_default(), string(c, p, "comments")?.unwrap_or_default());
+    if cloud.is_none() && !(mark.is_empty() && comments.is_empty()) {
+        return Err(bad(c, "`mark` and `comments` are a revision cloud's: give `cloud` too"));
+    }
+    let l = DetailLine { order: 0, view, ceiling, curve, style, insulation, centre_mark, cloud, revision, mark, comments };
+    let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
+    let m = s.model_mut();
+    let id = m.insert(Element::DetailLine(l));
+    if let Some(type_name) = tagged.then(|| m.cloud_tag_type()).flatten() {
+        let t = cloud_tag(m, id, type_name);
+        let tag = m.insert(Element::Tag(t));
+        return Ok(json!({"id": id, "tag": tag}));
+    }
     Ok(json!({"id": id}))
+}
+
+/// A new tag of cloud `cloud`, of type `type_name`, in the cloud's view.
+fn cloud_tag(m: &Model, cloud: Id, type_name: String) -> Tag {
+    Tag {
+        host: m.guid(cloud),
+        view: None,
+        ceiling: m.cloud(cloud).is_some_and(|l| l.ceiling),
+        orientation: m.new_tag_orientation(Some(&type_name), None),
+        offset: None,
+        type_name: Some(type_name),
+        leader: None,
+        leader_bend: None,
+        leader_end: None,
+        leader_side: None,
+        found: false,
+        by_view: false,
+        part: None,
+        label: None,
+    }
 }
 
 fn linework(s: &mut Session, p: &Value) -> R {

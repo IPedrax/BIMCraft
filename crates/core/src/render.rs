@@ -4894,6 +4894,8 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             return None;
         }
         if arranged && crate::draw_order::stacked(m, e).is_some() {
+            // A cloud was drawn at its place in the order; its tag stands over them all.
+            cloud_tags(&mut d, m, nid, |t| look.shows(t));
             continue;
         }
         d.owner = Some(nid);
@@ -4902,7 +4904,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Annotation(a) if m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, id) => table::draw(&mut d, m, t),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
-            Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
+            Element::DetailLine(l) if m.same(l.view, id) => {
+                detail_line(&mut d, m, l);
+                cloud_tags(&mut d, m, nid, |t| look.shows(t));
+            }
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
@@ -6901,6 +6906,7 @@ pub(crate) fn plan_raw(
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
                     && m.elements.id(t.host).is_some_and(shown)
+                    && m.cloud(t.host).is_none_or(|l| m.cloud_tag_shown(l))
                     && m.tag_head(t).is_some_and(|(_, head)| inside(head)) =>
             {
                 tag(&mut d, m, t, &rooms, false)
@@ -9843,13 +9849,26 @@ pub(crate) fn filled_region(d: &mut Drawing, m: &Model, r: &FilledRegion) {
     region_boundary(d, m, &r.sketch, r.line_style.as_deref(), None, |p| p);
 }
 
+/// The tags of cloud `id` those `shown` takes, in a view that isn't a plan: a section, an elevation or a sheet.
+pub(crate) fn cloud_tags(d: &mut Drawing, m: &Model, id: Id, shown: impl Fn(Id) -> bool) {
+    if m.cloud(id).is_none() {
+        return;
+    }
+    let owner = d.owner;
+    for (tid, t) in m.cloud_tags(id).into_iter().filter(|(tid, _)| shown(*tid)) {
+        d.owner = Some(tid);
+        tag(d, m, t, &crate::rooms::Rooms::new(m), false);
+    }
+    d.owner = owner;
+}
+
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the
 /// pattern says, solid where they'd be too small to see.
 pub(crate) fn detail_line(d: &mut Drawing, m: &Model, l: &DetailLine) {
-    let Some(st) = m.line_styles.get(&l.style) else { return };
+    let Some(st) = m.line_styles.get(&l.style).filter(|_| m.cloud_shown(l)) else { return };
     // A closed one is stroked as a ring, so its dashes and its corner run on round its first point.
     let closed = l.curve.is_closed() && l.insulation.is_none();
-    let mut pts: Vec<(f32, f32)> = l.drawn().into_iter().map(|p| d.view.px(p)).collect();
+    let mut pts: Vec<(f32, f32)> = l.drawn(m).into_iter().map(|p| d.view.px(p)).collect();
     if closed && pts.len() > 2 {
         pts.pop();
     }
@@ -10950,8 +10969,8 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     let ring = tag_ring(m, t, &words);
     let mm = spots::paper_mm(d);
     // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest, but for a preview's, which
-    // is drawn as outlines alone.
-    let clear = preview || m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
+    // is drawn as outlines alone. A family's own fills hide what they hide, so its leader stops too.
+    let clear = preview || m.tag_type(t).is_some_and(|ty| ty.family.is_some() || ty.background == crate::tag_types::TagBackground::Clear);
     if let Some(line) = tag_leader_line(m, t, &words, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
@@ -10963,6 +10982,19 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     }
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
+    if let Some(ty) = m.tag_type(t)
+        && let (Some(hf), Some(family)) = (&ty.family, ty.drawn_by(m))
+    {
+        // Turned on the page whichever way the view is turned: drawn in the view as if it weren't, its origin where it was.
+        let view = d.view;
+        let (s, c) = view.angle.to_radians().sin_cos();
+        let (dx, dy) = (head.0 - view.cx, head.1 - view.cy);
+        let at = if view.angle == 0.0 { head } else { P2(view.cx + dx * c - dy * s, view.cy + dx * s + dy * c) };
+        d.view.angle = 0.0;
+        annotation_marks(d, m, &hf.family, family, &words.values, at, turn, false, mm);
+        d.view = view;
+        return;
+    }
     if let Some(ty) = m.tag_type(t) {
         typed_tag(d, m, ty, &words, (x, y), turn, &ring);
         d.grow(from, (x, y));
@@ -10995,6 +11027,13 @@ pub(crate) fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Roo
 /// down as they read.
 fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
     let boxed = |w: f32, h: f32| vec![(-w, -h), (w, -h), (w, h), (-w, h)];
+    if let Some(ty) = m.tag_type(t)
+        && ty.family.is_some()
+    {
+        let k = sheet::DENSITY;
+        let ring = ty.family_outline(m, &words.values).unwrap_or_default();
+        return ring.into_iter().map(|p| ((p.0 * k) as f32, (-p.1 * k) as f32)).collect();
+    }
     if let Some(ty) = m.tag_type(t) {
         const K: f32 = sheet::DENSITY as f32;
         let (w, h, out) = crate::tag_types::TagType::half(words, &ty.layout(m, words));

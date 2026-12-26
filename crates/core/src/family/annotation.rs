@@ -68,10 +68,11 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
             + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
+            + usize::from(sym.fill.is_some())
+            + usize::from(sym.revisions.is_some());
         if ways != 1 || sym.line.len() > MAX_PROFILE {
             return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
+                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot`, a `fill` or a title block's `revisions`, one of them"
             )));
         }
         if let Some(v) = &sym.visible
@@ -80,6 +81,10 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             continue;
         }
         let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+        if let Some(t) = &sym.revisions {
+            out.extend(t.marks(family, values, sym.style.as_ref(), &mut n)?.into_iter().map(|mark| (i, mark)));
+            continue;
+        }
         if let Some(f) = &sym.fill {
             let shape = f.shape(&mut n).map_err(said)?;
             out.push((i, PaperMark::Fill { shape, type_name: f.type_name.clone(), style: sym.style.clone() }));
@@ -271,9 +276,13 @@ pub fn check(family: &Family) -> Result<(), String> {
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
             + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
+            + usize::from(sym.fill.is_some())
+            + usize::from(sym.revisions.is_some());
         if ways != 1 {
-            return Err(said("it takes a `line` of up to 64 points, an `arc`, a `text`, a `dot` or a `fill`, one of them".into()));
+            return Err(said(
+                "it takes a `line` of up to 64 points, an `arc`, a `text`, a `dot`, a `fill` or a title block's `revisions`, one of them"
+                    .into(),
+            ));
         }
         if let Some(f) = &sym.fill {
             if f.sketch.is_empty() || f.sketch.len() > super::sketch::MAX_SKETCH {
@@ -287,6 +296,9 @@ pub fn check(family: &Family) -> Result<(), String> {
             {
                 return Err(said("its fill type is a name of up to 1024 characters on one line".into()));
             }
+        }
+        if let Some(t) = &sym.revisions {
+            t.check(family).map_err(said)?;
         }
         if let Some(s) = &sym.style
             && (s.trim().is_empty() || s.chars().count() > MAX_TEXT || s.chars().any(char::is_control))

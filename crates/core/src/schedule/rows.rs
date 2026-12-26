@@ -70,6 +70,8 @@ impl Made {
 pub(super) struct Maker<'a> {
     pub(super) m: &'a Model,
     pub(super) sc: &'a Schedule,
+    /// The sheet it is on, which a schedule of revisions lists those of.
+    pub(super) on: Option<Id>,
     pub(super) cat: &'a str,
     pub(super) fields: &'a [Field],
     /// Its formulas, what its category's fields hold, and the numbers it calculates with.
@@ -80,13 +82,16 @@ pub(super) struct Maker<'a> {
 
 /// Whether each row of a schedule of `cat` is one element's.
 fn plain(cat: &str) -> bool {
-    !matches!(cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | KEYNOTE)
+    !matches!(
+        cat,
+        "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | KEYNOTE | crate::revisions::LIST
+    )
 }
 
 /// The elements `sc` of `cat` has rows of, in order of id, before its filters: those a row is of a part of too.
 pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
     if !plain(cat) {
-        return sources(m, cat).into_iter().map(|(id, ..)| id).collect();
+        return sources(m, cat, None).into_iter().map(|(id, ..)| id).collect();
     }
     if cat == MULTI {
         let cats = listed(sc);
@@ -175,7 +180,7 @@ impl Maker<'_> {
         let mut rows = if self.plain() {
             self.of(&self.elements())
         } else {
-            sources(self.m, self.cat).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
+            sources(self.m, self.cat, self.on).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
         };
         rows.sort_by(|a, b| self.order(a, b));
         rows
@@ -254,8 +259,9 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
 /// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
 fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
     let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
-    // A sheet's scale is its viewports', and what stands on it says its revisions: anything drawn may reach a schedule of sheets.
-    if cat == "sheet" && !changed.is_empty() {
+    // A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
+    // of sheets, of clouds or of revisions.
+    if matches!(cat, "sheet" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
         return None;
     }
     if cat == KEYNOTE && changed.iter().any(tag) {

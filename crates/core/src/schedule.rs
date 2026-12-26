@@ -877,7 +877,7 @@ pub(crate) enum TableKey {
 
 /// The schedules every project has, as views: each one's category, and its name. Each is the
 /// project's own once it's placed on a sheet or changed.
-pub const VIEWS: [(&str, &str); 7] = [
+pub const VIEWS: [(&str, &str); 8] = [
     ("room", msg!("Room Schedule")),
     ("door", msg!("Door Schedule")),
     ("window", msg!("Window Schedule")),
@@ -885,6 +885,7 @@ pub const VIEWS: [(&str, &str); 7] = [
     ("floor", msg!("Floor Schedule")),
     ("level", msg!("Level Schedule")),
     ("sheet", msg!("Sheet List")),
+    (crate::revisions::LIST, msg!("Revision Schedule")),
 ];
 
 /// One of the schedules every project has, by its name (in any of the languages, in any case) or,
@@ -1122,6 +1123,21 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
+    // The project's revisions, a row each in the list's order; on a sheet, that sheet's.
+    (
+        crate::revisions::LIST,
+        3,
+        &[
+            (msg!("Number"), Kind::Text, From::Key("number")),
+            (msg!("Date"), Kind::Text, From::Key("date")),
+            (msg!("Description"), Kind::Text, From::Key("description")),
+            (msg!("Sequence"), Kind::Number, From::Key("sequence")),
+            (ui_msg!("Issued"), Kind::YesNo, From::Flag("issued")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            COUNT,
+        ],
+    ),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
     ("curtainpanel", 5, &[TYPE, WIDTH, HEIGHT, AREA, HOST_WALL, THICKNESS, COUNT]),
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
@@ -1634,7 +1650,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     // A sheet's built-in parameters (`model::SHEET_FIELDS`), its Scale its views' or its override, and its sheet type's title
-    // block.
+    // block. Its Revision is the last of its revisions, or the text typed for it where it has none (`Model::sheet_revision`).
     (
         "sheet",
         2,
@@ -1648,8 +1664,35 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Revision"), Kind::Text, From::Key("revision")),
             (msg!("Date"), Kind::Text, From::Key("date")),
             (msg!("Scale Override"), Kind::Text, From::Key("scale_override")),
+            // The last of its revisions, as a title block's labels name it.
+            ("Current Revision", Kind::Text, From::Key("current_revision")),
+            ("Current Revision Date", Kind::Text, From::Key("current_revision_date")),
+            ("Current Revision Description", Kind::Text, From::Key("current_revision_description")),
+            ("Current Revision Issued To", Kind::Text, From::Key("current_revision_issued_to")),
+            ("Current Revision Issued By", Kind::Text, From::Key("current_revision_issued_by")),
             // Its sheet type's, read only: `Family: Type`, or nothing.
             (msg!("Title Block"), Kind::Text, From::Key("title_block")),
+        ],
+    ),
+    // The revision clouds of the project's own views and sheets, never a linked model's.
+    (
+        crate::revisions::CLOUD,
+        4,
+        &[
+            (ui_msg!("Revision"), Kind::Text, From::Key("revision_number")),
+            (ui_msg!("Revision Description"), Kind::Text, From::Key("revision_description")),
+            (msg!("Sheet Number"), Kind::Text, From::Key("sheet_number")),
+            (msg!("Comments"), Kind::Text, From::Key("comments")),
+            (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            MARK,
+            (msg!("Sheet Name"), Kind::Text, From::Key("sheet_name")),
+            (msg!("View Name"), Kind::Text, From::Key("view_name")),
+            ("Line Style", Kind::Text, From::Key("style")),
+            LENGTH,
+            ID,
+            COUNT,
         ],
     ),
 ];
@@ -1699,6 +1742,8 @@ pub fn built() -> Vec<&'static str> {
                     | "planting"
                     | "sheet"
                     | "keynote"
+                    | crate::revisions::LIST
+                    | crate::revisions::CLOUD
             )
         })
         .collect()
@@ -1795,7 +1840,7 @@ pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
 }
 
 /// What a schedule's column of a parameter of `kind` holds.
-fn held(kind: ParameterKind) -> Kind {
+pub(crate) fn held(kind: ParameterKind) -> Kind {
     match kind {
         ParameterKind::Text | ParameterKind::Key => Kind::Text,
         ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
@@ -1842,8 +1887,8 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     // A material's own, which a tag of it says.
     if cat == crate::materials::CATEGORY {
-        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
-        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
+        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), held(p.kind)));
         return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
     }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
@@ -1896,26 +1941,14 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     out
 }
 
-/// What a column of a parameter of kind `kind` holds.
-pub(crate) fn kind_of(kind: ParameterKind) -> Kind {
-    match kind {
-        ParameterKind::Text => Kind::Text,
-        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
-        ParameterKind::Volume => Kind::Volume,
-        ParameterKind::Length => Kind::Length,
-        ParameterKind::Area => Kind::Area,
-        ParameterKind::YesNo => Kind::YesNo,
-    }
-}
-
 /// What element `id` is made of, as a schedule's Material has it: its structure layer's, its type's or its family's; none where it says
 /// none.
 pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let formulas = BTreeMap::new();
-    let json = element_json_with(m, id, &Rooms::new(m));
-    let row = Row { m, e, cat: e.category(), json, formulas: &formulas, done: BTreeMap::new() };
+    let by = Reckoning::default();
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
+    let row = Row { m, e, cat: e.category(), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
 
@@ -2026,7 +2059,7 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 
 /// Whether a plan shows any `cat`, so a schedule of them may list only what plans show ([`VisibleIn`]).
 pub fn shows_in_plans(cat: &str) -> bool {
-    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit")
+    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit" | crate::revisions::LIST | crate::revisions::CLOUD)
 }
 
 /// What is wrong with schedule `sc` listing only what `v`'s plans show.
@@ -2039,6 +2072,8 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
                 "takeoff" => "quantities of materials",
                 "sheet" => "sheets",
                 "level" => "levels",
+                crate::revisions::LIST => "revisions",
+                crate::revisions::CLOUD => "annotation",
                 _ => "circuits",
             }
         ));
@@ -2113,7 +2148,19 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if !sc.categories.is_empty() {
         let there: Vec<&str> = categories()
             .into_iter()
-            .filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet" | "keynote"))
+            .filter(|c| {
+                !matches!(
+                    *c,
+                    "massfloor"
+                        | "framingmember"
+                        | "wallsweep"
+                        | "fascia"
+                        | "sheet"
+                        | "keynote"
+                        | crate::revisions::LIST
+                        | crate::revisions::CLOUD
+                )
+            })
             .collect();
         if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
             return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
@@ -3002,7 +3049,10 @@ fn alike(kind: Option<Kind>, v: &Value) -> Value {
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories
 /// a multi-category one lists. Of mass floors, a mass at each level it crosses, with its floor area there, its perimeter
 /// and the volume up to the next such level or its top.
-fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
+fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element, Value)> {
+    if cat == crate::revisions::LIST {
+        return revisions(m, on);
+    }
     if matches!(cat, "curtainpanel" | "mullion") {
         return curtain_parts(m, cat);
     }
@@ -3040,6 +3090,24 @@ fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
         }
     }
     out
+}
+
+/// A row for each of the project's revisions, in the list's order, or of those sheet `on` has; each by its own id. A revision
+/// is no element, and nothing of a row of them reads the one it comes with.
+fn revisions(m: &Model, on: Option<Id>) -> Vec<(Id, &Element, Value)> {
+    let Some((_, any)) = m.elements.iter().next() else { return Vec::new() };
+    let numbers = on.map_or_else(|| m.revision_numbers(), |s| m.revision_numbers_on(s));
+    let on: Option<BTreeSet<usize>> = on.map(|s| m.revisions_on(s).into_iter().collect());
+    let listed = m.revisions.iter().enumerate().filter(|(i, _)| on.as_ref().is_none_or(|on| on.contains(i)));
+    listed
+        .map(|(i, r)| {
+            let json = serde_json::json!({
+                "sequence": i + 1, "number": numbers.get(i), "date": r.date, "description": r.description, "issued": r.issued,
+                "issued_to": r.issued_to, "issued_by": r.issued_by,
+            });
+            (r.id, any, json)
+        })
+        .collect()
 }
 
 /// A row for each fascia of the project's roofs: its type, length along its origin, mark and roof.
@@ -3118,9 +3186,10 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     table_kept_on(m, view, sc, None)
 }
 
-/// [`table_kept`] as sheet `on` has it: another table there only for one that lists what its sheet's plans show.
+/// [`table_kept`] as sheet `on` has it: another table there only for one that lists what its sheet's plans show,
+/// or its sheet's revisions.
 pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Result<Arc<Table>, String> {
-    let on = on.filter(|_| sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
+    let on = on.filter(|_| sc.by_sheet() || sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
     // Its rows are the schedule's, whatever sheet asks: what the sheet's plans don't show is left out of them after.
     let own = key_of(m, view, sc);
     let key = match (view, on) {
@@ -3138,9 +3207,14 @@ pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>)
 /// Whether an edit of a type or a material reaches schedule `sc` other than through the elements' state its table is kept by: a
 /// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type,
 /// a keynote legend its table and the tags.
+/// The project's revisions are no elements either, and what a cloud or a sheet says of them follows the list.
 /// [`rows::settled`] is told of it.
 fn reads_types(sc: &Schedule) -> bool {
-    sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia" | keynotes::KEYNOTE)
+    sc.takeoff.is_some()
+        || matches!(
+            category(&sc.of).as_str(),
+            "wallsweep" | "fascia" | "sheet" | keynotes::KEYNOTE | crate::revisions::LIST | crate::revisions::CLOUD
+        )
 }
 
 fn key_of(m: &Model, view: Option<Id>, sc: &Schedule) -> TableKey {
@@ -3300,7 +3374,7 @@ pub fn nothing_shown(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<String>
     })
 }
 
-/// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show.
+/// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show; of revisions, that sheet's alone.
 pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, String> {
     table_of(m, sc, on, &mut |maker| maker.all())
 }
@@ -3392,11 +3466,13 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         (true, true, Some(_)) if cat == "structuralframing" => {
             vec![("Role", false), ("Section", false), ("Length", false)]
         }
+        // Revisions stay in the list's order.
+        (true, _, _) if cat == crate::revisions::LIST => Vec::new(),
         (true, false, Some(first)) => vec![(first.name.as_str(), false)],
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let maker = rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort };
+    let maker = rows::Maker { m, sc, on, cat: &cat, fields: &fields, by: &by, sort: &sort };
     let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
     if let Some(only) = listed_only(m, sc, on) {
@@ -3430,7 +3506,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                 _ => groups.push(vec![made]),
             }
         }
-        let ids = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
+        let ids: Vec<Vec<Id>> = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
         let kinds: Vec<Option<Kind>> = fields.iter().map(|f| kind_of(&f.name)).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
@@ -3465,6 +3541,14 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         (rows, ids)
     } else {
         rows.iter().map(|r| (r.cells.clone(), r.ids().collect())).unzip()
+    };
+    // A revision's row picks its clouds.
+    let ids: Vec<Vec<Id>> = if cat == crate::revisions::LIST {
+        let clouds =
+            |id: &Id| m.revisions.iter().find(|r| r.id == *id).map_or_else(Vec::new, |r| m.clouds_of(r.guid, on.map(|s| m.guid(s))));
+        ids.iter().map(|row: &Vec<Id>| row.iter().flat_map(clouds).collect()).collect()
+    } else {
+        ids
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
