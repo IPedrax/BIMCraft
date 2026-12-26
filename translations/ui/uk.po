@@ -2665,7 +2665,7 @@ msgstr "Як і в Тип"
 msgid "As in the type"
 msgstr "Як і в типі"
 
-#: crates/ui-egui/src/schedgrid.rs:753
+#: crates/ui-egui/src/schedgrid.rs:756
 msgid "As on Sheet"
 msgstr ""
 
@@ -2951,7 +2951,7 @@ msgstr "Автозбереження у фоновому режимі"
 msgid "Available fields:"
 msgstr "Доступні поля:"
 
-#: crates/ui-egui/src/schedgrid.rs:1310
+#: crates/ui-egui/src/schedgrid.rs:1330
 msgid "Average: {}"
 msgstr ""
 
@@ -3955,7 +3955,7 @@ msgstr "Кабель (CB): клацніть його початок і кіне�
 msgid "Calculate"
 msgstr "Обчислити"
 
-#: crates/ui-egui/src/schedgrid.rs:500
+#: crates/ui-egui/src/schedgrid.rs:503
 msgid "Calculate Total"
 msgstr ""
 
@@ -5037,7 +5037,7 @@ msgstr "ясно"
 msgid "Clear Overrides"
 msgstr "Очистити перевизначення"
 
-#: crates/ui-egui/src/schedgrid.rs:561
+#: crates/ui-egui/src/schedgrid.rs:564
 msgid "Clear Photo"
 msgstr ""
 
@@ -5045,7 +5045,7 @@ msgstr ""
 msgid "Clear Recent Files"
 msgstr "Очистити останні файли"
 
-#: crates/ui-egui/src/schedgrid.rs:490
+#: crates/ui-egui/src/schedgrid.rs:493
 msgid "Clear This Field's Filters"
 msgstr ""
 
@@ -6447,7 +6447,7 @@ msgstr "Заголовки стовпців, розділені |:"
 msgid "Column width (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:1142
+#: crates/ui-egui/src/schedgrid.rs:1153
 msgid "Column: {}"
 msgstr ""
 
@@ -7275,7 +7275,7 @@ msgstr ""
 msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
 msgstr "Підрахуйте шари стін, підлоги, даху та стелі за матеріалом, шаром або типом"
 
-#: crates/ui-egui/src/schedgrid.rs:1303
+#: crates/ui-egui/src/schedgrid.rs:1323
 msgid "Count: {}"
 msgstr ""
 
@@ -9454,7 +9454,7 @@ msgstr "Еквалайзер"
 msgid "EQ needs two segments: the dimension is no longer EQ."
 msgstr "EQ потребує двох сегментів: розмір більше не є EQ."
 
-#: crates/ui-egui/src/schedgrid.rs:809
+#: crates/ui-egui/src/schedgrid.rs:812
 msgid "Each column's heading, alignment, units and conditional formats"
 msgstr ""
 
@@ -10382,7 +10382,7 @@ msgstr "Оцініть адаптивне розміщення"
 msgid "Evaluation and host references"
 msgstr "Оцінка та посилання на хост"
 
-#: crates/ui-egui/src/schedgrid.rs:1189
+#: crates/ui-egui/src/schedgrid.rs:1200
 msgid "Every Cell"
 msgstr ""
 
@@ -11036,7 +11036,7 @@ msgstr "поля"
 msgid "Fields:"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:745
+#: crates/ui-egui/src/schedgrid.rs:748
 msgid "Fields…"
 msgstr ""
 
@@ -11210,7 +11210,7 @@ msgstr "Правила фільтрації"
 msgid "Filter Selection"
 msgstr "Вибір фільтра"
 
-#: crates/ui-egui/src/schedgrid.rs:567
+#: crates/ui-egui/src/schedgrid.rs:570
 msgid "Filter by This Value"
 msgstr ""
 
@@ -11292,8 +11292,8 @@ msgstr "Знайти інструмент, подання або налашту�
 msgid "Find guides from every wall and corner in the model, not only the drawing's own context and marked references"
 msgstr "Знаходьте напрямні з кожної стіни та кута моделі, а не лише з власного контексту малюнка та позначених посилань"
 
-#: crates/ui-egui/src/schedgrid.rs:768
-#: crates/ui-egui/src/schedgrid.rs:770
+#: crates/ui-egui/src/schedgrid.rs:771
+#: crates/ui-egui/src/schedgrid.rs:773
 msgid "Find in schedule"
 msgstr ""
 
@@ -11501,7 +11501,7 @@ msgstr "Перший кінець"
 msgid "Fit"
 msgstr "Fit"
 
-#: crates/ui-egui/src/schedgrid.rs:540
+#: crates/ui-egui/src/schedgrid.rs:543
 msgid "Fit Column to Its Cells"
 msgstr ""
 
@@ -11975,7 +11975,7 @@ msgstr "Формат"
 msgid "Formatting"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:506
+#: crates/ui-egui/src/schedgrid.rs:509
 msgid "Format…"
 msgstr ""
 
@@ -12212,7 +12212,7 @@ msgstr ""
 msgid "Free Framing Members"
 msgstr "Безкоштовне фреймування учасників"
 
-#: crates/ui-egui/src/schedgrid.rs:544
+#: crates/ui-egui/src/schedgrid.rs:547
 msgid "Freeze up to This Column"
 msgstr ""
 
@@ -12925,7 +12925,7 @@ msgstr "Заголовки"
 
 #: crates/ui-egui/src/properties.rs:7784
 #: crates/ui-egui/src/properties.rs:8048
-#: crates/ui-egui/src/schedgrid.rs:1121
+#: crates/ui-egui/src/schedgrid.rs:1132
 msgid "Heading"
 msgstr "Заголовок"
 
@@ -13052,7 +13052,7 @@ msgstr "Довідка (Markdown)…"
 msgid "Hidden"
 msgstr "Прихована"
 
-#: crates/ui-egui/src/schedgrid.rs:755
+#: crates/ui-egui/src/schedgrid.rs:758
 msgid "Hidden Columns"
 msgstr ""
 
@@ -13103,7 +13103,7 @@ msgstr "Приховати категорію (HC)"
 msgid "Hide Category (VH): leave every category the selection is of out of this view"
 msgstr "Приховати категорію (VH): залиште кожну категорію, вибрану для цього перегляду"
 
-#: crates/ui-egui/src/schedgrid.rs:537
+#: crates/ui-egui/src/schedgrid.rs:540
 msgid "Hide Column"
 msgstr ""
 
@@ -13170,7 +13170,7 @@ msgstr ""
 msgid "Highest column"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:761
+#: crates/ui-egui/src/schedgrid.rs:764
 msgid "Highlight in Model"
 msgstr ""
 
@@ -13383,7 +13383,7 @@ msgstr ""
 msgid "How it shows what is, in the view's phase:"
 msgstr "Як він показує те, що є, на етапі перегляду:"
 
-#: crates/ui-egui/src/schedgrid.rs:808
+#: crates/ui-egui/src/schedgrid.rs:811
 msgid "How its rows are sorted and grouped, and its totals"
 msgstr ""
 
@@ -14012,7 +14012,7 @@ msgstr "Вставити після"
 msgid "Insert Before"
 msgstr "Вставити перед"
 
-#: crates/ui-egui/src/schedgrid.rs:511
+#: crates/ui-egui/src/schedgrid.rs:514
 msgid "Insert Field"
 msgstr ""
 
@@ -14025,7 +14025,7 @@ msgstr "Вставити шар"
 msgid "Insert Member"
 msgstr "Вставте учасника"
 
-#: crates/ui-egui/src/schedgrid.rs:529
+#: crates/ui-egui/src/schedgrid.rs:532
 msgid "Insert Photo Column"
 msgstr ""
 
@@ -14469,7 +14469,7 @@ msgstr ""
 msgid "Its start is not a number"
 msgstr "Його початок не є числом"
 
-#: crates/ui-egui/src/schedgrid.rs:810
+#: crates/ui-egui/src/schedgrid.rs:813
 msgid "Its text, lines, fills and stripes on a sheet"
 msgstr ""
 
@@ -15052,7 +15052,7 @@ msgstr "Залиште"
 msgid "Leave Out"
 msgstr "Виключити"
 
-#: crates/ui-egui/src/schedgrid.rs:567
+#: crates/ui-egui/src/schedgrid.rs:570
 msgid "Leave Out This Value"
 msgstr ""
 
@@ -15680,7 +15680,7 @@ msgstr "Завантажити словник параметрів"
 msgid "Load Parameters"
 msgstr "Параметри навантаження"
 
-#: crates/ui-egui/src/schedgrid.rs:557
+#: crates/ui-egui/src/schedgrid.rs:560
 msgid "Load Photo…"
 msgstr ""
 
@@ -18075,7 +18075,7 @@ msgstr "Останніх проєктів ще немає"
 msgid "No region drawn yet"
 msgstr "Регіон ще не намальовано"
 
-#: crates/ui-egui/src/schedgrid.rs:664
+#: crates/ui-egui/src/schedgrid.rs:667
 #: crates/ui-rune/src/sched.rs:165
 msgid "No rows yet: the {} is empty."
 msgstr "Ще немає рядків: {} порожній."
@@ -19033,7 +19033,7 @@ msgstr ""
 msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:645
+#: crates/ui-egui/src/schedgrid.rs:648
 msgid "On a sheet, this lists only what that sheet's plans show."
 msgstr ""
 
@@ -23209,7 +23209,7 @@ msgstr "Перейменувати"
 msgid "Rename Checked"
 msgstr "Перейменувати вибрані"
 
-#: crates/ui-egui/src/schedgrid.rs:496
+#: crates/ui-egui/src/schedgrid.rs:499
 msgid "Rename Heading"
 msgstr ""
 
@@ -23307,7 +23307,7 @@ msgid "Replace"
 msgstr "Заміна"
 
 #: crates/ui-egui/src/editor/find_replace.rs:103
-#: crates/ui-egui/src/schedgrid.rs:792
+#: crates/ui-egui/src/schedgrid.rs:795
 msgid "Replace All"
 msgstr "Замінити & всі"
 
@@ -23344,7 +23344,7 @@ msgstr "Замінити все"
 msgid "Replace imported by same name"
 msgstr "Замінити імпортоване елементом із такою самою назвою"
 
-#: crates/ui-egui/src/schedgrid.rs:791
+#: crates/ui-egui/src/schedgrid.rs:794
 msgid "Replace it in every cell that can be typed in, as one undo step"
 msgstr ""
 
@@ -23359,8 +23359,8 @@ msgstr ""
 #: crates/ui-egui/src/key_tables.rs:724
 #: crates/ui-egui/src/key_tables.rs:733
 #: crates/ui-egui/src/parameters.rs:1013
-#: crates/ui-egui/src/schedgrid.rs:786
-#: crates/ui-egui/src/schedgrid.rs:788
+#: crates/ui-egui/src/schedgrid.rs:789
+#: crates/ui-egui/src/schedgrid.rs:791
 msgid "Replace with"
 msgstr "Замінити на"
 
@@ -24257,7 +24257,7 @@ msgstr ""
 msgid "Rows:"
 msgstr "Рядки:"
 
-#: crates/ui-egui/src/schedgrid.rs:1301
+#: crates/ui-egui/src/schedgrid.rs:1321
 msgid "Rows: {}"
 msgstr ""
 
@@ -24660,13 +24660,13 @@ msgid "Scatter: components over the selected toposolid or sub-division, on a gri
 msgstr ""
 
 #: crates/core/src/commands.rs:4881
-#: crates/ui-egui/src/schedgrid.rs:804
+#: crates/ui-egui/src/schedgrid.rs:807
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
 msgstr "Розклад"
 
-#: crates/ui-egui/src/schedgrid.rs:810
+#: crates/ui-egui/src/schedgrid.rs:813
 msgid "Schedule Appearance"
 msgstr ""
 
@@ -24674,15 +24674,15 @@ msgstr ""
 msgid "Schedule Checks"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:806
+#: crates/ui-egui/src/schedgrid.rs:809
 msgid "Schedule Fields"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:807
+#: crates/ui-egui/src/schedgrid.rs:810
 msgid "Schedule Filter"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:809
+#: crates/ui-egui/src/schedgrid.rs:812
 msgid "Schedule Formatting"
 msgstr ""
 
@@ -24691,7 +24691,7 @@ msgstr ""
 msgid "Schedule Level"
 msgstr "Рівень графіку"
 
-#: crates/ui-egui/src/schedgrid.rs:745
+#: crates/ui-egui/src/schedgrid.rs:748
 msgid "Schedule Properties: the fields it shows"
 msgstr ""
 
@@ -24699,7 +24699,7 @@ msgstr ""
 msgid "Schedule Properties: {}"
 msgstr "Властивості розкладу: {}"
 
-#: crates/ui-egui/src/schedgrid.rs:808
+#: crates/ui-egui/src/schedgrid.rs:811
 msgid "Schedule Sorting"
 msgstr ""
 
@@ -25283,7 +25283,7 @@ msgstr "Виберіть те, що скопіювати першу."
 msgid "Select what {} takes first."
 msgstr "Виберіть те, що {} займає перше місце."
 
-#: crates/ui-egui/src/schedgrid.rs:758
+#: crates/ui-egui/src/schedgrid.rs:761
 msgid "Selected Only"
 msgstr ""
 
@@ -25808,7 +25808,7 @@ msgstr ""
 msgid "Show level name"
 msgstr "Назва рівня"
 
-#: crates/ui-egui/src/schedgrid.rs:757
+#: crates/ui-egui/src/schedgrid.rs:760
 msgid "Show only the rows of what is selected in the model"
 msgstr ""
 
@@ -25832,11 +25832,11 @@ msgstr "Показати ярлик ключі в інструментальни
 msgid "Show temporary alignment guides (smart snapping) when drawing"
 msgstr "Покажіть тимчасові вирівнюючі посібники (розумне змотування) при малюнку"
 
-#: crates/ui-egui/src/schedgrid.rs:755
+#: crates/ui-egui/src/schedgrid.rs:758
 msgid "Show the columns it hides, dimmed; a sheet never has them"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:753
+#: crates/ui-egui/src/schedgrid.rs:756
 msgid "Show the fills, colours and letter case the sheet has"
 msgstr ""
 
@@ -25848,7 +25848,7 @@ msgstr "Показати панелі"
 msgid "Show the rows that match"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:760
+#: crates/ui-egui/src/schedgrid.rs:763
 msgid "Show the selected elements in a view of the model"
 msgstr ""
 
@@ -26502,11 +26502,11 @@ msgstr "Хтось просить приєднатися"
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr "Щось занадто низьким. Вирізати його відкрити над сходом з вирізом Відкриття нижче, або підняти те, що в дорозі."
 
-#: crates/ui-egui/src/schedgrid.rs:483
+#: crates/ui-egui/src/schedgrid.rs:486
 msgid "Sort Ascending"
 msgstr ""
 
-#: crates/ui-egui/src/schedgrid.rs:486
+#: crates/ui-egui/src/schedgrid.rs:489
 msgid "Sort Descending"
 msgstr ""
 
@@ -27407,7 +27407,7 @@ msgstr "Суфікс:"
 msgid "Suggested"
 msgstr "Пробити"
 
-#: crates/ui-egui/src/schedgrid.rs:1309
+#: crates/ui-egui/src/schedgrid.rs:1329
 msgid "Sum: {}"
 msgstr ""
 
@@ -28731,7 +28731,7 @@ msgstr "Сімʼя {} Ви вже в цій сімʼї, визначеній п�
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "Сімʼя {} Ви вже перебуваєте в цьому проєкті, визначеному по-різному. Що б ви хотіли зробити?"
 
-#: crates/ui-egui/src/schedgrid.rs:806
+#: crates/ui-egui/src/schedgrid.rs:809
 msgid "The fields the schedule shows, and their order"
 msgstr ""
 
@@ -31262,7 +31262,7 @@ msgstr "Недо {} кроків"
 msgid "Unfold"
 msgstr "Розгортання"
 
-#: crates/ui-egui/src/schedgrid.rs:547
+#: crates/ui-egui/src/schedgrid.rs:550
 msgid "Unfreeze Columns"
 msgstr ""
 
@@ -31291,7 +31291,7 @@ msgstr "Unhide Категорія"
 msgid "Unhide Category (VU): bring back every category the selection is of that this view hides"
 msgstr "Unhide Категорія (VU): повернути кожну категорію вибір з цього виду приховує"
 
-#: crates/ui-egui/src/schedgrid.rs:534
+#: crates/ui-egui/src/schedgrid.rs:537
 msgid "Unhide Column"
 msgstr ""
 
@@ -32734,7 +32734,7 @@ msgstr "Чи є пандус твердим до його рівня або пл
 msgid "Which circuits need a high-sensitivity residual-current device (RCD), by place and type of point, and the highest residual current allowed."
 msgstr "Які схеми потребують високочутливого резиденційного пристрою (RCD), за місцем та типом точки, а допускається найвищий залишковий струм."
 
-#: crates/ui-egui/src/schedgrid.rs:807
+#: crates/ui-egui/src/schedgrid.rs:810
 msgid "Which elements the schedule lists"
 msgstr ""
 
@@ -32827,7 +32827,7 @@ msgstr "Ширина (акросом)"
 msgid "Width Factor"
 msgstr "Ширина фактора"
 
-#: crates/ui-egui/src/schedgrid.rs:1165
+#: crates/ui-egui/src/schedgrid.rs:1176
 msgid "Width of {}"
 msgstr ""
 
