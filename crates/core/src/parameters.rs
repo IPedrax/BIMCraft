@@ -903,6 +903,88 @@ fn chosen(c: &str, m: &Model, p: &Value) -> Result<Vec<Definition>, String> {
     names.iter().map(|n| definition(m, n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))).collect()
 }
 
+/// Import instance values with the same checks as an ordinary Properties edit.
+pub(crate) fn import_values(s: &mut Session, p: &Value) -> R {
+    let c = "parameter_values_import";
+    only(c, p, &["path", "dry_run"])?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
+    if !path.to_ascii_lowercase().ends_with(".csv") {
+        return Err(bad(c, "use a .csv file"));
+    }
+    let dry_run = flag(c, p, "dry_run")?;
+    let rows = table::read_values_csv(&path).map_err(|e| bad(c, e))?;
+    let Some((head, body)) = rows.split_first() else { return Err(bad(c, "the file is empty")) };
+    let columns = ["Element", "Parameter", "Value"].map(|name| head.iter().position(|cell| cell.trim().eq_ignore_ascii_case(name)));
+    let [Some(element), Some(parameter), Some(value)] = columns else {
+        return Err(bad(c, "the header must have Element, Parameter and Value columns"));
+    };
+    if head.len() != columns.len() || body.len() > MAX_OPS {
+        return Err(bad(c, format!("use exactly three columns and up to {MAX_OPS} assignments")));
+    }
+
+    let mut patches = BTreeMap::new();
+    let mut values = 0;
+    for (index, cells) in body.iter().enumerate() {
+        if cells.iter().all(|cell| cell.trim().is_empty()) {
+            continue;
+        }
+        let row = index + 2;
+        let at = |e| bad(c, format!("row {row}: {e}"));
+        if cells.len() != head.len() {
+            return Err(at("expected three cells".to_string()));
+        }
+        let token = cells[element].trim();
+        let key = token.parse::<u64>().map_or_else(|_| json!(token), |id| json!(id));
+        let id = crate::commands::element_id(c, &s.model, &key).map_err(at)?;
+        let name = cells[parameter].trim();
+        let definition = s.model.parameters.get(name).ok_or_else(|| at(format!("no project parameter `{name}`")))?;
+        if definition.scope != Scope::Instance {
+            return Err(at(format!("`{name}` is not an instance parameter")));
+        }
+        let target = s.model.elements.get(id).ok_or_else(|| at(format!("no element {id}")))?;
+        let category = s.model.parameter_category(target);
+        if !definition.categories.iter().any(|cat| cat == category) || target.params().is_none() {
+            return Err(at(format!("element {id} does not hold `{name}`")));
+        }
+        let parsed = instance_csv_value(definition.kind, &cells[value]).map_err(|e| at(format!("`{name}`: {e}")))?;
+        let (first_row, patch) = patches.entry(id).or_insert_with(|| (row, serde_json::Map::new()));
+        if patch.insert(name.to_string(), parsed).is_some() {
+            return Err(at(format!("duplicate assignment to `{name}` on element {id} (element first appears on row {first_row})")));
+        }
+        values += 1;
+    }
+
+    let before = std::sync::Arc::clone(&s.model);
+    for (id, (row, patch)) in &patches {
+        crate::commands::modify(s, &json!({"id": id, "params": patch}))
+            .map_err(|e| bad(c, format!("element {id}, from row {row}: {e}")))?;
+    }
+    if dry_run {
+        let mut preview = (*s.model).clone();
+        preview.sync_library();
+        preview.check().map_err(|e| bad(c, e))?;
+        s.model = before;
+    }
+    Ok(json!({"elements": patches.len(), "values": values, "dry_run": dry_run}))
+}
+
+fn instance_csv_value(kind: ParameterKind, cell: &str) -> Result<Value, &'static str> {
+    let word = cell.trim();
+    if cell.is_empty() {
+        return Ok(Value::Null);
+    }
+    match kind {
+        ParameterKind::Text => Ok(json!(cell)),
+        ParameterKind::YesNo => match word.to_ascii_lowercase().as_str() {
+            "yes" | "true" | "1" => Ok(json!(true)),
+            "no" | "false" | "0" => Ok(json!(false)),
+            _ => Err("expected yes or no"),
+        },
+        ParameterKind::Integer => word.parse::<i64>().map(|n| json!(n)).map_err(|_| "expected a whole number"),
+        _ => word.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| json!(n)).ok_or("expected a finite number"),
+    }
+}
+
 /// The `parameter_export` command.
 pub(crate) fn export(s: &mut Session, p: &Value) -> R {
     let c = "parameter_export";

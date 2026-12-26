@@ -3066,6 +3066,16 @@ pub static ALL: &[Command] = &[
         crate::parameters::import,
         Files::Read,
     ),
+    edit_files(
+        "parameter_values_import",
+        ui_msg!("Import Parameter Values"),
+        &[],
+        "{path, dry_run?: true} assign existing project instance parameters from a CSV with Element, Parameter, Value columns. \
+         Element is an id or GUID. An empty Value clears it. Numbers use mm, m², m³ and degrees as appropriate. \
+         Refuses invalid or duplicate assignments, with one undo step for the whole file. Dry run validates without changing the project",
+        crate::parameters::import_values,
+        Files::Read,
+    ),
     other_files(
         "parameter_export",
         ui_msg!("Export Parameters"),
@@ -27745,7 +27755,7 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
-fn modify(s: &mut Session, p: &Value) -> R {
+pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
     // what is asked goes on as any change does.
