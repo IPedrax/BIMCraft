@@ -424,7 +424,11 @@ pub(crate) fn bring(to: &mut Model, from: &Model) {
     let was = c.tables.get(&into).cloned().unwrap_or_else(|| Table { items: Vec::new(), link: None, ..table.clone() });
     let held: BTreeSet<Guid> = was.items.iter().map(|i| i.guid).collect();
     let mut now = was.clone();
-    now.items.extend(rows.into_iter().map(|i| Item { guid: if held.contains(&i.guid) { Guid::default() } else { i.guid }, change: None, ..i }));
+    now.items.extend(rows.into_iter().map(|i| Item {
+        guid: if held.contains(&i.guid) { Guid::default() } else { i.guid },
+        change: None,
+        ..i
+    }));
     crate::classification::keynote_links::track(&was, &mut now);
     c.tables.insert(into.clone(), now);
     // The parameters came in with what holds them; what fills them comes with the list.

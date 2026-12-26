@@ -777,8 +777,7 @@ pub(crate) fn source(s: &mut Session, p: &Value) -> R {
     let there: HashSet<&str> = t.iter().flat_map(|t| &t.items).map(|i| i.code.as_str()).collect();
     let keys = tags::used(m, &name);
     let lost: Vec<&String> = keys.keys().filter(|k| !there.contains(k.as_str())).collect();
-    let mut reply =
-        json!({"table": name, "keynotes": there.len(), "not_in_it": lost.iter().take(200).collect::<Vec<_>>(), "not_in_it_count": lost.len()});
+    let mut reply = json!({"table": name, "keynotes": there.len(), "not_in_it": lost.iter().take(200).collect::<Vec<_>>(), "not_in_it_count": lost.len()});
     if let Some(why) = warning {
         reply["warning"] = json!(why);
     }
