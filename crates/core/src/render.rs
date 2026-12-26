@@ -4979,7 +4979,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
 }
 
 /// The pictures at the back of section, elevation or detail `id`: those placed in it behind the model.
-fn section_backs<'a>(m: &'a Model, id: Id) -> Vec<(Id, &'a crate::model::PlacedImage)> {
+fn section_backs(m: &Model, id: Id) -> Vec<(Id, &crate::model::PlacedImage)> {
     let look = Look::of(m, id);
     let back = |i: Id| match m.elements.get(i)? {
         Element::Image(im) if !im.front && im.level.is_none() && im.view.is_some_and(|v| m.same(v, id)) => Some((i, im)),
