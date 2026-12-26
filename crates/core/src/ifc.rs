@@ -146,7 +146,7 @@ const COVERING_COMMON_DEFINES: u64 = 114;
 const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
 /// A wall reveal's voiding of its wall.
-const REVEAL_VOIDS: u64 = 120;
+const REVEAL_VOIDS: u64 = 125;
 /// A stair's nosing and its cove where they are of a material of their own, each a covering, and that material.
 const STAIR_TRIM: u64 = 130;
 const STAIR_TRIM_MATERIALS: u64 = 131;
