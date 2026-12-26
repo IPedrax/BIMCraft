@@ -752,7 +752,16 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// Sloped ceilings worked out ([`crate::ceilings::Shape`]), or why they can't be, by what they are made of: shared by the
+    /// model's copies, so the check after a command, the plans and the 3D view find where the slopes meet once between them.
+    ceilings: Arc<Mutex<HashMap<Vec<u64>, KeptCeiling>>>,
 }
+
+/// A sloped ceiling worked out, or why it can't be.
+type KeptCeiling = Result<Arc<crate::ceilings::Shape>, String>;
+
+/// The most sloped ceilings kept; past that they are let go, all at once.
+const CEILINGS_KEPT: usize = 4096;
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
@@ -1294,6 +1303,23 @@ impl Derived {
         made
     }
 
+    /// A sloped ceiling worked out, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn ceiling(&self, key: Vec<u64>, make: impl FnOnce() -> Result<crate::ceilings::Shape, String>) -> KeptCeiling {
+        if let Ok(kept) = self.ceilings.lock()
+            && let Some(shape) = kept.get(&key)
+        {
+            return shape.clone();
+        }
+        let made = make().map(Arc::new);
+        if let Ok(mut kept) = self.ceilings.lock() {
+            if kept.len() >= CEILINGS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, made.clone());
+        }
+        made
+    }
+
     /// What is kept of the toposurface of stamp `key`, or made by `make` and kept. Few are kept: each may be large.
     pub(crate) fn surface(&self, key: u64, make: impl FnOnce() -> crate::site::toposurface::Kept) -> Arc<crate::site::toposurface::Kept> {
         if let Ok(kept) = self.surfaces.lock()
@@ -1441,6 +1467,7 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            ceilings: Arc::clone(&self.ceilings),
         }
     }
 }

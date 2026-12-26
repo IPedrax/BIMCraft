@@ -691,9 +691,15 @@ pub static ALL: &[Command] = &[
         "ceiling",
         ui_msg!("Ceiling"),
         &[],
-        "{point: [x,y] | boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, type?, offset?} a ceiling, its underside \
+        "{point: [x,y] | boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, type?, offset?, slopes?: degrees | \
+         [degrees, …], flat_at?} a ceiling, its underside \
          `offset` mm (2600) above the level, open through `openings` (holes inside it, apart): in the room around `point`, out \
-         to its walls' faces and round the walls standing inside it, or along `boundary`. Reflected ceiling plans show it",
+         to its walls' faces and round the walls standing inside it, or along `boundary`. `slopes`: how steeply it rises from \
+         each edge of its boundary (up to 75; edge i runs from point i to the next), meeting in ridges, hips and valleys; 0 for \
+         an edge that doesn't slope, whose wall runs up to it as under a gable; one number slopes every edge. Two long edges \
+         sloped make a vault, one a shed, all a hip. Its underside is at `offset` along the sloped edges, and level again at \
+         `flat_at` mm above the level, if given, where it would rise past that. A `sketch` line may carry the `slope` of the \
+         edges along it. The reply gives the `peak`, its highest underside over the level. Reflected ceiling plans show it",
         ceiling,
     )
     .menu("Architecture > Ceiling"),
@@ -2608,9 +2614,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Spot Slope"),
         &[],
         "{at: [x, y], view?, ceiling?, host?} a spot slope in a level's plan (the lowest by default; `ceiling: true`, its \
-         reflected ceiling plan): how steeply the top of the floor \
-         , roof or toposolid at `at` (or `host`) falls there (the ground's own facet, or its sub-division's), %, an arrow \
-         pointing downhill; it follows the top. The reply gives `slope` \
+         reflected ceiling plan): how steeply the top of the floor, \
+         roof or toposolid at `at` (or `host`) falls there (the ground's own facet, or its sub-division's), or in a ceiling \
+         plan the underside of the ceiling over it, %, an arrow pointing downhill; it follows what it reads. The reply gives `slope` \
          and `toward`, the way down in plan (null on the level)",
         spot_slope,
     ),
@@ -6856,6 +6862,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::Ceiling(cl) => {
             planar_quantities(m, id, &mut extra);
+            // How high a sloped one's underside gets, over its level.
+            if cl.sloped() {
+                extra.insert("peak".into(), json!(hundredth(m.ceiling_heights(cl).1 - m.elevation(cl.level))));
+            }
             if let Some(t) = m.types.ceiling.get(&cl.type_name) {
                 extra.insert("thickness".into(), json!(t.thickness));
                 extra.insert("grid".into(), json!(t.grid));
@@ -16726,14 +16736,15 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("no walls on {} close around [{}, {}]; give `boundary`", level_name(m, level), at.0, at.1)))?,
         (None, true, None) => return Err(bad(c, "`point` [x, y] in a room, `boundary` [[x, y], …] or `sketch` is required")),
     };
-    if geom::area(&boundary) < 0.0 {
+    let turned = geom::area(&boundary) < 0.0;
+    if turned {
         boundary.reverse();
     }
     let openings: Vec<Vec<P2>> = rings(c, p, "openings")?.unwrap_or(found);
     let offset = num(c, p, "offset")?.unwrap_or(CEILING_HEIGHT);
     // Its openings lie inside it and apart, or the model refuses it.
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
-    let id = s.model_mut().insert(Element::Ceiling(Ceiling {
+    let mut new = Ceiling {
         imported: None,
         params: Default::default(),
         type_name,
@@ -16741,11 +16752,51 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         boundary,
         openings,
         offset,
-        sketch,
+        slopes: Vec::new(),
+        flat_at: num(c, p, "flat_at")?,
+        sketch: unslope(&sketch),
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
-    }));
-    Ok(json!({"id": id, "area_m2": area}))
+    };
+    new.slopes = match p.get("slopes") {
+        v if absent(v) => ceiling_slopes(&new, &sketch, &new.boundary),
+        Some(Value::Number(n)) => vec![n.as_f64().unwrap_or(f64::NAN); new.boundary.len()],
+        _ => {
+            let mut each: Vec<f64> =
+                shaped(c, p, "slopes", "degrees, one number for every edge or a list of one for each")?.unwrap_or_default();
+            // Numbered as the boundary was given: turned round, its last edge stays last and the rest run backwards.
+            if turned && let Some((_, rest)) = each.split_last_mut() {
+                rest.reverse();
+            }
+            each
+        }
+    };
+    let flat_at = new.flat_at;
+    new.tidy_slopes();
+    // Kept for the check to refuse, rather than dropped unsaid.
+    new.flat_at = flat_at;
+    let sloped = new.sloped();
+    let id = s.model_mut().insert(Element::Ceiling(new));
+    let mut reply = json!({"id": id, "area_m2": area});
+    if sloped && let Some(Element::Ceiling(cl)) = s.model.elements.get(id) {
+        s.model.check_ceiling_slopes(cl).map_err(|e| bad(c, e))?;
+        reply["area_m2"] = json!(s.model.areas(id).map_or(area, |a| m2(a.net)));
+        reply["peak"] = json!(hundredth(s.model.ceiling_heights(cl).1 - s.model.elevation(cl.level)));
+    }
+    Ok(reply)
+}
+
+/// The slopes of ceiling `old`'s edges once its boundary is `new`: what the sketch `lines` say of the edges along them, any
+/// other edge as it sloped. Empty when none slopes.
+fn ceiling_slopes(old: &Ceiling, lines: &[SketchLine], new: &[P2]) -> Vec<f64> {
+    let mut slopes = old.slopes_along(new);
+    slopes.resize(new.len(), 0.0);
+    for (slope, (a, b)) in slopes.iter_mut().zip(geom::ring_edges(new)) {
+        if let Some(said) = lines.iter().filter(|l| l.slope.is_some()).find(|l| sketch::along(&l.points(), a, b)) {
+            *slope = said.slope.unwrap_or(0.0);
+        }
+    }
+    if slopes.iter().all(|s| *s == 0.0) { Vec::new() } else { slopes }
 }
 
 fn shaft(s: &mut Session, p: &Value) -> R {
@@ -20323,14 +20374,16 @@ fn spot_slope(s: &mut Session, p: &Value) -> R {
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, false)?;
     let level = m.plan_level(view).ok_or_else(|| bad(c, "a spot slope reads a floor's or a roof's top: place it in a plan"))?;
-    let tops = |id: &Id| matches!(m.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_)));
+    let tops =
+        |id: &Id| matches!(m.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_) | Element::Ceiling(_)));
     let host = match id_opt(c, p, "host")? {
         Some(h) => m.elements.id(h),
-        None => m.spot_host(level, at),
+        // Looking up, the ceiling there, the lowest of two.
+        None => ceiling_param(c, m, p, view)?.then(|| m.ceiling_over(level, at)).flatten().or_else(|| m.spot_host(level, at)),
     };
     let host = host.filter(tops).ok_or_else(|| {
         let place = format!("[{}, {}] on {}", at.0, at.1, level_name(m, level));
-        bad(c, format!("no slope to read at {place}; place it on a floor or a roof"))
+        bad(c, format!("no slope to read at {place}; place it on a floor, a roof or a ceiling"))
     })?;
     let sp = Spot { host: Some(m.guid(host)), slope: true, ceiling: ceiling_param(c, m, p, view)?, ..Spot::new(m.guid(view), at) };
     let read = m.spot_slope(&sp);
@@ -22225,6 +22278,17 @@ fn boundary_now(m: &Model, e: &Element) -> Option<Vec<SketchLine>> {
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
     let mut lines = kept.unwrap_or_else(|| sketch::lines_of(&outline, &holes));
+    // A sloped ceiling's lines say the slope their edges share, 0 for those that don't slope.
+    if let Element::Ceiling(x) = e
+        && x.sloped()
+    {
+        for l in &mut lines {
+            let drawn = l.points();
+            let mut mine =
+                geom::ring_edges(&x.boundary).zip(&x.slopes).filter(|((a, b), _)| sketch::along(&drawn, *a, *b)).map(|(_, s)| *s);
+            l.slope = mine.next().filter(|first| mine.all(|s| s == *first));
+        }
+    }
     // A roof's lines say the slope their edges share, when they have one of their own.
     if let Element::Roof(r) = e
         && r.edges().count() <= crate::model::MAX_ROOF_POINTS
@@ -22345,7 +22409,12 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             (shape, said) = shape_within(m, &f, &r.outer, &r.holes);
             Element::Floor(Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f })
         }
-        Element::Ceiling(x) => Element::Ceiling(Ceiling { boundary: r.outer, openings: r.holes, sketch: lines, ..x }),
+        Element::Ceiling(x) => {
+            let slopes = ceiling_slopes(&x, &lines, &r.outer);
+            let mut new = Ceiling { boundary: r.outer, openings: r.holes, slopes, sketch: unslope(&lines), ..x };
+            new.tidy_slopes();
+            Element::Ceiling(new)
+        }
         Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
@@ -27639,6 +27708,8 @@ const PLACED_BY: &[&str] = &[
     "arrow",
     "gables",
     "slope",
+    "slopes",
+    "flat_at",
     "boundary",
     "sketch",
     "crop",
@@ -27678,7 +27749,7 @@ const PLACED_BY: &[&str] = &[
 ];
 
 /// What a floor or a ceiling that follows a room has from the room: `modify` leaves them alone.
-const FOLLOWED: [&str; 6] = ["boundary", "openings", "sketch", "offset", "level", "type"];
+const FOLLOWED: [&str; 8] = ["boundary", "openings", "sketch", "offset", "level", "type", "slopes", "flat_at"];
 
 /// Why a floor or a ceiling that follows a room can't be changed that way, and what to do first.
 fn connected(m: &Model, id: Id, part: crate::model::Part, room: Id, why: &str) -> String {
@@ -27923,6 +27994,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     continue;
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
+                // One slope for every edge of a ceiling.
+                "slopes" if matches!(e, Element::Ceiling(_)) && val.is_number() => {
+                    let points = fields.get("boundary").or(obj.get("boundary")).and_then(Value::as_array).map_or(0, Vec::len);
+                    json!(vec![val; points.min(MAX_POINTS)])
+                }
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
@@ -28002,6 +28078,16 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         format!("roof {id}: eave height changes by {delta:+.3} mm; accept with `allow_eave_change: true` or cancel"),
                     ));
                 }
+            }
+        }
+        // A ceiling's slopes: given a boundary without them, each stays with its edge where the edge does; with none left
+        // sloping, there is nothing for `flat_at` to stop.
+        if let (Element::Ceiling(old), Element::Ceiling(new)) = (e, &mut e2) {
+            if !fields.contains_key("slopes") && new.boundary.len() != old.boundary.len() {
+                new.slopes = old.slopes_along(&new.boundary);
+            }
+            if old.sloped() || !fields.contains_key("flat_at") {
+                new.tidy_slopes();
             }
         }
         // A near clip of 0 is the view's line, which a file leaves out: kept as none. A negative or NaN one is left for
@@ -28507,6 +28593,10 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
             if mo.mirror {
                 cl.boundary.reverse();
+                // Its edges turned round too: the last point's stays last, the rest run backwards.
+                if let Some((_, rest)) = cl.slopes.split_last_mut() {
+                    rest.reverse();
+                }
             }
         }
         Element::Toposolid(t) => {

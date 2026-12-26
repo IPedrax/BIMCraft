@@ -658,7 +658,7 @@ fn system_box(m: &Model, sys: &crate::model::FramingSystem) -> Option<([f64; 3],
                 pts.extend(m.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
             }
             Some(Element::Ceiling(c)) => {
-                z = Some((m.elevation(c.level) + c.offset, m.elevation(c.level) + c.offset));
+                z = Some(m.ceiling_heights(c));
                 pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
             }
             _ => {}
@@ -2512,8 +2512,19 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
             }
         }
         Element::Ceiling(c) => {
-            for (face, rise) in m.ceiling_slabs(c) {
-                slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "ceiling", &c.type_name));
+            let tex = slab_tex(m, "ceiling", &c.type_name);
+            if !c.sloped() {
+                for (face, rise) in m.ceiling_slabs(c) {
+                    slabs(&mut out, m, id, CEILING, face, rise, tex);
+                }
+                return out;
+            }
+            // A sloped one's tops meet over where its undersides do, so its pieces aren't all of one plumb thickness.
+            for (ring, bottom, top) in m.ceiling_prisms(c) {
+                let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+                for piece in m.less_shafts(&bottom.lift(&ring), rise).0 {
+                    out.push(Solid::Prism { owner: id, color: CEILING, tex, ring: piece, bottom, top, curve: None, part: 0, vis: 0 });
+                }
             }
         }
         // Under a variable layer, a shaped roof's underside is level, and faces of different slopes are mitred, under the
@@ -8379,7 +8390,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {

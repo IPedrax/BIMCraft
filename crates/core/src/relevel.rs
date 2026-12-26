@@ -58,7 +58,7 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Room(r) => (r.level, r.base_offset) = (to, r.base_offset + by),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => (c.level, c.base_offset) = (to, c.base_offset + by),
         Element::Floor(f) => (f.level, f.offset) = (to, f.offset + by),
-        Element::Ceiling(c) => (c.level, c.offset) = (to, c.offset + by),
+        Element::Ceiling(c) => (c.level, c.offset, c.flat_at) = (to, c.offset + by, c.flat_at.map(|f| f + by)),
         Element::Toposolid(t) => (t.level, t.offset) = (to, t.offset + by),
         Element::Roof(r) => (r.level, r.offset) = (to, r.offset + by),
         Element::Component(c) => (c.level, c.offset) = (to, c.offset + by),

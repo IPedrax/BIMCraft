@@ -51,6 +51,11 @@ A roof's body is read by `Reader::body_out`: each item whose faces close a body 
 whose signed volume is negative is wound inside out, so its faces are turned the other way before its top and underside are
 told apart. A mesh that does not close is read as the file winds it.
 
+A ceiling whose underside slopes comes in as its edges' slopes (`ceiling_from`): each edge of the outline that lies at the
+underside's lowest, and from which it rises square to the edge, slopes; the height where it goes level is `flat_at`. What that
+makes is worked out (`Model::ceiling_shape`) and has to be the file's underside, to a millimetre or so, or the ceiling is left
+out and the reason listed. A level top over a sloped underside still comes in as a level ceiling.
+
 An `IfcOpeningElement` through a slab, a covering or a roof comes in as a shaft over its body's height, which cuts every floor,
 ceiling and roof it passes through. When its host is a roof (an `IfcRoof`, a roof slab, or a part of an `IfcRoof`), the shaft
 reaches no higher or lower than that roof and its parts, because an exporter's opening often runs on past the roof it voids,

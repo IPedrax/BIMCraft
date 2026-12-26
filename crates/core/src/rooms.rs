@@ -475,6 +475,8 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             boundary,
             openings,
             offset,
+            slopes: Vec::new(),
+            flat_at: None,
             sketch: Vec::new(),
             params,
             joined_by: Vec::new(),
