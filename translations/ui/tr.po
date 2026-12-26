@@ -980,7 +980,7 @@ msgstr "API anahtarı"
 msgid "API key:"
 msgstr "API anahtarı:"
 
-#: crates/core/src/sheet.rs:1781
+#: crates/core/src/sheet.rs:1809
 msgid "AS INDICATED"
 msgstr "GÖSTERİLDİĞİ GİBİ"
 
@@ -7544,8 +7544,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "DN"
 msgstr "İN"
 
@@ -16672,7 +16672,7 @@ msgstr "Ön ayarlarım"
 msgid "N/S"
 msgstr "K/G"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6411
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -21336,7 +21336,7 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6411
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -29832,8 +29832,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "UP"
 msgstr "ÇIK"
 

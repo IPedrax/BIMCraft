@@ -24,6 +24,12 @@ positions are preserved. `place` returns the chosen `scale` with its id and posi
 1" = 200'-0"), and 1 : n for any other. The Scale menu, Properties, templates and sheets' titles name them so, and a scale is typed
 as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 
+A viewport's frame is what its view draws and `ROOM` round it (`sheet::framing`). A cropped section, elevation or detail of
+one has its crop's middle for the frame's (`render::section_on_paper`), so its crop is centred where it is placed: names of
+levels take room, as much either side, only where the crop shows a level, and grids over and under it only where it shows a
+grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it.
+A section not cropped keeps room past its end for the levels it shows.
+
 With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
 sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
 Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.

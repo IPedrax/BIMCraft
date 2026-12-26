@@ -63,7 +63,11 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
         // A plan turned to true north takes the paper it turned takes: its points as they lie on the sheet.
         Element::Level(_) | Element::PlanView(_) => render::plan_extent(m, view).into_iter().map(|p| turn(p, angle)).collect(),
         Element::Section(_) | Element::Elevation(_) => {
-            render::section_extent(m, work.get_or_init(|| render::SectionWork::new(m)), view, k, 1.0)?.to_vec()
+            render::section_on_paper(m, work.get_or_init(|| render::SectionWork::new(m)), view, k)?.to_vec()
+        }
+        // A detail of a section or an elevation is drawn along its own line, from where its fragment starts.
+        Element::DetailView(_) if m.plan_level(view).is_none() => {
+            render::section_on_paper(m, work.get_or_init(|| render::SectionWork::new(m)), view, k)?.to_vec()
         }
         Element::DetailView(_) => render::detail_extent(m, view)?.into_iter().map(|p| turn(p, angle)).collect(),
         Element::Schedule(sc) => {
@@ -92,6 +96,28 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
     let side = |d: f64| ((d * k + 2.0 * ROOM * DENSITY).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
     let c = turn(P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), -angle);
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
+}
+
+/// The box of its frame `view`, px, that section, elevation or detail of one `id` is cropped to, out to whole pixels: what it
+/// paints its paper and its picture over, so a cropped view hides nothing beside it. None for a view not cropped, or another.
+fn crop_box(m: &Model, id: impl Key, view: &View) -> Option<[(f32, f32); 2]> {
+    let v = m.section_geometry(id)?;
+    let [bottom, top] = v.crop?;
+    let (a, b) = (view.px(P2(0.0, top)), view.px(P2(v.start.dist(v.end), bottom)));
+    let (w, h) = (view.width as f32, view.height as f32);
+    Some([(a.0.floor().clamp(0.0, w), a.1.floor().clamp(0.0, h)), (b.0.ceil().clamp(0.0, w), b.1.ceil().clamp(0.0, h))])
+}
+
+/// The picture under view `id`'s lines, put at `(ox, oy)` of `d`: no more of it than the view's crop.
+fn picture_into(d: &mut Drawing, m: &Model, id: impl Key, view: &View, img: view3d::Image, (ox, oy): (f32, f32)) {
+    let picture = Prim::Image { at: (0.0, 0.0), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 };
+    let pieces = match crop_box(m, id, view) {
+        Some([lo, hi]) => picture.cropped(lo, hi),
+        None => vec![picture],
+    };
+    for p in pieces {
+        d.push(p.moved(ox, oy));
+    }
 }
 
 /// `p` turned `angle` degrees counter-clockwise about the origin.
@@ -485,9 +511,11 @@ fn title_plan(
         return None;
     }
     let P2(w, h) = size(m, view, scale)?;
+    // From the edge of a cropped section, not of the room its levels' names take either side of it.
+    let wide = m.section_geometry(view).filter(|v| v.crop.is_some()).map_or(w, |v| w.min(v.start.dist(v.end) / scale + 2.0 * ROOM));
     let (s, c) = crate::render::sin_cos_degrees(angle);
     let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
-    let (across, up) = (w / 2.0 * c + h / 2.0 * s, w / 2.0 * s + h / 2.0 * c);
+    let (across, up) = (wide / 2.0 * c + h / 2.0 * s, w / 2.0 * s + h / 2.0 * c);
     let left = at.0 - across;
     let bottom = at.1 - up;
     let x = left + style.margin + style.offset.0;
@@ -1824,7 +1852,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
+                picture_into(d, m, id, &view, img, (ox, oy));
             }
             drawing
         }
@@ -1839,7 +1867,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
+                picture_into(d, m, id, &view, img, (ox, oy));
             }
             drawing
         }
@@ -1954,11 +1982,13 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
     for (vid, vp) in views {
         let Some((view, (ox, oy))) = frame_in(m, &work, vid) else { continue };
         d.own(Some(vid));
-        // Paper under it, its own: a click anywhere over a view picks it.
+        // Paper under it, its own: a click anywhere over a view (a cropped section, over its crop) picks it.
         let (w, h) = (view.width as f32, view.height as f32);
         let middle = (ox + w / 2.0, oy + h / 2.0);
         let start = d.prims.len();
-        d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
+        let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, &view).unwrap_or([(0.0, 0.0), (w, h)]);
+        let paper = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
+        d.push(Prim::Fill { rings: vec![paper], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
         let titled = view_into(&mut d, m, &work, &mut scene, vp.view, view, (ox, oy), &mut drawn);
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
