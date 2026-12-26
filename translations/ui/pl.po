@@ -4537,7 +4537,7 @@ msgid "Checking for updates…"
 msgstr "Sprawdzanie aktualizacji…"
 
 #: crates/core/src/commands.rs:7417
-#: crates/core/src/import.rs:5837
+#: crates/core/src/import.rs:5846
 msgid "Checking the model"
 msgstr "Sprawdzanie modelu"
 
@@ -21606,7 +21606,7 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr "Odczytywanie listy modeli OpenRouter…"
 
-#: crates/core/src/import.rs:3848
+#: crates/core/src/import.rs:3857
 msgid "Reading beams, pipes and ducts"
 msgstr "Odczytywanie belek, rur i kanałów"
 
@@ -21614,15 +21614,15 @@ msgstr "Odczytywanie belek, rur i kanałów"
 msgid "Reading ceilings"
 msgstr "Odczytywanie sufitów"
 
-#: crates/core/src/import.rs:3731
+#: crates/core/src/import.rs:3740
 msgid "Reading columns"
 msgstr "Odczytywanie kolumn"
 
-#: crates/core/src/import.rs:4347
+#: crates/core/src/import.rs:4356
 msgid "Reading components"
 msgstr "Odczytywanie komponentów"
 
-#: crates/core/src/import.rs:4928
+#: crates/core/src/import.rs:4937
 msgid "Reading doors and windows"
 msgstr "Odczytywanie drzwi i okien"
 
@@ -21634,7 +21634,7 @@ msgstr "Odczytywanie elementów"
 msgid "Reading floors"
 msgstr "Odczytywanie podłóg"
 
-#: crates/core/src/import.rs:3671
+#: crates/core/src/import.rs:3680
 msgid "Reading masses"
 msgstr "Odczytywanie brył"
 
@@ -21642,23 +21642,23 @@ msgstr "Odczytywanie brył"
 msgid "Reading openings"
 msgstr "Odczytywanie otworów"
 
-#: crates/core/src/import.rs:5465
+#: crates/core/src/import.rs:5474
 msgid "Reading properties"
 msgstr "Odczytywanie właściwości"
 
-#: crates/core/src/import.rs:4745
+#: crates/core/src/import.rs:4754
 msgid "Reading railings"
 msgstr "Odczytywanie balustrad"
 
-#: crates/core/src/import.rs:3411
+#: crates/core/src/import.rs:3420
 msgid "Reading roofs"
 msgstr "Odczytywanie dachów"
 
-#: crates/core/src/import.rs:5027
+#: crates/core/src/import.rs:5036
 msgid "Reading rooms"
 msgstr "Odczytywanie pomieszczeń"
 
-#: crates/core/src/import.rs:4553
+#: crates/core/src/import.rs:4562
 msgid "Reading stairs"
 msgstr "Odczytywanie schodów"
 
