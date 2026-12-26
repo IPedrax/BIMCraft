@@ -12,6 +12,9 @@
 //! east triangulates the corners' convex hull; Lawson's flips make it Delaunay; Sloan's flips bring in each edge of the
 //! outline, the holes and the lines that is missing; Lawson's flips again, never across those; and a walk in from the hull,
 //! crossing an outline's or a hole's edge to change from outside to inside, keeps the triangles of the region.
+//!
+//! What was triangulated can be kept ([`Net`]) and changed: a point moved, added or taken away, or a line, triangulates
+//! only what is round it ([`Net::edited`]), and gives the same triangles as all of it would anew.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
@@ -41,6 +44,17 @@ pub struct Triangulation {
 /// across, an outline or a hole with no area, a hole outside the outline or over another, a point or a line outside the
 /// region or in a hole, a line shorter than `TOL`, and edges that cross.
 pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Triangulation, String> {
+    Net::new(outline, holes, points, lines).map(|n| n.triangulation())
+}
+
+/// [`constrained`] of `points` within `outline`, up to `most` corners in place of [`MAX_CORNERS`]: a scan's or a height
+/// model's ground, which is kept as it came and never edited point by point.
+pub fn scattered(outline: &[P2], points: &[P2], most: usize) -> Result<Triangulation, String> {
+    net(outline, &[], points, &[], most).map(|n| n.triangulation())
+}
+
+/// [`constrained`]'s work, with what a change to it needs.
+fn net(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)], most: usize) -> Result<Net, String> {
     let given: Vec<P2> = std::iter::once(outline)
         .chain(holes.iter().map(Vec::as_slice))
         .flatten()
@@ -50,20 +64,24 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
         .collect();
     // Lines that meet give their shared corner once for each: what is given may be several times the corners it makes,
     // within a bound, so sorting it stays quick.
-    if given.len() > 4 * MAX_CORNERS {
-        return Err(format!("it gives {} corners and line ends, more than the {} a triangulation reads", given.len(), 4 * MAX_CORNERS));
+    if given.len() > 4 * most {
+        return Err(format!("it gives {} corners and line ends, more than the {} a triangulation reads", given.len(), 4 * most));
     }
     if let Some(p) = given.iter().find(|p| !(p.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD)) {
         return Err(format!("{} is not a finite point within {MAX_COORD} mm of the origin", at(*p)));
     }
     let mut sorted = given;
-    sorted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    sorted.sort_by(by_place);
+    let mut distinct = sorted.clone();
+    distinct.dedup();
     let mut corners = Corners::default();
     for p in sorted {
         corners.add(p);
     }
-    if corners.points.len() > MAX_CORNERS {
-        return Err(format!("it has {} corners, more than the {MAX_CORNERS} a triangulation takes", corners.points.len()));
+    // Whether every place given is a corner of its own, none made one with another a hair away.
+    let apart = distinct.len() == corners.points.len();
+    if corners.points.len() > most {
+        return Err(format!("it has {} corners, more than the {most} a triangulation takes", corners.points.len()));
     }
     let pts = corners.points.clone();
     let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
@@ -137,7 +155,7 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     // The edges no triangle may cross, each cut at the corners on it: (ring's, line's) by its corners, low first.
     let rings = std::iter::once(&outer).chain(&hole_rings);
     let ring_edges = rings.flat_map(|r| r.iter().copied().zip(r.iter().copied().cycle().skip(1)));
-    let mut pieces: BTreeMap<(usize, usize), (bool, bool)> = BTreeMap::new();
+    let mut pieces: Pieces = BTreeMap::new();
     for e in ring_edges {
         for (a, b) in cut(e, &pts) {
             pieces.entry(key(a, b)).or_default().0 = true;
@@ -145,7 +163,7 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     }
     for &e in &ends {
         for (a, b) in cut(e, &pts) {
-            pieces.entry(key(a, b)).or_default().1 = true;
+            pieces.entry(key(a, b)).or_default().1 += 1;
         }
     }
 
@@ -162,14 +180,14 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
         });
     }
     // A line that runs out through a corner crosses no edge: its middle says where it went.
-    for (&(a, b), _) in pieces.iter().filter(|(_, (_, line))| *line) {
+    for (&(a, b), _) in pieces.iter().filter(|(_, (_, lines))| *lines > 0) {
         let (pa, pb) = (corner(a), corner(b));
         if let Some(why) = place((pa + pb) * 0.5) {
             return Err(format!("the line from {} to {} runs {why}", at(pa), at(pb)));
         }
     }
 
-    let mut mesh = Mesh::sweep(g.clone())?;
+    let mut mesh = Mesh::sweep(g.clone(), pts.clone())?;
     let all = mesh.interior();
     mesh.legalize(all)?;
     for &(u, v) in pieces.keys() {
@@ -177,21 +195,262 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     }
     let all = mesh.interior();
     mesh.legalize(all)?;
-    mesh.settle()?;
+    let all = mesh.interior();
+    mesh.settle(all)?;
     let rims: HashSet<(usize, usize)> = pieces.iter().filter(|(_, (ring, _))| *ring).map(|(k, _)| *k).collect();
-    let keep = mesh.inside(&rims);
-    let mut triangles: Vec<[usize; 3]> = mesh
-        .tris
-        .iter()
-        .zip(keep)
-        .filter(|(_, keep)| *keep)
-        .map(|(t, _)| {
-            let k = (0..3).min_by_key(|&k| t[k]).unwrap_or(0);
-            [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
-        })
-        .collect();
-    triangles.sort_unstable();
-    Ok(Triangulation { points: pts, triangles })
+    mesh.inside = mesh.inside(&rims);
+    Ok(Net {
+        outline: outline.to_vec(),
+        holes: holes.to_vec(),
+        lines: lines.to_vec(),
+        order: (0..pts.len()).collect(),
+        mesh,
+        pieces,
+        lo,
+        apart,
+    })
+}
+
+/// The edges no triangle may cross, by [`key`]: whether each is the outline's or a hole's, and how many lines run over it.
+type Pieces = BTreeMap<(usize, usize), (bool, usize)>;
+
+/// The most of its corners an edit may change, one in this many, before all of it is triangulated anew.
+const SHARE: usize = 20;
+
+/// A triangulation kept with what a change to it needs: the triangles of the corners' whole hull, and the edges none may
+/// cross.
+#[derive(Clone, Debug)]
+pub struct Net {
+    outline: Vec<P2>,
+    holes: Vec<Vec<P2>>,
+    lines: Vec<(P2, P2)>,
+    mesh: Mesh,
+    pieces: Pieces,
+    /// Its corners by place, west to east and then south to north: the mesh's own numbers stay a corner's as others come
+    /// and go.
+    order: Vec<usize>,
+    /// The south-west the grid counts from.
+    lo: P2,
+    /// Every place given is a corner of its own.
+    apart: bool,
+}
+
+impl Net {
+    /// The triangulation of a region ([`constrained`]), kept.
+    pub fn new(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Net, String> {
+        net(outline, holes, points, lines, MAX_CORNERS)
+    }
+
+    /// Its triangles inside the region, as [`constrained`] gives them.
+    pub fn triangulation(&self) -> Triangulation {
+        let mut rank = vec![0usize; self.mesh.place.len()];
+        for (n, &i) in self.order.iter().enumerate() {
+            if let Some(r) = rank.get_mut(i) {
+                *r = n;
+            }
+        }
+        let points = self.order.iter().map(|&i| self.mesh.at_place(i)).collect();
+        let mut triangles: Vec<[usize; 3]> = self
+            .mesh
+            .tris
+            .iter()
+            .zip(&self.mesh.inside)
+            .filter(|(_, keep)| **keep)
+            .map(|(t, _)| {
+                let t = t.map(|i| rank.get(i).copied().unwrap_or_default());
+                let k = (0..3).min_by_key(|&k| t[k]).unwrap_or(0);
+                [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
+            })
+            .collect();
+        triangles.sort_unstable();
+        Triangulation { points, triangles }
+    }
+
+    /// How many corners it has.
+    pub fn corners(&self) -> usize {
+        self.order.len()
+    }
+
+    /// This with `points` and `lines` in place of its own, triangulated only round what changed: the same triangles
+    /// [`Net::new`] gives for them. None when that takes all of it anew, or when there is something to refuse, which
+    /// [`Net::new`] says: another outline or hole, a change on one's edge, corners so near that they become one, or more
+    /// than one in [`SHARE`] of its corners changed.
+    pub fn edited(&self, outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Option<Net> {
+        if !self.apart || outline != self.outline || holes != self.holes {
+            return None;
+        }
+        let rings = || std::iter::once(outline).chain(holes.iter().map(Vec::as_slice));
+        let mut now: Vec<P2> = rings().flatten().chain(points).chain(lines.iter().flat_map(|(a, b)| [a, b])).copied().collect();
+        if now.len() > 4 * MAX_CORNERS || now.iter().any(|p| !p.is_finite() || p.0.abs() > MAX_COORD || p.1.abs() > MAX_COORD) {
+            return None;
+        }
+        now.sort_by(by_place);
+        now.dedup();
+        if now.len() > MAX_CORNERS {
+            return None;
+        }
+
+        // The corners gone and those come, both lists being in order.
+        let (mut gone, mut come) = (Vec::new(), Vec::new());
+        let (mut old, mut new) = (self.order.iter().copied().peekable(), now.iter().copied().peekable());
+        loop {
+            let was = match (old.peek(), new.peek()) {
+                (None, None) => break,
+                (Some(&i), Some(q)) => by_place(&self.mesh.at_place(i), q),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+            };
+            match was {
+                std::cmp::Ordering::Less => gone.extend(old.next()),
+                std::cmp::Ordering::Greater => come.extend(new.next()),
+                std::cmp::Ordering::Equal => {
+                    old.next();
+                    new.next();
+                }
+            }
+            if gone.len() + come.len() > now.len() / SHARE + 2 {
+                return None;
+            }
+        }
+        let moved: Vec<P2> = gone.iter().map(|&i| self.mesh.at_place(i)).chain(come.iter().copied()).collect();
+        let near = |a: P2, b: P2| moved.iter().any(|&p| geom::dist_to_segment(p, a, b) <= TOL);
+        if rings().any(|r| geom::ring_edges(r).any(|(a, b)| near(a, b))) {
+            return None;
+        }
+        // In the region, and more than `TOL` from every other corner.
+        let alone = |p: P2| {
+            let from = now.partition_point(|q| q.0 < p.0 - TOL);
+            now.iter().skip(from).take_while(|q| q.0 <= p.0 + TOL).filter(|q| q.dist(p) <= TOL).count() == 1
+        };
+        let within = |p: P2| geom::contains(outline, p) && !holes.iter().any(|h| geom::contains(h, p));
+        if !come.iter().all(|&p| alone(p) && within(p)) {
+            return None;
+        }
+
+        // Corners taken out leave their numbers behind: past as many as there are corners, all of it anew, without them.
+        if self.mesh.at.len() > 2 * self.order.len() + 1000 {
+            return None;
+        }
+        let mut net = self.clone();
+        (net.mesh.flips, net.mesh.watch) = (0, true);
+        // The lines gone, those come, and those a corner gone or come lies on: taken off with the corners as they were, and
+        // laid again with the corners as they are.
+        let mut left: HashMap<LineKey, usize> = HashMap::new();
+        for l in lines {
+            *left.entry(line_key(l)).or_default() += 1;
+        }
+        let (mut off, mut on) = (Vec::new(), Vec::new());
+        for l in &self.lines {
+            match left.get_mut(&line_key(l)).filter(|n| **n > 0) {
+                Some(n) => {
+                    *n -= 1;
+                    if near(l.0, l.1) {
+                        off.push(*l);
+                        on.push(*l);
+                    }
+                }
+                None => off.push(*l),
+            }
+        }
+        for l in lines {
+            if let Some(n) = left.get_mut(&line_key(l)).filter(|n| **n > 0) {
+                *n -= 1;
+                on.push(*l);
+            }
+        }
+        for l in &off {
+            for (a, b) in net.cut(*l)? {
+                let k = key(a, b);
+                let piece = net.pieces.get_mut(&k)?;
+                piece.1 = piece.1.checked_sub(1)?;
+                if *piece == (false, 0) {
+                    net.pieces.remove(&k);
+                    net.mesh.fixed.remove(&k);
+                    net.mesh.touched.push(k);
+                }
+            }
+        }
+        for &v in &gone {
+            net.mesh.take_out(v)?;
+        }
+        let mut start = 0;
+        let mut fresh = Vec::new();
+        for &p in &come {
+            let g = (((p.0 - net.lo.0) / GRID).round() as i64, ((p.1 - net.lo.1) / GRID).round() as i64);
+            fresh.push(net.mesh.put_in(g, p, &mut start)?);
+        }
+        let away: HashSet<usize> = gone.into_iter().collect();
+        net.order.retain(|i| !away.contains(i));
+        for v in fresh {
+            let p = net.mesh.at_place(v);
+            let at = net.order.partition_point(|&i| by_place(&net.mesh.at_place(i), &p).is_lt());
+            net.order.insert(at, v);
+        }
+        let stack = net.mesh.touched.clone();
+        net.mesh.legalize(stack).ok()?;
+
+        for l in &on {
+            for (a, b) in net.cut(*l)? {
+                let k = key(a, b);
+                let (pa, pb) = (net.mesh.pt(a), net.mesh.pt(b));
+                let middle = (net.mesh.at_place(a) + net.mesh.at_place(b)) * 0.5;
+                let on_ring = || rings().any(|r| geom::ring_edges(r).any(|(c, d)| geom::dist_to_segment(middle, c, d) <= TOL));
+                if !(within(middle) || on_ring()) || net.pieces.keys().any(|&(c, d)| crosses(pa, pb, net.mesh.pt(c), net.mesh.pt(d))) {
+                    return None;
+                }
+                net.pieces.entry(k).or_default().1 += 1;
+                net.mesh.enforce(a, b).ok()?;
+                net.mesh.touched.push(k);
+            }
+        }
+        let stack = net.mesh.touched.clone();
+        net.mesh.legalize(stack).ok()?;
+        let stack = std::mem::take(&mut net.mesh.touched);
+        net.mesh.settle(stack).ok()?;
+        net.mesh.touched.clear();
+        net.mesh.watch = false;
+        net.lines = lines.to_vec();
+        Some(net)
+    }
+
+    /// The edges line `l` is cut into at the corners on it; none when an end is no corner, or it has no length.
+    fn cut(&self, l: (P2, P2)) -> Option<Vec<(usize, usize)>> {
+        let corner = |p: P2| {
+            let at = self.order.partition_point(|&i| by_place(&self.mesh.at_place(i), &p).is_lt());
+            self.order.get(at).copied().filter(|&i| self.mesh.at_place(i) == p)
+        };
+        let (a, b) = (corner(l.0)?, corner(l.1)?);
+        if a == b || l.0.dist(l.1) <= TOL {
+            return None;
+        }
+        let (x0, x1) = (l.0.0.min(l.1.0) - TOL, l.0.0.max(l.1.0) + TOL);
+        let from = self.order.partition_point(|&i| self.mesh.at_place(i).0 < x0);
+        let mut on: Vec<(f64, usize)> = self
+            .order
+            .iter()
+            .skip(from)
+            .map(|&i| (i, self.mesh.at_place(i)))
+            .take_while(|(_, p)| p.0 <= x1)
+            .filter(|&(i, p)| i != a && i != b && geom::dist_to_segment(p, l.0, l.1) <= TOL)
+            .map(|(i, p)| (geom::param_on_segment(p, l.0, l.1), i))
+            .collect();
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let chain: Vec<usize> = std::iter::once(a).chain(on.into_iter().map(|(_, i)| i)).chain(std::iter::once(b)).collect();
+        Some(chain.windows(2).map(|w| (w[0], w[1])).collect())
+    }
+}
+
+/// West to east, then south to north.
+fn by_place(a: &P2, b: &P2) -> std::cmp::Ordering {
+    // A zero has one place, whatever its sign.
+    (a.0 + 0.0).total_cmp(&(b.0 + 0.0)).then((a.1 + 0.0).total_cmp(&(b.1 + 0.0)))
+}
+
+/// A line's ends to the bit, for telling whether it is still there.
+type LineKey = [u64; 4];
+
+fn line_key((a, b): &(P2, P2)) -> LineKey {
+    [a.0, a.1, b.0, b.1].map(f64::to_bits)
 }
 
 /// The triangles of `t` made into fewer pieces where neighbours lie in one plane: two that share an edge are one when
@@ -202,7 +461,7 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
 pub fn merge<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) -> bool) -> Vec<(Vec<Vec<P2>>, P)> {
     let corner = |i: usize| t.points.get(i).copied().unwrap_or_default();
     let tris: Vec<([usize; 3], P)> = t.triangles.iter().zip(planes).map(|(k, p)| (*k, *p)).collect();
-    let edges: HashMap<(usize, usize), usize> = tris.iter().enumerate().flat_map(|(n, (k, _))| sides(*k).map(|e| (e, n))).collect();
+    let edges: HashMap<(usize, usize), usize, ByEdge> = tris.iter().enumerate().flat_map(|(n, (k, _))| sides(*k).map(|e| (e, n))).collect();
     // Each triangle's way to the first of its piece: union-find.
     let mut root: Vec<usize> = (0..tris.len()).collect();
     for (n, (k, p)) in tris.iter().enumerate() {
@@ -224,7 +483,12 @@ pub fn merge<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) ->
     }
     let mut out = Vec::new();
     for members in groups.values() {
-        let Some(&(_, plane)) = members.first().and_then(|&n| tris.get(n)) else { continue };
+        let Some(&(alone, plane)) = members.first().and_then(|&n| tris.get(n)) else { continue };
+        // Most of a survey's triangles lie in a plane of their own.
+        if members.len() == 1 {
+            out.push((vec![alone.map(corner).to_vec()], plane));
+            continue;
+        }
         let mine: HashSet<(usize, usize)> = members.iter().filter_map(|&n| tris.get(n)).flat_map(|(k, _)| sides(*k)).collect();
         let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for &(a, b) in mine.iter().filter(|(a, b)| !mine.contains(&(*b, *a))) {
@@ -342,13 +606,13 @@ type Fixed = (usize, usize, bool);
 /// Two of the edges that cross; none when no two do. Edges that meet at a corner don't cross, and a corner on an edge has
 /// cut it already, so only a proper crossing is left to find. Swept west to east: an edge is checked against those that
 /// start before it ends.
-fn crossing(pieces: &BTreeMap<(usize, usize), (bool, bool)>, grid: &impl Fn(usize) -> G) -> Option<(Fixed, Fixed)> {
+fn crossing(pieces: &Pieces, grid: &impl Fn(usize) -> G) -> Option<(Fixed, Fixed)> {
     // Each edge with its box: west, east, south, north.
     let mut boxed: Vec<((i64, i64, i64, i64), Fixed)> = pieces
         .iter()
-        .map(|(&(a, b), &(_, line))| {
+        .map(|(&(a, b), &(_, lines))| {
             let (p, q) = (grid(a), grid(b));
-            ((p.0.min(q.0), p.0.max(q.0), p.1.min(q.1), p.1.max(q.1)), (a, b, line))
+            ((p.0.min(q.0), p.0.max(q.0), p.1.min(q.1), p.1.max(q.1)), (a, b, lines > 0))
         })
         .collect();
     boxed.sort_unstable_by_key(|&((w, _, s, _), (a, b, _))| (w, s, a, b));
@@ -402,19 +666,194 @@ fn broke() -> String {
     "the triangulation broke: please report it, with the outline, the points and the lines".into()
 }
 
+/// The hash of an edge of the mesh: its corners' numbers are the mesh's own, so nothing given picks them, and a quick one
+/// does.
+#[derive(Clone, Copy, Debug, Default)]
+struct EdgeHash(u64);
+
+impl std::hash::Hasher for EdgeHash {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_usize(usize::from(*b)));
+    }
+
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (self.0.rotate_left(23) ^ n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+type ByEdge = std::hash::BuildHasherDefault<EdgeHash>;
+
 /// Triangles over corners on the grid, and for each edge, the way a triangle runs round it, that triangle.
+#[derive(Clone, Debug)]
 struct Mesh {
     at: Vec<G>,
+    /// Each corner's place as given, which puts them in order.
+    place: Vec<P2>,
     tris: Vec<[usize; 3]>,
-    edges: HashMap<(usize, usize), usize>,
+    /// Whether each triangle lies in the region: a flip never crosses a rim, so its two keep it.
+    inside: Vec<bool>,
+    edges: HashMap<(usize, usize), usize, ByEdge>,
     /// The edges no flip may take away: the outline's, the holes' and the lines', by `key`.
-    fixed: HashSet<(usize, usize)>,
+    fixed: HashSet<(usize, usize), ByEdge>,
     flips: usize,
+    /// The edges of each triangle an edit made, for looking at again; `watch`ed only while one goes on.
+    touched: Vec<(usize, usize)>,
+    watch: bool,
 }
 
 impl Mesh {
     fn pt(&self, i: usize) -> G {
         self.at.get(i).copied().unwrap_or_default()
+    }
+
+    fn at_place(&self, i: usize) -> P2 {
+        self.place.get(i).copied().unwrap_or_default()
+    }
+
+    /// Triangle `t` made `new`, its edges led to it.
+    fn set(&mut self, t: usize, new: [usize; 3]) {
+        if let Some(slot) = self.tris.get_mut(t) {
+            *slot = new;
+        }
+        for e in sides(new) {
+            self.edges.insert(e, t);
+            if self.watch {
+                self.touched.push(key(e.0, e.1));
+            }
+        }
+    }
+
+    /// Corner `v` taken out, and the hole it leaves filled with triangles of the corners round it, not yet Delaunay. None
+    /// when it lies on the hull or an edge that stays ends at it.
+    fn take_out(&mut self, v: usize) -> Option<()> {
+        let first = self.tris.iter().position(|t| t.contains(&v))?;
+        // Round it counter-clockwise: each triangle at it, and the corner the next starts from.
+        let (mut ring, mut slots) = (Vec::new(), Vec::new());
+        let mut t = first;
+        loop {
+            let tri = self.tris.get(t).copied()?;
+            let k = tri.iter().position(|&x| x == v)?;
+            let (a, b) = (tri[(k + 1) % 3], tri[(k + 2) % 3]);
+            if self.fixed.contains(&key(v, a)) || ring.len() > self.tris.len() {
+                return None;
+            }
+            ring.push(a);
+            slots.push(t);
+            t = *self.edges.get(&(v, b))?;
+            if t == first {
+                break;
+            }
+        }
+        for &t in &slots {
+            for e in sides(self.tris.get(t).copied()?) {
+                self.edges.remove(&e);
+            }
+        }
+        // Ears off the ring, each empty of its other corners, until a triangle is left.
+        let mut slots = slots.into_iter();
+        while ring.len() >= 3 {
+            let n = ring.len();
+            let ear = (0..n).find(|&i| {
+                let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+                let [pa, pb, pc] = [a, b, c].map(|x| self.pt(x));
+                orient(pa, pb, pc) > 0
+                    && ring.iter().filter(|x| ![a, b, c].contains(*x)).all(|&x| {
+                        let p = self.pt(x);
+                        orient(pa, pb, p) < 0 || orient(pb, pc, p) < 0 || orient(pc, pa, p) < 0
+                    })
+            })?;
+            let new = [ring[(ear + n - 1) % n], ring[ear], ring[(ear + 1) % n]];
+            self.set(slots.next()?, new);
+            ring.remove(ear);
+            if n == 3 {
+                break;
+            }
+        }
+        // Two triangles fewer than there were: their places taken by the last ones.
+        let mut spare: Vec<usize> = slots.collect();
+        spare.sort_unstable();
+        for t in spare.into_iter().rev() {
+            let last = self.tris.len().checked_sub(1)?;
+            self.tris.swap_remove(t);
+            self.inside.swap_remove(t);
+            if t < last {
+                for e in sides(self.tris.get(t).copied()?) {
+                    self.edges.insert(e, t);
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// A corner at `g` put in: the triangle it lies in made three, or the two whose edge it lies on made four, not yet
+    /// Delaunay. `start` is a triangle to look from, and then one at it. None off the hull, or on an edge that stays.
+    fn put_in(&mut self, g: G, place: P2, start: &mut usize) -> Option<usize> {
+        let t = self.holding(g, *start)?;
+        let tri = self.tris.get(t).copied()?;
+        let keep = self.inside.get(t).copied()?;
+        let v = self.at.len();
+        let on = sides(tri).into_iter().find(|&(a, b)| orient(self.pt(a), self.pt(b), g) == 0);
+        if tri.iter().any(|&i| self.pt(i) == g) {
+            return None;
+        }
+        let across = match on {
+            Some((a, b)) if self.fixed.contains(&key(a, b)) => return None,
+            Some((a, b)) => Some((a, b, self.apex(b, a)?)),
+            None => None,
+        };
+        self.at.push(g);
+        self.place.push(place);
+        match across {
+            None => {
+                let [(a, b), (c, d), (e, f)] = sides(tri);
+                self.set(t, [a, b, v]);
+                for new in [[c, d, v], [e, f, v]] {
+                    self.push(new, keep);
+                }
+            }
+            Some((a, b, (u, d))) => {
+                let c = tri.into_iter().find(|&x| x != a && x != b)?;
+                self.edges.remove(&(a, b));
+                self.edges.remove(&(b, a));
+                self.set(t, [b, c, v]);
+                self.push([c, a, v], keep);
+                self.set(u, [a, d, v]);
+                self.push([d, b, v], keep);
+            }
+        }
+        *start = t;
+        Some(v)
+    }
+
+    /// One more triangle, in the region or not.
+    fn push(&mut self, new: [usize; 3], inside: bool) {
+        self.tris.push(new);
+        self.inside.push(inside);
+        self.set(self.tris.len() - 1, new);
+    }
+
+    /// The triangle holding `g`, its edges too: walked to from `start`, each step across an edge that has it on the other
+    /// side; looked for among them all when the walk goes round.
+    fn holding(&self, g: G, start: usize) -> Option<usize> {
+        let beyond = |t: usize| {
+            let tri = self.tris.get(t)?;
+            sides(*tri).into_iter().find(|&(a, b)| orient(self.pt(a), self.pt(b), g) < 0)
+        };
+        let mut t = start.min(self.tris.len().checked_sub(1)?);
+        for _ in 0..self.tris.len() {
+            match beyond(t) {
+                None => return Some(t),
+                Some((a, b)) => match self.edges.get(&(b, a)) {
+                    Some(&next) => t = next,
+                    None => return None,
+                },
+            }
+        }
+        (0..self.tris.len()).find(|&t| beyond(t).is_none())
     }
 
     fn add(&mut self, t: [usize; 3]) {
@@ -427,10 +866,20 @@ impl Mesh {
 
     /// The convex hull of the corners triangulated, by a sweep west to east: each corner in turn, past all before it,
     /// joined to every edge of the hull it sees.
-    fn sweep(at: Vec<G>) -> Result<Mesh, String> {
+    fn sweep(at: Vec<G>, place: Vec<P2>) -> Result<Mesh, String> {
         let mut order: Vec<usize> = (0..at.len()).collect();
         order.sort_by_key(|&i| at.get(i).copied());
-        let mut m = Mesh { at, tris: Vec::new(), edges: HashMap::new(), fixed: HashSet::new(), flips: 0 };
+        let mut m = Mesh {
+            at,
+            place,
+            tris: Vec::new(),
+            inside: Vec::new(),
+            edges: HashMap::default(),
+            fixed: HashSet::default(),
+            flips: 0,
+            touched: Vec::new(),
+            watch: false,
+        };
         let (Some(&o0), Some(&o1)) = (order.first(), order.get(1)) else { return Err("the outline has no area".into()) };
         let Some(k) = (2..order.len()).find(|&k| orient(m.pt(o0), m.pt(o1), m.pt(order[k])) != 0) else {
             return Err("the outline has no area: its corners lie on one line".into());
@@ -492,14 +941,8 @@ impl Mesh {
         for e in [(a, b), (b, c), (c, a), (b, a), (a, d), (d, b)] {
             self.edges.remove(&e);
         }
-        for (t, new) in [(t1, [a, d, c]), (t2, [d, b, c])] {
-            if let Some(slot) = self.tris.get_mut(t) {
-                *slot = new;
-            }
-            for e in sides(new) {
-                self.edges.insert(e, t);
-            }
-        }
+        self.set(t1, [a, d, c]);
+        self.set(t2, [d, b, c]);
         Ok(true)
     }
 
@@ -524,8 +967,7 @@ impl Mesh {
     /// triangulation is then the same wherever its corners are the same: a point added far off turns no diagonal here,
     /// so two grounds that differ in one place differ nowhere else. Each flip lowers the last corner of one of the two
     /// triangles and raises none, so it ends.
-    fn settle(&mut self) -> Result<(), String> {
-        let mut stack = self.interior();
+    fn settle(&mut self, mut stack: Vec<(usize, usize)>) -> Result<(), String> {
         while let Some((a, b)) = stack.pop() {
             if self.fixed.contains(&key(a, b)) {
                 continue;
@@ -534,7 +976,7 @@ impl Mesh {
             if incircle(self.pt(a), self.pt(b), self.pt(c), self.pt(d)) != 0 {
                 continue;
             }
-            let last = a.max(b).max(c).max(d);
+            let last = [b, c, d].into_iter().fold(a, |l, i| if by_place(&self.at_place(l), &self.at_place(i)).is_lt() { i } else { l });
             if (last == a || last == b) && self.flip(a, b)? {
                 stack.extend([(a, d), (d, b), (b, c), (c, a)]);
             }
@@ -1025,5 +1467,99 @@ mod tests {
         for (a, b) in lines {
             assert!(!crossed(&t, a, b));
         }
+    }
+
+    #[test]
+    fn local_retriangulation_equals_a_full_rebuild() {
+        let mut rng = Rng(7);
+        // An L with a hole in it, 2,000 points on a coarse grid (so many lie four to a circle), and split lines between some.
+        let outline = vec![
+            P2(0.0, 0.0),
+            P2(90_000.0, 0.0),
+            P2(90_000.0, 40_000.0),
+            P2(40_000.0, 40_000.0),
+            P2(40_000.0, 90_000.0),
+            P2(0.0, 90_000.0),
+        ];
+        let holes = vec![rect(10_000.0, 10_000.0, 20_000.0, 20_000.0)];
+        let place = |rng: &mut Rng| loop {
+            let snap = if rng.next().is_multiple_of(2) { 500.0 } else { 0.01 };
+            let p = P2(rng.real(100.0, 89_900.0), rng.real(100.0, 89_900.0));
+            let p = P2((p.0 / snap).round() * snap, (p.1 / snap).round() * snap);
+            if geom::contains(&outline, p) && !geom::contains(&holes[0], p) {
+                return p;
+            }
+        };
+        let mut points: Vec<P2> = (0..2_000).map(|_| place(&mut rng)).collect();
+        let mut lines: Vec<(P2, P2)> = Vec::new();
+        let mut net = Net::new(&outline, &holes, &points, &lines).unwrap();
+        let (mut local, mut refused) = (0, 0);
+        for n in 0..300 {
+            let (was, had) = (points.clone(), lines.clone());
+            let k = (rng.next() % points.len() as u64) as usize;
+            match n % 6 {
+                0 => points.push(place(&mut rng)),
+                1 => {
+                    points.swap_remove(k);
+                }
+                // A short move, as a drag makes, and a long one.
+                2 => points[k] = points[k] + P2(rng.real(-900.0, 900.0), rng.real(-900.0, 900.0)),
+                3 => points[k] = place(&mut rng),
+                4 => {
+                    let a = points[k];
+                    if let Some(b) = points.iter().copied().find(|b| (2_000.0..9_000.0).contains(&a.dist(*b))) {
+                        lines.push((a, b));
+                    }
+                }
+                // A line's end moved with its point, or a line taken away.
+                _ => {
+                    if let Some((a, _)) = lines.first().copied() {
+                        if rng.next().is_multiple_of(2) {
+                            lines.remove(0);
+                        } else {
+                            let to = a + P2(130.0, -70.0);
+                            points.iter_mut().filter(|p| **p == a).for_each(|p| *p = to);
+                            lines.iter_mut().for_each(|l| {
+                                l.0 = if l.0 == a { to } else { l.0 };
+                                l.1 = if l.1 == a { to } else { l.1 };
+                            });
+                        }
+                    }
+                }
+            }
+            let full = Net::new(&outline, &holes, &points, &lines);
+            let edited = net.edited(&outline, &holes, &points, &lines);
+            match full {
+                Ok(full) => {
+                    if let Some(edited) = &edited {
+                        local += 1;
+                        assert_eq!(edited.triangulation(), full.triangulation(), "edit {n}");
+                    }
+                    // On from the edited one, so what an edit leaves behind is what the next starts from.
+                    net = edited.unwrap_or(full);
+                }
+                Err(why) => {
+                    assert!(edited.is_none(), "edit {n} was let through: {why}");
+                    refused += 1;
+                    (points, lines) = (was, had);
+                }
+            }
+        }
+        assert!(local >= 200, "only {local} edits were local ({refused} refused)");
+    }
+
+    #[test]
+    fn an_edit_of_much_or_of_the_outline_starts_anew() {
+        let square = rect(0.0, 0.0, 10_000.0, 10_000.0);
+        let grid =
+            |step: f64| -> Vec<P2> { (1..20).flat_map(|i| (1..20).map(move |j| P2(f64::from(i) * step, f64::from(j) * step))).collect() };
+        let net = Net::new(&square, &[], &grid(400.0), &[]).unwrap();
+        assert!(net.edited(&square, &[], &grid(410.0), &[]).is_none(), "every point moved");
+        assert!(net.edited(&rect(0.0, 0.0, 10_000.0, 11_000.0), &[], &grid(400.0), &[]).is_none(), "another outline");
+        let with = |p: P2| grid(400.0).into_iter().chain([p]).collect::<Vec<P2>>();
+        assert!(net.edited(&square, &[], &with(P2(5_000.0, 0.0)), &[]).is_none(), "on the outline");
+        assert!(net.edited(&square, &[], &with(P2(400.5, 400.0)), &[]).is_none(), "a hair from another");
+        assert!(net.edited(&square, &[], &with(P2(5_000.0, -50.0)), &[]).is_none(), "outside");
+        assert!(net.edited(&square, &[], &with(P2(5_050.0, 5_030.0)), &[]).is_some());
     }
 }

@@ -3,7 +3,7 @@
 //! time, no two nearer than a share of their mean spacing, each of a plant of the mix by its share. They are drawn and
 //! counted, and `planting_area {id, bake: true}` makes them components when each is to be edited by itself.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Value, json};
@@ -14,6 +14,7 @@ use crate::family::Category;
 use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::model::{Component, Element, Id, MAX_COORD, Model, PlantShare, PlantingArea};
+use crate::plants::generic;
 use crate::site::ground::{Ground, toposolid_opt};
 use crate::site::scatter::{MAX_DENSITY, MAX_MIX, MIN_DENSITY, Rng};
 
@@ -195,24 +196,45 @@ pub fn plants(m: &Model, a: &PlantingArea) -> Vec<Component> {
         .filter_map(|p| {
             let share = a.mix.get(p.of)?;
             let z = ground.as_ref().and_then(|g| g.height(p.at)).map_or(a.offset, |z| z - base + a.offset);
-            Some(Component {
-                adaptive: None,
-                family: share.family.clone(),
-                type_name: share.type_name.clone(),
-                level: a.level,
-                at: p.at,
-                angle: p.angle,
-                offset: z,
-                mirrored: false,
-                tilt: None,
-                params: BTreeMap::new(),
-                host: None,
-                panel: None,
-                void_cuts: Vec::new(),
-                face_paint: Vec::new(),
-            })
+            Some(Component { at: p.at, angle: p.angle, offset: z, ..one(m, a, share) })
         })
         .collect()
+}
+
+/// A plant of `share` of area `a`'s mix as the component it would be, standing at the project's zero: its family and type,
+/// and its age or planted height where the share says one and its family has the parameter.
+pub fn one(m: &Model, a: &PlantingArea, share: &PlantShare) -> Component {
+    let f = m.families.get(&share.family);
+    let has = |name: &str| f.is_some_and(|f| f.parameters.iter().any(|p| p.name == name));
+    let params = [(generic::AGE, share.age), (generic::PLANTED_HEIGHT, share.planted_height)]
+        .into_iter()
+        .filter_map(|(name, v)| Some((name.to_string(), json!(v.filter(|_| has(name))?))))
+        .collect();
+    Component {
+        adaptive: None,
+        family: share.family.clone(),
+        type_name: share.type_name.clone(),
+        level: a.level,
+        at: P2(0.0, 0.0),
+        angle: 0.0,
+        offset: a.offset,
+        mirrored: false,
+        tilt: None,
+        params,
+        host: None,
+        panel: None,
+        void_cuts: Vec::new(),
+        face_paint: Vec::new(),
+    }
+}
+
+/// How high and how wide a plant of `share` is drawn, mm: at its age or its planted height, else its mature size.
+pub fn size(m: &Model, a: &PlantingArea, share: &PlantShare) -> Option<(f64, f64)> {
+    let f = m.families.get(&share.family)?;
+    Some(match generic::shown(m, f, &one(m, a, share)) {
+        Some(s) => (s.height, s.spread),
+        None => generic::mature(m, f, &share.type_name).0,
+    })
 }
 
 /// What makes plant `index` of the area whose GUID is `area` its own: the seed its plan outline is drawn from.
@@ -242,9 +264,12 @@ pub fn check(m: &Model, who: &str, a: &PlantingArea) -> Result<(), String> {
         if !(s.share.is_finite() && s.share > 0.0 && s.share <= 100.0) {
             return Err(format!("{who}: the share of `{}: {}` is over 0 and up to 100 %, not {}", s.family, s.type_name, s.share));
         }
-        if a.mix.iter().take(i).any(|o| o.family == s.family && o.type_name == s.type_name) {
+        // One type may stand at several ages, each a share of its own.
+        let alike = |o: &PlantShare| PlantShare { share: s.share, ..o.clone() } == *s;
+        if a.mix.iter().take(i).any(alike) {
             return Err(format!("{who}: `{}: {}` is in its mix twice: give it one share", s.family, s.type_name));
         }
+        generic::check_component(&format!("{who}: `{}: {}`", s.family, s.type_name), f, &one(m, a, s))?;
     }
     let total: f64 = a.mix.iter().map(|s| s.share).sum();
     if (total - 100.0).abs() > SHARE_SLACK {
@@ -266,8 +291,20 @@ pub fn check(m: &Model, who: &str, a: &PlantingArea) -> Result<(), String> {
 pub fn told(m: &Model, a: &PlantingArea, extra: &mut serde_json::Map<String, Value>) {
     extra.insert("area_m2".into(), json!(crate::commands::m2(geom::area(&a.boundary).abs())));
     extra.insert("count".into(), json!(count(a)));
-    let by: Vec<Value> =
-        a.mix.iter().zip(counts(a)).map(|(s, n)| json!({"family": s.family, "type": s.type_name, "share": s.share, "count": n})).collect();
+    let by: Vec<Value> = a
+        .mix
+        .iter()
+        .zip(counts(a))
+        .map(|(s, n)| {
+            let mut row = json!({"family": s.family, "type": s.type_name, "share": s.share, "count": n});
+            for (key, v) in [("age", s.age), ("planted_height", s.planted_height)] {
+                if let Some(v) = v {
+                    row[key] = json!(v);
+                }
+            }
+            row
+        })
+        .collect();
     extra.insert("plants".into(), json!(by));
     extra.insert("spacing".into(), json!(crate::commands::hundredth(1000.0 / a.density.sqrt())));
     if let Some(id) = a.host.and_then(|g| m.elements.id(g)) {
@@ -275,13 +312,25 @@ pub fn told(m: &Model, a: &PlantingArea, extra: &mut serde_json::Map<String, Val
     }
 }
 
-/// `mix`: [{family, type?, share?}, …], or `plant` alone, one family's type: the plants of an area, their shares 100 %
-/// together (left out, shared evenly).
+/// A number of `v` over 0, `key` of command `c`: none where it is left out, null or 0, which says none.
+fn said(c: &str, key: &str, v: Option<&Value>) -> Result<Option<f64>, String> {
+    match v {
+        v if absent(v) => Ok(None),
+        Some(v) => match v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) {
+            Some(x) => Ok((x > 0.0).then_some(x)),
+            None => Err(bad(c, format!("`{key}` is a number from 0 (not said), not {v}"))),
+        },
+        None => Ok(None),
+    }
+}
+
+/// `mix`: [{family, type?, share?, age?, planted_height?}, …], or `plant` alone, one family's type: the plants of an area,
+/// their shares 100 % together (left out, shared evenly).
 fn mix(c: &str, m: &Model, p: &Value) -> Result<Option<Vec<PlantShare>>, String> {
-    let one = |v: &Value| -> Result<(String, String, Option<f64>), String> {
-        let o = v.as_object().ok_or_else(|| bad(c, format!("`mix` lists {{family, type?, share?}}, not {v}")))?;
-        if let Some(other) = o.keys().find(|k| !["family", "type", "share"].contains(&k.as_str())) {
-            return Err(bad(c, format!("`mix`: `{other}` isn't one of family, type, share")));
+    let one = |v: &Value| -> Result<(PlantShare, Option<f64>), String> {
+        let o = v.as_object().ok_or_else(|| bad(c, format!("`mix` lists {{family, type?, share?, age?, planted_height?}}, not {v}")))?;
+        if let Some(other) = o.keys().find(|k| !["family", "type", "share", "age", "planted_height"].contains(&k.as_str())) {
+            return Err(bad(c, format!("`mix`: `{other}` isn't one of family, type, share, age, planted_height")));
         }
         let family = o.get("family").and_then(Value::as_str).ok_or_else(|| bad(c, "`mix`: each needs its `family`"))?.to_string();
         let f =
@@ -302,7 +351,8 @@ fn mix(c: &str, m: &Model, p: &Value) -> Result<Option<Vec<PlantShare>>, String>
             ),
             None => None,
         };
-        Ok((family, ty, share))
+        let (age, planted_height) = (said(c, "age", o.get("age"))?, said(c, "planted_height", o.get("planted_height"))?);
+        Ok((PlantShare { family, type_name: ty, share: 0.0, age, planted_height }, share))
     };
     let list = match (p.get("mix"), p.get("plant")) {
         (v, w) if absent(v) && absent(w) => return Ok(None),
@@ -314,13 +364,13 @@ fn mix(c: &str, m: &Model, p: &Value) -> Result<Option<Vec<PlantShare>>, String>
         _ => return Err(bad(c, "`mix` is [{family, type?, share?}, …]: the plants of the area")),
     };
     // Shares left out take what the others leave, evenly.
-    let given: f64 = list.iter().filter_map(|(_, _, s)| *s).sum();
-    let open = list.iter().filter(|(_, _, s)| s.is_none()).count();
+    let given: f64 = list.iter().filter_map(|(_, s)| *s).sum();
+    let open = list.iter().filter(|(_, s)| s.is_none()).count();
     if open > 0 && given >= 100.0 {
         return Err(bad(c, "`mix`: the shares given leave nothing for the plants with none"));
     }
     let each = if open > 0 { (100.0 - given) / open as f64 } else { 0.0 };
-    Ok(Some(list.into_iter().map(|(family, type_name, s)| PlantShare { family, type_name, share: s.unwrap_or(each) }).collect()))
+    Ok(Some(list.into_iter().map(|(plant, s)| PlantShare { share: s.unwrap_or(each), ..plant }).collect()))
 }
 
 /// The `planting_area` command.
@@ -329,7 +379,24 @@ pub fn planting_area(s: &mut Session, p: &Value) -> Result<Value, String> {
     only(
         c,
         p,
-        &["id", "name", "boundary", "sketch", "mix", "plant", "density", "spacing", "seed", "host", "level", "offset", "bake", "places"],
+        &[
+            "id",
+            "name",
+            "boundary",
+            "sketch",
+            "mix",
+            "plant",
+            "density",
+            "spacing",
+            "seed",
+            "host",
+            "level",
+            "offset",
+            "bake",
+            "places",
+            "age",
+            "planted_height",
+        ],
     )?;
     let m = &s.model;
     let existing = match p.get("id") {
@@ -376,7 +443,9 @@ pub fn planting_area(s: &mut Session, p: &Value) -> Result<Value, String> {
     let offset = num(c, p, "offset")?;
     let host = if absent(p.get("host")) { None } else { toposolid_opt(c, m, p, "host")? };
     let bake = flag(c, p, "bake")?;
-    let (id, area) = match existing {
+    let sizes = (said(c, "age", p.get("age"))?, said(c, "planted_height", p.get("planted_height"))?);
+    let fresh = mixed.is_some();
+    let (id, mut area) = match existing {
         Some((id, mut a)) => {
             if let Some(b) = boundary {
                 a.boundary = b;
@@ -429,6 +498,19 @@ pub fn planting_area(s: &mut Session, p: &Value) -> Result<Value, String> {
             (None, a)
         }
     };
+    // The area's own age or planted height: of every plant the mix given says neither of; of all of them where no mix is
+    // given, and null of them none.
+    for s in &mut area.mix {
+        if fresh && (s.age.is_some() || s.planted_height.is_some()) {
+            continue;
+        }
+        if p.get("age").is_some() {
+            s.age = sizes.0;
+        }
+        if p.get("planted_height").is_some() {
+            s.planted_height = sizes.1;
+        }
+    }
     // Refused here with the count, before anything is worked out for it.
     let n = count(&area);
     if n > MAX_PLANTS {
@@ -483,10 +565,13 @@ fn baked(s: &mut Session, c: &str, id: Option<Id>, area: PlantingArea) -> Result
     }
     let mut ids: Vec<Id> = Vec::with_capacity(all.len());
     for one in &all {
-        let r = run_component(
-            s,
-            &json!({"family": one.family, "type": one.type_name, "at": one.at, "level": one.level, "angle": one.angle, "offset": crate::commands::hundredth(one.offset)}),
-        )?;
+        let mut p = json!({"family": one.family, "type": one.type_name, "at": one.at, "level": one.level, "angle": one.angle, "offset": crate::commands::hundredth(one.offset)});
+        for (key, name) in [("age", generic::AGE), ("planted_height", generic::PLANTED_HEIGHT)] {
+            if let Some(v) = one.params.get(name) {
+                p[key] = v.clone();
+            }
+        }
+        let r = run_component(s, &p)?;
         ids.push(serde_json::from_value(r["id"].clone()).map_err(|_| bad(c, "a component came back with no id"))?);
     }
     let first = area.mix.first().map_or("", |x| x.type_name.as_str());

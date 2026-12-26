@@ -259,6 +259,7 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
             "simplify",
             "ignore_loops_under",
             "outliers",
+            "flat",
             "type",
             "level",
             "name",
@@ -288,6 +289,10 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         "ft" => 304.8,
         _ => return Err(bad(c, format!("`units` is mm, cm, m, in or ft, not `{unit_name}`"))),
     };
+    if given("flat") && !has_import {
+        return Err(bad(c, "`flat` gives heights to a drawing's contours: it goes with `import`"));
+    }
+    let mut flat = None;
     let (data_points, data_lines): (Vec<[f64; 3]>, Vec<Line>) = if has_file {
         let path = string(c, p, "file")?.ok_or_else(|| bad(c, "`file` must be a path"))?;
         // Read no more than the cap, whatever the file says its size is: a device, a pipe or a file of /proc says 0 and
@@ -314,21 +319,27 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
     } else {
         let key = id_opt(c, p, "import")?.ok_or_else(|| bad(c, "`import` must be a cadimport's id or GUID"))?;
         let import = s.model.elements.id(key).ok_or_else(|| bad(c, format!("no element {key}")))?;
-        let layers: Vec<String> = match p.get("layers") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(a)) if a.len() <= crate::model::MAX_HIDDEN => a
-                .iter()
-                .map(|v| match v {
-                    Value::String(name) if name.chars().count() <= crate::model::MAX_TEXT => Ok(name.clone()),
-                    _ => Err(bad(c, format!("`layers` lists layers by name, not {v}"))),
-                })
-                .collect::<Result<Vec<String>, String>>()?,
-            Some(v) => {
-                return Err(bad(c, format!("`layers` is a list of layer names, of up to {}, not {v}", crate::model::MAX_HIDDEN)));
-            }
-        };
-        let (points, lines) = cad_data(&s.model, import, &layers).map_err(|e| bad(c, e))?;
-        (points, lines)
+        if given("flat") {
+            let (lines, said) = crate::site::flat::import(c, &s.model, import, p)?;
+            flat = Some(said);
+            (Vec::new(), lines)
+        } else {
+            let layers: Vec<String> = match p.get("layers") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(a)) if a.len() <= crate::model::MAX_HIDDEN => a
+                    .iter()
+                    .map(|v| match v {
+                        Value::String(name) if name.chars().count() <= crate::model::MAX_TEXT => Ok(name.clone()),
+                        _ => Err(bad(c, format!("`layers` lists layers by name, not {v}"))),
+                    })
+                    .collect::<Result<Vec<String>, String>>()?,
+                Some(v) => {
+                    return Err(bad(c, format!("`layers` is a list of layer names, of up to {}, not {v}", crate::model::MAX_HIDDEN)));
+                }
+            };
+            let (points, lines) = cad_data(&s.model, import, &layers).map_err(|e| bad(c, e))?;
+            (points, lines)
+        }
     };
     let level = level_param(c, &s.model, p, "level")?;
     let base = s.model.elevation(level);
@@ -486,6 +497,9 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
     }
     if let Some(l) = placed.acquired {
         reply["acquired"] = json!(l);
+    }
+    if let Some(said) = flat {
+        reply["flat"] = said;
     }
     Ok(reply)
 }

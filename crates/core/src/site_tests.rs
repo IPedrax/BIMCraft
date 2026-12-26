@@ -2633,7 +2633,64 @@ fn big_survey(s: &mut Session, n: usize) -> (u64, Vec<[f64; 3]>) {
     }
     let far = side as f64 * step;
     let boundary = json!([[0, 0], [far, 0], [far, far], [0, far]]);
-    (id(&run(s, "toposolid", json!({"boundary": boundary, "points": points, "interval": 500}))), points)
+    let ground = id(&run(s, "toposolid", json!({"boundary": boundary, "interval": 500})));
+    // Straight into the model: more than one command takes.
+    if let Some(Element::Toposolid(t)) = std::sync::Arc::make_mut(&mut s.model).elements.get_mut(ground) {
+        t.shape.points = points.iter().map(|&[x, y, z]| crate::model::ShapePoint { at: P2(x, y), z, ..Default::default() }).collect();
+    }
+    (ground, points)
+}
+
+/// The shape point of `ground` at `from` moved to `to`, only that one named.
+fn moved(s: &mut Session, ground: u64, from: P2, to: P2) {
+    run(s, "edit_shape", json!({"id": ground, "change": [{"from": from, "at": to}]}));
+}
+
+#[test]
+fn edit_shape_changes_only_the_points_named() {
+    let mut s = plain();
+    let ground = bumpy(&mut s);
+    let shape = |s: &Session| toposolid_of(s, ground).shape;
+    run(&mut s, "add_split_line", json!({"id": ground, "a": [3000, 4000], "b": [0, 0]}));
+    let was = shape(&s);
+    moved(&mut s, ground, P2(3000.0, 4000.0), P2(3200.0, 4100.0));
+    let now = shape(&s);
+    assert_eq!(now.points.len(), was.points.len());
+    let (p, q) =
+        (was.points.iter().find(|p| p.at == P2(3000.0, 4000.0)).unwrap(), now.points.iter().find(|p| p.at == P2(3200.0, 4100.0)).unwrap());
+    assert_eq!((p.id, p.guid, p.z), (q.id, q.guid, q.z), "the same point, at the height it had");
+    assert!(now.lines.iter().any(|l| l.a == q.at || l.b == q.at), "its split line went with it");
+    // Raised where it is; then taken off, the line that ended there with it.
+    run(&mut s, "edit_shape", json!({"id": ground, "change": [{"from": q.at, "z": 777}]}));
+    assert!(shape(&s).points.iter().any(|p| p.z == 777.0));
+    run(&mut s, "edit_shape", json!({"id": ground, "change": [{"from": q.at, "remove": true}]}));
+    assert_eq!((shape(&s).points.len(), shape(&s).lines.len()), (was.points.len() - 1, was.lines.len() - 1));
+    // What it can't do it says.
+    let e = s.execute("edit_shape", &json!({"id": ground, "change": [{"from": [1, 1], "z": 3}]})).unwrap_err();
+    assert!(e.contains("no point of the shape is at"), "{e}");
+    let e = s.execute("edit_shape", &json!({"id": ground, "change": [], "points": []}));
+    assert!(e.is_ok(), "an empty change is none");
+}
+
+/// The release builds' own check: a survey of as many points as a toposolid holds takes one point moved sideways, and is
+/// ready to draw with its contours, in under 50 ms. By hand, as the timings below are.
+#[test]
+#[ignore = "a timing, run by hand in a release build"]
+fn a_point_move_on_19k_points_takes_under_50_ms_in_release() {
+    let mut s = plain();
+    let (ground, points) = big_survey(&mut s, 18_700);
+    let drawn = |s: &Session| crate::site::contours::lines(&s.model, &toposolid_of(s, ground)).len();
+    drawn(&s);
+    let mut best = std::time::Duration::MAX;
+    let mid = points[points.len() / 2];
+    for k in 0..40 {
+        let at = [mid[0] + 40.0 * f64::from(k), mid[1]];
+        let clock = std::time::Instant::now();
+        moved(&mut s, ground, P2(at[0], at[1]), P2(at[0] + 40.0, at[1]));
+        drawn(&s);
+        best = best.min(clock.elapsed());
+    }
+    assert!(best.as_millis() < 50, "it took {best:.1?}");
 }
 
 /// The timings S-5 is measured by, printed: run by hand,
@@ -2642,8 +2699,8 @@ fn big_survey(s: &mut Session, n: usize) -> (u64, Vec<[f64; 3]>) {
 #[ignore = "a timing, run by hand in a release build"]
 fn timing_of_one_point_edits_on_big_surveys() {
     use std::time::Instant;
-    // The last is the most points one `toposolid` command takes.
-    for n in [1_000, 5_000, 9_800] {
+    // `toposolid` takes 10,000 points at most: the last is as many as a toposolid holds.
+    for n in [1_000, 5_000, 9_800, 18_700] {
         let mut s = plain();
         let made = Instant::now();
         let (ground, points) = big_survey(&mut s, n);
@@ -2664,9 +2721,10 @@ fn timing_of_one_point_edits_on_big_surveys() {
         for (what, p) in [
             ("move", json!({"id": ground, "at": [mid[0], mid[1]], "z": mid[2] + 250.0, "absolute": true})),
             ("add", json!({"id": ground, "at": [mid[0] + 700.0, mid[1] + 700.0], "offset": 150})),
+            ("sideways", json!({"id": ground, "change": [{"from": [mid[0], mid[1]], "at": [mid[0] + 300.0, mid[1] + 200.0]}]})),
         ] {
             let at = Instant::now();
-            run(&mut s, "add_point", p);
+            run(&mut s, if what == "sideways" { "edit_shape" } else { "add_point" }, p);
             let command = at.elapsed();
             let (top, contours, ..) = redraw(&s);
             edits.push(format!("{what}: command {command:.1?}, top {top:.1?}, contours {contours:.1?}"));

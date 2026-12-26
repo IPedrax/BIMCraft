@@ -3,8 +3,11 @@
 //! the project to change; a plant given to a planting family's type; and databases read from and written to files
 //! ([planting](../../../docs/areas/planting.md)). Every change is a command.
 
+use std::collections::BTreeSet;
+
 use bimcraft_core::family::Category;
-use bimcraft_core::plants::{HABITS, LEAVES, LIGHT, REGIONS, WATER};
+use bimcraft_core::plants::{Entry, HABITS, LEAVES, LIGHT, RATES, REGIONS, WATER};
+use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, TextEdit, Ui};
 use serde_json::{Value, json};
@@ -27,14 +30,166 @@ pub(crate) struct Row {
     pub(crate) source: String,
 }
 
-/// What a project plant's details are being changed to, as typed.
-#[derive(Default)]
+/// A plant's fields as the form has them, as typed: a project plant's being changed, or a new one's.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Edit {
+    pub(crate) botanical: String,
     pub(crate) common: String,
+    pub(crate) family: String,
+    pub(crate) habit: String,
+    leaf: String,
     pub(crate) height_from: String,
     pub(crate) height_to: String,
+    pub(crate) spread_from: String,
+    pub(crate) spread_to: String,
+    pub(crate) years: String,
+    rate: String,
     water: String,
-    leaf: String,
+    pub(crate) min_temp: String,
+    light: BTreeSet<String>,
+    soil: String,
+    ph_from: String,
+    ph_to: String,
+    foliage: String,
+    pub(crate) flower: String,
+    pub(crate) bloom: BTreeSet<u8>,
+    uses: String,
+    native: BTreeSet<String>,
+    toxic: String,
+}
+
+/// What the form is filled for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// The picked plant's details, or its fields where it is the project's.
+    #[default]
+    Picked,
+    /// A plant of no other's values.
+    New,
+    /// A plant that begins as a copy of the picked one.
+    Duplicate,
+}
+
+impl Edit {
+    /// The fields of plant `e` as the form shows them.
+    fn of(e: &Entry, units: Units, code: &str) -> Edit {
+        let text = |v: &Option<String>| v.clone().unwrap_or_default();
+        let list = |v: &Option<Vec<String>>| v.as_ref().map(|v| v.join(", ")).unwrap_or_default();
+        let set = |v: &Option<Vec<String>>| v.iter().flatten().cloned().collect::<BTreeSet<_>>();
+        let number = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
+        Edit {
+            botanical: e.botanical.clone(),
+            common: e.common_in(code).unwrap_or_default().to_string(),
+            family: text(&e.family),
+            habit: e.habit.clone(),
+            leaf: text(&e.leaf),
+            height_from: units.length(e.mature_height[0]),
+            height_to: units.length(e.mature_height[1]),
+            spread_from: e.mature_spread.map(|s| units.length(s[0])).unwrap_or_default(),
+            spread_to: e.mature_spread.map(|s| units.length(s[1])).unwrap_or_default(),
+            years: number(e.years_to_mature),
+            rate: text(&e.growth_rate),
+            water: text(&e.water_need),
+            min_temp: number(e.min_temp_c),
+            light: set(&e.light),
+            soil: list(&e.soil),
+            ph_from: number(e.ph.map(|p| p[0])),
+            ph_to: number(e.ph.map(|p| p[1])),
+            foliage: text(&e.foliage_color),
+            flower: text(&e.flower_color),
+            bloom: e.bloom.iter().flatten().copied().collect(),
+            uses: list(&e.uses),
+            native: set(&e.native),
+            toxic: e.toxic_pets.clone(),
+        }
+    }
+
+    /// The plant's fields that `self` has otherwise than `was`, as `plant_database` takes them: a blank one null. `Err` names
+    /// what is typed that is no length or number.
+    fn changes(&self, was: &Edit, units: Units) -> Result<serde_json::Map<String, Value>, String> {
+        let mut out = serde_json::Map::new();
+        let text = |v: &str| if v.trim().is_empty() { Value::Null } else { json!(v.trim()) };
+        let list = |v: &str| {
+            let items: Vec<&str> = v.split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
+            if items.is_empty() { Value::Null } else { json!(items) }
+        };
+        let number = |v: &str| v.trim().replace(',', ".").parse::<f64>().ok().filter(|x| x.is_finite());
+        let one = |what: &str, v: &str| match v.trim() {
+            "" => Ok(Value::Null),
+            typed => number(typed).map(|x| json!(x)).ok_or_else(|| tf("{}: `{}` is not a number", &[t(what), typed])),
+        };
+        let pair = |v: [&str; 2], read: &dyn Fn(&str) -> Option<f64>, why: &str| match v.map(str::trim) {
+            ["", ""] => Ok(Value::Null),
+            [a, b] => read(a).zip(read(b)).map(|(a, b)| json!([a, b])).ok_or_else(|| t(why).to_string()),
+        };
+        let mut put = |key: &str, changed: bool, v: Value| {
+            if changed {
+                out.insert(key.into(), v);
+            }
+        };
+        put("botanical", self.botanical != was.botanical, json!(self.botanical.trim()));
+        put("family", self.family != was.family, text(&self.family));
+        put("habit", self.habit != was.habit, json!(self.habit));
+        put("leaf", self.leaf != was.leaf, text(&self.leaf));
+        put("growth_rate", self.rate != was.rate, text(&self.rate));
+        put("water_need", self.water != was.water, text(&self.water));
+        put("soil", self.soil != was.soil, list(&self.soil));
+        put("uses", self.uses != was.uses, list(&self.uses));
+        put("foliage_color", self.foliage != was.foliage, text(&self.foliage));
+        put("flower_color", self.flower != was.flower, text(&self.flower));
+        let some = |empty: bool, v: Value| if empty { Value::Null } else { v };
+        put("light", self.light != was.light, some(self.light.is_empty(), json!(self.light)));
+        put("bloom", self.bloom != was.bloom, some(self.bloom.is_empty(), json!(self.bloom)));
+        put("native", self.native != was.native, some(self.native.is_empty(), json!(self.native)));
+        put("toxic_pets", self.toxic != was.toxic, json!(if self.toxic.is_empty() { "unknown" } else { &self.toxic }));
+        let length = |v: &str| units.parse(v);
+        let height = [self.height_from.as_str(), &self.height_to];
+        if height != [was.height_from.as_str(), &was.height_to] || height == ["", ""] {
+            let why = msg!("The mature height is two lengths: from, and to.");
+            let v = pair(height, &length, why)?;
+            if v.is_null() {
+                return Err(t(why).to_string());
+            }
+            put("mature_height", true, v);
+        }
+        let spread = [self.spread_from.as_str(), &self.spread_to];
+        if spread != [was.spread_from.as_str(), &was.spread_to] {
+            put("mature_spread", true, pair(spread, &length, msg!("The mature spread is two lengths: from, and to."))?);
+        }
+        let ph = [self.ph_from.as_str(), &self.ph_to];
+        if ph != [was.ph_from.as_str(), &was.ph_to] {
+            put("ph", true, pair(ph, &number, msg!("The soil pH is two numbers: from, and to."))?);
+        }
+        if self.years != was.years {
+            put("years_to_mature", true, one(msg!("Years to maturity"), &self.years)?);
+        }
+        if self.min_temp != was.min_temp {
+            let v = one(msg!("Coldest (°C)"), &self.min_temp)?;
+            // Its hardiness zone goes with it, by the zones' own table.
+            let zone =
+                bimcraft_core::plants::library().zip(v.as_f64()).and_then(|(l, c)| bimcraft_core::plants::zone(&l.hardiness_zones, c));
+            put("min_temp_c", true, v);
+            put("hardiness_zone", true, json!(zone));
+        }
+        Ok(out)
+    }
+}
+
+/// `base`'s names in every language with `common` as the one in `code`; blank, none in it.
+fn names(base: Option<&Entry>, common: &str, code: &str) -> std::collections::BTreeMap<String, String> {
+    let mut names = base.map(|e| e.common.clone()).unwrap_or_default();
+    match common.trim() {
+        "" => names.remove(code),
+        name => names.insert(code.to_string(), name.to_string()),
+    };
+    names
+}
+
+/// The sources of `base`'s values without those of the fields `changed` gives anew: what the user types is from no source.
+fn sources(base: &Entry, changed: &serde_json::Map<String, Value>, common: bool, code: &str) -> std::collections::BTreeMap<String, String> {
+    let mut kept = base.sources.clone();
+    kept.retain(|k, _| !changed.contains_key(k) && !(common && *k == format!("common.{code}")));
+    kept
 }
 
 /// The Plant Database dialog.
@@ -53,6 +208,9 @@ pub(crate) struct PlantsDialog {
     /// The plant picked, by its GUID.
     pub(crate) picked: Option<String>,
     pub(crate) edit: Edit,
+    /// The fields as they were filled: what is told of a change is what differs from them.
+    was: Edit,
+    pub(crate) form: Form,
     /// The database a copy, a new plant or an import goes to.
     pub(crate) into: String,
     /// The planting family and the type a plant is given to.
@@ -105,6 +263,8 @@ impl PlantsDialog {
             found_for: "\u{0}".into(),
             picked: None,
             edit: Edit::default(),
+            was: Edit::default(),
+            form: Form::Picked,
             into: t("Project Plants").to_string(),
             family: String::new(),
             type_name: String::new(),
@@ -289,48 +449,122 @@ impl BimApp {
         self.plants_run("type", p, |_| tf("{}: {} is this plant now.", &[&family, &ty]));
     }
 
-    /// The edit fields filled from the picked plant, where it is the project's.
+    /// The form filled from the picked plant: its fields where it is the project's, and nothing where it is the library's.
     pub(crate) fn plants_edit_from_picked(&mut self) {
         let units = self.session.model.units;
         let code = self.session.model.language.code();
         let Some(d) = self.plants_dialog.as_mut() else { return };
         let found = d.picked.as_ref().and_then(|g| bimcraft_core::ids::Guid::parse(g)).and_then(|g| self.session.model.plant(g));
+        d.form = Form::Picked;
         d.edit = match found {
-            Some((e, Some(_))) => Edit {
-                common: e.common_in(code).unwrap_or_default().to_string(),
-                height_from: units.length(e.mature_height[0]),
-                height_to: units.length(e.mature_height[1]),
-                water: e.water_need.clone().unwrap_or_default(),
-                leaf: e.leaf.clone().unwrap_or_default(),
-            },
+            Some((e, Some(_))) => Edit::of(e, units, code),
             _ => Edit::default(),
         };
+        d.was = d.edit.clone();
     }
 
-    /// The edit fields given to the picked plant of the project.
+    /// The form begun for a new plant: blank, or with `copy` as the picked one is, under a name of its own.
+    pub(crate) fn plants_new(&mut self, copy: bool) {
+        let units = self.session.model.units;
+        let code = self.session.model.language.code();
+        let Some(d) = self.plants_dialog.as_mut() else { return };
+        let found = d.picked.as_ref().and_then(|g| bimcraft_core::ids::Guid::parse(g)).and_then(|g| self.session.model.plant(g));
+        d.was = Edit::default();
+        (d.form, d.edit) = match found.filter(|_| copy) {
+            Some((e, _)) => {
+                d.was = Edit::of(e, units, code);
+                let own = tf("{} (copy)", &[&e.botanical]);
+                let common = d.was.common.clone();
+                (Form::Duplicate, Edit { botanical: own, common, ..d.was.clone() })
+            }
+            None => (Form::New, Edit { habit: "shrub".into(), toxic: "unknown".into(), ..Edit::default() }),
+        };
+        // Its database is the one shown, where that is the project's.
+        if let Some(own) = d.source.clone().filter(|s| s != "library") {
+            d.into = own;
+        }
+        d.error.clear();
+        d.said.clear();
+    }
+
+    /// The form's plant put in its database: the picked one's fields changed, or a new plant added.
     pub(crate) fn plants_apply_edit(&mut self) {
         let units = self.session.model.units;
         let code = self.session.model.language.code().to_string();
         let Some(d) = self.plants_dialog.as_mut() else { return };
-        let Some(guid) = d.picked.clone() else { return };
-        let Some(row) = d.rows.iter().find(|r| r.guid == guid).cloned() else { return };
-        let (Some(from), Some(to)) = (units.parse(&d.edit.height_from), units.parse(&d.edit.height_to)) else {
-            d.error = t("The mature height is two lengths: from, and to.").into();
-            return;
-        };
-        let found = bimcraft_core::ids::Guid::parse(&guid).and_then(|g| self.session.model.plant(g));
-        let mut common = found.map(|(e, _)| e.common.clone()).unwrap_or_default();
-        match d.edit.common.trim() {
-            "" => {
-                common.remove(&code);
+        let picked = d.picked.clone();
+        let base = picked
+            .as_ref()
+            .and_then(|g| bimcraft_core::ids::Guid::parse(g))
+            .and_then(|g| self.session.model.plant(g))
+            .map(|(e, _)| e.clone());
+        let mut changes = match d.edit.changes(&d.was, units) {
+            Ok(c) => c,
+            Err(e) => {
+                d.error = e;
+                return;
             }
-            name => {
-                common.insert(code, name.to_string());
+        };
+        let renamed = d.edit.common != d.was.common;
+        match d.form {
+            Form::Picked => {
+                let (Some(guid), Some(base)) = (picked, base) else { return };
+                let Some(row) = d.rows.iter().find(|r| r.guid == guid).cloned() else { return };
+                if renamed {
+                    changes.insert("common".into(), json!(names(Some(&base), &d.edit.common, &code)));
+                }
+                changes.insert("sources".into(), json!(sources(&base, &changes, renamed, &code)));
+                changes.insert("guid".into(), json!(guid));
+                if self.plants_run("plant_database", json!({"name": row.source, "set": changes}), |_| t("Changed.").to_string()) {
+                    self.plants_edit_from_picked();
+                }
+            }
+            form => {
+                let base = base.filter(|_| form == Form::Duplicate);
+                let into = d.into.trim().to_string();
+                let mut plant = base.as_ref().and_then(|e| serde_json::to_value(e).ok()).unwrap_or_else(|| json!({}));
+                if let Some(o) = plant.as_object_mut() {
+                    // A plant of its own: none of the other's ids, nor how well known that one is.
+                    for own in ["guid", "ids", "popularity", "synonyms"] {
+                        o.remove(own);
+                    }
+                    if let Some(e) = &base {
+                        o.insert("sources".into(), json!(sources(e, &changes, renamed, &code)));
+                    }
+                    o.insert("common".into(), json!(names(base.as_ref(), &d.edit.common, &code)));
+                    o.extend(changes);
+                }
+                let mut made = None;
+                let done = self.plants_run("plant_database", json!({"name": into, "add": plant}), |v| {
+                    made = v["guid"].as_str().map(str::to_string);
+                    tf("{} is in {} now.", &[v["botanical"].as_str().unwrap_or_default(), &into])
+                });
+                if done && let Some(d) = self.plants_dialog.as_mut() {
+                    // Shown where it is, whatever was searched for.
+                    d.search.clear();
+                    (d.habit, d.leaf, d.water, d.light, d.region) = Default::default();
+                    d.source = Some(into.clone());
+                    d.picked = None;
+                    self.plants_refresh(true);
+                    if let Some(d) = self.plants_dialog.as_mut() {
+                        d.picked = made;
+                    }
+                    self.plants_edit_from_picked();
+                }
             }
         }
-        let opt = |text: &str| if text.is_empty() { Value::Null } else { json!(text) };
-        let set = json!({"guid": guid, "common": common, "mature_height": [from, to], "water_need": opt(&d.edit.water), "leaf": opt(&d.edit.leaf)});
-        self.plants_run("plant_database", json!({"name": row.source, "set": set}), |_| t("Changed.").to_string());
+    }
+
+    /// The picked plant taken out of its database.
+    pub(crate) fn plants_delete(&mut self) {
+        let Some(row) = self.plants_dialog.as_ref().and_then(|d| d.rows.iter().find(|r| d.picked.as_ref() == Some(&r.guid)).cloned())
+        else {
+            return;
+        };
+        let said = tf("{} is out of {}.", &[&row.botanical, &row.source]);
+        if self.plants_run("plant_database", json!({"name": row.source, "delete": row.guid}), |_| said) {
+            self.plants_edit_from_picked();
+        }
     }
 
     fn plants_import(&mut self, ctx: &Context) {
@@ -425,7 +659,7 @@ impl BimApp {
         let code = m.language.code();
         let (mut close, mut copy, mut use_for, mut apply, mut import, mut export, mut remove, mut picked_now) =
             (false, false, false, false, false, false, false, false);
-        let mut place = false;
+        let (mut place, mut create, mut duplicate, mut delete, mut cancel) = (false, false, false, false, false);
         let planting: Vec<String> = m.families.iter().filter(|(_, f)| f.category == Category::Planting).map(|(n, _)| n.clone()).collect();
         let r = Modal::new(UiId::unique("plant-database-dialog"), t("Plant Database")).width(1180.0).min_height(560.0).show(ctx, |ui| {
             // The columns stand as tall as the window leaves the dialog, as a browser's do.
@@ -475,6 +709,7 @@ impl BimApp {
                         }
                         ui.add_space(8.0);
                         let wide = |ui: &mut Ui, on: bool, label: &str| ui.add_enabled(on, Button::new(t(label)).min_size(egui::vec2(left, 0.0)));
+                        create = wide(ui, true, msg!("New Plant…")).on_hover_text(t("A plant of your own, in a database of the project")).clicked();
                         import = wide(ui, true, msg!("Import…")).on_hover_text(t("Read a file of plants (XML, CSV or JSON) into a database of the project")).clicked();
                         export = wide(ui, true, msg!("Export…")).on_hover_text(t("Write the source shown to a file")).clicked();
                         let own = d.source.as_ref().filter(|s| *s != "library").cloned();
@@ -577,12 +812,30 @@ impl BimApp {
                     // Right: the plant picked.
                     ui.vertical(|ui| {
                         ui.set_width(right);
+                        // A new plant's form has the column to itself.
+                        if d.form != Form::Picked {
+                            let title = if d.form == Form::New { msg!("New Plant") } else { msg!("Duplicate Plant") };
+                            ui.label(RichText::new(t(title)).strong());
+                            ScrollArea::vertical().id_salt("plants-new").max_height(tall - 64.0).auto_shrink([false, true]).show(ui, |ui| {
+                                ui.set_width(right - ui.spacing().scroll.bar_width - 4.0);
+                                plant_form(ui, &mut d.edit);
+                                ui.horizontal(|ui| {
+                                    let l = ui.label(t("Into:"));
+                                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut d.into)).labelled_by(l.id);
+                                });
+                            });
+                            ui.horizontal(|ui| {
+                                apply = ui.button(t("Add Plant")).clicked();
+                                cancel = ui.button(t("Cancel")).clicked();
+                            });
+                            return;
+                        }
                         let found = d.picked.as_ref().and_then(|g| bimcraft_core::ids::Guid::parse(g)).and_then(|g| m.plant(g));
                         let Some((e, database)) = found else {
                             ui.label(RichText::new(t("Pick a plant to see what is known of it.")).color(pal().muted));
                             return;
                         };
-                        ScrollArea::vertical().id_salt("plants-details").max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
+                        ScrollArea::vertical().id_salt("plants-details").max_height((tall - 150.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
                         ui.set_width(right - ui.spacing().scroll.bar_width - 4.0);
                         ui.label(RichText::new(&e.botanical).strong().italics());
                         if let Some(name) = e.common_in(code) {
@@ -590,6 +843,8 @@ impl BimApp {
                         }
                         ui.label(RichText::new(database.map_or_else(|| t("From BIMCraft's plant library: read-only").to_string(), |n| tf("In database {}", &[n]))).color(pal().muted).small());
                         ui.add_space(4.0);
+                        // A plant of the project is shown in the form it is changed in, lower down.
+                        if database.is_none() {
                             Grid::new("plants-details-grid").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
                                 let list = |l: &Option<Vec<String>>| l.as_ref().map(|l| l.iter().map(|x| word(x)).collect::<Vec<_>>().join(", "));
                                 let range = |r: [f64; 2]| tall_text(units, r);
@@ -623,6 +878,7 @@ impl BimApp {
                                     ui.end_row();
                                 }
                             });
+                        }
                         ui.add_space(6.0);
                         // A picture of the plant, from the internet, for who asks for one.
                         let tick = ui.add_enabled(online, egui::Checkbox::new(&mut d.pictures, t("Show a picture from the internet")));
@@ -653,6 +909,12 @@ impl BimApp {
                             let caution = t("The picture is found by the plant's Latin name alone, on Wikipedia and then DuckDuckGo. It may show another plant.");
                             ui.add(egui::Label::new(small(caution.to_string())).wrap());
                         }
+                        if database.is_some() {
+                            ui.add_space(6.0);
+                            plant_form(ui, &mut d.edit);
+                        }
+                        });
+                        // What is done with it stays in sight under it, however long it is.
                         ui.add_space(6.0);
                         match database {
                             None => {
@@ -666,20 +928,16 @@ impl BimApp {
                                     .clicked();
                             }
                             Some(_) => {
-                                Grid::new("plants-edit-grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                                    let l = ui.label(t("Common name:"));
-                                    ui.add_sized([150.0, 20.0], TextEdit::singleline(&mut d.edit.common)).labelled_by(l.id);
-                                    ui.end_row();
-                                    let l = ui.label(t("Height from:"));
-                                    ui.add_sized([80.0, 20.0], TextEdit::singleline(&mut d.edit.height_from)).labelled_by(l.id);
-                                    ui.end_row();
-                                    let l = ui.label(t("Height to:"));
-                                    ui.add_sized([80.0, 20.0], TextEdit::singleline(&mut d.edit.height_to)).labelled_by(l.id);
-                                    ui.end_row();
+                                ui.horizontal(|ui| {
+                                    apply = ui.button(t("Change Plant")).on_hover_text(t("Every type that is this plant follows")).clicked();
+                                    delete = ui.button(t("Delete Plant")).on_hover_text(t("Takes it out of its database, where no type is it")).clicked();
                                 });
-                                apply = ui.button(t("Change Plant")).on_hover_text(t("Every type that is this plant follows")).clicked();
                             }
                         }
+                        duplicate = ui
+                            .button(t("Duplicate…"))
+                            .on_hover_text(t("A plant of your own that begins with this one's values, as a cultivar does"))
+                            .clicked();
                         ui.separator();
                         ui.horizontal(|ui| {
                             ComboBox::from_id_salt("plants-family")
@@ -703,7 +961,6 @@ impl BimApp {
                             .button(t("Place This Plant"))
                             .on_hover_text(t("Makes this plant's type in the generic plant family that draws how it grows, and starts placing it"))
                             .clicked();
-                        });
                     });
                 });
             });
@@ -745,6 +1002,14 @@ impl BimApp {
                 self.plants_dialog = None;
                 self.place_plant_of(&guid);
             }
+        } else if create {
+            self.plants_new(false);
+        } else if duplicate {
+            self.plants_new(true);
+        } else if cancel {
+            self.plants_edit_from_picked();
+        } else if delete {
+            self.plants_delete();
         } else if apply {
             self.plants_apply_edit();
         } else if import {
@@ -788,4 +1053,112 @@ impl BimApp {
             d.sources = false;
         }
     }
+}
+
+/// Every field of a plant, two columns: the form of a project plant and of a new one.
+fn plant_form(ui: &mut Ui, e: &mut Edit) {
+    let wide = 150.0;
+    let line = |ui: &mut Ui, label: &str, value: &mut String, hint: &str| {
+        let l = ui.label(t(label));
+        ui.add_sized([wide, 20.0], TextEdit::singleline(value).hint_text(hint)).labelled_by(l.id);
+        ui.end_row();
+    };
+    let pair = |ui: &mut Ui, labels: [&str; 2], values: [&mut String; 2]| {
+        for (label, value) in labels.into_iter().zip(values) {
+            let l = ui.label(t(label));
+            ui.add_sized([80.0, 20.0], TextEdit::singleline(value)).labelled_by(l.id);
+            ui.end_row();
+        }
+    };
+    let among = |ui: &mut Ui, label: &str, value: &mut String, words: &[&str], none: bool| {
+        let l = ui.label(t(label));
+        let shown = if value.is_empty() { t("Not known").to_string() } else { word(value) };
+        let r = ComboBox::from_id_salt(("plant-form", label)).selected_text(shown).width(wide - 8.0).show_ui(ui, |ui| {
+            if none {
+                ui.selectable_value(value, String::new(), t("Not known"));
+            }
+            for w in words {
+                ui.selectable_value(value, w.to_string(), word(w));
+            }
+        });
+        r.response.labelled_by(l.id);
+        ui.end_row();
+    };
+    let several = |ui: &mut Ui, label: &str, values: &mut BTreeSet<String>, words: &[&str]| {
+        let l = ui.label(t(label));
+        let shown = match values.len() {
+            0 => t("Not known").to_string(),
+            _ => values.iter().map(|v| word(v)).collect::<Vec<_>>().join(", "),
+        };
+        let r = ComboBox::from_id_salt(("plant-form", label))
+            .selected_text(shown)
+            .width(wide - 8.0)
+            .truncate()
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                for w in words {
+                    let mut on = values.contains(*w);
+                    if ui.checkbox(&mut on, word(w)).changed() {
+                        if on {
+                            values.insert(w.to_string());
+                        } else {
+                            values.remove(*w);
+                        }
+                    }
+                }
+            });
+        r.response.labelled_by(l.id);
+        ui.end_row();
+    };
+    let colour = |ui: &mut Ui, label: &str, value: &mut String| {
+        let l = ui.label(t(label));
+        ui.horizontal(|ui| {
+            ui.add_sized([80.0, 20.0], TextEdit::singleline(value).hint_text("#rrggbb")).labelled_by(l.id);
+            let now = bimcraft_core::site::season::rgb(value);
+            let mut rgb = now.map_or([255, 255, 255], |c| [c.0, c.1, c.2]);
+            if ui.color_edit_button_srgb(&mut rgb).on_hover_text(t("Pick a colour")).changed() {
+                *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+            }
+        });
+        ui.end_row();
+    };
+    Grid::new("plants-edit-grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+        line(ui, msg!("Botanical name:"), &mut e.botanical, "Genus species");
+        line(ui, msg!("Common name:"), &mut e.common, "");
+        line(ui, msg!("Plant family:"), &mut e.family, "");
+        among(ui, msg!("Habit:"), &mut e.habit, &HABITS, false);
+        among(ui, msg!("Leaf retention:"), &mut e.leaf, &LEAVES, true);
+        pair(ui, [msg!("Height from:"), msg!("Height to:")], [&mut e.height_from, &mut e.height_to]);
+        pair(ui, [msg!("Spread from:"), msg!("Spread to:")], [&mut e.spread_from, &mut e.spread_to]);
+        pair(ui, [msg!("Years to maturity:"), msg!("Coldest (°C):")], [&mut e.years, &mut e.min_temp]);
+        among(ui, msg!("Growth rate:"), &mut e.rate, &RATES, true);
+        among(ui, msg!("Water need:"), &mut e.water, &WATER, true);
+        several(ui, msg!("Light:"), &mut e.light, &LIGHT);
+        line(ui, msg!("Soil:"), &mut e.soil, "loam, sand");
+        pair(ui, [msg!("Soil pH from:"), msg!("Soil pH to:")], [&mut e.ph_from, &mut e.ph_to]);
+        colour(ui, msg!("Foliage colour:"), &mut e.foliage);
+        colour(ui, msg!("Flower colour:"), &mut e.flower);
+        ui.label(t("Blooms in:"));
+        Grid::new("plants-bloom").num_columns(6).spacing([2.0, 2.0]).min_col_width(20.0).show(ui, |ui| {
+            for (name, month) in crate::site::planting::MONTHS.iter().zip(1u8..) {
+                let on = e.bloom.contains(&month);
+                let r = ui.add_sized([22.0, 18.0], Button::selectable(on, month.to_string()));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t(name)));
+                if r.on_hover_text(t(name)).clicked() {
+                    if on {
+                        e.bloom.remove(&month);
+                    } else {
+                        e.bloom.insert(month);
+                    }
+                }
+                if month == 6 {
+                    ui.end_row();
+                }
+            }
+        });
+        ui.end_row();
+        line(ui, msg!("Uses:"), &mut e.uses, "hedge, shade");
+        several(ui, msg!("Native to:"), &mut e.native, &REGIONS);
+        among(ui, msg!("Toxic to pets:"), &mut e.toxic, &["yes", "no", "unknown"], false);
+    });
 }

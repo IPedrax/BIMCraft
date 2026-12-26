@@ -48,6 +48,19 @@ impl GeoSource for Fake {
         Ok(bimcraft_core::geo::Tile { rgba, side: 256, cached: false })
     }
 
+    /// A hill: 60 m over the ground round it, its top at the middle of the tile, 700 m over the sea.
+    fn heights(&self, _: u8, _: u32, _: u32) -> Result<bimcraft_core::geo::HeightTile, String> {
+        *self.asked.lock().unwrap() += 1;
+        std::thread::sleep(self.delay);
+        if let Some(why) = &self.fail {
+            return Err(why.clone());
+        }
+        let side = bimcraft_core::geo::HEIGHT_TILE_SIDE;
+        let far = |v: u32| (f64::from(v) - 128.0) / 60.0;
+        let metres = (0..side * side).map(|i| (640.0 + 60.0 * (-far(i % side).powi(2) - far(i / side).powi(2)).exp()) as f32).collect();
+        Ok(bimcraft_core::geo::HeightTile { metres, side, cached: false })
+    }
+
     fn attribution(&self, what: &str) -> String {
         match what {
             "osm" => "Data (c) OpenStreetMap contributors (ODbL)".into(),
@@ -646,4 +659,140 @@ fn an_import_selects_its_buildings_and_offers_build_shell_for_them() {
     assert!(h.query_by_label_contains("of 2 buildings").is_some(), "the Build Shell box, for them");
     press(&mut h, "OK");
     assert_eq!(count(&h, "wall"), 4 + 8);
+}
+
+/// Site > Import Toposurface > `source`.
+fn terrain_from(h: &mut Harness<BimApp>, source: &str) {
+    press(h, "Site");
+    press(h, "Import Toposurface");
+    press(h, source);
+}
+
+#[test]
+fn terrain_from_elevation_data_is_fetched_on_a_thread_and_comes_in_as_one_step() {
+    let mut h = located(Arc::new(Fake::new()));
+    let steps = h.state().session.steps(false).len();
+    terrain_from(&mut h, "From Elevation Data…");
+    assert!(h.query_by_label_contains("[out:json]").is_none(), "no query for buildings");
+    type_into(&mut h, "Distance round the origin (m)", "300");
+    type_into(&mut h, "A height every", "20000");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!((count(&h, "toposurface"), h.state().session.steps(false).len()), (1, steps + 1));
+    // What came in is said, with the credit it is owed, and selected.
+    assert!(h.query_by_label_contains("A toposurface of 961 points").is_some());
+    assert!(h.query_by_label("Credit: elevation").is_some());
+    assert_eq!(h.state().selection, ids(&h, "toposurface"));
+    press(&mut h, "Close");
+    // A fetch that fails says why in the box and changes nothing.
+    let mut h = located(Arc::new(Fake { fail: Some("the service is away".into()), ..Fake::new() }));
+    terrain_from(&mut h, "From Elevation Data…");
+    type_into(&mut h, "A height every", "wide");
+    fetch(&mut h);
+    assert!(h.query_by_label_contains("is not a length").is_some());
+    type_into(&mut h, "A height every", "20000");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert!(h.query_by_label_contains("the service is away").is_some());
+    assert_eq!(count(&h, "toposurface"), 0);
+}
+
+/// The window over a project with a scan of 10 m of ground, 2 a class, and bushes over it; its file, written here.
+fn with_scan(classified: bool) -> Harness<'static, BimApp> {
+    let mut bytes = vec![0u8; 227];
+    bytes[..4].copy_from_slice(b"LASF");
+    (bytes[24], bytes[25]) = (1, 2);
+    bytes[94..96].copy_from_slice(&227u16.to_le_bytes());
+    bytes[96..100].copy_from_slice(&227u32.to_le_bytes());
+    bytes[105..107].copy_from_slice(&20u16.to_le_bytes());
+    for k in 0..3 {
+        bytes[131 + 8 * k..139 + 8 * k].copy_from_slice(&1f64.to_le_bytes());
+    }
+    let mut n = 0u32;
+    for i in 0..=40i32 {
+        for j in 0..=40i32 {
+            let z = 40 * i + (600.0 * (f64::from(j) / 9.0).sin()) as i32;
+            for (up, class) in [(0, 2u8), (1800, 4)] {
+                if up > 0 && (i % 4 != 1 || j % 5 != 2) {
+                    continue;
+                }
+                let mut r = [0u8; 20];
+                for (k, v) in [i * 250, j * 250, z + up].into_iter().enumerate() {
+                    r[4 * k..4 * k + 4].copy_from_slice(&v.to_le_bytes());
+                }
+                r[15] = if classified { class } else { 0 };
+                bytes.extend(r);
+                n += 1;
+            }
+        }
+    }
+    bytes[107..111].copy_from_slice(&n.to_le_bytes());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("survey.las");
+    std::fs::write(&path, bytes).unwrap();
+    let mut h = app("");
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().run("point_cloud", json!({"path": path, "units": "mm", "level": level, "spacing": 0})).expect("the scan is placed");
+    h.run();
+    h
+}
+
+#[test]
+fn ground_from_a_point_cloud_reads_its_ground_points_and_leaves_the_rest() {
+    let mut h = with_scan(true);
+    terrain_from(&mut h, "From Point Cloud…");
+    assert!(h.query_by_label("2  Ground").is_some() && h.query_by_label("4  Medium Vegetation").is_some());
+    type_into(&mut h, "One point every", "500");
+    press(&mut h, "OK");
+    let made = ids(&h, "toposurface");
+    assert_eq!((made.len(), &h.state().selection), (1, &made), "{}", h.state().status.text);
+    let Some(Element::Toposurface(t)) = h.state().session.model.elements.get(made[0]) else { panic!("none") };
+    let hi = t.points.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
+    let lo = t.points.iter().map(|p| p[2]).fold(f64::MAX, f64::min);
+    assert!(hi - lo < 2900.0, "no bush is ground: {lo} to {hi}");
+    // One nobody classified is read whole, and says so; none placed is said on the status bar.
+    let mut h = with_scan(false);
+    terrain_from(&mut h, "From Point Cloud…");
+    assert!(h.query_by_label_contains("This scan has no classification").is_some());
+    press(&mut h, "OK");
+    assert_eq!(count(&h, "toposurface"), 1);
+    let mut h = app(BOX);
+    terrain_from(&mut h, "From Point Cloud…");
+    assert!(h.state().status.error && h.state().status.text.contains("No point cloud is placed"));
+}
+
+/// The list, the two boxes and what they make, in the window's three looks: with `BIMCRAFT_SITE_DUMP` set to a folder.
+#[test]
+fn ground_from_elsewhere_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+        let tag = look.replace([' ', ','], "");
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("elsewhere-{tag}-{name}.png"))).unwrap();
+        };
+        let dress = |h: &mut Harness<BimApp>| {
+            h.set_size(egui::vec2(1280.0, 800.0));
+            press(h, "View");
+            press(h, "Dark Mode");
+            pick(h, Role::RadioButton, look);
+        };
+        let mut h = with_scan(true);
+        dress(&mut h);
+        press(&mut h, "Site");
+        press(&mut h, "Import Toposurface");
+        save(&mut h, "list");
+        press(&mut h, "From Point Cloud…");
+        save(&mut h, "cloud-box");
+        press(&mut h, "OK");
+        save(&mut h, "cloud-made");
+        let mut h = located(Arc::new(Fake::new()));
+        dress(&mut h);
+        terrain_from(&mut h, "From Elevation Data…");
+        save(&mut h, "terrain-box");
+        fetch(&mut h);
+        until_fetched(&mut h);
+        save(&mut h, "terrain-said");
+        press(&mut h, "Close");
+        save(&mut h, "terrain-made");
+    }
 }

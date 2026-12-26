@@ -421,6 +421,8 @@ pub(crate) struct Components<'a> {
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
     /// Each piece's corners, each once, by geometry: what a tilted copy's heights and outline in plan are found from.
     corners: BTreeMap<Key, Vec<Vec<[f64; 3]>>>,
+    /// The plant family's plants as a 3D view shows them, lighter ones at Coarse and Medium with the whole one.
+    plants: BTreeMap<Key, Vec<Piece>>,
 }
 
 /// The visible region used to decide which components to refine.
@@ -525,6 +527,7 @@ impl<'a> Components<'a> {
             extremes: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             corners: BTreeMap::new(),
+            plants: BTreeMap::new(),
         }
     }
 
@@ -839,8 +842,14 @@ impl<'a> Components<'a> {
     }
 
     /// Its pieces where it is placed, as the 3D view draws them ([`crate::hosting::Placement::solid`]): no outline in plan.
+    /// Its solids where it stands, as a 3D view shows them ([`Model::component_shown_pieces`]).
     pub(crate) fn solids(&mut self, c: &Component) -> Vec<Piece> {
         let placed = self.model.component_placement(c);
+        if self.model.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            let (key, model) = (self.key(c), self.model);
+            let shown = self.plants.entry(key).or_insert_with(|| model.component_shown_pieces(c));
+            return shown.iter().map(|pc| placed.solid(pc)).collect();
+        }
         self.local(c).iter().map(|pc| placed.solid(pc)).collect()
     }
 

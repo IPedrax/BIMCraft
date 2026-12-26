@@ -1134,6 +1134,8 @@ pub struct BimApp {
     shape_grip: Option<P2>,
     /// The selected floor as a grip's drag would leave it, plan or 3D, while it's dragged: its creases drawn over it.
     pub(crate) shape_preview: Option<bimcraft_core::model::Floor>,
+    /// What edit mode has worked out of the shape it shows.
+    pub(crate) shape_cache: shape::ShapeCache,
     /// What Modify Sub Elements has selected of the shaped floor's shape.
     pub(crate) shape_picked: Vec<crate::shape::Sub>,
     /// A shape point's height label clicked into a field: the point, and what's typed.
@@ -2522,6 +2524,7 @@ impl BimApp {
             shape_offset: "0".into(),
             shape_grip: None,
             shape_preview: None,
+            shape_cache: shape::ShapeCache::default(),
             shape_label_edit: None,
             shape_picked: Vec::new(),
             shape_label_rects: Vec::new(),

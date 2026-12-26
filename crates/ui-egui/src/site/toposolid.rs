@@ -95,13 +95,17 @@ impl BimApp {
                     self.toposolid_by_points_tool();
                 }
             });
-            let tip = msg!(
-                "Create from Import: a toposolid from a points file (CSV or text) or a drawing's points and contours at their elevations"
-            );
-            if big_button(ui, Icon::ImportCad, "Create from Import", self.site.import.is_some(), tip).clicked() {
-                self.open_toposolid_import();
-            }
-            self.import_toposurface_button(ui);
+            // What brings ground in, stacked: the tab keeps every panel in sight at the window's usual width.
+            crate::stacked(ui, |ui| {
+                let tip = msg!(
+                    "Create from Import: a toposolid from a points file (CSV or text) or a drawing's points and contours at their elevations"
+                );
+                if crate::stacked_button(ui, Icon::ImportCad, "Create from Import", self.site.import.is_some(), tip).clicked() {
+                    self.open_toposolid_import();
+                }
+                self.import_toposurface_button(ui);
+                self.flat_contours_button(ui);
+            });
         });
         let toposolid = self.selected_toposolid();
         let ground = toposolid.filter(|(_, sub)| !sub).map(|(id, _)| id);
@@ -126,21 +130,30 @@ impl BimApp {
             {
                 self.start_site_sketch(Of::Subdivide(id));
             }
-            let tip = msg!("Simplify Surface: keep the share of the selected toposolid's points that shape its top most");
-            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::ResetShape, "Simplify Surface", false, tip)).inner;
-            if r.on_disabled_hover_text(t(why)).clicked()
-                && let Some(id) = ground
-            {
-                self.site.simplify = Some(SimplifyBox { id, keep: "50".into(), error: None });
-            }
-            let on = matches!(self.tool, Tool::LabelContours(..));
-            let tip = msg!("Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation");
-            let r = ui.add_enabled_ui(toposolid.is_some(), |ui| big_button(ui, Icon::LabelContours, "Label Contours", on, tip)).inner;
-            if r.on_disabled_hover_text(t(why)).clicked()
-                && let Some((id, _)) = toposolid
-            {
-                self.set_tool(Tool::LabelContours(id, None));
-            }
+            // Simplify Surface and Label Contours stacked too, for the room the rest of the tab needs.
+            crate::stacked(ui, |ui| {
+                let tip = msg!("Simplify Surface: keep the share of the selected toposolid's points that shape its top most");
+                let r = ui
+                    .add_enabled_ui(ground.is_some(), |ui| crate::stacked_button(ui, Icon::ResetShape, "Simplify Surface", false, tip))
+                    .inner;
+                if r.on_disabled_hover_text(t(why)).clicked()
+                    && let Some(id) = ground
+                {
+                    self.site.simplify = Some(SimplifyBox { id, keep: "50".into(), error: None });
+                }
+                let on = matches!(self.tool, Tool::LabelContours(..));
+                let tip =
+                    msg!("Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation");
+                let r = ui
+                    .add_enabled_ui(toposolid.is_some(), |ui| crate::stacked_button(ui, Icon::LabelContours, "Label Contours", on, tip))
+                    .inner;
+                if r.on_disabled_hover_text(t(why)).clicked()
+                    && let Some((id, _)) = toposolid
+                {
+                    self.set_tool(Tool::LabelContours(id, None));
+                }
+                self.site_check_button(ui);
+            });
             // Graded Region, Excavate and Remove Excavation stacked three high, so the tab keeps every panel in sight.
             crate::stacked(ui, |ui| {
                 // Graded Region: the ground selected kept as existing, and a copy of it made the proposed ground to shape.
@@ -372,7 +385,7 @@ impl BimApp {
             .collect();
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let Some(b) = self.site.import.as_mut() else { return };
-        let (mut ok, mut close, mut browse) = (false, false, false);
+        let (mut ok, mut close, mut browse, mut flat) = (false, false, false, false);
         let r = Modal::new(UiId::unique("site-toposolid-import"), t("Create from Import")).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
@@ -430,6 +443,12 @@ impl BimApp {
                             ui.add_sized([300.0, 20.0], TextEdit::singleline(&mut b.layers).hint_text(t("All, or names with commas")))
                                 .labelled_by(l.id);
                             ui.end_row();
+                            ui.label("");
+                            flat = ui
+                                .link(t("Its contours are flat? Give them heights…"))
+                                .on_hover_text(t("Flat Contours: a line across the contours gives each its height"))
+                                .clicked();
+                            ui.end_row();
                         }
                     }
                     let l = ui.label(t("Simplify within"));
@@ -469,7 +488,11 @@ impl BimApp {
                 });
             });
         });
-        if browse {
+        if flat {
+            let cad = b.cad;
+            self.site.import = None;
+            self.open_flat_contours(cad);
+        } else if browse {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Points"), &["csv", "txt", "xyz", "pts"]);
             self.ask_file(ctx, dialog, false, |app, path| {
                 if let Some(b) = app.site.import.as_mut() {

@@ -236,6 +236,122 @@ fn a_plant_types_lists_open_under_their_field_whole_and_leave_the_dialog_as_it_w
     }
 }
 
+#[test]
+fn a_hedge_is_drawn_as_a_line_and_planted_as_the_options_bar_says() {
+    let mut h = app("");
+    press(&mut h, "Site");
+    press(&mut h, "Hedge");
+    assert!(h.query_by_label("Modify | Create Hedge Line").is_some());
+    pick(&mut h, Role::ComboBox, "Plant:");
+    press(&mut h, "Plant: Generic Shrub");
+    type_into(&mut h, "Spacing:", "1000");
+    pick(&mut h, Role::ComboBox, "Rows:");
+    press(&mut h, "2");
+    press(&mut h, "Stagger");
+    type_into(&mut h, "Age (years):", "3");
+    press(&mut h, "Line");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(6000.0, 0.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    // Seven along one row and six half a place on along the other, each three years old, in one group, selected.
+    let made = components(&h);
+    assert_eq!(made.len(), 13, "{}", h.state().status.text);
+    assert!(made.iter().all(|c| c.type_name == "Generic Shrub" && c.params.get("Age") == Some(&json!(3.0))), "{:?}", made[0].params);
+    assert_eq!(h.state().selection.len(), 1);
+    // A spacing that is no length stops Finish, said, with the line kept.
+    press(&mut h, "Site");
+    press(&mut h, "Hedge");
+    type_into(&mut h, "Spacing:", "near");
+    press(&mut h, "Line");
+    click(&mut h, P2(0.0, 5000.0));
+    click(&mut h, P2(6000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_some() && h.state().status.error && h.state().status.text.contains("near"), "{}", h.state().status.text);
+    assert_eq!(components(&h).len(), 13);
+}
+
+#[test]
+fn season_sets_the_month_of_the_view_on_screen() {
+    let mut h = app("");
+    let level = h.state().session.model.levels()[0].0;
+    let season = |h: &Harness<BimApp>, id: Id| bimcraft_core::graphics::graphics_of(&h.state().session.model, id).and_then(|g| g.season);
+    press(&mut h, "Site");
+    press(&mut h, "Season");
+    press(&mut h, "May");
+    assert_eq!(season(&h, level), Some(5), "{}", h.state().status.text);
+    press(&mut h, "Season");
+    press(&mut h, "None: in leaf");
+    assert_eq!(season(&h, level), None);
+}
+
+#[test]
+fn a_planting_areas_plants_take_an_age_in_properties() {
+    let bed = json!({"boundary": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "density": 1,
+                     "mix": [{"family": "Plant", "type": "Generic Tree"}]});
+    let mut h = app(&format!("planting_area {bed}"));
+    let id = ids(&h, "planting")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let share = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::PlantingArea(a)) => (a.mix[0].age, a.mix[0].planted_height),
+        _ => panic!("a planting area"),
+    };
+    h.get_by_role_and_label(Role::TextInput, "Age (years):").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Age (years):", "4");
+    press(&mut h, "Apply Plants");
+    assert_eq!(share(&h), (Some(4.0), None), "{}", h.state().status.text);
+    type_into(&mut h, "Height:", "1500");
+    press(&mut h, "Apply Plants");
+    assert_eq!(share(&h), (Some(4.0), Some(1500.0)), "{}", h.state().status.text);
+}
+
+/// Hedge, Season and a bed in bloom in the three looks, for looking at: with `BIMCRAFT_SITE_DUMP` set to a folder.
+#[test]
+fn planting_tools_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let l = bimcraft_core::plants::library().unwrap();
+    let blooms = |habit: &str| {
+        let e = l.entries.iter().find(|e| e.habit == habit && e.flower_color.is_some() && e.bloom.as_ref().is_some_and(|b| b.contains(&5)));
+        e.unwrap_or_else(|| panic!("no {habit} blooms in May")).botanical.clone()
+    };
+    let (tree, shrub) = (blooms("tree_round"), blooms("shrub"));
+    let bed = json!({"boundary": [[0, 0], [30000, 0], [30000, 16000], [0, 16000]], "density": 0.05,
+                     "mix": [{"family": "Plant", "type": tree, "age": 12}, {"family": "Plant", "type": tree, "age": 40},
+                             {"family": "Plant", "type": shrub}, {"family": "Plant", "type": "Generic Tree"}]});
+    let hedge = json!({"line": [[0, -3000], [30000, -3000]], "plant": {"family": "Plant", "type": shrub}, "spacing": 1500, "rows": 2, "stagger": true});
+    let script = format!("plant {}\nplant {}\nplanting_area {bed}\nhedge {hedge}", json!({"plant": tree}), json!({"plant": shrub}));
+    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+        let mut h = app(&script);
+        h.set_size(vec2(1280.0, 900.0));
+        press(&mut h, "View");
+        press(&mut h, "Dark Mode");
+        pick(&mut h, Role::RadioButton, look);
+        press(&mut h, "Site");
+        let tag = look.replace([' ', ','], "");
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("planting-{tag}-{name}.png"))).unwrap();
+        };
+        press(&mut h, "Season");
+        save(&mut h, "season");
+        press(&mut h, "May");
+        h.state_mut().fit();
+        save(&mut h, "plan");
+        press(&mut h, "Hedge");
+        save(&mut h, "hedge");
+        key(&mut h, Key::Escape);
+        press(&mut h, "Cancel Edit Mode");
+        h.state_mut().run("graphics", json!({"view": "{3D}", "season": 5, "style": "shaded"})).unwrap();
+        h.state_mut().open_sheet(crate::Sheet::View3D);
+        save(&mut h, "3d");
+        h.state_mut().selection = ids(&h, "planting");
+        save(&mut h, "properties");
+    }
+}
+
 /// The pickers' lists, each entry with its picture, for looking at: with `BIMCRAFT_SITE_DUMP` set to a folder.
 #[test]
 fn plant_type_screenshots() {
