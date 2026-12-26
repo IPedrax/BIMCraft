@@ -4121,7 +4121,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
         keep(&mut projection, prim, owner, part, None, caps.get(i).copied().unwrap_or(crate::lines::LineCap::Round));
     }
     projection.notes = over.notes;
-    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0 };
+    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0, full: None };
     Ok(Some((bg, projection)))
 }
 

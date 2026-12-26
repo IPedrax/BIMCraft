@@ -14,7 +14,6 @@ use std::sync::{Arc, Weak};
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_exact;
-use bimcraft_core::element_json_with;
 use bimcraft_core::family::profile::Choice;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::key_tables as core_key_tables;
