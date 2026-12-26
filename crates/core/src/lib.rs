@@ -237,6 +237,7 @@ pub mod fills;
 mod fixtures;
 #[cfg(test)]
 mod flip_tests;
+pub mod flips;
 #[cfg(test)]
 mod flow_tests;
 mod font;

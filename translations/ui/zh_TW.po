@@ -44355,6 +44355,94 @@ msgstr ""
 msgid "{} follows other parts of the family: take those along, or edit its path."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9147
+msgid "Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9144
+msgid "Click a flip arrow, or press Space, to turn it left/right or inside/outside."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9163
+msgid "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9159
+msgid "Click a wall to place the door; the pointer's side of the wall sets which side it opens to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9168
+msgid "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3072
+msgid "Control"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3077
+msgid "Flip Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1964
+msgid "Flip Arrow, Front/Back"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1963
+msgid "Flip Arrow, Left/Right"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3075
+msgid "Flip Arrow: an arrow that turns the family over in a project, shown while it is selected and never printed. Click where it goes in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:29
+msgid "Flip Arrows"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:27
+msgid "Flip front/back, about its insertion point"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:29
+msgid "Flip inside/outside (facing)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:28
+msgid "Flip left/right (hand)"
+msgstr ""
+
+#: crates/ui-egui/src/flips.rs:26
+msgid "Flip left/right, about its insertion point"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1729
+msgid "Flips"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:177
+msgid "It turns over as its flip arrows say. Delete them for a family that turns neither way."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3948
+msgid "Its family has no flip arrow for this way."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9149
+msgid "Its family has no flip arrows, so it turns over neither way."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:176
+msgid "On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1731
+msgid "Symbol Flips"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3082
+msgid "The family has this arrow already."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"

@@ -70,6 +70,7 @@ use bimcraft_core::family::{
     Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
     Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
+use bimcraft_core::flips::{FlipArrow, FlipWay};
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::units::Units;
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
@@ -500,9 +501,11 @@ pub(crate) enum Part {
     Text,
     Dot,
     Fill,
+    /// A flip arrow, and which way it turns an instance over.
+    Flip(FlipWay),
 }
 
-/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
+/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre, a label's point or a flip arrow's middle; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -592,6 +595,7 @@ impl SymbolText {
                 let corners = [[n(0.0), n(0.0)], [n(300.0), n(0.0)], [n(300.0), n(300.0)], [n(0.0), n(300.0)]];
                 SymbolText { fill: bimcraft_core::family::sketch::profile_lines(&corners), ..base }
             }
+            Part::Flip(_) => SymbolText { centre: [s("0"), s("0")], ..base },
         }
     }
 
@@ -650,6 +654,8 @@ impl SymbolText {
             t.fill = f.sketch.clone();
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
+        } else if let Some(a) = &y.flip {
+            (t.part, t.centre) = (Part::Flip(a.way), [ex(&a.at[0]), ex(&a.at[1])]);
         }
         t
     }
@@ -701,6 +707,7 @@ impl SymbolText {
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { sketch: self.fill.clone(), type_name, pattern }), ..base }
             }
+            Part::Flip(way) => Symbol { flip: Some(FlipArrow { way, at: centre }), ..base },
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
     }
@@ -1290,6 +1297,8 @@ impl FamilyEditor {
         let feet = units.imperial();
         let size = |metric: f64, inches: f64| if feet { inches * 25.4 } else { metric };
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
+        // Each on the line it turns the family about, so it stays where it was clicked.
+        let flip = |way: &str, at: [&str; 2]| json!({"flip": {"way": way, "at": at}});
         let family = if category == Category::TitleBlock {
             // The default standard's paper, border and title box; New Family starts on the open project's.
             bimcraft_core::family::title_block::starter(&Model::new("Title Block"))
@@ -1308,7 +1317,9 @@ impl FamilyEditor {
                    "types": {name: {}},
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
-                             block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+                             block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])],
+                   "symbols": [flip("hand", ["0", if category == Category::Door { "Wall Thickness / 2 + 150" } else { "-Wall Thickness / 2 - 150" }]),
+                               flip("facing", ["Width / 4", "0"])]})
         } else if category == Category::Baluster {
             // A square base, a turning of its own length, and a square top that takes up what is left of the Height a railing
             // gives it.
@@ -1330,8 +1341,14 @@ impl FamilyEditor {
             let (width, depth) = (size(1000.0, 36.0), size(600.0, 24.0));
             let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(depth)) } else { "1000 x 600".into() };
             json!({"category": category, "parameters": [length("Width", width), length("Depth", depth), length("Height", size(750.0, 30.0))],
-                   "types": {name: {}},
-                   "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
+            "types": {name: {}},
+            "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])],
+            // What is made left- and right-handed: a cabinet, a fixture, a desk.
+            "symbols": if matches!(category, Category::Casework | Category::Plumbing | Category::Furniture) {
+                vec![flip("hand", ["0", "-Depth / 2 - 150"])]
+            } else {
+                Vec::new()
+            }})
         };
         let mut family: Family = serde_json::from_value(family).unwrap_or_default();
         if category == Category::Window {
@@ -1964,6 +1981,14 @@ fn pick_name(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, name: St
     c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.as_str()));
 }
 
+/// The words for the way a flip arrow turns an instance over.
+pub(crate) fn flip_label(way: FlipWay) -> &'static str {
+    match way {
+        FlipWay::Hand => msg!("Left/Right"),
+        FlipWay::Facing => msg!("Front/Back"),
+    }
+}
+
 fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &StyleChoices) {
     let patterns = &choices.fill_patterns;
     use crate::adaptive_editor::{Field, Slot};
@@ -1982,6 +2007,11 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     // The view that shows the front of the plane it is drawn on: none of a level one, the plan's, which has no sides.
     let front = ed.symbols.get(i).and_then(|y| ed.plane_set().frame(&y.host).ok()).and_then(|f| front_in(f.z));
     let typed = ed.typed_text(i);
+    // The other way a flip arrow may turn to, where the family has no arrow for it yet.
+    let ways: Vec<FlipWay> = [FlipWay::Hand, FlipWay::Facing]
+        .into_iter()
+        .filter(|w| ed.symbols.get(i).is_some_and(|y| y.part == Part::Flip(*w)) || ed.flip_arrow(*w).is_none())
+        .collect();
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     document::group(ui, msg!("Constraints"), |ui| {
@@ -2079,6 +2109,12 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
             ui.end_row();
         }
+        if let Part::Flip(way) = &mut y.part {
+            ui.label(t("Flips"));
+            let options: Vec<(FlipWay, &str)> = ways.iter().map(|w| (*w, flip_label(*w))).collect();
+            choice(ui, format!("{} {n}", t(msg!("Symbol Flips"))), way, &options, w);
+            ui.end_row();
+        }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
         for (k, what) in [msg!("Symbol Centre X"), msg!("Symbol Centre Y")].into_iter().enumerate() {
             ui.label(format!("{} {}", t(centre), ["X", "Y"][k]));
@@ -2087,7 +2123,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         }
         // A text in one of the family's text types is as tall as its type says (Edit Type); one in the family's own lettering
         // has a height of its own.
-        if !typed {
+        if !typed && !matches!(y.part, Part::Flip(_)) {
             let size = if y.part == Part::Text { msg!("Height") } else { msg!("Radius") };
             ui.label(t(size));
             links.field(ui, format!("{} {n}", t(msg!("Symbol Radius"))), &mut y.radius, w, Holds::Length, (Field::Symbol(Slot::Radius), i));
@@ -2205,6 +2241,10 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 Some(&typed),
                 &params,
             ));
+        }
+        // A flip arrow is never printed: nothing else says how it is drawn.
+        if matches!(y.part, Part::Flip(_)) {
+            return;
         }
         // Drawn in a subcategory a view hides or restyles apart (a door's swing in Doors > Opening), or the category.
         if !subs.is_empty() || !y.subcategory.is_empty() {
@@ -2340,6 +2380,8 @@ impl FamilyEditor {
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),
+            Some(Part::Flip(FlipWay::Hand)) => t("Flip Arrow, Left/Right"),
+            Some(Part::Flip(FlipWay::Facing)) => t("Flip Arrow, Front/Back"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
@@ -2414,11 +2456,25 @@ impl FamilyEditor {
         self.selection.taken_out(select_box::Picked::Form(i));
     }
 
-    /// Symbol `i` taken away.
+    /// The symbol that is the family's flip arrow for `way`, if it has one.
+    pub(crate) fn flip_arrow(&self, way: FlipWay) -> Option<usize> {
+        self.symbols.iter().position(|y| y.part == Part::Flip(way))
+    }
+
+    /// Whether it has a flip arrow placed.
+    pub(crate) fn has_flip_arrows(&self) -> bool {
+        self.symbols.iter().any(|y| matches!(y.part, Part::Flip(_)))
+    }
+
+    /// Symbol `i` taken away. A door's or a window's last flip arrow taken out, it turns over neither way: with none placed
+    /// and nothing said, it would turn both.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
-            let gone = self.symbols.remove(i).ident.1;
-            self.forget_reference(gone);
+            let gone = self.symbols.remove(i);
+            self.forget_reference(gone.ident.1);
+            if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.has_flip_arrows() {
+                self.options.flip_arrows = false;
+            }
             self.selection.taken_out(select_box::Picked::Symbol(i));
         }
     }
@@ -3346,7 +3402,7 @@ mod tests {
         assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
         let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
         assert_eq!(SymbolText::of(&red).symbol().unwrap(), red);
-        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill] {
+        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill, Part::Flip(FlipWay::Hand)] {
             assert_eq!(SymbolText::of(&SymbolText::blank(part).symbol().unwrap()).part, part);
         }
         let p = Parameter { name: "Legs".into(), kind: Holds::YesNo, instance: true, value: json!(true), ..Parameter::default() };

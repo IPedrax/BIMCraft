@@ -237,6 +237,8 @@ impl FamilyEditor {
                     return Err(t("A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here.").to_string());
                 }
                 Picked::Form(i) => c.forms.push(i),
+                // A family takes one flip arrow a way, so there are no two of one.
+                Picked::Symbol(i) if self.is_flip_arrow(i) => {}
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
                 Picked::Nested(i) => c.nested.push(i),
@@ -248,6 +250,10 @@ impl FamilyEditor {
             return Err(t("Nothing selected here can be copied.").to_string());
         }
         if cut {
+            // What wasn't copied stays.
+            let copied: Vec<Picked> =
+                self.selection.items().iter().copied().filter(|p| !matches!(p, Picked::Symbol(i) if self.is_flip_arrow(*i))).collect();
+            self.selection.apply(&copied, super::select_box::How::Replace);
             self.delete_selected()?;
         }
         let said = tf("{} element(s) on the clipboard.", &[&clip.count().to_string()]);

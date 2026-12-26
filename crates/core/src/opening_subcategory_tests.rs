@@ -76,7 +76,8 @@ fn door(s: &mut Session) -> Id {
 fn the_starter_doors_and_windows_draw_their_swings_and_opening_lines_in_opening() {
     let s = Session::new();
     for (name, f) in s.model.families.iter().filter(|(_, f)| f.category.hosted()) {
-        for (i, y) in f.symbols.iter().enumerate() {
+        // A flip arrow is never drawn, so it is in none.
+        for (i, y) in f.symbols.iter().enumerate().filter(|(_, y)| y.flip.is_none()) {
             assert_eq!(y.subcategory.as_deref(), Some("Opening"), "{name}: symbol {}", i + 1);
         }
     }

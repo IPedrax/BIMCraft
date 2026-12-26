@@ -938,6 +938,11 @@ impl Canvas {
         }
     }
 
+    /// Whether a drag is moving something or drawing a box.
+    pub(crate) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     /// The model point the selection was taken by, while it is being dragged to move it.
     pub(crate) fn moving_from(&self) -> Option<P2> {
         match self.drag {
@@ -5033,6 +5038,7 @@ impl BimApp {
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
+        self.flip_arrow_overlay(ui, &model, &view, rect, &d);
         // A right click on Tab's chain takes it before the menu opens, as a click does; on a camera's mark it picks that
         // camera for its menu.
         if response.secondary_clicked() {
@@ -5684,15 +5690,9 @@ impl BimApp {
             }
             if let Some(w) = m.wall(o.host) {
                 let side = Axis::of(w).project(cursor).1 < walls::centre(m, w);
-                if door {
-                    if m.door_flips(o.family.as_deref(), &o.type_name).hand {
-                        params["flip_hand"] = json!(self.door_flip_hand);
-                        params["flip_facing"] = json!(side);
-                    }
-                } else {
-                    // The window's face is the pointer's side, or the other way round while Space asks for it.
-                    params["flip_facing"] = json!(side ^ self.window_flip_facing);
-                }
+                let family = o.family.as_deref();
+                let flips = if door { m.door_flips(family, &o.type_name) } else { m.window_flips(family) };
+                self.place_flipped(&mut params, door, side, flips);
             }
         }
         params
@@ -5894,10 +5894,9 @@ impl BimApp {
                 let door = matches!(self.tool, Tool::Door);
                 let cat = if door { "door" } else { "window" };
                 let p = self.opening_params(m, v, level, at, door);
-                // The placement takes the pending hinge or face; the next one starts as placed.
+                // The placement takes the pending hand and face; the next one starts as placed.
                 if self.run(cat, p).is_some() {
-                    self.door_flip_hand = false;
-                    self.window_flip_facing = false;
+                    self.forget_flips();
                 }
             }
             Tool::Room => {
