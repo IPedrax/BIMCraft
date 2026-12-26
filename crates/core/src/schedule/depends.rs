@@ -34,6 +34,7 @@ const DRAWN: &[&str] = &[
     "rebardetail",
     "region",
     "repeatingdetail",
+    crate::revisions::CLOUD,
     "schedule",
     "section",
     "spot",
@@ -89,6 +90,7 @@ fn near(m: &Model, cat: &str, name: &str) -> bool {
         _ => {
             m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
                 || crate::type_mark::unset(m, cat, name)
+                || crate::window_units::unset(m, cat, name)
                 || crate::key_tables::look(m, cat, name).is_some()
                 || super::families(m, cat).any(|f| f.parameters.iter().any(|p| p.name == name))
         }
@@ -102,6 +104,10 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
         return Reach::Whole;
     }
     let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
+    // A window's unit is the windows beside it in its wall.
+    if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+        return Reach::Whole;
+    }
     match from {
         None if near(m, cat, name) => Reach::Near,
         None => Reach::Whole,

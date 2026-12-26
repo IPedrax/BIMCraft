@@ -120,6 +120,11 @@ impl Default for PlaneRef {
 }
 
 impl PlaneRef {
+    /// Whether it is Ref. Level, what is drawn on nothing else is drawn on.
+    pub fn is_ref_level(&self) -> bool {
+        *self == PlaneRef::default()
+    }
+
     /// The plane or line it names.
     pub fn guid(&self) -> Guid {
         match self {
@@ -517,14 +522,18 @@ impl Family {
         settle_origin(&mut self.planes);
     }
 
-    /// Its forms, lines and adaptive points drawn on the plane or line `guid`: `form 2`, `line 1`, ``adaptive point `p3` ``.
+    /// Its forms, lines, symbols and adaptive points drawn on the plane or line `guid`: `form 2`, `line 1`, ``adaptive point `p3` ``.
     pub fn hosted_on(&self, guid: Guid) -> Vec<String> {
         let forms = self.forms.iter().enumerate().filter(|(_, f)| f.host.guid() == guid).map(|(i, _)| format!("form {}", i + 1));
         let lines = self.lines.iter().enumerate().filter(|(_, l)| l.host.guid() == guid).map(|(i, _)| format!("line {}", i + 1));
         let model = self.model_lines.iter().enumerate().filter(|(_, l)| l.host.guid() == guid);
         let lines = lines.chain(model.map(|(i, _)| format!("model line {}", i + 1)));
         let points = self.adaptive.iter().flat_map(|d| d.drawn_on(guid)).map(|id| format!("adaptive point `{id}`"));
-        forms.chain(lines).chain(points).chain(self.nested_on(guid)).collect()
+        let symbols = self.symbols.iter().enumerate().filter(|(_, y)| y.hosted() && y.host.guid() == guid);
+        let lines = lines.chain(symbols.map(|(i, _)| format!("symbol {}", i + 1)));
+        let arrays = self.arrays.iter().enumerate().filter(|(_, a)| a.host.is_some_and(|h| h.guid() == guid));
+        let arrays = arrays.map(|(i, _)| format!("array {}", i + 1));
+        forms.chain(lines).chain(points).chain(self.nested_on(guid)).chain(arrays).collect()
     }
 
     /// What is drawn on a plane or a line given another GUID (`planes` and `lines`: from, to) drawn on it still.
@@ -542,7 +551,9 @@ impl Family {
         self.forms.iter_mut().for_each(|f| follow(&mut f.host));
         self.lines.iter_mut().for_each(|l| follow(&mut l.host));
         self.model_lines.iter_mut().for_each(|l| follow(&mut l.host));
+        self.symbols.iter_mut().for_each(|y| follow(&mut y.host));
         self.nested_instances.iter_mut().for_each(|n| follow(&mut n.host));
+        self.arrays.iter_mut().filter_map(|a| a.host.as_mut()).for_each(follow);
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| follow(h)));
         let moved: Vec<(Guid, Guid)> = planes.iter().chain(lines).copied().collect();
         self.resolve_dimension_refs(&moved);
@@ -564,7 +575,9 @@ impl Family {
         self.forms.iter_mut().for_each(|f| resolve(&mut f.host));
         self.lines.iter_mut().for_each(|l| resolve(&mut l.host));
         self.model_lines.iter_mut().for_each(|l| resolve(&mut l.host));
+        self.symbols.iter_mut().for_each(|y| resolve(&mut y.host));
         self.nested_instances.iter_mut().for_each(|n| resolve(&mut n.host));
+        self.arrays.iter_mut().filter_map(|a| a.host.as_mut()).for_each(resolve);
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| resolve(h)));
         self.resolve_dimension_refs(&[]);
     }

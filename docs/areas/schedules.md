@@ -14,7 +14,9 @@ or windows under a name one of their families uses, unless it is that shared par
 others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
-no view draws.
+no view draws; its fields are a sheet's Number, Name, Type, Scale (its views', or its Scale Override), Created By, Approved
+By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), its current revision and that one's date, description and whom it was issued to and by, and the project
+parameters for sheets.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
 stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it
@@ -31,6 +33,15 @@ project that uses none holds nothing for it. It can be renamed or deleted as any
 `Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
 own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
 
+A Mark and a Comments field (`type_mark::ALL`) are there the same way, for each element of every category that has no Mark of
+its own: made when first given a value, each under one GUID in every project. A family's own Mark or Comments wins for its
+components. Planting schedules, whose rows are plants, don't list them.
+
+Every placed element has a Level and an Elevation from Level (`schedule::FROM_LEVEL`) in its schedule. The level is the one it
+is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
+elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
+wall's, a column's or a stair's base, a floor's top, a ceiling's underside, a run's centre line at its lower end.
+
 Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
 until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or
 their sills in line, or one over the other with a side in line; a wider gap holds a stud, and they are two. They must stand in the same phases and
@@ -41,15 +52,6 @@ along the wall), Unit Head Height and Unit Sill Height, its own where it stands 
 unit: a filter that hides one of its windows doesn't change them. A window schedule with `by_unit`
 (One Row per Unit) lists each unit once: Count counts it as one, Unit Count its windows, a totalled field adds its windows up, and one that
 differs among them reads `<varies>`.
-
-A Mark and a Comments field (`type_mark::ALL`) are there the same way, for each element of every category that has no Mark of
-its own: made when first given a value, each under one GUID in every project. A family's own Mark or Comments wins for its
-components. Planting schedules, whose rows are plants, don't list them.
-
-Every placed element has a Level and an Elevation from Level (`schedule::FROM_LEVEL`) in its schedule. The level is the one it
-is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
-elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
-wall's, a column's or a stair's base, a floor's top, a ceiling's underside, a run's centre line at its lower end.
 
 A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
 project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).

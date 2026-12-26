@@ -462,6 +462,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "mass",
     "modelgroup",
     "nested",
+    "array",
     "northarrow",
     "panelschedule",
     "plantingarea",

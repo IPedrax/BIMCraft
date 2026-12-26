@@ -141,6 +141,14 @@ impl FormLine {
         }
     }
 
+    /// Its points (its ends, a circle's centre), to change: not its turn or its radius.
+    pub fn points_mut(&mut self) -> Vec<&mut [Expr; 2]> {
+        match &mut self.curve {
+            FormCurve::Line { start, end, .. } => vec![start, end],
+            FormCurve::Circle { centre, .. } => vec![centre],
+        }
+    }
+
     /// Its points (its ends, a circle's centre) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
     pub fn map_points(&mut self, f: impl Fn(&[Expr; 2]) -> [Expr; 2], flip: bool) {
         match &mut self.curve {
@@ -530,23 +538,23 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), or as many as the build's
-/// [`super::Fineness`] needs, a circle's all round: what a
-/// form is built of, and what its loops are found from. It keeps its id and GUID.
+/// A line or an arc as straight pieces, none shorter than [`MIN_CHORD`] where the curve allows: an arc's [`SEGMENTS`] to a
+/// whole turn (at least one), or as many as the build's [`super::Fineness`] needs, a circle's all round: what a form is
+/// built of, and what its loops are found from. It keeps its id and GUID.
 pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
     use crate::curves::Curve;
     let curve = match &l.curve {
         Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
             let ax = Axis::new(points[0], points[1], arcs[0]);
-            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0));
             let len = ax.length();
+            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0)).min(most_chords(len, 1));
             let mut pts: Vec<P2> = (0..n).map(|k| ax.at(len * k as f64 / n as f64, 0.0)).collect();
             pts[0] = points[0];
             pts.push(points[1]);
             Curve::Poly { points: pts, arcs: Vec::new(), closed: false }
         }
         Curve::Circle { centre, radius } => {
-            let n = super::fineness::ring(*radius);
+            let n = super::fineness::ring(*radius).min(most_chords(std::f64::consts::TAU * radius, 3));
             let ring = (0..n)
                 .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
@@ -556,6 +564,15 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
         other => other.clone(),
     };
     SketchLine { curve, ..l.clone() }
+}
+
+/// The shortest chord a curve is cut into, mm: past what a sketch joins ([`crate::sketch::JOIN`]), so the smallest arc or
+/// circle a sketch takes isn't refused as a polyline with points too close to tell apart.
+const MIN_CHORD: f64 = 2.0 * crate::sketch::JOIN;
+
+/// The most chords a curve `length` mm long is cut into, none shorter than [`MIN_CHORD`], and never fewer than `least`.
+fn most_chords(length: f64, least: usize) -> usize {
+    if length.is_finite() && length > 0.0 { ((length / MIN_CHORD).floor() as usize).max(least) } else { least }
 }
 
 /// The most edges of other forms a sketch snaps to and picks.
@@ -572,6 +589,10 @@ const CREASE: f64 = 20.0;
 pub struct Targets {
     pub traces: Vec<(P2, P2)>,
     pub segments: Vec<(P2, P2)>,
+    /// The plan's symbols, on a sketch whose plane is level (a region's on Ref. Level): each as its curve (an arc by its
+    /// centre and quadrants as well as its ends) and a text's or a label's point (`anchors`).
+    pub curves: Vec<crate::curves::Curve>,
+    pub anchors: Vec<P2>,
 }
 
 /// The edges of solid `tris` as drawn: where two faces meet at more than [`CREASE`], or where a face has no neighbour.
@@ -654,6 +675,19 @@ impl super::Family {
             let ((p, _), (q, _)) = (f.local(a), f.local(b));
             if p.dist(q) > TOL {
                 t.segments.push((p, q));
+            }
+        }
+        // The symbols, drawn in the plan, on a level plane facing up (a region's sketch, a form's on a level): where they
+        // stand on it, turned and moved but never over.
+        if f.z[2] > 1.0 - 1e-9
+            && let Ok(shapes) = self.snap_shapes(values)
+        {
+            let on = |p: P2| f.local([p.0, p.1, f.origin[2]]).0;
+            for (_, shape) in shapes {
+                match shape.moved(on) {
+                    super::SnapShape::Curve(c) => t.curves.push(c),
+                    super::SnapShape::Anchor(p) => t.anchors.push(p),
+                }
             }
         }
         t

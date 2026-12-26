@@ -241,7 +241,17 @@ pub fn rows(category: &str) -> &'static [Def] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
-            ("Other", "size", msg!("Size"), Text),
+            ("Identity Data", "created_by", msg!("Created By"), Text),
+            ("Identity Data", "approved_by", msg!("Approved By"), Text),
+            ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
+            ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
+            ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),
+            ("Identity Data", "current_revision_issued_to", msg!("Current Revision Issued To"), Shown),
+            ("Identity Data", "current_revision_issued_by", msg!("Current Revision Issued By"), Shown),
+            ("Identity Data", "date", msg!("Date"), Text),
+            ("Graphics", "scale", msg!("Scale"), Shown),
+            ("Graphics", "scale_override", msg!("Scale Override"), Text),
         ],
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),

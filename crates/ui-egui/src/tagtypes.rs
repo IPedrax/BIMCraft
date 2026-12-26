@@ -76,6 +76,7 @@ impl TagTypeDialog {
         p["whole_unit"] = json!(self.t.whole_unit);
         p["width"] = json!(self.t.width);
         p["align"] = json!(self.t.align);
+        p["family"] = json!(self.t.family);
         p["default"] = json!(default);
         p
     }
@@ -480,6 +481,15 @@ impl BimApp {
             names.push(d.name.clone());
         }
         let fields: Vec<String> = bimcraft_core::tag_types::fields(&model, &d.t.of).into_iter().map(|(n, _)| n).collect();
+        // Annotation families as big on paper at any scale, each type of one: what a tag may be drawn by.
+        let families: Vec<(String, String, String)> = model
+            .families
+            .iter()
+            .filter(|(_, f)| f.is_annotation() && f.scale_with_view)
+            .flat_map(|(n, f)| f.types.keys().map(move |ty| (if f.types.len() > 1 { format!("{n} : {ty}") } else { n.clone() }, n, ty)))
+            .map(|(said, n, ty)| (said, n.clone(), ty.clone()))
+            .collect();
+        let mut edit = None;
         let host = d.elements.iter().find_map(|id| match model.elements.get(*id) {
             Some(Element::Tag(t)) => Some(t.host),
             _ => None,
@@ -501,8 +511,35 @@ impl BimApp {
                             (name.clone(), said)
                         })
                         .collect();
-                    tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
-                    if let Some(host) = host {
+                    let words = t("Words and a shape").to_string();
+                    let drawn = d.t.family.as_ref().and_then(|h| {
+                        let ty = h.type_name(model.families.get(&h.family)?);
+                        families.iter().find(|(_, n, x)| *n == h.family && x == ty)
+                    });
+                    let was = drawn.map_or_else(|| words.clone(), |f| f.0.clone());
+                    let mut now = was.clone();
+                    let all: Vec<String> = std::iter::once(words).chain(families.iter().map(|f| f.0.clone())).collect();
+                    tb.pick(t("Drawn By"), &mut now, &all);
+                    if now != was {
+                        let picked = families.iter().find(|f| f.0 == now);
+                        d.t.family = picked.and_then(|(_, n, ty)| serde_json::from_value(json!({"family": n, "type": ty})).ok());
+                    }
+                    if let Some(h) = &d.t.family {
+                        tb.full(|ui| {
+                            ui.label(t("Its lines, labels and lettering are the family's: change them in the Family Editor."));
+                            // What is changed here is kept first.
+                            if ui.button(t("Edit Family")).clicked() {
+                                edit = Some(h.family.clone());
+                            }
+                        });
+                        tb.full(|ui| {
+                            let said = format!("{}: {}", t("It can show"), fields.join(", "));
+                            ui.add(egui::Label::new(egui::RichText::new(said).color(crate::style::pal().muted)).wrap());
+                        });
+                    } else {
+                        tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
+                    }
+                    if let Some(host) = host.filter(|_| d.t.family.is_none()) {
                         let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
                         tb.shown(t("Preview"), &says);
                     }
@@ -512,33 +549,36 @@ impl BimApp {
                     } else {
                         tb.check(&label, &mut d.default);
                     }
-                    tb.group("Graphics");
-                    let own = t("Drawing's lettering").to_string();
-                    let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();
-                    let mut now = d.t.text_type.clone().unwrap_or_else(|| own.clone());
-                    tb.pick(t("Text Type"), &mut now, &texts);
-                    d.t.text_type = (now != own).then_some(now);
-                    let shapes: Vec<String> = TagShape::ALL.iter().map(|s| t(s.name()).to_string()).collect();
-                    let mut now = t(d.t.shape.name()).to_string();
-                    tb.pick(t("Shape"), &mut now, &shapes);
-                    d.t.shape = TagShape::ALL.into_iter().find(|s| t(s.name()) == now).unwrap_or(d.t.shape);
-                    let mut wraps = d.t.width.is_some();
-                    tb.check(t("Break Long Lines"), &mut wraps);
-                    d.t.width = wraps.then(|| d.t.width.unwrap_or(keynotes::WIDTH));
-                    if let Some(width) = &mut d.t.width {
-                        let wide = DragValue::new(width).range(MIN_WIDTH..=MAX_WIDTH).speed(0.5).max_decimals(1).suffix(" mm");
-                        tb.drag(t("Width on Paper"), wide);
+                    if d.t.family.is_none() {
+                        tb.group("Graphics");
+                        let own = t("Drawing's lettering").to_string();
+                        let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();
+                        let mut now = d.t.text_type.clone().unwrap_or_else(|| own.clone());
+                        tb.pick(t("Text Type"), &mut now, &texts);
+                        d.t.text_type = (now != own).then_some(now);
+                        let shapes: Vec<String> = TagShape::ALL.iter().map(|s| t(s.name()).to_string()).collect();
+                        let mut now = t(d.t.shape.name()).to_string();
+                        tb.pick(t("Shape"), &mut now, &shapes);
+                        d.t.shape = TagShape::ALL.into_iter().find(|s| t(s.name()) == now).unwrap_or(d.t.shape);
+                        let mut wraps = d.t.width.is_some();
+                        tb.check(t("Break Long Lines"), &mut wraps);
+                        d.t.width = wraps.then(|| d.t.width.unwrap_or(keynotes::WIDTH));
+                        if let Some(width) = &mut d.t.width {
+                            let wide = DragValue::new(width).range(MIN_WIDTH..=MAX_WIDTH).speed(0.5).max_decimals(1).suffix(" mm");
+                            tb.drag(t("Width on Paper"), wide);
+                        }
+                        let stand =
+                            [(TextAlign::Left, msg!("Left")), (TextAlign::Center, msg!("Center")), (TextAlign::Right, msg!("Right"))];
+                        one_of(tb, msg!("Text Alignment"), &mut d.t.align, &stand);
+                        let mut clear = d.t.background == TagBackground::Clear;
+                        tb.check(t("Transparent Background"), &mut clear);
+                        d.t.background = if clear { TagBackground::Clear } else { TagBackground::Solid };
                     }
-                    let stand = [(TextAlign::Left, msg!("Left")), (TextAlign::Center, msg!("Center")), (TextAlign::Right, msg!("Right"))];
-                    one_of(tb, msg!("Text Alignment"), &mut d.t.align, &stand);
-                    let mut clear = d.t.background == TagBackground::Clear;
-                    tb.check(t("Transparent Background"), &mut clear);
-                    d.t.background = if clear { TagBackground::Clear } else { TagBackground::Solid };
                     tb.group("Placement");
                     one_of(tb, msg!("Position"), &mut d.t.position, &TagPosition::ALL.map(|p| (p, p.name())));
                     // Beside and Centered keep no gap: the first is as far as a tag of no type, the second on the middle.
                     if !matches!(d.t.position, TagPosition::Beside | TagPosition::Centered) {
-                        let gap = DragValue::new(&mut d.t.gap).range(0.0..=MAX_GAP).speed(0.1).max_decimals(2).suffix(" mm");
+                        let gap = crate::textformat::on_paper(DragValue::new(&mut d.t.gap).range(0.0..=MAX_GAP).speed(0.1), model.units);
                         tb.drag(t("Gap on Paper"), gap);
                     }
                     let lies = [
@@ -553,7 +593,8 @@ impl BimApp {
                     one_of(tb, msg!("Leader"), &mut d.t.leader, &TagLeader::ALL.map(|l| (l, l.name())));
                     one_of(tb, "Leader Arrowhead", &mut d.t.leader_arrowhead, &crate::spots::ARROWHEADS);
                     if d.t.leader_arrowhead != Arrowhead::None {
-                        let size = DragValue::new(&mut d.t.arrowhead_size).range(0.0..=MAX_HEAD).speed(0.1).max_decimals(2).suffix(" mm");
+                        let size = DragValue::new(&mut d.t.arrowhead_size).range(0.0..=MAX_HEAD).speed(0.1);
+                        let size = crate::textformat::on_paper(size, model.units);
                         tb.drag(t("Arrowhead Size"), size);
                     }
                 });
@@ -584,6 +625,7 @@ impl BimApp {
             },
             None => {}
         }
+        ok |= edit.is_some();
         if ok || apply {
             let was = model.tag_defaults.values().any(|n| *n == d.name);
             let changed = model.tag_types.get(&d.name) != Some(&d.t) || was != d.default;
@@ -601,6 +643,12 @@ impl BimApp {
                 result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
             }
             match result {
+                Ok(()) if edit.is_some() => {
+                    if let Some(f) = edit {
+                        self.edit_family(&f);
+                    }
+                    return;
+                }
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),

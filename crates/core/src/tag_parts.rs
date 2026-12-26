@@ -279,11 +279,6 @@ impl Model {
         t.part.is_some() || self.tag_type(t).is_some_and(|ty| ty.of == KIND)
     }
 
-    /// The view a tag is drawn in: its own, else its host's level.
-    fn tag_view(&self, t: &Tag) -> Option<Guid> {
-        t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))
-    }
-
     /// The part of element `id` at point `p` of plan, section or elevation `view` that has a material of its own: its trim there, or the
     /// layer the view cuts; none where the view cuts none.
     pub fn part_at(&self, id: Id, view: Guid, p: P2) -> Option<Guid> {

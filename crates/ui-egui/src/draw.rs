@@ -8,6 +8,7 @@ use bimcraft_core::curves::{self, Curve, Fields};
 use bimcraft_core::draw::{self, Options};
 pub(crate) use bimcraft_core::draw::{Shape, element_curve};
 use bimcraft_core::geom::P2;
+use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::walls;
@@ -89,8 +90,9 @@ pub struct Drawing {
     pub grip: Option<(Id, P2)>,
     /// Revit's Insulation: the Detail Line tool draws batt insulation this wide, as typed, instead of lines.
     pub insulation: Option<String>,
-    /// Revit's Revision Cloud: the Detail Line tool draws clouds of scallops this long, of this revision, as typed.
-    pub cloud: Option<(String, String)>,
+    /// Revit's Revision Cloud: the Detail Line tool draws clouds of arcs this long, as typed (blank, as long on paper as the
+    /// project says), of this revision (none, the last not issued).
+    pub cloud: Option<(String, Option<Guid>)>,
     /// The Detail Line tool draws area lines, on the area plan on screen (`areas.rs`).
     pub area: bool,
     /// The Callout tool's scale, `1 : detail_scale`, and the name and number its view takes.
@@ -150,6 +152,41 @@ impl Default for Drawing {
 pub fn offset_line(a: P2, b: P2, by: f64) -> [P2; 2] {
     let n = (b - a).unit().perp() * by;
     [a + n, b + n]
+}
+
+/// A Draw panel's shapes, a small button each, in two rows as Revit's are (the first row the longer): what every sketch's
+/// Draw panel lays out, a project's and the Family Editor's alike, so it is two rows high wherever it is. `on` says which is
+/// pressed; `extra` adds buttons at the end of the second row (Pick Walls). The shape clicked, if one was.
+pub(crate) fn shape_rows(
+    ui: &mut egui::Ui,
+    shapes: &[Shape],
+    on: impl Fn(Shape) -> bool,
+    extra: impl FnOnce(&mut egui::Ui),
+) -> Option<Shape> {
+    let mut picked = None;
+    let mut extra = Some(extra);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let half = shapes.len().div_ceil(2).max(1);
+        let rows: Vec<&[Shape]> = shapes.chunks(half).chain(std::iter::repeat_n(&[][..], 2)).take(2).collect();
+        for (k, row) in rows.into_iter().enumerate() {
+            // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
+            crate::clipboard::row(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                for &s in row {
+                    if small_button(ui, icon(s), s.label(), on(s), tip(s)).clicked() {
+                        picked = Some(s);
+                    }
+                }
+                if k == 1
+                    && let Some(extra) = extra.take()
+                {
+                    extra(ui);
+                }
+            });
+        }
+    });
+    picked
 }
 
 /// The icon a shape's button shows.
@@ -220,7 +257,7 @@ impl BimApp {
     /// The shape `target` draws from now, its points so far dropped: a chain going on from where it is.
     pub(crate) fn set_shape(&mut self, target: Target, shape: Shape) {
         if target == Target::Sketch && self.editing_roof_profile() && !matches!(shape, Shape::Line | Shape::Polyline) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("An extrusion roof profile supports straight lines and polylines").into(),
                 error: true,
                 folders: Vec::new(),
@@ -228,7 +265,7 @@ impl BimApp {
             return;
         }
         if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
                 error: true,
                 folders: Vec::new(),
@@ -304,7 +341,7 @@ impl BimApp {
         if d.insulation.is_some() || d.cloud.is_some() {
             match (&d.insulation, &d.cloud) {
                 (Some(w), _) if length(w) => return Some((Field::Width, w)),
-                (_, Some((arc, _))) if length(arc) => return Some((Field::ArcLength, arc)),
+                (_, Some((arc, _))) if !arc.trim().is_empty() && length(arc) => return Some((Field::ArcLength, arc)),
                 _ => {}
             }
         }
@@ -336,7 +373,7 @@ impl BimApp {
         }
     }
 
-    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are.
+    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are ([`shape_rows`]).
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
         // A curtain wall's profile: straight lines only, as its grid is cut along them.
@@ -363,32 +400,29 @@ impl BimApp {
             Target::Wall => matches!(self.tool, Tool::Wall(_)),
             Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
         };
+        let mut picked = None;
+        let mut pick_walls = false;
         panel(ui, msg!("Draw"), |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let half = shapes.len().div_ceil(2).max(1);
-                for (k, row) in shapes.chunks(half).enumerate() {
-                    // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
-                    crate::clipboard::row(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 1.0;
-                        for &s in row {
-                            let on = s == now && !picking_walls && drawing;
-                            if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
-                                self.set_shape(target, s);
-                            }
-                        }
-                        if target == Target::Sketch && k == 1 && !profile && !curtain {
-                            let tip = msg!("Pick Walls: a boundary line along each wall clicked");
-                            if small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked() {
-                                // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
-                                self.leave_walls_outline();
-                                self.tool = Tool::SketchPick;
-                            }
-                        }
-                    });
-                }
-            });
+            picked = shape_rows(
+                ui,
+                &shapes,
+                |s| s == now && !picking_walls && drawing,
+                |ui| {
+                    if target == Target::Sketch && !profile && !curtain {
+                        let tip = msg!("Pick Walls: a boundary line along each wall clicked");
+                        pick_walls = small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked();
+                    }
+                },
+            );
         });
+        if let Some(s) = picked {
+            self.set_shape(target, s);
+        }
+        if pick_walls {
+            // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
+            self.leave_walls_outline();
+            self.tool = Tool::SketchPick;
+        }
     }
 
     /// The Options Bar's Sides, Radius and Offset, for the shapes that take them.
@@ -699,11 +733,11 @@ impl BimApp {
         if self.drawing.centre_mark && round {
             p["centre_mark"] = json!(true);
         }
-        // An arc length that isn't one is refused before this (`options_error`), so the default here is never taken.
+        // An arc length typed that isn't one is refused before this (`options_error`).
         if let Some((arc, revision)) = &self.drawing.cloud {
-            p["cloud"] = json!(self.session.model.units.parse(arc).unwrap_or(500.0));
-            if !revision.trim().is_empty() {
-                p["revision"] = json!(revision.trim());
+            p["cloud"] = self.session.model.units.parse(arc).map_or(json!(bimcraft_core::revisions::PAPER), |a| json!(a));
+            if let Some(g) = revision.filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued)) {
+                p["revision"] = json!(g);
             }
         }
     }
@@ -728,6 +762,16 @@ impl BimApp {
             && (self.shape() == Shape::Polyline || (self.drawing.cloud.is_some() && self.shape() == Shape::Line))
     }
 
+    /// Revision Cloud: the Detail Line tool drawing clouds, a rectangle until another shape is picked.
+    pub(crate) fn revision_cloud_tool(&mut self) {
+        self.set_tool(Tool::DetailLine(Vec::new()));
+        (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
+        self.drawing.detail = Shape::Rectangle;
+        if let Some(view) = self.plan_key() {
+            self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
+        }
+    }
+
     /// Annotate's Detail panel: Detail Line, Insulation (detail lines drawn as batt insulation), Revision Cloud, and detail
     /// groups.
     pub(crate) fn detail_panel(&mut self, ui: &mut Ui) {
@@ -741,6 +785,11 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, None);
             }
+            let tip = msg!("Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it");
+            let placing = self.tool == Tool::Component && self.placing_detail_item().is_some();
+            if crate::big_button(ui, Icon::Component, "Detail Component", placing, tip).clicked() {
+                self.detail_component_tool();
+            }
             let tip = msg!("Insulation: batt insulation drawn along each line, its width on the Options Bar");
             if crate::big_button(ui, Icon::Insulation, "Insulation", drawing && self.drawing.insulation.is_some(), tip).clicked() {
                 self.set_tool(Tool::DetailLine(Vec::new()));
@@ -750,12 +799,7 @@ impl BimApp {
                 "Revision Cloud: a cloud round what changed, of the revision on the Options Bar; a rectangle by default, any shape from the Draw panel"
             );
             if crate::big_button(ui, Icon::RevisionCloud, "Revision Cloud", drawing && self.drawing.cloud.is_some(), tip).clicked() {
-                self.set_tool(Tool::DetailLine(Vec::new()));
-                (self.drawing.insulation, self.drawing.cloud) = (None, Some(("500".into(), String::new())));
-                self.drawing.detail = Shape::Rectangle;
-                if let Some(view) = self.plan_key() {
-                    self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
-                }
+                self.revision_cloud_tool();
             }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {
@@ -776,6 +820,29 @@ impl BimApp {
         });
     }
 
+    /// Annotate > Detail Component: the Component tool on a detail item's type, the one picked before when it was one, else
+    /// the first the project has; none loaded, the status bar says how to make one.
+    pub(crate) fn detail_component_tool(&mut self) {
+        let m = &self.session.model;
+        let kept = self.placing_detail_item();
+        let first = || {
+            m.families.iter().filter(|(_, f)| f.is_detail_item()).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone())))
+        };
+        match kept.or_else(first) {
+            Some(picked) => {
+                self.component = Some(picked);
+                self.set_tool(Tool::Component);
+            }
+            None => {
+                self.status = Status {
+                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Items, or load one.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+        }
+    }
+
     /// The Options Bar's Width while drawing insulation.
     pub(crate) fn insulation_options(&mut self, ui: &mut Ui) {
         let bad = self.unreadable().map(|(f, _)| f);
@@ -783,11 +850,17 @@ impl BimApp {
             let l = ui.label(t("Width:"));
             ui.add(field(w, 70.0, bad == Some(Field::Width))).labelled_by(l.id);
         }
+        let mut list = false;
         if let Some((arc, revision)) = &mut self.drawing.cloud {
-            let l = ui.label(t("Arc Length:"));
-            ui.add(field(arc, 70.0, bad == Some(Field::ArcLength))).labelled_by(l.id);
+            let model = &self.session.model;
             let l = ui.label(t("Revision:"));
-            ui.add(TextEdit::singleline(revision).desired_width(90.0)).labelled_by(l.id);
+            list = crate::revisions::open_combo(ui, l.id, model, revision);
+            let l = ui.label(t("Arc Length:"));
+            let hint = crate::revisions::paper_arc(model);
+            ui.add(field(arc, 110.0, bad == Some(Field::ArcLength)).hint_text(hint)).labelled_by(l.id);
+        }
+        if list {
+            self.open_revisions();
         }
     }
 

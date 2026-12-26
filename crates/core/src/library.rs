@@ -95,6 +95,7 @@ pub enum Kind {
     PrintSet,
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
+    RevisionNumbering,
     /// A project's plant database, and a plant of one, named `database: botanical name`.
     PlantDatabase,
     Plant,
@@ -153,6 +154,7 @@ impl Kind {
             Kind::CoordinatePoint => "coordinate point".into(),
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
+            Kind::RevisionNumbering => ui_msg!("revision numbering").into(),
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
@@ -207,6 +209,7 @@ impl Kind {
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
+            "revision-numbering" => Kind::RevisionNumbering,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
             "key-table" => Kind::KeyTable,
@@ -263,6 +266,7 @@ impl fmt::Display for Kind {
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
+            Kind::RevisionNumbering => f.write_str("revision-numbering"),
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
@@ -889,6 +893,7 @@ impl Model {
                 "ceiling" => self.types.ceiling.remove(name).is_some(),
                 "railing" => self.types.railing.remove(name).is_some(),
                 "room" => self.types.room.remove(name).is_some(),
+                "sheet" => self.types.sheet.remove(name).is_some(),
                 "stair" => self.types.stair.remove(name).is_some(),
                 "ramp" => self.types.ramp.remove(name).is_some(),
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
@@ -944,6 +949,7 @@ impl Model {
                 "ceiling" => mv(&mut self.types.ceiling, from, to),
                 "railing" => mv(&mut self.types.railing, from, to),
                 "room" => mv(&mut self.types.room, from, to),
+                "sheet" => mv(&mut self.types.sheet, from, to),
                 "stair" => mv(&mut self.types.stair, from, to),
                 "ramp" => mv(&mut self.types.ramp, from, to),
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
@@ -959,12 +965,29 @@ impl Model {
                 _ => false,
             },
             Kind::FamilyType => match (from.split_once(": "), to.split_once(": ")) {
-                (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new)),
+                (Some((f, old)), Some((g, new))) if f == g => {
+                    for h in self.heads_mut().filter(|h| h.family == f && h.type_name.as_deref() == Some(old)) {
+                        h.type_name = Some(new.to_string());
+                    }
+                    self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new))
+                }
                 _ => false,
             },
             Kind::GridType => mv(&mut self.grid_types, from, to),
             _ => false,
         }
+    }
+
+    /// The annotation families the project's types of marks are drawn by: section, elevation, level, spot, grid and tag types'.
+    pub(crate) fn heads_mut(&mut self) -> impl Iterator<Item = &mut crate::headings::HeadingFamily> {
+        let sections = self.section_types.values_mut().flat_map(|t| [&mut t.heading.family, &mut t.start_family, &mut t.end_family]);
+        sections
+            .chain(self.elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.level_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.spot_elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.grid_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.tag_types.values_mut().map(|t| &mut t.family))
+            .flatten()
     }
 
     /// The entries of `kinds` (see [`PURGE_KINDS`]) nothing names, as one pass of Purge Unused would take them out. Each
@@ -1047,6 +1070,7 @@ impl Model {
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
+        add(Kind::Type("sheet".into()), &mut t.sheet.keys());
         add(Kind::Type("stair".into()), &mut t.stair.keys());
         add(Kind::Type("ramp".into()), &mut t.ramp.keys());
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
@@ -1118,6 +1142,7 @@ impl Model {
         let plants: Vec<String> =
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
         add(Kind::Plant, &mut plants.iter());
+        add(Kind::RevisionNumbering, &mut self.revision_numberings.keys());
         out
     }
 
@@ -1260,6 +1285,13 @@ impl Model {
             add(&mut out, "member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)));
             owner_end(PartOwner::ModelGroup, out.len());
         }
+        let revisions = self.revisions.iter().enumerate();
+        out.extend(
+            revisions.map(|(index, r)| {
+                (r.id, Part { what: "revision", of: "the project".to_string(), owner: String::new(), index, guid: r.guid })
+            }),
+        );
+        owner_end(PartOwner::Project, out.len());
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
         for (id, e) in self.elements.iter() {
@@ -1612,6 +1644,8 @@ impl Model {
         for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
+        // Clouds and sheets name revisions by GUID, so those stay.
+        self.revisions.iter_mut().for_each(|x| x.id = 0);
         for e in self.elements.values_mut() {
             if let crate::model::Element::Wall(w) = e {
                 if let Some(c) = &mut w.curtain {
@@ -1935,6 +1969,8 @@ impl crate::model::Element {
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
             Element::ModelGroup(g) => f(&Kind::ModelGroup, &mut g.type_name),
+            Element::Array(a) if a.host.is_some() => {}
+            Element::Array(a) => f(if a.detail { &Kind::DetailGroup } else { &Kind::ModelGroup }, &mut a.group_type),
             Element::RepeatingDetail(r) => f(&Kind::DetailGroup, &mut r.type_name),
             Element::FilledRegion(r) => {
                 f(&Kind::FilledRegionType, &mut r.type_name);
@@ -1971,8 +2007,8 @@ impl crate::model::Element {
                     f(&Kind::ElevationType, t);
                 }
             }
-            // Neither the built-in one nor none is an entry of the library.
-            Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
+            // A sheet of no type (a file of 22 before it is given one) names none.
+            Element::Sheet(sh) if !sh.type_name.is_empty() => f(&Kind::Type(category), &mut sh.type_name),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
                     f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
@@ -2083,6 +2119,10 @@ impl Model {
                 f(&Kind::Material, &mut section.material);
             }
         }
+        // A sheet type's title block is a type of a title block family.
+        for tb in t.sheet.values_mut().filter_map(|x| x.title_block.as_mut()) {
+            family_and_type(&mut tb.family, &mut tb.type_name, f);
+        }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
             if let Some(floor) = &mut r.floor {
@@ -2155,6 +2195,9 @@ impl Model {
             for name in t.parts.iter_mut().filter_map(|p| p.text_type.as_mut()).chain(t.text_type.as_mut()) {
                 f(&Kind::TextType, name);
             }
+            if let Some(h) = &mut t.family {
+                f(&Kind::Family, &mut h.family);
+            }
         }
         for t in self.level_types.values_mut() {
             if let Some(h) = &mut t.heading.family {
@@ -2175,9 +2218,6 @@ impl Model {
             for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
             }
-        }
-        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
-            f(&Kind::Picture, &mut l.image);
         }
         for vf in self.view_filters.values_mut() {
             rules_refs(&mut [], &mut vf.rules, f);
@@ -2219,6 +2259,9 @@ impl Model {
             }
         }
         f(&Kind::Location, &mut self.coordinates.active);
+        for n in self.revisions.iter_mut().filter_map(|r| r.numbering.as_mut()) {
+            f(&Kind::RevisionNumbering, n);
+        }
         for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
             f(&Kind::PrintSet, &mut e.print_set);
         }
@@ -2253,11 +2296,6 @@ impl Model {
             {
                 if let Some(family) = &mut heading.family {
                     f(&Kind::Family, &mut family.family);
-                }
-            }
-            if let Some(block) = &mut definition.title_block {
-                for logo in &mut block.logos {
-                    f(&Kind::Picture, &mut logo.image);
                 }
             }
         }
@@ -2367,6 +2405,7 @@ enum PartOwner {
     Family,
     DetailGroup,
     ModelGroup,
+    Project,
     Element(Id),
 }
 
@@ -2395,6 +2434,7 @@ impl PartOwner {
                     give(&mut member.id, &mut member.guid);
                 }
             }
+            Self::Project => m.revisions.iter_mut().for_each(|r| give(&mut r.id, &mut r.guid)),
             Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
         }
         debug_assert_eq!(index, assigned.len());
@@ -2420,6 +2460,8 @@ impl crate::family::Family {
 
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+    let instances_were: Vec<Guid> = f.nested_instances.iter().map(|x| x.guid).collect();
+    let symbols_were: Vec<Guid> = f.symbols.iter().map(|x| x.guid).collect();
     let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.sketch_lines_mut().for_each(|l| give(&mut l.id, &mut l.guid));
@@ -2462,10 +2504,29 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
             paint.face = paint.face.renamed(&guid);
         }
     }
-    // A dimension follows its form, sketch line or model line when a copy gets another GUID.
+    // Groups of 3D parts follow their forms and nested instances, as those of symbols do below.
+    let instances = moved(&instances_were, f.nested_instances.iter().map(|x| x.guid).collect());
+    for (moved, of) in [(&forms, true), (&instances, false)] {
+        for g in f.groups.iter_mut().flat_map(|g| if of { &mut g.forms } else { &mut g.instances }) {
+            if let Some((_, new)) = moved.iter().find(|(old, _)| old == g) {
+                *g = *new;
+            }
+        }
+    }
+    // Groups follow their symbols when a copied family gets new GUIDs.
+    let symbols = moved(&symbols_were, f.symbols.iter().map(|x| x.guid).collect());
+    if !symbols.is_empty() {
+        for g in f.groups.iter_mut().flat_map(|g| &mut g.symbols) {
+            if let Some((_, new)) = symbols.iter().find(|(old, _)| old == g) {
+                *g = *new;
+            }
+        }
+    }
+    // A dimension follows its form, sketch line, model line or symbol when a copy gets another GUID.
     let mut parts = forms;
     parts.extend(sketch_lines);
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
+    parts.extend(symbols);
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);
     }

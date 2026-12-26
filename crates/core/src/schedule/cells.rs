@@ -155,6 +155,21 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
         ("spelled", Element::Area(_)) => Ok(Kept::Own("name")),
         ("type", Element::Area(_)) => Ok(Kept::Own("type")),
         ("comments", Element::Area(_)) => Ok(Kept::Own("comments")),
+        ("mark", Element::DetailLine(l)) if l.cloud.is_some() => Ok(Kept::Own("mark")),
+        ("comments", Element::DetailLine(l)) if l.cloud.is_some() => Ok(Kept::Own("comments")),
+        ("created_by", Element::Sheet(_)) => Ok(Kept::Own("created_by")),
+        ("approved_by", Element::Sheet(_)) => Ok(Kept::Own("approved_by")),
+        ("date", Element::Sheet(_)) => Ok(Kept::Own("date")),
+        ("scale_override", Element::Sheet(_)) => Ok(Kept::Own("scale_override")),
+        // Its last revision's number, or the text typed for a sheet that has none.
+        ("revision", Element::Sheet(sh))
+            if m.sheets()
+                .into_iter()
+                .filter(|id| m.sheet(*id).is_some_and(|s| s.number == sh.number))
+                .all(|id| m.current_revision(id).is_none()) =>
+        {
+            Ok(Kept::Own("revision"))
+        }
         ("sill", Element::Window(o)) if o.cell.is_none() => Ok(Kept::Own("sill")),
         ("text", Element::Text(_)) => Ok(Kept::Own("text")),
         ("offset", Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_)) => Ok(Kept::Own("offset")),

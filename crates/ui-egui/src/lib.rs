@@ -70,6 +70,7 @@ mod stairgrips;
 mod stairtype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
+mod array;
 mod asset_manager;
 mod columnsched;
 mod coordination;
@@ -125,6 +126,7 @@ pub mod recent;
 mod reinforce;
 mod renames;
 mod retained;
+mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
@@ -339,6 +341,8 @@ pub enum Tool {
     /// Scale the selection's annotation, CAD drawings, images and PDFs: how (`scale.rs`), then the point that stays or two
     /// points and the length between them.
     Scale(scale::Step),
+    /// Array the selection: how (`array.rs`), then the clicks its layout takes.
+    Array(array::Step),
     /// Mirror the selection across a line picked, or with `draw`, a line drawn from `start`.
     Mirror {
         draw: bool,
@@ -628,7 +632,7 @@ pub enum OsEvent {
 }
 
 /// The schedules: the category `schedule` takes, and the view's name.
-pub(crate) const SCHEDULES: [(&str, &str); 7] = schedule::VIEWS;
+pub(crate) const SCHEDULES: [(&str, &str); 8] = schedule::VIEWS;
 
 /// Ribbon buttons that pick tools: icon, label, tooltip, tool.
 type Tools<'a> = &'a [(Icon, &'a str, &'a str, Tool)];
@@ -1245,6 +1249,8 @@ pub struct BimApp {
     pub(crate) image_grip: Option<(Id, usize)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
+    /// The array whose spacing grip is being dragged (`array.rs`).
+    pub(crate) array_grip: Option<Id>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
     pub(crate) pdf_page_box: Option<mesh::PdfPageBox>,
     curtain_editor: Option<curtain::CurtainEditor>,
@@ -1439,8 +1445,10 @@ pub struct BimApp {
     doc_closing: Option<editor::tabs::Closing>,
     /// File > New, Open, Close or quitting, its family documents closed: the project's question next.
     after_documents: Option<Pending>,
-    /// File > New > Family…'s dialog, while it is open: the category picked.
-    pub(crate) new_family_dialog: Option<bimcraft_core::family::Category>,
+    /// File > New > Family's dialog, open: the category picked, and whether as a line-based detail item.
+    pub(crate) new_family_dialog: Option<editor::Template>,
+    /// The template New Family starts a profile from, while Profiles is picked (`editor::PROFILE_TEMPLATES`).
+    pub(crate) new_profile_template: &'static str,
     /// The family document was opened from the start page with no project behind it: closed, the start page comes back.
     pub(crate) family_from_home: bool,
     /// A family being loaded into the project, waiting on "Family Already Exists" (`editor::exists`).
@@ -1587,6 +1595,8 @@ pub struct BimApp {
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
     pub(crate) scaling: scale::Options,
+    /// The Array dialog's choices, kept from one Array to the next.
+    pub(crate) arraying: array::Options,
     active_option: Option<String>,
     /// The Renovation palette's status of the work new elements are drawn in (existing, demolished, new); none follows
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
@@ -1625,6 +1635,8 @@ pub struct BimApp {
     sweep_lock: Option<f64>,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
+    /// A line-based detail item's start, once clicked in the view, before the click at its end places it.
+    pub(crate) detail_start: Option<P2>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
     pub(crate) adaptive_grip: Option<(Id, u32)>,
     /// The Component tool's Placement Plane for a work plane-based family: a reference plane of the project, by GUID; none,
@@ -1639,8 +1651,6 @@ pub struct BimApp {
     rotate_after: bool,
     /// The Properties palette's folded groups.
     pub(crate) collapsed: BTreeSet<&'static str>,
-    /// A sheet whose Size is Custom… in Properties, even while its size is still a named one.
-    sheet_custom: Option<Id>,
     /// The names of Properties' groups a project's parameters make, kept for `collapsed`.
     collapse_keys: Vec<&'static str>,
     /// The groups the element's own fields headed in Properties this frame, which a component's instance parameters of the
@@ -1705,6 +1715,10 @@ pub struct BimApp {
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
     print_sets: Option<printsets::Dialog>,
+    /// The Revisions window, while open.
+    revisions: Option<revisions::Dialog>,
+    /// Revisions on Sheet, while open.
+    sheet_revisions: Option<revisions::on_sheet::Dialog>,
     /// The Publisher, while it is open.
     publisher: Option<publisher::Dialog>,
     /// The name asked for a print set of the views picked in the Project Browser.
@@ -1851,6 +1865,17 @@ fn big_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str) -> 
 fn inked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, own: Option<Color32>) -> Response {
     let tip = crate::shortcuts::tip_with_shortcuts(label, tip);
     ribbon_button(ui, icon, label, active, &tip, "", own)
+}
+
+/// Finish in an edit mode (a sketch's, a group's, a railing's hosts'), in the project and the Family Editor alike: a big button
+/// with its check mark and name in green.
+pub(crate) fn finish_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    inked_button(ui, Icon::Check, label, false, tip, Some(crate::style::pal().context))
+}
+
+/// Cancel in an edit mode, beside [`finish_button`]: its cross and name in red.
+pub(crate) fn cancel_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    inked_button(ui, Icon::Close, label, false, tip, Some(crate::style::pal().error))
 }
 
 /// A ribbon button whose label is a plugin's data: it isn't translated, as its manifest wrote it, and it has no icon
@@ -2629,6 +2654,7 @@ impl BimApp {
             tag_grip: None,
             image_grip: None,
             scope_box_grip: None,
+            array_grip: None,
             pdf_page_box: None,
             curtain_editor: None,
             railing_editor: None,
@@ -2742,6 +2768,7 @@ impl BimApp {
             doc_closing: None,
             after_documents: None,
             new_family_dialog: None,
+            new_profile_template: editor::PROFILE_TEMPLATES[0],
             family_from_home: false,
             family_loading: None,
             family_decided: None,
@@ -2825,6 +2852,7 @@ impl BimApp {
             paste_choose: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
+            arraying: array::Options::default(),
             active_option: None,
             drawn_as: None,
             new_schedule: None,
@@ -2845,13 +2873,13 @@ impl BimApp {
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
             adaptive_clicks: Vec::new(),
+            detail_start: None,
             adaptive_grip: None,
             placement_plane: None,
             place_on_face: false,
             place_on_ground: true,
             rotate_after: false,
             collapsed: BTreeSet::new(),
-            sheet_custom: None,
             collapse_keys: Vec::new(),
             headed: Vec::new(),
             view_rect: Rect::ZERO,
@@ -2879,6 +2907,8 @@ impl BimApp {
             swapping: swap::Swapping::default(),
             export_dialog: None,
             print_sets: None,
+            revisions: None,
+            sheet_revisions: None,
             publisher: None,
             name_set: None,
             browser_picked: Vec::new(),
@@ -3085,6 +3115,7 @@ impl BimApp {
             | Tool::Rotate { .. }
             | Tool::RotateNorth { .. }
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::Mirror { .. }
             | Tool::Align(_)
             | Tool::Trim(_)
@@ -3165,6 +3196,7 @@ impl BimApp {
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(&self.tool),
+            Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -3197,6 +3229,10 @@ impl BimApp {
             .map(|e| {
                 match e {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
+                    // A detail item, as Revit's Modify | Detail Items.
+                    Element::Annotation(a) => {
+                        m.families.get(&a.family).filter(|f| f.is_detail_item()).map(|_| crate::lang::t("Detail Items").to_string())
+                    }
                     _ => None,
                 }
                 .unwrap_or_else(|| lang::category(m.parameter_category(e), true))
@@ -3779,6 +3815,7 @@ impl BimApp {
             || self.display_dialog.is_some()
             || self.background_dialog.is_some()
             || self.view_range_dialog.is_some()
+            || self.sheet_revisions.is_some()
             || self.halftone_dialog.is_some()
             || self.project_info_dialog.is_some()
             || self.project_units.is_some()
@@ -4033,7 +4070,7 @@ impl BimApp {
             enter = false;
         }
         // Scale's length is typed in its own popup, which takes its Enter.
-        if matches!(self.tool, Tool::Scale(_)) {
+        if matches!(self.tool, Tool::Scale(_) | Tool::Array(crate::array::Step::Choose)) {
             enter = false;
         }
         // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain. Modes that own Enter for
@@ -4068,6 +4105,11 @@ impl BimApp {
                 ed.views.chain_clear();
                 enter = false;
             }
+        }
+        // Array takes a length typed in any view: the next point that far toward the cursor.
+        let typing = !self.typed_length.trim().is_empty() || !self.drawing.other.trim().is_empty();
+        if enter && typing && self.array_enter() {
+            enter = false;
         }
         if enter && let Sheet::Section(view) = self.sheet {
             self.vertical_enter(view);
@@ -4661,6 +4703,7 @@ impl BimApp {
         }
         self.rehost = None;
         self.adaptive_clicks.clear();
+        self.detail_start = None;
         if !matches!(tool, Tool::Paste | Tool::PickLevel) {
             self.pasting = None;
         }
@@ -4689,9 +4732,20 @@ impl BimApp {
             tool = Tool::Scale(scale::Step::Choose);
             (self.scaling.error, self.scaling.focused) = (None, false);
         }
+        // Array asks how first, as Archicad's Multiply does.
+        if let Tool::Array(_) = tool {
+            if let Some(why) = self.array_refused() {
+                self.status = Status { text: why, error: true, folders: Vec::new() };
+                return;
+            }
+            tool = Tool::Array(array::Step::Choose);
+            self.arraying.error = None;
+        }
         // Move, Copy, Rotate, Scale and Mirror take the selection; Align, Trim, Split and Offset pick walls, Demolish anything.
-        let edits =
-            matches!(tool, Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. });
+        let edits = matches!(
+            tool,
+            Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Array(_) | Tool::Mirror { .. }
+        );
         let picks = matches!(
             tool,
             Tool::Align(_)
@@ -5217,6 +5271,7 @@ impl BimApp {
             | Tool::SlopeArrow(start)
             | Tool::AddSplitLine(start) => *start,
             Tool::Scale(scale::Step::Second(a)) => Some(*a),
+            Tool::Array(step) => BimApp::array_from(*step),
             Tool::Stair(pts) | Tool::Ramp(pts) | Tool::Railing(pts) | Tool::Mass(pts) | Tool::DetailLine(pts) | Tool::SketchLine(pts) => {
                 pts.last().copied()
             }
@@ -5680,6 +5735,7 @@ impl BimApp {
             Tool::Move(_)
             | Tool::Copy(_)
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -6084,6 +6140,7 @@ impl BimApp {
         fresh.doc_closing = self.doc_closing.take();
         fresh.after_documents = self.after_documents.take();
         fresh.new_family_dialog = self.new_family_dialog.take();
+        fresh.new_profile_template = self.new_profile_template;
         fresh.family_from_home = self.family_from_home;
         fresh.family_loading = self.family_loading.take();
         fresh.family_decided = self.family_decided.take();
@@ -6680,7 +6737,7 @@ impl BimApp {
                 self.new_project();
             }
             if item(ui, msg!("Family…"), None) {
-                self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+                self.new_family_dialog = Some(editor::Template::Of(bimcraft_core::family::Category::Generic));
             }
         });
         SubMenuButton::new(t("Open")).ui(ui, |ui| {
@@ -7519,6 +7576,10 @@ impl BimApp {
                     }
                 });
             }
+            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
+            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
+                self.open_revisions();
+            }
         });
         panel(ui, "Windows", |ui| {
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
@@ -8062,6 +8123,13 @@ impl BimApp {
                     some,
                 ),
                 (
+                    Icon::Array,
+                    "Array",
+                    msg!("Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"),
+                    Some(Tool::Array(array::Step::Choose)),
+                    some,
+                ),
+                (
                     Icon::Trim,
                     "Trim/Extend to Corner",
                     msg!("Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"),
@@ -8468,6 +8536,38 @@ impl BimApp {
         if images {
             self.mode_panel(ui);
             return;
+        }
+        // Detail elements of one view: Revit's Arrange panel, their place in the view's draw order. Kept whole while the
+        // ribbon makes room, as View is: it comes and goes with the selection.
+        if self.tool == Tool::Modify && self.arrangeable() {
+            ribbon::kept(ui, msg!("Arrange"), |ui| {
+                let tip = msg!("Bring to Front: draw the selected detail elements over every other one in the view");
+                let r = big_button(ui, Icon::BringToFront, msg!("Bring to Front"), false, tip);
+                if r.clicked() {
+                    self.arrange("front");
+                }
+                ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t(msg!("Bring to Front"))).clicked() {
+                        self.arrange("front");
+                    }
+                    if ui.button(t(msg!("Bring Forward"))).clicked() {
+                        self.arrange("forward");
+                    }
+                });
+                let tip = msg!("Send to Back: draw the selected detail elements under every other one in the view, still over the model");
+                let r = big_button(ui, Icon::SendToBack, msg!("Send to Back"), false, tip);
+                if r.clicked() {
+                    self.arrange("back");
+                }
+                ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t(msg!("Send to Back"))).clicked() {
+                        self.arrange("back");
+                    }
+                    if ui.button(t(msg!("Send Backward"))).clicked() {
+                        self.arrange("backward");
+                    }
+                });
+            });
         }
         panel(ui, "Phasing", |ui| {
             let tip = msg!("Demolish (DW): click an element to take it down in the view's phase; click it again to take it back");
@@ -8997,6 +9097,10 @@ impl BimApp {
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
+        // A line-based detail item is turned by its two clicks: nothing to rotate after.
+        if self.placing_line_based().is_some() {
+            return;
+        }
         // A plant that grows: how old it is drawn, or how tall it is planted.
         self.planting_options(ui);
         // Where the project has ground: whether what is placed over it stands on it, or on the level.
@@ -9292,6 +9396,16 @@ impl BimApp {
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
             }
+            (Sheet::Section(_), Tool::Component) if self.placing_line_based().is_some() => {
+                return if self.detail_start.is_some() {
+                    msg!("Click where the detail item ends: it stretches from its start to here.")
+                } else {
+                    msg!("Click where the detail item starts, then where it ends.")
+                };
+            }
+            (Sheet::Section(_), Tool::Component) if self.placing_detail_item().is_some() => {
+                return msg!("Click where the detail item goes: it is drawn at its size in the building.");
+            }
             (Sheet::Section(_), Tool::Spot) => return msg!("Click a point to mark its height."),
             (Sheet::Section(_), Tool::Tag) => {
                 return msg!("Click an element the view sees to tag it here, its tag where you click, with the field in Label.");
@@ -9464,6 +9578,7 @@ impl BimApp {
             Tool::RotateNorth { start: Some(_), .. } => {
                 msg!("Click the end of the angle: the model turns, and true north with it, so nothing moves in the world. Esc cancels.")
             }
+            Tool::Array(step) => self.array_prompt(*step),
             Tool::Scale(scale::Step::Choose) => msg!("Scale: choose by a percentage or by a length between two points, then OK."),
             Tool::Scale(scale::Step::Base(_)) => msg!("Click the point that stays: the selection grows or shrinks about it. Esc cancels."),
             Tool::Scale(scale::Step::First) => msg!("Click the first point, the one that stays. Esc cancels."),
@@ -9611,6 +9726,10 @@ impl BimApp {
             Tool::Camera(Some(_)) => msg!("Click what the camera looks at; its eye and target heights are the Options Bar's."),
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::hint(&self.tool).unwrap_or_default(),
+            Tool::Component if self.placing_line_based().is_some() && self.detail_start.is_some() => {
+                msg!("Click where the detail item ends: it stretches from its start to here.")
+            }
+            Tool::Component if self.placing_line_based().is_some() => msg!("Click where the detail item starts, then where it ends."),
             Tool::Component | Tool::Fixture(_) => msg!("Click where the component goes; Space turns it a quarter turn."),
             Tool::Stair(pts) if self.stair_shape == StairShape::Risers && pts.len() % 2 == 0 => {
                 msg!("Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels.")
@@ -9865,7 +9984,17 @@ impl BimApp {
 
     /// The annotation family and type the Symbol tool places, when what it picked is one.
     pub(crate) fn placing_annotation(&self) -> Option<(String, String)> {
-        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_annotation))
+        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(|f| f.is_annotation() && !f.is_detail_item()))
+    }
+
+    /// The detail item family and type the Component tool places (Annotate > Detail Component), when what it picked is one.
+    pub(crate) fn placing_detail_item(&self) -> Option<(String, String)> {
+        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_detail_item))
+    }
+
+    /// The line-based detail item's type the Component tool places, if it places one: two clicks, its start and its end.
+    pub(crate) fn placing_line_based(&self) -> Option<(String, String)> {
+        self.placing_detail_item().filter(|(f, _)| self.session.model.families.get(f).is_some_and(|f| f.line_based))
     }
 
     // ---------- the middle: view tabs, schedules ----------
@@ -10256,6 +10385,7 @@ impl BimApp {
         self.ids_of_selection_window(ctx);
         self.paste_window(ctx);
         self.scale_window(ctx);
+        self.array_window(ctx);
         self.selection_filter_window(ctx);
         self.shortcuts_window(ctx);
         // The preset editor is the dialog on top: Escape closes it alone, leaving the Settings window behind it open.
@@ -10286,6 +10416,8 @@ impl BimApp {
         self.export_window(ctx);
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
+        self.revisions_window(ctx);
+        self.sheet_revisions_window(ctx);
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);

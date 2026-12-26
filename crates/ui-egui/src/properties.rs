@@ -18,8 +18,7 @@ use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
-    Scope, WallArea, named_paper, paper as paper_mm,
+    Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
@@ -79,6 +78,12 @@ enum Kind {
     /// A length, or nothing, which its hint names when blank (a plan's top at the level above, a
     /// view with no far clip): typed, or cleared.
     Limit(&'static str),
+    /// A revision cloud's arcs: a length, or blank for the project's length on paper.
+    CloudArc,
+    /// The revision a cloud is of, one of the project's list.
+    OfRevision,
+    /// A sheet's revisions: Edit… opens Revisions on Sheet.
+    SheetRevisions,
     /// Whether a view is cropped: on crops it to what it shows (`crop`), off uncrops it.
     Crop,
     /// A plan's view range: Edit… opens the View Range dialog.
@@ -130,10 +135,6 @@ enum Kind {
     Framing,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
-    /// A sheet's paper: a drop-down of named sizes, and Width and Height for a custom one.
-    PaperSize,
-    /// A sheet's orientation: landscape or portrait.
-    PaperOrientation,
     /// The scope box a grid, a level or a view follows: None or one of the project's, a drop-down.
     ScopeBox,
     /// A percent, 0 to 100, on a slider: set once it is let go, one undo step.
@@ -465,8 +466,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "length", "Length", LengthShown),
             ("Graphics", "centre_mark", msg!("Center Mark Visible"), Flag),
             ("Dimensions", "insulation", msg!("Insulation Width"), LengthIf),
-            ("Dimensions", "cloud", msg!("Arc Length"), LengthIf),
-            ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Other", "shape", "Shape", Shown),
+        ],
+        "revisioncloud" => &[
+            ("Identity Data", "revision", msg!("Revision"), OfRevision),
+            ("Identity Data", "revision_number", msg!("Revision Number"), Shown),
+            ("Identity Data", "revision_date", msg!("Revision Date"), Shown),
+            ("Identity Data", "issued_to", msg!("Issued To"), Shown),
+            ("Identity Data", "issued_by", msg!("Issued By"), Shown),
+            ("Identity Data", "mark", "Mark", Text),
+            ("Identity Data", "comments", msg!("Comments"), Text),
+            ("Graphics", "style", "Line Style", LineStyle),
+            ("Dimensions", "cloud", msg!("Arc Length"), CloudArc),
+            ("Dimensions", "length", "Length", LengthShown),
             ("Other", "shape", "Shape", Shown),
         ],
         "region" => &[
@@ -536,8 +548,20 @@ fn rows(category: &str) -> &'static [Row] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
-            ("Other", "size", msg!("Size"), PaperSize),
-            ("Other", "orientation", msg!("Orientation"), PaperOrientation),
+            ("Identity Data", "created_by", msg!("Created By"), Text),
+            ("Identity Data", "approved_by", msg!("Approved By"), Text),
+            ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Identity Data", "revisions", msg!("Revisions on Sheet"), SheetRevisions),
+            ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
+            ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
+            ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),
+            ("Identity Data", "current_revision_issued_to", msg!("Current Revision Issued To"), Shown),
+            ("Identity Data", "current_revision_issued_by", msg!("Current Revision Issued By"), Shown),
+            ("Identity Data", "date", msg!("Date"), Text),
+            ("Graphics", "scale", msg!("Scale"), Shown),
+            ("Graphics", "scale_override", msg!("Scale Override"), Text),
+            // The sheet type's, read only, as Revit's: the Type Selector and Edit Type change it.
+            ("Other", "title_block", msg!("Title Block"), Shown),
         ],
         "viewport" => &[
             ("Identity Data", "view", "View Name", ViewName),
@@ -984,6 +1008,7 @@ fn icon(category: &str) -> Icon {
         "railing" => Icon::Railing,
         "text" => Icon::Text,
         "line" => Icon::Line,
+        "revisioncloud" => Icon::RevisionCloud,
         "region" => Icon::FilledRegion,
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
@@ -1338,7 +1363,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             }
             _ => String::new(),
         },
-        Length | LengthIf | Height | Limit(_) | Point => each(&length),
+        Length | LengthIf | Height | Limit(_) | CloudArc | Point => each(&length),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1402,6 +1427,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Limit(_) if s.trim().is_empty() => Ok(Value::Null),
+        CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
+        CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
         NumberOr(_) if s.trim().is_empty() => Ok(Value::Null),
         NumberOr(_) => parse(Number, s, units),
@@ -1570,13 +1597,14 @@ impl crate::textformat::FormatSink for TitleFormatSink<'_> {
         self.ui.end_row();
     }
 
-    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64) {
+    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64, units: Units) {
         let label = field.label;
-        let current = format!("{value}");
+        let current = if field.mm { units.paper(*value) } else { format!("{value}") };
         let id = self.ui.make_persistent_id(("title-format-number", label));
-        if let Some(typed) = palette_format_field(self.ui, label, &current, id, if field.mm { "mm" } else { "" }) {
-            match typed.trim().parse::<f64>() {
-                Ok(v) if v.is_finite() && v >= field.min && v <= field.max => {
+        if let Some(typed) = palette_format_field(self.ui, label, &current, id, "") {
+            let read = if field.mm { units.parse_paper(&typed) } else { typed.trim().parse::<f64>().ok() };
+            match read {
+                Some(v) if v.is_finite() && v >= field.min && v <= field.max => {
                     *value = v;
                     self.changed = true;
                 }
@@ -1893,6 +1921,8 @@ pub(crate) struct TypeDialog {
     /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
     /// with it.
     pub(crate) wall_framing: Option<(String, String)>,
+    /// A sheet type's title block, "Family: Type", as picked and as it was ("" for none): every sheet of the type has it.
+    pub(crate) title_block: Option<(String, String)>,
     /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
     pub(crate) framing_for: Option<String>,
     /// A Framing System type's own: the one Framing Rule it follows.
@@ -2561,6 +2591,10 @@ impl TypeDialog {
                 .unwrap_or_default();
                 (now.clone(), now)
             }),
+            title_block: (category == "sheet").then(|| {
+                let now = m.types.sheet.get(&name_of).and_then(|t| t.title_block.as_ref()).map(ToString::to_string).unwrap_or_default();
+                (now.clone(), now)
+            }),
             project,
             stair,
             ramp,
@@ -2693,6 +2727,11 @@ impl TypeDialog {
                 return Err(t("Framing: mark a Structure layer Framed for the members to stand in").to_string());
             }
             p["framing"] = if now.is_empty() { Value::Null } else { json!(now) };
+        }
+        if let Some((now, was)) = &self.title_block
+            && (copy || now != was)
+        {
+            p["title_block"] = if now.is_empty() { json!("none") } else { json!(now) };
         }
         let layered = copy || self.layers != self.layers_were;
         if layered {
@@ -2943,7 +2982,11 @@ impl BimApp {
             Subject::Elements(category) | Subject::New(category) => category,
             Subject::Mixed(_) | Subject::Plan(_) | Subject::CeilingPlan | Subject::View3D | Subject::Schedule => return None,
         };
-        let ids = self.palette_ids();
+        // The elements picked, or with none, the view open that has a type (a sheet).
+        let ids = match self.subject() {
+            Subject::Element(id) => vec![id],
+            _ => self.palette_ids(),
+        };
         if category == "component" {
             return self.component_type().map(|(_, ty)| (category, ty, ids));
         }
@@ -2957,7 +3000,11 @@ impl BimApp {
             return Some((category, self.shared_type(m).unwrap_or_default(), ids));
         }
         let name = match ids.is_empty() {
-            false => self.shared_type(m),
+            false => {
+                let names: BTreeSet<String> =
+                    self.elements_json(m, &ids).iter().filter_map(|j| j["type"].as_str().map(String::from)).collect();
+                if names.len() == 1 { names.into_iter().next() } else { None }
+            }
             true => self.types.get(category).cloned().or_else(|| m.default_type(category).map(String::from)),
         };
         Some((category, name?, ids))
@@ -3149,7 +3196,7 @@ impl BimApp {
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
-                    format!("{} (1)", lang::category(model.parameter_category(e), true)),
+                    format!("{} (1)", lang::category(shown_category(&model, e), true)),
                     vec![id],
                     match e {
                         _ if camera_view => &[][..],
@@ -3219,6 +3266,7 @@ impl BimApp {
         ui.add_enabled_ui(held.is_none(), |ui| {
             if let Subject::Element(id) = subject {
                 self.connected_finishes(ui, &model, id);
+                self.array_panel(ui, &model, id);
             }
             self.curtain_part_panel(ui, &model);
             self.framing_member_panel(ui, &model);
@@ -3231,11 +3279,7 @@ impl BimApp {
             self.sketch_pick(ui);
             self.subdivide_offset_field(ui);
             if !ids.is_empty() {
-                // A sheet's paper is its title block type's while it has one, as Revit's: Size and Orientation are a sheet's
-                // of none.
-                let titled = ids.iter().all(|id| model.title_block_on(*id).is_some());
-                let rows: Vec<Row> = rows.iter().copied().filter(|r| !(titled && matches!(r.3, PaperSize | PaperOrientation))).collect();
-                self.parameters(ui, &model, &ids, &rows);
+                self.parameters(ui, &model, &ids, rows);
                 if let Subject::Element(id) = subject {
                     self.stair_turns(ui, &model, id);
                     self.stair_flights(ui, &model, id);
@@ -3251,7 +3295,6 @@ impl BimApp {
         if !ids.is_empty() {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
-                self.sheet_title_block(ui, &model, &ids);
                 self.viewport_title_properties(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
@@ -3876,6 +3919,11 @@ impl BimApp {
             });
         });
         let pair = picked.as_ref().and_then(|n| pairs.iter().find(|p| label(p) == *n)).cloned();
+        // What it changes: the elements picked, or with none, the view open (a sheet, which has a type).
+        let targets = match subject {
+            Subject::Element(id) => vec![id],
+            _ => self.palette_ids(),
+        };
         match (picked, subject) {
             (Some(n), Subject::Element(id)) if title_block && current.as_ref() != Some(&n) => {
                 if let Some(Element::Annotation(a)) = model.elements.get(id)
@@ -3886,7 +3934,7 @@ impl BimApp {
             }
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) && pair.is_some() => {
                 if let Some((f, t)) = pair {
-                    self.run("modify", json!({"ids": self.palette_ids(), "family": f, "type": t}));
+                    self.run("modify", json!({"ids": targets, "family": f, "type": t}));
                 }
             }
             (Some(_), Subject::New("component")) => self.component = pair,
@@ -3898,7 +3946,7 @@ impl BimApp {
             }
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) => {
                 // One of the project's own types takes a door or window off the family it was of.
-                let mut p = json!({"ids": self.palette_ids(), "type": n});
+                let mut p = json!({"ids": targets, "type": n});
                 if tags.is_some() && n == no_type {
                     p["type"] = Value::Null;
                 }
@@ -3963,6 +4011,7 @@ impl BimApp {
         let mut also: Option<(&str, Value)> = None;
         let mut crop = None;
         let mut range = false;
+        let mut sheet_revisions = false;
         // An element a link was clicked for: the selection.
         let mut select = None;
         // A view named in a view or a viewport's rows: its own properties replace this element's.
@@ -4013,6 +4062,12 @@ impl BimApp {
                         continue;
                     }
                     let kind = match kind {
+                        // A sheet's Revision is its last revision's number, and typed only for a sheet that has none.
+                        Text if key == "revision"
+                            && ids.iter().any(|id| model.sheet(*id).is_some() && model.current_revision(*id).is_some()) =>
+                        {
+                            Shown
+                        }
                         Height if !v["top_level"].is_null() => LengthShown,
                         // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
                         Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
@@ -4084,6 +4139,11 @@ impl BimApp {
                             let r = wide_button(ui, t("Edit…"));
                             r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
                             range |= r.clicked();
+                        }
+                        SheetRevisions => {
+                            let r = wide_button(ui, t("Edit…"));
+                            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
+                            sheet_revisions |= r.clicked();
                         }
                         Crop => {
                             let mut on = !val.is_null();
@@ -4218,6 +4278,12 @@ impl BimApp {
                                 }
                             });
                         }
+                        OfRevision => {
+                            let now = val.as_str().and_then(Guid::parse);
+                            if let Some(to) = crate::revisions::combo(ui, (id, key), name.id, model, now) {
+                                change = Some((key, Ok(to)));
+                            }
+                        }
                         LineStyle => {
                             let options: Vec<String> = model.line_styles.keys().cloned().collect();
                             if let Some(s) = style_combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options, model) {
@@ -4325,102 +4391,13 @@ impl BimApp {
                                 change = Some((key, parse(kind, &typed, units)));
                             }
                         }
-                        PaperSize => {
-                            let current = text(val);
-                            let mixed = val.is_null();
-                            let named = named_paper(&current);
-                            let custom = self.sheet_custom == Some(id) || (!mixed && named.is_none());
-                            let (mut width, mut height) = paper_mm(&current).map_or((MIN_PAPER, MIN_PAPER), |p| (p.0, p.1));
-                            let custom_label = t("Custom…").to_string();
-                            let shown = if mixed {
-                                String::new()
-                            } else if custom {
-                                tf("Custom ({} × {} mm)", &[&text(&json!(width)), &text(&json!(height))])
-                            } else {
-                                named.unwrap_or("").to_string()
-                            };
-                            let options: Vec<String> =
-                                PAPER_SIZES.iter().map(|s| s.to_string()).chain(std::iter::once(custom_label.clone())).collect();
-                            let mut picked = None;
-                            let mut typed = None;
-                            ui.vertical(|ui| {
-                                picked = combo(ui, (id, key), name.id, &shown, &options);
-                                if custom {
-                                    let mut changed = false;
-                                    ui.horizontal(|ui| {
-                                        let label = ui.label(t("Width"));
-                                        if let Some(text) = self.field(ui, id, "sheet-width", text(&json!(width)), label.id, "") {
-                                            match number(&text.replace(',', ".")) {
-                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
-                                                    width = n;
-                                                    changed = true;
-                                                }
-                                                _ => {
-                                                    self.status = Status {
-                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
-                                                        error: true,
-                                                        folders: Vec::new(),
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                    ui.horizontal(|ui| {
-                                        let label = ui.label(t("Height"));
-                                        if let Some(text) = self.field(ui, id, "sheet-height", text(&json!(height)), label.id, "") {
-                                            match number(&text.replace(',', ".")) {
-                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
-                                                    height = n;
-                                                    changed = true;
-                                                }
-                                                _ => {
-                                                    self.status = Status {
-                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
-                                                        error: true,
-                                                        folders: Vec::new(),
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                    if changed {
-                                        typed = Some(format!("{width} x {height}"));
-                                    }
-                                }
-                            });
-                            if let Some(picked) = picked {
-                                if picked == custom_label {
-                                    self.sheet_custom = Some(id);
-                                } else {
-                                    self.sheet_custom = None;
-                                    change = Some((key, Ok(json!(picked))));
-                                }
-                            }
-                            if let Some(size) = typed {
-                                change = Some((key, Ok(json!(size))));
-                            }
-                        }
-                        PaperOrientation => {
-                            let names = [("landscape", "Landscape"), ("portrait", "Portrait")];
-                            let now = names.iter().find(|(k, _)| val.as_str() == Some(*k)).map_or(t("Landscape"), |(_, n)| t(n));
-                            let options: Vec<String> = names.iter().map(|(_, n)| t(n).to_string()).collect();
-                            ui.vertical(|ui| {
-                                if let Some(picked) = combo(ui, (id, key), name.id, now, &options)
-                                    && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == picked)
-                                {
-                                    change = Some((key, Ok(json!(k))));
-                                }
-                                if let Some(paper) = model.sheet(id).and_then(|s| s.paper()) {
-                                    let size = format!("{} × {} mm", text(&json!(paper.0)), text(&json!(paper.1)));
-                                    ui.label(RichText::new(size).color(pal().muted));
-                                }
-                            });
-                        }
                         Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_)
-                        | NumberOr(_) => {
+                        | NumberOr(_) | CloudArc => {
                             // Blank across a selection may be values that differ, not nothing.
+                            let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
                                 Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
+                                CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };
                             if let Some(typed) = self.field(ui, id, key, shown(kind, val, &f), name.id, hint) {
@@ -4453,6 +4430,9 @@ impl BimApp {
         }
         if range {
             self.open_view_ranges(ids);
+        }
+        if sheet_revisions {
+            self.open_sheet_revisions(ids);
         }
         if let Some(name) = edit_framing {
             self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));
@@ -5092,6 +5072,8 @@ impl BimApp {
             if values.iter().all(|x| &x[k] == v) { v.clone() } else { Value::Null }
         };
         let mut change = None;
+        // A line-based detail item's Length is the distance between its points, which its grips and `modify` move.
+        let line_based = matches!(self.session.model.elements.get(id), Some(Element::Annotation(a)) if a.end.is_some());
         for p in params {
             let val = shared(&p.name);
             let name = ui.label(&p.name);
@@ -5104,7 +5086,7 @@ impl BimApp {
             };
             match p.kind {
                 // What a formula works out, or a reporting parameter reads: shown, not typed.
-                _ if p.formula.is_some() || p.reporting => {
+                _ if p.formula.is_some() || p.reporting || (line_based && p.name == bimcraft_core::family::options::LENGTH) => {
                     ui.label(RichText::new(shown(kind, &val, fmt)).color(pal().muted));
                 }
                 // A family and a type it nests, read only: `Family : Type`.
@@ -5638,7 +5620,7 @@ impl BimApp {
             ui.add_enabled_ui(!locked, |ui| {
                 grid(ui, ("viewport-title-format", first_id), |ui| {
                     let mut sink = TitleFormatSink { ui, changed: false, error: None };
-                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find);
+                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find, model.units);
                     changed_format = sink.changed;
                     format_error = sink.error;
                 });
@@ -5713,55 +5695,6 @@ impl BimApp {
                 }
             }
         }
-    }
-
-    /// A sheet's title block, as Revit's palette has a sheet's: the title block family's type on it, or None, picked from the
-    /// project's (`title_block {sheet, type}`); Load… and the rest in Select Title Block. Its labels' values are the sheet's
-    /// own parameters (Sheet Number, Sheet Name, the project parameters for Sheets) above, the title block's when it is
-    /// selected, and the project's in Project Information.
-    fn sheet_title_block(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let &[id] = ids else { return };
-        if model.sheet(id).is_none() {
-            return;
-        }
-        let group = "Title Block";
-        let open = !self.collapsed.contains(group);
-        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
-            self.collapsed.insert(group);
-        }
-        if !open {
-            return;
-        }
-        let none = t("None").to_string();
-        let now = model.title_block_on(id).map(|(_, a)| format!("{}: {}", a.family, a.type_name));
-        let mut chosen = now.clone();
-        grid(ui, ("sheet-title-block", id), |ui| {
-            let label = ui.label(t("Title Block"));
-            let shown = chosen.clone().unwrap_or_else(|| none.clone());
-            let r =
-                ComboBox::from_id_salt(("sheet-title-block-pick", id)).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
-                    for c in crate::select_title_block::choices(model) {
-                        ui.selectable_value(&mut chosen, Some(c.clone()), c);
-                    }
-                    // No border, title box or folding marks, for one drawn on the sheet itself.
-                    ui.selectable_value(&mut chosen, None, none.clone());
-                });
-            r.response.labelled_by(label.id);
-            ui.end_row();
-        });
-        if chosen != now {
-            self.run("title_block", json!({"sheet": id, "type": chosen.unwrap_or_else(|| "none".into())}));
-        }
-        ui.horizontal(|ui| {
-            if ui.button(t("Select Title Block…")).clicked() {
-                self.open_select_title_block(Some(id));
-            }
-            if let Some((tb, _)) = model.title_block_on(id)
-                && ui.button(t("Select")).on_hover_text(t("Select the title block: its own parameters and Edit Family")).clicked()
-            {
-                self.selection = vec![tb];
-            }
-        });
     }
 
     /// The name a group of a project's or a family's own keeps its folding under.
@@ -6122,6 +6055,19 @@ impl BimApp {
                     }
                     if let Some(ramp) = &mut d.ramp {
                         ramp.show(tb, &model);
+                    }
+                    // A sheet type's title block, and so its sheets' paper.
+                    if let Some((now, _)) = &mut d.title_block {
+                        tb.group("Graphics");
+                        tb.row(t("Title Block"), |ui, l| {
+                            let none = t("None").to_string();
+                            let options: Vec<String> =
+                                crate::select_title_block::choices(&model).into_iter().chain(std::iter::once(none.clone())).collect();
+                            let shown = if now.is_empty() { none.clone() } else { now.clone() };
+                            if let Some(n) = combo(ui, (0, "sheet-type-title-block"), l, &shown, &options) {
+                                *now = if n == none { String::new() } else { n };
+                            }
+                        });
                     }
                     let f = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &model, &f);
@@ -7982,16 +7928,16 @@ impl BimApp {
                         if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
                             change = Some(json!({"grouped": !every}));
                         }
+                        let mut shown = sc.calculate == schedule::Calculate::Shown;
+                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
+                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
+                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
+                        }
                         if sc.category() == "window" {
                             let mut units = sc.by_unit;
                             if ui.checkbox(&mut units, t("One Row for Joined Windows")).on_hover_text(t("Windows joined into one are one row")).changed() {
                                 change = Some(json!({"by_unit": units}));
                             }
-                        }
-                        let mut shown = sc.calculate == schedule::Calculate::Shown;
-                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
-                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
-                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
                         }
                     }
                     3 => {
@@ -9646,4 +9592,13 @@ fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraf
     });
     ui.add_space(4.0);
     ui.label(egui::RichText::new(t("It goes with its host: move the host, or change the instance in its family.")).weak());
+}
+
+/// The category a selected element is counted under: a detail item's is Detail Items, as Revit's, though it is an annotation
+/// symbol to the model; another's, its parameters' category.
+fn shown_category<'m>(model: &'m Model, e: &'m Element) -> &'m str {
+    match e {
+        Element::Annotation(a) if model.families.get(&a.family).is_some_and(|f| f.is_detail_item()) => "detailitem",
+        _ => model.parameter_category(e),
+    }
 }

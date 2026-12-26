@@ -205,6 +205,7 @@ pub const RARE: &[&str] = &[
     // A storey's ceilings, which a stair's headroom is measured to.
     "ceiling",
     "modelgroup",
+    "array",
     "detailgroup",
     // Footings under walls, which a command that moves a wall takes along (`glue::footings_of`): a few hundred at most.
     "stripfooting",
@@ -214,6 +215,8 @@ pub const RARE: &[&str] = &[
     // every frame.
     "table",
     "structuralframing",
+    // Revision clouds, which each sheet's title block looks through for its revisions.
+    crate::revisions::CLOUD,
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
@@ -733,14 +736,14 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
+    /// version of the elements they are of: every schedule on a sheet asks its plans' once.
+    plan_lists: Mutex<Option<KeptPlanLists>>,
     window_units: Mutex<Option<KeptUnits>>,
     /// What tags say and where they stand by their types, kept until the elements, the types or the families change.
     /// It leans, as `tables` does, on every command working on a copy of the model, which starts with none (`clone`): a command
     /// that reads a tag and then changes a setting this isn't kept by (the units, the language) must call [`Derived::forget`].
     tag_spots: Mutex<Option<KeptSpots>>,
-    /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
-    /// version of the elements they are of: every schedule on a sheet asks its plans' once.
-    plan_lists: Mutex<Option<KeptPlanLists>>,
     /// The rows a keynote legend has before its filters and the tags that say them ([`crate::classification::keynotes::notes`]),
     /// with the token and version of the elements they are of: one legend on ten sheets makes them once. It leans on a command's
     /// copy starting with none, as `tag_spots` does.
@@ -812,6 +815,8 @@ struct KeptShapes {
     pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
+    /// Each shape's symbols on upright planes in its own axes ([`Derived::facing_lines`]).
+    facing_lines: HashMap<crate::component_geometry::Key, Arc<crate::family::elevation::FacingLines>>,
     bytes: usize,
 }
 
@@ -1508,6 +1513,7 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.facing_lines.clear();
                 kept.bytes = 0;
             }
             if bytes <= SHAPES_BYTES {
@@ -1592,10 +1598,42 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.facing_lines.clear();
                 kept.bytes = 0;
             }
             kept.bytes += bytes;
             kept.model_lines.insert(key.clone(), Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The symbols shape `key` draws in elevations, in its own axes, as [`Derived::model_lines`] keeps its model lines.
+    pub(crate) fn facing_lines(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::family::elevation::FacingLines,
+    ) -> Arc<crate::family::elevation::FacingLines> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(lines) = kept.facing_lines.get(key)
+        {
+            return Arc::clone(lines);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let bytes = made.bytes();
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.model_lines.clear();
+                kept.facing_lines.clear();
+                kept.bytes = 0;
+            }
+            kept.bytes += bytes;
+            kept.facing_lines.insert(key.clone(), Arc::clone(&made));
         }
         made
     }
@@ -1672,9 +1710,9 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            plan_lists: Mutex::new(None),
             window_units: Mutex::new(None),
             tag_spots: Mutex::new(None),
-            plan_lists: Mutex::new(None),
             notes: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),

@@ -78,7 +78,7 @@ impl BimApp {
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
-        let Some(size) = model.sheet(id).and_then(|s| s.paper()) else { return };
+        let Some(size) = model.sheet_paper(id) else { return };
         // The whole paper, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
@@ -194,7 +194,7 @@ impl BimApp {
         // by its corners to the sheet border's or the title block's when one is near.
         if let Some(drag) = egui::DragAndDrop::payload::<DragSchedule>(ui.ctx())
             && let Some(q) = now.filter(|q| (0.0..=size.0).contains(&q.0) && (0.0..=size.1).contains(&q.1))
-            && let Some(sz) = schedule_size(&model, &drag)
+            && let Some(sz) = schedule_size(&model, id, &drag)
         {
             let (at, snapped) = schedule_target(&model, id, &drag, q, view.scale, snap);
             let frame =
@@ -470,13 +470,14 @@ impl BimApp {
 
 /// How much paper a schedule being dragged would take: a built-in one's own table's size even
 /// before `place` makes it the project's, else its view's size.
-fn schedule_size(m: &Model, drag: &DragSchedule) -> Option<P2> {
+fn schedule_size(m: &Model, sheet: Id, drag: &DragSchedule) -> Option<P2> {
+    let on = Some(sheet);
     match drag {
         DragSchedule::Builtin(cat) => match schedule::standard(m, cat) {
-            (Some(id), _) => sheet::size(m, id, 1.0),
-            (None, sc) => Some(sheet::schedule_size(m, &sc)),
+            (Some(id), _) => sheet::size_on(m, on, id, 1.0),
+            (None, sc) => Some(sheet::schedule_size(m, &sc, on)),
         },
-        DragSchedule::Schedule(id) => sheet::size(m, *id, 1.0),
+        DragSchedule::Schedule(id) => sheet::size_on(m, on, *id, 1.0),
     }
 }
 
@@ -505,7 +506,7 @@ fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f6
     if !snap {
         return (fallback, None);
     }
-    let Some(size) = schedule_size(m, drag) else { return (fallback, None) };
+    let Some(size) = schedule_size(m, sheet, drag) else { return (fallback, None) };
     // The ends and corners of the title block's lines (its border, its title box), as Revit snaps to a title block's lines,
     // and the corners of the schedules already placed on the sheet, so they line up.
     let mut corners = sheet::title_corners(m, sheet);

@@ -27,6 +27,13 @@ mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
+/// A script line that loads the tests' title block family, `Test Title Block` (types A3, A1 and A4 Portrait, a border, a
+/// title box and labels of the sheet's and the project's built-in parameters), the core's tests' too.
+fn title_block_family() -> String {
+    let f: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/title_block.json")).unwrap();
+    format!("family {f}")
+}
+
 fn app(script: &str) -> Harness<'static, BimApp> {
     app_at(script, 0.25)
 }
@@ -199,8 +206,14 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 /// File > New > Family…'s category `name`, then OK: the row in the dialog, under its "Category:", not a ribbon button of the name.
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
-    let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
+    // In the dialog's own column: the list is tall enough for a ribbon tool of the category's name (Door) to stand below its
+    // heading, beside it.
+    let head = h.get_by_label("Category:").rect();
+    let row = h
+        .get_all_by_label(name)
+        .map(|n| n.rect())
+        .filter(|r| r.top() > head.top() && (r.left() - head.left()).abs() < 20.0)
+        .min_by(|a, b| a.top().total_cmp(&b.top()));
     click_at(h, row.expect("the category is listed").center());
     press_near(h, "OK", "Category:");
 }
@@ -5270,7 +5283,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 44, "with Fascias, Keynotes and Areas");
+    assert_eq!(categories.len(), 46, "with Fascias, Keynotes, Areas, Revisions and Revision Clouds");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
     assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
@@ -7791,6 +7804,7 @@ mod adaptive_modelling;
 mod align;
 mod annotation_views;
 mod areas;
+mod arrays;
 mod asset_manager;
 mod assistant;
 mod autosave;
@@ -7815,6 +7829,7 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod detail_items;
 mod dialog;
 mod dimensions;
 mod dims3d;
@@ -7887,6 +7902,7 @@ mod ready_made;
 mod rebar_detail;
 mod reinforce;
 mod renovation;
+mod revisions;
 mod revit;
 mod ribbon_fit;
 mod rooms;
@@ -9049,9 +9065,12 @@ mod family_document;
 mod family_drag_copy;
 mod family_drag_move;
 mod family_draw_snaps;
+mod family_draw_tools;
 mod family_edges_not_hull;
+mod family_elevation_lines;
 mod family_exit;
 mod family_find_replace;
+mod family_groups;
 mod family_handle_params;
 mod family_handle_review;
 mod family_handle_snap;
@@ -9084,9 +9103,12 @@ mod family_sketch_locks;
 mod family_snaps;
 mod family_styles;
 mod family_sweep_modes;
+mod family_symbol_modify;
+mod family_symbol_snaps;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
+mod family_text_box;
 mod family_text_types;
 mod family_title_blocks;
 mod family_types_dialog;

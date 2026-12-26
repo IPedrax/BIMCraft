@@ -184,6 +184,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         for (i, (_, new)) in moves.iter().enumerate() {
             crate::parameters::rename_values(&mut e, &format!("\u{1}{i}"), new);
         }
+        if let Element::DetailLine(l) = &mut e {
+            out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
+        }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));
         let taken = to.elements.contains_key(id) || to.library.get(id).is_some();
@@ -317,12 +320,6 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
             Kind::LineStyle => {
                 if let Some(p) = to.line_styles.get_mut(&name).and_then(|s| s.pattern.as_mut()) {
                     here(&Kind::LinePattern, p);
-                }
-            }
-            // A title block's logos name pictures as this project does.
-            Kind::TitleBlock => {
-                for l in to.title_blocks.get_mut(&name).into_iter().flat_map(|t| t.logos.iter_mut()) {
-                    here(&Kind::Picture, &mut l.image);
                 }
             }
             // A grid type's pattern follows too: a project may hold one of the same name with another GUID, or none.
@@ -697,6 +694,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "footing" => one(&mut t.footing, Some(&f.footing), name),
             "railing" => one(&mut t.railing, Some(&f.railing), name),
             "room" => one(&mut t.room, Some(&f.room), name),
+            "sheet" => one(&mut t.sheet, Some(&f.sheet), name),
             "stair" => one(&mut t.stair, Some(&f.stair), name),
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
@@ -749,6 +747,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         },
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
+        Kind::RevisionNumbering => one(&mut to.revision_numberings, Some(&from.revision_numberings), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::TagType => one(&mut to.tag_types, Some(&from.tag_types), name),
         Kind::Classification => {

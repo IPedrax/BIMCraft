@@ -961,6 +961,10 @@ impl Session {
                 if crate::photos::WRITES.contains(&cmd.id) {
                     crate::photos::tidy(self.model_mut(), &before);
                 }
+                // A cloud's revision, given as text, is one of the project's list.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::settle(self, &before);
+                }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
                 // for every command, and part of its undo step. Only the circuits the command changed are looked at.
@@ -1059,6 +1063,8 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // An array's items held to it: gone ones leave places, moved ones move or respace it.
+                    crate::array::keep(self, &before)?;
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
@@ -1066,6 +1072,18 @@ impl Session {
                     }
                     // Area lines go where the walls they were taken from went.
                     v = crate::commands::follow_area_lines(self, &before, v);
+                    // A sheet's title block is its sheet type's: placed, changed or taken off as the command changed either.
+                    let unkept = crate::sheet::title_blocks_unkept(&self.model, &before);
+                    if !unkept.is_empty() {
+                        crate::sheet::keep_title_blocks(self.model_mut(), &unkept);
+                        if !self.model.library_in_step() {
+                            self.model_mut().sync_library();
+                        }
+                    }
+                }
+                // What was issued stays as it was issued.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::guard(&before, &self.model)?;
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
@@ -1221,6 +1239,8 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                crate::revisions::settle(self, &before);
+                crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);

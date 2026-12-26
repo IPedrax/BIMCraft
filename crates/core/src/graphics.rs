@@ -117,11 +117,12 @@ pub const COMPONENTS: [&str; 20] = [
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
-pub const ANNOTATION: [&str; 16] = [
+pub const ANNOTATION: [&str; 17] = [
     "dimension",
     "tag",
     "text",
     "line",
+    "revisioncloud",
     "region",
     "spot",
     "spotcoordinate",
@@ -2642,8 +2643,8 @@ mod tests {
         house(&mut s);
         run(&mut s, "sheet", json!({"name": "Views"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "{3D}", "scale": 200}));
-        // The sheet, its title block, the 3D view and its viewport.
-        let (sheet, vp) = (100006, 100009);
+        // The sheet, the 3D view and its viewport.
+        let (sheet, vp) = (100006, 100008);
         let shaded = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
             let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
@@ -2780,8 +2781,8 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
-        // The sheet, its title block and the viewport.
-        let (sheet, vp) = (100006, 100008);
+        // The sheet and the viewport.
+        let (sheet, vp) = (100006, 100007);
         let at = |s: &Session, p: P2| {
             let (v, (ox, oy)) = crate::sheet::frame(&s.model, vp).unwrap();
             let (x, y) = v.px(p);
