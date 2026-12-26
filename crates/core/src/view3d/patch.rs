@@ -36,6 +36,12 @@ impl Scene {
         if self.table.next > u32::MAX as usize / 4 {
             return Patched::Whole;
         }
+        // A phase change alters which elements the view omits, and with them joins and hosted openings
+        // beyond what the edit touched: the whole scene, as `update_for_view_cancellable` has it.
+        let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
+        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase {
+            return Patched::Whole;
+        }
         let made = match made_again(self, before, after, cancelled) {
             MadeAgain::Whole => return Patched::Whole,
             MadeAgain::Cancelled => return Patched::Cancelled,
@@ -62,9 +68,10 @@ impl Scene {
                 continue;
             }
             skins_for(after, &mut skins, &own);
-            faces.extend(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))));
+            let codes = Faces::from_iter(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p)))).0;
+            faces.extend_codes(&codes);
             smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-            planes.extend(own.iter().map(|t| plane_number(table.assign_over(&self.table, t))));
+            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_over_as(&self.table, t, *f))));
             let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
             let start = tris.len();
             tris.extend(own);
@@ -90,6 +97,8 @@ impl Scene {
             }
         }
         let scene = Scene {
+            geometry_view: self.geometry_view,
+            omitted_by_phase: self.omitted_by_phase.clone(),
             tris,
             planes,
             smooth,

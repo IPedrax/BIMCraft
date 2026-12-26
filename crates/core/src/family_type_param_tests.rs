@@ -438,11 +438,11 @@ fn a_file_with_family_type_values_says_format_22_and_holds_them() {
     };
     let f = serde_json::to_value(&s.model.families["Cabinet"]).unwrap();
     assert!(held(&f).iter().all(|v| v.is_object()), "{:?}", held(&f));
-    assert_eq!(crate::model::FORMAT, 23);
+    const { assert!(crate::model::FORMAT >= 22) };
     let text = s.model.to_json().unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
     // Readers through 21 report a newer file before reading any family type values.
-    assert_eq!(file["format"], json!(23));
+    assert_eq!(file["format"], json!(crate::model::FORMAT));
     assert!(text.contains("\"label\": \"Handle\"") || text.contains("\"label\":\"Handle\""), "the label is in the file");
     let (back, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");

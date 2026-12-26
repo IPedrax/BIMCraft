@@ -11,7 +11,8 @@ use bimcraft_core::{
 impl BimApp {
     /// Where a point picked at `q` lands in section or elevation `id`: on what the view draws of its own, the levels and grids
     /// across it and the lines of `hovered`, the model element under the cursor (`drawing_plane::snap`), as Manage > Snaps
-    /// says; else on the background grid while it snaps; else on the nearest 10 mm.
+    /// says; else on the background grid while it snaps; else on the nearest step the core rounds a free point to (10 mm, finer
+    /// zoomed in, none with Snaps Off: `snap::step`).
     pub(crate) fn section_snap(&self, m: &Model, id: Id, view: View, hovered: Option<Id>, q: P2, from: &[P2]) -> P2 {
         let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
         let found = drawing_plane::snap(m, id, hovered, q, reach, from, false, &self.snaps_now());
@@ -23,7 +24,7 @@ impl BimApp {
         {
             return q;
         }
-        P2((q.0 / 10.0).round() * 10.0, (q.1 / 10.0).round() * 10.0)
+        found.at
     }
 
     #[allow(clippy::too_many_arguments)]

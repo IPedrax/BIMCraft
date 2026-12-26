@@ -578,6 +578,7 @@ fn refused_said(r: &TransformRefused, t: &Transform, names: &Names) -> String {
                 ),
             },
             Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to change.", &[&said(n)]),
+            Stays::Code(n) => tf("{} stands where its code puts it: change its code to change it.", &[&said(n)]),
         },
         TransformRefused::Unsat(u) => names.origin.unsat(u),
         TransformRefused::NotScaled(n) => tf(
@@ -1328,7 +1329,7 @@ impl FamilyEditor {
         self.dimensions.retain(|d| !done.dropped.contains(&d.guid));
         self.selection.retain(|p| !matches!(p, Picked::Dimension(g) if done.dropped.contains(g)));
         self.builds(&broken, &names)?;
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             return Err(Refused::Said(e));
         }
         if let Some(copies) = chosen {
