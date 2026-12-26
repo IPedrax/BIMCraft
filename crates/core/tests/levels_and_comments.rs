@@ -137,13 +137,14 @@ mod tests {
             let id = id(&run(&mut s, what, p));
             assert_eq!(stands(&s, id), says, "{what}");
         }
-        // Every built category has both fields; a keynote is no thing that stands anywhere, and an area lies on its level.
-        for cat in schedule::categories()
-            .into_iter()
-            .filter(|c| !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar" | "keynote" | "area"))
-        {
+        // Every built category has both fields; a keynote, a revision and its clouds stand nowhere, and an area lies on its level.
+        for cat in schedule::categories().into_iter().filter(|c| {
+            !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar" | "keynote" | "area" | "revision" | "revisioncloud")
+        }) {
+            // A roof's soffits, gutters and downspouts say their level alone.
+            let both = !matches!(cat, "soffit" | "gutter" | "downspout");
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();
-            for f in ["Level", "Elevation from Level"] {
+            for f in ["Level", "Elevation from Level"].into_iter().take(if both { 2 } else { 1 }) {
                 assert_eq!(names.iter().filter(|n| *n == f).count(), 1, "{cat}: {f}");
             }
         }
