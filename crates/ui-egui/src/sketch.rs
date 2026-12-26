@@ -504,9 +504,33 @@ impl Sketch {
     /// Picks dropped from lines whose geometry was changed by something other than their pick (a grip, a trim, a fillet,
     /// an offset, a split, a vertex, a box moving them): a line drawn on by hand is an ordinary line, as in Revit.
     pub(crate) fn forget_moved_picks(&mut self, m: &Model) {
+        // A picked line is its wall's face line, or that line run on to a picked neighbour's at a corner they share
+        // (`join_picked_corners`): each end is the face line's own or another picked line's end, on the face line.
+        let ends: Vec<(usize, P2)> = self
+            .picks
+            .keys()
+            .filter_map(|&i| self.lines.get(i).map(|l| (i, l)))
+            .flat_map(|(i, l)| [(i, l.curve.start()), (i, l.curve.end())])
+            .collect();
         let lines = &self.lines;
-        self.picks
-            .retain(|&i, p| walls::face_line(m, p.wall, p.face, p.offset).is_some_and(|c| lines.get(i).is_some_and(|l| l.curve == c)));
+        self.picks.retain(|&i, p| {
+            let Some(face) = walls::face_line(m, p.wall, p.face, p.offset) else { return false };
+            let Some(line) = lines.get(i) else { return false };
+            if line.curve == face {
+                return true;
+            }
+            if line.curve.kind() != "line" || face.kind() != "line" {
+                return false;
+            }
+            let (a, b) = (face.start(), face.end());
+            let len = a.dist(b);
+            if len <= TOL {
+                return false;
+            }
+            let on_face = |q: P2| (((b.0 - a.0) * (q.1 - a.1) - (b.1 - a.1) * (q.0 - a.0)) / len).abs() <= TOL;
+            let end_kept = |q: P2, own: P2| q.dist(own) <= TOL || (on_face(q) && ends.iter().any(|&(j, e)| j != i && e.dist(q) <= TOL));
+            end_kept(line.curve.start(), a) && end_kept(line.curve.end(), b)
+        });
         // The frame's step is made; the picks now are what the next change starts from.
         self.seen_picks = self.picks.clone();
     }
@@ -1474,6 +1498,7 @@ impl BimApp {
         // Pick Walls' face and offset, read before the sketch is borrowed mutably; the Draw panel's Offset moves a line
         // as it is drawn.
         let (pick_core, pick_offset) = (self.pick_core, self.pick_offset.clone());
+        let flat = self.pick_on_ribbon() == Some(true) && !self.pick_slope;
         let pick_flip = self.pick_flip;
         let offset = self.draw_options().offset;
         let Some(sk) = &mut self.sketch else { return };
@@ -1611,7 +1636,12 @@ impl BimApp {
                         face = face.with_core(false);
                     }
                     if let Some(curve) = walls::face_line(m, id, face, offset) {
-                        if let Some(i) = sk.add(SketchLine::from(curve)) {
+                        let mut line = SketchLine::from(curve);
+                        // A roof footprint's line picked with Define Slope off is a gable's edge.
+                        if flat {
+                            line.defines_slope = Some(false);
+                        }
+                        if let Some(i) = sk.add(line) {
                             sk.picks.insert(i, Pick { wall: id, face, offset });
                             // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off, to the
                             // face it was picked on (when it lies on it, with no offset).
@@ -1975,6 +2005,27 @@ impl BimApp {
         if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
+        // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
+        if sketching && !ribbon::listing() {
+            let finish = if self.editing_roof_profile() {
+                msg!("Finish Edit Mode: apply the open profile to the extrusion roof")
+            } else {
+                msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes")
+            };
+            panel(ui, "Mode", |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let tip = msg!("Cancel Edit Mode: drop the lines, keep it as it was");
+                    if mode_button(ui, Icon::Close, "Cancel Edit Mode", tip, pal().error).clicked() {
+                        self.cancel_sketch();
+                    }
+                    if self.sketch.is_some() && mode_button(ui, Icon::Check, "Finish Edit Mode", finish, pal().context).clicked() {
+                        self.finish_sketch();
+                    }
+                });
+            });
+            return;
+        }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
@@ -2134,14 +2185,12 @@ impl BimApp {
         }
     }
 
-    /// A roof contour's Options Bar: the slope, overhang and gable Finish will give it. Changed while drawing, they are read
-    /// at Finish, so the last values are the roof's.
+    /// A roof contour's Options Bar: the slope and gable Finish will give it. Changed while drawing, they are read at
+    /// Finish, so the last values are the roof's. No overhang: the sketch's lines are the roof's edges, and Pick Walls'
+    /// Overhang is what sets a line out from its wall.
     fn roof_sketch_options(&mut self, ui: &mut Ui) {
         let l = ui.label(t("Slope:"));
         ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-        let l = ui.label(t("Overhang:"));
-        let hint = self.session.model.units.name();
-        ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
         ui.checkbox(&mut self.roof_gable, t("Gable"));
     }
 
@@ -2354,14 +2403,17 @@ impl BimApp {
         // The lines picked that Pick Walls placed: the options apply to them at once.
         let picked: Vec<usize> =
             self.sketch.as_ref().map(|sk| sk.picked.iter().filter(|i| sk.picks.contains_key(i)).copied().collect()).unwrap_or_default();
-        // A shape's Offset is its own; these are the wall's, for Pick Walls and the lines it placed.
-        if !matches!(self.tool, Tool::SketchPick) && picked.is_empty() {
+        // A shape's Offset is its own; these are the wall's, for Pick Walls and the lines it placed. A soffit's and a roof
+        // footprint's stand on the ribbon, as Revit's Set Offset and Create Roof panels (`pick_walls_panels`).
+        if (!matches!(self.tool, Tool::SketchPick) && picked.is_empty()) || self.pick_on_ribbon().is_some() {
             return;
         }
         let units = self.session.model.units.name().to_string();
         let (mut core, mut offset) = (self.pick_core, self.pick_offset.clone());
         let checkbox = ui.checkbox(&mut core, t("Extend into wall (to core)"));
-        let l = ui.label(t("Offset:"));
+        // A roof footprint's is its overhang, as the ribbon's Create Roof panel names it.
+        let roof = self.sketching_roof();
+        let l = ui.label(t(if roof { "Overhang:" } else { "Offset:" }));
         let edit = TextEdit::singleline(&mut offset).desired_width(70.0).hint_text(&units).id(egui::Id::unique("pick-offset"));
         let field = ui.add(edit).labelled_by(l.id);
         self.pick_core = core;
@@ -2370,6 +2422,86 @@ impl BimApp {
         if offset_changed {
             self.pick_offset = offset;
         }
+        self.pick_options_changed(picked, core_changed, offset_changed);
+    }
+
+    /// Whether the sketch is a roof's footprint, new or an existing roof's being edited: its Pick Walls distance is an
+    /// overhang.
+    fn sketching_roof(&self) -> bool {
+        match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Roof { .. }),
+            Some(Of::Edit(id)) => matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none()),
+            _ => false,
+        }
+    }
+
+    /// Whether Pick Walls' face and offset stand on the ribbon and not on the Options Bar: a soffit's or a floor's sketch
+    /// (false) or a roof footprint's (true) in the look that has a ribbon, as Revit's Set Offset and Create Roof panels.
+    pub(crate) fn pick_on_ribbon(&self) -> Option<bool> {
+        if self.profile != crate::style::Profile::Rev {
+            return None;
+        }
+        let roof = self.sketching_roof();
+        // A floor's boundary has Set Offset too, as Revit's Modify | Create Floor Boundary.
+        let floor = match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Floor { .. }),
+            Some(Of::Edit(id)) => matches!(self.session.model.elements.get(id), Some(Element::Floor(_))),
+            _ => false,
+        };
+        if self.sketching_soffit() || floor { Some(false) } else { roof.then_some(true) }
+    }
+
+    /// What Pick Walls adds to a sketch's tab, as Revit's: a soffit's or a floor's Set Offset (Extend Into Wall, Offset); a roof footprint's
+    /// Slope (Define Slope) and Create Roof (Extend Into Wall, Overhang). The offset or overhang is measured from the wall's
+    /// finish face, or from its core's when the line is extended into the wall. Pick Roof Edges adds nothing.
+    pub(crate) fn pick_walls_panels(&mut self, ui: &mut Ui) {
+        let Some(roof) = self.pick_on_ribbon() else { return };
+        let picked: Vec<usize> =
+            self.sketch.as_ref().map(|sk| sk.picked.iter().filter(|i| sk.picks.contains_key(i)).copied().collect()).unwrap_or_default();
+        if !matches!(self.tool, Tool::SketchPick) && picked.is_empty() {
+            return;
+        }
+        if roof {
+            panel(ui, msg!("Slope"), |ui| {
+                let tip = msg!("Define Slope: the lines picked next slope the roof up from their walls; off, their edge is a gable's");
+                if big_button(ui, Icon::DefineSlope, msg!("Define Slope"), self.pick_slope, tip).clicked() {
+                    self.pick_slope = !self.pick_slope;
+                    let slopes = self.pick_slope;
+                    if let Some(sk) = &mut self.sketch {
+                        for i in &picked {
+                            if let Some(line) = sk.lines.get_mut(*i) {
+                                line.defines_slope = Some(slopes);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        let units = self.session.model.units.name().to_string();
+        let (mut core_changed, mut offset_changed) = (false, false);
+        panel(ui, if roof { msg!("Create Roof") } else { msg!("Set Offset") }, |ui| {
+            let tip = msg!("Extend Into Wall: the line runs on the wall's core face, not its finish face, and the offset is from there");
+            if big_button(ui, Icon::ExtendIntoWall, msg!("Extend Into Wall"), self.pick_core, tip).clicked() {
+                self.pick_core = !self.pick_core;
+                core_changed = true;
+            }
+            ui.vertical(|ui| {
+                ui.add_space(6.0);
+                let l = ui.label(t(if roof { msg!("Overhang:") } else { msg!("Offset:") }));
+                let mut offset = self.pick_offset.clone();
+                let edit = TextEdit::singleline(&mut offset).desired_width(70.0).hint_text(&units).id(egui::Id::unique("pick-offset"));
+                if ui.add(edit).labelled_by(l.id).changed() {
+                    self.pick_offset = offset;
+                    offset_changed = true;
+                }
+            });
+        });
+        self.pick_options_changed(picked, core_changed, offset_changed);
+    }
+
+    /// Pick Walls' face or offset changed: the lines picked that it placed take them at once.
+    fn pick_options_changed(&mut self, picked: Vec<usize>, core_changed: bool, offset_changed: bool) {
+        let core = self.pick_core;
         if !(core_changed || offset_changed) {
             return;
         }
@@ -2550,4 +2682,21 @@ impl BimApp {
             self.set_tool(tool);
         }
     }
+}
+
+/// A sketch's Finish or Cancel on the ribbon: its icon alone in its own colour, one over the other, its name in its tooltip.
+fn mode_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str, own: Color32) -> egui::Response {
+    if let Some(r) = ribbon::handed_over(ui) {
+        return r;
+    }
+    let tip = crate::shortcuts::tip_with_shortcuts(label, t(tip));
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(34.0, 29.0), egui::Sense::click());
+    let (enabled, name) = (ui.is_enabled(), t(label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    let (fill, stroke) =
+        if r.hovered() { (pal().hover_fill, egui::Stroke::new(1.0, pal().hover)) } else { (Color32::TRANSPARENT, egui::Stroke::NONE) };
+    let stroke = if r.has_focus() { crate::style::focus_ring() } else { stroke };
+    ui.painter().rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
+    crate::icons::paint(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
+    crate::tooltip(r, &tip)
 }

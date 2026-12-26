@@ -7139,6 +7139,10 @@ msgstr "Crea rampa"
 msgid "Create Ramp Sketch"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:2361
+msgid "Create Roof"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:3109
 msgid "Create Roof Footprint"
 msgstr "Crea impronta della copertura"
@@ -7761,6 +7765,14 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:125
 msgid "Default Units"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2346
+msgid "Define Slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2345
+msgid "Define Slope: the lines picked next slope the roof up from their walls; off, their edge is a gable's"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1543
@@ -10282,6 +10294,14 @@ msgstr "Esporta…"
 #: crates/ui-rune/src/messages.rs:137
 msgid "Exposure class"
 msgstr "Classe di esposizione"
+
+#: crates/ui-egui/src/sketch.rs:2363
+msgid "Extend Into Wall"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2362
+msgid "Extend Into Wall: the line runs on the wall's core face, not its finish face, and the offset is from there"
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:335
 #: crates/ui-egui/src/railingtype.rs:1012
@@ -23155,6 +23175,10 @@ msgstr ""
 msgid "Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them"
 msgstr ""
 
+#: crates/ui-egui/src/contour.rs:190
+msgid "Roof: its lines have different overhangs, so its base height is at its edges, not at the walls."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:1934
 #: crates/ui-rune/src/messages.rs:309
 msgid "Roofs"
@@ -23931,6 +23955,14 @@ msgstr ""
 msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."
 msgstr "Gli script girano nel tuo Python, 3.9 o più recente: BIMCraft non ne ha uno proprio. Lascia vuoto il percorso per usare quello trovato."
 
+#: crates/ui-egui/src/draw.rs:407
+msgid "Scroll the Draw gallery down"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:407
+msgid "Scroll the Draw gallery up"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
@@ -24526,6 +24558,10 @@ msgstr "Rendi esistente"
 #: crates/ui-egui/src/phasing.rs:278
 msgid "Set New"
 msgstr "Rendi nuovo"
+
+#: crates/ui-egui/src/sketch.rs:2361
+msgid "Set Offset"
+msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:275
 msgid "Set To Demolish"
