@@ -28451,8 +28451,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 crate::paint::swap_faces(&mut w.params, &[("start", "end")]);
             }
             // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
+            // Its edited profile, too, is measured from the other end, its loops still going round the way they did.
             if mo.mirror {
                 let length = Axis::of(w).length();
+                for ring in &mut w.profile {
+                    ring.iter_mut().for_each(|q| q.0 = length - q.0);
+                    ring.reverse();
+                }
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
             }
         }
