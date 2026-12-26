@@ -134,6 +134,11 @@ representation lies on that line. `AttachTop` and `AttachBase`, when present, ar
 wall follows. Reopening keeps those choices and the drawn endpoints, without extending them to nearby walls. A recognized
 location with no attachment property means unattached, so geometric roof inference does not add a link.
 
+A wall shorter than its neighbours are thick can stand wholly inside the corner they make, its joins leaving it a body only
+over or under them. `Base` and `Top` (lengths over the wall's placement) are then its own base and top, written only where its
+body stops short of them; the import takes a wall's height from its body and as far past it as they say, never less. A wall
+its joins leave nothing of is written whole, its ends square, so its `Body` is never empty.
+
 Walls without a recognized location still come in from the body's centre line and retain the existing join and roof
 inference. A wall with no axis runs along its own x or its own y, whichever its body is longer along (x where they
 tie), and is as thick as the body is across that. A missing axis, or a layer usage that reverses it, also keeps the
