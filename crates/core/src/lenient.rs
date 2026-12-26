@@ -26,6 +26,7 @@ pub fn unknown<'de, T: de::Deserialize<'de>>(v: &Value) -> Vec<String> {
 /// this BIMCraft doesn't know, which the strict reading refuses.
 pub fn element(category: &str, v: &Value) -> Vec<String> {
     use crate::model::*;
+    use crate::soffit::Soffit;
     macro_rules! kinds {
         ($($name:literal => $t:ty),* $(,)?) => {
             match category {
@@ -36,7 +37,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
     }
     kinds! {
         "level" => Level, "grid" => Grid, "refplane" => ReferencePlane, "wall" => Wall, "floor" => Floor, "ceiling" => Ceiling, "shaft" => Shaft,
-        "mass" => Mass, "toposolid" => Toposolid, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
+        "mass" => Mass, "toposolid" => Toposolid, "soffit" => Soffit, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,

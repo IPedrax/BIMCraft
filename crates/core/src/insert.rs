@@ -353,6 +353,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
                     "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
                     "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
+                    "soffit" => t.soffit.get_mut(&name).map(|x| &mut x.layers),
                     _ => None,
                 };
                 for l in layers.into_iter().flatten() {
@@ -393,6 +394,15 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                 // A fascia type's profile family comes with it, and its material.
                 if c == "fascia"
                     && let Some(x) = t.fascia.get_mut(&name)
+                {
+                    here(&Kind::Family, &mut x.profile);
+                    if !x.material.is_empty() {
+                        here(&Kind::Material, &mut x.material);
+                    }
+                }
+                // A gutter type's too.
+                if c == "gutter"
+                    && let Some(x) = t.gutter.get_mut(&name)
                 {
                     here(&Kind::Family, &mut x.profile);
                     if !x.material.is_empty() {
@@ -600,6 +610,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "wall" => one(&mut t.wall, Some(&f.wall), name),
             "floor" | "hardscape" => one(&mut t.floor, Some(&f.floor), name),
             "toposolid" => one(&mut t.toposolid, Some(&f.toposolid), name),
+            "soffit" => one(&mut t.soffit, Some(&f.soffit), name),
             "ceiling" => one(&mut t.ceiling, Some(&f.ceiling), name),
             "roof" => one(&mut t.roof, Some(&f.roof), name),
             "door" => one(&mut t.door, Some(&f.door), name),
@@ -614,6 +625,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
             "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
+            "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },

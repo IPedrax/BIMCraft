@@ -445,6 +445,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)
+                | Element::Soffit(_)
                 | Element::Toposurface(_)
                 | Element::Component(_)
                 | Element::Stair(_)
