@@ -289,6 +289,7 @@ fn type_row(ed: &mut FamilyEditor, ui: &mut Ui) {
 fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format, base: &Model) {
     let values = ed.values();
     let formulas = Formulas::of(ed, f.units);
+    let reads = Reads { values: &values, formulas: &formulas, materials, base };
     let h = ui.spacing().interact_size.y;
     Grid::new("family-types-head").num_columns(4).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
         for (head, w) in [(msg!("Parameter"), NAME_W), (msg!("Value"), VALUE_W), (msg!("Formula"), FORMULA_W), (msg!("Lock"), LOCK_W)] {
@@ -315,7 +316,7 @@ fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::pr
         }
         Grid::new(("family-types-group", g.label())).num_columns(4).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
             for i in rows {
-                if row(ed, ui, i, &values, materials, f, &formulas, base) {
+                if row(ed, ui, i, f, &reads) {
                     select = Some(ed.params[i].name.trim().to_string());
                 }
                 ui.end_row();
@@ -330,17 +331,17 @@ fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::pr
     }
 }
 
+/// What the table's rows read: the values of the type shown, the formulas as typed, and the project's materials and pictures.
+struct Reads<'a> {
+    values: &'a BTreeMap<String, Val>,
+    formulas: &'a Formulas,
+    materials: &'a [String],
+    base: &'a Model,
+}
+
 /// Row `i` of the table: its name (selecting it), its value, its formula and its lock. Whether its name was clicked.
-fn row(
-    ed: &mut FamilyEditor,
-    ui: &mut Ui,
-    i: usize,
-    values: &BTreeMap<String, Val>,
-    materials: &[String],
-    f: &crate::properties::Format,
-    formulas: &Formulas,
-    base: &Model,
-) -> bool {
+fn row(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, f: &crate::properties::Format, reads: &Reads) -> bool {
+    let Reads { values, formulas, materials, base } = *reads;
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
     let owner = egui::IdSalt::new((&ed.name, ed.types.get(ed.picked).map(|(name, _)| name)));
