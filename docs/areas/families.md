@@ -1969,8 +1969,9 @@ Family Editor doesn't delete it, and a list of `ref_planes` that leaves it out k
 - **To a family and back**: `modify {id, family, type}` puts a column of the project's own types on a family, `{id, family: null,
   type}` takes it off; it stays the same element, id and GUID.
 
-Not yet: attaching one to a roof or a floor, its bounding rooms, the arrows at its ends in a 3D view, structural columns as
-families. Its project parameters are the `component` category's.
+Not yet: attaching one to a roof or a floor, its bounding rooms, the arrows at its ends in a 3D view. A family of category
+`structuralcolumn` is a component as tall as its own parameters say, held to no top level: the Structural Column tool, the steel
+list and the rebar are of the project's own structural columns. Its project parameters are the `component` category's.
 
 ## Plan symbols
 
