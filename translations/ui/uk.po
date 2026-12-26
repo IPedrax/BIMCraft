@@ -546,7 +546,7 @@ msgstr "Сімʼя потребує імені"
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Для параметра типу родини потрібна категорія родин, типи яких він вибирає."
 
-#: crates/ui-egui/src/dialog.rs:153
+#: crates/ui-egui/src/dialog.rs:156
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr "Діалогове вікно файлу вже відкрито ({}). Закрийте або почекайте."
 
@@ -4860,7 +4860,7 @@ msgstr ""
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Виберіть тему, включаючи темний інтерфейс зі світлим полотном"
 
-#: crates/ui-egui/src/dialog.rs:112
+#: crates/ui-egui/src/dialog.rs:115
 msgid "Choose folder"
 msgstr "Виберіть папку"
 
@@ -19123,8 +19123,8 @@ msgid "Opaque width on paper overriding the line style's pen (or the table rules
 msgstr ""
 
 #: crates/core/src/commands.rs:136
-#: crates/ui-egui/src/dialog.rs:94
-#: crates/ui-egui/src/dialog.rs:128
+#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:131
 #: crates/ui-egui/src/lib.rs:6131
 #: crates/ui-egui/src/lib.rs:6577
 #: crates/ui-egui/src/pyaddins.rs:618
@@ -24368,7 +24368,7 @@ msgstr "Санітарна каналізація та вентиляційні 
 msgid "Save"
 msgstr "Зберегти"
 
-#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:97
 #: crates/ui-egui/src/lib.rs:6604
 #: crates/ui-rune/src/ui/family/window.rs:49
 #: crates/ui-rune/src/ui/family/window.rs:105
@@ -28703,8 +28703,8 @@ msgstr "Сімʼя {} Ви вже перебуваєте в цьому проє�
 msgid "The fields the schedule shows, and their order"
 msgstr ""
 
-#: crates/ui-egui/src/dialog.rs:160
-#: crates/ui-egui/src/dialog.rs:194
+#: crates/ui-egui/src/dialog.rs:163
+#: crates/ui-egui/src/dialog.rs:196
 msgid "The file dialog did not answer; try again."
 msgstr "Імʼя файла не відповів; спробуйте знову."
 
