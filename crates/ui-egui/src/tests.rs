@@ -2438,6 +2438,43 @@ fn properties_show_0_where_the_json_leaves_a_number_out_and_blank_where_it_is_no
 }
 
 #[test]
+fn cumulative_measurements_show_combined_length_and_area_for_multi_selection() {
+    let mut h = app(&format!(
+        "{BOX}\n\
+         wall {{\"points\": [[4000, 0], [4000, 6000]]}}\n\
+         room {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\n\
+         room {{\"point\": [6000, 3000], \"name\": \"Den\"}}\n\
+         detail_line {{\"start\": [0, 0], \"end\": [2000, 0]}}\n\
+         detail_line {{\"start\": [0, 1000], \"end\": [3500, 1000]}}\n\
+         filled_region {{\"sketch\": [[[0, 0], [2000, 0]], [[2000, 0], [2000, 1000]], [[2000, 1000], [0, 1000]], [[0, 1000], [0, 0]]]}}\n\
+         filled_region {{\"sketch\": [[[3000, 0], [6000, 0]], [[6000, 0], [6000, 2000]], [[6000, 2000], [3000, 2000]], [[3000, 2000], [3000, 0]]]}}"
+    ));
+    // Multiple detail lines: combined Length (2000 + 3500 = 5500 mm).
+    h.state_mut().selection = ids(&h, "line");
+    h.run();
+    assert!(h.query_by_label("5500 mm").is_some(), "combined length of selected lines must show");
+
+    // Multiple walls: combined Length (8000 + 6000 + 8000 + 6000 + 6000 = 34000 mm); shared Thickness stays 200 mm.
+    h.state_mut().selection = ids(&h, "wall");
+    h.run();
+    assert!(h.query_by_label("34000 mm").is_some(), "combined length of selected walls must show");
+    assert!(h.query_by_label("200 mm").is_some(), "shared wall thickness must stay per-element, not summed");
+
+    // Multiple filled regions: combined Area (2.00 + 6.00 = 8.00 m²).
+    h.state_mut().selection = ids(&h, "region");
+    h.run();
+    assert!(h.query_by_label("8.00 m²").is_some(), "combined area of selected filled regions must show");
+
+    // Multiple rooms: combined Area (sum of both rooms' enclosed areas).
+    let rooms = ids(&h, "room");
+    let expected_area: f64 = rooms.iter().map(|&r| field(&h, r, "area_m2").as_f64().unwrap()).sum();
+    let expected_text = format!("{expected_area:.2} m²");
+    h.state_mut().selection = rooms;
+    h.run();
+    assert!(h.query_by_label(&expected_text).is_some(), "combined area of selected rooms ({expected_text}) must show");
+}
+
+#[test]
 fn clearing_a_sections_far_clip_offset_lets_it_see_all_there_is() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(&format!(
