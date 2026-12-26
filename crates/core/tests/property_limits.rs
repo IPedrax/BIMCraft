@@ -116,6 +116,32 @@ mod tests {
     }
 
     #[test]
+    fn plants_planting_areas_and_hedges_are_no_part_of_a_building() {
+        let mut s = Session::new();
+        plot(&mut s, json!({"max_height": 200}));
+        let shrub = json!({"family": "Plant", "type": "Generic Shrub"});
+        run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Shrub": {}}}));
+        // Each over the property line, and higher than what may be built.
+        run(&mut s, "component", json!({"family": "Plant", "type": "Generic Shrub", "at": [-2000, 8000]}));
+        run(&mut s, "hedge", json!({"line": [[-3000, 12000], [23000, 12000]], "plant": shrub, "spacing": 1000}));
+        run(
+            &mut s,
+            "planting_area",
+            json!({"boundary": [[-4000, 15000], [4000, 15000], [4000, 20000], [-4000, 20000]],
+                "mix": [{"family": "Plant", "type": "Generic Shrub", "share": 100}], "density": 0.5}),
+        );
+        // However a 3D view draws them.
+        for plants in ["simple", "low_poly", "none"] {
+            run(&mut s, "graphics", json!({"view": "{3D}", "plants": plants}));
+            assert_eq!(check(&mut s)["issues"], json!([]), "{plants}");
+        }
+        // Any other component there is.
+        let chair = id(&run(&mut s, "component", json!({"family": "Chair", "at": [-2000, 4000]})));
+        let v = check(&mut s);
+        assert!(v["issues"].as_array().unwrap().iter().any(|i| i["ids"][0] == json!(chair) && i["kind"] == "outside_property"), "{v}");
+    }
+
+    #[test]
     fn what_crosses_the_property_line_or_stands_too_high_is_named() {
         let mut s = Session::new();
         let plot = plot(&mut s, json!({"max_height": 2500}));

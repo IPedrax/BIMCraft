@@ -355,6 +355,52 @@ fn a_curb_along_a_path_follows_its_centreline_and_width() {
     assert_eq!((curbs(&s).len(), got.len(), got[0]), (1, 3, [2000, 8425, 100]), "{got:?}");
 }
 
+/// One point of a survey large enough to be triangulated only round it (`edit_shape {change}`): the paving on that ground
+/// lies on it again and its curb goes with it, as the whole shape given anew leaves them.
+#[test]
+fn a_curb_follows_its_hardscape_when_one_point_of_the_ground_changes() {
+    let grid = |x: i32, y: i32| (f64::from(x) * 1000.0, f64::from(y) * 1000.0);
+    // The ground's points, the one at `was` at `now` instead.
+    let points = |was: (i32, i32), now: [f64; 3]| -> Value {
+        let at = |x, y| {
+            if (x, y) == was { json!({"at": [now[0], now[1]], "z": now[2]}) } else { json!({"at": grid(x, y), "z": 10 * ((x * y) % 7)}) }
+        };
+        (0..=20).flat_map(|x| (0..=20).map(move |y| (x, y))).map(|(x, y)| at(x, y)).collect::<Vec<_>>().into()
+    };
+    let site = || {
+        let mut s = Session::new();
+        let ground = id(&run(&mut s, "toposolid", json!({"boundary": square(0.0, 20000.0)})));
+        run(&mut s, "edit_shape", json!({"id": ground, "points": points((9, 9), [9000.0, 9000.0, 40.0])}));
+        let paving = id(&run(&mut s, "hardscape", json!({"host": ground, "boundary": square(6500.0, 12500.0)})));
+        let round = ids(&run(&mut s, "curb", json!({"host": paving})))[0];
+        let edge = ids(&run(&mut s, "curb", json!({"host": ground, "edges": [0]})))[0];
+        (s, ground, round, edge)
+    };
+    let steps: [((i32, i32), Value, [f64; 3]); 3] = [
+        // Beside the paving's west edge: raised, then moved sideways too.
+        ((6, 9), json!({"from": [6000, 9000], "z": 900}), [6000.0, 9000.0, 900.0]),
+        ((7, 9), json!({"from": [7000, 9000], "at": [6800, 9300], "z": 700}), [6800.0, 9300.0, 700.0]),
+        // On the ground's own south edge.
+        ((10, 0), json!({"from": [10000, 0], "z": 600}), [10000.0, 0.0, 600.0]),
+    ];
+    for (was, change, now) in steps {
+        let (mut one, ground, round, edge) = site();
+        let before = (line(&mut one, round), line(&mut one, edge));
+        run(&mut one, "edit_shape", json!({"id": ground, "change": [change]}));
+        let after = (line(&mut one, round), line(&mut one, edge));
+        assert!(if was.1 == 0 { before.1 != after.1 } else { before.0 != after.0 }, "{was:?}: the curb stayed as it was");
+        assert!(!element(&mut one, round)["host"].is_null() && !element(&mut one, edge)["host"].is_null());
+        volume(&mesh(&one, round));
+        let (mut whole, ground, round, edge) = site();
+        // The point (9, 9) is at its own height in `points` too, unless it is the one changed.
+        run(&mut whole, "edit_shape", json!({"id": ground, "points": points(was, now)}));
+        assert_eq!((line(&mut whole, round), line(&mut whole, edge)), after, "{was:?}: as the whole shape gives");
+        // Undone, both are where they were.
+        run(&mut one, "undo", json!({}));
+        assert_eq!((line(&mut one, round), line(&mut one, edge)), before);
+    }
+}
+
 #[test]
 fn a_curb_goes_its_own_way_when_it_is_moved_and_with_its_host_when_that_is_deleted() {
     let mut s = Session::new();

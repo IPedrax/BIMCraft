@@ -269,10 +269,11 @@ struct Built {
 }
 
 /// Whether element `e` is part of a building: not the ground, what grows on it, or a neighbour's outline read from a map.
-fn is_building(e: &Element) -> bool {
+fn is_building(m: &Model, e: &Element) -> bool {
     match e {
-        Element::Toposolid(_) | Element::Toposurface(_) | Element::PlantingArea(_) | Element::Rebar(_) | Element::PropertyLine(_) => false,
-        Element::Component(_) => e.category() != "planting",
+        Element::Toposolid(_) | Element::Toposurface(_) | Element::Rebar(_) | Element::PropertyLine(_) => false,
+        Element::PlantingArea(_) | Element::Hedge(_) => false,
+        Element::Component(_) => !crate::view3d::is_plant(m, e),
         Element::Mass(ms) => !ms.params.contains_key("OSM Id"),
         _ => crate::view3d::update::draws(e),
     }
@@ -440,7 +441,7 @@ pub fn site_check(s: &mut Session, p: &Value) -> Result<Value, String> {
         .elements
         .iter()
         .filter(|(id, e)| {
-            is_building(e)
+            is_building(m, e)
                 && !crate::link::is_linked(**id)
                 && !gone.contains(id)
                 && !skip.contains(id)

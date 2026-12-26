@@ -2840,7 +2840,7 @@ fn solids_in(m: &Model, elements: &[(Id, &Element)], index: Option<&walls::Index
 }
 
 /// Whether `e` is a plant or what is planted: a component of a planting family, a planting area or a hedge.
-fn is_plant(m: &Model, e: &Element) -> bool {
+pub(crate) fn is_plant(m: &Model, e: &Element) -> bool {
     match e {
         Element::Component(c) => m.families.get(&c.family).is_some_and(|f| f.category == crate::family::Category::Planting),
         Element::PlantingArea(_) | Element::Hedge(_) => true,
