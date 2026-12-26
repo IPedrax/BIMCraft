@@ -152,8 +152,17 @@ fn a_dormer_is_cut_in_the_3d_view_and_picked_there_by_its_outline() {
     let q = at(&h, 6500.0, meets(500.0), top(meets(500.0)));
     click_at(&mut h, q);
     assert_eq!(h.state().dormer_cut.picks.meeting.len(), 1, "{}", h.state().status.text);
-    let q = at(&h, 5500.0, meets(500.0), top(meets(500.0)));
+    // The other by the valley that shows, where the dormer roof's own top comes down.
+    let valley = meets(500.0) + 300.0 / 30f64.to_radians().cos();
+    let q = at(&h, 5500.0, valley, top(valley));
     click_at(&mut h, q);
+    assert!(h.state().dormer_cut.picks.closed(), "{}", h.state().status.text);
+    // The view's own buttons are no click on empty space.
+    for name in ["Zoom to Fit", "Zoom In", "Zoom Out"] {
+        let q = h.get_by_label(name).rect().center();
+        click_at(&mut h, q);
+        assert!(cut(&h).is_none() && h.state().tool == Tool::DormerCut, "{name}");
+    }
     key(&mut h, Key::Enter);
     let c = cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text));
     assert_eq!(extent(&c)[1], 900);
@@ -185,6 +194,34 @@ fn a_wall_dormers_eave_is_clicked_and_the_roof_is_notched() {
     click(&mut h, P2(6000.0, 0.0));
     press(&mut h, "Finish Cut");
     assert_eq!(extent(&cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text)))[1], 0);
+}
+
+#[test]
+fn a_plans_zoom_buttons_a_miss_and_space_are_told_from_picks() {
+    let mut h = plan(&house());
+    click(&mut h, P2(2000.0, 1000.0));
+    click(&mut h, P2(6000.0, 1600.0));
+    // A click that takes nothing says what to click, as a hint.
+    click(&mut h, P2(9000.0, 6000.0));
+    assert!(!h.state().status.error && h.state().status.text.starts_with("Click each dormer wall"), "{}", h.state().status.text);
+    // Space takes the front's far side, and is over with that wall.
+    key(&mut h, Key::Space);
+    click(&mut h, P2(6000.0, 1060.0));
+    assert!(!h.state().dormer_cut.flip);
+    for q in [P2(5060.0, 1600.0), P2(6940.0, 1600.0), P2(5500.0, meets(500.0))] {
+        click(&mut h, q);
+    }
+    for name in ["Zoom In", "Zoom Out", "Zoom to Fit"] {
+        let q = h.get_by_label(name).rect().center();
+        click_at(&mut h, q);
+        assert!(!h.state().status.error, "{name}: {}", h.state().status.text);
+    }
+    click(&mut h, P2(6500.0, meets(500.0)));
+    key(&mut h, Key::Enter);
+    let c = cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text));
+    assert_eq!(extent(&c), [5100, 900, 6900, meets(0.0).round() as i64]);
+    // Properties names the sides as they were picked, whichever way each wall was drawn.
+    assert_eq!((h.get_all_by_value("Outside, Finish").count(), h.get_all_by_value("Inside, Finish").count()), (1, 2));
 }
 
 /// The ribbon has no width to spare for a button of its own: Dormer Cut is a row of Dormer's drop-down, which its name opens.

@@ -45,7 +45,7 @@ pub(crate) struct DormerCutting {
     pub(crate) aim: Option<Aim>,
     pub(crate) core: bool,
     pub(crate) offset: String,
-    /// Space: the next wall taken on its other side, for a face the view can't be clicked on.
+    /// Space: the next wall alone taken on its other side, for a face the view can't be clicked on.
     pub(crate) flip: bool,
     /// Finish was asked with a side open: the open sides light until the next pick.
     asked: bool,
@@ -57,10 +57,15 @@ pub(crate) struct DormerCutting {
     shown: Option<(Arc<Model>, Id, Shown)>,
 }
 
-/// A cut's outline, and where the sides it was picked with lie.
-type Shown = Arc<(Vec<Vec<P3>>, Vec<Vec<P3>>)>;
+/// A cut's outline, where the sides it was picked with lie, and each wall's face toward the dormer.
+type Shown = Arc<(Vec<Vec<P3>>, Vec<Vec<P3>>, Vec<Face>)>;
 
 impl BimApp {
+    /// What to click next, said where a click took nothing.
+    fn dormer_say_next(&mut self) {
+        self.status = Status { text: t(self.dormer_cut_prompt()).to_string(), error: false, folders: Vec::new() };
+    }
+
     fn error(&mut self, text: String) {
         self.status = Status { text, error: true, folders: Vec::new() };
     }
@@ -119,8 +124,7 @@ impl BimApp {
             if !on_something && self.dormer_cut.picks.has_roofs() {
                 self.dormer_cut_finish();
             } else {
-                let text = t(self.dormer_cut_prompt()).to_string();
-                self.error(text);
+                self.dormer_say_next();
             }
             return;
         };
@@ -129,6 +133,10 @@ impl BimApp {
         match self.dormer_cut.picks.click(&m, &aim) {
             Ok(()) => self.status = Status::default(),
             Err(why) => self.error(why),
+        }
+        // Space is for one wall: left on, it would turn the next ones unseen.
+        if matches!(aim, Aim::Wall(_)) {
+            self.dormer_cut.flip = false;
         }
         self.dormer_cut.just = Some(aim);
     }
@@ -156,8 +164,7 @@ impl BimApp {
         let m = Arc::clone(&self.session.model);
         let picks = &self.dormer_cut.picks;
         if !picks.has_roofs() || picks.walls.is_empty() {
-            let text = t(self.dormer_cut_prompt()).to_string();
-            self.error(text);
+            self.dormer_say_next();
             return;
         }
         if let Some(why) = picks.trouble() {
@@ -365,7 +372,8 @@ impl BimApp {
         if let Some((_, _, s)) = self.dormer_cut.shown.as_ref().filter(|(on, of, _)| *of == id && Arc::ptr_eq(on, m)) {
             return Some(Arc::clone(s));
         }
-        let s: Shown = Arc::new(pick::shown(m, c));
+        let (outline, sides) = pick::shown(m, c);
+        let s: Shown = Arc::new((outline, sides, bimcraft_core::dormer_cut::inner_faces(m, c)));
         self.dormer_cut.shown = Some((Arc::clone(m), id, Arc::clone(&s)));
         Some(s)
     }
@@ -385,6 +393,7 @@ impl BimApp {
             return false;
         }
         let units = m.units;
+        let inner = self.dormer_cut_shown();
         ui.heading(crate::lang::category(CATEGORY, false));
         if ui.button(t("Edit Dormer Cut")).clicked() {
             self.edit_dormer_cut(id);
@@ -412,9 +421,11 @@ impl BimApp {
             egui::Grid::new(("dormer-cut-wall", id, i)).num_columns(2).show(ui, |ui| {
                 let l = ui.label(t("Face"));
                 let mut face = w.face;
+                let inside = inner.as_ref().and_then(|s| s.2.get(i).copied()).unwrap_or(Face::InteriorFinish);
+                let face_name = |f: Face| face_name(f, inside);
                 let cored = m.wall(w.wall).is_some_and(|w| bimcraft_core::walls::core_faces(&m, w).is_some());
                 let r = egui::ComboBox::from_id_salt(("dormer-cut-face", id, i)).selected_text(face_name(face)).show_ui(ui, |ui| {
-                    for f in [Face::ExteriorFinish, Face::InteriorFinish, Face::ExteriorCore, Face::InteriorCore] {
+                    for f in [inside, inside.flipped(), inside.with_core(true), inside.flipped().with_core(true)] {
                         if cored || !f.is_core() {
                             ui.selectable_value(&mut face, f, face_name(f));
                         }
@@ -460,14 +471,15 @@ impl BimApp {
     }
 }
 
-/// A wall's face as Properties names it.
-fn face_name(face: Face) -> &'static str {
-    match face {
-        Face::ExteriorFinish => t("Exterior, Finish"),
-        Face::InteriorFinish => t("Interior, Finish"),
-        Face::ExteriorCore => t("Exterior, Core"),
-        Face::InteriorCore => t("Interior, Core"),
-        Face::Centre => t("Wall Centre Line"),
+/// A wall's face as Properties names it: inside or outside the dormer, as it was picked, whichever way the wall was drawn.
+/// `inside` is its finish face toward the dormer.
+fn face_name(face: Face, inside: Face) -> &'static str {
+    match (face.with_core(false) == inside, face.is_core()) {
+        _ if face == Face::Centre => t("Wall Centre Line"),
+        (true, false) => t("Inside, Finish"),
+        (false, false) => t("Outside, Finish"),
+        (true, true) => t("Inside, Core"),
+        (false, true) => t("Outside, Core"),
     }
 }
 

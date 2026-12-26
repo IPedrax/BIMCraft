@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use super::{Along, CutEdge, CutWall, DormerCut, Hole, MAX_OFFSET, edge_line, face_strip, lifted, meeting_lines, on_top, solve};
+use super::{Along, CutEdge, CutWall, DormerCut, Hole, MAX_OFFSET, edge_line, face_strip, lifted, meeting_lines, on_top, solve, valleys};
 use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Roof, TOL};
@@ -54,6 +54,8 @@ pub struct Picking {
     pub meeting: BTreeSet<usize>,
     /// The lines the roofs meet in, on the main roof's top.
     pub lines: Vec<Vec<[f64; 3]>>,
+    /// The valley that shows by each of `lines`, a roof's thickness out from it: a click on it takes the line too.
+    pub valleys: Vec<Vec<[f64; 3]>>,
     /// The main roof's edges the hole could run out through, each as it lies on the roof's top.
     pub reachable: Vec<(usize, Vec<[f64; 3]>)>,
     hole: Option<Result<Hole, String>>,
@@ -116,9 +118,10 @@ impl Picking {
     }
 
     fn set_roofs(&mut self, m: &Model) {
-        (self.lines, self.reachable) = (Vec::new(), Vec::new());
+        (self.lines, self.valleys, self.reachable) = (Vec::new(), Vec::new(), Vec::new());
         let (Some(host), Some(dormer)) = (self.roof, self.dormer) else { return };
         self.lines = meeting_lines(m, host, dormer);
+        self.valleys = valleys(m, host, dormer, &self.lines);
         let (Some(h), Some(d)) = (roof(m, host), roof(m, dormer)) else { return };
         if h.extrusion.is_some() {
             return;
@@ -355,7 +358,8 @@ impl Picking {
 
     /// The nearest of the lines the roofs meet in and the edges the hole can run out through, by `gap` (how far off each is).
     fn aim_line(&self, within: f64, how: How, gap: &dyn Fn(&[[f64; 3]]) -> f64) -> Option<Aim> {
-        let lines = self.lines.iter().enumerate().map(|(i, l)| (gap(l), Aim::Meeting(i)));
+        let valley = |i: usize| self.valleys.get(i).filter(|v| v.len() > 1).map_or(f64::MAX, |v| gap(v));
+        let lines = self.lines.iter().enumerate().map(|(i, l)| (gap(l).min(valley(i)), Aim::Meeting(i)));
         let edge = |k: usize| Aim::Edge(CutEdge { edge: k, offset: how.offset.clamp(0.0, MAX_OFFSET) });
         let edges = self.reachable.iter().map(|(k, l)| (gap(l), edge(*k)));
         lines.chain(edges).filter(|(g, _)| *g <= within).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, a)| a)

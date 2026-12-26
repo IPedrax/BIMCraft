@@ -10453,8 +10453,11 @@ impl Model {
             _ => return Err(format!("it joins element {h}, which isn't a roof that joins none")),
         };
         // Over the roof it joins, only where its top is over that one's.
+        // A dormer's cut in that one is under this roof, above which it stands clear, so it ends nothing: left in, it would only
+        // part the slopes along the hole's sides.
+        let uncut = Roof { dormer_cuts: Vec::new(), ..host.clone() };
         let tops: Vec<(Vec<P2>, walls::Plane)> = self
-            .roof_pieces(host)?
+            .roof_pieces(&uncut)?
             .into_iter()
             .flat_map(|(ring, p)| {
                 let top = walls::Plane { z: p.z + self.roof_rise(host, &p), ..p };
