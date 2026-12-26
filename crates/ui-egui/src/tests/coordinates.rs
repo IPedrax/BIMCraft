@@ -510,6 +510,7 @@ fn location_specify_coordinates_rotate_project_north_and_spot_coordinate_have_th
         assert!(h.state().coordinates_dialog.as_ref().is_some_and(|d| d.picking()), "the window waits aside (rev {rev})");
         key(&mut h, egui::Key::Escape);
         h.state_mut().coordinates_dialog = None;
+        h.run();
         shortcut(&mut h, "TN");
         assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North (rev {rev})");
         key(&mut h, egui::Key::Escape);
