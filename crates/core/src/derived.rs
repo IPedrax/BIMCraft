@@ -752,7 +752,33 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// Walls with their reveals cut out ([`Derived::grooved`]), by what went into the cut: shared by the model's copies, so a
+    /// view drawn again, or an edit elsewhere, cuts no groove again.
+    grooved: Arc<Mutex<KeptGrooved>>,
 }
+
+/// Wall solids with reveals cut out of them, or none where the cut fails.
+type Grooved = Arc<Option<Vec<crate::view3d::Solid>>>;
+
+/// What a wall's reveals were last cut from and what was left: compared whole, so nothing else need say it is out of date.
+struct GroovedWall {
+    straight: bool,
+    body: Vec<crate::view3d::Solid>,
+    grooves: Vec<Vec<[crate::view3d::P3; 3]>>,
+    left: Grooved,
+    triangles: usize,
+}
+
+/// The walls kept grooved, one cut each, within [`GROOVED_TRIANGLES`].
+#[derive(Default)]
+struct KeptGrooved {
+    walls: HashMap<Id, GroovedWall>,
+    triangles: usize,
+}
+
+/// The most triangles kept of grooved walls and their grooves with a model's copies (about 70 MB, a house's being a few); past that
+/// they are let go, all at once.
+const GROOVED_TRIANGLES: usize = 1_000_000;
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
@@ -1213,6 +1239,42 @@ impl Derived {
         Some(made)
     }
 
+    /// Wall `id`'s solids `body` with `grooves` cut out, as `cut` answers it for a `straight` wall or a curved one: kept while
+    /// all of these are the same, or cut and kept.
+    pub(crate) fn grooved(
+        &self,
+        id: Id,
+        straight: bool,
+        body: &[crate::view3d::Solid],
+        grooves: Vec<Vec<[crate::view3d::P3; 3]>>,
+        cut: impl FnOnce(&[Vec<[crate::view3d::P3; 3]>]) -> Option<Vec<crate::view3d::Solid>>,
+    ) -> Grooved {
+        if let Ok(kept) = self.grooved.lock()
+            && let Some(k) = kept.walls.get(&id)
+            && k.straight == straight
+            && k.grooves == grooves
+            && k.body == body
+        {
+            return Arc::clone(&k.left);
+        }
+        let left: Grooved = Arc::new(cut(&grooves));
+        let count = |solids: &[crate::view3d::Solid]| solids.iter().map(crate::view3d::Solid::kept_size).sum::<usize>();
+        let triangles = count(body) + grooves.iter().map(Vec::len).sum::<usize>() + left.as_deref().map_or(0, count);
+        if triangles <= GROOVED_TRIANGLES
+            && let Ok(mut kept) = self.grooved.lock()
+        {
+            if let Some(old) = kept.walls.remove(&id) {
+                kept.triangles = kept.triangles.saturating_sub(old.triangles);
+            }
+            if kept.triangles + triangles > GROOVED_TRIANGLES {
+                *kept = KeptGrooved::default();
+            }
+            kept.triangles += triangles;
+            kept.walls.insert(id, GroovedWall { straight, body: body.to_vec(), grooves, left: Arc::clone(&left), triangles });
+        }
+        left
+    }
+
     /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
@@ -1441,6 +1503,7 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            grooved: Arc::clone(&self.grooved),
         }
     }
 }

@@ -139,6 +139,8 @@ const COVERING_COMMON: u64 = 119;
 const COVERING_COMMON_DEFINES: u64 = 114;
 const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
+/// A wall reveal's voiding of its wall.
+const REVEAL_VOIDS: u64 = 120;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -925,6 +927,17 @@ impl Step {
         let opening =
             self.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,{kind},#{at},#{shape},'{by}',.OPENING.)", self.guid(FACE_OPENING, key)));
         self.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{product},#{opening})", self.guid(FACE_VOIDS, key)));
+    }
+
+    /// A wall's reveal `r` as a recess in it (`host` its product and placement), its body `item`: known by its own GUID, so
+    /// it is the same opening in the next file.
+    fn recess(&mut self, (product, placement): (u64, u64), r: &walls::sweeps::reveals::WallReveal, item: u64) {
+        let shape = self.tessellated(&[item]);
+        let at = self.place(Some(placement), (0.0, 0.0, 0.0), None);
+        let (id, voids) = (s(&compress(r.guid.as_u128())), self.guid(REVEAL_VOIDS, fold(r.guid)));
+        let name = s(&format!("{} : {}", r.profile, r.type_name));
+        let opening = self.add(format!("IFCOPENINGELEMENT({id},$,{name},$,'RECESS',#{at},#{shape},'{}',.RECESS.)", r.id));
+        self.add(format!("IFCRELVOIDSELEMENT({voids},$,$,$,#{product},#{opening})"));
     }
 
     /// An opening on a component with shared parts belongs to each product whose own closed mesh it cuts.
@@ -3302,6 +3315,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let items: Vec<u64> = voids.iter().map(|v| w.faceset(&v.iter().map(|t| t.map(&frame)).collect::<Vec<_>>())).collect();
             let explicit = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| cuts.contains(&m.guid(by)));
             w.project_opening((host, ent, at), by, &items, explicit);
+        }
+        // A wall's reveals, each a recess in it, by its own GUID.
+        let Element::Wall(wl) = e else { continue };
+        for (i, tris) in walls::sweeps::reveals::cutters(m, host, None) {
+            let Some(r) = wl.reveals.get(i) else { continue };
+            let item = w.faceset(&tris.iter().map(|t| t.map(&frame)).collect::<Vec<_>>());
+            w.recess((ent, at), r, item);
         }
     }
     for (&id, e) in &m.elements {

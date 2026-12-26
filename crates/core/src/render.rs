@@ -6170,7 +6170,10 @@ pub(crate) fn plan_raw(
     }
     let mut edges = cut_edges(&outlines, 1.0 / d.view.scale, &drawn);
     let past = 3.0 / d.view.scale;
-    let gaps = outlines.iter().any(|(id, _)| look.no_fill(*id, true)).then(|| outline_gaps(m, &elements, &look, range.cut, past, &omitted));
+    let gaps = outlines
+        .iter()
+        .any(|(id, _)| look.no_fill(*id, true))
+        .then(|| outline_gaps(m, &elements, &look, range.cut, past, &omitted, d.detail));
     d.stage(stage::CUT_EDGE);
     for (id, runs) in edges.iter_mut().filter(|(id, _)| drawn(*id)) {
         d.drawing(Some(*id));
@@ -6291,6 +6294,21 @@ pub(crate) fn plan_raw(
                 }
                 d.owner = Some(by).filter(|c| shown(*c));
                 wall_voids(&mut d, &Axis::of(w), walls::faces_at(m, w, Some(range.cut)), past, &voids, range.cut, !look.no_fill(id, true));
+            }
+            // Its vertical reveals notch its faces there, but at Coarse. One along the wall isn't cut into the plan, or a groove
+            // at the cut plane's height would step the whole face in from where it is dimensioned to.
+            let reveals = plan_reveals(m, id, d.detail, index);
+            if !reveals.is_empty() {
+                d.owner = Some(id);
+                wall_voids(
+                    &mut d,
+                    &Axis::of(w),
+                    walls::faces_at(m, w, Some(range.cut)),
+                    past,
+                    &reveals,
+                    range.cut,
+                    !look.no_fill(id, true),
+                );
             }
         }
     }
@@ -8148,6 +8166,13 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), past: f64, v
     }
 }
 
+/// The reveals of wall `id` a plan's cut shows: its vertical ones, none at Coarse.
+fn plan_reveals(m: &Model, id: Id, detail: Detail, index: Option<&walls::Index>) -> Vec<Vec<[view3d::P3; 3]>> {
+    let Some(w) = m.wall(id).filter(|w| detail != Detail::Coarse && !w.reveals.is_empty()) else { return Vec::new() };
+    let upright = w.reveals.iter().filter(|r| r.vertical);
+    upright.filter_map(|r| walls::sweeps::reveals::cutter(m, id, w, r, index).ok()).collect()
+}
+
 /// What covers a point besides the cut, for [`below_cut`], and the edges where that cover starts and stops.
 type Cover<'a> = (&'a dyn Fn(P2) -> bool, &'a [(P2, P2)]);
 
@@ -8287,6 +8312,7 @@ fn outline_gaps(
     cut: f64,
     past: f64,
     omitted: &std::collections::BTreeSet<Id>,
+    detail: Detail,
 ) -> std::collections::BTreeMap<Id, Vec<Vec<P2>>> {
     let mut gaps = std::collections::BTreeMap::<Id, Vec<Vec<P2>>>::new();
     for &(id, e) in elements {
@@ -8306,7 +8332,8 @@ fn outline_gaps(
                 (host, w, voids)
             }
             Element::Wall(w) if look.no_fill(id, true) && look.shows(id) && m.spans(w, cut) => {
-                (id, w, m.hosted_voids(id).into_iter().filter(|(by, _)| !omitted.contains(by)).flat_map(|(_, voids)| voids).collect())
+                let hosted = m.hosted_voids(id).into_iter().filter(|(by, _)| !omitted.contains(by)).flat_map(|(_, voids)| voids);
+                (id, w, hosted.chain(plan_reveals(m, id, detail, None)).collect())
             }
             _ => continue,
         };

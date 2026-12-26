@@ -389,6 +389,64 @@ pub(crate) enum MeshDetails {
     /// Per-triangle colour, texture and material override ([`Tri::paint`]).
     Paint(Vec<(Rgb, u32, u32)>),
     Sweep(Box<walls::sweeps::cuts::ArcSweep>),
+    /// Of a piece cut out of a curved wall, each triangle's curved surface as [`curve_tag`] writes it, 0 on a flat one: the
+    /// wall's strips, each cut by itself, still make one face, with no line where one meets the next.
+    Curves(Vec<u32>),
+}
+
+/// The first number of a curved surface that a void leaves in a wall, past any triangle's place in an element's mesh.
+const VOID_CURVES: usize = usize::MAX / 2;
+
+/// A curved surface's number in its element ([`Tri::curve`]) as a tag cutting carries ([`crate::csg::subtract_tagged`]): a
+/// curved wall's inside 1 and its outside 2 (a wall's prism numbers them 0 and 1: [`Solid::tris`]), a void's from 3 on; 0 is none.
+fn curve_tag(curve: Option<(Id, usize)>) -> u32 {
+    match curve {
+        Some((_, k)) if k < 2 => k as u32 + 1,
+        Some((_, k)) => k.checked_sub(VOID_CURVES).and_then(|k| u32::try_from(k).ok()).unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// The number [`curve_tag`] wrote `tag` for.
+fn tagged_curve(tag: u32) -> Option<usize> {
+    match tag {
+        0 => None,
+        1 | 2 => Some(tag as usize - 1),
+        _ => VOID_CURVES.checked_add(tag as usize),
+    }
+}
+
+/// The curved surfaces of a piece's triangles, where it is one cut out of a curved wall.
+fn curves_of(details: Option<&MeshDetails>) -> &[u32] {
+    match details {
+        Some(MeshDetails::Curves(curves)) => curves,
+        _ => &[],
+    }
+}
+
+/// `curves` for the piece they are of; none where it had none to begin with.
+fn curved(curves: Vec<u32>) -> Option<Arc<MeshDetails>> {
+    curves.iter().any(|c| *c != 0).then(|| Arc::new(MeshDetails::Curves(curves)))
+}
+
+/// Triangles, each with its curved surface's tag.
+type Tagged = (Vec<[P3; 3]>, Vec<u32>);
+
+/// Closed mesh `tris` parted by closed mesh `slab`: what lies in it and what lies out of it, each triangle keeping its tag, or
+/// `slab`'s where that cut it.
+fn parted(
+    tris: &[[P3; 3]],
+    tags: &[u32],
+    (slab, slab_tags): (&[[P3; 3]], &[u32]),
+    meter: &mut crate::csg::Meter,
+) -> Result<(Tagged, Tagged), String> {
+    let outside = crate::csg::subtract_tagged(tris, tags, slab, slab_tags, meter)?;
+    let inside = if outside.0.is_empty() {
+        (tris.to_vec(), tags.to_vec())
+    } else {
+        crate::csg::subtract_tagged(tris, tags, &outside.0, &outside.1, meter)?
+    };
+    Ok((inside, outside))
 }
 
 /// The colour and texture of each triangle of family piece `piece`, where its form paints some of its faces: a painted
@@ -773,6 +831,16 @@ fn plan(face: &[P3]) -> Vec<P2> {
 }
 
 impl Solid {
+    /// About how many triangles' room it takes kept, as [`crate::derived::Derived::grooved`] counts them.
+    pub(crate) fn kept_size(&self) -> usize {
+        match self {
+            Solid::Mesh { tris, .. } => tris.len(),
+            Solid::Prism { ring: points, .. } => points.len(),
+            Solid::Slab { face, .. } => face.len(),
+            Solid::Box { .. } => 1,
+        }
+    }
+
     pub(crate) fn owner(&self) -> Id {
         match self {
             Solid::Box { owner, .. } | Solid::Slab { owner, .. } | Solid::Prism { owner, .. } | Solid::Mesh { owner, .. } => *owner,
@@ -1036,7 +1104,10 @@ impl Solid {
             Solid::Mesh { owner, color, tex, tris, caps, round, shared, vis, part, details, flat_top, .. } => {
                 // A shared round surface's key is past any triangle's place, so no other surface's is the same.
                 let first = if *round && *shared { usize::MAX - *caps } else { out.len() };
-                let (surfaces, faces) = if *round {
+                let curves = curves_of(details.as_deref());
+                let (surfaces, faces) = if !curves.is_empty() {
+                    (vec![None; tris.len()], vec![None; tris.len()])
+                } else if *round {
                     ((0..tris.len()).map(|i| (i >= *caps).then_some(*caps)).collect(), vec![None; tris.len()])
                 } else if *flat_top {
                     // Its sides and bottom by their planes, as a slab's; its top one face, so no edge runs between its facets.
@@ -1055,7 +1126,7 @@ impl Solid {
                         owner: *owner,
                         color,
                         tex,
-                        curve: s.map(|s| (*owner, first + s)),
+                        curve: s.map(|s| first + s).or_else(|| tagged_curve(*curves.get(i)?)).map(|k| (*owner, k)),
                         face: f.filter(|_| !*shared).map(|f| (first + f) as u32),
                         vis: *vis,
                         part: *part,
@@ -1721,6 +1792,37 @@ fn imported_color(e: &Element) -> Rgb {
 }
 
 fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    let body = match wall_body(m, id, index) {
+        Ok(body) => body,
+        Err(lofted) => return lofted,
+    };
+    // Its reveals last, by themselves: grooves that can't be cut are left out, and the wall keeps its openings and niches.
+    let body = grooved(m, id, &body, index).unwrap_or(body);
+    let mut out = framed(m, id, body);
+    out.extend(sweep_solids(m, id, index));
+    out
+}
+
+/// Wall solids `body` with wall `id`'s reveals cut out of them; none where it has none that can be cut, or the cut fails.
+fn grooved(m: &Model, id: Id, body: &[Solid], index: Option<&walls::Index>) -> Option<Vec<Solid>> {
+    let grooves = walls::sweeps::reveals::meshes(m, id, index);
+    if grooves.is_empty() {
+        return None;
+    }
+    let straight = m.wall(id).is_some_and(|w| w.arc == 0.0);
+    let cut = |grooves: &[Vec<[P3; 3]>]| cut_by_voids(m, id, WALL, body.to_vec(), grooves);
+    m.derived.grooved(id, straight, body, grooves, cut).as_ref().clone()
+}
+
+/// Whether cutting wall `id`'s reveals fails, so that it is drawn without them ([`wall_solids`]).
+pub(crate) fn grooves_fail(m: &Model, id: Id, index: &walls::Index) -> bool {
+    !walls::sweeps::reveals::meshes(m, id, Some(index)).is_empty()
+        && wall_body(m, id, Some(index)).is_ok_and(|body| grooved(m, id, &body, Some(index)).is_none())
+}
+
+/// Wall `id`'s own solids with its openings, niches and joins cut out, before its reveals and its framing; as an error those of
+/// a wall that leans, or meets one that does, whole as they are drawn.
+fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>) -> Result<Vec<Solid>, Vec<Solid>> {
     let prism = |p: walls::Prism| Solid::Prism {
         owner: id,
         color: WALL,
@@ -1759,17 +1861,14 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     if walls::slant::lofted(m, id, index) {
         let solids = leaning(true);
         let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
-        return solids.into_iter().map(|s| shared_faces(m, s)).collect();
+        return Err(solids.into_iter().map(|s| shared_faces(m, s)).collect());
     }
     let prisms = walls::prisms_in(m, id, true, index).into_iter().map(prism).collect();
-    let body = if voids.is_empty() {
+    Ok(if voids.is_empty() {
         prisms
     } else {
         cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
-    };
-    let mut out = framed(m, id, body);
-    out.extend(sweep_solids(m, id, index));
-    out
+    })
 }
 
 /// Roof `id`'s fascias ([`crate::fascia`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
@@ -1848,7 +1947,7 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                 }
             }
             // Cut by a family's voids: the band's part of it, as a mesh's layers are found ([`layered_with`]).
-            Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, part, .. } => {
+            Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, part, details, .. } => {
                 let (lo3, hi3) = tri_box(&tris);
                 let s = [lo3, hi3, [lo3[0], hi3[1], 0.0], [hi3[0], lo3[1], 0.0]].map(|p| axis.project(P2(p[0], p[1])).0);
                 let (s0, s1) =
@@ -1858,28 +1957,11 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                 let (bottom, top) = (Plane::flat(lo3[2] - 1.0), Plane::flat(hi3[2] + 1.0));
                 Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 }.tris(&mut slab);
                 let slab: Vec<[P3; 3]> = slab.into_iter().map(|t| t.p).collect();
-                let parts = crate::csg::subtract(&tris, &slab, &mut meter).and_then(|outside| {
-                    let inside = if outside.is_empty() { tris.clone() } else { crate::csg::subtract(&tris, &outside, &mut meter)? };
-                    Ok((inside, outside))
-                });
-                let Ok((inside, outside)) = parts else {
-                    out.push(Solid::Mesh {
-                        owner,
-                        color,
-                        tex,
-                        tris,
-                        caps,
-                        round,
-                        shared,
-                        cut,
-                        vis: 0,
-                        part: 0,
-                        flat_top: false,
-                        details: None,
-                    });
+                let Ok((inside, outside)) = parted(&tris, curves_of(details.as_deref()), (&slab, &[]), &mut meter) else {
+                    out.push(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis: 0, part: 0, flat_top: false, details });
                     continue;
                 };
-                for (tris, vis) in [(outside, 0), (inside, FRAMED)] {
+                for ((tris, curves), vis) in [(outside, 0), (inside, FRAMED)] {
                     if !tris.is_empty() {
                         out.push(Solid::Mesh {
                             owner,
@@ -1893,7 +1975,7 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                             vis,
                             part,
                             flat_top: false,
-                            details: None,
+                            details: curved(curves),
                         });
                     }
                 }
@@ -2190,6 +2272,18 @@ fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
         .abs()
 }
 
+/// The volume of what wall `id` is drawn as, mm³, its sweeps left out.
+#[cfg(test)]
+pub(crate) fn wall_volume(m: &Model, id: Id) -> f64 {
+    let own = wall_solids(m, id, None);
+    let mesh = |s: &Solid| {
+        let mut made = Vec::new();
+        s.tris(&mut made);
+        mesh_volume(&made.into_iter().map(|t| t.p).collect::<Vec<_>>())
+    };
+    own.iter().filter(|s| !matches!(s, Solid::Mesh { vis, .. } if *vis & crate::family::visibility::SWEEP != 0)).map(mesh).sum()
+}
+
 /// Whether an outward-facing, closed tool removes any material from one outward-facing product mesh.
 pub(crate) fn removes_material(mesh: &[[P3; 3]], tool: &[[P3; 3]], meter: &mut crate::csg::Meter) -> bool {
     boxes_overlap(mesh, tool) && crate::csg::subtract(mesh, tool, meter).is_ok_and(|left| mesh_volume(mesh) - mesh_volume(&left) > 1e-6)
@@ -2200,7 +2294,9 @@ pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Re
     let index = m.wall_index();
     let own = own_meshes(m, id, Some(&index));
     let mut existing = if m.wall(id).is_some() {
-        walls::host_voids_in(m, id, Some(&index))
+        let mut voids = walls::host_voids_in(m, id, Some(&index));
+        voids.extend(walls::sweeps::reveals::meshes(m, id, Some(&index)));
+        voids
     } else {
         m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect()
     };
@@ -2352,15 +2448,43 @@ pub(crate) fn meets(m: &Model, a: Id, b: Id, index: Option<&walls::Index>) -> bo
 }
 
 /// Cut the solids each void reaches into meshes, keeping the others as they are. None if cutting exceeds the face budget.
-/// A long edge can meet several shorter edges after a cut. Keep straight walls numbered by plane so those splits draw no lines.
+/// A long edge can meet several shorter edges after a cut. Keep straight walls numbered by plane so those splits draw no lines;
+/// a curved wall's strips, each cut by itself, keep which of its faces, or of a void's curved surfaces, each triangle is on.
+///
+/// [`crate::derived::Derived::grooved`] keeps its answers for a wall by `solids`, `voids` and whether the wall is straight: whatever
+/// else it comes to read of the model goes into what that compares.
 fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[Vec<[P3; 3]>]) -> Option<Vec<Solid>> {
     let shared = m.wall(owner).is_some_and(|w| w.arc == 0.0);
     let boxes: Vec<(P3, P3)> = voids.iter().map(|v| tri_box(v)).collect();
+    let of_curve = |s: &Solid| match s {
+        Solid::Prism { curve, .. } => curve.is_some(),
+        Solid::Mesh { details, .. } => !curves_of(details.as_deref()).is_empty(),
+        _ => false,
+    };
+    // Each void's curved surfaces, numbered past those an earlier cut left.
+    let mut last = 2;
+    let bends = solids.iter().any(of_curve);
+    for s in &solids {
+        if let Solid::Mesh { details, .. } = s {
+            last = curves_of(details.as_deref()).iter().copied().fold(last, u32::max);
+        }
+    }
+    let marks: Vec<Vec<u32>> = voids
+        .iter()
+        .filter(|_| bends)
+        .map(|v| {
+            let first = last + 1;
+            last = last.saturating_add(v.len() as u32);
+            facets(v).0.into_iter().map(|k| k.map_or(0, |k| first.saturating_add(k as u32))).collect()
+        })
+        .collect();
     let mut meter = crate::csg::Meter::default();
     let mut out = Vec::new();
     for solid in solids {
         let mut made = Vec::new();
         solid.tris(&mut made);
+        let bent = of_curve(&solid);
+        let mut tags: Vec<u32> = if bent { made.iter().map(|t| curve_tag(t.curve)).collect() } else { Vec::new() };
         let mut tris: Vec<[P3; 3]> = made.into_iter().map(|t| t.p).collect();
         let (lo, hi) = tri_box(&tris);
         let reached: Vec<usize> = (0..voids.len()).filter(|&k| (0..3).all(|c| boxes[k].0[c] < hi[c] && lo[c] < boxes[k].1[c])).collect();
@@ -2369,8 +2493,10 @@ fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[V
             continue;
         }
         for k in reached {
-            tris = crate::csg::subtract(&tris, &voids[k], &mut meter).ok()?;
+            let mark = marks.get(k).filter(|_| bent).map_or(&[][..], Vec::as_slice);
+            (tris, tags) = crate::csg::subtract_tagged(&tris, &tags, &voids[k], mark, &mut meter).ok()?;
         }
+        let details = curved(tags);
         if !tris.is_empty() {
             out.push(Solid::Mesh {
                 owner,
@@ -2378,13 +2504,13 @@ fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[V
                 tex: 0,
                 caps: 0,
                 round: false,
-                shared,
+                shared: shared || details.is_some(),
                 cut: true,
                 tris,
                 vis: 0,
                 part: 0,
                 flat_top: false,
-                details: None,
+                details,
             });
         }
     }
@@ -3834,24 +3960,28 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
         // each layer the part of it between two of the wall's boundaries, as a prism's are; a lofted wall's leaning with its
         // faces as it rises and run on past its ends, which move as it does ([`walls::slant::layer_slab`]). Should cutting
         // fail, the piece in one.
-        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, .. }
+        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, details, .. }
             if matches!(m.elements.get(owner), Some(Element::Wall(_))) =>
         {
             let lofted = walls::slant::lofted(m, owner, None);
             let lines = if lofted { Vec::new() } else { walls::layer_lines(m, owner) };
+            let tags = curves_of(details.as_deref());
+            let bend = m.wall(owner).filter(|_| !tags.is_empty()).and_then(|w| Axis::of(w).centre());
             let (lo, hi) = tri_box(&tris);
             let mut meter = crate::csg::Meter::default();
             let mut out = Vec::new();
             for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
-                let slab: Vec<[P3; 3]> = if lofted {
+                let (slab, marks): Tagged = if lofted {
                     let Some(slab) = walls::slant::layer_slab(m, owner, k, [lo, hi]) else { continue };
-                    slab
+                    (slab, Vec::new())
                 } else {
                     let (Some(a), Some(b)) = (lines.get(k), lines.get(k + 1)) else { continue };
                     let ring: Vec<P2> = a.iter().chain(b.iter().rev()).copied().collect();
                     if ring.len() < 3 || geom::area(&ring).abs() < 1e-6 {
                         continue;
                     }
+                    // On a curved wall its sides are curved too, as an uncut piece's layers' are.
+                    let curve = bend.and_then(|c| Some((c, (a.first()?.dist(c) + b.first()?.dist(c)) / 2.0)));
                     let mut slab = Vec::new();
                     Solid::Prism {
                         owner,
@@ -3860,19 +3990,16 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                         ring,
                         bottom: Plane::flat(lo[2] - 1.0),
                         top: Plane::flat(hi[2] + 1.0),
-                        curve: None,
+                        curve,
                         part: 0,
                         vis: 0,
                     }
                     .tris(&mut slab);
-                    slab.into_iter().map(|t| t.p).collect()
+                    slab.into_iter().map(|t| (t.p, curve_tag(t.curve))).unzip()
                 };
-                let inside = crate::csg::subtract(&tris, &slab, &mut meter).and_then(|outside| {
-                    if outside.is_empty() { Ok(tris.clone()) } else { crate::csg::subtract(&tris, &outside, &mut meter) }
-                });
-                let Ok(inside) = inside else {
+                let Ok(((inside, curves), _)) = parted(&tris, tags, (&slab, &marks), &mut meter) else {
                     return vec![(
-                        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, details: None },
+                        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, details },
                         None,
                     )];
                 };
@@ -3890,7 +4017,7 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                         vis,
                         part,
                         flat_top: false,
-                        details: None,
+                        details: curved(curves),
                     };
                     out.push((if shared && round { shared_faces(m, layer) } else { layer }, Some(k)));
                 }
@@ -9831,6 +9958,82 @@ mod tests {
             along.len(),
             step(&along)
         );
+    }
+
+    /// A half-circle wall of the type named, plain or layered, and its id.
+    fn curved_wall_of(type_name: &str) -> (Session, Id) {
+        let mut s = Session::new();
+        s.script(&format!(
+            r#"type {{"category": "wall", "name": "Plain", "thickness": 200}}
+               type {{"category": "wall", "name": "Layered", "layers": [{{"function": "finish", "material": "Brick", "thickness": 100}}, {{"function": "structure", "material": "Concrete block", "thickness": 100}}]}}
+               wall {{"points": [[0, 0], [4000, 0]], "arc": 180, "type": "{type_name}"}}"#
+        ))
+        .unwrap();
+        let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
+        (s, id)
+    }
+
+    #[test]
+    fn a_groove_leaves_a_curved_wall_one_smooth_face_with_no_line_at_its_strips() {
+        // The greatest step in shade from one pixel to the next along its face, over the groove.
+        let shade = |s: &Session| {
+            let mut scene = Scene::new(&s.model);
+            scene.levels.clear();
+            let cam = scene.fit(AZIMUTH, ELEVATION, 800, 600);
+            let img = scene.render(&cam, &[]);
+            let (_, y) = at(&cam, [2000.0, -2000.0, 1800.0]);
+            let shown: Vec<i32> = (0..800).filter(|px| img.pick(f64::from(*px) + 0.5, y.floor() + 0.5).is_some()).collect();
+            let (lo, hi) = (shown.iter().min().unwrap() + 6, shown.iter().max().unwrap() - 6);
+            let along: Vec<Rgb> = (lo..=hi).map(|px| img.color(f64::from(px) + 0.5, y.floor() + 0.5)).collect();
+            assert!(along.len() > 200 && !along.contains(&EDGE), "{} px", along.len());
+            step(&along)
+        };
+        for type_name in ["Plain", "Layered"] {
+            let (mut s, id) = curved_wall_of(type_name);
+            let numbers = |s: &Session| Scene::new(&s.model).planes.iter().copied().collect::<HashSet<_>>().len();
+            let (whole, before) = (numbers(&s), shade(&s));
+            for face in ["exterior", "interior"] {
+                s.execute("wall_reveal", &serde_json::json!({"walls": [id], "height": 1000, "face": face})).unwrap();
+            }
+            // Each groove adds its bottom, its top and its back, and a layered wall those of each layer it reaches.
+            let (cut, after) = (numbers(&s), shade(&s));
+            assert!(cut > whole && cut <= whole + 12, "{type_name}: {whole} surfaces, {cut} once cut");
+            // A layer's texture steps by itself; the cut adds next to nothing.
+            assert!(after <= before + 3, "{type_name}: a step of {before}, {after} once cut");
+        }
+    }
+
+    #[test]
+    fn a_groove_as_deep_as_a_layer_takes_the_whole_of_it_out_of_a_curved_wall() {
+        for arc in [180, 100, -60] {
+            let mut s = Session::new();
+            s.script(&format!(
+                r#"type {{"category": "wall", "name": "Layered", "layers": [{{"function": "finish", "material": "Brick", "thickness": 100}}, {{"function": "structure", "material": "Concrete block", "thickness": 100}}]}}
+                   family {{"name": "Deep", "category": "profile", "types": {{"One": {{}}}}, "profile": [{{"start": [0, 0], "end": [100, 0]}}, {{"start": [100, 0], "end": [100, 100]}}, {{"start": [100, 100], "end": [0, 100]}}, {{"start": [0, 100], "end": [0, 0]}}]}}
+                   wall {{"points": [[0, 0], [4000, 0]], "arc": {arc}, "type": "Layered"}}"#
+            ))
+            .unwrap();
+            let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
+            // The family's one type needs no naming.
+            s.execute("wall_reveal", &serde_json::json!({"walls": [id], "height": 1000, "profile": "Deep"})).unwrap();
+            let brick = s.model.materials.get("Brick").map(|x| Rgb(x.color[0], x.color[1], x.color[2])).unwrap();
+            let scene = Scene::new(&s.model);
+            // Of the brick's triangles, how much lies between the groove's bottom and its top.
+            let left: f64 = scene
+                .tris
+                .iter()
+                .filter(|t| t.owner == id && t.color == brick)
+                .filter(|t| {
+                    t.p.iter().all(|p| p[2] > 999.0 && p[2] < 1101.0)
+                        && t.p.iter().any(|p| p[2] > 1010.0 && p[2] < 1090.0 || (t.p[0][2] - p[2]).abs() > 50.0)
+                })
+                .map(|t| {
+                    let n = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+                    dot(n, n).sqrt() / 2.0
+                })
+                .sum();
+            assert!(left < 1.0, "arc {arc}: {left} mm² of brick at the groove's back");
+        }
     }
 
     #[test]

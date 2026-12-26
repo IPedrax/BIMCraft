@@ -1494,6 +1494,7 @@ impl Model {
                 }
                 w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
                 w.sweeps.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                w.reveals.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let crate::model::Element::Roof(r) = e {
                 r.fascias.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1703,6 +1704,9 @@ impl crate::model::Element {
                 f(&Kind::Type(category), &mut w.type_name);
                 if let Some(c) = &mut w.curtain {
                     c.names_mut(f);
+                }
+                for r in &mut w.reveals {
+                    family_and_type(&mut r.profile, &mut r.type_name, f);
                 }
                 for sw in &mut w.sweeps {
                     family_and_type(&mut sw.profile, &mut sw.type_name, f);
@@ -2291,7 +2295,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 10] = [
+const ELEMENT_PARTS: [&str; 11] = [
     "sketch line",
     "shape point",
     "split line",
@@ -2299,13 +2303,14 @@ const ELEMENT_PARTS: [&str; 10] = [
     "curtain grid",
     "framing edit",
     "wall sweep",
+    "wall reveal",
     "fascia",
     "railing part",
     "contour label",
 ];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, a roof's
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits, its sweeps and its reveals, a roof's
 /// fascias, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and its GUID.
 pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
@@ -2323,6 +2328,7 @@ pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)>
     if let Element::Wall(w) = e {
         out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
         out.extend(w.sweeps.iter().enumerate().map(|(k, x)| ("wall sweep", k, x.id, x.guid)));
+        out.extend(w.reveals.iter().enumerate().map(|(k, x)| ("wall reveal", k, x.id, x.guid)));
     }
     if let Element::Roof(r) = e {
         out.extend(r.fascias.iter().enumerate().map(|(k, x)| ("fascia", k, x.id, x.guid)));
@@ -2352,6 +2358,7 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     if let Element::Wall(w) = e {
         w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
         w.sweeps.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        w.reveals.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Roof(r) = e {
         r.fascias.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
