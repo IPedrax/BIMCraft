@@ -2891,8 +2891,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let pts: Vec<P3> = faces.iter().flatten().copied().collect();
         let axis = r.axis(w);
         let f = r.frame(w);
-        // For an authored wall with an unrotated vertical axis, the placement is its base.
-        // A join can remove either end of the vertical span from the body, but must lie inside the full span.
+        // A join can trim an authored wall's faceted body. Its placement and quantity still describe the full span.
+        // Keep the geometry's span for extrusions, which may have been edited since the quantity was written.
         let full_span = |location: Option<Location>, z0: f64, z1: f64| {
             let h = wall_props.get(&id).filter(|p| p.attach_top.is_none() && p.attach_base.is_none()).and_then(|_| wall_heights.get(&id));
             if let Some(&height) = h
@@ -2900,8 +2900,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 && (f.z[2] - 1.0).abs() < 1e-6
             {
                 let (base, top) = (f.o[2], f.o[2] + height);
-                if base.abs() <= MAX_COORD && top.abs() <= MAX_COORD && base <= z0 + TOL && z1 <= top + TOL {
-                    return (base, top);
+                if base.abs() <= MAX_COORD
+                    && top.abs() <= MAX_COORD
+                    && base <= z0 + TOL
+                    && z1 <= top + TOL
+                    && (z0 - base > TOL || top - z1 > TOL)
+                {
+                    let body = r.chosen(w);
+                    if !body.is_empty() && body.iter().all(|&item| e(item).is_some_and(|piece| piece.name == "IFCFACETEDBREP")) {
+                        return (base, top);
+                    }
                 }
             }
             (z0, z1)
