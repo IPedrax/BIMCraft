@@ -730,3 +730,104 @@ fn the_aligned_dimension_takes_a_components_centre_lines_where_it_is_clicked() {
     assert!(d.refs.iter().all(|r| r.face == bimcraft_core::model::Face::Across), "{:?}", d.refs);
     assert_eq!(field(&h, dims[0], "values"), json!([2000.0]));
 }
+#[test]
+fn dragging_a_dimension_witness_rebinds_it_to_a_wall_midpoint() {
+    let mut h = app(r#"@w = wall {"points": [[0, 0], [4000, 0]]}
+dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "point": "end"}], "kind": "linear", "orient": "horizontal", "at": [2000, -800]}"#);
+    let id = ids(&h, "dimension")[0];
+    let before = dimension(&h, id);
+    h.state_mut().selection = vec![id];
+    h.run();
+    let from = h.state().screen(P2(4000.0, -800.0));
+    let to = h.state().screen(P2(2000.0, 0.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(field(&h, id, "values"), json!([2000.0]), "{}", h.state().status.text);
+    assert_eq!(dimension(&h, id).at, before.at);
+    assert_eq!(field(&h, id, "refs")[1]["point"], "midpoint");
+    let model = serde_json::to_string(&*h.state().session.model).unwrap();
+    let (opened, omitted) = bimcraft_core::model::Model::read(&model).unwrap();
+    assert!(omitted.is_empty());
+    assert_eq!(opened.elements.get(id), Some(&Element::Dimension(dimension(&h, id))));
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("move", json!({"ids":[wall], "by":[1000, 0], "end":"end"})).unwrap();
+    assert_eq!(field(&h, id, "values"), json!([2500.0]));
+    h.state_mut().run("undo", json!({}));
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(dimension(&h, id), before);
+}
+
+#[test]
+fn dragging_a_dimension_witness_picks_a_wall_face_and_ignores_empty_space() {
+    let mut h = app(r#"@w = wall {"points": [[0, 0], [4000, 0]]}
+wall {"points": [[3000, 1000], [3000, 5000]]}
+dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "point": "end"}], "kind": "linear", "orient": "horizontal", "at": [2000, -800]}"#);
+    let id = ids(&h, "dimension")[0];
+    let before = dimension(&h, id);
+    let wall = ids(&h, "wall")[1];
+    let m = &h.state().session.model;
+    let reference = bimcraft_core::model::Reference::line(m.guid(wall), bimcraft_core::model::Face::Left);
+    let (a, _) = m.reference_line(&reference).unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    let from = h.state().screen(P2(4000.0, -800.0));
+    let blank = h.state().screen(P2(2000.0, 1500.0));
+    drag_screen(&mut h, from, blank, PointerButton::Primary);
+    assert_eq!(dimension(&h, id), before);
+    let to = h.state().screen(P2(a.0, 2000.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(dimension(&h, id).refs, [before.refs[0], reference], "{}", h.state().status.text);
+    assert_eq!(dimension(&h, id).at, before.at);
+    assert_eq!(field(&h, id, "values"), json!([a.0]));
+}
+
+/// A drag over a wall takes the line Prefer names, a core face among them, and one right under the pointer whatever it names.
+#[test]
+fn dragging_a_dimension_witness_reaches_a_walls_core_faces_as_prefer_says() {
+    let mut h = app(
+        r#"type {"category": "wall", "name": "Studs", "layers": [{"function": "finish", "thickness": 200}, {"function": "structure", "thickness": 300}, {"function": "finish", "thickness": 100}]}
+@w = wall {"points": [[0, 0], [4000, 0]]}
+wall {"points": [[3000, 1000], [3000, 5000]], "type": "Studs"}
+dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "point": "end"}], "kind": "linear", "orient": "horizontal", "at": [2000, -800]}"#,
+    );
+    let id = ids(&h, "dimension")[0];
+    let wall = ids(&h, "wall")[1];
+    let line = |h: &Harness<BimApp>, face| {
+        let m = &h.state().session.model;
+        m.reference_line(&bimcraft_core::model::Reference::line(m.guid(wall), face)).unwrap().0
+    };
+    use bimcraft_core::model::Face;
+    h.state_mut().selection = vec![id];
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+    h.run();
+    let from = h.state().screen(P2(4000.0, -800.0));
+    // Between the exterior face and the core's: nearer the core's.
+    let (core, left) = (line(&h, Face::CoreLeft), line(&h, Face::Left));
+    let to = h.state().screen(P2(core.0 + (left.0 - core.0) * 0.4, 2000.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(dimension(&h, id).refs[1].face, Face::CoreLeft, "{}", h.state().status.text);
+    assert_eq!(field(&h, id, "values"), json!([core.0]));
+    // Its exterior face, right under the pointer.
+    let (from, to) = (h.state().screen(P2(core.0, -800.0)), h.state().screen(P2(left.0, 2000.0)));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(dimension(&h, id).refs[1].face, Face::Left, "{}", h.state().status.text);
+}
+
+/// A locked dimension and one that belongs to a detail group show no grips: a drag from one's end retargets nothing.
+#[test]
+fn a_locked_or_grouped_dimension_is_not_retargeted_by_a_drag() {
+    let script = r#"wall {"points": [[1000, 0], [3000, 0]]}
+@a = detail_line {"start": [0, -300], "end": [0, 300]}
+@b = detail_line {"start": [4000, -300], "end": [4000, 300]}
+@d = dimension {"refs": [{"id": "@a.id"}, {"id": "@b.id"}], "at": [2000, -800]}"#;
+    let locked = r#"dimension_constraint {"id": "@d.id", "locked": [0]}"#;
+    for (last, free) in [("", true), (locked, false), (r#"create_group {"ids": ["@a.id", "@b.id", "@d.id"]}"#, false)] {
+        let mut h = app(&format!("{script}\n{last}"));
+        let id = ids(&h, "dimension")[0];
+        let before = dimension(&h, id);
+        h.state_mut().selection = vec![id];
+        h.run();
+        let (from, to) = (h.state().screen(P2(4000.0, -800.0)), h.state().screen(P2(2000.0, 0.0)));
+        drag_screen(&mut h, from, to, PointerButton::Primary);
+        assert_eq!(dimension(&h, id).refs != before.refs, free, "{last}: {}", h.state().status.text);
+    }
+}

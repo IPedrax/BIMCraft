@@ -2972,7 +2972,7 @@ pub static ALL: &[Command] = &[
          `link` the link, or the id the views give it (from 100000000 up), which the dimension keeps as those; it is measured \
          where the link stands and follows it, is never locked or kept equal, and stays, undrawn, while the link isn't \
          loaded. With `point: \
-         start|end`, {id, face?, point} is the point at that end of the line: a wall's centre line's end, a face's \
+         start|end|midpoint`, {id, face?, point} is a named point on the reference line: a wall's centre line's end, a face's \
          corner, a column's corner or centre line's end, a grid's, a detail line's (of any shape) or a jamb's end. Or a \
          point [x, y] on one of those lines (for radial and diameter, on a round edge; for arc_length, on the arc), or \
          {endpoint: [x, y]}, the end of one nearest it, within 100 mm, found in the plan of `level` as it draws it: among \
@@ -2986,12 +2986,13 @@ pub static ALL: &[Command] = &[
         "dimension_3d",
         ui_msg!("Aligned Dimension in 3D"),
         &[],
-        "{refs: [ref, ref], at: [x, y, z], view?, type?} an aligned dimension in a 3D view (the default 3D view unless `view` \
+        "{id?, refs: [ref, ref], at?: [x, y, z], view?, type?} an aligned dimension in a 3D view (the default 3D view unless `view` \
          names another, by name or id), kept by the view and drawn in it and on a sheet that holds it: how far apart its two \
          references are, along a line through `at` moved square off them. A ref is {at: [x, y, z]}, a point of the model, or \
          {at, edge: [[x, y, z], [x, y, z]]}, a point on an edge, which it measures square to (from a point, to the edge's line; \
          between two parallel edges, how far apart they are). `type` is a dimension type, the aligned one's unless told. On the \
-         desktop, Aligned Dimension (DI) in the 3D view runs it. Returns its id and its length",
+         desktop, Aligned Dimension (DI) in the 3D view runs it. With `id`, replace the two references of an existing dimension \
+         and keep its view, type and line placement. Returns its id and its length",
         dimension_3d,
     ),
     edit(
@@ -4658,7 +4659,7 @@ pub static ALL: &[Command] = &[
         "move",
         ui_msg!("Move"),
         &["MV"],
-        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end|eye|target} A `dz` raises what moves (lowers it, below none): \
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end|eye|target, keep_wall_connections?: bool} A `dz` raises what moves (lowers it, below none): \
          its offset from its level takes the rise, a door's or a window's sill, a level's elevation (a level moves only up or \
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
@@ -4669,7 +4670,8 @@ pub static ALL: &[Command] = &[
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
          moves (a grid's other end stays, and it keeps some length). One camera takes `end` as `eye` or `target`: it moves \
          only that point in plan (its height and the other point stay), without resetting the view's projection or its oblique \
-         or axonometric angles. One \
+         or axonometric angles. For one wall end, `keep_wall_connections: true` refuses a drag that would change which walls \
+         are joined. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
@@ -5973,7 +5975,7 @@ pub static ALL: &[Command] = &[
     other(
         "framing",
         ui_msg!("Framing Members"),
-        "{id} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
+        "{id, include_plies?: bool} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
          layer's GUID), material, origin [x, y] (a wall's start; a floor's outline's first corner; a roof's first slope's), \
          x_axis (along the wall; the way the floor's joists run; up the roof's first slope), depth_axis (to its left), \
          members: [{key, role (bottom_plate, top_plate, stud, king, jack, cripple, header, sill, blocking; joist, rim, trimmer; \
@@ -5988,7 +5990,8 @@ pub static ALL: &[Command] = &[
          excluded); a floor's and a roof's also supports \
          (the ids of the beams and walls bearing its joists or rafters) and span (the longest clear span of one between them, \
          in plan, mm); a floor's angle (the way its joists run, degrees); a roof's faces [{index, origin, x_axis, slope \
-         (degrees)}], its slopes as framed}. Keys stay while what \
+         (degrees)}], its slopes as framed; with `include_plies`, pieces (the members ply by ply, each a member's row with its \
+         `ply`, from 0, and its eight `corners` [x, y, z] in the model, bottom four then top four)}. Keys stay while what \
          they belong to does: a wall's grid studs `stud/<station>` (counted from the layout's origin), end studs `stud/start` \
          and `stud/end`, `corner/start`, `tee/<wall GUID>/0`, an opening's `<GUID>/king/left/0`, `<GUID>/header`, \
          `<GUID>/cripple/top/<station>`, plates `bottom_plate/<ply>/<start or the door GUID it follows>/<piece>` and \
@@ -7846,6 +7849,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     // A wall's own room measurement, which a file leaves out while the project's setting is what it follows.
     if let Element::Wall(w) = e {
         extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
+    }
+    // Allow Join is a wall instance property. The file omits it while enabled.
+    if let Element::Wall(Wall { join, .. }) = e {
+        extra.insert("join".into(), json!(join));
     }
     // Its family's OmniClass number and title, where it has one.
     if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
@@ -21432,6 +21439,10 @@ fn arc_near(m: &Model, level: Guid, view: Option<Guid>, p: P2) -> Option<Referen
 fn dimension_3d(s: &mut Session, p: &Value) -> R {
     let c = "dimension_3d";
     let m = &s.model;
+    let edit = id_opt(c, p, "id")?;
+    if edit.is_some() && [p.get("at"), p.get("view"), p.get("type")].into_iter().any(|v| !absent(v)) {
+        return Err(bad(c, "editing a 3D dimension takes `id` and `refs`"));
+    }
     let default = absent(p.get("view"))
         || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
     let view = if default {
@@ -21459,6 +21470,21 @@ fn dimension_3d(s: &mut Session, p: &Value) -> R {
         Ok(r)
     };
     let refs = [one(&refs[0])?, one(&refs[1])?];
+    if let Some(g) = edit {
+        let id = m.elements.id(g).ok_or_else(|| bad(c, format!("no element {g}")))?;
+        let Some(Element::Dimension3D(old)) = m.elements.get(id) else {
+            return Err(bad(c, format!("{id} isn't a 3D dimension")));
+        };
+        refuse_pinned(c, m, &[id], "edit")?;
+        let d = Dimension3D { refs, ..old.clone() };
+        let length = crate::dims3d::length(&d);
+        if &d != old
+            && let Some(e) = s.model_mut().elements.get_mut(id)
+        {
+            *e = Element::Dimension3D(d);
+        }
+        return Ok(json!({"id": id, "length": hundredth(length)}));
+    }
     let at = point3_req(c, p, "at")?;
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
@@ -35703,6 +35729,7 @@ fn reference_way(r: &Reference) -> String {
     match r.point {
         Some(End::Start) => format!("{face}'s start"),
         Some(End::End) => format!("{face}'s end"),
+        Some(End::Midpoint) => format!("{face}'s midpoint"),
         None => face.to_string(),
     }
 }
@@ -37450,6 +37477,13 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
     let c = "move";
     let ids = ids_param(c, &s.model, p)?;
     let (by, dz) = shift_param(c, p)?;
+    let keep_connections = flag(c, p, "keep_wall_connections")?;
+    if keep_connections
+        && (!matches!(p.get("end").and_then(Value::as_str), Some("start" | "end"))
+            || !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some()))
+    {
+        return Err(bad(c, "`keep_wall_connections` needs one wall and an `end`"));
+    }
     if dz != 0.0 && (!absent(p.get("view")) || !absent(p.get("end"))) {
         return Err(bad(c, "`by` [dx, dy, dz] moves whole elements in the model: give no `view` or `end` with a dz"));
     }
@@ -37516,6 +37550,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             "`end` moves an end of one wall or one run, or of one grid, or a part of one section or elevation; give `ids` one of those",
         ));
     }
+    let before = keep_connections.then(|| Arc::clone(&s.model));
     // Levels go up or down only, and what stands on them with them.
     let (levels, ids_rest) = levels_apart(&s.model, &ids);
     if !levels.is_empty() && by.length() > TOL {
@@ -37531,6 +37566,11 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         if let Some(Element::Level(level)) = s.model_mut().elements.get_mut(l) {
             level.elevation += dz;
         }
+    }
+    if let Some(before) = before
+        && !crate::handles::wall_drag::connections_preserved(&before, &s.model)
+    {
+        return Err(bad(c, "the wall end would change a wall connection"));
     }
     Ok(json!({"moved": ids}))
 }

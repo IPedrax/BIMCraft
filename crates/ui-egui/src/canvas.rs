@@ -186,6 +186,8 @@ struct Camera {
     cy: f64,
 }
 
+mod dimension_drag;
+
 /// A drag of one selected camera's mark: a node grip or the line between eye and target. `base` is the snapped press
 /// point of a line drag; `to` is the last valid camera the drag would leave.
 #[derive(Clone, Copy, Debug)]
@@ -202,6 +204,8 @@ struct CameraDrag {
 enum Drag {
     /// Moving the selection, from where the press snapped.
     Move { base: P2 },
+    /// Retargeting a selected dimension's witness.
+    Witness { id: Id, key: Id, reference: Reference },
     /// A selection box, from the pixel first pressed.
     Box((f32, f32)),
     /// Dragging a camera's eye grip, target grip or connecting line in plan.
@@ -1965,7 +1969,7 @@ impl BimApp {
 
 /// A dimension line between the screen points `a` and `b`, held `off` px out to the side `n` of them, with a tick at each
 /// end as a temporary dimension has; where its number goes.
-fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
+pub(crate) fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
     let (along, stroke) = (b - a, Stroke::new(1.0, pal().accent));
     let u = along / along.length().max(f32::EPSILON);
     p.line_segment([a + n * off, b + n * off], stroke);
@@ -4105,7 +4109,7 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::site::excavate::refusal(&model, *ground, host, *id).is_none())
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
-                Tool::GableEdge => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -4194,6 +4198,11 @@ impl BimApp {
             self.canvas.prior = None;
             if outline_walls || self.ac.marquee {
                 self.canvas.drag = Some(Drag::Box(o));
+            } else if let Some((id, dim)) = self.witness_dimension(&model, key)
+                && let Some((_, reference)) =
+                    dimension_drag::witness_grips(&model, dim).find(|(p, _)| pos(rect.min, view.px(*p)).distance(pos(rect.min, o)) <= 6.0)
+            {
+                self.canvas.drag = Some(Drag::Witness { id, key, reference });
             } else {
                 // A camera's mark is never moved as a whole by a drag from its body, name or line: grips move one point
                 // or the line (handled before this), and a press on any other camera mark starts no move or box.
@@ -4261,6 +4270,16 @@ impl BimApp {
                 }
             } else if self.finish_drag() {
                 match drag {
+                    Drag::Witness { id, key: started, reference } => {
+                        if started == key
+                            && rect.contains(pos(rect.min, q))
+                            && let Some((selected, dim)) = self.witness_dimension(&model, key)
+                            && id == selected
+                            && let Some((next, _)) = dimension_drag::retarget(&model, &d, &view, dim, reference, q, self.dim_prefer)
+                        {
+                            self.run("dimension", json!({"id": id, "refs": next.refs}));
+                        }
+                    }
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
                         if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) && !self.move_area_label(by) {
@@ -4625,8 +4644,10 @@ impl BimApp {
         if let Some(sk) = &self.sketch {
             let over = local
                 .filter(|_| {
-                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. })
-                        && sk.drag.is_none()
+                    matches!(
+                        self.tool,
+                        Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. } | Tool::RoofEdge { .. }
+                    ) && sk.drag.is_none()
                 })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             // A grip dragged is measured from the far end of its line, as a line drawn is from its last point.
@@ -4659,6 +4680,9 @@ impl BimApp {
             #[cfg(test)]
             self.canvas.boxed_lines.replace(boxed);
             sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit(), &chain);
+            if self.sketch_slopes() {
+                sk.paint_slopes(&p, |q| pos(rect.min, view.px(q)));
+            }
             // A soffit's padlocks, as Revit's sketch shows them on the lines it could lock, and what those lines lie along,
             // dashed in the pre-selection colour.
             for [a, b] in self.soffit_references() {
@@ -4758,6 +4782,21 @@ impl BimApp {
                             }
                         }
                     },
+                }
+            }
+            (Some(Drag::Witness { id, key: started, reference }), Some(q)) if started == key => {
+                if let Some((selected, dim)) = self.witness_dimension(&model, key)
+                    && id == selected
+                    && let Some((next, (a, b))) = dimension_drag::retarget(&model, &d, &view, dim, reference, q, self.dim_prefer)
+                {
+                    let preview = render::sketch(&model, view, id, &Element::Dimension(next));
+                    ghost(&p, Place::at(rect.min), &preview, &[id], &|pt| pt);
+                    let [a, b] = [a, b].map(|q| pos(rect.min, view.px(q)));
+                    if a == b {
+                        p.circle_stroke(a, 5.0, Stroke::new(2.0, pal().accent));
+                    } else {
+                        p.line_segment([a, b], Stroke::new(2.0, pal().accent));
+                    }
                 }
             }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
@@ -4884,6 +4923,12 @@ impl BimApp {
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
+        self.sketch_edge_dimension(ui, &model, &view, rect);
+        if let Some((_, dim)) = self.witness_dimension(&model, key) {
+            for (at, _) in dimension_drag::witness_grips(&model, dim) {
+                p.circle_filled(pos(rect.min, view.px(at)), 3.5, pal().accent);
+            }
+        }
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
@@ -5666,6 +5711,10 @@ impl BimApp {
             Tool::FasciaSegments { .. } => {
                 self.status = Status { text: t("Add/Remove Segments works in a 3D view.").into(), error: true, folders: Vec::new() };
             }
+            &Tool::RoofEdge { slopes } if self.sketch.is_some() => {
+                let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
+                self.slope_sketch_line(hit, slopes);
+            }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {
                 let p = self.snap(m, level, v, at, &[], false).at;
@@ -6443,21 +6492,10 @@ impl BimApp {
                     }
                 }
             }
-            // The roof edge picked stands upright, or slopes again.
-            Tool::GableEdge => {
-                if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
-                    && let Some(Element::Roof(r)) = m.elements.get(id)
-                {
-                    match m.roof_uprights(r) {
-                        Ok(mut up) => {
-                            if let Some(u) = up.get_mut(i) {
-                                *u = !*u;
-                            }
-                            let gables: Vec<usize> = up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i).collect();
-                            self.run("modify", json!({"id": id, "gables": gables, "gable": false}));
-                        }
-                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
-                    }
+            // The roof edge picked raises a slope, or none.
+            &Tool::RoofEdge { slopes } => {
+                if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale) {
+                    self.slope_roof_edge(m, id, i, slopes);
                 }
             }
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
@@ -8149,7 +8187,7 @@ impl BimApp {
 
     /// A temporary dimension's number at `at`, which a click turns into a field to type a new one: what was typed once
     /// the field is left (None inside it for Esc). `key` is the element and which of its dimensions.
-    fn dimension_number(&mut self, ui: &mut Ui, at: Rect, key: (Id, usize), text: &str) -> Option<Option<String>> {
+    pub(crate) fn dimension_number(&mut self, ui: &mut Ui, at: Rect, key: (Id, usize), text: &str) -> Option<Option<String>> {
         let look = NumberInk { size: 12.0, color: pal().accent };
         self.number_field(ui, at, key, text, bimcraft_i18n::msg!("Temporary dimension {}"), look)
     }
@@ -8642,7 +8680,10 @@ impl BimApp {
     fn temporary_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect) {
         self.over_dimension_control = false;
         let &[id] = self.selection.as_slice() else {
-            self.dim_edit = None;
+            // A sketched roof edge's numbers keep what is being typed, with no element selected.
+            if self.sketch.is_none() {
+                self.dim_edit = None;
+            }
             return;
         };
         if self.tool != Tool::Modify || self.canvas.drag.is_some() || self.canvas.grip.is_some() || self.drawing.grip.is_some() {
@@ -8982,8 +9023,8 @@ impl BimApp {
                 }
                 return;
             }
-            // The edge a click would stand up, or slope.
-            Tool::GableEdge => {
+            // The edge a click would slope, or leave without a slope.
+            Tool::RoofEdge { .. } => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(q), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                     && let Some((a, b)) = r.edges().nth(i)

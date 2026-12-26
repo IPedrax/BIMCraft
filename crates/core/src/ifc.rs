@@ -3535,9 +3535,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     None => pieces.iter().map(|(face, rise)| w.brep(face, m.elevation(r.level), *rise)).collect(),
                 };
                 let shape = w.solid(&breps, &[]);
+                // One slope, its other edges raising none, is a shed whatever its gables; two or more are a gable's or a hip's.
+                let one = || m.roof_faces(r).is_ok_and(|faces| faces.len() == 1);
                 let kind = match (&r.extrusion, r.slope == 0.0, r.gable || !r.gables.is_empty()) {
                     (Some(x), ..) => [".SHED_ROOF.", ".GABLE_ROOF."].get(x.profile.len().saturating_sub(2)).unwrap_or(&".FREEFORM."),
                     (None, true, _) => ".FLAT_ROOF.",
+                    (None, false, _) if one() => ".SHED_ROOF.",
                     (None, false, true) => ".GABLE_ROOF.",
                     (None, false, false) => ".HIP_ROOF.",
                 };

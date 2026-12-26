@@ -602,9 +602,17 @@ model (`spacemouse.rs`): the cap pans, pulling it toward you zooms in, twisting 
 it raises or lowers the eye, about the middle of the picture, while the window has focus. Like the hand it moves only the active
 view, and only a 3D one: plans, sections and sheets it leaves alone, and a 3D view drawn beside the active one too. A camera
 view's position is written back once the cap rests, and wheel turns 3DxWare may make of the cap are ignored while it moves. The
-desktop app starts its reader (`BimApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
-3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
-descriptor (`spacemouse/descriptor.rs`). With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
+desktop app starts its reader (`BimApp::space_mouse`, on Windows and Linux). On Windows it reads the device's HID reports itself
+(with 3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
+descriptor (`spacemouse/descriptor.rs`). On Linux it reads spacenavd, the open-source driver FreeCAD and Blender use
+(`spacemouse/spnav.rs`): the daemon's Unix socket (`$SPNAV_SOCKET`, else `$XDG_RUNTIME_DIR/spnav.sock`, else
+`/var/run/spnav.sock`, as libspnav looks), in its protocol 0, each event eight 32-bit integers. spacenavd gives every device's
+axes in one frame (X right, Y up, Z away from the user, ±500 at full deflection), and its settings (`/etc/spnavrc`, spnavcfg:
+sensitivity, dead zone, inverted or swapped axes) apply to BIMCraft as to every other client; the reader only moves them to
+its own frame. A cap held still sends nothing there, so a reading holds until the next event, and a return to rest comes as
+zeros. Buttons are left to the daemon. Without a daemon the reader looks again every two seconds and the cap does nothing;
+when the daemon goes, the cap is at rest. With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report
+or event.
 
 A window selected alone in Modify has a contrasting perimeter and its mark above the head in 3D.
 Dragging its body slides it along and up its straight host wall. Shift holds the sill at its starting height,
@@ -1462,8 +1470,14 @@ corners at joined ends no longer leave it short. Tab over a dimension chain step
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: a click on a picked reference
 takes it out, a click on another face, axis or corner of the same element adds it (faces are independent), a click in the open confirms
 and leaves the edit (Enter too), and Esc cancels. Tab over an element steps through its faces, axes and corners, highlighting the reference a click would
-bind, while creating a chain or editing one (`dimension_references`). Dragging a dimension moves it only square to its line (`dragged`
-projects onto the line's normal); it never slides along itself.
+bind, while creating a chain or editing one (`dimension_references`). In a floor or reflected ceiling plan, select an aligned or linear
+dimension with free segments to see grips at its witness points and ticks. Drag a grip to an element endpoint, midpoint or
+compatible edge; over a wall, the line Prefer names, its core's faces among them, or any line right under the pointer. A
+locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. Dropping in empty space or
+pressing Esc leaves the reference as it was. A midpoint follows its element as the element moves or changes size. A drag from
+the dimension line between its witness grips still moves the line along its normal. In a 3D view, selected aligned dimensions
+also show witness grips for retargeting to model vertices, edges or edge midpoints. They use snap coordinates in world space,
+as newly placed 3D dimensions do.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
@@ -1494,7 +1508,7 @@ The ordinary whole-element hover/selection is suppressed. A table lists each slo
 clicking its row picks it, as does clicking the edge or its "Edge n" name in the view. Selected pitch and Selected plate offset
 stage changes; all pending edge numbers are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
 another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
-updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+updates after Apply; Defines Slope there turns the picked edges' slopes off or on, and Edit Boundary changes the footprint.
 
 Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
 Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show

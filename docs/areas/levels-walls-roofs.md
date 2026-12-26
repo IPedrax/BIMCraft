@@ -33,7 +33,8 @@ a file only when it is off) says it joins at its ends, Revit's Allow Join: a wal
 neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), though
 the centre lines that close rooms, separators and floor outlines still meet a plain neighbour's, and a
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
-Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
+Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command). A selected wall also exposes Allow Join
+under Properties > Constraints, where turning it off disables joins at both ends of the wall.
 
 Modify > Geometry > Join Geometry (JO) joins two walls, floors, roofs or ceilings that overlap or share a face.
 Pick the element that keeps its volume first, then the element it cuts. Tab cycles through overlapping picks. The plan
@@ -654,10 +655,21 @@ adds/removes an edge and Shift removes one. Pending edits remain listed when sel
 existing `modify` with the `slopes` and `plate_offsets` that changed; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
 unchanged, though plane thickness, intersections and attached geometry still follow their normal rules. The drawing
 updates on Apply. Undo/Redo waits until Apply/Cancel; changing tools, leaving plan/3D, external selection or a changed
-model ends the draft. This mode edits pitches and plate offsets only; Defines Slope and boundary geometry remain in Edit Boundary.
+model ends the draft. The mode's Defines Slope checkbox turns the picked edges' slopes off or on (`gables` in the same `modify`), an edge
+without a slope being picked where the roof's surface ends along it; boundary geometry remains in Edit Boundary.
+
+An edge without a slope is said one way, by the roof's `gables`: it stays where it is in the skeleton and raises no plane, and what it
+looks like is what the slopes that meet it make of it: a gable's end where two meet there, a level edge where one runs along it, as a
+shed's high edge. A pitched roof with one slope goes to IFC as a `SHED_ROOF`. With a roof selected, Shape Editing's **No Slope** and
+**Defines Slope** set the edge clicked, whose own pitch is kept. A roof's footprint or Edit Boundary sketch has the same two in its Roof
+Edges panel (`sketch/roof.rs`): with lines picked they set those at once, else each line clicked. A line that raises a slope has a small
+triangle at its middle, its apex into the roof; the marks are the sketch's alone, and a flat roof's sketch has none. Edit Boundary on a
+roof opens in Modify. The one straight line picked shows its length and its distance to the nearest parallel line on each side as
+temporary dimensions: a number typed moves its far end along it, or the whole line square to itself, the joined lines following, as one
+step of the sketch's undo, and a change that would break the loop is taken back and explained.
 `Model::roof_faces_by_edge` carries each source edge through winding normalization and joined-face clipping; dropping
-those indices produces the existing `roof_faces` geometry. Gables, flat and extrusion roofs supply no selectable sloping
-footprint face. The mode outlines source face perimeters, not opening/shaft cutouts, and overlays them through other
+those indices produces the existing `roof_faces` geometry. Edges without a slope, flat and extrusion roofs supply no
+sloping footprint face. The mode outlines source face perimeters, not opening/shaft cutouts, and overlays them through other
 geometry for explicit selection. It does not offer ridge/valley dragging or face-interior picking.
 
 The roof tools' Slope box, the selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run

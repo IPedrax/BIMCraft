@@ -292,6 +292,10 @@ msgstr "Widok 3D: {}"
 msgid "3D Views"
 msgstr "Widoki 3D"
 
+#: crates/ui-egui/src/properties.rs:7435
+msgid "3D Wall End Drag"
+msgstr ""
+
 #: crates/ui-egui/src/mesh.rs:16
 msgid "3D models (OBJ, glTF)"
 msgstr "Modele 3D (OBJ, glTF)"
@@ -2132,6 +2136,10 @@ msgstr "Wyrównaj do wybranych poziomów"
 msgid "Aligned to Selected Views"
 msgstr "Wyrównaj do wybranych widoków"
 
+#: crates/ui-egui/src/orbit.rs:3813
+msgid "Aligned to wall"
+msgstr ""
+
 #: crates/ui-egui/src/pattern_pick.rs:450
 msgid "Aligned, but not locked: one of the two has no line a lock can hold."
 msgstr ""
@@ -2264,6 +2272,10 @@ msgstr "Dozwolone"
 #: crates/ui-egui/src/railingtype.rs:1103
 msgid "Allowed Extra Height"
 msgstr "Dopuszczalna dodatkowa wysokość"
+
+#: crates/ui-egui/src/properties.rs:4620
+msgid "Allows connections at both ends of this wall. Connected walls can move together when dragged."
+msgstr ""
 
 #: crates/ui-egui/src/array.rs:46
 #: crates/ui-egui/src/array.rs:944
@@ -6118,6 +6130,14 @@ msgstr "Kliknij linię poziomu w tym przekroju lub elewacji: wklejone elementy z
 msgid "Click a level the pasted elements go onto. Esc cancels."
 msgstr "Kliknij poziom, na którym mają zostać umieszczone wklejone elementy. Esc anuluje."
 
+#: crates/ui-egui/src/sketch.rs:2691
+msgid "Click a line of the roof's footprint: it raises a slope again."
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2692
+msgid "Click a line of the roof's footprint: it raises no slope."
+msgstr ""
+
 #: crates/ui-egui/src/editor/modify.rs:1972
 msgid "Click a line of the sketch where it is split."
 msgstr "Kliknij linię szkicu w miejscu jej podziału."
@@ -6338,6 +6358,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/hardscape.rs:154
 msgid "Click an edge of a hardscape, a floor or a toposolid to stand a curb along it"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11135
+msgid "Click an edge of a roof's footprint: it raises a slope again."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11137
+msgid "Click an edge of a roof's footprint: it raises no slope, a gable's end or a shed's high edge."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11129
@@ -9493,6 +9521,10 @@ msgstr "Definiuje początek"
 #: crates/ui-egui/src/properties.rs:4151
 msgid "Defines Slope"
 msgstr "Definiuje nachylenie"
+
+#: crates/ui-egui/src/sketch/roof.rs:131
+msgid "Defines Slope: click an edge of a roof's footprint to have it raise a slope again"
+msgstr ""
 
 #: crates/core/src/units.rs:516
 msgid "Degrees"
@@ -17956,6 +17988,10 @@ msgstr "Pożyczyć klucz AI?"
 msgid "Length"
 msgstr "Długość"
 
+#: crates/ui-egui/src/properties.rs:7437
+msgid "Length step"
+msgstr ""
+
 #: crates/ui-rune/src/reading.rs:148
 msgid "Length {} | Angle {} | Tab switches the field, Enter places the point"
 msgstr "Długość {} | Kąt {} | Tabulator przełącza pole, Enter wstawia punkt"
@@ -21257,6 +21293,15 @@ msgstr "Nie dodano jeszcze klucza API. Dodaj go w ustawieniach Asystenta."
 msgid "No Clip"
 msgstr "Brak płaszczyzny przycięcia"
 
+#: crates/ui-egui/src/roof_edges.rs:377
+#: crates/ui-egui/src/sketch/roof.rs:124
+msgid "No Slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch/roof.rs:125
+msgid "No Slope: click an edge of a roof's footprint to raise no slope from it, a gable's end or a shed's high edge"
+msgstr ""
+
 #: crates/core/src/model.rs:4469
 msgid "No Title Block"
 msgstr ""
@@ -23837,6 +23882,10 @@ msgstr "Oczekujące zmiany nachylenia: krawędzie {}"
 
 #: crates/ui-egui/src/roof_edges.rs:302
 msgid "Pending plate offsets: edges {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:348
+msgid "Pending slopes on or off: edges {}"
 msgstr ""
 
 #: crates/core/src/units.rs:517
@@ -28101,6 +28150,10 @@ msgstr "Dach"
 msgid "Roof (the shape the OpenStreetMap tags give, else flat)"
 msgstr "Dach (kształt wynikający z tagów OpenStreetMap, a w przeciwnym razie płaski)"
 
+#: crates/ui-egui/src/sketch/roof.rs:148
+msgid "Roof Edges"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3338
 msgid "Roof Profile"
 msgstr "Profil dachu"
@@ -28523,6 +28576,10 @@ msgstr "Zaokrąglona linia ruchu"
 #: crates/ui-egui/src/project_units.rs:381
 msgid "Rounding"
 msgstr "Zaokrąglanie"
+
+#: crates/ui-egui/src/properties.rs:7440
+msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
+msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:376
 #: crates/ui-egui/src/schedgrid/exchange.rs:252
@@ -33883,6 +33940,10 @@ msgstr "Elementy konstrukcyjne znajdują się w tej warstwie konstrukcyjnej: naj
 msgid "The framing system was not made."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7446
+msgid "The gap to a nearby wall face. Set to zero to turn off clearance guides."
+msgstr ""
+
 #: crates/ui-egui/src/site/surface.rs:189
 msgid "The grade from the first point, percent, rising when positive; blank keeps the far end's height"
 msgstr ""
@@ -38226,6 +38287,14 @@ msgstr "Ściana według powierzchni (WB): ściana wzdłuż każdej krawędzi obr
 
 #: crates/core/src/dims.rs:504
 msgid "Wall centerlines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7443
+msgid "Wall clearance"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:3812
+msgid "Wall clearance {}"
 msgstr ""
 
 #: crates/core/src/dims.rs:505
