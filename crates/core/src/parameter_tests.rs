@@ -27,22 +27,25 @@ fn walled() -> (Session, u64) {
 fn csv_instance_values_preview_import_and_undo_together() {
     let (mut s, a) = walled();
     let b = run(&mut s, "wall", json!({"points": [[0, 3000], [4000, 3000]]}))["ids"][0].as_u64().unwrap();
-    for (name, kind) in [("Label", "text"), ("Checked", "yesno"), ("Length", "length")] {
+    for (name, kind) in [("Label", "text"), ("Checked", "yesno"), ("Installed length", "length")] {
         run(&mut s, "parameter", json!({"name": name, "kind": kind, "categories": ["wall"]}));
     }
     run(&mut s, "modify", json!({"id": a, "params": {"Label": "Old"}}));
     let before = s.model.to_json().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("values.csv");
-    std::fs::write(&path, format!("Element,Parameter,Value\r\n{a},Label,\"West, level 1\"\r\n{a},Checked,no\r\n{b},Length,1234.5\r\n"))
-        .unwrap();
+    std::fs::write(
+        &path,
+        format!("Element,Parameter,Value\r\n{a},Label,\"West, level 1\"\r\n{a},Checked,no\r\n{b},Installed length,1234.5\r\n"),
+    )
+    .unwrap();
     let preview = run(&mut s, "parameter_values_import", json!({"path": path, "dry_run": true}));
     assert_eq!(preview, json!({"elements": 2, "values": 3, "dry_run": true}));
     assert_eq!(s.model.to_json().unwrap(), before);
     run(&mut s, "parameter_values_import", json!({"path": path}));
     assert_eq!(params_of(&s, a)["Label"], "West, level 1");
     assert_eq!(params_of(&s, a)["Checked"], false);
-    assert_eq!(params_of(&s, b)["Length"], 1234.5);
+    assert_eq!(params_of(&s, b)["Installed length"], 1234.5);
     run(&mut s, "undo", json!({}));
     assert_eq!(s.model.to_json().unwrap(), before);
 
