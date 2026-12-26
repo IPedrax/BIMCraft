@@ -476,7 +476,7 @@ impl Shown<'_> {
         };
         // First by this field; the ones it sorted by before come after it.
         let sort = |descending: bool| {
-            let mut sort = vec![Sort { field: f.name.clone(), descending }];
+            let mut sort = vec![Sort { field: f.name.clone(), descending, footer: false }];
             sort.extend(self.sc.sort.iter().filter(|s| s.field != f.name).cloned());
             sort.truncate(schedule::MAX_FIELDS);
             json!({"sort": sort})
