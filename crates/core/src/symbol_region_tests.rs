@@ -103,31 +103,41 @@ fn the_luminaire_fills_two_quadrants_yellow_under_black_lines() {
 
 #[test]
 fn a_region_and_a_colour_are_read_and_written_and_left_out_when_unset() {
+    let corners = [
+        [Expr::Number(0.0), Expr::Number(0.0)],
+        [Expr::Formula("W".into()), Expr::Number(0.0)],
+        [Expr::Formula("W".into()), Expr::Formula("W / 2".into())],
+    ];
     let y = Symbol {
-        fill: Some(Fill {
-            rings: vec![vec![
-                [Expr::Number(0.0), Expr::Number(0.0)],
-                [Expr::Formula("W".into()), Expr::Number(0.0)],
-                [Expr::Formula("W".into()), Expr::Formula("W / 2".into())],
-            ]],
-            type_name: None,
-            pattern: Some("Diagonal Up".into()),
-        }),
+        fill: Some(Fill { sketch: crate::family::sketch::profile_lines(&corners), type_name: None, pattern: Some("Diagonal Up".into()) }),
         color: Some([1, 2, 3]),
         ..Symbol::default()
     };
     let v = serde_json::to_value(&y).unwrap();
-    assert_eq!(v, json!({"fill": {"rings": [[[0.0, 0.0], ["W", 0.0], ["W", "W / 2"]]], "pattern": "Diagonal Up"}, "color": [1, 2, 3]}));
+    let sketch = json!([
+        {"start": [0.0, 0.0], "end": ["W", 0.0]},
+        {"start": ["W", 0.0], "end": ["W", "W / 2"]},
+        {"start": ["W", "W / 2"], "end": [0.0, 0.0]}
+    ]);
+    assert_eq!(v, json!({"fill": {"sketch": sketch, "pattern": "Diagonal Up"}, "color": [1, 2, 3]}));
     assert_eq!(serde_json::from_value::<Symbol>(v).unwrap(), y);
+    // A file from before sketches holds rings of points: each read as the straight lines round it.
+    let old = json!({"fill": {"rings": [[[0.0, 0.0], ["W", 0.0], ["W", "W / 2"]]], "pattern": "Diagonal Up"}, "color": [1, 2, 3]});
+    assert_eq!(serde_json::from_value::<Symbol>(old).unwrap(), y);
+    let both = json!({"fill": {"rings": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], "sketch": sketch}});
+    let e = serde_json::from_value::<Symbol>(both).unwrap_err().to_string();
+    assert!(e.contains("not both"), "{e}");
     // Solid (no pattern) and no colour: neither key written, so a symbol without them is as it always was.
     let plain = Symbol { fill: Some(Fill { pattern: None, ..y.fill.clone().unwrap() }), color: None, ..Symbol::default() };
     let v = serde_json::to_value(&plain).unwrap();
     assert!(v.get("color").is_none() && v["fill"].get("pattern").is_none(), "{v}");
     let line = serde_json::to_value(Symbol { line: vec![[Expr::Number(0.0), Expr::Number(0.0)]], ..Symbol::default() }).unwrap();
     assert_eq!(line, json!({"line": [[0.0, 0.0]]}));
-    // A family with them goes through a project file and back.
+    // A family with them goes through a project file and back, its region's lines keeping their ids and GUIDs.
     let mut s = Session::new();
     run(&mut s, "family", luminaire());
+    let lines = &s.model.families["Luminaire"].symbols[0].fill.as_ref().unwrap().sketch;
+    assert!(lines.iter().all(|l| !crate::ids::unset(&l.id) && !l.guid.is_nil()), "{lines:?}");
     let text = serde_json::to_string(&s.model).unwrap();
     let (back, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -149,11 +159,15 @@ fn a_region_is_worked_out_from_its_formulas_for_each_type() {
     let marks = |t: &str| f.values(t, &Default::default()).and_then(|v| f.marks_tagged(&v)).unwrap();
     let small = marks("Small");
     assert_eq!(small.len(), 1);
-    let (Mark::Fill { rings, pattern, .. }, sub, color) = &small[0] else { panic!("a fill: {small:?}") };
-    assert_eq!(rings, &vec![vec![P2(0.0, 0.0), P2(300.0, 0.0), P2(300.0, 150.0), P2(0.0, 150.0)]]);
+    let (Mark::Fill { shape, pattern, .. }, sub, color) = &small[0] else { panic!("a fill: {small:?}") };
+    let corners = [P2(0.0, 0.0), P2(300.0, 0.0), P2(300.0, 150.0), P2(0.0, 150.0)];
+    assert_eq!(shape.regions.len(), 1);
+    assert!(shape.regions[0].holes.is_empty());
+    assert_eq!(shape.regions[0].outer.len(), 4);
+    assert!(corners.iter().all(|c| shape.regions[0].outer.contains(c)), "{shape:?}");
     assert_eq!((pattern, sub, color), (&None, &None, &Some([0, 128, 255])));
-    let (Mark::Fill { rings, .. }, ..) = &marks("Large")[0] else { panic!() };
-    assert_eq!(rings[0][2], P2(500.0, 250.0));
+    let (Mark::Fill { shape, .. }, ..) = &marks("Large")[0] else { panic!() };
+    assert!(shape.regions[0].outer.contains(&P2(500.0, 250.0)), "{shape:?}");
 }
 
 #[test]
@@ -177,15 +191,75 @@ fn a_region_nests_its_loops_as_a_filled_regions_sketch_does() {
 }
 
 #[test]
-fn a_region_that_crosses_itself_or_has_too_few_points_is_refused() {
+fn a_component_region_draws_both_layers_of_its_type() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({
+            "name": "Layers", "category": "generic", "types": {"A": {}},
+            "region_types": {"Tile on blue": {
+                "foreground": "Tile 300", "foreground_color": YELLOW,
+                "background": "Solid fill", "background_color": [0, 0, 150]
+            }},
+            "symbols": [{"fill": {
+                "rings": [[[-350, -350], [350, -350], [350, 350], [-350, 350]]],
+                "type": "Tile on blue"
+            }}]
+        }),
+    );
+    let id = place(&mut s, "Layers");
+    let d = plan(&s);
+    let prims = owned(&d, id);
+    let backing = prims.iter().position(|p| matches!(p, Prim::Fill { color: Rgb(0, 0, 150), .. })).expect("the background fill");
+    let hatch = prims.iter().position(|p| matches!(p, Prim::Line { color: Rgb(255, 210, 0), .. })).expect("the foreground hatch");
+    assert!(backing < hatch);
+}
+
+#[test]
+fn copying_a_family_remaps_dimensions_and_groups_to_its_new_symbol_guids() {
+    use crate::family::DimRef;
+    let mut s = Session::new();
+    let symbol = "73f4da1f-5917-4e27-b207-4176116fb016";
+    let group = "73f4da1f-5917-4e27-b207-4176116fb017";
+    let mut family = json!({
+        "name": "Original", "category": "annotation", "types": {"A": {}},
+        "symbols": [{"guid": symbol, "line": [[10, 20], [60, 20]]}],
+        "groups": [{"guid": group, "name": "Edges", "symbols": [symbol]}],
+        "arrays": [{"group": group, "count": 2, "to": [0, 15]}],
+        "dimensions": [{"refs": [
+            {"symbol": symbol, "edge": 0}, {"symbol": symbol, "edge": 0, "item": 1}
+        ], "at": [70, 25, 0]}]
+    });
+    run(&mut s, "family", family.clone());
+    family["name"] = json!("Copy");
+    run(&mut s, "family", family);
+    let original = &s.model.families["Original"];
+    let copied = &s.model.families["Copy"];
+    let g = copied.symbols[0].guid;
+    assert_ne!(g, original.symbols[0].guid);
+    assert_eq!(copied.groups[0].symbols, vec![g]);
+    assert_eq!(copied.dimensions[0].refs, vec![DimRef::Symbol(g, None, 0, 0), DimRef::Symbol(g, None, 0, 1)]);
+}
+
+#[test]
+fn a_region_that_doesnt_close_is_refused_as_a_drafting_regions_sketch_is() {
     let mut s = Session::new();
     let family = |rings: Value| json!({"name": "Bad", "category": "generic", "types": {"A": {}}, "symbols": [{"fill": {"rings": rings}}]});
+    let sketch = |lines: Value| json!({"name": "Bad", "category": "generic", "types": {"A": {}}, "symbols": [{"fill": {"sketch": lines}}]});
+    // What the project's sketch says of the same lines, a region of the family says too: crossing, along each other, open.
     let e = s.execute("family", &family(json!([[[0, 0], [100, 100], [100, 0], [0, 100]]]))).unwrap_err();
-    assert!(e.contains("symbol 1") && e.contains("fill"), "{e}");
+    assert!(e.contains("symbol 1") && e.contains("fill") && e.contains("intersect"), "{e}");
     let e = s.execute("family", &family(json!([[[0, 0], [100, 0]]]))).unwrap_err();
-    assert!(e.contains("3 to"), "{e}");
-    let e = s.execute("family", &family(json!([]))).unwrap_err();
-    assert!(e.contains("1 to"), "{e}");
+    assert!(e.contains("overlap"), "{e}");
+    let open = json!([{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 100]}]);
+    let e = s.execute("family", &sketch(open)).unwrap_err();
+    assert!(e.contains("open"), "{e}");
+    let e = s.execute("family", &sketch(json!([]))).unwrap_err();
+    assert!(e.contains("1 to") || e.contains("no lines"), "{e}");
+    let axis = json!([{"start": [0, 0], "end": [100, 0], "axis": true}, {"centre": [0, 0], "radius": 50}]);
+    let e = s.execute("family", &sketch(axis)).unwrap_err();
+    assert!(e.contains("axis"), "{e}");
     // A region and a line together are two parts of one symbol.
     let both = json!({"name": "Bad", "category": "generic", "types": {"A": {}},
         "symbols": [{"line": [[0, 0], [1, 1]], "fill": {"rings": [[[0, 0], [100, 0], [0, 100]]]}}]});
@@ -323,10 +397,9 @@ fn a_doors_region_in_opening_goes_with_doors_opening() {
     assert_eq!(fills(&s), 0, "hidden with Doors > Opening");
 }
 
-/// One `fill` for both kinds of family: an annotation's takes a filled region `type`, a component's a fill `pattern`, and a
-/// symbol's `color` draws either.
+/// A symbol's colour draws its fill. Both families accept region types, and component families can also use legacy patterns.
 #[test]
-fn an_annotations_fill_draws_in_its_colour_and_each_family_takes_its_own_key() {
+fn an_annotations_fill_draws_in_its_colour_and_components_also_accept_region_types() {
     let mut s = Session::new();
     let ring = json!([[[-2, -2], [2, -2], [2, 2], [-2, 2]]]);
     let family = |category: &str, fill: Value| json!({"name": category, "category": category, "types": {"A": {}}, "symbols": [{"fill": fill, "color": YELLOW}]});
@@ -336,8 +409,9 @@ fn an_annotations_fill_draws_in_its_colour_and_each_family_takes_its_own_key() {
     assert!(owned(&plan(&s), id).iter().any(|p| matches!(p, Prim::Fill { color, .. } if is_yellow(*color))));
     let e = s.execute("family", &family("annotation", json!({"rings": ring, "pattern": "Diagonal Up"}))).unwrap_err();
     assert!(e.contains("pattern"), "{e}");
-    let e = s.execute("family", &family("generic", json!({"rings": ring, "type": "Masking"}))).unwrap_err();
-    assert!(e.contains("`type`"), "{e}");
+    run(&mut s, "family", family("generic", json!({"rings": ring, "type": "Masking"})));
+    let e = s.execute("family", &family("generic", json!({"rings": ring, "type": "Masking", "pattern": "Diagonal Up"}))).unwrap_err();
+    assert!(e.contains("either a region type or a fill pattern"), "{e}");
 }
 
 /// A folder of its own for a test's files.
@@ -365,4 +439,86 @@ fn the_luminaires_fill_is_exported_to_svg_and_dxf() {
     let hatches_in_yellow = lines.windows(2).filter(|w| w[0] == "420" && w[1] == yellow).count();
     assert!(lines.contains(&"HATCH") && hatches_in_yellow >= 2, "two yellow hatches: {hatches_in_yellow}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The sketches a drafting filled region closes and those it refuses: a family's Filled Region, a component's and an
+/// annotation's, closes and refuses the same, into the same regions, as both are the project's sketch solved by the project's
+/// solver. Small details too: rounded corners of a fraction of a millimetre, a sub-millimetre hole, no 1 mm limit.
+#[test]
+fn a_family_region_closes_every_sketch_a_drafting_region_does_and_refuses_the_same() {
+    use crate::curves::Curve;
+    use crate::sketch::SketchLine;
+    let line = |a: (f64, f64), b: (f64, f64)| SketchLine::from(Curve::line(P2(a.0, a.1), P2(b.0, b.1)));
+    let arc = |a: (f64, f64), b: (f64, f64), turn: f64| SketchLine::from(Curve::arc(P2(a.0, a.1), P2(b.0, b.1), turn));
+    let circle = |c: (f64, f64), r: f64| SketchLine::from(Curve::Circle { centre: P2(c.0, c.1), radius: r });
+    let square = |x: f64, y: f64, s: f64| {
+        vec![line((x, y), (x + s, y)), line((x + s, y), (x + s, y + s)), line((x + s, y + s), (x, y + s)), line((x, y + s), (x, y))]
+    };
+    // A w by h rectangle with its corners rounded to r, drawn in any order, some lines either way round.
+    let rounded = |w: f64, h: f64, r: f64| {
+        vec![
+            line((r, 0.0), (w - r, 0.0)),
+            arc((w - r, 0.0), (w, r), 90.0),
+            line((w, h - r), (w, r)),
+            arc((w, h - r), (w - r, h), 90.0),
+            line((w - r, h), (r, h)),
+            arc((r, h), (0.0, h - r), 90.0),
+            line((0.0, h - r), (0.0, r)),
+            arc((0.0, r), (r, 0.0), 90.0),
+        ]
+    };
+    let with = |mut a: Vec<SketchLine>, b: Vec<SketchLine>| {
+        a.extend(b);
+        a
+    };
+    let cases: Vec<(&str, Vec<SketchLine>, bool)> = vec![
+        ("rounded corners of 3 mm", rounded(200.0, 100.0, 3.0), true),
+        ("rounded corners of 0.2 mm", rounded(4.0, 2.0, 0.2), true),
+        ("a square with a round hole", with(square(0.0, 0.0, 100.0), vec![circle((50.0, 50.0), 10.0)]), true),
+        ("a hole of half a millimetre", with(square(0.0, 0.0, 5.0), vec![circle((2.5, 2.5), 0.25)]), true),
+        ("a hole with an island", with(with(square(0.0, 0.0, 300.0), square(50.0, 50.0, 200.0)), square(100.0, 100.0, 100.0)), true),
+        ("two outlines", with(square(0.0, 0.0, 100.0), square(200.0, 0.0, 100.0)), true),
+        ("a square of 0.6 mm", square(0.0, 0.0, 0.6), true),
+        ("a circle of 0.3 mm", vec![circle((0.0, 0.0), 0.3)], true),
+        ("an open outline", square(0.0, 0.0, 100.0)[..3].to_vec(), false),
+        (
+            "crossing lines",
+            vec![
+                line((0.0, 0.0), (100.0, 100.0)),
+                line((100.0, 100.0), (100.0, 0.0)),
+                line((100.0, 0.0), (0.0, 100.0)),
+                line((0.0, 100.0), (0.0, 0.0)),
+            ],
+            false,
+        ),
+        ("a hole crossing its outline", with(square(0.0, 0.0, 100.0), square(50.0, 50.0, 100.0)), false),
+        ("a line of 0.0005 mm", with(square(0.0, 0.0, 100.0), vec![line((200.0, 0.0), (200.0005, 0.0))]), false),
+    ];
+    for (what, lines, closes) in cases {
+        let mut s = Session::new();
+        let sketch: Vec<Value> = lines.iter().map(|l| serde_json::to_value(l).unwrap()).collect();
+        let project = s.execute("filled_region", &json!({"view": "Level 1", "sketch": sketch}));
+        assert_eq!(project.is_ok(), closes, "{what}: the drafting region: {project:?}");
+        let solved = crate::sketch::solve(&lines);
+        let fill = json!({"sketch": crate::family::sketch::lines_of(&lines)});
+        for category in ["generic", "annotation"] {
+            let family = json!({"name": "Region", "category": category, "types": {"A": {}}, "symbols": [{"fill": fill, "color": YELLOW}]});
+            let made = s.execute("family", &family);
+            assert_eq!(made.is_ok(), closes, "{what}: a {category} family's region: {made:?}");
+            let Ok(solved) = &solved else { continue };
+            let f = &s.model.families["Region"];
+            let values = f.values("A", &Default::default()).unwrap();
+            let shape = match category {
+                "generic" => match f.marks_tagged(&values).unwrap().remove(0).0 {
+                    Mark::Fill { shape, .. } => shape,
+                    other => panic!("{what}: {other:?}"),
+                },
+                _ => match crate::family::annotation::marks(f, &values).unwrap().remove(0) {
+                    crate::family::annotation::PaperMark::Fill { shape, .. } => shape,
+                    other => panic!("{what}: {other:?}"),
+                },
+            };
+            assert_eq!(shape.regions, solved.regions, "{what}: a {category} family's region closes as the drafting region's sketch");
+        }
+    }
 }

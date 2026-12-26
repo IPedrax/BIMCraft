@@ -405,6 +405,7 @@ pub fn category(category: &str, several: bool) -> String {
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
+        "detailitem" => (msg!("category", "Detail Item"), msg!("category-plural", "Detail Items")),
         "northarrow" => (msg!("category", "North Arrow"), msg!("category-plural", "North Arrows")),
         "scopebox" => (msg!("category", "Scope Box"), msg!("category-plural", "Scope Boxes")),
         "schedule" => (msg!("category", "Schedule"), msg!("category-plural", "Schedules")),

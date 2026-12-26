@@ -711,7 +711,7 @@ impl Mesh {
             .strokes
             .iter()
             .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
-            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, EDGE)?)))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, st.color)?)))
             .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes), the levels and the model lines.

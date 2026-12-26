@@ -198,7 +198,7 @@ impl Model {
                     && (!failed.is_empty()
                         || host
                             .and_then(|c| self.families.get(&c.family))
-                            .is_some_and(|f| n.path.first().is_some_and(|g| f.nested_instances.iter().any(|i| i.guid == *g))))
+                            .is_some_and(|f| n.path.first().is_some_and(|g| f.instance_named(*g).is_some())))
             };
             if host.is_some() && !in_scope(&n.host) {
                 continue;

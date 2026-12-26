@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod array;
+#[cfg(test)]
+mod array_tests;
 pub mod assets;
 #[cfg(test)]
 mod assets_tests;
@@ -89,6 +92,12 @@ mod curtain_tests;
 pub mod curves;
 pub mod demand;
 pub mod derived;
+#[cfg(test)]
+mod detail_item_tests;
+#[cfg(test)]
+mod detail_line_based_tests;
+#[cfg(test)]
+mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;
@@ -96,6 +105,7 @@ pub mod dps;
 pub mod dr;
 pub mod drainage;
 pub mod draw;
+pub mod draw_order;
 pub mod drawing_plane;
 #[cfg(test)]
 mod dry_run_tests;
@@ -131,9 +141,13 @@ mod family_constraint_tests;
 #[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
+mod family_elevation_tests;
+#[cfg(test)]
 mod family_face_tests;
 #[cfg(test)]
 mod family_fineness_tests;
+#[cfg(test)]
+mod family_group_tests;
 #[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
@@ -332,6 +346,10 @@ mod planting_tests;
 pub mod plants;
 pub mod plumbing;
 pub mod printset;
+#[cfg(test)]
+mod profile_cad_tests;
+#[cfg(test)]
+mod profile_template_tests;
 pub mod progress;
 pub mod project_info;
 #[cfg(test)]
@@ -447,8 +465,6 @@ mod timber;
 mod title_block_family_tests;
 #[cfg(test)]
 mod title_block_sheet_tests;
-pub mod title_starters;
-pub mod titleblock;
 #[cfg(test)]
 mod toposurface_tests;
 pub mod triad;
