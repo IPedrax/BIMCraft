@@ -2205,6 +2205,10 @@ msgstr "Для условного обозначения откройте лис
 msgid "Another colour"
 msgstr "Другой цвет"
 
+#: crates/ui-egui/src/lib.rs:2369
+msgid "Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."
+msgstr ""
+
 #: crates/ui-egui/src/project_templates.rs:237
 msgid "Another template, which New lists from then on."
 msgstr "Добавить ещё один шаблон в меню «Создать»."
@@ -5470,6 +5474,10 @@ msgstr "Укажите противоположный угол области. E
 #: crates/ui-egui/src/lib.rs:9414
 msgid "Click the right end of this riser."
 msgstr "Укажите правый конец подступенка."
+
+#: crates/ui-egui/src/lib.rs:9265
+msgid "Click the roof this one runs into. Esc cancels."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9353
 msgid "Click the ruler's start: points snap as they do drawing."
@@ -13972,6 +13980,15 @@ msgstr ""
 msgid "Join Geometry: click the second solid form. Esc lets the first form go."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8260
+#: crates/ui-egui/src/shortcuts.rs:935
+msgid "Join Roofs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8258
+msgid "Join Roofs: click the roof this one runs into; it ends where it meets that roof's top"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:702
 #: crates/ui-rune/src/ui/cowork.rs:156
 msgid "Join a session"
@@ -13986,6 +14003,10 @@ msgstr "Объединить в полилинию"
 #: crates/ui-egui/src/lib.rs:7907
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Соединить выбранные линии с общими концами в одну полилинию (PJ)"
+
+#: crates/ui-egui/src/lib.rs:4773
+msgid "Joined to {}."
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:4527
 msgid "Joined: {} cuts {}."
@@ -16363,6 +16384,10 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/sweep_edit.rs:477
 msgid "Modify Returns: click an end of the sweep to turn it back into the wall, or to cut it straight"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8257
+msgid "Modify Roof"
 msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:108
@@ -24321,6 +24346,10 @@ msgstr "Выберите один план для изменения диапа�
 msgid "Select one ramp to edit its type first."
 msgstr "Чтобы изменить тип, сначала выберите один пандус."
 
+#: crates/ui-egui/src/lib.rs:2367
+msgid "Select one roof: the one that runs into another"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/stairtype.rs:168
 msgid "Select one stair to edit its type first."
 msgstr "Чтобы изменить тип, сначала выберите одну лестницу."
@@ -27305,6 +27334,10 @@ msgstr ""
 msgid "That is the reference: pick what moves onto it."
 msgstr "Это ориентир. Выберите объект для выравнивания по нему."
 
+#: crates/ui-egui/src/lib.rs:4762
+msgid "That is the selected roof itself. Click the roof it runs into."
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:3918
 msgid "That is too big to be a shortcuts file."
 msgstr "Файл горячих клавиш слишком велик."
@@ -27337,6 +27370,10 @@ msgstr "У этого пандуса нет типа. Он сплошной до
 #: crates/ui-egui/src/editor/dimensions.rs:1366
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr "Эта привязка совпадает с существующей. Размер будет нулевым."
+
+#: crates/ui-egui/src/lib.rs:4763
+msgid "That roof runs into another one already. Click the main roof instead."
+msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1132
 msgid "That runs square to the work plane, so it is no line on it: pick another, or set another work plane."
@@ -28441,6 +28478,10 @@ msgstr "Сечения элементов по их назначению."
 msgid "The selected element has no type to match"
 msgstr "У выбранного элемента нет типа для копирования"
 
+#: crates/ui-egui/src/lib.rs:4765
+msgid "The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."
+msgstr ""
+
 #: crates/ui-egui/src/cowork/door.rs:148
 #: crates/ui-rune/src/app/cowork/door.rs:132
 msgid "The session moved to {}: joining there"
@@ -28779,6 +28820,10 @@ msgstr "Семейство отсутствует."
 msgid "There is no plant type to plant it with: use Place Plant > From Database first."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:4761
+msgid "There is no roof there to run into. Click the main roof."
+msgstr ""
+
 #: crates/ui-rune/src/discipline/pyaddins.rs:290
 msgid "There is no script `{}`."
 msgstr "Скрипт «{}» не найден."
@@ -29097,6 +29142,10 @@ msgstr "В проекте нет уровней. Добавьте уровень
 #: crates/ui-egui/src/roof_edges.rs:66
 msgid "This roof has no slope-defining footprint edges."
 msgstr "У этой крыши нет рёбер контура, задающих уклон."
+
+#: crates/ui-egui/src/lib.rs:4805
+msgid "This roof isn't joined to another"
+msgstr ""
 
 #: crates/ui-egui/src/codes/tree.rs:623
 msgid "This row gives one value for these columns"
@@ -30334,6 +30383,19 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/cutting.rs:84
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8265
+#: crates/ui-egui/src/shortcuts.rs:936
+msgid "Unjoin Roofs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8264
+msgid "Unjoin Roofs: the roof is whole again, no longer ending at the other's top"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4787
+msgid "Unjoined: the roof is whole again."
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:4529
@@ -34298,6 +34360,10 @@ msgstr "Штриховка «{}» перестроена по линиям"
 msgid "{} roofs framed as {}: {} members."
 msgstr "Крыш: {}. Каркас типа «{}», элементов: {}."
 
+#: crates/ui-egui/src/lib.rs:4807
+msgid "{} roofs run into this one: select one of them to unjoin it"
+msgstr ""
+
 #: crates/ui-egui/src/codes/tree.rs:393
 #: crates/ui-egui/src/codes.rs:197
 msgid "{} rows"
@@ -34318,6 +34384,10 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1426
 msgid "{} rule problems in the project"
 msgstr "Нарушений норм в проекте: {}"
+
+#: crates/ui-egui/src/lib.rs:4806
+msgid "{} runs into this one: select that roof to unjoin it"
+msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:411
 msgid "{} scripts, {} buttons."
