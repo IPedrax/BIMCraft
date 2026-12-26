@@ -15554,6 +15554,12 @@ impl Model {
                 }
                 match (im.level, im.view) {
                     (None, None) => return Err(format!("{who} is in no view: give it a level, or a sheet as its `view`")),
+                    (None, Some(_)) if im.snaps => {
+                        return Err(format!("{who}: an image on a sheet has no `snaps`: they are a plan's"));
+                    }
+                    (Some(_), Some(v)) if matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
+                        return Err(format!("{who} is on a sheet, which has no level: leave `level` out"));
+                    }
                     (None, Some(v)) if !matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
                         return Err(format!("{who}: view {} isn't a sheet; an image in a plan has its level", self.shown(v)));
                     }

@@ -1140,7 +1140,9 @@ A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empt
 the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
 300 dpi (`pdf.rs`, `placed`); the window draws a quad of the picture's texture. `pictures.rs` in the window holds the textures: one
 for each of the project's pictures, sent once however many plans, sheets and schedule cells show it, through pans, zooms and edits
-(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them). A plan's pictures under all the rest leave its
+(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
+when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
+carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
 lines on the card as they were kept (`retained::under`). Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types

@@ -187,6 +187,43 @@ fn a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views() {
     assert_eq!(h.state().pictures.uploads, 2);
 }
 
+#[test]
+fn pictures_past_the_room_kept_for_them_stay_while_a_view_shows_them() {
+    let (mut h, id) = sheet();
+    // Room for two of the three.
+    h.state_mut().pictures.room = Some(2 * 96 * 48 * 4);
+    for (i, colour) in [Color32::RED, Color32::GREEN, Color32::BLUE].into_iter().enumerate() {
+        hover(&mut h, P2(100.0 + 60.0 * i as f64, 150.0));
+        h.event(Event::PasteImage(Arc::new(ColorImage::filled([96, 48], colour))));
+        h.run();
+    }
+    assert_eq!(h.state().pictures.uploads, 3);
+    for x in 0..3 {
+        h.state_mut().run("text", json!({"view": id, "at": [100 + x * 20, 60], "text": "NOTE"}));
+        h.run();
+    }
+    assert_eq!((placed(&h).len(), h.state().pictures.uploads), (3, 3), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_large_picture_is_sent_whole_only_once_a_view_zooms_in_on_it() {
+    let (mut h, id) = sheet();
+    hover(&mut h, P2(200.0, 150.0));
+    paste(&mut h, 3000, 30);
+    let sizes = |h: &Harness<BimApp>| -> Vec<usize> {
+        let textures = h.ctx.tex_manager();
+        let textures = textures.read();
+        textures.allocated().filter(|(_, m)| m.name == "picture").map(|(_, m)| m.size[0]).collect()
+    };
+    assert_eq!(sizes(&h), [2048]);
+    h.state_mut().canvas.set_view(id, 200.0, 150.0, 40.0);
+    h.run();
+    assert_eq!((sizes(&h), h.state().pictures.uploads), (vec![3000], 2));
+    h.state_mut().canvas.set_view(id, 200.0, 150.0, 2.0);
+    h.run();
+    assert_eq!(h.state().pictures.uploads, 2, "kept zoomed out");
+}
+
 /// A made-up house's plan and its sheet with a picture pasted, to look at: `BIMCRAFT_PICTURES_DUMP=<folder>`, in both layouts, light and
 /// dark. `BIMCRAFT_PICTURES_FILE`, a PNG or JPEG to paste.
 #[test]

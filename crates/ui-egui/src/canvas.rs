@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use crate::draw;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
-use crate::pictures::{PLACED, Pictures};
+use crate::pictures::{self, Pictures};
 use crate::properties::number;
 use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, lit_pal, pal};
 use crate::{BimApp, JoinMode, Sheet, Status, Tool, icon_button, top_params};
@@ -371,12 +371,13 @@ impl PlanCache {
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
     pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
         if !matches!(&self.pictures, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
+            let k = f64::from(ctx.pixels_per_point());
             let loaded = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
                     // A placed picture is the project's own, sent once for all the views.
-                    Prim::Image { full: Some(full), .. } => Some(sent.texture(ctx, &full.picture, PLACED)),
+                    Prim::Image { full: Some(_), .. } => pictures::side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                         Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))

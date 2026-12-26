@@ -777,6 +777,20 @@ fn a_photo_column_is_added_from_a_heading_and_takes_a_pasted_photo_its_files_and
     assert_eq!(photos_of(&h)[0], "");
 }
 
+#[test]
+fn cells_copied_from_a_spreadsheet_go_to_the_cells_though_a_picture_comes_with_them() {
+    let mut h = doors();
+    h.state_mut().clipboard_picture = || Some(std::sync::Arc::new(egui::ColorImage::filled([80, 40], egui::Color32::RED)));
+    let held = h.state().session.model.images.len();
+    let at = cell_at(&h, 0, "Mark");
+    click_at(&mut h, at);
+    h.event(Event::Paste("X-7".into()));
+    h.run();
+    let marks = column_of(&h, 0);
+    assert!(marks.iter().any(|m| m == "X-7"), "{marks:?} {}", h.state().status.text);
+    assert_eq!(h.state().session.model.images.len(), held);
+}
+
 /// A schedule with photos in the grid, light and dark, in both layouts, and its sheet, to look at: run with
 /// `BIMCRAFT_PHOTOS_DUMP` a folder and `BIMCRAFT_PHOTOS_PROJECT` a script that makes a schedule `FURNITURE SCHEDULE` on a sheet.
 #[test]

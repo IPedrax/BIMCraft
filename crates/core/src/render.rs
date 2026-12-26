@@ -55,6 +55,14 @@ pub use spots::leader_end;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
+impl Rgb {
+    /// The grey as light as it.
+    pub(crate) fn grey(self) -> Rgb {
+        let l = (0.299 * f64::from(self.0) + 0.587 * f64::from(self.1) + 0.114 * f64::from(self.2)).round().clamp(0.0, 255.0) as u8;
+        Rgb(l, l, l)
+    }
+}
+
 pub const PAPER: Rgb = Rgb(255, 255, 255);
 /// Wall poché, the grey of cut walls.
 pub const POCHE: Rgb = Rgb(168, 168, 168);
@@ -152,12 +160,14 @@ pub enum Prim {
 pub struct Full {
     pub picture: crate::texture::Picture,
     pub part: [f64; 4],
+    /// Whether it is shown in shades of grey, as a print without colour shows it.
+    pub grey: bool,
 }
 
 impl Full {
     /// All of `picture`.
     pub fn whole(picture: crate::texture::Picture) -> Full {
-        Full { picture, part: [0.0, 0.0, 1.0, 1.0] }
+        Full { picture, part: [0.0, 0.0, 1.0, 1.0], grey: false }
     }
 
     /// The part from `(x0, y0)` to `(x1, y1)`, 0 to 1 across and down what it shows now.
@@ -216,8 +226,10 @@ impl Full {
                         n += 1;
                     }
                 }
-                out.extend(sum.map(|s| ((s + n / 2) / n.max(1)) as u8));
-                out.push(255);
+                let [red, green, blue] = sum.map(|s| ((s + n / 2) / n.max(1)) as u8);
+                let c = Rgb(red, green, blue);
+                let Rgb(red, green, blue) = if self.grey { c.grey() } else { c };
+                out.extend([red, green, blue, 255]);
             }
         }
         out
@@ -5439,7 +5451,7 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
     }
     let share = |v: f64, from: f64, of: f64, flip: bool| if flip { 1.0 - (v - from) / of } else { (v - from) / of };
     let (across, down) = (|x: f64| share(x, x0, w_px, im.flip_x), |y: f64| share(y, y0, h_px, im.flip_y));
-    let full = Full { picture: picture.clone(), part: [across(a), down(b), across(c), down(dd)] };
+    let full = Full { picture: picture.clone(), part: [across(a), down(b), across(c), down(dd)], grey: false };
     d.push(Prim::Image {
         at: (a as f32, b as f32),
         width: (c - a) as u32,
