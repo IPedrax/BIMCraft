@@ -447,6 +447,8 @@ fn blank(type_name: &str, level: Guid) -> Run {
         end: P2(0.0, 0.0),
         offset: 0.0,
         end_offset: None,
+        start_extension: 0.0,
+        end_extension: 0.0,
         justify: Justify::Top,
         join: true,
         system: String::new(),

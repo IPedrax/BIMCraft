@@ -369,81 +369,86 @@ impl BimApp {
         let (mut close, mut insert, mut from_file) = (false, false, false);
         let room = crate::popup::room(ctx);
         let width = WIDTH.min(room.x - 60.0).max(420.0);
-        let r = Modal::new(UiId::unique("family-browser"), t("Insert Family")).icon(crate::icons::Icon::InsertFamily).width(width).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if b.entries.is_empty() {
-                    let said = match &b.root {
-                        None => t("This BIMCraft came without its family library. Load from File loads a family of your own.").to_string(),
-                        Some(p) => tf("There are no families in {}.", &[&p.to_string_lossy()]),
-                    };
-                    ui.label(said);
-                    return;
-                }
-                let top = ui.cursor().top();
-                ui.horizontal(|ui| {
-                    let label = ui.label(t("Search"));
-                    ui.add(egui::TextEdit::singleline(&mut b.query).desired_width(240.0)).labelled_by(label.id);
-                    ui.add_space(12.0);
-                    ui.label(t("Show as"));
-                    for (side, name) in SIDES {
-                        if ui.selectable_label(b.side == side, t(name)).clicked() && b.side != side {
-                            b.side = side;
-                            if let Some(p) = &mut b.pictures {
-                                p.forget_waiting();
+        let r = Modal::new(UiId::unique("family-browser"), t("Insert Family")).icon(crate::icons::Icon::InsertFamily).width(width).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    if b.entries.is_empty() {
+                        let said = match &b.root {
+                            None => {
+                                t("This BIMCraft came without its family library. Load from File loads a family of your own.").to_string()
+                            }
+                            Some(p) => tf("There are no families in {}.", &[&p.to_string_lossy()]),
+                        };
+                        ui.label(said);
+                        return;
+                    }
+                    let top = ui.cursor().top();
+                    ui.horizontal(|ui| {
+                        let label = ui.label(t("Search"));
+                        ui.add(egui::TextEdit::singleline(&mut b.query).desired_width(240.0)).labelled_by(label.id);
+                        ui.add_space(12.0);
+                        ui.label(t("Show as"));
+                        for (side, name) in SIDES {
+                            if ui.selectable_label(b.side == side, t(name)).clicked() && b.side != side {
+                                b.side = side;
+                                if let Some(p) = &mut b.pictures {
+                                    p.forget_waiting();
+                                }
                             }
                         }
-                    }
-                });
-                ui.separator();
-                // What the row over it leaves of the window.
-                let height = (crate::popup::body_room(ui) - (ui.cursor().top() - top) - 4.0).max(150.0);
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(vec2(FOLDERS, height), Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(FOLDERS);
-                        ScrollArea::vertical()
-                            .id_salt("family-folders")
-                            .max_height(height)
-                            .min_scrolled_height(height)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| b.tree(ui));
                     });
                     ui.separator();
-                    ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::top_down(Align::Min), |ui| {
-                        insert |= b.tiles(ui, height, &loaded);
+                    // What the row over it leaves of the window.
+                    let height = (crate::popup::body_room(ui) - (ui.cursor().top() - top) - 4.0).max(150.0);
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(vec2(FOLDERS, height), Layout::top_down(Align::Min), |ui| {
+                            ui.set_width(FOLDERS);
+                            ScrollArea::vertical()
+                                .id_salt("family-folders")
+                                .max_height(height)
+                                .min_scrolled_height(height)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| b.tree(ui));
+                        });
+                        ui.separator();
+                        ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::top_down(Align::Min), |ui| {
+                            insert |= b.tiles(ui, height, &loaded);
+                        });
                     });
                 });
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    match b.entry().cloned() {
-                        None => {
-                            ui.label(RichText::new(t("Pick a family to insert.")).color(pal().muted));
-                        }
-                        Some(e) => {
-                            ui.label(RichText::new(&e.name).strong());
-                            let label = ui.label(t("Type"));
-                            let now = b.type_name.clone().unwrap_or_default();
-                            let r = ComboBox::from_id_salt("family-browser-type").selected_text(&now).width(220.0).show_ui(ui, |ui| {
-                                for ty in &e.types {
-                                    if ui.selectable_label(*ty == now, ty).clicked() {
-                                        b.type_name = Some(ty.clone());
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        match b.entry().cloned() {
+                            None => {
+                                ui.label(RichText::new(t("Pick a family to insert.")).color(pal().muted));
+                            }
+                            Some(e) => {
+                                ui.label(RichText::new(&e.name).strong());
+                                let label = ui.label(t("Type"));
+                                let now = b.type_name.clone().unwrap_or_default();
+                                let r = ComboBox::from_id_salt("family-browser-type").selected_text(&now).width(220.0).show_ui(ui, |ui| {
+                                    for ty in &e.types {
+                                        if ui.selectable_label(*ty == now, ty).clicked() {
+                                            b.type_name = Some(ty.clone());
+                                        }
                                     }
-                                }
-                            });
-                            r.response.labelled_by(label.id);
+                                });
+                                r.response.labelled_by(label.id);
+                            }
                         }
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        close = ui.button(t("Cancel")).clicked();
-                        let tip = t("Load the family into the project and place it");
-                        insert |= ui.add_enabled(b.picked.is_some(), Button::new(t("Insert"))).on_hover_text(tip).clicked();
-                        ui.add_space(12.0);
-                        let tip = t("Load families from files of your own: one is placed next, several are only loaded");
-                        from_file = ui.button(t("Load from File…")).on_hover_text(tip).clicked();
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close = ui.button(t("Cancel")).clicked();
+                            let tip = t("Load the family into the project and place it");
+                            insert |= ui.add_enabled(b.picked.is_some(), Button::new(t("Insert"))).on_hover_text(tip).clicked();
+                            ui.add_space(12.0);
+                            let tip = t("Load families from files of your own: one is placed next, several are only loaded");
+                            from_file = ui.button(t("Load from File…")).on_hover_text(tip).clicked();
+                        });
                     });
                 });
-            });
-        });
+            },
+        );
         let chosen = b.picked.clone().filter(|_| insert);
         if close || chosen.is_some() || r.should_close() {
             b.close();

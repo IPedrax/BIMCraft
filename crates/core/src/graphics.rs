@@ -1969,7 +1969,8 @@ impl Look {
         self.section_before.unwrap_or(self.section)
     }
 
-    /// This look with elements `ids` hidden too: what a scene before an edit still holds of what the edit made again.
+    /// This look with elements `ids` hidden too: what a scene before an edit still holds of what the edit made again, or a
+    /// family's preview of its scratch project's levels.
     pub fn without(mut self, ids: &BTreeSet<Id>) -> Look {
         Arc::make_mut(&mut self.hidden).extend(ids);
         self
@@ -2130,18 +2131,12 @@ impl Look {
         self.layers.get(cad)
     }
 
-    /// A look that hides `ids` and changes nothing else: a picture of a model without some of its elements (a family's
-    /// preview, without the scratch project's levels).
-    pub fn without(ids: impl IntoIterator<Item = Id>) -> Look {
-        Look { hidden: Arc::new(ids.into_iter().collect()), ..Look::default() }
-    }
-
-    /// Whether the view draws element `id`.
     /// Whether element `id` is drawn in halftone.
     pub fn halftone(&self, id: Id) -> bool {
         self.over(id).is_some_and(|o| o.halftone)
     }
 
+    /// Whether the view draws element `id`.
     pub fn shows(&self, id: Id) -> bool {
         !self.hidden.contains(&id)
     }

@@ -527,6 +527,8 @@ impl Model {
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
+            shaft_exclusions: Vec::new(),
         }
     }
 

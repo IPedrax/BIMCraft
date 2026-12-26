@@ -1016,7 +1016,7 @@ pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index
         else {
             continue;
         };
-        if !pieces(m, id, w, path, (z + bottom_top.0, z + bottom_top.1), index)
+        if !pieces(m, w, path, (z, (z + bottom_top.0, z + bottom_top.1)), &Cuts::of(m, id, w, index))
             .iter()
             .any(|(t0, t1)| (*t0 - TOL..=*t1 + TOL).contains(&along))
         {

@@ -4159,7 +4159,7 @@ impl Family {
                         continue;
                     }
                     let rule = |m: annotation::PaperMark| match m {
-                        annotation::PaperMark::Line { pts, .. } => of_mark(&Mark::Line(pts)),
+                        annotation::PaperMark::Line { pts, .. } => of_mark(&Mark::Line { pts, style: None }),
                         _ => Vec::new(),
                     };
                     t.marks(self, values, None, &mut n)?.into_iter().flat_map(rule).collect()

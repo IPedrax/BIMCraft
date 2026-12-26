@@ -2954,7 +2954,7 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
         // A roof soffit: its type's thickness under its top, level or along its slope.
         Element::Soffit(so) => {
             for (face, rise) in m.soffit_slabs(so) {
-                slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "soffit", &so.type_name));
+                slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "soffit", &so.type_name), omitted, &[]);
             }
         }
         Element::Ceiling(c) => {
@@ -5169,7 +5169,7 @@ fn add_shaft_ring_strokes(
         for i in 0..points.len() {
             let a = points[i];
             let b = points[(i + 1) % points.len()];
-            out.push(Stroke { owner, ends: [[a.0, a.1, surface(a)], [b.0, b.1, surface(b)]], vis: 0, sub: None });
+            out.push(Stroke { owner, ends: [[a.0, a.1, surface(a)], [b.0, b.1, surface(b)]], vis: 0, sub: None, color: EDGE });
         }
     };
     add_ring(&shaft.boundary);

@@ -59,91 +59,94 @@ impl BimApp {
         let fonts = bimcraft_core::text::families();
         let mut find = std::mem::take(&mut d.find);
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("viewport-type-properties"), t("Type Properties")).icon(crate::icons::Icon::TypeProperties).width(typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked = typeprops::head(
-                    ui,
-                    "viewport-type",
-                    &tf("System Family: {}", &[t("Viewport")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    true,
-                    true,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some() || d.field_error.is_some());
-                let mut draft = d.t.clone();
-                let mut bad: Option<String> = None;
-                typeprops::table(ui, "viewport-type", below, |tb| {
-                    tb.group("Title");
-                    let standard = t("Standard").to_string();
-                    let annotation = t("Annotation Family").to_string();
-                    let mut source = match draft.title_source {
-                        TitleSource::Standard => standard.clone(),
-                        TitleSource::Family => annotation.clone(),
-                    };
-                    tb.pick(t("Title Source"), &mut source, &[standard.clone(), annotation.clone()]);
-                    draft.title_source = if source == annotation { TitleSource::Family } else { TitleSource::Standard };
-                    if draft.title_source == TitleSource::Standard {
-                        tb.check(t("Show Title"), &mut draft.title_visible);
-                        tb.check(t("Show Scale"), &mut draft.title_scale_visible);
-                        tb.check(t("Show Rule"), &mut draft.title_rule_visible);
-                        let mut align = match draft.title_alignment {
-                            TitleAlign::Left => left.clone(),
-                            TitleAlign::Center => centre.clone(),
-                            TitleAlign::Right => right.clone(),
+        let r = Modal::new(UiId::unique("viewport-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(
+                        ui,
+                        "viewport-type",
+                        &tf("System Family: {}", &[t("Viewport")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        true,
+                        true,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some() || d.field_error.is_some());
+                    let mut draft = d.t.clone();
+                    let mut bad: Option<String> = None;
+                    typeprops::table(ui, "viewport-type", below, |tb| {
+                        tb.group("Title");
+                        let standard = t("Standard").to_string();
+                        let annotation = t("Annotation Family").to_string();
+                        let mut source = match draft.title_source {
+                            TitleSource::Standard => standard.clone(),
+                            TitleSource::Family => annotation.clone(),
                         };
-                        tb.pick(t("Title Alignment"), &mut align, &[left.clone(), centre.clone(), right.clone()]);
-                        draft.title_alignment = if align == centre {
-                            TitleAlign::Center
-                        } else if align == right {
-                            TitleAlign::Right
+                        tb.pick(t("Title Source"), &mut source, &[standard.clone(), annotation.clone()]);
+                        draft.title_source = if source == annotation { TitleSource::Family } else { TitleSource::Standard };
+                        if draft.title_source == TitleSource::Standard {
+                            tb.check(t("Show Title"), &mut draft.title_visible);
+                            tb.check(t("Show Scale"), &mut draft.title_scale_visible);
+                            tb.check(t("Show Rule"), &mut draft.title_rule_visible);
+                            let mut align = match draft.title_alignment {
+                                TitleAlign::Left => left.clone(),
+                                TitleAlign::Center => centre.clone(),
+                                TitleAlign::Right => right.clone(),
+                            };
+                            tb.pick(t("Title Alignment"), &mut align, &[left.clone(), centre.clone(), right.clone()]);
+                            draft.title_alignment = if align == centre {
+                                TitleAlign::Center
+                            } else if align == right {
+                                TitleAlign::Right
+                            } else {
+                                TitleAlign::Left
+                            };
+                            tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
+                            let mut title_format = draft.title_format.clone().unwrap_or_else(bimcraft_core::text::builtin_title);
+                            let before_format = title_format.clone();
+                            crate::textformat::text_format_controls(tb, &mut title_format, &fonts, &mut find, model.units);
+                            if title_format != before_format {
+                                draft.title_format = Some(title_format);
+                            }
+                            let mut margin = format!("{}", draft.title_margin);
+                            tb.text(t("Title Margin"), &mut margin, "mm");
+                            match margin.trim().parse::<f64>() {
+                                Ok(v) if v.is_finite() && v >= 0.0 => draft.title_margin = v,
+                                _ => bad = Some(tf("`{}` is not a number 0 or more", &[margin.trim()])),
+                            }
+                            let mut extra = format!("{}", draft.title_rule_extra);
+                            tb.text(t("Title Rule Extra"), &mut extra, "mm");
+                            match extra.trim().parse::<f64>() {
+                                Ok(v) if v.is_finite() && v >= 0.0 => draft.title_rule_extra = v,
+                                _ => bad = Some(tf("`{}` is not a number 0 or more", &[extra.trim()])),
+                            }
                         } else {
-                            TitleAlign::Left
-                        };
-                        tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
-                        let mut title_format = draft.title_format.clone().unwrap_or_else(bimcraft_core::text::builtin_title);
-                        let before_format = title_format.clone();
-                        crate::textformat::text_format_controls(tb, &mut title_format, &fonts, &mut find, model.units);
-                        if title_format != before_format {
-                            draft.title_format = Some(title_format);
+                            crate::headingui::family_rows(
+                                tb,
+                                &model,
+                                t("Title Family"),
+                                t("Parameter Links"),
+                                &mut draft.title_family,
+                                crate::headingui::HeadingKind::Viewport,
+                                true,
+                            );
                         }
-                        let mut margin = format!("{}", draft.title_margin);
-                        tb.text(t("Title Margin"), &mut margin, "mm");
-                        match margin.trim().parse::<f64>() {
-                            Ok(v) if v.is_finite() && v >= 0.0 => draft.title_margin = v,
-                            _ => bad = Some(tf("`{}` is not a number 0 or more", &[margin.trim()])),
-                        }
-                        let mut extra = format!("{}", draft.title_rule_extra);
-                        tb.text(t("Title Rule Extra"), &mut extra, "mm");
-                        match extra.trim().parse::<f64>() {
-                            Ok(v) if v.is_finite() && v >= 0.0 => draft.title_rule_extra = v,
-                            _ => bad = Some(tf("`{}` is not a number 0 or more", &[extra.trim()])),
-                        }
+                    });
+                    if let Some(e) = bad {
+                        d.field_error = Some(e);
                     } else {
-                        crate::headingui::family_rows(
-                            tb,
-                            &model,
-                            t("Title Family"),
-                            t("Parameter Links"),
-                            &mut draft.title_family,
-                            crate::headingui::HeadingKind::Viewport,
-                            true,
-                        );
+                        d.field_error = None;
+                        d.t = draft;
                     }
+                    typeprops::error(ui, d.error.as_deref().or(d.field_error.as_deref()));
                 });
-                if let Some(e) = bad {
-                    d.field_error = Some(e);
-                } else {
-                    d.field_error = None;
-                    d.t = draft;
-                }
-                typeprops::error(ui, d.error.as_deref().or(d.field_error.as_deref()));
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         d.find = find;
         if cancel || r.should_close() {
             return;

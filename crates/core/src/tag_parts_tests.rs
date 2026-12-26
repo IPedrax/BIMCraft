@@ -358,3 +358,27 @@ fn a_roofs_fascia_is_tagged_by_its_types_material() {
     let v = run(&mut s, "tag", json!({"ids": [roof], "view": south, "material": true, "at": [2000, z]}));
     assert_eq!(v["materials"], json!(["Metal"]));
 }
+
+#[test]
+fn a_floors_layers_are_tagged_as_the_phase_of_the_view_has_them() {
+    let mut s = Session::new();
+    run(&mut s, "phase", json!({"name": "Renovation"}));
+    let (_, floor, section) = house(&mut s);
+    let later = run(&mut s, "section", json!({"name": "Later", "start": [2500, 3000], "end": [2500, -4000]}))["id"].as_u64().unwrap();
+    run(&mut s, "graphics", json!({"view": section, "phase": "New Construction"}));
+    run(&mut s, "graphics", json!({"view": later, "phase": "Renovation"}));
+    let laid = json!([layer("finish", "Brick", 20.0), layer("structure", "Concrete", 200.0)]);
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": "Renovation", "layers": laid}));
+    let ids: Vec<Id> = [(section, "Plaster"), (later, "Brick")]
+        .into_iter()
+        .map(|(view, material)| {
+            let v = run(&mut s, "tag", json!({"ids": [floor], "view": view, "material": true, "at": [4500, -10]}));
+            assert_eq!(v["materials"], json!([material]));
+            v["ids"][0].as_u64().unwrap()
+        })
+        .collect();
+    // An edit of something else leaves both what they were.
+    run(&mut s, "level", json!({"name": "Attic", "elevation": 6000}));
+    assert_eq!(ids.iter().map(|id| says(&s, *id)).collect::<Vec<_>>(), ["Plaster", "Brick"]);
+    assert!(ids.iter().all(|id| !s.model.tag_lost_part(tag(&s, *id))));
+}

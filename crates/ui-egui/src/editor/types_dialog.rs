@@ -299,7 +299,7 @@ fn preview(ed: &mut FamilyEditor, ui: &mut Ui) {
         let (w, h) = ((rect.width() * 2.0) as u32, (rect.height() * 2.0) as u32);
         let scene = bimcraft_core::view3d::Scene::new(&model);
         // Without the scratch project's levels, which would take most of the picture.
-        let look = bimcraft_core::graphics::Look::without(model.levels().into_iter().map(|(id, _)| id));
+        let look = bimcraft_core::graphics::Look::default().without(&model.levels().into_iter().map(|(id, _)| id).collect());
         let cam = scene.fit_in(315.0, 30.0, w, h, &look);
         let image = scene.render_in(&cam, &[], &look);
         let pixels = egui::ColorImage::from_rgba_unmultiplied([image.width as usize, image.height as usize], &image.rgba);

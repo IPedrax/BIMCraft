@@ -949,13 +949,14 @@ impl Drawing {
         if drawn.is_empty() {
             return;
         }
-        // Each such line in the pieces its pattern draws, in its place among the rest, with its owner, pen and subcategory:
+        // Each such line in the pieces its pattern draws, in its place among the rest, with its owner, pen, subcategory and cap:
         // their lines as the line was (cut or seen), their dots and lettering as a pattern's.
-        let mut subs = self.take_subs();
+        let (subs, caps) = (self.take_subs(), self.take_caps());
         let prims = std::mem::take(&mut self.prims);
         let (owners, parts, pens) = (std::mem::take(&mut self.owners), std::mem::take(&mut self.parts), std::mem::take(&mut self.pens));
         let mut next = drawn.into_iter().peekable();
-        for (i, ((((prim, owner), part), pen), sub)) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs.drain(..)).enumerate() {
+        let each = prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps);
+        for (i, (((((prim, owner), part), pen), sub), cap)) in each.enumerate() {
             self.sub = sub;
             let pattern = next.next_if(|(j, _)| *j == i).map(|(_, p)| p);
             match (pattern, &prim, pen) {
@@ -966,10 +967,10 @@ impl Drawing {
                     }
                     for graphic in pattern.geometry(&pts, px_per_mm, self.width(pen), *color) {
                         let of = if matches!(graphic.prim, Prim::Line { .. }) { part } else { Part::LinePattern };
-                        keep(self, graphic.prim, owner, of, graphic.weighted.then_some(pen));
+                        keep(self, graphic.prim, owner, of, graphic.weighted.then_some(pen), cap);
                     }
                 }
-                _ => keep(self, prim, owner, part, pen),
+                _ => keep(self, prim, owner, part, pen, cap),
             }
         }
         self.sub = None;
@@ -1773,14 +1774,13 @@ fn plan_filter<'a>(
 pub(crate) fn shown_among(m: &Model, key: impl Key, ids: impl IntoIterator<Item = Id>) -> std::collections::BTreeSet<Id> {
     let key = m.guid(key);
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
-    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1, height: 1, angle: 0.0 };
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
     let look = Look::of(m, key);
     let crop = Crop::of(m, key);
     let inside = |id: Id| crop.is_none_or(|c| m.anchor(id).is_none_or(|p| c.inside(p)));
     let range = plan_range_of(m, key, level, false);
     let asked = ids.into_iter().filter(|id| look.shows(*id) && inside(*id)).filter_map(|id| Some((id, m.elements.get(id)?)));
-    plan_filter(m, key, level, &range, &mut components, asked).into_iter().map(|(id, _)| id).collect()
+    let components = plan_components(m, level, &range, false, None, true);
+    plan_filter(m, key, level, &range, &components, asked).into_iter().map(|(id, _)| id).collect()
 }
 
 /// The elements plan `key` shows (its reflected ceiling plan, `up`): what a schedule that lists only what plans show lists.
@@ -1809,8 +1809,8 @@ fn find_shown_in_plan(m: &Model, key: Guid, up: bool) -> std::collections::BTree
     });
     let look = Look::of(m, key);
     let range = plan_range_of(m, key, level, up);
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
-    let elements = plan_elements(m, key, level, &range, up, &mut components, near);
+    let components = plan_components(m, level, &range, up, near, true);
+    let elements = plan_elements(m, key, level, &range, up, &components, near);
     let (mut rooms, mut bars, mut only) = (Vec::new(), Vec::new(), std::collections::HashSet::new());
     for &(id, e) in elements.iter().filter(|(id, _)| look.shows(*id) && !crate::link::is_linked(*id)) {
         match e {
@@ -1824,7 +1824,7 @@ fn find_shown_in_plan(m: &Model, key: Guid, up: bool) -> std::collections::BTree
             }
         }
     }
-    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
+    let redraw = Redraw { components: &components, elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
     let raw = plan_raw(m, key, view, up, 1.0, n, true, near, Some(redraw));
     let mut d = raw.d;
     let found = crate::rooms::Rooms::new(m);
@@ -5689,14 +5689,14 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
     let key = m.guid(level);
     let of = m.plan_level(key).map_or(key, |l| m.guid(l));
     m.lookup();
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let range = plan_range_of(m, key, of, ceiling);
+    let components = plan_components(m, of, &range, ceiling, None, true);
     let asked = ids.iter().filter_map(|id| Some((*id, m.elements.get(*id)?)));
-    let elements: Vec<(Id, &Element)> =
-        if ceiling { asked.collect() } else { plan_filter(m, key, of, &plan_range_of(m, key, of, false), &mut components, asked) };
+    let elements: Vec<(Id, &Element)> = if ceiling { asked.collect() } else { plan_filter(m, key, of, &range, &components, asked) };
     let only = elements.iter().map(|(id, _)| *id).collect();
     // A drawing brought in is drawn with what lies under the rest, and letters as any other.
     let under = ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::CadImport(_))));
-    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under, base: None };
+    let redraw = Redraw { components: &components, elements, only, outlines: Vec::new(), coloured: false, under, base: None };
     let raw = plan_raw(m, key, view, ceiling, annotation(m, key, view), scale_of(m, key), true, None, Some(redraw));
     plan_finish(m, key, ceiling, false, raw.d, &raw.underlay)
 }

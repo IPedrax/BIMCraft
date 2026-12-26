@@ -695,6 +695,7 @@ pub(super) fn area_plan(s: &mut Session, p: &Value) -> R {
         section_box: false,
         underlay: None,
         scope_box: None,
+        annotation_crop: None,
         area_set: Some(set.clone()),
     };
     let id = s.model_mut().insert(Element::PlanView(view));
