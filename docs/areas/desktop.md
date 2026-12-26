@@ -1311,7 +1311,8 @@ project, so saving and opening a project does not depend on it; signs are the pr
 format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
 `Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
 with the project; every quantity's format has its own
-`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. `Suppress 0 feet` on Length is read by
+dimensions too, in every view (`Model::dimension_length`): `0'-7"` is drawn `7"`, and `5'-0"` stays. The table's
 `Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
 `123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
 `Model::volume_shown`.
