@@ -1,0 +1,137 @@
+{
+ "category": "column",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// A shaft with flutes, narrowing and swelling a little as it rises\nfn shaft(r, z0, z1, flutes, deep) {\n    let rings = [];\n    for i in 0..=8 {\n        let k = i / 8.0;\n        let e = r * (1 - 0.15 * k * k);\n        let q = [];\n        for j in 0..(flutes * 8) { let a = j * 45.0 / flutes; let c = (1 - cosd(j * 45)) / 2; q.push([(e - deep * c) * cosd(a), (e - deep * c) * sind(a), z0 + (z1 - z0) * k]); }\n        rings.push(q);\n    }\n    stack(rings)\n}\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet b = r * 0.9;\nlet top = h - r * 2.3;\no.push(bx(-r * 1.38, -r * 1.38, 0, r * 1.38, r * 1.38, b * 0.36));\no.push(lathe([[r * 1.32, b * 0.36], [r * 1.38, b * 0.5], [r * 1.28, b * 0.64], [r * 1.12, b * 0.7], [r * 1.2, b * 0.85], [r * 1.02, b]]));\no.push(shaft(r, b, top, max(p.Flutes, 6), r * 0.05));\no = mt(o, p.Stone_Material);\no\n",
+   "from": 0.0,
+   "guid": "a7e51637-e63f-4f54-ac3d-0b8f67956e5c",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997939,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// two rows of plain leaves, their tips curling out\nfn blade(r, z, up, wide, tip) {\n    stack([[[r, -wide, z], [r + 14, -wide, z], [r + 14, wide, z], [r, wide, z]], [[r + 10, -wide * 1.1, z + up * 0.6], [r + 28, -wide * 0.9, z + up * 0.6], [r + 28, wide * 0.9, z + up * 0.6], [r + 10, wide * 1.1, z + up * 0.6]],\n        [[r + tip * 0.6, -wide * 0.6, z + up], [r + tip * 0.8, -wide * 0.5, z + up * 0.96], [r + tip * 0.8, wide * 0.5, z + up * 0.96], [r + tip * 0.6, wide * 0.6, z + up]]].map(|q| { let k = q; k }))\n}\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet top = h - r * 2.3;\no.push(lathe([[r * 0.86, top - 5], [r * 0.95, top + r * 0.07], [r * 0.84, top + r * 0.14], [r * 0.86, top + r * 1.2], [r * 1.15, top + r * 2.0]]));\nfor i in 0..8 { o.push(blade(r * 0.84, top + r * 0.14, r * 0.85, r * 0.27, r * 0.42).rotate_z(i * 45)); o.push(blade(r * 0.84, top + r * 0.14, r * 1.55, r * 0.27, r * 0.55).rotate_z(i * 45 + 22.5)); }\nfor i in 0..4 { o.push(rod([[r * 0.8 * cosd(45 + i * 90), r * 0.8 * sind(45 + i * 90), top + r * 1.3], [r * 1.45 * cosd(45 + i * 90), r * 1.45 * sind(45 + i * 90), top + r * 1.95]], r * 0.12)); }\no.push(extrude(polygon([[-r * 1.3, -r * 1.3], [0, -r * 1.1], [r * 1.3, -r * 1.3], [r * 1.1, 0], [r * 1.3, r * 1.3], [0, r * 1.1], [-r * 1.3, r * 1.3], [-r * 1.1, 0]]), h - r * 0.3, h));\no = mt(o, p.Stone_Material);\no\n",
+   "from": 0.0,
+   "guid": "3e4d1d4d-c876-42ee-aa9a-caf327fc0651",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997938,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Leaf Capital Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3800
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Flutes",
+   "value": 20
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Stone Material",
+   "value": "Pale Stone"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "400": {},
+  "550": {
+   "Diameter": 550
+  }
+ },
+ "materials": {
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  }
+ }
+}

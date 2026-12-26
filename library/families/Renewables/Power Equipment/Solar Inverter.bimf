@@ -1,0 +1,315 @@
+{
+ "category": "equipment",
+ "connectors": [
+  {
+   "at": [
+    "-Width / 4",
+    "-Depth / 2 - 20",
+    "Bottom Height - 30"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "power",
+   "flow": "in",
+   "guid": "30ba4569-1d28-44e7-83ca-3ae692ede422",
+   "id": 998038,
+   "kind": "conduit",
+   "load_va": 0.0,
+   "name": "DC from the array",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 4",
+    "-Depth / 2 - 20",
+    "Bottom Height - 30"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "power",
+   "flow": "out",
+   "guid": "ad1a879c-0a81-457d-acf5-900068ad80be",
+   "id": 998037,
+   "kind": "conduit",
+   "load_va": 0.0,
+   "name": "AC output",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    "-Depth / 2 - 20",
+    "Bottom Height"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "guid": "b34c3a61-65e7-42e6-8cf5-71ba22c1bb75",
+   "id": 998036,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Data",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width * 0.38",
+    "-Depth / 2 - 20",
+    "Bottom Height"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "guid": "f31636fc-bc28-4ebf-9172-06fdd3238460",
+   "id": 998035,
+   "kind": "earthing",
+   "load_va": 0.0,
+   "name": "Earth",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\nfor i in 0..11 { let x = -w / 2 + 50 + i * (w - 100) / 10.0; o.push(bx(x - 3, -70, b + 30, x + 3, -12, b + h - 30).material(p.Trim_Material)); }\no.push(bx(-w / 2 + 60, -12, b + 90, w / 2 - 60, 0, b + h - 90).material(\"Galvanized Steel\"));\no.push(rbox(-w / 2, -d, b, w / 2, -70, b + h, 24).material(p.Case_Material));\no.push(bx(-w / 2 + 24, -d - 3, b, w / 2 - 24, -d, b + 95).material(p.Trim_Material));\no.push(bx(-70, -d - 3, b + h - 210, 70, -d, b + h - 130).material(\"Screen\"));\no.push(cyl(0, 0, 22, 0, 30).rotate_y(90).move(w / 2, -d / 2 - 20, b + 60).material(\"Signal Red\"));\no\n",
+   "from": 0.0,
+   "guid": "f33765b8-b371-4afb-89d5-a002e2051a9e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998034,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// DC from the array\no.push(mt(port([-p.Width / 4.0, -p.Depth / 2.0 - 20, p.Bottom_Height - 30], [0, 0, -1], 35, ngon(25 / 2.0, 24), ngon(25 / 2.0 + 5, 24)), \"Black Steel\"));\n// AC output\no.push(mt(port([p.Width / 4.0, -p.Depth / 2.0 - 20, p.Bottom_Height - 30], [0, 0, -1], 35, ngon(25 / 2.0, 24), ngon(25 / 2.0 + 5, 24)), \"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "0f9e93b4-1c12-46a1-bc4f-014d7f18e43d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998033,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCTRANSFORMER",
+  "predefined": "INVERTER"
+ },
+ "name": "Solar Inverter",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 480
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 190
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 590
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 1100
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Case Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Trim Material",
+   "value": "Cast Iron"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "713567d0-1178-423b-abd5-aa32be4ebe48",
+   "id": 998039,
+   "line": [
+    [
+     "-Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "-Depth"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "15 kW": {
+   "Depth": 230,
+   "Height": 720,
+   "Width": 550
+  },
+  "5 kW": {
+   "Height": 480,
+   "Width": 400
+  },
+  "8 kW": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

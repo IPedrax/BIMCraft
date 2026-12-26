@@ -2326,7 +2326,7 @@ impl Row<'_> {
                     _ if name == phasing::CREATED => m.phases.first().map_or(Value::Null, |p| Value::String(p.clone())),
                     _ => Value::Null,
                 },
-                From::Category => Value::String(self.e.category().to_string()),
+                From::Category => Value::String(crate::graphics::named_category(m, self.e).to_string()),
                 From::Material => self.material(),
                 From::FamilyArea(k) => {
                     j.get("values").and_then(|v| v.get(k)).and_then(Value::as_f64).map_or(Value::Null, |x| serde_json::json!(fine(x / 1e6)))

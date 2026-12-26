@@ -134,6 +134,10 @@ msgstr ""
 msgid "1 page"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:326
+msgid "1 type"
+msgstr ""
+
 #: crates/ui-egui/src/site/excavate.rs:184
 msgid "1 up for every {} along ({}°)"
 msgstr ""
@@ -1764,6 +1768,10 @@ msgstr "Đã bật đường dóng căn chỉnh"
 msgid "All"
 msgstr "Tất cả"
 
+#: crates/ui-egui/src/family_browser.rs:239
+msgid "All Families ({})"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:3157
 #: crates/ui-egui/src/shortcuts.rs:3159
 msgid "All categories"
@@ -2723,6 +2731,10 @@ msgstr "Tường được gắn"
 msgid "Attached files go to {} with your message."
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:1455
+msgid "Audio Visual Devices"
+msgstr ""
+
 #: crates/core/src/project_info.rs:60
 #: crates/ui-egui/src/export/mod.rs:948
 msgid "Author"
@@ -3179,6 +3191,10 @@ msgstr "Dầm"
 #: crates/ui-egui/src/structure.rs:95
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Dầm (BM): nhấp điểm đầu và điểm cuối; một chuỗi lần nhấp tạo một dầm cho mỗi bước"
+
+#: crates/ui-egui/src/editor.rs:1452
+msgid "Beams"
+msgstr ""
 
 #: crates/core/src/family.rs:4446
 msgid "Bed"
@@ -3773,6 +3789,14 @@ msgstr "Máng cáp"
 #: crates/ui-egui/src/mep.rs:228
 msgid "Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"
 msgstr "Máng cáp (CT): nhấp điểm đầu và điểm cuối; một chuỗi lần nhấp tạo một máng cho mỗi bước"
+
+#: crates/ui-egui/src/editor/connectors.rs:41
+msgid "Cable Tray Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:42
+msgid "Cable Tray Connector: where a cable tray meets the family, its width and depth"
+msgstr ""
 
 #: crates/core/src/commands.rs:2130
 #: crates/core/src/shortcuts.rs:109
@@ -6305,6 +6329,14 @@ msgstr "Ống luồn và dây dẫn"
 msgid "Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"
 msgstr "Ống luồn dây (CN): nhấp điểm đầu và điểm cuối; một chuỗi lần nhấp tạo một ống luồn cho mỗi bước"
 
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector: where a conduit meets the family, its size"
+msgstr ""
+
 #: crates/core/src/codes.rs:587
 #: crates/core/src/commands.rs:5144
 msgid "Conduit Fill"
@@ -6353,6 +6385,10 @@ msgstr "Đầu nối"
 msgid "Connector Classification"
 msgstr "Phân loại đầu nối"
 
+#: crates/ui-egui/src/editor/connectors.rs:357
+msgid "Connector Depth"
+msgstr ""
+
 #: crates/ui-egui/src/editor/connectors.rs:308
 msgid "Connector Direction"
 msgstr "Hướng đầu nối"
@@ -6385,6 +6421,10 @@ msgstr "Số cực đầu nối"
 msgid "Connector Power Factor"
 msgstr "Hệ số công suất đầu nối"
 
+#: crates/ui-egui/src/editor/connectors.rs:343
+msgid "Connector Shape"
+msgstr ""
+
 #: crates/ui-egui/src/editor/connectors.rs:295
 msgid "Connector Size"
 msgstr "Kích cỡ đầu nối"
@@ -6396,6 +6436,10 @@ msgstr "Hệ thống đầu nối"
 #: crates/ui-egui/src/editor/connectors.rs:321
 msgid "Connector Voltage"
 msgstr "Điện áp đầu nối"
+
+#: crates/ui-egui/src/editor/connectors.rs:354
+msgid "Connector Width"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3049
 msgid "Connector: a pipe, power, switch, data or earthing connector, where the family joins a system"
@@ -8996,10 +9040,22 @@ msgstr ""
 msgid "Drop outliers"
 msgstr ""
 
+#: crates/ui-egui/src/family_files.rs:121
+msgid "Drop to load into the project"
+msgstr ""
+
 #: crates/core/src/commands.rs:2077
 #: crates/core/src/shortcuts.rs:100
 msgid "Duct"
 msgstr "Ống gió"
+
+#: crates/ui-egui/src/editor/connectors.rs:36
+msgid "Duct Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:37
+msgid "Duct Connector: where a duct meets the family, round, rectangular or oval, and the air it carries"
+msgstr ""
 
 #: crates/core/src/codes.rs:627
 msgid "Ducts and Piping"
@@ -9937,6 +9993,10 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:413
 msgid "Entities"
 msgstr "Thực thể"
+
+#: crates/ui-egui/src/editor.rs:1458
+msgid "Entourage"
+msgstr ""
 
 #: crates/ui-rune/src/ui/library.rs:29
 #: crates/ui-rune/src/ui/library.rs:39
@@ -11023,6 +11083,14 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:832
 #: crates/ui-egui/src/stairtype.rs:348
 msgid "Finishes"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1457
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1456
+msgid "Fire Protection"
 msgstr ""
 
 #: crates/core/src/codes.rs:475
@@ -13434,6 +13502,16 @@ msgstr "Chèn sau"
 msgid "Insert Before"
 msgstr "Chèn trước"
 
+#: crates/core/src/commands.rs:3469
+#: crates/ui-egui/src/family_browser.rs:372
+#: crates/ui-egui/src/lib.rs:7396
+msgid "Insert Family"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7394
+msgid "Insert Family: the library that comes with BIMCraft, doors, windows, furniture, columns, beams and more, looked through as pictures, and the family picked loaded and placed"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6221
 msgid "Insert Layer"
 msgstr "Chèn lớp"
@@ -15023,6 +15101,14 @@ msgstr ""
 msgid "Load building codes from an XML file and use them in this project"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:441
+msgid "Load families from files of your own: one is placed next, several are only loaded"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:442
+msgid "Load from File…"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1373
 msgid "Load into Family"
 msgstr "Nạp vào họ"
@@ -15064,6 +15150,10 @@ msgstr ""
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:438
+msgid "Load the family into the project and place it"
+msgstr ""
+
 #: crates/ui-egui/src/editor/exists.rs:393
 msgid "Load {} into which project?"
 msgstr ""
@@ -15077,6 +15167,10 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:439
 msgid "Loaded"
 msgstr "Đã nạp"
+
+#: crates/ui-egui/src/family_files.rs:104
+msgid "Loaded into the project: {}."
+msgstr ""
 
 #: crates/ui-rune/src/family/tools/make.rs:73
 msgid "Loaded {} into the family: place it with Component."
@@ -15845,6 +15939,10 @@ msgstr ""
 #: crates/core/src/family.rs:468
 #: crates/ui-egui/src/editor/connectors.rs:243
 msgid "Mechanical"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1453
+msgid "Mechanical Equipment"
 msgstr ""
 
 #: crates/core/src/graphics.rs:396
@@ -17188,6 +17286,10 @@ msgstr ""
 msgid "No element is hidden or overridden here: select some and Add Selected."
 msgstr "Không có cấu kiện nào bị ẩn hoặc ghi đè ở đây: hãy chọn một số cấu kiện rồi Thêm mục đã chọn."
 
+#: crates/ui-egui/src/family_browser.rs:266
+msgid "No family matches."
+msgstr ""
+
 #: crates/ui-egui/src/favorites.rs:155
 msgid "No favorite families yet: save one from the Family Editor."
 msgstr "Chưa có họ yêu thích nào: hãy lưu một họ từ Trình chỉnh sửa họ."
@@ -17285,6 +17387,10 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:199
 msgid "No preset is selected: choose one in Project scale to keep the layout"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:315
+msgid "No preview"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:518
@@ -18725,6 +18831,10 @@ msgstr ""
 msgid "Outside {} rules"
 msgstr ""
 
+#: crates/ui-egui/src/editor/connectors.rs:338
+msgid "Oval"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8770
 msgid "Over the level's toposolid, a component stands on its top and follows it; off, it stands on the level"
 msgstr ""
@@ -19490,6 +19600,10 @@ msgstr "Chọn một tường cong hoặc một cung."
 #: crates/ui-egui/src/orbit.rs:3790
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Chọn một mặt của tường, sàn, trần hoặc mái để đặt nó lên."
+
+#: crates/ui-egui/src/family_browser.rs:420
+msgid "Pick a family to insert."
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2050
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
@@ -21833,6 +21947,10 @@ msgstr "Hình chữ nhật"
 #: crates/ui-egui/src/draw.rs:173
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Hình chữ nhật: bốn đường giữa hai góc đối diện"
+
+#: crates/ui-egui/src/editor/connectors.rs:337
+msgid "Rectangular"
+msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1851
 msgid "Rectangular Mullion"
@@ -24766,6 +24884,10 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:387
+msgid "Show as"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:1534
 #: crates/ui-egui/src/browser.rs:1601
 #: crates/ui-rune/src/messages.rs:332
@@ -25557,6 +25679,10 @@ msgstr "Khoảng cách:"
 msgid "Spare"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:1454
+msgid "Specialty Equipment"
+msgstr ""
+
 #: crates/core/src/commands.rs:1989
 #: crates/ui-egui/src/coordinates.rs:747
 msgid "Specify Coordinates at a Point"
@@ -26220,6 +26346,10 @@ msgstr "Cột kết cấu"
 #: crates/ui-egui/src/structure.rs:91
 msgid "Structural Column (CL): click where it stands"
 msgstr "Cột kết cấu (CL): nhấp vào chỗ đặt cột"
+
+#: crates/ui-egui/src/editor.rs:1451
+msgid "Structural Columns"
+msgstr ""
 
 #: crates/core/src/graphics.rs:216
 #: crates/ui-egui/src/lib.rs:2282
@@ -28593,6 +28723,10 @@ msgstr "Sau đó theo:"
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:377
+msgid "There are no families in {}."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:717
 #: crates/ui-rune/src/family/sketch/finish.rs:47
 msgid "There are no lines yet: draw the outline."
@@ -28796,6 +28930,10 @@ msgstr ""
 #: crates/ui-rune/src/ui/assistant/thread.rs:57
 #: crates/ui-rune/src/ui/assistant/thread.rs:61
 msgid "Thinking"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:376
+msgid "This BIMCraft came without its family library. Load from File loads a family of your own."
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:376
@@ -32725,6 +32863,10 @@ msgstr "không có giá trị"
 msgid "historical"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:327
+msgid "in the project"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:686
 msgid "interior"
 msgstr ""
@@ -34275,6 +34417,10 @@ msgstr ""
 msgid "{} type {}, {}"
 msgstr ""
 
+#: crates/ui-egui/src/family_browser.rs:326
+msgid "{} types"
+msgstr ""
+
 #: crates/ui-egui/src/asset_manager/rows.rs:372
 msgid "{} types not in project"
 msgstr ""
@@ -34779,6 +34925,12 @@ msgctxt "category"
 msgid "Air Terminal"
 msgstr "Kim thu sét"
 
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category"
+msgid "Audio Visual Device"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category"
@@ -34934,6 +35086,12 @@ msgctxt "category"
 msgid "Elevation"
 msgstr "Mặt đứng"
 
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category"
+msgid "Entourage"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:345
 msgctxt "category"
 msgid "Fascia"
@@ -34944,6 +35102,18 @@ msgstr ""
 msgctxt "category"
 msgid "Filled Region"
 msgstr "Vùng tô"
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category"
+msgid "Fire Alarm Device"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category"
+msgid "Fire Protection"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
@@ -35039,6 +35209,12 @@ msgstr "Sàn khối"
 msgctxt "category"
 msgid "Material"
 msgstr "Vật liệu"
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category"
+msgid "Mechanical Equipment"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:418
 #: crates/ui-rune/src/props/names.rs:90
@@ -35204,6 +35380,12 @@ msgctxt "category"
 msgid "Site"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category"
+msgid "Specialty Equipment"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category"
@@ -35319,6 +35501,12 @@ msgstr "Khung nhìn 3D"
 msgctxt "category-plural"
 msgid "Air Terminals"
 msgstr "Kim thu sét"
+
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category-plural"
+msgid "Audio Visual Devices"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:66
@@ -35469,6 +35657,12 @@ msgctxt "category-plural"
 msgid "Elevations"
 msgstr "Mặt đứng"
 
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category-plural"
+msgid "Entourage"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:345
 msgctxt "category-plural"
 msgid "Fascias"
@@ -35479,6 +35673,18 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Filled Regions"
 msgstr "Vùng tô"
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category-plural"
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category-plural"
+msgid "Fire Protection"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
@@ -35584,6 +35790,12 @@ msgstr "Khối"
 msgctxt "category-plural"
 msgid "Materials"
 msgstr "Vật liệu"
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category-plural"
+msgid "Mechanical Equipment"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:418
 #: crates/ui-rune/src/props/names.rs:90
@@ -35747,6 +35959,12 @@ msgstr "Bản vẽ"
 #: crates/ui-rune/src/props/names.rs:45
 msgctxt "category-plural"
 msgid "Site"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category-plural"
+msgid "Specialty Equipment"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:407

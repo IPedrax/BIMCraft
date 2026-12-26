@@ -1,0 +1,216 @@
+{
+ "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    10.0,
+    -170.0,
+    "Counter Height + 40"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "25de72ee-f433-4087-b072-6141e7056543",
+   "id": 998650,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n\n// ---- the family ----\nlet o = [];\n// a kettle, a toaster, a blender and boards: something for a worktop\nlet z = p.Counter_Height;\no.push(lathe([[78, 0], [82, 12], [80, 90], [58, 175], [40, 190], [10, 196]]).move(-330, -300, z).material(p.Accent_Material));\no.push(lathe([[8, 196], [12, 208], [4, 218]]).move(-330, -300, z).material(p.Wood_Material));\no.push(rod([[-270, -300, z + 50], [-215, -300, z + 60], [-215, -300, z + 170], [-285, -300, z + 178]], 9).material(p.Wood_Material));\no.push(loft(rect(-14, -14, 14, 14), rect(-7, -7, 7, 7), 60).rotate_y(-55).move(-398, -300, z + 120).material(p.Accent_Material));\no.push(cush(-120, -330, z + 8, 140, -170, z + 190, 28).material(p.Metal_Material));\nfor y in [-275, -225] { o.push(bx(-85, y - 13, z + 186, 105, y + 13, z + 193).material(\"Screen\")); }\no.push(bx(140, -262, z + 110, 160, -238, z + 125).material(\"Rubber\"));\no.push(lathe([[75, 0], [80, 20], [62, 110], [50, 120]]).move(290, -260, z).material(p.Accent_Material));\no.push(lathe([[48, 120], [72, 330], [68, 330], [46, 128]]).move(290, -260, z).material(\"Clear Glass\"));\no.push(lathe([[72, 330], [74, 350], [20, 362]]).move(290, -260, z).material(\"Rubber\"));\nfor i in 0..2 { o.push(rbox(-110, -9, 0, 110, 9, 340 - i * 60, 6).rotate_x(-8).move(-10 + i * 70, -30 - i * 24, z).material(p.Wood_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "b7e30030-755a-4c3f-adac-4a68a7b16b45",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998649,
+   "to": 0.0
+  }
+ ],
+ "name": "Countertop Set",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Counter Height",
+   "value": 900
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Accent Material",
+   "value": "Clay Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Wood Material",
+   "value": "Oak"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 2500
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Clay": {},
+  "Sage": {
+   "Accent Material": "Sage Lacquer"
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clay Lacquer": {
+   "color": [
+    190,
+    122,
+    92
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  }
+ }
+}

@@ -1,0 +1,196 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "min(Height * 0.16, 180) - 40"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "hydronic_return",
+   "guid": "29f23600-970c-4466-bf30-0349ef8fa2b5",
+   "id": 998152,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// the outside goes on over the rim\nfn vessel(outs, inns, m, outside, inside) {\n    // rings moved `e` mm out and `drop` down, no higher than `top`\n    let push = |rings, e, drop, top| {\n        let q = [];\n        for r in rings {\n            let c = [0.0, 0.0]; for a in r { c[0] += a[0] * 1.0 / r.len(); c[1] += a[1] * 1.0 / r.len(); }\n            let g = []; for i in 0..r.len() { let x = r[i][0] - c[0]; let y = r[i][1] - c[1]; let k = 1 + e / max(sqrt(x * x + y * y), 1.0); g.push([c[0] + x * k, c[1] + y * k, min(r[i][2] * 1.0 - drop, top[i][2] * 1.0)]); }\n            q.push(g);\n        }\n        q\n    };\n    let shell = |low, e, drop| { let top = low[low.len() - 1]; let q = low; q.push(push.call([inns[0]], e, -100000, top)[0]); for r in push.call(inns.extract(1), e, drop, top) { q.push(r); } q };\n    let under = |e, drop, top| { let q = push.call(inns.extract(1), e, drop, top); q.reverse(); q };\n    let q = [];\n    if m == 0 { q.push(stack(shell.call(outs, 5.0, 9)).material(outside)); } else {\n        q.push(stack(shell.call(outs.extract(0, m + 1), 9.0, 14)).material(outside));\n        let rim = under.call(7.0, 11, outs[m]); for r in outs.extract(m) { rim.push(r); }\n        q.push(stack(shell.call(rim, 2.0, 5)).material(inside));\n    }\n    let lip = inns[0].map(|a| [a[0], a[1], a[2] + 0.5]);\n    let bowl = under.call(1.5, 3, lip); bowl.push(push.call([inns[0]], 1.5, 0, inns[0])[0]); bowl.push(push.call([lip], 1.5, 0, lip)[0]); bowl.push(lip);\n    for r in inns.extract(1) { bowl.push(r); }\n    q.push(stack(bowl).material(inside));\n    q\n}\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// a pipe along x or y from a to b with a flange at each end\nfn piece(a, b, r) { rod([a, b], r) }\nfn flange(at, turn, r, k) { let s = cyl(0, 0, r, -k / 2.0, k / 2.0); let s = if turn == \"x\" { s.rotate_y(90) } else if turn == \"y\" { s.rotate_x(90) } else { s }; s.move(at[0], at[1], at[2]) }\n// an upright vessel with domed ends\nfn vessel(r, z0, z1, dome) { lathe([[r * 0.25, z0], [r * 0.72, z0 + dome * 0.3], [r * 0.95, z0 + dome * 0.72], [r, z0 + dome], [r, z1 - dome], [r * 0.95, z1 - dome * 0.72], [r * 0.72, z1 - dome * 0.3], [r * 0.25, z1]]) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2.0;\nlet b = min(h * 0.16, 180);\no.push(vessel(r, b, h, r * 0.45).material(p.Body_Material));\no.push(cyl(0, 0, r + 6, b + (h - b) / 2 - 8, b + (h - b) / 2 + 8).material(p.Body_Material));\nfor a in 0..3 { o.push(bx(r * 0.62, -20, 0, r * 0.7, 20, b + r * 0.3).rotate_z(a * 120 + 90).material(\"Cast Iron\")); o.push(bx(r * 0.55, -45, 0, r * 0.85, 45, 8).rotate_z(a * 120 + 90).material(\"Cast Iron\")); }\no.push(cyl(0, 0, 25, h - 5, h + 25).material(\"Brass\"));\no\n",
+   "from": 0.0,
+   "guid": "3915dd47-a6f5-44e0-93b1-6449be76aaa0",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998151,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Heating\no.push(mt(port([0, 0, min(p.Height * 0.16, 180) - 40], [0, 0, -1], 60, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "dea596dc-f3a4-4bd1-981a-e1d92f29cd02",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998150,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCTANK",
+  "predefined": "EXPANSION"
+ },
+ "name": "Expansion Vessel",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 25
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "Signal Red"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "200 L": {},
+  "50 L": {
+   "Diameter": 400,
+   "Height": 520,
+   "Pipe Size": 20
+  },
+  "500 L": {
+   "Diameter": 750,
+   "Height": 1500,
+   "Pipe Size": 32
+  }
+ },
+ "materials": {
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  }
+ }
+}

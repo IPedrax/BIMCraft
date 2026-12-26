@@ -300,6 +300,12 @@ impl BimApp {
     /// Load Family: the family in the file at `path`, asking first when the project has it otherwise; the Component tool
     /// then takes it.
     pub(crate) fn load_family_file(&mut self, path: &Path) {
+        self.load_family(path, None);
+    }
+
+    /// [`BimApp::load_family_file`]; with `place`, the tool that places the family is then started on that type of its.
+    pub(crate) fn load_family(&mut self, path: &Path, place: Option<String>) {
+        self.place_loaded = place;
         let source = json!({"path": path.to_string_lossy()});
         // The name it loads under, as the command works it out; a file that isn't a family says so as the load would.
         // A file whose dimensions measure to nothing loads under its name all the same, once they are deleted: asked below.
@@ -370,11 +376,21 @@ impl BimApp {
             Some(p) => self.run("family", p).is_some(),
         };
         self.family_decided = Some(std::mem::take(&mut loading.decided));
+        let place = self.place_loaded.take();
         if made {
+            if let Some(on) = &mut self.family_files {
+                on.loaded(&loading.name);
+            }
             self.reveal_family(&loading.name);
             if let Some(f) = self.session.model.families.get(&loading.name) {
                 let first = f.types.keys().next().cloned().unwrap_or_default();
-                self.component = Some((loading.name, first));
+                match place {
+                    Some(ty) => {
+                        let ty = if f.types.contains_key(&ty) { ty } else { first };
+                        self.place_family(loading.name, ty);
+                    }
+                    None => self.component = Some((loading.name, first)),
+                }
             }
         }
     }

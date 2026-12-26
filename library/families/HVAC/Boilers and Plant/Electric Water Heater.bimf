@@ -1,0 +1,285 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "Diameter * 0.32",
+    "-Diameter / 2 - 25",
+    "Bottom Height - 50"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "b6f2bad7-1f8c-41bd-af2c-d65ef0a7531f",
+   "id": 998159,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Diameter * 0.32",
+    "-Diameter / 2 - 25",
+    "Bottom Height - 50"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "hot",
+   "flow": "out",
+   "guid": "0910b247-fec0-4fc8-a126-ce94056b409d",
+   "id": 998158,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Hot water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    "-Diameter / 2 - 25",
+    "Bottom Height - 25"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "guid": "f99416c0-80b8-4353-a852-52bfa026939b",
+   "id": 998157,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\n// hung on the wall\nlet r = p.Diameter / 2.0;\nlet b = p.Bottom_Height;\nlet q = lathe([[r * 0.45, b], [r * 0.85, b + 18], [r, b + 70], [r, b + h - 70], [r * 0.85, b + h - 18], [r * 0.45, b + h]]);\no.push(q.move(0, -r - 25, 0).material(p.Body_Material));\nfor z in [b + h * 0.25, b + h * 0.75] { o.push(bx(-r * 0.5, -r * 0.5, z - 25, r * 0.5, 0, z + 25).material(\"Galvanized Steel\")); }\no.push(cyl(0, -r - 25, r * 0.5, b - 25, b + 5).material(p.Trim_Material));\no.push(cyl(0, 0, 40, 0, 10).rotate_x(90).move(0, -2 * r - 22, b + h * 0.35).material(p.Trim_Material));\no\n",
+   "from": 0.0,
+   "guid": "12cf105b-d140-436e-8cf6-608f491906ec",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998156,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Cold water\no.push(mt(port([p.Diameter * 0.32, -p.Diameter / 2.0 - 25, p.Bottom_Height - 50], [0, 0, -1], 75, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Hot water\no.push(mt(port([-p.Diameter * 0.32, -p.Diameter / 2.0 - 25, p.Bottom_Height - 50], [0, 0, -1], 75, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "678c51db-af5e-480f-b9d0-20b6afa12e73",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998155,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCTANK",
+  "predefined": "STORAGE"
+ },
+ "name": "Electric Water Heater",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 1300
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Trim Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 2000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "-Diameter / 2 - 25"
+    ],
+    "from": 0.0,
+    "radius": "Diameter / 2",
+    "to": 360.0
+   },
+   "guid": "47b29b47-8c10-487c-9249-cb1818ea06ed",
+   "id": 998160,
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "120 L": {
+   "Height": 1130
+  },
+  "15 L": {
+   "Diameter": 330,
+   "Height": 380,
+   "Load": 1500
+  },
+  "50 L": {
+   "Height": 560
+  },
+  "80 L": {}
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

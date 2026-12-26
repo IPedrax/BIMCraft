@@ -1,0 +1,195 @@
+{
+ "category": "entourage",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n// cross-sections along the car, each as wide, low and high as it is there\nfn sect(y, a, z0, z1, r) { let q = []; for c in [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] { for i in 0..=3 { let t = c[2] + i * 30; q.push([c[0] * (a - r) + r * cosd(t), y, (if c[1] == 1 { z1 - r } else { z0 + r }) + r * sind(t)]); } } q }\nfn tyre(r, k) { let q = [[r * 0.6, -k / 2], [r * 0.97, -k / 2], [r, -k / 2 + 20], [r, k / 2 - 20], [r * 0.97, k / 2], [r * 0.6, k / 2]]; lathe(q).rotate_y(90) }\nfn hub(r, k) { lathe([[r * 0.58, -k / 2 - 4], [r * 0.5, -k / 2 - 12], [r * 0.5, k / 2 + 12], [r * 0.58, k / 2 + 4]]).rotate_y(90) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet l = p.Length;\nlet a = w / 2;\nlet r = 335;\nlet s = [[0.0, 0.80, 330, 0.47], [0.02, 0.93, 230, 0.54], [0.12, 1.0, 190, 0.60], [0.28, 1.0, 180, 0.645], [0.75, 1.0, 180, 0.66], [0.95, 0.96, 230, 0.65], [1.0, 0.88, 340, 0.60]];\no.push(stack(s.map(|q| sect(-l + q[0] * l, a * q[1], q[2], h * q[3], 95))).material(p.Paint_Material));\nlet g = [[0.27, 0.80, 0.64], [0.43, 0.77, 0.955], [0.60, 0.78, 0.97], [0.87, 0.76, 0.955], [0.975, 0.74, 0.66]];\no.push(stack(g.map(|q| sect(-l + q[0] * l, a * q[1], h * 0.6, h * q[2], if q[2] < 0.7 { 20 } else { 80 }))).material(p.Glass_Material));\nlet f = [[0.43, 0.73, 0.98], [0.60, 0.75, 1.0], [0.89, 0.72, 0.98]];\no.push(stack(f.map(|q| sect(-l + q[0] * l, a * q[1], h * 0.91, h * q[2], 35))).material(p.Paint_Material));\nfor y in [-l * 0.815, -l * 0.205] { for x in [-1, 1] { o.push(tyre(r, 225).move(x * (a - 105), y, r).material(\"Rubber\")); o.push(hub(r, 225).move(x * (a - 105), y, r).material(\"Brushed Steel\")); } }\nfor x in [-1, 1] { o.push(bx(x * (a - 260) - 150, -l - 2, h * 0.41, x * (a - 260) + 150, -l + 70, h * 0.47).material(\"Opal Glass\")); o.push(bx(x * (a - 230) - 120, -30, h * 0.50, x * (a - 230) + 120, 3, h * 0.57).material(\"Signal Red\")); o.push(rod([[x * a * 0.62, -l * 0.55, h - 2], [x * a * 0.62, -l * 0.53, h + 35], [x * a * 0.62, -l * 0.17, h + 30], [x * a * 0.62, -l * 0.14, h - 18]], 13).material(\"Black Steel\")); o.push(rod([[x * a * 0.74, -l * 0.655 + 42, h * 0.67], [x * (a + 20), -l * 0.655 + 42, h * 0.67]], 14).material(\"Black Steel\")); o.push(cush(x * (a + 65) - 75, -l * 0.655, h * 0.63, x * (a + 65) + 75, -l * 0.655 + 85, h * 0.71, 20).material(p.Paint_Material)); }\no.push(bx(-430, -l - 5, 330, 430, -l + 60, 520).material(\"Cast Iron\"));\no\n",
+   "from": 0.0,
+   "guid": "78d1a79e-cb77-41ad-b943-aa87e9e0802a",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998459,
+   "to": 0.0
+  }
+ ],
+ "name": "Estate Car",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 4750
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1840
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1480
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Paint Material",
+   "value": "Ink Blue Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Screen"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Grey": {
+   "Paint Material": "Cast Iron"
+  },
+  "Ink": {},
+  "White": {
+   "Paint Material": "White Lacquer"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Opal Glass": {
+   "color": [
+    250,
+    244,
+    226
+   ]
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

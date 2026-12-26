@@ -179,6 +179,7 @@ icon_names! {
     Materials,
     Component,
     LoadFamily,
+    InsertFamily,
     Link,
     PointCloud,
     ImportCad,
@@ -1763,6 +1764,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(12.0, 3.0), (21.0, 8.0), (21.0, 16.0), (12.0, 21.0), (3.0, 16.0), (3.0, 8.0)]);
             g.line(&[(3.0, 8.0), (12.0, 13.0), (21.0, 8.0)]);
             g.line(&[(12.0, 13.0), (12.0, 21.0)]);
+        }
+        Icon::InsertFamily => {
+            // A chair from the front: the back behind the seat, and three of the legs.
+            g.line(&[(5.0, 12.5), (5.0, 5.0), (12.0, 2.5), (12.0, 9.5)]);
+            g.closed(&[(5.0, 12.5), (12.0, 9.5), (19.0, 12.5), (12.0, 15.5)]);
+            g.line(&[(5.0, 12.5), (5.0, 18.5)]);
+            g.line(&[(12.0, 15.5), (12.0, 21.5)]);
+            g.line(&[(19.0, 12.5), (19.0, 18.5)]);
         }
         Icon::LoadFamily => {
             // Load into an open container: entry path and arrow stay legible.

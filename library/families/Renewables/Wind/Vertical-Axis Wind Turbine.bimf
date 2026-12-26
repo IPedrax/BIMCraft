@@ -1,0 +1,290 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    "-Mast Radius * 1.5 - 55",
+    740.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "power",
+   "flow": "out",
+   "guid": "867e278b-2d0b-4764-8266-333134e18594",
+   "id": 997998,
+   "kind": "conduit",
+   "load_va": 0.0,
+   "name": "Generator output",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 32.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Mast Radius * 2.6",
+    0.0,
+    10.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "aa18badf-0d6a-4fdf-9e07-de977f7b8b72",
+   "id": 997997,
+   "kind": "earthing",
+   "load_va": 0.0,
+   "name": "Earth",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// the mast on its footing, or on a roof's plate\nfn mast(h, r, plate, metal) {\n    let q = [lathe([[r * 1.5, 0], [r * 1.25, h * 0.35], [r, h]]).material(metal), bx(-r * 2.6, -r * 2.6, 0, r * 2.6, r * 2.6, 20).material(metal)];\n    for x in [-1, 1] { for y in [-1, 1] { q.push(cyl(x * r * 2.1, y * r * 2.1, 14, 20, 45).material(\"Cast Iron\")); } }\n    if plate > 0 { q.push(bx(-plate, -plate, -plate * 1.4, plate, plate, -1).material(\"Cast Concrete\")); }\n    q.push(bx(-90, -r * 1.5 - 90, 800, 90, -r * 1.2, 1150).material(\"White Steel\"));\n    q\n}\n\n// ---- the family ----\nlet o = [];\n// upright blades turning round the mast's top, whatever way the wind blows; each leans round as it rises\nlet g = p.Rotor_Diameter / 2.0;\nlet v = p.Rotor_Height;\nlet z = p.Mast_Height;\nlet r = p.Mast_Radius;\nlet n = max(p.Blades, 2);\no.push(mast(z - 200, r, p.Footing, p.Mast_Material));\no.push(cyl(0, 0, r * 1.9, z - 200, z).material(p.Mast_Material));\no.push(cyl(0, 0, r * 0.55, z, z + v + 80).material(p.Mast_Material));\nfor i in 0..n {\n    let q = []; let skin = [];\n    for j in 0..=8 { let t = i * 360.0 / n + j * 7.5; let e = g * 0.14; let y = z + 80 + j * v / 8.0; q.push([g * cosd(t), g * sind(t), y]);\n        skin.push([[-e * 0.12, -e], [e * 0.10, -e * 0.4], [e * 0.06, e], [-e * 0.04, e]].map(|a| [(g + a[0]) * cosd(t) - a[1] * sind(t), (g + a[0]) * sind(t) + a[1] * cosd(t), y])); }\n    // in four lengths, each its own outline in a plan\n    for j in [0, 2, 4, 6] { o.push(stack(skin.extract(j, 3)).material(p.Blade_Material)); }\n    for j in [2, 6] { o.push(rod([[0, 0, q[j][2]], q[j]], g * 0.028).material(p.Mast_Material)); }\n}\no\n",
+   "from": 0.0,
+   "guid": "6280d2c6-d760-4994-8d9a-75acde8c4969",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997996,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Generator output\no.push(mt(port([0, -p.Mast_Radius * 1.5 - 55, 740], [0, 0, -1], 65, ngon(32 / 2.0, 24), ngon(32 / 2.0 + 5, 24)), \"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "4a0cc60e-d570-4a61-9d12-d0d5b4aa3c26",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997995,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCELECTRICGENERATOR",
+  "predefined": "STANDALONE"
+ },
+ "name": "Vertical-Axis Wind Turbine",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Rotor Diameter",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Rotor Height",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Mast Height",
+   "value": 5500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Mast Radius",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Footing",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Blades",
+   "value": 3
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Mast Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Blade Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "Rotor Diameter / 2",
+    "to": 360.0
+   },
+   "guid": "c03e86f9-2631-49d1-beb9-eb6c2340bb6a",
+   "id": 997999,
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1 kW": {
+   "Footing": 500,
+   "Mast Height": 4500,
+   "Mast Radius": 65,
+   "Rotor Diameter": 1300,
+   "Rotor Height": 1700
+  },
+  "1 kW on a Roof": {
+   "Footing": 0,
+   "Mast Height": 1800,
+   "Mast Radius": 55,
+   "Rotor Diameter": 1300,
+   "Rotor Height": 1700
+  },
+  "2 kW": {},
+  "5 kW": {
+   "Footing": 900,
+   "Mast Height": 8000,
+   "Mast Radius": 120,
+   "Rotor Diameter": 3000,
+   "Rotor Height": 3600
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}
