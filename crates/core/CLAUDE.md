@@ -111,6 +111,9 @@ The core caches what it works out from the model and keeps the whole computation
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
   dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
   again). The lookup is brought up to date by what changed (`Model::lookup`).
+- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
+  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
+  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
