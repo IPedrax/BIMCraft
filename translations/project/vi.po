@@ -561,7 +561,7 @@ msgstr "Loại cấu kiện chủ"
 msgid "Inspection Box"
 msgstr "Hộp kiểm tra"
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2272
 msgid "Insulation"
 msgstr "Lớp cách nhiệt"
 
@@ -695,7 +695,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Nét trung bình"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2275
 msgid "Membrane"
 msgstr "Màng"
 

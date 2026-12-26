@@ -4537,7 +4537,7 @@ msgid "Checking for updates…"
 msgstr "Controleren op updates…"
 
 #: crates/core/src/commands.rs:7407
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5849
 msgid "Checking the model"
 msgstr "Model wordt gecontroleerd"
 
@@ -10843,7 +10843,7 @@ msgid "Fine"
 msgstr "Fijn"
 
 #: crates/core/src/graphics.rs:220
-#: crates/core/src/import.rs:2270
+#: crates/core/src/import.rs:2273
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1603
 #: crates/ui-egui/src/railingtype.rs:731
@@ -13480,7 +13480,7 @@ msgstr "Instanties"
 msgid "Instances of {} are placed in the family: delete them first."
 msgstr "Er zijn instanties van {} in de familie geplaatst: verwijder die eerst."
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2272
 #: crates/ui-egui/src/draw.rs:723
 msgid "Insulation"
 msgstr "Isolatie"
@@ -13842,7 +13842,7 @@ msgstr "Samenvoegen tot polylijn (PJ): de geselecteerde lijnen, die op elkaar aa
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:2989
+#: crates/core/src/import.rs:3003
 msgid "Joining walls"
 msgstr "Wanden verbinden"
 
@@ -15814,7 +15814,7 @@ msgid "Members: {}"
 msgstr "Elementen: {}"
 
 #: crates/core/src/graphics.rs:219
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2275
 #: crates/ui-egui/src/properties.rs:1602
 msgid "Membrane"
 msgstr "Membraan"
@@ -19280,7 +19280,7 @@ msgstr "Fase van sloop"
 msgid "Phase Filter"
 msgstr "Fasefilter"
 
-#: crates/core/src/ifc.rs:3760
+#: crates/core/src/ifc.rs:3784
 msgid "Phase Filters"
 msgstr "Fasefilters"
 
@@ -20314,7 +20314,7 @@ msgstr "Locaties"
 msgid "Placing"
 msgstr "Plaatsing"
 
-#: crates/core/src/import.rs:2994
+#: crates/core/src/import.rs:3008
 msgid "Placing walls"
 msgstr "Wanden plaatsen"
 
@@ -21548,23 +21548,23 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr "Modellenlijst van OpenRouter lezen…"
 
-#: crates/core/src/import.rs:3846
+#: crates/core/src/import.rs:3860
 msgid "Reading beams, pipes and ducts"
 msgstr "Liggers, leidingen en luchtkanalen lezen"
 
-#: crates/core/src/import.rs:3360
+#: crates/core/src/import.rs:3374
 msgid "Reading ceilings"
 msgstr "Plafonds lezen"
 
-#: crates/core/src/import.rs:3729
+#: crates/core/src/import.rs:3743
 msgid "Reading columns"
 msgstr "Kolommen lezen"
 
-#: crates/core/src/import.rs:4345
+#: crates/core/src/import.rs:4359
 msgid "Reading components"
 msgstr "Onderdelen lezen"
 
-#: crates/core/src/import.rs:4926
+#: crates/core/src/import.rs:4940
 msgid "Reading doors and windows"
 msgstr "Deuren en ramen lezen"
 
@@ -21572,39 +21572,39 @@ msgstr "Deuren en ramen lezen"
 msgid "Reading elements"
 msgstr "Elementen lezen"
 
-#: crates/core/src/import.rs:3200
+#: crates/core/src/import.rs:3214
 msgid "Reading floors"
 msgstr "Vloeren lezen"
 
-#: crates/core/src/import.rs:3669
+#: crates/core/src/import.rs:3683
 msgid "Reading masses"
 msgstr "Massa's lezen"
 
-#: crates/core/src/import.rs:3034
+#: crates/core/src/import.rs:3048
 msgid "Reading openings"
 msgstr "Openingen lezen"
 
-#: crates/core/src/import.rs:5463
+#: crates/core/src/import.rs:5477
 msgid "Reading properties"
 msgstr "Eigenschappen lezen"
 
-#: crates/core/src/import.rs:4743
+#: crates/core/src/import.rs:4757
 msgid "Reading railings"
 msgstr "Leuningen lezen"
 
-#: crates/core/src/import.rs:3409
+#: crates/core/src/import.rs:3423
 msgid "Reading roofs"
 msgstr "Daken lezen"
 
-#: crates/core/src/import.rs:5025
+#: crates/core/src/import.rs:5039
 msgid "Reading rooms"
 msgstr "Ruimten lezen"
 
-#: crates/core/src/import.rs:4551
+#: crates/core/src/import.rs:4565
 msgid "Reading stairs"
 msgstr "Trappen lezen"
 
-#: crates/core/src/import.rs:3106
+#: crates/core/src/import.rs:3120
 msgid "Reading terrain"
 msgstr ""
 
@@ -21626,7 +21626,7 @@ msgstr "De punten lezen"
 msgid "Reading the project"
 msgstr "Het project lezen"
 
-#: crates/core/src/import.rs:2868
+#: crates/core/src/import.rs:2882
 msgid "Reading walls"
 msgstr "Wanden lezen"
 
@@ -26218,7 +26218,7 @@ msgid "Subject"
 msgstr "Onderwerp"
 
 #: crates/core/src/graphics.rs:217
-#: crates/core/src/import.rs:2271
+#: crates/core/src/import.rs:2274
 #: crates/ui-egui/src/properties.rs:1600
 msgid "Substrate"
 msgstr "Ondergrond"

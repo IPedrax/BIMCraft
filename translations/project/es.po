@@ -561,7 +561,7 @@ msgstr "Tipo de anfitrión"
 msgid "Inspection Box"
 msgstr "Caja de inspección"
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2272
 msgid "Insulation"
 msgstr "Aislamiento"
 
@@ -695,7 +695,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Líneas medias"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2275
 msgid "Membrane"
 msgstr "Lámina impermeable"
 

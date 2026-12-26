@@ -561,7 +561,7 @@ msgstr "Ana Öğe Tipi"
 msgid "Inspection Box"
 msgstr "Muayene Kutusu"
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2272
 msgid "Insulation"
 msgstr "Yalıtım"
 
@@ -695,7 +695,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Orta Kalınlıkta Çizgiler"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2275
 msgid "Membrane"
 msgstr "Membran"
 
