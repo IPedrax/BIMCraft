@@ -3369,7 +3369,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             continue;
         };
         // One that slopes comes in as its edges' slopes; a wedge under a level top, as a level one as before.
-        let sloped = ceiling_from(&r, &m, &faces);
+        let sloped = ceiling_from(&m, &faces);
         let level_top = || outline(&faces, Plane::flat(z1), true).filter(|o| sloped.is_none() || covers(&faces, &o.outer));
         let (read, geom::Region { outer: ring, holes }) = match &sloped {
             Some(Ok(read)) => (Some(read), read.region.clone()),
@@ -5963,7 +5963,7 @@ fn covers(faces: &[Vec<P3>], ring: &[P2]) -> bool {
 /// The ceiling whose underside `faces` have, when any of it slopes: each edge of its outline that lies along its lowest, and
 /// from which the underside rises square to it, slopes; the rest stand upright. Worked out again as `Model::ceiling_shape`
 /// does, its underside must be the file's, or it isn't one BIMCraft draws.
-fn ceiling_from(r: &Reader, m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'static str>> {
+fn ceiling_from(m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'static str>> {
     const OTHER: &str = "its slopes don't make a ceiling BIMCraft draws: each rising square to an edge at its lowest";
     let under = undersides(faces);
     let &(main, along) = under.iter().filter(|(_, p)| p.g.length() > 0.02).max_by(|a, b| area3(a.0).total_cmp(&area3(b.0)))?;
@@ -6032,7 +6032,7 @@ fn ceiling_from(r: &Reader, m: &Model, faces: &[Vec<P3>]) -> Option<Result<Ceili
         };
         let rise = under.iter().flat_map(|(f, _)| f.iter().map(|p| p[2] - low)).fold(0.0, f64::max);
         let whole = under.iter().all(|(f, _)| f.iter().all(fits)) && (shape.rise - rise).abs() < 2.0 && along.g.length() <= 10.0;
-        (whole && t.is_finite()).then(|| CeilingRead { region: geom::Region { outer, holes }, slopes, flat, t })
+        (whole && t.is_finite()).then_some(CeilingRead { region: geom::Region { outer, holes }, slopes, flat, t })
     };
     Some(read().ok_or(OTHER))
 }
