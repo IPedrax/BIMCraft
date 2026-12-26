@@ -137,16 +137,31 @@ mod tests {
         assert_eq!(Prim::pixels(w, h, rgba, &Some(full)).len(), 400 * 400 * 4);
     }
 
-    #[test]
-    fn a_sheets_pdf_holds_a_picture_at_its_own_size() {
-        let (mut s, id) = with_sheet();
-        // 200 px over 50 mm: 100 to the inch, more than the drawing's own pixels.
-        run(&mut s, "image", json!({"data": data(200, 100, RED, BLUE), "view": id, "at": [200, 150], "width": 50}));
+    /// The pictures' widths and heights in the PDF of sheet `id` printed as `page` says.
+    fn printed(s: &mut Session, id: u64, page: Value) -> Vec<(u32, u32)> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.pdf");
-        run(&mut s, "export", json!({"format": "pdf", "view": id, "path": path}));
+        run(s, "export", json!({"format": "pdf", "view": id, "path": path, "page": page}));
         let file = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-        assert!(file.contains("/Width 200") && file.contains("/Height 100"), "its own pixels");
+        let after = |t: &str, k: &str| t.split(k).nth(1).and_then(|v| v.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        file.split("/Subtype/Image").skip(1).filter_map(|t| Some((after(t, "/Width ")?, after(t, "/Height ")?))).collect()
+    }
+
+    #[test]
+    fn a_print_holds_a_picture_at_its_own_size_in_grey_and_of_a_region_too() {
+        let (mut s, id) = with_sheet();
+        // 1600 px over 120 mm: 300 to the inch are 1417, and 945 in 80 mm of it.
+        run(&mut s, "image", json!({"data": data(1600, 1200, RED, BLUE), "view": id, "at": [250, 180], "width": 120}));
+        let near = |got: &[(u32, u32)], w: u32, h: u32| got.len() == 1 && got[0].0.abs_diff(w) < 8 && got[0].1.abs_diff(h) < 8;
+        for page in [json!({}), json!({"colour": "grey"}), json!({"colour": "black"})] {
+            let got = printed(&mut s, id, page.clone());
+            assert!(near(&got, 1417, 1063), "{page}: {got:?}");
+        }
+        let got = printed(&mut s, id, json!({"region": [230, 150, 330, 210]}));
+        assert!(near(&got, 945, 709), "{got:?}");
+        // No more than it has.
+        run(&mut s, "image", json!({"data": data(200, 100, RED, BLUE), "view": id, "at": [100, 180], "width": 50}));
+        assert!(printed(&mut s, id, json!({})).contains(&(200, 100)));
     }
 
     #[test]
@@ -216,6 +231,8 @@ mod tests {
         let v = run(&mut s, "image", json!({"data": ok, "view": id}));
         fails(&mut s, "modify", json!({"ids": [v["id"]], "view": null}));
         fails(&mut s, "modify", json!({"ids": [v["id"]], "view": PLAN}));
+        assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "level": PLAN})).contains("no level"));
+        assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "snaps": true})).contains("snaps"));
     }
 
     #[test]

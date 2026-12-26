@@ -85,7 +85,7 @@ impl Format for Planned {
 
 /// How bright a colour looks, 0 to 255.
 fn luma(c: Rgb) -> u8 {
-    (0.299 * f64::from(c.0) + 0.587 * f64::from(c.1) + 0.114 * f64::from(c.2)).round().clamp(0.0, 255.0) as u8
+    c.grey().0
 }
 
 /// `d` in the colours and lines `setup` asks for; none when it asks for the drawing as it is.
@@ -96,10 +96,7 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
     let (colour, hairlines) = (setup.colour, setup.hairlines);
     let ink = move |c: Rgb, fill: bool| match colour {
         Colour::Colour => c,
-        Colour::Grey => {
-            let l = luma(c);
-            Rgb(l, l, l)
-        }
+        Colour::Grey => c.grey(),
         // A fill stays white unless it is dark; a line is black unless it is white.
         Colour::Black if fill => {
             if luma(c) < 128 {
@@ -133,7 +130,8 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
                 height: *height,
                 rgba: match colour {
                     Colour::Colour => rgba.clone(),
-                    Colour::Grey | Colour::Black => Prim::pixels(*width, *height, rgba, full)
+                    // A placed picture's stay unmade: `full` says they are grey.
+                    Colour::Grey | Colour::Black => rgba
                         .as_chunks::<4>()
                         .0
                         .iter()
@@ -145,7 +143,7 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
                 },
                 ink: *is_ink,
                 angle: *angle,
-                full: full.clone().filter(|_| matches!(colour, Colour::Colour)),
+                full: full.clone().map(|f| crate::render::Full { grey: f.grey || !matches!(colour, Colour::Colour), ..f }),
             },
         }
     }))

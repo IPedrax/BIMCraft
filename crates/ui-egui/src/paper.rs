@@ -19,7 +19,7 @@ use serde_json::json;
 use crate::browser::DragSchedule;
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::tf;
-use crate::pictures::{PHOTO, PLACED};
+use crate::pictures;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -37,6 +37,8 @@ struct TitleDrag {
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
+    /// How many pixels a side each of the project's pictures among them was asked at.
+    sides: Vec<u32>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -77,17 +79,25 @@ impl BimApp {
             self.paper.title_drag = None;
         }
         let papers = &mut self.paper;
-        if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
+        let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
+        if fresh {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            papers.sides.clear();
+            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+        }
+        let Some((_, _, d)) = &papers.drawn else { return };
+        let d = Arc::clone(d);
+        // Its pictures, once a drawing, and again where the view has zoomed in past what one was sent at. The project's own, a
+        // placed picture and a schedule's photo, are the store's.
+        let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
+        let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
+        if fresh || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
             papers.pictures = d
                 .prims
                 .iter()
                 .filter_map(|p| match p {
-                    // A placed picture and a schedule's photo from the project's own, so each is sharp zoomed in too: the
-                    // photo has its pixels in the drawing, small ones.
-                    Prim::Image { full: Some(full), rgba, .. } => {
-                        let side = if rgba.is_empty() { PLACED } else { PHOTO };
-                        Some(self.pictures.texture(ui.ctx(), &full.picture, side))
+                    Prim::Image { full: Some(_), .. } => {
+                        pictures::side(p, k).map(|(picture, side)| self.pictures.texture(ui.ctx(), picture, side))
                     }
                     Prim::Image { width, height, rgba, .. } => {
                         let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
@@ -96,10 +106,8 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
-            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            papers.sides = sides;
         }
-        let Some((_, _, d)) = &papers.drawn else { return };
-        let d = Arc::clone(d);
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {

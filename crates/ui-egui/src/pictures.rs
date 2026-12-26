@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::Element;
-use bimcraft_core::render::View;
+use bimcraft_core::render::{Prim, View};
 use bimcraft_core::texture::{MAX_PLACED_SIDE, Picture};
 use bimcraft_core::{graphics, photos};
 use bimcraft_i18n::msg;
@@ -18,12 +18,26 @@ use crate::{BimApp, Sheet, Status};
 /// The most pixels a side a schedule's photo is drawn from, in its grid or on a sheet: one 30 mm wide, sharp zoomed in to four
 /// times its size.
 pub(crate) const PHOTO: u32 = 512;
-/// The most a placed picture is drawn from: all of it.
-pub(crate) const PLACED: u32 = MAX_PLACED_SIDE as u32;
+/// The most a placed picture is drawn from until a view shows it larger than that, and then all of it is.
+const PLACED: u32 = 2048;
 /// The most bytes of pictures kept on the graphics card that no view is showing.
 const ROOM: usize = 256 << 20;
 /// The most of what a view shows a pasted picture takes, across and up.
 const SHARE: f64 = 2.0 / 3.0;
+
+/// How many pixels a side of its picture image `p` of a drawing is drawn from, in a view that draws each of the drawing's pixels
+/// `k` of the screen's large; none for one that has pixels of its own alone.
+pub(crate) fn side(p: &Prim, k: f64) -> Option<(&Picture, u32)> {
+    let Prim::Image { full: Some(full), rgba, width, height, .. } = p else { return None };
+    if !rgba.is_empty() {
+        return Some((&full.picture, PHOTO));
+    }
+    // As large as the whole picture stands there, the part in view being what it is.
+    let [l, t, r, b] = full.part;
+    let whole = |shown: u32, from: f64, to: f64| f64::from(shown) * k / (to - from).abs().max(f64::MIN_POSITIVE);
+    let larger = whole(*width, l, r).max(whole(*height, t, b));
+    Some((&full.picture, if larger > f64::from(PLACED) { MAX_PLACED_SIDE as u32 } else { PLACED }))
+}
 
 /// One picture on the graphics card.
 struct Sent {
@@ -39,6 +53,8 @@ struct Sent {
 #[derive(Default)]
 pub(crate) struct Pictures {
     sent: Vec<Sent>,
+    /// The bytes kept, where not [`ROOM`].
+    pub(crate) room: Option<usize>,
     /// How many times a picture was sent.
     #[cfg(test)]
     pub(crate) uploads: usize,
@@ -70,10 +86,17 @@ impl Pictures {
             self.uploads += 1;
         }
         self.sent.push(Sent { picture: picture.clone(), side, texture: texture.clone(), bytes: size[0] * size[1] * 4 });
-        // Let go of those asked for longest ago; one a view shows is held by that view too.
-        let mut total: usize = self.sent.iter().map(|s| s.bytes).sum();
-        while total > ROOM && self.sent.len() > 1 {
-            total -= self.sent.remove(0).bytes;
+        // Let go of those asked for longest ago that no view holds: one let go while a view shows it would be sent again with
+        // the view's next drawing, and push out another.
+        let mut over = self.sent.iter().map(|s| s.bytes).sum::<usize>().saturating_sub(self.room.unwrap_or(ROOM));
+        if over > 0 {
+            let textures = ctx.tex_manager();
+            let textures = textures.read();
+            self.sent.retain(|s| {
+                let free = over > 0 && textures.meta(s.texture.id()).is_none_or(|m| m.retain_count <= 1);
+                over = if free { over.saturating_sub(s.bytes) } else { over };
+                !free
+            });
         }
         texture
     }
