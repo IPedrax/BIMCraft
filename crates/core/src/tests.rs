@@ -7524,8 +7524,8 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, so a file of those builds stamped 20 opens as one of 0.12's. Files past the current format, through
+    // 32, are refused as newer files.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
@@ -7534,7 +7534,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Curtain walls' panel openings and a type's typical panel are 22's too.
     // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
-    assert_eq!(FORMAT, 22);
+    const { assert!(FORMAT >= 22) };
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

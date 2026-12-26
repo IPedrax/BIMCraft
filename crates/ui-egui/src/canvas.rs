@@ -54,11 +54,15 @@ struct Camera {
     cy: f64,
 }
 
+mod dimension_drag;
+
 /// A drag with the primary button.
 #[derive(Clone, Copy, Debug)]
 enum Drag {
     /// Moving the selection, from where the press snapped.
     Move { base: P2 },
+    /// Retargeting a selected dimension's witness.
+    Witness { id: Id, key: Id, reference: Reference },
     /// A selection box, from the pixel first pressed.
     Box((f32, f32)),
 }
@@ -3113,6 +3117,11 @@ impl BimApp {
             self.canvas.prior = None;
             self.canvas.drag = Some(if outline_walls {
                 Drag::Box(o)
+            } else if let Some((id, dim)) = self.witness_dimension(&model, key)
+                && let Some((_, reference)) =
+                    dimension_drag::witness_grips(&model, dim).find(|(p, _)| pos(rect.min, view.px(*p)).distance(pos(rect.min, o)) <= 6.0)
+            {
+                Drag::Witness { id, key, reference }
             } else {
                 match d.pick(o, PICK) {
                     Some(id) => {
@@ -3151,6 +3160,16 @@ impl BimApp {
                 }
             } else if self.finish_drag() {
                 match drag {
+                    Drag::Witness { id, key: started, reference } => {
+                        if started == key
+                            && rect.contains(pos(rect.min, q))
+                            && let Some((selected, dim)) = self.witness_dimension(&model, key)
+                            && id == selected
+                            && let Some((next, _)) = dimension_drag::retarget(&model, &d, &view, dim, reference, q)
+                        {
+                            self.run("dimension", json!({"id": id, "refs": next.refs}));
+                        }
+                    }
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
                         if by.length() > 0.0 && !self.move_point(by) {
@@ -3561,6 +3580,21 @@ impl BimApp {
                     None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
                 }
             }
+            (Some(Drag::Witness { id, key: started, reference }), Some(q)) if started == key => {
+                if let Some((selected, dim)) = self.witness_dimension(&model, key)
+                    && id == selected
+                    && let Some((next, (a, b))) = dimension_drag::retarget(&model, &d, &view, dim, reference, q)
+                {
+                    let preview = render::sketch(&model, view, id, &Element::Dimension(next));
+                    ghost(&p, Place::at(rect.min), &preview, &[id], &|pt| pt);
+                    let [a, b] = [a, b].map(|q| pos(rect.min, view.px(q)));
+                    if a == b {
+                        p.circle_stroke(a, 5.0, Stroke::new(2.0, pal().accent));
+                    } else {
+                        p.line_segment([a, b], Stroke::new(2.0, pal().accent));
+                    }
+                }
+            }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
             _ => {}
         }
@@ -3635,6 +3669,11 @@ impl BimApp {
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
+        if let Some((_, dim)) = self.witness_dimension(&model, key) {
+            for (at, _) in dimension_drag::witness_grips(&model, dim) {
+                p.circle_filled(pos(rect.min, view.px(at)), 3.5, pal().accent);
+            }
+        }
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         // A right click on Tab's chain takes it before the menu opens, as a click does.
