@@ -123,8 +123,10 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
         | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
         | Element::Table(_)
         | Element::ProjectInfo(_)
+        | Element::UnplacedRoom(_)
         | Element::View3D(_)
         | Element::PlanView(_)
         | Element::DetailView(_) => Vec::new(),

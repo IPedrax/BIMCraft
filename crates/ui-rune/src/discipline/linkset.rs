@@ -58,7 +58,7 @@ fn kinds_of(kind: &str) -> &'static [&'static str] {
     match kind {
         "cad" => &["dwg", "dxf"],
         "models" => &["obj", "gltf", "glb"],
-        "images" => &["png", "jpg", "jpeg"],
+        "images" => &["png", "jpg", "jpeg", "webp"],
         "pdf" => &["pdf"],
         _ => &["bimc", "bimcraft", "ifc"],
     }
