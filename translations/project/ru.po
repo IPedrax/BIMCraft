@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLanguage: ru\nMIME-Version: 1.0\nContent-T
 msgid "AS INDICATED"
 msgstr "ПО УКАЗАНИЮ"
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr "Добавить начальные жёлоба"
+
 #: crates/core/src/title_starters.rs:76
 msgid "Address"
 msgstr "Адрес"
@@ -38,6 +42,14 @@ msgstr "Ширина подлокотника"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr "Высота задней стенки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr "Подъём задней стенки"
+
 #: crates/core/src/model.rs:7274
 msgid "Bark"
 msgstr ""
@@ -49,6 +61,10 @@ msgstr "Напольный шкаф"
 #: crates/core/src/family.rs:4597
 msgid "Bathtub"
 msgstr "Ванна"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr "Валик"
 
 #: crates/core/src/commands/rebar_detail.rs:161
 msgid "Beam"
@@ -65,6 +81,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:1348
 msgid "Botanical Name"
 msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr "Ширина дна"
 
 #: crates/core/src/model.rs:7255
 msgid "Brick"
@@ -421,6 +441,10 @@ msgstr "Ширина рамы"
 msgid "Framing Type"
 msgstr "Тип каркаса"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr "Высота передней стенки"
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr "Назначение"
@@ -518,6 +542,12 @@ msgstr ""
 msgid "Hairline"
 msgstr "Тончайшая линия"
 
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr "Полукруглый жёлоб"
+
 #: crates/core/src/schedule.rs:1369
 msgid "Hardiness Zones"
 msgstr ""
@@ -572,6 +602,12 @@ msgstr "Внутренний"
 #: crates/core/src/schedule.rs:1380
 msgid "Invasive In"
 msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr "Жёлоб K-типа"
 
 #: crates/core/src/schedule.rs:1495
 #: crates/core/src/schedule.rs:1514
@@ -975,6 +1011,10 @@ msgstr "Рулонная"
 #: crates/core/src/model.rs:7264
 msgid "Roof tiles"
 msgstr "Черепица"
+
+#: crates/core/src/commands.rs:3782
+msgid "Roof: Downspout"
+msgstr "Крыша: водосточная труба"
 
 #: crates/core/src/commands.rs:3714
 msgid "Roof: Fascia"
@@ -1437,4 +1477,3 @@ msgstr "Да"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "пространственный"
-

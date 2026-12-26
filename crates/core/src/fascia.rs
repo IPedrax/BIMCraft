@@ -286,8 +286,7 @@ pub(crate) fn corners(m: &Model, r: &Roof, k: usize) -> Vec<(f64, f64)> {
         .filter(|f| f.edges.contains(&k))
         .find_map(|f| {
             let t = m.types.fascia.get(&f.type_name)?;
-            let fam = m.families.get(&t.profile)?;
-            let regions = fam.profile_regions(&t.profile_type, &Default::default()).ok()?;
+            let regions = m.profile_outline(&t.profile, &t.profile_type)?.ok()?.to_vec();
             let (angle, flip) = (f.angle + if f.upside_down { 180.0 } else { 0.0 }, f.flip != f.upside_down);
             let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, flip);
             let z = origin_z(m, r, k, f);
@@ -351,7 +350,7 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
 }
 
 /// How far point `p` is from triangle `t`: to its plane where it stands over the triangle, else to its nearest side.
-fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
+pub(crate) fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
     let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

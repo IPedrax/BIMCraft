@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plai
 msgid "AS INDICATED"
 msgstr "BELİRTİLDİĞİ GİBİ"
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 msgid "Address"
 msgstr "Adres"
@@ -38,6 +42,14 @@ msgstr "Kolçak Genişliği"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
 #: crates/core/src/model.rs:7274
 msgid "Bark"
 msgstr ""
@@ -49,6 +61,10 @@ msgstr "Alt Dolap"
 #: crates/core/src/family.rs:4597
 msgid "Bathtub"
 msgstr "Küvet"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:161
 msgid "Beam"
@@ -64,6 +80,10 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1348
 msgid "Botanical Name"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
 msgstr ""
 
 #: crates/core/src/model.rs:7255
@@ -421,6 +441,10 @@ msgstr "Kasa Genişliği"
 msgid "Framing Type"
 msgstr "Taşıyıcı Çerçeve Tipi"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr "İşlev"
@@ -518,6 +542,12 @@ msgstr ""
 msgid "Hairline"
 msgstr "Kılcal Çizgi"
 
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1369
 msgid "Hardiness Zones"
 msgstr ""
@@ -571,6 +601,12 @@ msgstr "İç"
 
 #: crates/core/src/schedule.rs:1380
 msgid "Invasive In"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1495
@@ -975,6 +1011,10 @@ msgstr "Sarmal"
 #: crates/core/src/model.rs:7264
 msgid "Roof tiles"
 msgstr "Kiremit"
+
+#: crates/core/src/commands.rs:3782
+msgid "Roof: Downspout"
+msgstr ""
 
 #: crates/core/src/commands.rs:3714
 msgid "Roof: Fascia"
@@ -1437,4 +1477,3 @@ msgstr "Evet"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
-

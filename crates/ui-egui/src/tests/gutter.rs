@@ -35,7 +35,8 @@ fn gutter_lights_the_fascia_or_eave_under_the_cursor_and_clicks_add_and_take_off
     press(&mut h, "Default 3D View");
     h.state_mut().set_tool(Tool::Gutter);
     h.run();
-    assert_eq!(h.state().gutter_type(), Some("K 5 in".to_string()), "the project's gutter type");
+    assert_eq!(h.state().gutter_type(), Some("Half Round 5 in".to_string()), "the project's first gutter type");
+    h.state_mut().types.insert("gutter", "K 5 in".into());
     let z = h.state().session.model.roof_eave_height(&the_roof(&h));
     // On the south fascia's outer top edge: that edge lights, its whole length, and nothing of the gutter is drawn.
     let at = hover(&mut h, [4000.0, -100.0, z]);
@@ -49,6 +50,9 @@ fn gutter_lights_the_fascia_or_eave_under_the_cursor_and_clicks_add_and_take_off
     assert_eq!(h.state().session.history().len(), undo + 1, "one command");
     let g = the_roof(&h).gutters;
     assert_eq!((g.len(), g[0].edges.clone(), g[0].on), (1, vec![0], GutterOn::Fascia));
+    // Still under the cursor, it doesn't at once light in the colour of one to take off.
+    h.run();
+    assert!(!h.state().gutter_lights());
     // The east fascia joins the same gutter.
     let at = hover(&mut h, [8100.0, 3000.0, z]);
     click_at(&mut h, at);
@@ -57,6 +61,7 @@ fn gutter_lights_the_fascia_or_eave_under_the_cursor_and_clicks_add_and_take_off
     // Back on the south fascia, which has it: it lights to say a click takes it off.
     let at = hover(&mut h, [4000.0, -100.0, z]);
     assert_eq!(h.state().gutter_lit().map(|g| g.3), Some(true), "it says it would take it off");
+    assert!(h.state().gutter_lights());
     click_at(&mut h, at);
     assert_eq!(the_roof(&h).gutters[0].edges, vec![1]);
     // The north eave has no fascia: the roof's edge at its underside lights, and after Restart Gutter the click hangs a new
@@ -101,6 +106,83 @@ type {"category": "gutter", "name": "Half Round 6 in", "profile": "Half Round", 
     press(&mut h, "OK");
     let t = &h.state().session.model.types.gutter["Half Round 6 in"];
     assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("K Gutter", "5 in"), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone() {
+    let mut h = wide(ROOF);
+    let id = ids(&h, "roof")[0];
+    h.state_mut().run("gutter", json!({"roof": id, "edges": [0], "type": "K 5 in"}));
+    press(&mut h, "Default 3D View");
+    // The middle of its outer face, 125 out from the eave.
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h));
+    let at = hover(&mut h, [4000.0, -125.0, z - 50.0]);
+    // What a click would take is what lights and what the status bar names.
+    assert_eq!(h.state().gutter_hovered(), Some((id, 0)));
+    assert!(h.query_by_label(&format!("Gutter of Roof {id}")).is_some());
+    click_at(&mut h, at);
+    assert_eq!((h.state().selection.clone(), h.state().gutter_selected()), (vec![id], Some((id, 0))), "the gutter, not only the roof");
+    assert!(!h.state().lit_in_3d().contains(&id), "the roof isn't lit");
+    assert_eq!(h.state().context().as_deref(), Some("Modify | Gutters"));
+    for label in ["Flip About Vertical Axis", "Vertical Profile Offset", "Horizontal Profile Offset", "Angle", "Length", "Mark"] {
+        assert!(h.query_by_label(label).is_some(), "{label}");
+    }
+    for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
+        assert!(h.query_by_label(label).is_none(), "{label}");
+    }
+    press(&mut h, "Flip About Vertical Axis");
+    assert!(the_roof(&h).gutters[0].flip);
+    // Its type is picked from the card every element's is, and with no material the type says whose look it has.
+    let was = the_roof(&h).gutters[0].type_name.clone();
+    press(&mut h, "Type Selector");
+    press(&mut h, "Half Round 5 in");
+    assert_eq!(the_roof(&h).gutters[0].type_name, "Half Round 5 in");
+    h.state_mut().run("gutter_modify", json!({"roof": id, "gutter": 0, "type": was}));
+    h.run();
+    press(&mut h, "Edit Type");
+    let material = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::ComboBox, "Material").value();
+    assert_eq!(material(&h).as_deref(), Some("As its roof"));
+    press(&mut h, "OK");
+    let ty = h.state().session.model.types.gutter[&was].clone();
+    assert!(ty.material.is_empty(), "{ty:?}");
+    // Its downspout goes with it, and a note says so.
+    h.state_mut().run("downspout", json!({"roof": id, "at": [4000, 0]}));
+    assert_eq!(ids(&h, "downspout").len(), 1);
+    key(&mut h, Key::Delete);
+    assert!(the_roof(&h).gutters.is_empty() && ids(&h, "downspout").is_empty());
+    assert_eq!(h.state().status.text, "Downspouts deleted with their gutter: 1");
+    // A second Delete has nothing to take: not the roof; and Undo brings the gutter back with nothing picked.
+    assert!(h.state().selection.is_empty());
+    key(&mut h, Key::Delete);
+    assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert!(h.state().selection.is_empty() && the_roof(&h).gutters.len() == 1);
+    h.state_mut().run("gutter_remove", json!({"roof": id, "gutter": 0}));
+    // The roof itself picked is lit, with no gutter picked.
+    h.state_mut().run("gutter", json!({"roof": id, "edges": [0], "type": "K 5 in"}));
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.state().gutter_selected().is_none() && h.state().lit_in_3d().contains(&id));
+}
+
+#[test]
+fn in_a_project_with_no_gutter_type_the_first_click_brings_the_starters_and_hangs_the_first() {
+    let mut h = wide(ROOF);
+    let mut m = (*h.state().session.model).clone();
+    m.types.gutter.clear();
+    h.state_mut().session.reset(m, None);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Gutter);
+    h.run();
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h));
+    let before = h.state().session.history().len();
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    assert!(h.state().gutter_lit().is_some());
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).gutters[0].type_name, "Half Round 5 in", "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.types.gutter.len(), 4);
+    assert_eq!(h.state().session.history().len(), before + 1, "one step to undo");
 }
 
 #[test]
@@ -161,6 +243,17 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         hover(&mut h, [8640.0, 3000.0, z]);
         let shot = h.render().unwrap();
         let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-corner-{name}.png")));
+        // One picked: its Properties, and its type's with no material of its own.
+        h.state_mut().set_tool(Tool::Modify);
+        h.state_mut().run("type", json!({"category": "gutter", "name": "Half Round 5 in", "material": ""}));
+        h.state_mut().selection = vec![id];
+        h.state_mut().gutter_sel = Some((id, 0));
+        h.run();
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-picked-{name}.png")));
+        press(&mut h, "Edit Type");
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-type-{name}.png")));
     }
 }
 

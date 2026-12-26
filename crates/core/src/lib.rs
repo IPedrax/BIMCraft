@@ -92,6 +92,9 @@ pub mod derived;
 pub mod dims;
 pub mod dims3d;
 mod doors;
+pub mod downspout;
+#[cfg(test)]
+mod downspout_tests;
 pub mod dps;
 pub mod dr;
 pub mod drainage;

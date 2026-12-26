@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLanguage: sv\nMIME-Version: 1.0\nContent-T
 msgid "AS INDICATED"
 msgstr ""
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 msgid "Address"
 msgstr ""
@@ -38,6 +42,14 @@ msgstr "Armstödsbredd"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
 #: crates/core/src/model.rs:7274
 msgid "Bark"
 msgstr ""
@@ -49,6 +61,10 @@ msgstr "Bänkskåp"
 #: crates/core/src/family.rs:4597
 msgid "Bathtub"
 msgstr "Badkar"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:161
 msgid "Beam"
@@ -64,6 +80,10 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1348
 msgid "Botanical Name"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
 msgstr ""
 
 #: crates/core/src/model.rs:7255
@@ -421,6 +441,10 @@ msgstr "Karmbredd"
 msgid "Framing Type"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:321
 msgid "Function"
 msgstr ""
@@ -518,6 +542,12 @@ msgstr ""
 msgid "Hairline"
 msgstr "Hårfin linje"
 
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1369
 msgid "Hardiness Zones"
 msgstr ""
@@ -571,6 +601,12 @@ msgstr "Intern"
 
 #: crates/core/src/schedule.rs:1380
 msgid "Invasive In"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1495
@@ -975,6 +1011,10 @@ msgstr ""
 #: crates/core/src/model.rs:7264
 msgid "Roof tiles"
 msgstr "Takpannor"
+
+#: crates/core/src/commands.rs:3782
+msgid "Roof: Downspout"
+msgstr ""
 
 #: crates/core/src/commands.rs:3714
 msgid "Roof: Fascia"

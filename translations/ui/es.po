@@ -1281,6 +1281,10 @@ msgstr "Añadir línea de división"
 msgid "Add Split Line: click two points; the top folds along the line between them"
 msgstr "Añadir línea de división: haz clic en dos puntos; la cara superior se pliega a lo largo de la línea entre ellos"
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr ""
+
 #: crates/ui-rune/src/ui/start.rs:49
 #: crates/ui-rune/src/ui/start.rs:50
 msgid "Add Template"
@@ -2487,6 +2491,10 @@ msgstr ""
 msgid "As in the type"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5817
+msgid "As its roof"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3334
 #: crates/ui-rune/src/props/extras.rs:272
 msgid "As placed"
@@ -2899,6 +2907,14 @@ msgstr ""
 msgid "Back"
 msgstr "Volver"
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:169
 #: crates/ui-rune/src/app/cowork.rs:366
 msgid "Back in {}'s session"
@@ -3129,6 +3145,10 @@ msgstr "Volúmenes del Baño"
 msgid "Bathtub"
 msgstr "Bañera"
 
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
+
 #: crates/core/src/commands.rs:2072
 #: crates/core/src/shortcuts.rs:103
 #: crates/ui-egui/src/steel.rs:282
@@ -3334,6 +3354,10 @@ msgstr "Soleras inferiores"
 #: crates/ui-egui/src/spots.rs:344
 msgid "Bottom Value"
 msgstr "Valor inferior"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:48
 #: crates/ui-rune/src/messages.rs:48
@@ -4918,6 +4942,10 @@ msgstr "Haz clic en un plano de referencia, una línea de referencia o una arist
 #: crates/ui-rune/src/messages.rs:68
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Haz clic en un plano de referencia, una línea de referencia o una arista de una forma: una línea del camino a lo largo de él."
+
+#: crates/ui-egui/src/orbit/downspouts.rs:57
+msgid "Click a roof's gutter to run a downspout from it."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9560
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
@@ -8562,6 +8590,10 @@ msgstr "Disociar: el plano de trabajo se queda donde está ahora su plano de ref
 msgid "Distance Along Wall"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:296
+msgid "Distance Back from Gutter"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
 msgstr "Cuadro de distribución"
@@ -8763,6 +8795,14 @@ msgstr "Descargando BIMCraft {}…"
 #: crates/ui-egui/src/updates.rs:97
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "Descarga y comprueba la actualización; después BIMCraft se cierra, se actualiza y se abre de nuevo."
+
+#: crates/ui-egui/src/lib.rs:2900
+msgid "Downspout {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:184
+msgid "Downspouts deleted with their gutter: {}"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
@@ -11136,6 +11176,10 @@ msgstr ""
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/gutters.rs:306
+msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/fascias.rs:267
 msgid "Flip About Vertical Axis"
 msgstr ""
@@ -11770,6 +11814,10 @@ msgstr ""
 msgid "From: {}"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
 #: crates/ui-egui/src/editor/visibility.rs:81
 #: crates/ui-rune/src/messages.rs:158
 msgid "Front/Back"
@@ -12293,6 +12341,12 @@ msgstr "Mitad"
 
 #: crates/ui-egui/src/properties.rs:2392
 msgid "Half Battered"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
 msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1025
@@ -13285,6 +13339,10 @@ msgstr ""
 msgid "In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9237
+msgid "In a 3D view, click a gutter to run a downspout from it."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9323
 msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
 msgstr ""
@@ -13919,6 +13977,12 @@ msgstr ""
 #: crates/ui-egui/src/structure.rs:278
 msgid "Justification:"
 msgstr "Alineación:"
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1436
 #: crates/ui-egui/src/parameters.rs:1449
@@ -17363,6 +17427,10 @@ msgstr ""
 msgid "No view shows {} flat: open {3D}, which sketches on any plane."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/downspouts.rs:72
+msgid "No wall stands behind the gutter here, so the downspout runs straight down."
+msgstr ""
+
 #: crates/ui-egui/src/templates.rs:466
 msgid "No {} templates yet: New from This View makes one from a view of the kind."
 msgstr "Aún no hay plantillas de {}: Crear desde esta vista crea una a partir de una vista de ese tipo."
@@ -20116,6 +20184,10 @@ msgstr "Colocar puerta"
 msgid "Place Down Conductor"
 msgstr "Colocar conductor de bajada"
 
+#: crates/ui-egui/src/lib.rs:3047
+msgid "Place Downspout"
+msgstr ""
+
 #: crates/ui-egui/src/structure.rs:29
 msgid "Place Duct"
 msgstr "Colocar conducto"
@@ -20675,6 +20747,10 @@ msgstr "Altura del punto {}"
 #: crates/ui-egui/src/editor/pivot.rs:295
 msgid "Point of a sketch"
 msgstr "Punto de un boceto"
+
+#: crates/ui-egui/src/lib.rs:9152
+msgid "Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9240
 msgid "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
@@ -23013,6 +23089,23 @@ msgstr "Tejas"
 
 #: crates/ui-egui/src/properties.rs:4397
 msgid "Roof {}: eave elevation {} → {}"
+msgstr ""
+
+#: crates/core/src/commands.rs:3782
+#: crates/ui-egui/src/lib.rs:2373
+msgid "Roof: Downspout"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4180
+msgid "Roof: Downspout places in a 3D view: open one and click a gutter."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "Roof: Downspout works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2375
+msgid "Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground"
 msgstr ""
 
 #: crates/core/src/commands.rs:3714
@@ -32730,6 +32823,10 @@ msgstr ""
 msgid "grown"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "gutter"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6856
 msgid "has a value"
 msgstr "tiene un valor"
@@ -32993,6 +33090,10 @@ msgstr ""
 #: crates/core/src/codes.rs:118
 msgid "requirement"
 msgstr "requisito"
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "roof"
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5124
 msgid "roof: `{}` is not a slope"
@@ -34900,6 +35001,11 @@ msgctxt "category"
 msgid "Down Conductor"
 msgstr "Conductor de bajada"
 
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category"
+msgid "Downspout"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:351
 #: crates/ui-rune/src/props/names.rs:30
 msgctxt "category"
@@ -35444,6 +35550,11 @@ msgstr "Puertas"
 msgctxt "category-plural"
 msgid "Down Conductors"
 msgstr "Conductores de bajada"
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category-plural"
+msgid "Downspouts"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:351
 #: crates/ui-rune/src/props/names.rs:30

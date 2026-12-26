@@ -263,6 +263,8 @@ pub enum Tool {
     /// Roof: Soffit: in a plan or a ceiling plan, the soffit's boundary sketched at once (Create Soffit Boundary), with Pick
     /// Roof Edges and Pick Walls, whose lines lock to the roof's edge and the wall's face (`contour.rs`).
     Soffit,
+    /// Roof: Downspout: a click on a roof's gutter runs a pipe from it down to the ground (`orbit/downspouts.rs`).
+    Downspout,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
     SweepReturns {
         wall: Id,
@@ -1583,6 +1585,8 @@ pub struct BimApp {
     sweep_sel: Option<(Id, usize)>,
     /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
     fascia_sel: Option<(Id, usize)>,
+    /// The gutter picked in the 3D view, as a fascia is: its roof and its index in the roof's gutters.
+    gutter_sel: Option<(Id, usize)>,
     /// Modify Returns' Return Options, and the Angle as typed.
     sweep_return: orbit::ReturnOptions,
     sweep_angle_text: String,
@@ -2390,6 +2394,9 @@ const SOFFIT_TOOL: &str = msg!("Roof: Soffit");
 const SOFFIT_IN_PLAN: &str = msg!("Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser.");
 const SOFFIT_TIP: &str =
     msg!("Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them");
+const DOWNSPOUT_TOOL: &str = msg!("Roof: Downspout");
+const DOWNSPOUT_TIP: &str =
+    msg!("Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
@@ -2802,6 +2809,7 @@ impl BimApp {
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
+            gutter_sel: None,
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
@@ -2916,6 +2924,10 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                // Downspouts the command left other than as asked, or as they were: into their wall, or straight down.
+                let said = v["downspouts"].as_array().into_iter().flatten();
+                let said = said.filter_map(|d| Some(tf("Downspout {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
+                self.status.text = said.take(4).collect::<Vec<_>>().join("\n");
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -3061,6 +3073,7 @@ impl BimApp {
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
             Tool::Fascia => Some(msg!("Place Fascia")),
+            Tool::Downspout => Some(msg!("Place Downspout")),
             Tool::Gutter => Some(msg!("Place Gutter")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
@@ -3131,6 +3144,9 @@ impl BimApp {
         }
         if self.fascia_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Fascias")));
+        }
+        if self.gutter_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Gutters")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3618,6 +3634,8 @@ impl BimApp {
         // A fascia picked stays while its roof is alone selected and the fascia is still there.
         let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
         self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
+        let has_gutter = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.gutters.len());
+        self.gutter_sel = self.gutter_sel.filter(|(id, i)| selected == [*id] && has_gutter(*id, *i));
         if let Tool::FasciaSegments { roof, fascia } = self.tool
             && !has_fascia(roof, fascia)
         {
@@ -5433,6 +5451,11 @@ impl BimApp {
             self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
             return;
         }
+        // With a gutter picked, that gutter, and never the roof.
+        if let Some((roof, gutter)) = self.gutter_sel.take() {
+            self.delete_gutter(roof, gutter);
+            return;
+        }
         // With one framing member picked, it's left out, and never the wall.
         if self.framing_member.is_some() {
             self.exclude_framing_member();
@@ -6755,6 +6778,7 @@ impl BimApp {
                     || *label == FASCIA_TOOL
                     || *label == GUTTER_TOOL
                     || *label == SOFFIT_TOOL
+                    || *label == DOWNSPOUT_TOOL
                     || *label == EXTRUSION_TOOL)
                     && !ribbon::listing()
                 {
@@ -6890,9 +6914,12 @@ impl BimApp {
             }
             // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
             ui.separator();
-            for (icon, label, tip) in
-                [(Icon::Soffit, SOFFIT_TOOL, SOFFIT_TIP), (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP), (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP)]
-            {
+            for (icon, label, tip) in [
+                (Icon::Soffit, SOFFIT_TOOL, SOFFIT_TIP),
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP),
+                (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP),
+            ] {
                 if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
                 }
@@ -6905,6 +6932,7 @@ impl BimApp {
             Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
             Some(GUTTER_TOOL) => self.set_tool(Tool::Gutter),
             Some(SOFFIT_TOOL) => self.set_tool(Tool::Soffit),
+            Some(DOWNSPOUT_TOOL) => self.set_tool(Tool::Downspout),
             _ => {}
         }
         on_name
@@ -7013,6 +7041,7 @@ impl BimApp {
                 (Icon::Soffit, SOFFIT_TOOL, SOFFIT_TIP, Tool::Soffit),
                 (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP, Tool::Fascia),
                 (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP, Tool::Gutter),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP, Tool::Downspout),
                 (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
@@ -8240,7 +8269,7 @@ impl BimApp {
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some() || self.gutter_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -8302,6 +8331,7 @@ impl BimApp {
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
             && self.fascia_sel.is_none()
+            && self.gutter_sel.is_none()
         {
             panel(ui, msg!("Shape Editing"), |ui| {
                 let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
@@ -9240,6 +9270,12 @@ impl BimApp {
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
                 );
             }
+            (Sheet::View3D, Tool::Downspout) => {
+                return msg!("Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends.");
+            }
+            (Sheet::Section(_), Tool::Downspout) => {
+                return msg!("Roof: Downspout works in 3D views: open one from the Project Browser.");
+            }
             (Sheet::Section(_), Tool::Gutter) => return msg!("Roof: Gutter works in 3D views: open one from the Project Browser."),
             (Sheet::View3D | Sheet::Section(_), Tool::Soffit) => return SOFFIT_IN_PLAN,
             (Sheet::View3D, Tool::Door | Tool::Window) => {
@@ -9321,6 +9357,7 @@ impl BimApp {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
+            Tool::Downspout => msg!("In a 3D view, click a gutter to run a downspout from it."),
             Tool::Gutter => msg!("In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."),
             Tool::Soffit => msg!("Click in the plan to sketch the soffit's boundary."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
@@ -9667,7 +9704,7 @@ impl BimApp {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let candidate =
                         (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
+                            .then(|| self.gutter_hot_label().or_else(|| self.project_tab.label(&self.session.model)))
                             .flatten();
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
