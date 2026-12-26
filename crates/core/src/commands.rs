@@ -30869,55 +30869,12 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     if let Some(to) = rename {
         m.families.remove(&name);
         m.library.family_renamed(&name, &to);
-        for e in m.elements.values_mut() {
-            if let Some(f) = e.family_mut()
-                && *f == name
-            {
-                f.clone_from(&to);
+        // Everything that names it follows: components, sweeps, and the types drawn with it or shaped by it.
+        m.lib_refs_mut(&mut |k, n| {
+            if *k == LibKind::Family && *n == name {
+                n.clone_from(&to);
             }
-            // A wall's sweeps and a roof's fascias name their profile family.
-            if let Element::Wall(w) = e {
-                for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
-                    sw.profile.clone_from(&to);
-                }
-                for r in w.reveals.iter_mut().filter(|r| r.profile == name) {
-                    r.profile.clone_from(&to);
-                }
-            }
-        }
-        // So does a mullion type shaped by it.
-        let types = &mut *m.types;
-        for t in types.mullion.values_mut().chain(types.corner_mullion.values_mut()) {
-            if let crate::curtain::MullionProfile::Family { family, .. } = &mut t.profile
-                && *family == name
-            {
-                family.clone_from(&to);
-            }
-        }
-        // A fascia type, and a gutter type, names its profile family.
-        for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
-            t.profile.clone_from(&to);
-        }
-        // A tag type, or a section's, elevation's, level's, spot's or grid's, names the family that draws it.
-        for h in m.heads_mut().filter(|h| h.family == name) {
-            h.family.clone_from(&to);
-        }
-        for t in m.types.gutter.values_mut().filter(|t| t.profile == name) {
-            t.profile.clone_from(&to);
-        }
-        // So do a stair type's nosing and cove.
-        for t in m.types.stair.values_mut() {
-            for p in [&mut t.nosing_profile, &mut t.cove_profile].into_iter().flatten().filter(|p| p.family == name) {
-                p.family.clone_from(&to);
-            }
-        }
-        // And a railing type's rails, posts and balusters shaped by it.
-        for t in m.types.railing.values_mut() {
-            let posts = t.posts.iter_mut().flat_map(|p| p.families_mut());
-            for p in t.rails.iter_mut().filter_map(|r| r.profile.as_mut()).chain(posts).filter(|p| p.family == name) {
-                p.family.clone_from(&to);
-            }
-        }
+        });
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
     warnings.extend(style_warnings);

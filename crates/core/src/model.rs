@@ -10419,10 +10419,14 @@ impl Model {
         }
         // A file from before grid types holds none of the grid line patterns either: those its starter types draw in are
         // added. Its `grid_types` are filled from the starter set on reading, so it is the format that tells it apart. One
-        // of the same name stays as it is.
+        // of the same name stays as it is. Grid types came within format 21, so a file of it may hold its own: one no type
+        // draws in was deleted there, and stays deleted.
         if self.format < 22 {
+            let drawn: BTreeSet<&String> = self.grid_types.values().filter_map(|t| t.line_pattern.as_ref()).collect();
             for (name, pattern) in crate::lines::grid_patterns(self.language) {
-                self.line_patterns.entry(name).or_insert(pattern);
+                if drawn.contains(&name) {
+                    self.line_patterns.entry(name).or_insert(pattern);
+                }
             }
         }
         let wanted = crate::grids::default_type(&self.grid_types, self.language).cloned().unwrap_or_default();

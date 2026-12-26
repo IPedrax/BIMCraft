@@ -83,12 +83,13 @@ pub fn key(category: &str, name: &str) -> String {
     format!("{category}:{}", name.trim().to_lowercase())
 }
 
-/// Project categories that accept a family's own Object Styles rows.
+/// Project categories that accept a family's own Object Styles rows: those of components, and the building's own that
+/// families are placed as.
 pub fn supports(category: &str) -> bool {
-    COMPONENTS.contains(&category) || category == "door" || category == "window"
+    COMPONENTS.contains(&category) || ["door", "window", "column", "structuralcolumn", "beam"].contains(&category)
 }
 
-/// The category a family's subcategory's key is of, when it is one: a family's category, a door's or a window's.
+/// The category a family's subcategory's key is of, when it is one ([`supports`]).
 pub fn parent(key: &str) -> Option<&str> {
     let (category, name) = key.split_once(':')?;
     (!name.is_empty() && supports(category)).then_some(category)
