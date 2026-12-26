@@ -25,6 +25,9 @@ pub mod clipboard;
 pub mod code;
 pub mod constraints;
 pub mod cutting;
+mod drill;
+#[cfg(test)]
+mod drill_tests;
 pub mod faces;
 pub mod forms;
 pub mod handles;
@@ -47,6 +50,8 @@ mod validate;
 pub mod views;
 pub mod visibility;
 
+#[cfg(test)]
+pub(crate) use drill::with_budget as with_drill_budget;
 use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
@@ -3648,13 +3653,29 @@ impl Family {
                 cutters.insert(i, built.into_iter().map(|solid| kernel.cutter(form, solid)).collect());
             }
         }
-        // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
-        for (i, before) in voids {
-            let Some(by) = cutters.get(&i) else { continue };
-            for (target, solid) in &mut solids[..before] {
-                if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
-                    for cutter in by {
-                        kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+        if let Some(&(_, last)) = voids.last() {
+            let mut profiles = drill::Profiles::new(self, values, read);
+            let drilled: Vec<_> = solids[..last]
+                .iter_mut()
+                .enumerate()
+                .map(|(index, (target, solid))| {
+                    let first = voids.partition_point(|(_, before)| *before <= index);
+                    let exemptions = &self.forms[*target].uncut_by;
+                    let by = voids[first..]
+                        .iter()
+                        .filter(|(i, _)| !exemptions.contains(&self.forms[*i].guid))
+                        .flat_map(|(i, _)| cutters.get(i).into_iter().flatten().map(move |cutter| (*i, cutter)));
+                    kernel.drill(solid, *target, by, &mut profiles)
+                })
+                .collect();
+            // Apply the remaining implicit cuts in the original order, sharing the CSG budget.
+            for (i, before) in voids {
+                let Some(by) = cutters.get(&i) else { continue };
+                for ((target, solid), drilled) in solids[..before].iter_mut().zip(&drilled) {
+                    if !drilled && !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
+                        for cutter in by {
+                            kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                        }
                     }
                 }
             }
