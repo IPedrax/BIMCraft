@@ -1700,6 +1700,10 @@ msgstr ""
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2665
+msgid "Align to Wall"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9049
 msgid "Align with True North ({}°)"
 msgstr ""
@@ -15458,6 +15462,10 @@ msgstr ""
 msgid "Load…"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2655
+msgid "Local Origin"
+msgstr ""
+
 #: crates/core/src/places.rs:280
 msgid "Local grid"
 msgstr ""
@@ -20766,6 +20774,21 @@ msgstr "Leitung platzieren"
 msgid "Place by 2 Clicks"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:1777
+#: crates/ui-egui/src/context.rs:112
+msgid "Place by Centre"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1778
+#: crates/ui-egui/src/context.rs:113
+msgid "Place by End"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1776
+#: crates/ui-egui/src/context.rs:111
+msgid "Place by Start"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:864
 #: crates/ui-rune/src/discipline/mapsystem.rs:219
 msgid "Place by latitude and longitude"
@@ -25788,6 +25811,14 @@ msgstr "Weiche Linien (Anti-Aliasing)"
 msgid "Snap Bottom"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:110
+msgid "Snap From"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4372
+msgid "Snap From: pick a reference point."
+msgstr ""
+
 #: crates/ui-egui/src/dock.rs:1660
 msgid "Snap Left"
 msgstr ""
@@ -29762,6 +29793,10 @@ msgstr ""
 msgid "Tick the tools and panels this window shows; Done keeps them, and the palette layout, in the selected preset; Find still has the others"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2696
+msgid "Tick to move along this axis alone"
+msgstr ""
+
 #: crates/ui-egui/src/editor/purge.rs:52
 #: crates/ui-rune/src/family/dialogs/purge.rs:62
 msgid "Tick what to take out of the family. Only what nothing in it uses is listed."
@@ -30362,6 +30397,10 @@ msgstr "Abweisen"
 msgid "Turn Snap Override Off"
 msgstr "Fang-Überschreibung ausschalten"
 
+#: crates/ui-egui/src/canvas.rs:2668
+msgid "Turn X along the wall at the origin; again for east"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:444
 msgid "Turn the underlay about a point picked in the view"
 msgstr ""
@@ -30487,6 +30526,10 @@ msgstr "Typeneigenschaften"
 #: crates/ui-rune/src/ui/properties/selector.rs:25
 msgid "Type Selector"
 msgstr "Typenauswahl"
+
+#: crates/ui-egui/src/canvas.rs:2611
+msgid "Type a length in each field, or a length and an angle."
+msgstr ""
 
 #: crates/ui-rune/src/reading.rs:105
 msgid "Type a length: no pointer is over the plan to measure to"

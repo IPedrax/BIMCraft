@@ -331,6 +331,39 @@ points go at their own size, stairs and ramps moved whole, section and elevation
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
+
+In a floor or ceiling plan, a straight wall or detail line, a door, a window, a column, a component or a ruler can take
+its next point from a **local origin**, as Vertex BD's Set Local Origin does. Press **O** over a point (the usual snaps
+find it), or choose **Snap From** in the right-click menu and click it: the point becomes the origin, marked with a cross
+in a ring, and nothing is placed. Its table opens at once (`canvas::OriginTable`), the keys in X, as a panel of its own:
+first at the drawing area's top right, clear of the preview, then wherever it is dragged by its title. It holds X, Y and
+Z (only the axes in the view's plane take a value: Z is greyed in a plan), a length and an angle in
+degrees counter-clockwise from east. X and Y place the point by coordinates from the origin; a length (with its angle, 0
+by default) places it by polar coordinates. Typing either polar field disables X and Y. With only an angle, the pointer
+moves the point along the bearing and a click places it there; typing a length fixes the point and Enter places it.
+A tick on an axis keeps the point on the ticked axes alone: the other fields
+grey out, and the pointer, clicked, moves along them only. A number alone is in the project's units, one with a unit
+suffix in that. Tab steps the fields, Enter places the point, Escape lets the origin go and keeps any points already
+placed; a click with nothing typed or ticked places where it is as always. The status bar shows the cursor's dx, dy from
+the origin, or from the point picked last.
+
+While a wall, a door, a window, a column or a component is being placed, the right-click menu's **Place by Start**,
+**Place by Centre** and **Place by End** choose which point of it lands where it is clicked or typed (`canvas::Anchor`):
+a door's or a window's jamb toward its wall's start, its middle, or the other jamb; a column's or a component's extent along
+its own axis, or its insertion point; a wall's exterior finish face, centre line or interior finish face (its Location Line).
+Another tool starts from the centre again. With a local origin set, a door's or a window's preview stands where the
+origin's table puts it (redrawn as its numbers change), and its temporary dimension runs from the origin to the point the
+menu chose, along its wall, rather than from the wall's ends. Placing a door or a window, the table opens with the keys in
+Length, and the dimension's number is a field: what is typed overwrites it, and the opening's chosen point goes that far
+from the origin along the straight wall the pointer was last on, toward the side the pointer was; Enter places it. Columns and components preview at the table's point as
+well, with a temporary dimension from the origin to the chosen start, centre or end. Once a straight wall's start is
+picked, its outline follows the table's target at the selected wall type's thickness and location line. The origin's
+table has the same choice as three buttons along its top, a bar with its start, middle or end marked. Beside them, **Align to Wall** turns
+the table's X along the wall at the origin (from its start to its end) and Y square to it, on its left, for a slanted
+wall: X, Y, the ticks and the angle are the turned axes', and the origin's cross turns with them. For one wall, pressing
+again restores east; where walls meet in different directions, the button opens a menu with each wall's ID and angle,
+and an **East** option to reset the axes.
+
 Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point
 a shortcut's override: `snap_once`, `Snaps::only`, `Snaps::none`); `found` and

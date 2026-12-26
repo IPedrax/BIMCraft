@@ -157,6 +157,14 @@ fn the_map_asks_for_the_tiles_it_shows_once_each_and_opens_at_the_sites_place() 
     let fake = Arc::new(Fake::new());
     let mut h = area_map(fake.clone());
     until_tiles(&mut h);
+    // The tiles come on worker threads: the first one being ready says nothing of the others, so wait until the fake has
+    // been asked for every tile the map asked for before counting them.
+    let start = Instant::now();
+    while fake.tiles.lock().unwrap().len() < h.state().map().unwrap().asked() {
+        assert!(start.elapsed() < Duration::from_secs(20), "the fake was never asked for every tile");
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
     let m = h.state().map().unwrap();
     let asked = fake.tiles.lock().unwrap().clone();
     assert!(!asked.is_empty() && asked.len() <= 40, "{}", asked.len());

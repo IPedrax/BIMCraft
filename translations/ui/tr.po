@@ -1701,6 +1701,10 @@ msgstr ""
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Hizala, bir formun düz kenarını, görünümün kenardan gördüğü bir yüzünü veya ucunu alır: dış hattına tıklayın."
 
+#: crates/ui-egui/src/canvas.rs:2665
+msgid "Align to Wall"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:9049
 msgid "Align with True North ({}°)"
 msgstr "Gerçek Kuzey ile Hizala ({}°)"
@@ -15459,6 +15463,10 @@ msgstr "Yükler ve Yük Birleşimleri"
 msgid "Load…"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2655
+msgid "Local Origin"
+msgstr ""
+
 #: crates/core/src/places.rs:280
 msgid "Local grid"
 msgstr "Yerel ızgara"
@@ -20767,6 +20775,21 @@ msgstr "İletken Yerleştir"
 msgid "Place by 2 Clicks"
 msgstr "2 Tıklamayla Yerleştir"
 
+#: crates/ui-egui/src/canvas.rs:1777
+#: crates/ui-egui/src/context.rs:112
+msgid "Place by Centre"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1778
+#: crates/ui-egui/src/context.rs:113
+msgid "Place by End"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1776
+#: crates/ui-egui/src/context.rs:111
+msgid "Place by Start"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:864
 #: crates/ui-rune/src/discipline/mapsystem.rs:219
 msgid "Place by latitude and longitude"
@@ -25789,6 +25812,14 @@ msgstr "Yumuşak çizgiler (kenar yumuşatma)"
 msgid "Snap Bottom"
 msgstr "Alta Yakala"
 
+#: crates/ui-egui/src/context.rs:110
+msgid "Snap From"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4372
+msgid "Snap From: pick a reference point."
+msgstr ""
+
 #: crates/ui-egui/src/dock.rs:1660
 msgid "Snap Left"
 msgstr "Sola Yakala"
@@ -29763,6 +29794,10 @@ msgstr ""
 msgid "Tick the tools and panels this window shows; Done keeps them, and the palette layout, in the selected preset; Find still has the others"
 msgstr "Bu pencerenin gösterdiği araç ve panelleri işaretleyin; Bitti, onları ve palet düzenini seçili ön ayarda korur; Bul diğerlerini yine bulur"
 
+#: crates/ui-egui/src/canvas.rs:2696
+msgid "Tick to move along this axis alone"
+msgstr ""
+
 #: crates/ui-egui/src/editor/purge.rs:52
 #: crates/ui-rune/src/family/dialogs/purge.rs:62
 msgid "Tick what to take out of the family. Only what nothing in it uses is listed."
@@ -30363,6 +30398,10 @@ msgstr "Geri Çevir"
 msgid "Turn Snap Override Off"
 msgstr "Yakalama Geçersiz Kılmayı Kapat"
 
+#: crates/ui-egui/src/canvas.rs:2668
+msgid "Turn X along the wall at the origin; again for east"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:444
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Altlığı görünümde seçilen bir nokta etrafında döndür"
@@ -30488,6 +30527,10 @@ msgstr "Tip Özellikleri"
 #: crates/ui-rune/src/ui/properties/selector.rs:25
 msgid "Type Selector"
 msgstr "Tip Seçici"
+
+#: crates/ui-egui/src/canvas.rs:2611
+msgid "Type a length in each field, or a length and an angle."
+msgstr ""
 
 #: crates/ui-rune/src/reading.rs:105
 msgid "Type a length: no pointer is over the plan to measure to"
