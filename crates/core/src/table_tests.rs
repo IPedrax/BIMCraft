@@ -609,3 +609,23 @@ fn a_graphic_schedules_row_height_controls_each_row_and_has_its_default() {
     let h0 = crate::table::size(&s.model, &g.table()).1;
     assert!(h0 > h20, "automatic height: {h0}");
 }
+
+#[test]
+fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
+    let mut s = Session::new();
+    // A casing round three sides, front and back triangulated alike: its two outlines and nothing across them.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cased", "category": "door",
+               "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+               "types": {"One": {}},
+               "forms": [{"plane": "xz", "from": 100, "to": 130, "profile":
+                   [[-550, 0], [-450, 0], [-450, 2100], [450, 2100], [450, 0], [550, 0], [550, 2200], [-550, 2200]]}]}),
+    );
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["One"]}));
+    let sh = crate::table::shown(&s.model, &schedule_table(&s.model, id));
+    let lines = &sh.graphics[0].as_ref().expect("its elevation").lines;
+    assert_eq!(lines.len(), 8, "one line a side: {lines:?}");
+    assert!(lines.iter().all(|l| (l[0].0 - l[1].0).abs() < 1e-6 || (l[0].1 - l[1].1).abs() < 1e-6), "{lines:?}");
+}
