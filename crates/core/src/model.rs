@@ -16740,6 +16740,14 @@ impl Model {
         }
     }
 
+    /// The floors with a composition of their own in some phase, in order of id: found as [`Self::rare`] finds a category's.
+    pub(crate) fn composed_floors(&self) -> Vec<Id> {
+        match self.derived.made(&self.elements) {
+            Some(look) => look.composed().collect(),
+            None => self.elements.iter().filter(|(_, e)| crate::derived::composed(e)).map(|(id, _)| *id).collect(),
+        }
+    }
+
     /// What its elements point at, looked up the other way, and its walls: kept with it, and brought up to date from the
     /// model it was copied from by what changed.
     pub fn lookup(&self) -> Arc<crate::derived::Lookup> {

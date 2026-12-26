@@ -2589,9 +2589,9 @@ pub struct PreparationStats {
 pub struct SectionWork {
     /// Elements and geometry-definition identities; stale work is rebuilt even after a library-only edit.
     of: GeometryKey,
-    /// `None` is the complete model; `Some(view)` is geometry prepared after that
-    /// view's phase omissions and host-opening consequences have been applied.
-    phase_view: Option<Id>,
+    /// What the phase of the view it was made for makes of the model's geometry: whole for a view that shows every element's
+    /// phase. It holds every element, also those the view leaves out, which its look hides.
+    phased: crate::graphics::Phased,
     solids: view3d::PreparedSolids,
     ranges: std::collections::HashMap<Id, std::ops::Range<usize>>,
     placed: Vec<(Id, Vec<[f64; 3]>)>,
@@ -2620,7 +2620,22 @@ fn next_generation() -> u64 {
 
 impl SectionWork {
     pub fn new(m: &Model) -> Self {
-        let (solids, placed, boxes) = view3d::solids_and_extremes(m);
+        Self::new_phased(m, Default::default())
+    }
+
+    /// The work section or elevation `view` is drawn from: what its phase leaves out cuts nothing, and each floor's composition
+    /// is its phase's.
+    pub fn new_for_view(m: &Model, view: impl Key) -> Self {
+        Self::new_phased(m, crate::graphics::Phased::in_view(m, view))
+    }
+
+    /// Whether this is the work of `m` that view `view` is drawn from.
+    pub fn serves(&self, m: &Model, view: impl Key) -> bool {
+        self.is_of(m) && self.phased == crate::graphics::Phased::in_view(m, view)
+    }
+
+    fn new_phased(m: &Model, phased: crate::graphics::Phased) -> Self {
+        let (solids, placed, boxes) = view3d::solids_and_extremes_cancellable(m, Some(&phased), &|| false).unwrap_or_default();
         let solids = view3d::PreparedSolids::Owned(solids);
         // Each element's solids lie together, in the order of the elements.
         let mut ranges: std::collections::HashMap<Id, std::ops::Range<usize>> = std::collections::HashMap::new();
@@ -2629,7 +2644,7 @@ impl SectionWork {
         }
         SectionWork {
             of: GeometryKey::of(m),
-            phase_view: None,
+            phased,
             solids,
             ranges,
             placed,
@@ -2647,27 +2662,17 @@ impl SectionWork {
 
     /// Cooperative geometry preparation. No partial work is returned.
     pub fn new_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let (solids, placed, boxes) = view3d::solids_and_extremes_cancellable(m, cancelled)?;
-        Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)
+        Self::new_phased_cancellable(m, Default::default(), cancelled)
     }
 
-    /// Prepare section geometry using the phase and phase filter of `view`.
-    pub fn new_for_view(m: &Model, view: impl Key) -> Self {
-        Self::new_for_view_cancellable(m, view, &|| false).unwrap_or_else(|| Self::new(m))
-    }
-
-    /// Cancellable phase-aware section preparation. A view-specific work is never
-    /// interchangeable with the full-model work or with another view's work.
+    /// Cooperative [`Self::new_for_view`].
     pub fn new_for_view_cancellable(m: &Model, view: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let view = m.elements.id(view)?;
-        let (solids, placed, boxes) = view3d::solids_and_extremes_for_view_cancellable(m, view, cancelled)?;
-        let mut work = Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
-        work.phase_view = Some(view);
-        (!cancelled()).then_some(work)
+        Self::new_phased_cancellable(m, crate::graphics::Phased::in_view(m, view), cancelled)
     }
 
-    fn is_for_view(&self, m: &Model, view: impl Key) -> bool {
-        self.is_of(m) && self.phase_view == m.elements.id(view)
+    fn new_phased_cancellable(m: &Model, phased: crate::graphics::Phased, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let (solids, placed, boxes) = view3d::solids_and_extremes_cancellable(m, Some(&phased), cancelled)?;
+        Self::assembled_cancellable(m, phased, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)
     }
 
     /// Opt-in envelope preparation. Exact extrema are resolved only when a fitting
@@ -2680,8 +2685,17 @@ impl SectionWork {
     /// ([`section_fit_cancellable`], [`SectionOverlay::new_cancellable`]): a cancelled one
     /// leaves each component's extrema whole or unresolved, and the model's extent unset.
     pub fn new_deferred_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let ((solids, placed, boxes), deferred) = view3d::solids_and_extremes_deferred(m, cancelled)?;
-        let mut work = Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
+        Self::new_deferred_phased_cancellable(m, Default::default(), cancelled)
+    }
+
+    /// [`Self::new_deferred_cancellable`], of what section or elevation `view` is drawn from ([`Self::new_for_view`]).
+    pub fn new_deferred_for_view_cancellable(m: &Model, view: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        Self::new_deferred_phased_cancellable(m, crate::graphics::Phased::in_view(m, view), cancelled)
+    }
+
+    fn new_deferred_phased_cancellable(m: &Model, phased: crate::graphics::Phased, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let ((solids, placed, boxes), deferred) = view3d::solids_and_extremes_deferred(m, Some(&phased), cancelled)?;
+        let mut work = Self::assembled_cancellable(m, phased, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
         for ((id, _), d) in work.placed.iter().zip(&deferred) {
             match m.elements.get(*id) {
                 Some(Element::Component(_)) if *d => work.deferred_components += 1,
@@ -2708,11 +2722,12 @@ impl SectionWork {
         (solids, placed, boxes): view3d::PreparedMade,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Self> {
-        Self::assembled_cancellable(m, view3d::PreparedSolids::Cached(solids), placed, boxes, cancelled)
+        Self::assembled_cancellable(m, Default::default(), view3d::PreparedSolids::Cached(solids), placed, boxes, cancelled)
     }
 
     fn assembled_cancellable(
         m: &Model,
+        phased: crate::graphics::Phased,
         solids: view3d::PreparedSolids,
         placed: Vec<(Id, Vec<[f64; 3]>)>,
         boxes: Vec<Option<[[f64; 3]; 2]>>,
@@ -2730,7 +2745,7 @@ impl SectionWork {
         }
         Some(SectionWork {
             of: GeometryKey::of(m),
-            phase_view: None,
+            phased,
             solids,
             ranges,
             placed,
@@ -2886,10 +2901,7 @@ impl SectionWork {
             return Some(*extent);
         }
         // Each box's lowest and highest corners in plan: the least and most of its points either way.
-        // A view's work holds only what its phase shows; the extent is the model's, whole.
-        let extent = if self.phase_view.is_some() {
-            m.model_extent()
-        } else if self.deferred.is_empty() {
+        let extent = if self.deferred.is_empty() {
             m.model_extent_of(self.boxes.iter().flatten().flat_map(|[lo, hi]| [P2(lo[0], lo[1]), P2(hi[0], hi[1])]))
         } else {
             let look = Look::default();
@@ -2899,7 +2911,7 @@ impl SectionWork {
         };
         // Its twin, which tests hold it to: of every solid's corners.
         #[cfg(test)]
-        if twins() {
+        if twins() && self.phased.is_whole() {
             assert_eq!(extent, m.model_extent(), "the model's extent from the components' farthest points");
         }
         Some(*self.extent.get_or_init(|| extent))
@@ -2916,7 +2928,11 @@ fn heights(m: &Model, w: &SectionWork, look: &Look, cancelled: &(dyn Fn() -> boo
     // Its twin, which tests hold it to: of every solid the look shows.
     #[cfg(test)]
     if twins() {
-        assert_eq!(found, of(&mut view3d::solids(m).iter().filter(|s| look.shows(s.owner())).map(|s| s.heights())), "a view's heights");
+        assert_eq!(
+            found,
+            of(&mut view3d::solids_phased(m, &w.phased).iter().filter(|s| look.shows(s.owner())).map(|s| s.heights())),
+            "a view's heights"
+        );
     }
     Some(found)
 }
@@ -2958,7 +2974,7 @@ fn span(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn F
     #[cfg(test)]
     if twins() {
         let fold = |xs: &mut dyn Iterator<Item = f64>| xs.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
-        let every = view3d::solids(m);
+        let every = view3d::solids_phased(m, &w.phased);
         let all = fold(&mut every.iter().filter(|s| look.shows(s.owner())).flat_map(|s| s.corners()).map(|p| along(P2(p[0], p[1]))));
         assert_eq!((least, most), all, "how far along its line a view's solids reach");
     }
@@ -2976,7 +2992,7 @@ fn span(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn F
 pub fn level_ends(m: &Model, level: impl Key, view: impl Key) -> Option<(f64, f64)> {
     let v = m.section_geometry(view)?;
     let look = Look::of(m, view);
-    let w = SectionWork::new(m);
+    let w = SectionWork::new_for_view(m, view);
     let (first, last) = span(m, &w, &v, &look, &|| false)?;
     let level = m.elements.id(level)?;
     let (_, a, b) = level_spans(m, &w, &v, &look, &|| false)?.into_iter().find(|(id, ..)| *id == level)?;
@@ -3040,7 +3056,7 @@ fn shown_heights(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled
 /// start, and up, with room for its levels' names and its grids' bubbles, which are as big as its
 /// scale makes them.
 pub fn section_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
-    section_fit_with(m, &SectionWork::new(m), id, width, height)
+    section_fit_with(m, &SectionWork::new_for_view(m, id), id, width, height)
 }
 
 /// Fit a section using work retained with the same immutable model snapshot.
@@ -3061,10 +3077,8 @@ pub fn section_fit_cancellable(
     if cancelled() {
         return None;
     }
-    // Framing is the generic work's, with the look filtering by phase: a view's work would
-    // throw away the deferred extrema the caller keeps and resolves lazily here.
-    if !work.is_of(m) {
-        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+    if !work.serves(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_fit_cancellable(m, &fresh, id, width, height, cancelled);
     }
     if m.section_geometry(id).is_none() {
@@ -3079,13 +3093,6 @@ pub fn section_fit_cancellable(
 /// laid out at: from its start to its end, past its lowest and highest heights, with room past the end for the widest
 /// level name.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
-    let fresh;
-    let w = if w.is_of(m) {
-        w
-    } else {
-        fresh = SectionWork::new(m);
-        &fresh
-    };
     let [lo, hi] = section_bare(m, w, id, &|| false)?;
     Some([lo, P2(hi.0 + f64::from(k * level_names(m, id)) / scale, hi.1)])
 }
@@ -3207,8 +3214,8 @@ pub fn section_needs_fine_cancellable(
     view: View,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<bool> {
-    if !work.is_of(m) {
-        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+    if !work.serves(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_needs_fine_cancellable(m, &fresh, id, view, cancelled);
     }
     let Some(fine) = section_fine_of(m, id, view) else { return Some(false) };
@@ -3238,9 +3245,8 @@ pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at:
 /// [`section_pick_all`] for a high-density picture of a section drawn through `view`.
 pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
     let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
-    if !work.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view(m, id);
-        return section_pick_all_of(m, &fresh, id, view, pixels, at);
+    if !work.serves(m, id) {
+        return Vec::new();
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
     Scene::section_pick_all(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), at)
@@ -3319,13 +3325,13 @@ fn painted_fronts(m: &Model, scene: &Scene, cam: &Camera, img: &mut Image) {
 /// What section or elevation `id` sees past its line through `view`, in hidden line, as [`section_image`] draws it from
 /// the whole scene: drawn from a scene of only what can show in it ([`Scene::section`]), the same to the pixel.
 pub fn section_picture(m: &Model, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    section_picture_in(m, &SectionWork::new(m), id, view, tints)
+    section_picture_in(m, &SectionWork::new_for_view(m, id), id, view, tints)
 }
 
 /// [`section_picture`] and the drawing over it, [`section_over`], through `view`, the picture `pixels` (its view at the
 /// screen's pixels): the whole model's work done once for both.
 pub fn section_picture_and_over(m: &Model, id: Id, view: View, pixels: View, tints: &[(Id, Rgb)]) -> (Option<Image>, Drawing) {
-    section_picture_and_over_with(m, &SectionWork::new(m), id, view, pixels, tints)
+    section_picture_and_over_with(m, &SectionWork::new_for_view(m, id), id, view, pixels, tints)
 }
 
 /// [`section_picture_and_over`] of `work`, which a front end keeps with model `m` (made again here if it is of another).
@@ -3338,7 +3344,7 @@ pub fn section_picture_and_over_with(
     tints: &[(Id, Rgb)],
 ) -> (Option<Image>, Drawing) {
     let fresh;
-    let w = if work.is_for_view(m, id) {
+    let w = if work.serves(m, id) {
         work
     } else {
         fresh = SectionWork::new_for_view(m, id);
@@ -3351,7 +3357,7 @@ pub fn section_picture_and_over_with(
 
 /// A section picture using work retained with the supplied model snapshot.
 pub fn section_picture_with(m: &Model, work: &SectionWork, id: Id, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    if work.is_for_view(m, id) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
+    if work.serves(m, id) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
 }
 
 /// What a section's picture was made of, kept to make the same picture again after an edit from it: the triangles of its scene,
@@ -3408,25 +3414,12 @@ pub fn section_picture_kept_of_cancellable(
     if cancelled() {
         return None;
     }
-    // The work callers keep is the whole model's, brought up to date by each edit; the
-    // picture is of this view's phase, so its solids are the view's. Making the view's
-    // work here must not throw the kept picture away: the edit the kept work was brought
-    // up to date by, and its generation, carry over, so the scene is still made again
-    // from the one before where the edit allows it.
-    let fresh;
-    let work = if work.is_for_view(m, id) {
-        work
-    } else {
-        fresh = {
-            let mut fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
-            if work.is_of(m) {
-                fresh.generation = work.generation;
-                fresh.edit = work.edit.clone();
-            }
-            fresh
-        };
-        &fresh
-    };
+    if !work.serves(m, id) {
+        return Some((
+            section_picture_of_cancellable(m, work, id, view, pixels, tints, cancelled)?,
+            SectionKept { tris: Vec::new(), id, view, pixels, refined: false, generation: 0, again: false },
+        ));
+    }
     let kept = kept.filter(|k| k.id == id && k.view == view && k.pixels == pixels);
     let refined = match &kept {
         Some(k) if k.generation == work.generation => k.refined,
@@ -3532,7 +3525,7 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
     if cancelled() || m.clouds.values().any(|c| c.indexed().is_some()) {
         return None;
     }
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_card_cancellable(m, &fresh, id, cancelled);
     }
@@ -3588,7 +3581,7 @@ pub fn section_picture_of_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_for_view(m, id) {
+    if !work.serves(m, id) {
         let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled);
     }
@@ -3611,10 +3604,6 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    if !w.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view(m, id);
-        return section_picture_of_in(m, &fresh, id, view, pixels, tints);
-    }
     let fine = section_fine_of(m, id, view);
     let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
@@ -3655,18 +3644,11 @@ pub fn section_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
 
 /// [`section_at`], over `picture` as [`section_over`] is.
 pub fn section_at_over(m: &Model, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
-    section_at_over_in(m, &SectionWork::new(m), id, view, k, picture)
+    section_at_over_in(m, &SectionWork::new_for_view(m, id), id, view, k, picture)
 }
 
 /// [`section_at_over`], of `w`'s solids and points.
 pub(crate) fn section_at_over_in(m: &Model, w: &SectionWork, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
-    let fresh;
-    let w = if w.is_for_view(m, id) {
-        w
-    } else {
-        fresh = SectionWork::new_for_view(m, id);
-        &fresh
-    };
     section_in(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture))
 }
 
@@ -3681,18 +3663,12 @@ pub struct SectionOverlay {
 
 impl SectionOverlay {
     pub fn new(m: &Model, work: &SectionWork, id: Id, view: View) -> Self {
-        // The cut base is the view's phase geometry; the datum ends are framing, read from
-        // the generic work the caller keeps, whose deferred extrema resolve there.
-        let fresh;
-        let base_work = if work.is_for_view(m, id) {
-            work
-        } else {
-            fresh = SectionWork::new_for_view(m, id);
-            &fresh
-        };
+        if !work.serves(m, id) {
+            return Self::new(m, &SectionWork::new_for_view(m, id), id, view);
+        }
         Self {
             id,
-            base: section_base(m, base_work, id, view, annotation(m, id, view), scale_of(m, id)),
+            base: section_base(m, work, id, view, annotation(m, id, view), scale_of(m, id)),
             levels: section_level_ends(m, work, id, &|| false).unwrap_or_default(),
         }
     }
@@ -3703,14 +3679,11 @@ impl SectionOverlay {
     }
 
     pub fn new_cancellable(m: &Model, work: &SectionWork, id: Id, view: View, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        let fresh;
-        let base_work = if work.is_for_view(m, id) {
-            work
-        } else {
-            fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
-            &fresh
-        };
-        let base = section_base_cancellable(m, base_work, id, view, annotation(m, id, view), scale_of(m, id), cancelled)?;
+        if !work.serves(m, id) {
+            let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+            return Self::new_cancellable(m, &fresh, id, view, cancelled);
+        }
+        let base = section_base_cancellable(m, work, id, view, annotation(m, id, view), scale_of(m, id), cancelled)?;
         if cancelled() {
             return None;
         }
@@ -3761,6 +3734,50 @@ impl SectionOverlay {
 }
 
 /// [`section_at`], its pens the line weights' at 1 : `n`.
+/// What fills the opening of door or window `by` in wall `w` (`id`) where a level plane at `cut` passes through it: the wall
+/// between its jambs, from face to face, or a strip for each layer the view shows as a layer where it hides some, or draws one
+/// as its framing.
+fn infill(m: &Model, look: &Look, w: &crate::model::Wall, id: Id, by: Id, cut: f64) -> Vec<Vec<P2>> {
+    let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(by) else { return Vec::new() };
+    if o.host != m.guid(id) {
+        return Vec::new();
+    }
+    let axis = Axis::of(w);
+    let voids = m.opening_voids(e);
+    // As wide as its family's voids are there, or as its type is.
+    let (s0, s1) = if voids.is_empty() {
+        match walls::hole(m, w, e, o) {
+            Some(h) if h.bottom <= cut && cut <= h.top => (h.s0, h.s1),
+            _ => return Vec::new(),
+        }
+    } else {
+        let across = voids.iter().flat_map(|v| crate::family::views::plan_cut(v, cut)).flatten().map(|q| axis.project(q).0);
+        across.fold((f64::MAX, f64::MIN), |(a, b), s| (a.min(s), b.max(s)))
+    };
+    let (s0, s1) = (s0.max(0.0), s1.min(axis.length()));
+    if s0 >= s1 {
+        return Vec::new();
+    }
+    let (ext, int) = walls::faces_at(m, w, Some(cut));
+    let strip = |a: f64, b: f64| axis.points(s0, s1, a).into_iter().chain(axis.points(s1, s0, b)).collect::<Vec<P2>>();
+    let layers = m.type_layers("wall", &w.type_name);
+    let members = (!look.unframed() && m.wall_framing(w).is_some()).then(|| crate::framing::structure(m, w)).flatten().map(|(k, _)| k);
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    if total <= 0.0 || (members.is_none() && !hides_layers_of(m, look, id)) {
+        return vec![strip(ext, int)];
+    }
+    let mut above = 0.0;
+    let mut out = Vec::new();
+    for (k, l) in layers.iter().enumerate() {
+        let (from, to) = (above / total, (above + l.thickness) / total);
+        above += l.thickness;
+        if to > from && members != Some(k) && !look.hides_layer(l.function) {
+            out.push(strip(ext + (int - ext) * from, ext + (int - ext) * to));
+        }
+    }
+    out
+}
+
 /// Whether `look` hides some of the layers of element `id`, a wall: then it is drawn as the others.
 fn hides_layers_of(m: &Model, look: &Look, id: Id) -> bool {
     look.hides_layers() && m.wall(id).is_some_and(|w| m.type_layers("wall", &w.type_name).iter().any(|l| look.hides_layer(l.function)))
@@ -3778,10 +3795,6 @@ fn shown_interfaces<'a>(geometry: &'a walls::LayerGeometry, layers: &'a [Layer],
 }
 
 fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64, picture: Option<&Image>) -> Drawing {
-    if !work.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view(m, id);
-        return section_in(m, &fresh, id, view, k, n, picture);
-    }
     let mut d = section_base(m, work, id, view, k, n);
     let Some(id) = m.elements.id(id) else { return d };
     if let Some(image) = picture {
@@ -5690,16 +5703,18 @@ pub(crate) mod stage {
     pub(crate) const HOLE: u16 = 15;
     pub(crate) const CURTAIN_CUT: u16 = 16;
     pub(crate) const LAYER: u16 = 17;
-    pub(crate) const OPENING: u16 = 18;
-    pub(crate) const PROJECTION: u16 = 19;
-    pub(crate) const PROPERTY: u16 = 20;
+    /// What fills the opening of a door or window its phase takes down.
+    pub(crate) const INFILL: u16 = 18;
+    pub(crate) const OPENING: u16 = 19;
+    pub(crate) const PROJECTION: u16 = 20;
+    pub(crate) const PROPERTY: u16 = 21;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 21;
+    pub(crate) const FRONT: u16 = 22;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 22;
+    pub(crate) const REGION: u16 = 23;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 23;
-    pub(crate) const ANNOTATION: u16 = 24;
+    pub(crate) const ORIGIN: u16 = 24;
+    pub(crate) const ANNOTATION: u16 = 25;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6457,7 +6472,10 @@ pub(crate) fn plan_raw(
         // show one hatch, running on through their corners.
         let along = P2(1.0, 0.0);
         // A framed wall's structure layer is its members: those the cut plane passes through, and nothing between them.
-        let framing = m.wall_framing(w).filter(|_| !look.unframed()).and_then(|_| crate::framing::wall(m, id).ok().flatten());
+        let framing = m
+            .wall_framing(w)
+            .filter(|_| !look.unframed())
+            .and_then(|_| crate::framing::wall_omitting(m, id, &|o| omitted.contains(&o)).ok().flatten());
         let framed = framing.as_ref().and_then(|_| crate::framing::structure(m, w)).map(|(k, _)| k);
         for (k, layer) in layers.iter().enumerate() {
             let rings = walls::profile::clip(w, range.cut - m.own_base(w), &geometry.band(k));
@@ -6498,6 +6516,31 @@ pub(crate) fn plan_raw(
     }
     // What the view's Visibility/Graphics says, as its template has it: the subcategories it hides.
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
+    d.stage(stage::INFILL);
+    if !omitted.is_empty() {
+        let at = crate::graphics::phase_at(m, &graphics);
+        for (&id, e) in all() {
+            if let Element::Wall(w) = e
+                && shown(id)
+                && m.spans(w, range.cut)
+            {
+                d.drawing(Some(id));
+                // No element's own: the wall may be in halftone, and what fills it is new.
+                d.owner = None;
+                let mut outlines = Vec::new();
+                for &by in omitted.iter().filter(|by| crate::phasing::taken_down_in(m, **by, at)) {
+                    let rings = outside_columns(infill(m, &look, w, id, by, range.cut), &columns);
+                    d.fill(&rings, POCHE);
+                    outlines.extend(rings.into_iter().map(|ring| (id, ring)));
+                }
+                for (_, runs) in cut_edges(&outlines, 1.0 / d.view.scale, &|_| true) {
+                    for run in runs {
+                        d.line(&run, Pen::HEAVY, INK, false);
+                    }
+                }
+            }
+        }
+    }
     d.stage(stage::OPENING);
     for (&id, e) in all() {
         d.drawing(Some(id));

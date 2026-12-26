@@ -48,6 +48,8 @@ pub struct Lookup {
     rare: BTreeMap<&'static str, Arc<BTreeSet<Id>>>,
     /// The elements phased, or in a design option: with a value of a name [`crate::phasing::reserved`] keeps.
     phased: Arc<BTreeSet<Id>>,
+    /// The floors with a composition of their own in some phase.
+    composed: Arc<BTreeSet<Id>>,
     /// The levels: walls' heights are of them, so when one changes the lookup is made again.
     levels: Arc<BTreeSet<Id>>,
     /// Components and runs by [`Group`], each group by band of the heights the elements' own values give: a component's
@@ -282,6 +284,11 @@ pub(crate) fn axis_box(w: &crate::model::Wall) -> [f64; 4] {
     }
 }
 
+/// Whether element `e` is a floor with a composition of its own in some phase.
+pub(crate) fn composed(e: &Element) -> bool {
+    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+}
+
 impl Lookup {
     /// Of every element of `elements`.
     pub fn of(elements: &Elements) -> Lookup {
@@ -377,6 +384,9 @@ impl Lookup {
         if e.params().is_some_and(|p| p.keys().any(|k| crate::phasing::reserved(k))) {
             Arc::make_mut(&mut self.phased).insert(id);
         }
+        if composed(e) {
+            Arc::make_mut(&mut self.composed).insert(id);
+        }
         if let Element::Component(c) = e {
             let key = match (c.at.0.is_finite() && c.at.0.abs() < 1e12, c.at.1.is_finite() && c.at.1.abs() < 1e12) {
                 (true, true) => (c.level, tile(c.at.0), tile(c.at.1)),
@@ -439,6 +449,7 @@ impl Lookup {
             &mut self.everywhere,
             &mut self.levels,
             &mut self.phased,
+            &mut self.composed,
             &mut self.other,
         ] {
             if set.contains(&id) {
@@ -581,6 +592,11 @@ impl Lookup {
     /// The elements of category `cat`, one of [`RARE`], by id; none of another.
     pub fn rare(&self, cat: &str) -> impl Iterator<Item = Id> + '_ {
         self.rare.get(cat).into_iter().flat_map(|s| s.iter().copied())
+    }
+
+    /// The floors with a composition of their own in some phase, by id.
+    pub fn composed(&self) -> impl Iterator<Item = Id> + '_ {
+        self.composed.iter().copied()
     }
 
     /// Whether an element is phased or in a design option.

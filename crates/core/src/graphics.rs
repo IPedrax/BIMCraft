@@ -1346,6 +1346,10 @@ fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
     let g = own.resolved(m);
     let each = Each::of(m, &g);
+    // With no filter, only what has a phase of its own can be absent.
+    if each.filter.is_none() && !crate::phasing::any(m) {
+        return BTreeSet::new();
+    }
     m.elements
         .iter()
         .filter_map(|(&id, e)| match crate::phasing::status(m, e, each.at) {
@@ -1361,6 +1365,10 @@ pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
 /// unselected design option. A shaft remains a cutter in its demolition phase so its opening can
 /// be shown with the demolition override there.
 pub(crate) fn shafts_not_cutting(m: &Model, own: &Graphics) -> BTreeSet<Id> {
+    let shafts = m.rare("shaft");
+    if shafts.is_empty() {
+        return BTreeSet::new();
+    }
     let g = own.resolved(m);
     let each = Each::of(m, &g);
     // Keep the historic cutter for projects made by the first retrofit prototype: those files have
@@ -1374,7 +1382,7 @@ pub(crate) fn shafts_not_cutting(m: &Model, own: &Graphics) -> BTreeSet<Id> {
         })
         .flatten()
         .collect();
-    m.rare("shaft")
+    shafts
         .into_iter()
         .filter(|&id| {
             let Some(e) = m.elements.get(id) else { return false };
@@ -1386,6 +1394,61 @@ pub(crate) fn shafts_not_cutting(m: &Model, own: &Graphics) -> BTreeSet<Id> {
             outside_phases || hidden_by_filter || !crate::phasing::option_shown(m, &g, e)
         })
         .collect()
+}
+
+/// Where the phase a view of graphics `own` shows stands in the project's order.
+pub(crate) fn phase_at(m: &Model, own: &Graphics) -> usize {
+    Each::of(m, &own.resolved(m)).at
+}
+
+/// What a view's phase, phase filter and design options make of the model's geometry, beyond hiding elements: two views of an
+/// equal one have the same solids, and can share them. The default is the model whole, as every view of a project with no
+/// phases has it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Phased {
+    /// The elements it leaves out ([`omitted_by_phase`]): they cut none of the others.
+    pub(crate) omitted: BTreeSet<Id>,
+    /// The shafts that cut nothing in it ([`shafts_not_cutting`]).
+    pub(crate) shafts: BTreeSet<Id>,
+    /// The phase its floors' compositions are read in: the last at or before the view's in which any floor's changes, so that
+    /// views of phases between two changes share. None where no floor has one of its own.
+    pub(crate) phase: Option<String>,
+}
+
+impl Phased {
+    /// Of a view of graphics `own`.
+    pub(crate) fn of(m: &Model, own: &Graphics) -> Phased {
+        Phased { omitted: omitted_by_phase(m, own), shafts: shafts_not_cutting(m, own), phase: composed_phase(m, own) }
+    }
+
+    /// Of view `view`.
+    pub(crate) fn in_view(m: &Model, view: impl Key) -> Phased {
+        graphics_of(m, view).map_or_else(|| Phased::of(m, &Graphics::default()), |own| Phased::of(m, own))
+    }
+
+    /// Whether it leaves the model whole.
+    pub(crate) fn is_whole(&self) -> bool {
+        *self == Phased::default()
+    }
+}
+
+/// [`Phased::phase`] of a view of graphics `own`.
+fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
+    let changes: BTreeSet<usize> = m
+        .composed_floors()
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Floor(f)) => Some(f.compositions.iter().filter_map(|c| crate::phasing::index(m, &c.phase))),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if changes.is_empty() {
+        return None;
+    }
+    let at = phase_of(m, own).and_then(|n| crate::phasing::index(m, n))?;
+    // Before the first change every floor is its type's, as in the first phase (none would read the last).
+    m.phases.get(changes.range(..=at).next_back().copied().unwrap_or(0)).cloned()
 }
 
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the

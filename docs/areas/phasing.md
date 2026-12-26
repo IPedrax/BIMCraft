@@ -64,6 +64,17 @@ filter for is greyed out and says so, but for Comparative, which no project star
 the same undo step as the view's `graphics`, a view whose phase and filter match none of them shows Custom, the menu is greyed out where
 a view template sets the phase, and the Sketch scale leaves it out with the rest of phasing.
 
+A view leaves out of its geometry, not only of its picture, what its phase or its phase filter doesn't show
+(`graphics::omitted_by_phase`): a door or window that isn't made yet, is gone or is filtered out cuts no hole, so its wall is
+whole there in plans, sections, elevations and 3D, and a framed wall's members are laid out round the openings the view has
+(`framing::wall_omitting`). Hiding doors or windows in Visibility/Graphics keeps their openings. A section's work
+(`render::SectionWork`) is made for what a view leaves out, and `serves` says whether it is the one a view asks: views that leave
+out the same elements share it, as every view does in a project with no phases. In the phase a door or window is taken down in, a
+plan whose filter hides it draws what fills its opening as new, over the wall and in its cut fill (`stage::INFILL`,
+`render::infill`): in the layers the view shows, but not in a layer drawn as its framing. Sections and 3D views draw that wall
+whole, the filling not told apart. A wall's members at its ends are still laid out against every wall it joins, whatever their
+phases; schedules, quantities, rooms and exports to IFC read the model, not a view.
+
 The Renovation palette (`Palette::Renovation`, `BimApp::renovation_palette` in the desktop's `phasing.rs`; Modify > Phasing >
 Renovation Palette, or View > User Interface, closed in a new window, the same in both profiles) puts the three together. Draw in:
 Follow the View (the tools as they always were, the palette's start) or Draw Existing, Draw To Demolish, Draw New, the window's
