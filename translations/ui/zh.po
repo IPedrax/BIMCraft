@@ -4536,7 +4536,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "正在检查更新…"
 
-#: crates/core/src/commands.rs:7408
+#: crates/core/src/commands.rs:7393
 #: crates/core/src/import.rs:5835
 msgid "Checking the model"
 msgstr ""
@@ -8037,7 +8037,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23247
+#: crates/core/src/commands.rs:23232
 msgid "Dependent"
 msgstr "相关"
 
@@ -8143,7 +8143,7 @@ msgstr "分离顶部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23040
+#: crates/core/src/commands.rs:23025
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -20382,7 +20382,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8635
+#: crates/core/src/commands.rs:8620
 msgid "Plant List"
 msgstr ""
 
@@ -21190,7 +21190,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14594
+#: crates/core/src/commands.rs:14579
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21612,8 +21612,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7340
-#: crates/core/src/commands.rs:7365
+#: crates/core/src/commands.rs:7325
+#: crates/core/src/commands.rs:7350
 msgid "Reading the file"
 msgstr ""
 
@@ -29308,7 +29308,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14677
+#: crates/core/src/commands.rs:14662
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30130,11 +30130,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
-#: crates/core/src/commands.rs:23620
+#: crates/core/src/commands.rs:23605
 msgid "Unnamed"
 msgstr "未命名"
 
-#: crates/core/src/commands.rs:7382
+#: crates/core/src/commands.rs:7367
 msgid "Unpacking the project"
 msgstr ""
 
