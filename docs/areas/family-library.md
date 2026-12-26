@@ -22,6 +22,13 @@ on two threads of their own, the ones on show first, and kept while the program 
 family as Load Family does (asking when the project has another of the name) and starts the tool that places it: Door, Window
 or Component.
 
+**Load from File…** in the same window picks families of the user's own in the system's window, and **a `.bimf` file dropped on a
+project** goes in the same way (`crates/ui-egui/src/family_files.rs`). One is loaded and placed next; several are only loaded, one after
+another, each asking first where the project has it otherwise, and the status names those that went in and those that couldn't. They wait while a
+dialog is open, and start no tool over a sketch. A title block or a profile is loaded and never placed. Dropped on the start page
+or on a family's document, or opened from the system, a family still opens in a document of its own; over the Assistant, it is for
+the message. On Linux under Wayland the window library (winit 0.30) hands no dropped files over: Load from File… is the way there.
+
 ## Writing families
 
 The files are written by `ci/family_library` and are not edited by hand:

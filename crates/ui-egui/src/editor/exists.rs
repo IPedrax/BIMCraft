@@ -378,6 +378,9 @@ impl BimApp {
         self.family_decided = Some(std::mem::take(&mut loading.decided));
         let place = self.place_loaded.take();
         if made {
+            if let Some(on) = &mut self.family_files {
+                on.loaded(&loading.name);
+            }
             self.reveal_family(&loading.name);
             if let Some(f) = self.session.model.families.get(&loading.name) {
                 let first = f.types.keys().next().cloned().unwrap_or_default();

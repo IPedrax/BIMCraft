@@ -173,6 +173,14 @@ impl FamilyBrowser {
         }
     }
 
+    /// Closed, what it was still drawing let go.
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+        if let Some(p) = &mut self.pictures {
+            p.forget_waiting();
+        }
+    }
+
     /// The library in `root` read.
     pub(crate) fn read(&mut self, root: Option<PathBuf>) {
         self.entries = root.as_deref().map(family_library::list).unwrap_or_default();
@@ -358,14 +366,14 @@ impl BimApp {
         b.pictures.get_or_insert_with(|| Pictures::new(ctx)).take(ctx);
         let families = &self.session.model.families;
         let loaded = |name: &str| families.contains_key(name);
-        let (mut close, mut insert) = (false, false);
+        let (mut close, mut insert, mut from_file) = (false, false, false);
         let room = crate::popup::room(ctx);
         let width = WIDTH.min(room.x - 60.0).max(420.0);
         let r = Modal::new(UiId::unique("family-browser"), t("Insert Family")).width(width).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if b.entries.is_empty() {
                     let said = match &b.root {
-                        None => t("This BIMCraft came without its family library. Load Family loads one from a file.").to_string(),
+                        None => t("This BIMCraft came without its family library. Load from File loads a family of your own.").to_string(),
                         Some(p) => tf("There are no families in {}.", &[&p.to_string_lossy()]),
                     };
                     ui.label(said);
@@ -429,21 +437,24 @@ impl BimApp {
                         close = ui.button(t("Cancel")).clicked();
                         let tip = t("Load the family into the project and place it");
                         insert |= ui.add_enabled(b.picked.is_some(), Button::new(t("Insert"))).on_hover_text(tip).clicked();
+                        ui.add_space(12.0);
+                        let tip = t("Load families from files of your own: one is placed next, several are only loaded");
+                        from_file = ui.button(t("Load from File…")).on_hover_text(tip).clicked();
                     });
                 });
             });
         });
         let chosen = b.picked.clone().filter(|_| insert);
         if close || chosen.is_some() || r.should_close() {
-            b.open = false;
-            if let Some(p) = &mut b.pictures {
-                p.forget_waiting();
-            }
+            b.close();
         }
         let type_name = b.type_name.clone();
         self.family_browser = Some(b);
         if let Some(path) = chosen {
             self.insert_family(&path, type_name.unwrap_or_default());
+        } else if from_file {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+            self.ask_files(ctx, dialog, |app, paths| app.load_family_files(paths));
         }
     }
 
@@ -453,12 +464,14 @@ impl BimApp {
         self.load_family(path, Some(type_name));
     }
 
-    /// The tool that places family `name`, started on its type `ty`: Door or Window for one of theirs, else Component.
+    /// The tool that places family `name`, started on its type `ty`: Door or Window for one of theirs, none for a title
+    /// block or a profile, which are never placed on their own, else Component.
     pub(crate) fn place_family(&mut self, name: String, ty: String) {
         let category = self.session.model.families.get(&name).map(|f| f.category);
         let opening = match category {
             Some(bimcraft_core::family::Category::Door) => Some(("door", Tool::Door)),
             Some(bimcraft_core::family::Category::Window) => Some(("window", Tool::Window)),
+            Some(bimcraft_core::family::Category::TitleBlock | bimcraft_core::family::Category::Profile) => return,
             _ => None,
         };
         match opening {

@@ -71,6 +71,7 @@ pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
 mod coordination;
 mod family_browser;
+mod family_files;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -1509,6 +1510,8 @@ pub struct BimApp {
     /// started once it is in the project (none, loaded only).
     pub(crate) family_browser: Option<Box<family_browser::FamilyBrowser>>,
     pub(crate) place_loaded: Option<String>,
+    /// Family files picked or dropped, being loaded into the project one after another.
+    pub(crate) family_files: Option<Box<family_files::FamilyFiles>>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
@@ -2742,6 +2745,7 @@ impl BimApp {
             asset_manager: None,
             family_browser: None,
             place_loaded: None,
+            family_files: None,
             select_by_id: None,
             curtain_location: None,
             run_script: None,
@@ -3272,6 +3276,7 @@ impl BimApp {
         self.family_keys(&ctx);
         self.os_requests(&ctx);
         self.dialog_answered(&ctx);
+        self.poll_family_files(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
         let title = match self.family_title() {
@@ -3419,6 +3424,7 @@ impl BimApp {
         self.apply_pending_pick(&ctx);
         self.palette_windows(&ctx);
         self.drag_and_drop(&ctx);
+        self.family_drop_hint(&ctx);
         self.warning(&ctx);
         self.dialogs(&ctx);
         self.find_window(&ctx);
@@ -3687,6 +3693,7 @@ impl BimApp {
             || self.coordination.as_ref().is_some_and(|d| d.visible)
             || self.asset_manager.is_some()
             || self.family_browser_open()
+            || self.family_loading.is_some()
             || self.pdf_page_box.is_some()
             || self.select_by_id.is_some()
             || self.run_script.is_some()
@@ -5956,6 +5963,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // On a project, a family is loaded into it.
+        self.drop_on_project(&mut dropped);
         self.opens.extend(dropped);
         // A Revit file being read holds the files that come meanwhile, which are opened in turn once it is over: the last one wins.
         if !self.importing()
