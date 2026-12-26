@@ -462,6 +462,8 @@ mod units_tests;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
+#[cfg(test)]
+mod view3d_pivot_tests;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
