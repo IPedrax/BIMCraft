@@ -319,7 +319,7 @@ fn held_by_floors(ix: &Index, at: P2, bottom: f64, top: f64) -> f64 {
 /// What `element_json` adds for `e`: its `volume_m3` to a thousandth of a cubic metre, its `formwork_m2` to a hundredth of a square
 /// metre, its `rebar_kg` to a hundredth of a kilogram and its `rebar_ratio` (kg/m³, null over no concrete), for the members that have them. The index is found the first time one is asked for, so a look at elements that
 /// are none of these never builds it.
-pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value)> {
+pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value, Option<f64>)> {
     let member = matches!(
         e,
         Element::Beam(_)
@@ -333,12 +333,12 @@ pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static st
         return Vec::new();
     }
     let Some(t) = take(m, rooms.quantities(), rooms.takeoff(), id, e) else { return Vec::new() };
-    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3))];
+    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3), Some(t.volume_m3))];
     // A floor that is not structure has no forms, which is not the same as none to be formed.
     if !matches!(e, Element::Floor(f) if !f.structural) {
-        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2)));
-        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2)));
-        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0))));
+        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2), Some(t.formwork_m2)));
+        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2), None));
+        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0)), None));
     }
     out
 }
@@ -355,7 +355,7 @@ pub fn template(m: &Model, level: Option<&str>) -> Template {
     let mut name = m.language.word(msg!("Materials Summary")).to_string();
     let mut filters = Vec::new();
     if let Some(l) = level {
-        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l) });
+        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l), group: 0 });
         name = format!("{name} {l}");
     }
     Template { name, fields, filters, sort }

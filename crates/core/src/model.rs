@@ -346,7 +346,40 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 22;
+/// 22 also: a door or a window keeps the level it was placed on where that isn't its wall's (`Opening.level`). An earlier build
+/// of 22 leaves the field out and lists it on its wall's level, as it did; where it stands is the same. A file without it holds
+/// openings on their walls' levels, as before, and needs no step.
+/// 23 and 24 are other changes', under way when this was made (area plans and a sheet's view centres), and hold nothing this reads.
+/// 25: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
+/// numbers it shows (`Schedule.calculate`). A build that reads up to 22 would drop both and work the formulas out in mm and
+/// m², so it refuses a file of 25 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
+/// no step.
+///
+/// 25 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
+/// story its height puts it on, not always its wall's. Worked out, so a file of 22 needs no step: an upper window of a two-story
+/// wall is on the upper floor once read, its sill told from there, and stands where it stood.
+///
+/// 25 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
+/// refuse the whole model.
+///
+/// 25 also: a project's key tables (`Model::key_tables`) and the parameters that pick from them (`ParameterKind::Key`,
+/// `ProjectParameter::table`). An earlier build would leave the tables out and refuse the kind.
+///
+/// 25 also: a schedule may have checks (`checks`, `checks_on_sheet`) and be compared with a snapshot (`compared`), and a project
+/// keeps snapshots of its schedules (`schedule_snapshots`). An earlier build leaves them out, says so, and lists the same rows.
+///
+/// 25 also: a project may hold rooms not placed yet (the `unplacedroom` category). An earlier build of 25 refuses a file with one
+/// (an unknown variant); a file without them needs no step.
+///
+/// 25 also: a project may hold graphical column schedules (the `columnschedule` category), which an earlier build of 25 refuses in
+/// the same way; a file without them needs no step.
+///
+/// 25 also: a project parameter may hold pictures (`ParameterKind::Image`), and a project up to 256 of them. An earlier build of
+/// 25 refuses the kind; a file without one needs no step.
+///
+/// 25 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). An earlier build of 25 leaves
+/// both out, says so, and lists only what matches every filter; a file without them reads as before.
+pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -360,6 +393,10 @@ pub const LEVEL_PAST: f64 = 1000.0;
 pub struct Level {
     pub name: String,
     pub elevation: f64,
+    /// Whether it is a floor people walk on, which openings and what comes with no level are counted on; off for a height
+    /// such as the top of a footing or a plate.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub building_story: bool,
     /// Its label's type (`elevation_types`); none, the type by default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
@@ -417,6 +454,7 @@ impl Level {
         Level {
             name: name.into(),
             elevation,
+            building_story: true,
             type_name: None,
             view_range: ViewRange::default(),
             crop: None,
@@ -1513,7 +1551,12 @@ pub struct Opening {
     pub family: Option<String>,
     pub host: Guid,
     pub offset: f64,
-    /// Height of its bottom above the wall's base (0 for doors).
+    /// The level it was placed on, where that isn't the one its height puts it on (`Model::opening_stands_on`), which it is on
+    /// without this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Guid>,
+    /// Height of its bottom above the wall's base (0 for doors), whatever its level: what people read and type is measured
+    /// from its level (`Model::sill_height`).
     #[serde(default)]
     pub sill: f64,
     #[serde(default)]
@@ -2234,7 +2277,7 @@ impl PlacedImage {
         {
             return Some(self.width * ph / pw);
         }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64)
     }
 
     /// Its corners, lower left and upper right, in plan.
@@ -2388,10 +2431,19 @@ pub struct Schedule {
     pub fields: Vec<crate::schedule::Field>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filters: Vec<crate::schedule::Filter>,
+    /// Whether a row matches all of its filters or any of them.
+    #[serde(rename = "match", default, skip_serializing_if = "crate::schedule::matching::Match::is_all")]
+    pub matching: crate::schedule::matching::Match,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub grouped: bool,
+    /// Whether its formulas and totals take the numbers its cells show or the exact ones: exact in a file that doesn't say.
+    #[serde(default, skip_serializing_if = "crate::schedule::Calculate::is_exact")]
+    pub calculate: crate::schedule::Calculate,
+    /// Lists only what plans show: those on the sheet it stands on, or these. Its filters apply as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_in: Option<crate::schedule::VisibleIn>,
     /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2421,6 +2473,14 @@ pub struct Schedule {
     /// The word left of the summed fields in the totals row; the language's "Total" without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_label: Option<String>,
+    /// What its cells are held to; those that fail are marked in the window, and on sheets with `checks_on_sheet`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<crate::schedule::check::Check>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checks_on_sheet: bool,
+    /// The snapshot what changed since is marked against.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<crate::schedule::snapshot::Compared>,
 }
 
 impl Schedule {
@@ -2745,11 +2805,15 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
-            "room" => msg!("Name"),
+            // What has no type says what it is called, or how it climbs.
+            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "stair" => msg!("Risers"),
+            "ramp" => msg!("Slope"),
             _ => msg!("Type"),
         }
     }
@@ -3793,11 +3857,19 @@ macro_rules! visit_refs {
             }
             Element::PanelSchedule(ps) => f(& $($m)? ps.panel),
             Element::RebarDetail(rd) => f(& $($m)? rd.host),
+            Element::ColumnSchedule(cs) => {
+                if let Some(g) = & $($m)? cs.from { f(g) }
+                if let Some(g) = & $($m)? cs.to { f(g) }
+                for g in & $($m)? cs.hidden_levels { f(g) }
+            }
             Element::Schedule(sc) => {
                 if let Some(t) = & $($m)? sc.takeoff
                     && let Some(g) = & $($m)? t.level
                 {
                     f(g)
+                }
+                if let Some(crate::schedule::VisibleIn::Views(views)) = & $($m)? sc.visible_in {
+                    for g in views { f(g) }
                 }
             }
             Element::Grid(g) => {
@@ -3808,6 +3880,7 @@ macro_rules! visit_refs {
                 for g in & $($m)? b.shown_in { f(g) }
             }
             Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::Toposurface(_) => {}
+            Element::UnplacedRoom(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -3859,7 +3932,10 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? c.attach_top { f(g) }
                 if let Some(g) = & $($m)? c.attach_base { f(g) }
             }
-            Element::Door(o) | Element::Window(o) => f(& $($m)? o.host),
+            Element::Door(o) | Element::Window(o) => {
+                f(& $($m)? o.host);
+                if let Some(g) = & $($m)? o.level { f(g) }
+            }
             Element::Dimension(d) => {
                 f(& $($m)? d.level);
                 if let Some(g) = & $($m)? d.view { f(g) }
@@ -4320,6 +4396,9 @@ pub enum Element {
     Door(Opening),
     Window(Opening),
     Room(Room),
+    /// A room of the programme, not placed yet: on no level, drawn nowhere.
+    #[serde(rename = "unplacedroom")]
+    UnplacedRoom(crate::rooms::unplaced::UnplacedRoom),
     /// A room separation line: it bounds rooms and builds nothing.
     #[serde(rename = "roomseparator")]
     RoomSeparator(RoomSeparator),
@@ -4408,6 +4487,8 @@ pub enum Element {
     /// A reinforced member's detail drawing, a view of its own that goes on a sheet: its bars' sets tagged, its sections and its
     /// steel list, drawn from the member and its bars as they are ([`crate::rebar_detail`]).
     RebarDetail(crate::rebar_detail::RebarDetail),
+    /// The columns drawn side by side against the levels, a view of its own that goes on a sheet ([`crate::column_schedule`]).
+    ColumnSchedule(crate::column_schedule::ColumnSchedule),
     /// The project's information (Revit's Project Information): one in a project at most.
     #[serde(rename = "project")]
     ProjectInfo(crate::project_info::ProjectInfo),
@@ -4435,6 +4516,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
             | Element::Footing(Column { params, .. })
@@ -4516,6 +4598,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
             | Element::Footing(Column { params, .. })
@@ -4718,7 +4801,7 @@ impl Element {
             Element::Toposurface(_) => "toposurface",
             Element::Door(_) => "door",
             Element::Window(_) => "window",
-            Element::Room(_) => "room",
+            Element::Room(_) | Element::UnplacedRoom(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
             Element::PropertyLine(_) => "propertyline",
             Element::PlantingArea(_) => "planting",
@@ -4729,6 +4812,7 @@ impl Element {
             Element::Circuit(_) => "circuit",
             Element::PanelSchedule(_) => "panelschedule",
             Element::RebarDetail(_) => "rebardetail",
+            Element::ColumnSchedule(_) => "columnschedule",
             Element::Section(_) => "section",
             Element::Elevation(_) => "elevation",
             Element::Sheet(_) => "sheet",
@@ -6043,6 +6127,10 @@ pub enum ParameterKind {
     Volume,
     /// In degrees.
     Angle,
+    /// A pick: a row of a key table (`ProjectParameter::table`), by its key.
+    Key,
+    /// A picture of the project's (`photos`): `{"picture": id}`.
+    Image,
 }
 
 /// Whose value a project parameter is: each element's, or its type's, which every element of the type reads.
@@ -6069,6 +6157,9 @@ pub struct ProjectParameter {
     #[serde(default)]
     pub kind: ParameterKind,
     pub categories: Vec<String>,
+    /// The key table a pick is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
     /// What it's for: Properties shows it as a tooltip.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -6158,17 +6249,25 @@ pub const PARAMETER_CATEGORIES: [&str; 36] = [
     "titleblock",
 ];
 
-impl ProjectParameter {
-    /// Whether `v` is a value it holds.
-    pub fn holds(&self, v: &serde_json::Value) -> bool {
-        match self.kind {
-            ParameterKind::Text => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
+impl ParameterKind {
+    /// Whether `v` is what a value of the kind is.
+    pub fn holds(self, v: &serde_json::Value) -> bool {
+        match self {
+            ParameterKind::Text | ParameterKind::Key => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
             ParameterKind::Number | ParameterKind::Length | ParameterKind::Area | ParameterKind::Volume | ParameterKind::Angle => {
                 v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
             }
             ParameterKind::Integer => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD && x.fract() == 0.0),
             ParameterKind::YesNo => v.is_boolean(),
+            ParameterKind::Image => crate::photos::id_of(v).is_some(),
         }
+    }
+}
+
+impl ProjectParameter {
+    /// Whether `v` is a value it holds; whether a pick's is a row of its table, `Model::check` asks.
+    pub fn holds(&self, v: &serde_json::Value) -> bool {
+        self.kind.holds(v)
     }
 
     /// Whether what it says of IFC is what a file can hold: a set for each of its categories at most, named as no set
@@ -6471,6 +6570,9 @@ pub struct Model {
     /// dress schedules alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
+    /// What schedules said at a time, by the name it is kept under (an issue's): what `schedule_compare` holds them to.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedule_snapshots: BTreeMap<String, crate::shared::Shared<crate::schedule::snapshot::Snapshot>>,
     /// Its phases, in order: what an element is made in, and may be taken down in, a later one.
     #[serde(default = "phasing::default_phases", skip_serializing_if = "phasing::is_default_phases")]
     pub phases: Vec<String>,
@@ -6563,6 +6665,9 @@ pub struct Model {
     /// uppercase key, which `Model::migrate` makes the values of the families' parameters they become.
     #[serde(default, skip_serializing)]
     pub title_values: BTreeMap<String, String>,
+    /// Its key tables, by name: lists of what goes with a word, which picks (parameters of kind `key`) read.
+    #[serde(default, skip_serializing_if = "crate::key_tables::none")]
+    pub key_tables: crate::shared::Shared<BTreeMap<String, crate::key_tables::KeyTable>>,
     /// Its reinforcement presets, by name: the parameters `reinforce` takes for a kind of host, kept to arm others alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub reinforcement: BTreeMap<String, crate::reinforce::Preset>,
@@ -7180,6 +7285,7 @@ impl Model {
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
             schedule_styles: BTreeMap::new(),
+            schedule_snapshots: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
             phase_overrides: phasing::overrides(),
@@ -7211,6 +7317,7 @@ impl Model {
             title_values: BTreeMap::new(),
             pinned: BTreeSet::new(),
             reinforcement: BTreeMap::new(),
+            key_tables: Default::default(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
             starting_view: None,
@@ -9199,6 +9306,122 @@ impl Model {
         self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness)
     }
 
+    /// The level a door or a window is on: the one it keeps, else the one it is worked out to stand on.
+    pub fn opening_level(&self, e: &Element) -> Option<Guid> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        o.level.or_else(|| self.opening_stands_on(e))
+    }
+
+    /// The level a door or a window stands on by its height alone: the highest building story at or below it, and never
+    /// below its wall's. A window is taken at its sill; a door at half its height, so one set a little under its floor, or
+    /// on a raised threshold, stays on it.
+    pub fn opening_stands_on(&self, e: &Element) -> Option<Guid> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        let w = self.wall(o.host)?;
+        let up = if matches!(e, Element::Door(_)) { self.opening_type(e).map_or(0.0, |t| t.height / 2.0) } else { 0.0 };
+        let (z, floor) = (self.own_base(w) + o.sill + up, self.elevation(w.level));
+        let over = |l: &Level| l.building_story && l.elevation > floor + TOL && l.elevation <= z + TOL;
+        // Most openings stand on their wall's level, and few levels are over it: no list of them all is sorted for each.
+        let highest = self
+            .lookup()
+            .levels()
+            .filter_map(|id| match self.elements.get(id) {
+                Some(Element::Level(l)) if over(l) => Some((l.elevation, id)),
+                _ => None,
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+        Some(highest.map_or(w.level, |(_, id)| self.guid(id)))
+    }
+
+    /// Door or window `e` on `level`, kept only where its height puts it on another; none, on the one it stands on.
+    pub fn opening_on(&self, mut e: Element, level: Option<Guid>) -> Element {
+        if let Element::Door(o) | Element::Window(o) = &mut e {
+            o.level = None;
+        }
+        let kept = level.filter(|l| Some(*l) != self.opening_stands_on(&e));
+        if let Element::Door(o) | Element::Window(o) = &mut e {
+            o.level = kept;
+        }
+        e
+    }
+
+    /// How far above wall `w`'s base the sill of an opening of it on `level` is measured from, mm: that level's height, whatever
+    /// the wall's base is set to.
+    pub fn sill_from(&self, w: &Wall, level: Guid) -> f64 {
+        self.elevation(level) - self.own_base(w)
+    }
+
+    /// The level an opening put in wall `w` with none said is on: the wall's own or, where its base is down at another story
+    /// (a two-story wall put on its upper level), that story.
+    pub fn base_story(&self, w: &Wall) -> Guid {
+        let (base, at) = (self.own_base(w), self.elevation(w.level));
+        self.lookup()
+            .levels()
+            .filter_map(|id| self.level(id).map(|l| (l, id)))
+            .filter(|(l, _)| l.building_story && l.elevation >= base - TOL && l.elevation < at - TOL)
+            .min_by(|a, b| a.0.elevation.total_cmp(&b.0.elevation).then(a.1.cmp(&b.1)))
+            .map_or(w.level, |(_, id)| self.guid(id))
+    }
+
+    /// [`Model::sill_from`] for door or window `e`, on the level it is on. The one place that knows the two heights apart.
+    pub fn sill_datum(&self, e: &Element) -> f64 {
+        let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
+        match (self.opening_level(e), self.wall(o.host)) {
+            (Some(l), Some(w)) => self.sill_from(w, l),
+            _ => 0.0,
+        }
+    }
+
+    /// A door's or a window's sill as people read and type it, mm: above the level it is on. What it stores (`Opening::sill`) is
+    /// always above the wall's base.
+    pub fn sill_height(&self, e: &Element) -> f64 {
+        let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
+        match self.sill_datum(e) {
+            0.0 => o.sill,
+            // To the micron: no float noise from the two elevations.
+            datum => ((o.sill - datum) * 1e3).round() / 1e3,
+        }
+    }
+
+    /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
+    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's underside, a run's
+    /// centre line at its lower end. None for what stands on no level.
+    pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
+        let up = match e {
+            Element::Door(o) | Element::Window(o) => self.own_base(self.wall(o.host)?) + o.sill - self.elevation(self.opening_level(e)?),
+            Element::Wall(w) => w.base_offset,
+            Element::Floor(f) => f.offset,
+            Element::Ceiling(c) => c.offset,
+            Element::Roof(r) => r.offset,
+            Element::Toposolid(t) => t.offset,
+            Element::PlantingArea(a) => a.offset,
+            Element::Component(c) => c.offset,
+            Element::Room(r) => r.base_offset,
+            Element::Mass(ms) => ms.base_offset,
+            Element::Shaft(sh) => sh.base_offset,
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => c.base_offset,
+            run_arm!(r) => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            Element::Stair(st) => st.base_offset,
+            Element::Ramp(_) | Element::PropertyLine(_) => 0.0,
+            Element::Railing(r) => match r.host.and_then(|h| self.elements.get(h)) {
+                Some(host) => self.elevation_from_level(host)?,
+                None => r.base_offset,
+            },
+            Element::FramingMember(mb) => mb.start[2].min(mb.end[2]) - self.elevation(self.level_of(e)?),
+            Element::Toposurface(t) => t.lowest()? - self.elevation(self.stands_on(t.lowest()?)?),
+            Element::Circuit(c) => self.elevation_from_level(self.elements.get(c.panel)?)?,
+            _ => return None,
+        };
+        Some((up * 1e3).round() / 1e3 + 0.0)
+    }
+
+    /// The level height `z` counts on: the highest building story at or below it, else the lowest.
+    pub fn stands_on(&self, z: f64) -> Option<Guid> {
+        let levels = self.levels();
+        let stories = || levels.iter().filter(|(_, l)| l.building_story);
+        stories().rev().find(|(_, l)| l.elevation <= z + TOL).or_else(|| stories().next()).or(levels.first()).map(|(id, _)| self.guid(*id))
+    }
+
     /// Its base by its level and offset, whatever it's attached to: where its doors' and windows'
     /// sills are measured from.
     pub fn own_base(&self, w: &Wall) -> f64 {
@@ -10094,7 +10317,6 @@ impl Model {
     }
 
     pub fn level_of(&self, e: &Element) -> Option<Guid> {
-        let wall_level = |o: &Opening| self.wall(o.host).map(|w| w.level);
         match e {
             Element::PointCloud(pc) => Some(pc.level),
             Element::CadImport(ci) => Some(ci.level),
@@ -10124,7 +10346,8 @@ impl Model {
             // On a stair or a ramp, its host's.
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
-            Element::Door(o) | Element::Window(o) => wall_level(o),
+            // The one it was placed on, else the one it stands on.
+            Element::Door(_) | Element::Window(_) => self.opening_level(e),
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
@@ -10150,8 +10373,10 @@ impl Model {
             | Element::Schedule(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
+            | Element::ColumnSchedule(_)
             | Element::Link(_)
             | Element::ProjectInfo(_)
+            | Element::UnplacedRoom(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
             | Element::ScopeBox(_)
@@ -11486,6 +11711,7 @@ impl Model {
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
             Some(Element::RebarDetail(rd)) => Some(&rd.name),
+            Some(Element::ColumnSchedule(cs)) => Some(&cs.name),
             Some(Element::View3D(v)) => Some(&v.name),
             Some(Element::PlanView(v)) => Some(&v.name),
             Some(Element::DetailView(v)) => Some(&v.name),
@@ -11505,7 +11731,7 @@ impl Model {
             })
             .collect();
         let mut ids: BTreeSet<Id> = lookup.levels().filter(|id| !primary.contains(&self.guid(*id))).collect();
-        for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"] {
+        for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "columnschedule", "view3d"] {
             ids.extend(lookup.rare(cat));
         }
         ids
@@ -13524,6 +13750,8 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        crate::key_tables::check(self)?;
+        crate::schedule::snapshot::sound(self)?;
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
                 "the project has {} reinforcement presets; it holds up to {}",
@@ -13868,6 +14096,14 @@ impl Model {
             }
             if let Some(v) = p.type_values.values().find(|v| !p.holds(v)) {
                 return Err(format!("{who}: a type's value {v} isn't what it holds"));
+            }
+            if let Some(v) = p.type_values.values().find(|v| !crate::photos::there(self, p, v)) {
+                return Err(format!("{who}: a type's value is a picture the project doesn't hold: {v}"));
+            }
+            if p.kind == ParameterKind::Image
+                && let Some(c) = p.categories.iter().find(|c| crate::photos::NONE_OF.contains(&c.as_str()))
+            {
+                return Err(format!("{who}: a {c} holds no picture; take {c} off its categories"));
             }
         }
         crate::materials::check(self)?;
@@ -14345,6 +14581,7 @@ impl Model {
             sheet_numbers,
             title_blocks,
             placed,
+            tables_placed,
             detail_numbers,
             spans,
             members_placed,
@@ -14476,8 +14713,16 @@ impl Model {
                     ParameterKind::Area => "an area",
                     ParameterKind::Volume => "a volume",
                     ParameterKind::Angle => "an angle",
+                    ParameterKind::Key => "a key of its table",
+                    ParameterKind::Image => "a picture",
                 };
                 return Err(format!("{who}: `{k}` holds {what}, not {v}"));
+            }
+            if !crate::key_tables::picks(self, p, v) {
+                return Err(format!("{who}: {}", crate::key_tables::no_row(self, k, p, v)));
+            }
+            if !crate::photos::there(self, p, v) {
+                return Err(format!("{who}: `{k}` is a picture the project doesn't hold: {v}"));
             }
         }
         phasing::check_order(self, &who, e)?;
@@ -14503,6 +14748,12 @@ impl Model {
                 crate::panel_schedule::check(self, &who, ps)?;
                 if !view_names.insert(ps.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", ps.name));
+                }
+            }
+            Element::ColumnSchedule(cs) => {
+                crate::column_schedule::check(self, &who, cs)?;
+                if !view_names.insert(cs.name.as_str()) {
+                    return Err(format!("{who}: another view is already named `{}`", cs.name));
                 }
             }
             Element::RebarDetail(rd) => {
@@ -14883,6 +15134,9 @@ impl Model {
             }
             Element::Door(o) | Element::Window(o) => {
                 let w = self.wall(o.host).ok_or(format!("{who}: host wall {} doesn't exist", self.shown(o.host)))?;
+                if let Some(l) = o.level {
+                    level_ok(l)?;
+                }
                 if let Some(cell) = o.cell {
                     if crate::curtain::pattern(self, w).is_none() {
                         return Err(format!("{who}: its host {} isn't a curtain wall, so it has no panel to fill", self.shown(o.host)));
@@ -14945,23 +15199,31 @@ impl Model {
                     }
                     // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
                     // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
+                    // Told as it is typed: above the level it is on.
+                    let datum = self.sill_datum(e);
+                    let typed = |z: f64| ((z - datum) * 100.0).round() / 100.0 + 0.0;
+                    let over = match self.level_of(e).filter(|_| datum != 0.0).and_then(|l| self.level(l)) {
+                        Some(l) => format!(" above {}", l.name),
+                        None => String::new(),
+                    };
                     if sill < 0.0 {
                         return Err(format!(
-                            "{who}: sill {} is under wall {}'s base; give it a sill of 0 or more",
-                            sill,
-                            self.shown(o.host)
+                            "{who}: sill {}{over} is under wall {}'s base; give it a sill of {} or more",
+                            typed(sill),
+                            self.shown(o.host),
+                            typed(0.0)
                         ));
                     }
                     let top = [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min)
                         - self.own_base(w);
                     if sill > top - TOL {
                         return Err(format!(
-                            "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
-                         wall; lower its sill to {} or less, or raise the wall's top",
-                            sill,
+                            "{who}: sill {}{over} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is \
+                         in the wall; lower its sill to {} or less, or raise the wall's top",
+                            typed(sill),
                             self.shown(o.host),
                             (top * 100.0).round() / 100.0,
-                            ((top - TOL) * 100.0).round() / 100.0
+                            typed(top - TOL)
                         ));
                     }
                     let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
@@ -14970,6 +15232,7 @@ impl Model {
                     list.insert(at, span);
                 }
             }
+            Element::UnplacedRoom(r) => r.check(self, &who)?,
             Element::Room(r) => {
                 level_ok(r.level)?;
                 point(&who, r.point)?;
@@ -16199,7 +16462,11 @@ impl Model {
                 {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
-                if let Some(other) = placed.insert(v.view, v.sheet) {
+                if untitled {
+                    if !tables_placed.insert((v.view, v.sheet)) {
+                        return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
+                    }
+                } else if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
                 }
@@ -16390,10 +16657,17 @@ impl Model {
                 };
                 if let Some(v) = t.view {
                     // A plan view of its host's level, or a detail (callout) of one of that level's plans.
-                    let level = self.level_of(e);
-                    let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
-                        && level.is_some_and(|l| self.plan_level(v).is_some_and(|p| self.same(p, l)));
-                    if !detail && level.and_then(|l| self.plan_view_of(v, l)).is_none() {
+                    // A door or window of an upper floor may keep its tag in a plan of its wall's level.
+                    let walls = match host {
+                        Element::Door(o) | Element::Window(o) => self.wall(o.host).map(|w| w.level),
+                        _ => None,
+                    };
+                    let fits = |l: Guid| {
+                        let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
+                            && self.plan_level(v).is_some_and(|p| self.same(p, l));
+                        detail || self.plan_view_of(v, l).is_some()
+                    };
+                    if !self.level_of(e).into_iter().chain(walls).any(fits) {
                         return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
                     }
                 }
@@ -16494,6 +16768,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_snapshots,
             phases,
             phase_filters,
             phase_overrides,
@@ -16524,6 +16799,7 @@ impl Model {
             title_blocks,
             title_values,
             reinforcement,
+            key_tables,
             print_sets,
             publish_sets,
             starting_view,
@@ -16569,6 +16845,7 @@ impl Model {
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
             && *schedule_styles == o.schedule_styles
+            && *schedule_snapshots == o.schedule_snapshots
             && *phases == o.phases
             && *phase_filters == o.phase_filters
             && *phase_overrides == o.phase_overrides
@@ -16596,6 +16873,7 @@ impl Model {
             && *title_blocks == o.title_blocks
             && *title_values == o.title_values
             && *reinforcement == o.reinforcement
+            && *key_tables == o.key_tables
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
             && *starting_view == o.starting_view
@@ -16651,8 +16929,10 @@ struct Tally<'a> {
     sheet_numbers: BTreeSet<&'a str>,
     /// The sheets a title block stands on: one each.
     title_blocks: BTreeSet<Guid>,
-    /// Each view on a sheet: the sheet.
+    /// Each view on a sheet, but a schedule: the sheet.
     placed: BTreeMap<Guid, Guid>,
+    /// Each schedule and panel schedule on a sheet, with the sheet: on as many as it likes, once on each.
+    tables_placed: BTreeSet<(Guid, Guid)>,
     detail_numbers: BTreeSet<(Guid, u64)>,
     /// Openings by host wall, in the order they start along it.
     spans: BTreeMap<Guid, Vec<OpeningSpan>>,
@@ -16710,6 +16990,9 @@ impl<'a> Tally<'a> {
         }
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
+        }
+        for pair in other.tables_placed {
+            self.tables_placed.insert(pair).then_some(())?;
         }
         for number in other.detail_numbers {
             self.detail_numbers.insert(number).then_some(())?;
@@ -17257,6 +17540,7 @@ mod tests {
             type_name: "Single 900 x 2100".into(),
             host,
             offset,
+            level: None,
             sill: 0.0,
             mark: String::new(),
             flip_facing: false,

@@ -1139,14 +1139,14 @@ impl BimApp {
         }
         if asked.picture {
             let material = d.picked.clone();
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png"]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png", "webp"]);
             self.ask_file(ctx, dialog, false, move |app, path| {
                 app.run("material", json!({"name": material, "texture": {"kind": "image", "path": path.to_string_lossy()}}));
             });
         }
         if let Some(cut) = asked.fill_picture {
             let material = d.picked.clone();
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png"]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png", "webp"]);
             self.ask_file(ctx, dialog, false, move |app, path| app.load_fill_image(&material, cut, &path));
         }
         if let Some(n) = asked.picked {
